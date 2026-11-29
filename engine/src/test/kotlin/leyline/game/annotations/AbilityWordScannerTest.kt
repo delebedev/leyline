@@ -6,12 +6,23 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.game.InMemoryCardRepository
 import leyline.game.annotations.AbilityWordScanner
+import leyline.game.codes.DetailKeys
+import leyline.game.mapping.FrameIdResolver
+import leyline.game.mapping.PersistentAbilityWordFeedBuilder
+import leyline.game.mapping.ProjectionCardReferences
+import leyline.game.snapshot.GsmSnapshot
+import leyline.game.state.PersistentFeedFacts
+import leyline.game.state.ProjectionState
+import leyline.game.state.PromptProjectionFacts
 import leyline.testkit.BoardTest
 import leyline.testkit.humanPlayer
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
 class AbilityWordScannerTest :
     BoardTest({
@@ -78,38 +89,53 @@ class AbilityWordScannerTest :
             }
         }
 
-        test("Delirium and Metalcraft rows name the controller's seat and carry no AbilityGrpId") {
+        test("Delirium and Metalcraft rows name the seat; LifeGainedThisTurn names its card and keeps AbilityGrpId") {
             // protocol: AbilityWordActive.affector-domain, AbilityWordActive.seat-no-grpid
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
                     addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
                     addCard("Razorfield Rhino", human, ZoneType.Battlefield)
+                    addCard("Poisoner's Apprentice", human, ZoneType.Battlefield)
                     addCard("Plains", human, ZoneType.Graveyard)
                 }
             val human = game.humanPlayer
+            human.lifeGainedThisTurn = 2
             val seat = game.registeredPlayers.indexOf(human) + 1
             val ox = b.instanceId(human.battlefield.card("Inquisitor's Ox"))
             val rhino = b.instanceId(human.battlefield.card("Razorfield Rhino"))
+            val apprentice = b.instanceId(human.battlefield.card("Poisoner's Apprentice"))
 
-            val results =
-                AbilityWordScanner
-                    .scan(
-                        battlefieldCards = human.getZone(ZoneType.Battlefield).cards.toList(),
-                        instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
-                        registryResolver = { card ->
-                            val grpId = b.cardRepository.findGrpIdByName(card.name) ?: 0
-                            b.abilityRegistryFor(card, b.cardRepository.findByGrpId(grpId))
-                        },
-                    ).filter { it.abilityWordName in setOf("Delirium", "Metalcraft") }
-                    .associateBy { it.abilityWordName }
+            val entries =
+                AbilityWordScanner.scan(
+                    battlefieldCards = human.getZone(ZoneType.Battlefield).cards.toList(),
+                    instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
+                    registryResolver = { card ->
+                        val grpId = b.cardRepository.findGrpIdByName(card.name) ?: 0
+                        b.abilityRegistryFor(card, b.cardRepository.findByGrpId(grpId))
+                    },
+                )
+            val rows =
+                PersistentAbilityWordFeedBuilder
+                    .build(
+                        events = emptyList(),
+                        snap = GsmSnapshot.forTest(abilityWordEntries = entries),
+                        prev = null,
+                        frameIds = FrameIdResolver(ProjectionState.initial().editor().identities),
+                        promptFacts = PromptProjectionFacts(),
+                        facts = PersistentFeedFacts(),
+                        references = ProjectionCardReferences(InMemoryCardRepository()),
+                    ).associateBy { row -> row.detailsList.single { it.key == DetailKeys.ABILITY_WORD_NAME }.getValueString(0) }
+
+            fun AnnotationInfo.hasAbilityGrpId() = detailsList.any { it.key == DetailKeys.ABILITY_GRP_ID_UPPER }
 
             assertSoftly {
-                results.keys shouldBe setOf("Delirium", "Metalcraft")
-                results.getValue("Delirium").instanceId shouldBe ox
-                results.getValue("Delirium").value shouldBe 1
-                results.getValue("Metalcraft").instanceId shouldBe rhino
-                results.values.map { it.affectorId }.toSet() shouldBe setOf(seat)
-                results.values.map { it.abilityGrpId }.toSet() shouldBe setOf(null)
+                rows.keys shouldContainAll setOf("Delirium", "Metalcraft", "LifeGainedThisTurn")
+                rows.getValue("Delirium").affectedIdsList shouldBe listOf(ox)
+                rows.getValue("Metalcraft").affectedIdsList shouldBe listOf(rhino)
+                listOf("Delirium", "Metalcraft").map { rows.getValue(it).affectorId } shouldBe listOf(seat, seat)
+                listOf("Delirium", "Metalcraft").map { rows.getValue(it).hasAbilityGrpId() } shouldBe listOf(false, false)
+                rows.getValue("LifeGainedThisTurn").affectorId shouldBe apprentice
+                rows.getValue("LifeGainedThisTurn").hasAbilityGrpId() shouldBe true
             }
         }
 

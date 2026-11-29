@@ -967,11 +967,6 @@ grouped by family, then by entity.
 
 #### AbilityWordActive
 
-- **`diverges`** — [AbilityWordActive.affector-domain](annotations/AbilityWordActive.md#AbilityWordActive.affector-domain) *(provisional statement)*
-  - Contract: `LifeGainedThisTurn` rows name the affected card.
-  - Leyline: names the controller's seat for `LifeGainedThisTurn`, which it
-    publishes for infusion triggers.
-  - Owner: `AbilityWordTriggerRecognizers`
 - **`diverges`** — [AbilityWordActive.update-in-place](annotations/AbilityWordActive.md#AbilityWordActive.update-in-place)
   - Contract: a change of `value` republishes the row under the same `id`.
   - Leyline: deletes the row and creates a new one when the value changes,

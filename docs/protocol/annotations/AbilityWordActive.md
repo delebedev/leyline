@@ -45,10 +45,10 @@ Persistent for tracked conditions; transient for a few one-time markers.
 ## Identity model
 
 Each name uses one `affectorId` domain. Conditions about a player's turn or
-board, such as `Raid`, `Morbid`, `Infusion` and `Delirium`, name the seat of
-the player they are evaluated for. Counts kept for a card, such as
-`Threshold`, `LifeGainedThisTurn` and `CollectEvidenceCount`, name the
-affected card itself. `affectedIds` holds instance IDs; `AbilityGrpId` is an
+board, such as `Raid`, `Morbid`, `Infusion`, `Delirium` and `Metalcraft`,
+name the seat of the player they are evaluated for. Counts kept for a card,
+such as `Threshold`, `LifeGainedThisTurn` and `CollectEvidenceCount`, name
+the affected card itself. `affectedIds` holds instance IDs; `AbilityGrpId` is an
 ability definition.
 
 ## Lifecycle
@@ -84,7 +84,8 @@ evaluates the condition itself. [Qualification](Qualification.md) and
   `Metalcraft` `MUST` carry a seat as `affectorId`. Rows named `Threshold`, `LifeGainedThisTurn`
   or `CollectEvidenceCount` `MUST` carry the affected card as `affectorId`.
 - <a id="AbilityWordActive.seat-no-grpid"></a>**AbilityWordActive.seat-no-grpid.**
-  A row whose `affectorId` is a seat `MUST NOT` carry `AbilityGrpId`.
+  *(provisional)* A row whose `affectorId` is a seat `MUST NOT` carry
+  `AbilityGrpId`.
 
 ## Open points
 
