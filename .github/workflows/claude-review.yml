@@ -100,7 +100,7 @@ jobs:
           # exist only in its run summary.
           mode="full"
           if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" "$head" 2>/dev/null &&
-            ! jq -e '.body | test("did not post inline")' "$DIR/last-verdict.json" >/dev/null; then
+            ! jq -e '.body | test("\n- Important findings did not post inline; see this run.s summary\\.")' "$DIR/last-verdict.json" >/dev/null; then
             if [ "$prev" = "$head" ]; then
               mode="same"
             elif [ -z "$(git rev-list --merges "$prev..$head")" ]; then
@@ -130,7 +130,7 @@ jobs:
                 }
               }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]' |
             jq -s 'map(select(.comments.nodes[0].author.login == "github-actions") | {
-                id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
+                id, path, line, original_line: .originalLine, resolved: .isResolved, outdated: .isOutdated,
                 finding: .comments.nodes[0].body,
                 replies: [.comments.nodes[1:][]
                   | select(.author.login != "github-actions" and (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
@@ -159,9 +159,13 @@ jobs:
                 echo "The review target $prev..$head holds the commits pushed since the last complete review of this pull request, which reviewed $prev. Review that range and the code it directly affects; the rest of the pull request was reviewed already."
                 echo "A problem that was already in the code at $prev, which the new commits neither cause nor change, is one the earlier review missed. Post it only when it is a real defect, and start its comment with \`Advisory (previously missed):\` before the severity word. Problems that the new commits cause, also on lines they leave unchanged, are ordinary findings."
               fi
-              echo "Earlier review threads on this pull request are listed below; $DIR/threads.json has each in full with its replies. Do not post a finding that an earlier thread already raises about the same code, whatever its state: another step follows those threads up. Post it anyway when the new commits bring back a problem that a resolved thread records as fixed, or copy a known problem into other code. An outdated thread's line is from an earlier commit."
+              echo "Earlier review threads on this pull request are listed below; $DIR/threads.json has each in full with its replies. Do not post a finding that an earlier thread already raises about the same code, whatever its state: another step follows those threads up. Post it anyway when the new commits bring back a problem that a resolved thread records as fixed, or copy a known problem into other code."
               echo
-              jq -r '.[-60:][] | "- \(if .resolved then "resolved" else "open" end)\(if .outdated then ", outdated" else "" end) `\(.path):\(.line)`: \(.finding | gsub("\\s+"; " ") | .[0:300])"' "$DIR/threads.json"
+              jq -r '.[-60:][]
+                | (if .line != null then "`\(.path):\(.line)`"
+                  elif .original_line != null then "`\(.path)` (line \(.original_line) in an earlier commit)"
+                  else "`\(.path)`" end) as $where
+                | "- \(if .resolved then "resolved" else "open" end)\(if .outdated then ", outdated" else "" end) \($where): \(.finding | gsub("\\s+"; " ") | .[0:300])"' "$DIR/threads.json"
             } > "$DIR/system-prompt.md"
             echo "review_args=--add-dir $DIR" >> "$GITHUB_OUTPUT"
             {
@@ -211,6 +215,31 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
             --json-schema '{"type":"object","required":["threads"],"additionalProperties":false,"properties":{"threads":{"type":"array","items":{"type":"object","required":["id","status","reason"],"additionalProperties":false,"properties":{"id":{"type":"string"},"status":{"enum":["fixed","answered","open"]},"reason":{"type":"string"}}}}}}'
 
+      # The verdict job resolves the threads that the sort settled only after the
+      # review, so the review learns of them here: a problem it still sees in
+      # one of them is a new finding, not a duplicate.
+      - id: context
+        name: Tell the review what the sort settled
+        if: steps.start.outputs.system_prompt != ''
+        shell: bash
+        env:
+          DIR: ${{ runner.temp }}/claude-review
+          CLASSIFIED: ${{ steps.classify.outputs.structured_output }}
+        run: |
+          settled=$(jq -r --slurpfile threads "$DIR/threads.json" '
+            ($threads[0] | map({(.id): .path}) | add // {}) as $paths
+            | .threads[]? | select(.status != "open") | "- \(.status) `\($paths[.id] // "unknown")`: \(.reason | gsub("\\s+"; " "))"' <<<"$CLASSIFIED" 2>/dev/null || true)
+          {
+            echo "system_prompt<<SYSTEM_PROMPT_END"
+            cat "$DIR/system-prompt.md"
+            if [ -n "$settled" ]; then
+              echo
+              echo "Another step judged these open threads settled and resolves them after this review. If the problem one of them describes is still in the code, post it as a new finding:"
+              echo "$settled"
+            fi
+            echo "SYSTEM_PROMPT_END"
+          } >> "$GITHUB_OUTPUT"
+
       # Both sessions write the same execution file. The verdict reads the
       # review's, so a review that never wrote one cannot borrow the sort's.
       - name: Clear the sort's execution file
@@ -225,7 +254,7 @@ jobs:
         timeout-minutes: 20
         env:
           # The action appends this to the session's system prompt.
-          APPEND_SYSTEM_PROMPT: ${{ steps.start.outputs.system_prompt }}
+          APPEND_SYSTEM_PROMPT: ${{ steps.context.outputs.system_prompt }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job token posts the review, so no GitHub App or OIDC exchange is needed.
@@ -326,6 +355,12 @@ jobs:
                   answered) text="Settled by the reply: $reason" ;;
                   *) continue ;;
                 esac
+                # A push during the updates makes the sort's judgement stale.
+                now=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid || true)
+                if [ "$now" != "$HEAD_SHA" ]; then
+                  add_incomplete "- The head moved to ${now:-an unknown commit} while earlier threads were being resolved."
+                  break
+                fi
                 if gh api graphql -f thread="$id" -f body="$text" -f query='
                     mutation($thread: ID!, $body: String!) {
                       addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id } }
