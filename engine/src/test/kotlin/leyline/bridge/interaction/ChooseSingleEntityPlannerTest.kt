@@ -133,7 +133,7 @@ class ChooseSingleEntityPlannerTest :
         }
 
         test("ChangeZone without looking chooses among its library cards instead of searching") {
-            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
+            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True", "ChangeType" to "Card.IsRemembered")), candidateRefs = libraryRefs)
 
             assertSoftly(plan) {
                 routePolicy shouldBe ChooseSingleEntityRoutePolicy.Prompt

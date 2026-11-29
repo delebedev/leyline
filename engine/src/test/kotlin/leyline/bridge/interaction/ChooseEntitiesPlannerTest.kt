@@ -105,7 +105,7 @@ class ChooseEntitiesPlannerTest :
         }
 
         test("ChangeZone without looking chooses among identified library cards instead of searching") {
-            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
+            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True", "ChangeType" to "Card.IsRemembered")), candidateRefs = libraryRefs)
             assertSoftly(plan) {
                 semantic shouldBe PromptSemantic.SelectNResolution
                 candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable

@@ -47,18 +47,33 @@ object SpellAbilityShapes {
         (sa?.alternativeCost ?: sa?.rootAbility?.alternativeCost) in
             setOf(AlternativeCost.Warp, AlternativeCost.Foretold, AlternativeCost.Evoke)
 
-    /** A zone change from a library that searches it; [isLibraryChoiceWithoutSearch] is the one that does not. */
-    fun isLibrarySearch(sa: SpellAbility?): Boolean = sa != null && sa.isLibraryZoneChange() && !sa.hasParam("NoLooking")
+    /**
+     * A zone change treated as a library search when its candidates are library cards. Forge has no
+     * default origin, so an absent Origin keeps this rule rather than narrowing it.
+     * [isLibraryChoiceWithoutSearch] is the one exception.
+     */
+    fun isLibrarySearch(sa: SpellAbility?): Boolean = sa?.api == ApiType.ChangeZone && !isLibraryChoiceWithoutSearch(sa)
 
     /**
-     * A zone change from a library that Forge resolves without searching (NoLooking), such as
-     * Elemental Teachings' opponent picking two of the revealed lands or Cultivate splitting its
-     * revealed lands. Only the offered cards are shown to the chooser; the rest of the library stays hidden.
+     * A zone change from a library that Forge resolves without searching (NoLooking) over cards an
+     * earlier step identified: Elemental Teachings' opponent picking two of the revealed lands, or
+     * Cultivate splitting its revealed lands. Library is reached through Origin or OriginAlternative,
+     * as Forge resolves a hidden origin. Only the offered cards are shown to the chooser.
+     * A NoLooking zone change over unidentified cards stays a search.
      */
-    fun isLibraryChoiceWithoutSearch(sa: SpellAbility?): Boolean = sa != null && sa.isLibraryZoneChange() && sa.hasParam("NoLooking")
+    fun isLibraryChoiceWithoutSearch(sa: SpellAbility?): Boolean =
+        sa != null &&
+            sa.api == ApiType.ChangeZone &&
+            sa.hasParam("NoLooking") &&
+            (sa.paramTokens("Origin") + sa.paramTokens("OriginAlternative")).any { it.equals("Library", ignoreCase = true) } &&
+            sa.movesCardsItIdentified()
 
-    private fun SpellAbility.isLibraryZoneChange(): Boolean =
-        api == ApiType.ChangeZone && paramTokens("Origin").any { it.equals("Library", ignoreCase = true) }
+    private fun SpellAbility.movesCardsItIdentified(): Boolean {
+        val defined = getParam("ChooseFromDefined") ?: getParam("Defined")
+        if (defined != null) return defined.substringBefore('.') in IDENTIFIED_DEFINED
+        val changeType = getParam("ChangeType") ?: return false
+        return changeType.split(',').all(IDENTIFIED_VALID::containsMatchIn)
+    }
 
     fun isReconfigureAttach(sa: SpellAbility?): Boolean = sa?.api == ApiType.Attach && sa.getParam("PrecostDesc") == "Reconfigure"
 

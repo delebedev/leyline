@@ -546,8 +546,7 @@ class SearchWindowCaptureTest :
                         "humanlibrary=Grizzly Bears;Plains;Island;Swamp",
                     ),
                 )
-            val library = board.human.getZone(ZoneType.Library).cards
-            val revealed = library.filter { it.name == "Plains" || it.name == "Island" }
+            val revealed = listOf(board.human.library.card("Plains"), board.human.library.card("Island"))
             val choice =
                 board.human.hand
                     .card("Cultivate")

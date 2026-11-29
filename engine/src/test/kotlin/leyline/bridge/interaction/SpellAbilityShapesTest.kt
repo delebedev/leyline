@@ -56,20 +56,36 @@ class SpellAbilityShapesTest :
             }
         }
 
-        test("library zone changes split into searches and choices without searching") {
+        test("library zone changes split into searches and choices among identified cards without searching") {
             fun changeZone(params: Map<String, String>) = AbilitySub(ApiType.ChangeZone, Card(7, null), null, params)
 
-            val search = changeZone(mapOf("Origin" to "Library,Graveyard"))
-            val noLooking = changeZone(mapOf("Origin" to "Library", "NoLooking" to "True"))
-            val handNoLooking = changeZone(mapOf("Origin" to "Hand", "NoLooking" to "True"))
+            val identified = mapOf("NoLooking" to "True", "ChangeType" to "Land.Basic+IsRemembered")
+            val noLooking = changeZone(identified + ("Origin" to "Library"))
+            val alternative = changeZone(identified + mapOf("Origin" to "Graveyard", "OriginAlternative" to "Library"))
+            val noOrigin = changeZone(identified)
+            val unidentified = changeZone(mapOf("Origin" to "Library", "NoLooking" to "True", "ChangeType" to "Plains.YouCtrl"))
+            val definedChosen = changeZone(mapOf("Origin" to "Library", "NoLooking" to "True", "Defined" to "ChosenCard"))
+            val handNoLooking = changeZone(identified + ("Origin" to "Hand"))
             assertSoftly {
-                SpellAbilityShapes.isLibrarySearch(search) shouldBe true
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(search) shouldBe false
-                SpellAbilityShapes.isLibrarySearch(noLooking) shouldBe false
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(noLooking) shouldBe true
-                SpellAbilityShapes.isLibrarySearch(handNoLooking) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(noLooking) shouldBe false
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(alternative) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(definedChosen) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(
+                    changeZone(
+                        identified + ("Origin" to "Library") + ("ChangeType" to "Land.IsRemembered,Plains"),
+                    ),
+                ) shouldBe
+                    false
+                // Forge has no default origin: an absent or non-library Origin keeps the search rule.
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(noOrigin) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(noOrigin) shouldBe true
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(handNoLooking) shouldBe false
-                SpellAbilityShapes.isLibrarySearch(changeZone(mapOf("Origin" to "Hand"))) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(handNoLooking) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(unidentified) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(unidentified) shouldBe true
+                SpellAbilityShapes.isLibrarySearch(changeZone(mapOf("OriginAlternative" to "Library"))) shouldBe true
+                SpellAbilityShapes.isLibrarySearch(changeZone(mapOf("Origin" to "Library,Graveyard"))) shouldBe true
                 SpellAbilityShapes.isLibrarySearch(null) shouldBe false
             }
         }

@@ -185,15 +185,19 @@ class ChooseCardsForEffectPlannerTest :
                     .plan(context(changeZoneSa(), optionCount = libraryRefs.size + 1, candidateRefs = libraryRefs))
                     .semantic shouldBe PromptSemantic.SelectNResolution
                 ChooseCardsForEffectPlanner
-                    .plan(context(changeZoneSa(mapOf("NoLooking" to "True")), candidateRefs = libraryRefs))
-                    .let { plan ->
+                    .plan(
+                        context(
+                            changeZoneSa(mapOf("NoLooking" to "True", "ChangeType" to "Card.IsRemembered")),
+                            candidateRefs = libraryRefs,
+                        ),
+                    ).let { plan ->
                         plan.semantic shouldBe PromptSemantic.SelectNResolution
                         plan.resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
                         plan.candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
                     }
                 ChooseCardsForEffectPlanner
-                    .plan(context(abilitySub(api = ApiType.ChangeZone, params = mapOf("Origin" to "Hand")), candidateRefs = libraryRefs))
-                    .semantic shouldBe PromptSemantic.SelectNResolution
+                    .plan(context(changeZoneSa(mapOf("NoLooking" to "True", "ChangeType" to "Card.nonLand")), candidateRefs = libraryRefs))
+                    .semantic shouldBe PromptSemantic.Search
                 ChooseCardsForEffectPlanner.plan(context(changeZoneSa())).let { plan ->
                     plan.semantic shouldBe PromptSemantic.SelectNResolution
                     plan.candidateRefsPolicy shouldBe CandidateRefsPolicy.SelectableAndUnfilteredForResolution
