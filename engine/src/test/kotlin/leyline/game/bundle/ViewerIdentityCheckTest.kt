@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
 import leyline.game.codes.DetailKeys
@@ -31,10 +32,11 @@ class ViewerIdentityCheckTest :
             objects: List<GameObjectInfo> = emptyList(),
             annotations: List<AnnotationInfo> = emptyList(),
             zones: List<ZoneInfo> = emptyList(),
+            seat: Int = 1,
         ) = GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.GameStateMessage_695e)
-            .addSystemSeatIds(1)
+            .addSystemSeatIds(seat)
             .setGameStateMessage(
                 GameStateMessage
                     .newBuilder()
@@ -44,13 +46,15 @@ class ViewerIdentityCheckTest :
                     .addAllZones(zones),
             ).build()
 
-        fun groupReq(vararg ids: Int) =
-            GREToClientMessage
-                .newBuilder()
-                .setType(GREMessageType.GroupReq_695e)
-                .addSystemSeatIds(1)
-                .setGroupReq(GroupReq.newBuilder().addAllInstanceIds(ids.toList()))
-                .build()
+        fun groupReq(
+            vararg ids: Int,
+            seat: Int = 1,
+        ) = GREToClientMessage
+            .newBuilder()
+            .setType(GREMessageType.GroupReq_695e)
+            .addSystemSeatIds(seat)
+            .setGroupReq(GroupReq.newBuilder().addAllInstanceIds(ids.toList()))
+            .build()
 
         fun violations(vararg batches: List<GREToClientMessage>): List<String> =
             InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
@@ -134,5 +138,108 @@ class ViewerIdentityCheckTest :
                 violations(listOf(gsm(1, listOf(opponentLibraryCard)), groupReq(202))) shouldHaveSize 1
                 violations(listOf(gsm(1, listOf(handCard), zones = listOf(revealedHand)))).shouldBeEmpty()
             }
+        }
+
+        test("an ability grpid on a face-down object is not its identity") {
+            val faceDown =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(300)
+                    .setGrpId(3)
+                    .setType(GameObjectType.Card)
+                    .setZoneId(ZoneIds.BATTLEFIELD)
+                    .setVisibility(Visibility.Public)
+                    .setIsFacedown(true)
+                    .build()
+            val grantedHaste =
+                AnnotationInfo
+                    .newBuilder()
+                    .addType(AnnotationType.AddAbility_af5a)
+                    .setAffectorId(7002)
+                    .addAffectedIds(300)
+                    .addDetails(KeyValuePairInfo.newBuilder().setKey(DetailKeys.GRPID).addValueInt32(9))
+                    .build()
+
+            violations(listOf(gsm(1, listOf(faceDown), listOf(grantedHaste)))) shouldBe emptyList()
+        }
+
+        test("a granted look names every seat that may look; a one-viewer candidate still needs a request") {
+            val revealedTop =
+                opponentLibraryCard
+                    .toBuilder()
+                    .clearViewers()
+                    .addViewers(1)
+                    .addViewers(2)
+                    .build()
+            assertSoftly {
+                violations(listOf(gsm(1, listOf(revealedTop)))) shouldBe emptyList()
+                // A prompt candidate projected for its viewer alone, as the #868 overlay did.
+                violations(listOf(gsm(1, listOf(opponentLibraryCard)))) shouldHaveSize 1
+            }
+        }
+
+        test("a seeded baseline gives each seat its zone viewers and face-down objects") {
+            val revealedHand =
+                ZoneInfo
+                    .newBuilder()
+                    .setZoneId(ZoneIds.P2_HAND)
+                    .addViewers(2)
+                    .addViewers(1)
+                    .build()
+            val faceDown =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(300)
+                    .setGrpId(3)
+                    .setType(GameObjectType.Card)
+                    .setZoneId(ZoneIds.STACK)
+                    .setVisibility(Visibility.Public)
+                    .setIsFacedown(true)
+                    .build()
+            val resolution =
+                AnnotationInfo
+                    .newBuilder()
+                    .addType(AnnotationType.ResolutionStart)
+                    .setAffectorId(300)
+                    .addAffectedIds(300)
+                    .addDetails(KeyValuePairInfo.newBuilder().setKey(DetailKeys.GRPID).addValueInt32(7000))
+                    .build()
+            val handCard =
+                opponentLibraryCard
+                    .toBuilder()
+                    .setZoneId(ZoneIds.P2_HAND)
+                    .setVisibility(Visibility.Public)
+                    .build()
+            val checker = InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+            checker.seedFull(
+                GameStateMessage
+                    .newBuilder()
+                    .setType(GameStateType.Full)
+                    .setGameStateId(1)
+                    .addZones(revealedHand)
+                    .addGameObjects(faceDown)
+                    .build(),
+            )
+            checker.processAll(listOf(gsm(2, listOf(handCard)), gsm(3, annotations = listOf(resolution))))
+
+            val found = checker.violations.map { it.message }
+            assertSoftly {
+                found shouldHaveSize 1
+                found.first() shouldContain "face-down object 300"
+            }
+        }
+
+        test("an unexplained identity is reported at the next request without a batch end") {
+            val checker = InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+            checker.process(gsm(1, listOf(opponentLibraryCard)))
+            checker.process(gsm(2))
+            checker.process(groupReq(999))
+            checker.process(groupReq(201))
+
+            checker.violations.map { it.gsId } shouldBe listOf(1)
+        }
+
+        test("a request to one seat explains nothing another seat receives") {
+            violations(listOf(groupReq(201, seat = 2), gsm(1, listOf(opponentLibraryCard)))) shouldHaveSize 1
         }
     })

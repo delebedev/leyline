@@ -4,20 +4,24 @@ import com.google.protobuf.Descriptors.FieldDescriptor.JavaType
 import com.google.protobuf.Message
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 /**
- * Checks the messages one seat receives for card identities that seat may not know.
+ * Checks the messages each seat receives for card identities that seat may not know.
  *
  * - A private object lists the receiving seat among its viewers.
  * - An object shown face-down to a seat that is not its viewer keeps that face-down
- *   identity in every annotation `grpid` until the seat receives it face up.
- * - A card identity in another seat's library, hand or sideboard needs that zone to list the
- *   receiving seat as a viewer (a revealed hand), or a request sent to the seat that names the
- *   object by the end of the batch it arrives in.
+ *   identity in the `grpid` of its resolution annotations until the seat receives it face up.
+ * - A card identity in another seat's library, hand or sideboard needs one of: the zone lists
+ *   the receiving seat as a viewer (a revealed hand); the object's own viewers list the seat
+ *   and another seat (a granted look); or the seat's next request, or a request earlier in the
+ *   same batch, names the object. A request settles what it leaves unexplained, and so does
+ *   the end of the batch.
  */
 internal class ViewerIdentityCheck {
     private class Unexplained(
@@ -25,29 +29,44 @@ internal class ViewerIdentityCheck {
         val message: String,
     )
 
-    /** Instance id to the face-down grpId the receiving seat was last shown. */
-    private val concealed = mutableMapOf<Int, Int>()
+    private class SeatState {
+        /** Instance id to the face-down grpId the seat was last shown. */
+        val concealed = mutableMapOf<Int, Int>()
 
-    /** Zone id to the viewers it was last delivered with. */
-    private val zoneViewers = mutableMapOf<Int, List<Int>>()
+        /** Zone id to the viewers it was last delivered with. */
+        val zoneViewers = mutableMapOf<Int, List<Int>>()
 
-    /** Ids a request sent to the receiving seat named; the request shows the seat those objects. */
-    private val named = mutableSetOf<Int>()
-    private val unexplained = linkedMapOf<Int, Unexplained>()
+        /** Card ids the seat's latest request offers; a new request replaces them and settles what it leaves unexplained. */
+        val named = mutableSetOf<Int>()
+        val unexplained = linkedMapOf<Int, Unexplained>()
+    }
+
+    private val seats = mutableMapOf<Int, SeatState>()
+    private var seed: GameStateMessage? = null
+
+    /** Records a baseline every seat's state starts from; reports nothing. */
+    fun seed(gsm: GameStateMessage) {
+        seed = gsm
+        seats.forEach { (seat, state) -> absorb(state, gsm, seat) }
+    }
 
     fun check(
         msg: GREToClientMessage,
         report: (Int, String) -> Unit,
     ) {
         val seat = msg.systemSeatIdsList.singleOrNull() ?: return
+        val state = seats.getOrPut(seat) { SeatState().also { fresh -> seed?.let { absorb(fresh, it, seat) } } }
         if (!msg.hasGameStateMessage()) {
-            collectIds(msg, named)
-            unexplained.keys.removeAll(named)
+            if (msg.type in PROMPT_GRE_TYPES) {
+                state.named.clear()
+                collectCandidateIds(msg, state.named)
+                state.unexplained.keys.removeAll(state.named)
+                flush(state, report)
+            }
             return
         }
         val gsm = msg.gameStateMessage
-        gsm.diffDeletedInstanceIdsList.forEach(concealed::remove)
-        gsm.zonesList.forEach { zoneViewers[it.zoneId] = it.viewersList }
+        absorb(state, gsm, seat)
         for (obj in gsm.gameObjectsList) {
             if (obj.visibility == Visibility.Private && seat !in obj.viewersList) {
                 report(
@@ -55,13 +74,8 @@ internal class ViewerIdentityCheck {
                     "seat $seat received private object ${obj.instanceId} (grpId ${obj.grpId}) for viewers ${obj.viewersList}",
                 )
             }
-            if (obj.isFacedown && seat !in obj.viewersList) {
-                concealed[obj.instanceId] = obj.grpId
-            } else {
-                concealed.remove(obj.instanceId)
-            }
-            if (revealsHiddenCard(obj, seat)) {
-                unexplained[obj.instanceId] =
+            if (revealsHiddenCard(state, obj, seat)) {
+                state.unexplained[obj.instanceId] =
                     Unexplained(
                         gsm.gameStateId,
                         "seat $seat received grpId ${obj.grpId} for object ${obj.instanceId} in hidden zone ${obj.zoneId} " +
@@ -70,53 +84,89 @@ internal class ViewerIdentityCheck {
             }
         }
         for (annotation in gsm.annotationsList + gsm.persistentAnnotationsList) {
+            if (annotation.typeList.none { it in IDENTITY_ANNOTATIONS }) continue
             val shown =
                 annotation.detailsList
                     .firstOrNull { it.key == DetailKeys.GRPID }
                     ?.valueInt32List
                     ?.singleOrNull() ?: continue
-            val id = (annotation.affectedIdsList + annotation.affectorId).firstOrNull { it in concealed } ?: continue
-            val faceDown = concealed.getValue(id)
+            val faceDown = state.concealed[annotation.affectorId] ?: continue
             if (shown != 0 && shown != faceDown) {
                 report(
                     gsm.gameStateId,
-                    "seat $seat received grpid $shown in ${annotation.typeList} for face-down object $id shown as $faceDown",
+                    "seat $seat received grpid $shown in ${annotation.typeList} for face-down object ${annotation.affectorId} " +
+                        "shown as $faceDown",
                 )
             }
         }
     }
 
-    /** A card identity in another seat's hidden zone that neither the zone's viewers nor a request explain yet. */
+    /** Reports identities that no request explained by the end of their batch. */
+    fun endBatch(report: (Int, String) -> Unit) {
+        seats.values.forEach { flush(it, report) }
+    }
+
+    private fun flush(
+        state: SeatState,
+        report: (Int, String) -> Unit,
+    ) {
+        state.unexplained.values.forEach { report(it.gsId, it.message) }
+        state.unexplained.clear()
+    }
+
+    private fun absorb(
+        state: SeatState,
+        gsm: GameStateMessage,
+        seat: Int,
+    ) {
+        gsm.diffDeletedInstanceIdsList.forEach(state.concealed::remove)
+        gsm.zonesList.forEach { state.zoneViewers[it.zoneId] = it.viewersList }
+        for (obj in gsm.gameObjectsList) {
+            if (obj.isFacedown && seat !in obj.viewersList) {
+                state.concealed[obj.instanceId] = obj.grpId
+            } else {
+                state.concealed.remove(obj.instanceId)
+            }
+        }
+    }
+
+    /**
+     * A card identity in another seat's hidden zone that nothing explains yet. A look granted by
+     * Forge names every seat that may look, so it lists the zone's owner or every seat; a prompt
+     * candidate projected for one viewer lists that viewer alone and needs the request instead.
+     */
     private fun revealsHiddenCard(
+        state: SeatState,
         obj: GameObjectInfo,
         seat: Int,
     ): Boolean {
         val owner = HIDDEN_ZONE_OWNERS[obj.zoneId] ?: return false
-        if (owner == seat || seat in zoneViewers[obj.zoneId].orEmpty()) return false
-        return obj.type != GameObjectType.RevealedCard && obj.grpId != 0 && obj.instanceId !in named
+        if (owner == seat || seat in state.zoneViewers[obj.zoneId].orEmpty()) return false
+        if (seat in obj.viewersList && obj.viewersList.any { it != seat }) return false
+        return obj.type != GameObjectType.RevealedCard && obj.grpId != 0 && obj.instanceId !in state.named
     }
 
-    /** Reports identities that no request in their batch explained. */
-    fun endBatch(report: (Int, String) -> Unit) {
-        unexplained.values.forEach { report(it.gsId, it.message) }
-        unexplained.clear()
-    }
-
-    private fun collectIds(
+    /** Collects the object ids a request offers as candidates or targets. */
+    private fun collectCandidateIds(
         message: Message,
         into: MutableSet<Int>,
     ) {
         for ((field, value) in message.allFields) {
             val values = if (field.isRepeated) value as List<*> else listOf(value)
             when {
-                field.javaType == JavaType.MESSAGE -> values.forEach { collectIds(it as Message, into) }
-                field.javaType == JavaType.INT && field.name !in SEQUENCE_FIELDS -> values.forEach { into += it as Int }
+                field.javaType == JavaType.MESSAGE -> values.forEach { collectCandidateIds(it as Message, into) }
+                field.javaType == JavaType.INT && field.name in CANDIDATE_FIELDS -> values.forEach { into += it as Int }
             }
         }
     }
 
     private companion object {
-        val SEQUENCE_FIELDS = setOf("msgId", "gameStateId", "respId", "prevGameStateId")
+        /** Request fields that carry offered object ids (groups, selections, searches, orders, targets, actions). */
+        val CANDIDATE_FIELDS =
+            setOf("instanceId", "instanceIds", "ids", "unfilteredIds", "itemsToSearch", "itemsSought", "targetInstanceId", "targetIds")
+
+        /** Annotations whose `grpid` names the card itself rather than an ability. */
+        val IDENTITY_ANNOTATIONS = setOf(AnnotationType.ResolutionStart, AnnotationType.ResolutionComplete)
 
         /** Library, hand and sideboard zone ids, to their owning seat. */
         val HIDDEN_ZONE_OWNERS =
