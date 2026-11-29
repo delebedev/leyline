@@ -600,7 +600,7 @@ object StateMapper {
                 annotationJournal = annotationJournal,
             )
 
-        transferResult = LinkedFaceCompanionProjector.append(transferResult, snap, editor, environment, frameIds, revealedHandSeat)
+        transferResult = LinkedFaceCompanionProjector.append(transferResult, snap, editor, environment, frameIds, prev, revealedHandSeat)
         for (seat in snap.seats) {
             val companion = seat.companion ?: continue
             if (companion.available) continue

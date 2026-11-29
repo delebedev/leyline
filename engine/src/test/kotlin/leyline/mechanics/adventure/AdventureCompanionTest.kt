@@ -9,12 +9,17 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantChecker
+import leyline.game.bundle.InvariantSelection
 import leyline.game.event.FrameEventLog
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.LinkedFaceRole
 import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import leyline.testkit.StateMapperShell as StateMapper
@@ -267,5 +272,45 @@ class AdventureCompanionTest :
                 owner.map { it.visibility }.toSet() shouldBe setOf(Visibility.Private)
                 owner.map { it.viewersList }.toSet() shouldBe setOf(listOf(2))
             }
+        }
+        test("a face-down exiled card shuffled into its owner's library shows no opponent its identity") {
+            val board =
+                startWithBoard { _, _, ai ->
+                    addCard("Bonecrusher Giant", ai, ZoneType.Exile)
+                }
+            val giant = board.ai.exile.card("Bonecrusher Giant")
+            giant.turnFaceDown(true)
+            val prev = SnapshotCapture.run(board.game, board.bridge, "test", 1)
+            board.game.action.moveToLibrary(giant, -1, null, null)
+            val cur = SnapshotCapture.run(board.game, board.bridge, "test", 2)
+            val opponentDiff =
+                StateMapper
+                    .buildDiff(
+                        prev,
+                        cur,
+                        FrameEventLog.EMPTY,
+                        2,
+                        "test",
+                        board.bridge,
+                        viewingSeatId = 1,
+                        effectFacts = board.bridge.materializeEffectProjectionFacts(),
+                        abilityExhaustionFacts = leyline.game.state.AbilityExhaustionFacts(),
+                    ).gsm
+            val violations =
+                InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+                    .apply {
+                        processAll(
+                            listOf(
+                                GREToClientMessage
+                                    .newBuilder()
+                                    .setType(GREMessageType.GameStateMessage_695e)
+                                    .addSystemSeatIds(1)
+                                    .setGameStateMessage(opponentDiff)
+                                    .build(),
+                            ),
+                        )
+                    }.violations
+
+            violations.map { it.message } shouldBe emptyList()
         }
     })
