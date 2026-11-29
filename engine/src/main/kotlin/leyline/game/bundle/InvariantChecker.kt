@@ -130,7 +130,10 @@ class InvariantChecker(
 
             for ((i, gsm) in gsms.withIndex()) {
                 val gsId = gsm.gameStateId
-                if (gsId == 0) continue
+                if (gsId == 0) {
+                    violations.add(Violation(i, gsId, "gsid_monotonicity", "gsId not monotonic: got 0, expected > $highWater"))
+                    continue
+                }
                 if (highWater > 0 && gsId <= highWater) {
                     violations.add(
                         Violation(
@@ -168,6 +171,9 @@ class InvariantChecker(
     private fun checkGsIdChain(gsm: GameStateMessage) {
         val gsId = gsm.gameStateId
         if (gsId == 0) {
+            if (selection.includes(InvariantCheck.GsIdMonotonicity)) {
+                record(gsId, "gsid_monotonicity", "gsId not monotonic: got 0, expected > $highWaterGsId")
+            }
             return
         }
         if (
@@ -501,10 +507,8 @@ class InvariantChecker(
 }
 
 /**
- * Minimal client state accumulator for runtime use.
- *
- * Same logic as test-only ClientAccumulator but in main source scope.
- * Processes Full/Diff GSMs, tracks objects and zones for invariant checking.
+ * Tracks the turn info, objects and zones that the ordering and transition
+ * checks read, applying Full and Diff GSMs as a client would.
  */
 class RuntimeAccumulator {
     var turnInfo: TurnInfo? = null

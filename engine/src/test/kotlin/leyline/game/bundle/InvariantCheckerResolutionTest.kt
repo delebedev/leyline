@@ -92,7 +92,7 @@ class InvariantCheckerResolutionTest :
 
         // --- resolution_transfer_ordering tests ---
 
-        fun resolutionChecker() = checkerFor("resolution diagnostic", InvariantCheck.ResolutionTransferOrdering)
+        fun resolutionChecker() = checkerFor("resolution ordering check", InvariantCheck.ResolutionTransferOrdering)
 
         test("resolution_transfer_ordering violation when stack Resolve ZT lands before ResolutionStart") {
             // protocol: AnnotationOrdering.resolution-bracket, ResolutionComplete.before-resolve-transfer

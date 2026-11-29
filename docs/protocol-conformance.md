@@ -67,6 +67,17 @@ same-frame chains defer projection checks only with an ordered successor pair
 and a later transfer from the current destination. Other transfer
 families and shuffle-only identity changes remain outside this check.
 
+The default validator also enforces annotation order. `AnnotationOrdering`
+rejects a frame `AnnotationOrderEnforcer` would reorder, which covers
+`AnnotationOrdering.identity-first`. It is stricter than the Contract where
+`docs/protocol/implementation.md` lists the enforcer's divergences.
+`PhaseFirst` places a frame's leading phase markers first
+(`AnnotationOrdering.draw-block`). `ResolutionTransferOrdering` keeps each
+resolution's effect transfers inside its own `ResolutionStart` and
+`ResolutionComplete` and its stack exit after them
+(`AnnotationOrdering.resolution-bracket`,
+`ResolutionComplete.before-resolve-transfer`).
+
 `InvariantCheckerTransitionTest` covers malformed pairs, ordering, retirement and projection
 with valid Limbo, hidden and chained controls. The Lightning Bolt contract replay
 also rejects altered cast pairs and destination projection. `OmenLifecycleTest`

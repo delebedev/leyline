@@ -86,7 +86,7 @@ class ValidatingMessageSinkTest :
 
         fun selectedSink(selection: InvariantSelection) = ValidatingMessageSink(strict = false, selection = selection)
 
-        fun diagnosticSink(
+        fun focusedSink(
             reason: String,
             vararg checks: InvariantCheck,
         ) = selectedSink(InvariantSelection.only(reason, *checks))
@@ -169,6 +169,16 @@ class ValidatingMessageSinkTest :
             sink.send(listOf(greMessage(msgId = 2, gsm = gsm2)))
 
             sink.violations shouldBe listOf("gsId=3 gsId not monotonic: got 3, expected > 5")
+        }
+
+        test("Detects a GSM without a gsId") {
+            // protocol: Messages.gsid-advances
+            val sink = lenientSink()
+
+            sink.send(listOf(greMessage(msgId = 1, gsm = gsm(gsId = 5, type = GameStateType.Full))))
+            sink.send(listOf(greMessage(msgId = 2, gsm = gsm(gsId = 0))))
+
+            sink.violations shouldBe listOf("gsId=0 gsId not monotonic: got 0, expected > 5")
         }
 
         test("Detects a repeated gsId") {
@@ -294,7 +304,7 @@ class ValidatingMessageSinkTest :
 
         test("Detects ObjectIdChanged after annotation referencing its newId") {
             // protocol: AnnotationOrdering.identity-first
-            val sink = diagnosticSink("annotation ordering diagnostic", InvariantCheck.AnnotationOrdering)
+            val sink = focusedSink("annotation ordering check", InvariantCheck.AnnotationOrdering)
 
             val zt =
                 AnnotationInfo
@@ -325,7 +335,7 @@ class ValidatingMessageSinkTest :
         }
 
         test("No violation when ObjectIdChanged precedes referencing annotation") {
-            val sink = diagnosticSink("annotation ordering diagnostic", InvariantCheck.AnnotationOrdering)
+            val sink = focusedSink("annotation ordering check", InvariantCheck.AnnotationOrdering)
 
             val oic =
                 AnnotationInfo

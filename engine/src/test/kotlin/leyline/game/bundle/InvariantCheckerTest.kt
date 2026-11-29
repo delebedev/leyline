@@ -229,7 +229,7 @@ class InvariantCheckerTest :
 
         // --- Tests ---
 
-        test("resumed Untap boundary is valid for both ordering diagnostics") {
+        test("resumed Untap boundary is valid for both ordering checks") {
             for (check in listOf(InvariantCheck.PhaseFirst, InvariantCheck.AnnotationOrdering)) {
                 for (nextStep in listOf(2, 3)) {
                     val checker = checkerFor("resumed step", check)
@@ -260,7 +260,7 @@ class InvariantCheckerTest :
             }
         }
 
-        test("ordering diagnostics retain turn info across Diff and replace it on Full or Undo") {
+        test("ordering checks retain turn info across Diff and replace it on Full or Undo") {
             for (check in listOf(InvariantCheck.PhaseFirst, InvariantCheck.AnnotationOrdering)) {
                 for (reset in listOf(false, true)) {
                     val checker = checkerFor("step baseline", check)
@@ -322,7 +322,7 @@ class InvariantCheckerTest :
         }
 
         test("phase_first violation when PhaseOrStepModified is not at index 0") {
-            val checker = checkerFor("phase diagnostic", InvariantCheck.PhaseFirst)
+            val checker = checkerFor("phase ordering check", InvariantCheck.PhaseFirst)
             val g =
                 gsm(
                     gsId = 1,
@@ -342,7 +342,7 @@ class InvariantCheckerTest :
         }
 
         test("no phase_first violation when PhaseOrStepModified is at index 0") {
-            val checker = checkerFor("phase diagnostic", InvariantCheck.PhaseFirst)
+            val checker = checkerFor("phase ordering check", InvariantCheck.PhaseFirst)
             val g =
                 gsm(
                     gsId = 1,
@@ -359,7 +359,7 @@ class InvariantCheckerTest :
         }
 
         test("no phase_first violation when PhaseOrStepModified is absent") {
-            val checker = checkerFor("phase diagnostic", InvariantCheck.PhaseFirst)
+            val checker = checkerFor("phase ordering check", InvariantCheck.PhaseFirst)
             val g =
                 gsm(
                     gsId = 1,
@@ -376,7 +376,7 @@ class InvariantCheckerTest :
         }
 
         test("no phase_first violation when multiple PhaseOrStepModified and first is at index 0") {
-            val checker = checkerFor("phase diagnostic", InvariantCheck.PhaseFirst)
+            val checker = checkerFor("phase ordering check", InvariantCheck.PhaseFirst)
             val g =
                 gsm(
                     gsId = 1,
