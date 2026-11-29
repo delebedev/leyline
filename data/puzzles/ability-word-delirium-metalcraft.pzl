@@ -1,0 +1,19 @@
+[metadata]
+Name:Ability Word Delirium and Metalcraft
+Goal:Demo
+Turns:2
+Difficulty:Easy
+Description:Two Inquisitor's Ox and a Razorfield Rhino show seat-wide Delirium and Metalcraft rows. Casting Shock adds an instant to the graveyard and raises the Delirium count.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Inquisitor's Ox;Inquisitor's Ox;Razorfield Rhino;Mountain
+humangraveyard=Plains
+humanhand=Shock
+humanlibrary=Mountain;Mountain;Mountain
+aibattlefield=Grizzly Bears
+ailibrary=Forest;Forest;Forest

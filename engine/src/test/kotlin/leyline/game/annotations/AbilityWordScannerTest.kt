@@ -6,12 +6,24 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.game.InMemoryCardRepository
 import leyline.game.annotations.AbilityWordScanner
+import leyline.game.codes.DetailKeys
+import leyline.game.mapping.FrameIdResolver
+import leyline.game.mapping.PersistentAbilityWordFeedBuilder
+import leyline.game.mapping.ProjectionCardReferences
+import leyline.game.snapshot.GsmSnapshot
+import leyline.game.state.PersistentFeedFacts
+import leyline.game.state.ProjectionState
+import leyline.game.state.PromptProjectionFacts
 import leyline.testkit.BoardTest
 import leyline.testkit.humanPlayer
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
 class AbilityWordScannerTest :
     BoardTest({
@@ -75,6 +87,62 @@ class AbilityWordScannerTest :
                 r.abilityWordName shouldBe "Threshold"
                 r.value shouldBe 5
                 r.threshold shouldBe 7
+            }
+        }
+
+        test("Delirium and Metalcraft show one seat row per name; LifeGainedThisTurn names its card and keeps AbilityGrpId") {
+            // protocol: AbilityWordActive.affector-by-name, AbilityWordActive.one-row-per-seat, AbilityWordActive.seat-no-grpid
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
+                    addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
+                    addCard("Razorfield Rhino", human, ZoneType.Battlefield)
+                    addCard("Poisoner's Apprentice", human, ZoneType.Battlefield)
+                    addCard("Plains", human, ZoneType.Graveyard)
+                }
+            val human = game.humanPlayer
+            human.lifeGainedThisTurn = 2
+            val seat = game.registeredPlayers.indexOf(human) + 1
+            val oxen =
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { it.name == "Inquisitor's Ox" }
+                    .map { b.instanceId(it) }
+            val rhino = b.instanceId(human.battlefield.card("Razorfield Rhino"))
+            val apprentice = b.instanceId(human.battlefield.card("Poisoner's Apprentice"))
+
+            val entries =
+                AbilityWordScanner.scan(
+                    battlefieldCards = human.getZone(ZoneType.Battlefield).cards.toList(),
+                    instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
+                    registryResolver = { card ->
+                        val grpId = b.cardRepository.findGrpIdByName(card.name) ?: 0
+                        b.abilityRegistryFor(card, b.cardRepository.findByGrpId(grpId))
+                    },
+                )
+            val rows =
+                PersistentAbilityWordFeedBuilder
+                    .build(
+                        events = emptyList(),
+                        snap = GsmSnapshot.forTest(abilityWordEntries = entries),
+                        prev = null,
+                        frameIds = FrameIdResolver(ProjectionState.initial().editor().identities),
+                        promptFacts = PromptProjectionFacts(),
+                        facts = PersistentFeedFacts(),
+                        references = ProjectionCardReferences(InMemoryCardRepository()),
+                    ).groupBy { row -> row.detailsList.single { it.key == DetailKeys.ABILITY_WORD_NAME }.getValueString(0) }
+
+            fun AnnotationInfo.hasAbilityGrpId() = detailsList.any { it.key == DetailKeys.ABILITY_GRP_ID_UPPER }
+
+            assertSoftly {
+                rows.keys shouldContainAll setOf("Delirium", "Metalcraft", "LifeGainedThisTurn")
+                rows.getValue("Delirium").single().affectedIdsList shouldContainExactlyInAnyOrder oxen
+                rows.getValue("Metalcraft").single().affectedIdsList shouldBe listOf(rhino)
+                listOf("Delirium", "Metalcraft").map { rows.getValue(it).single().affectorId } shouldBe listOf(seat, seat)
+                listOf("Delirium", "Metalcraft").map { rows.getValue(it).single().hasAbilityGrpId() } shouldBe listOf(false, false)
+                rows.getValue("LifeGainedThisTurn").single().affectorId shouldBe apprentice
+                rows.getValue("LifeGainedThisTurn").single().hasAbilityGrpId() shouldBe true
             }
         }
 

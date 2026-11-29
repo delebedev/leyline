@@ -860,9 +860,12 @@ object AnnotationBuilder {
      *
      * Shape:
      * - types: [AbilityWordActive]
-     * - affectorId: creature instanceId (or seat=1 for Descended)
-     * - affectedIds: [creature instanceId]
-     * - details: AbilityWordName (always), value/threshold/AbilityGrpId (quantitative only)
+     * - affectorId: fixed per name. A player's condition (Raid, Morbid, Infusion, Delirium,
+     *   Metalcraft, Ascend) names the seat; a card's count (Threshold, LifeGainedThisTurn,
+     *   CollectEvidenceCount) names the card.
+     * - affectedIds: the cards the condition is shown on; a seat-named row lists all of them
+     * - details: AbilityWordName (always), value/threshold (counted names); AbilityGrpId only on
+     *   card-named rows, never on seat-named ones
      */
     fun abilityWordActive(
         instanceId: InstanceId,

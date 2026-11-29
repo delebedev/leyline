@@ -339,7 +339,6 @@ object AbilityWordTriggerRecognizers {
                             abilityWordName = "LifeGainedThisTurn",
                             value = lifeGained,
                             abilityGrpId = abilityGrpId,
-                            affectorId = seatIdx,
                             affectedIds = listOf(iid),
                         ),
                     )
