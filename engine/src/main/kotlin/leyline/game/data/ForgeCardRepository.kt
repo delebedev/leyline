@@ -27,6 +27,7 @@ class ForgeCardRepository private constructor(
     internal val catalogIdentityIds: Map<String, Int>,
     private val faceAliases: Map<String, List<FaceAlias>>,
     val catalogVersion: String,
+    private val flavorNamesByParent: Map<String, List<String>>,
 ) : CardRepository {
     private val rows = InMemoryCardRepository()
     private val loading = mutableSetOf<String>()
@@ -44,6 +45,16 @@ class ForgeCardRepository private constructor(
         combinedNamesByParent.entries
             .mapNotNull { (parentName, combinedName) -> combinedName?.let { lookupKey(it) to parentName } }
             .groupBy({ it.first }, { it.second })
+    private val flavorParentsByName =
+        flavorNamesByParent.entries
+            .flatMap { (parentName, names) -> names.map { it to parentName } }
+            .groupBy({ it.first }, { it.second })
+    private val flavorParentsByLookup =
+        flavorParentsByName.entries
+            .groupBy({
+                lookupKey(it.key)
+            }, { it.value })
+            .mapValues { it.value.flatten() }
     private val faceAliasById =
         faceAliases.values.flatten().associateBy { alias -> catalogIdentityIds.getValue(alias.identityKey) }
     internal val identityKeys = primaryNameById.mapValuesTo(linkedMapOf()) { (_, name) -> "card:$name" }
@@ -85,12 +96,14 @@ class ForgeCardRepository private constructor(
                     .sorted()
             val identityIds = keys.withIndex().associate { it.value to DERIVED_ID_BASE + it.index }
             val aliases = names.flatMap(::faceAliases)
+            val flavorNames = names.associateWith(::flavorNames).filterValues(List<String>::isNotEmpty)
             require(DERIVED_ID_BASE.toLong() + keys.size <= Int.MAX_VALUE) { "Card catalog exceeds the GRE identity range" }
             ForgeCatalogDescriptor(
                 names.withIndex().associate { it.value to it.index },
                 identityIds,
                 aliases.groupBy { it.name },
                 definitionVersion(names),
+                flavorNames,
             )
         }
 
@@ -121,7 +134,28 @@ class ForgeCardRepository private constructor(
                 descriptor.identityIds,
                 descriptor.faceAliases,
                 descriptor.version,
+                descriptor.flavorNames,
             )
+
+        /**
+         * Printings such as Universes Within give a card other printed names.
+         * Forge records each as a flavor-named functional variant, with a name
+         * per face; a two-face variant also gets the combined `A // B` name.
+         */
+        private fun flavorNames(name: String): List<String> {
+            val rules = requireNotNull(StaticData.instance().commonCards.getCard(name)).rules
+            val ownNames = rules.allFaces.map(ICardFace::getName).toSet() + rules.name
+            return rules.supportedFunctionalVariants
+                .orEmpty()
+                .sorted()
+                .flatMap { variant ->
+                    val display = listOfNotNull(rules.getDisplayNameForVariant(variant))
+                    val faces = rules.allFaces.mapNotNull { it.getFunctionalVariant(variant)?.flavorName }
+                    val combined = faces.takeIf { it.size == 2 && display.none { name -> " // " in name } }?.joinToString(" // ")
+                    display + faces + listOfNotNull(combined)
+                }.filter { it !in ownNames }
+                .distinct()
+        }
 
         private fun faceAliases(name: String): List<FaceAlias> {
             val rules = requireNotNull(StaticData.instance().commonCards.getCard(name)).rules
@@ -348,7 +382,9 @@ class ForgeCardRepository private constructor(
     override fun findGrpIdByName(name: String): Int? {
         val catalogIndex = cardIndexByName[name]
         if (catalogIndex == null) {
-            val alias = faceAliases[name]?.singleOrNull() ?: return null
+            val alias =
+                faceAliases[name]?.singleOrNull()
+                    ?: return flavorParentsByName[name]?.distinct()?.singleOrNull()?.let(::findGrpIdByName)
             val parentId = findGrpIdByName(alias.parentName) ?: return null
             if (alias.canonicalizeToParent) return parentId
             return catalogIdentityIds[alias.identityKey]
@@ -384,6 +420,7 @@ class ForgeCardRepository private constructor(
         return primaryNamesByLookup[key]?.singleOrNull()
             ?: faceAliasesByLookup[key]?.map(FaceAlias::parentName)?.distinct()?.singleOrNull()
             ?: combinedParentsByLookup[key]?.distinct()?.singleOrNull()
+            ?: flavorParentsByLookup[key]?.distinct()?.singleOrNull()
             ?: StaticData
                 .instance()
                 .commonCards
@@ -414,24 +451,8 @@ class ForgeCardRepository private constructor(
             add(parentName)
             addAll(faceAliasesByParent[parentName].orEmpty().map(FaceAlias::name))
             combinedNamesByParent[parentName]?.let(::add)
-            addAll(flavorNames(parentName))
+            addAll(flavorNamesByParent[parentName].orEmpty())
         }.distinct()
-    }
-
-    /**
-     * Printings such as Universes Within give a card another printed name.
-     * Forge records each as a functional variant with the same rules, so
-     * players can search for the card by any of these names.
-     */
-    private fun flavorNames(parentName: String): List<String> {
-        val rules = StaticData.instance().commonCards.getRules(parentName, false) ?: return emptyList()
-        val variants = rules.supportedFunctionalVariants ?: return emptyList()
-        return variants
-            .sorted()
-            .flatMap { variant ->
-                listOf(rules.getDisplayNameForVariant(variant)) +
-                    rules.allFaces.mapNotNull { it.getFunctionalVariant(variant)?.flavorName }
-            }.filter { it != parentName }
     }
 
     private fun registerRules(
