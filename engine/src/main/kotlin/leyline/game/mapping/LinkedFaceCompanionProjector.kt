@@ -7,6 +7,7 @@ import leyline.game.snapshot.BoundCard
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.LinkedFaceRole
 import leyline.game.state.ProjectionState
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
@@ -18,6 +19,7 @@ object LinkedFaceCompanionProjector {
         editor: ProjectionState.Editor,
         environment: StateProjectionEnvironment,
         frameIds: FrameIdResolver,
+        revealedHandSeat: Int? = null,
     ): TransferResult {
         val parents = transferResult.patchedObjects.toMutableList()
         val transientHiddenFamilyIds = mutableSetOf<Int>()
@@ -28,10 +30,18 @@ object LinkedFaceCompanionProjector {
                     parents.firstOrNull { obj ->
                         obj.instanceId == parentIid.value &&
                             (obj.type == GameObjectType.Card || obj.type == GameObjectType.Token)
-                    } ?: buildTransferredParent(bound, parentIid.value, transferResult, environment)?.also { transferredParent ->
-                        parents.add(transferredParent)
-                        transientHiddenFamilyIds.add(transferredParent.instanceId)
                     }
+                        ?: buildTransferredParent(
+                            bound,
+                            parentIid.value,
+                            transferResult,
+                            environment,
+                            snap,
+                            revealedHandSeat,
+                        )?.also { transferredParent ->
+                            parents.add(transferredParent)
+                            transientHiddenFamilyIds.add(transferredParent.instanceId)
+                        }
                         ?: return@flatMap emptyList()
                 val faces =
                     bound.linkedFaces.map { face ->
@@ -75,24 +85,39 @@ object LinkedFaceCompanionProjector {
                     }
             }?.grpId
 
+    @Suppress("LongParameterList")
     private fun buildTransferredParent(
         bound: BoundCard,
         parentIid: Int,
         transferResult: TransferResult,
         environment: StateProjectionEnvironment,
+        snap: GsmSnapshot,
+        revealedHandSeat: Int?,
     ) = transferResult.transfers
         .firstOrNull { transfer -> transfer.forgeCardId == bound.forgeCardId && transfer.newId == parentIid }
         ?.let { transfer ->
-            ObjectMapper.buildFromSnapshot(
-                cardSnap = bound.snapshot,
-                instanceId = parentIid,
-                zoneId = transfer.destZoneId,
-                ownerSeatId = transfer.ownerSeatId,
-                cardProto = environment.cardProto,
-                visibility = Visibility.Public,
-                parentLinkage = bound.parentLinkage,
-            )
+            val parent =
+                ObjectMapper.buildFromSnapshot(
+                    cardSnap = bound.snapshot,
+                    instanceId = parentIid,
+                    zoneId = transfer.destZoneId,
+                    ownerSeatId = transfer.ownerSeatId,
+                    cardProto = environment.cardProto,
+                    visibility = Visibility.Public,
+                    parentLinkage = bound.parentLinkage,
+                )
+            // A card that leaves a hidden zone shows its identity only to the seats that could see it there.
+            val owner = bound.snapshot.owner
+            when (transfer.srcZoneId) {
+                ZoneIds.handOf(owner) ->
+                    parent.privateTo(ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value))
+                ZoneIds.libraryOf(owner), ZoneIds.sideboardOf(owner) -> parent.privateTo(setOf(owner.value))
+                else -> parent
+            }
         }
+
+    private fun GameObjectInfo.privateTo(viewers: Set<Int>): GameObjectInfo =
+        toBuilder().setVisibility(Visibility.Private).addAllViewers(viewers.sorted()).build()
 
     /** Reconstruct companion ids projected for a prior snapshot and viewer. */
     fun instanceIds(

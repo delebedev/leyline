@@ -39,6 +39,7 @@ class InvariantChecker(
     private var pendingCountdown = 0
     private var messageIndex = 0
     private val aicAffectorByAbilityIid = mutableMapOf<Int, Int>()
+    private val viewerIdentity = ViewerIdentityCheck()
 
     private val _violations = mutableListOf<Violation>()
     val violations: List<Violation> get() = _violations
@@ -63,6 +64,9 @@ class InvariantChecker(
         }
         if (selection.includes(InvariantCheck.MsgIdUnique)) {
             checkMsgIdUnique(msg, gsId)
+        }
+        if (selection.includes(InvariantCheck.ViewerIdentity)) {
+            viewerIdentity.check(msg) { atGsId, message -> record(atGsId, InvariantCheck.ViewerIdentity.id, message) }
         }
 
         if (msg.hasGameStateMessage()) {
@@ -112,14 +116,26 @@ class InvariantChecker(
         }
     }
 
-    /** Process a list of GRE messages. */
+    /** Process one delivered batch of GRE messages. */
     fun processAll(messages: List<GREToClientMessage>) {
         messages.forEach { process(it) }
+        endBatch()
     }
 
-    /** Seed with a Full GSM baseline (e.g. handshake). */
-    fun seedFull(gsm: GameStateMessage) {
+    /** Close one delivered batch: checks that need the whole batch report here. */
+    fun endBatch() {
+        if (selection.includes(InvariantCheck.ViewerIdentity)) {
+            viewerIdentity.endBatch { gsId, message -> record(gsId, InvariantCheck.ViewerIdentity.id, message) }
+        }
+    }
+
+    /** Seed with a Full GSM baseline (e.g. handshake) delivered to [seatIds]. */
+    fun seedFull(
+        gsm: GameStateMessage,
+        seatIds: List<Int> = emptyList(),
+    ) {
         accumulator.seedFull(gsm)
+        viewerIdentity.seed(gsm, seatIds)
         val gsId = gsm.gameStateId
         seenGsIds.add(gsId)
         if (gsId > highWaterGsId) highWaterGsId = gsId

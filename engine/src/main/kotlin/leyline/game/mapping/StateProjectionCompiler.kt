@@ -12,6 +12,7 @@ import leyline.game.annotations.FinalizedAnnotationFrame
 import leyline.game.annotations.TransferAnnotations
 import leyline.game.annotations.TransferCategory
 import leyline.game.bundle.GsmFrame
+import leyline.game.codes.DetailKeys
 import leyline.game.event.GameEvent
 import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.GsmSnapshot
@@ -221,13 +222,35 @@ object StateProjectionCompiler {
                 .filter {
                     it.type == GameObjectType.RevealedCard
                 }.mapTo(mutableSetOf()) { it.instanceId }
-        return annotations.filter { annotation ->
-            when {
-                AnnotationType.RevealedCardCreated in annotation.typeList -> annotation.affectedIdsList.all { it in visible }
-                AnnotationType.RevealedCardDeleted in annotation.typeList -> annotation.affectedIdsList.all { it in previouslyVisible }
-                else -> true
-            }
-        }
+        val faceDownGrpIds = current.gameObjectsList.filter { it.isFacedown }.associate { it.instanceId to it.grpId }
+        return annotations
+            .filter { annotation ->
+                when {
+                    AnnotationType.RevealedCardCreated in annotation.typeList -> annotation.affectedIdsList.all { it in visible }
+                    AnnotationType.RevealedCardDeleted in annotation.typeList -> annotation.affectedIdsList.all { it in previouslyVisible }
+                    else -> true
+                }
+            }.map { annotation -> withViewerResolutionGrpId(annotation, faceDownGrpIds) }
+    }
+
+    /** A face-down spell resolves under the identity its viewer sees (protocol: ResolutionStart.grpid). */
+    private fun withViewerResolutionGrpId(
+        annotation: AnnotationInfo,
+        faceDownGrpIds: Map<Int, Int>,
+    ): AnnotationInfo {
+        if (annotation.typeList.none { it == AnnotationType.ResolutionStart || it == AnnotationType.ResolutionComplete }) return annotation
+        val viewed = faceDownGrpIds[annotation.affectorId] ?: return annotation
+        val index = annotation.detailsList.indexOfFirst { it.key == DetailKeys.GRPID }
+        if (index < 0 || annotation.detailsList[index].valueInt32List == listOf(viewed)) return annotation
+        return annotation
+            .toBuilder()
+            .setDetails(
+                index,
+                annotation.detailsList[index]
+                    .toBuilder()
+                    .clearValueInt32()
+                    .addValueInt32(viewed),
+            ).build()
     }
 
     @Suppress("LongParameterList")

@@ -25,9 +25,10 @@ sealed interface ScriptedAction {
         val cardName: String,
     ) : ScriptedAction
 
-    /** Cast a spell by name from hand. */
+    /** Cast a spell by name from hand; [faceDown] picks its face-down cast (morph, disguise). */
     data class CastSpell(
         val cardName: String,
+        val faceDown: Boolean = false,
     ) : ScriptedAction
 
     /** Declare specific creatures as attackers. */
@@ -102,7 +103,7 @@ class ScriptedPlayerController(
                 }
             }
             is ScriptedAction.CastSpell -> {
-                val sa = findCastAbility(action.cardName)
+                val sa = findCastAbility(action.cardName, action.faceDown)
                 if (sa != null) {
                     nextAction() // consume
                     listOf(sa)
@@ -206,12 +207,15 @@ class ScriptedPlayerController(
         return card.spellAbilities.firstOrNull { it is LandAbility && it.canPlay() }
     }
 
-    private fun findCastAbility(cardName: String): SpellAbility? {
+    private fun findCastAbility(
+        cardName: String,
+        faceDown: Boolean,
+    ): SpellAbility? {
         val hand = player.getZone(ZoneType.Hand)
         val card =
             hand.cards.firstOrNull { it.name.equals(cardName, ignoreCase = true) }
                 ?: return null
-        val sa = card.spellAbilities.firstOrNull { !it.isLandAbility && it.canPlay() } ?: return null
+        val sa = card.spellAbilities.firstOrNull { !it.isLandAbility && it.isCastFaceDown == faceDown && it.canPlay() } ?: return null
         // Forge AI chooses targets while evaluating a play; the script decides only which spell to cast.
         if (sa.usesTargeting() && ai.canPlaySa(sa) != AiPlayDecision.WillPlay) {
             log.warn("Script: CastSpell({}) — Forge AI found no targets", cardName)

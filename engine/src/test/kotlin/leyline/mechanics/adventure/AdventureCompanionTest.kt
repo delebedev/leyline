@@ -235,4 +235,37 @@ class AdventureCompanionTest :
                 diff.gameObjectsList.map { it.instanceId } shouldNotContain companionIid
             }
         }
+
+        test("a card moved from a hand into a library shows its identity only to the seats that could see it there") {
+            val board =
+                startWithBoard { _, _, ai ->
+                    addCard("Bonecrusher Giant", ai, ZoneType.Hand)
+                }
+            val giant = board.ai.hand.card("Bonecrusher Giant")
+            val prev = SnapshotCapture.run(board.game, board.bridge, "test", 1)
+            board.game.action.moveToLibrary(giant, 0, null, null)
+            val cur = SnapshotCapture.run(board.game, board.bridge, "test", 2)
+
+            fun libraryObjects(viewingSeatId: Int) =
+                StateMapper
+                    .buildDiff(
+                        prev,
+                        cur,
+                        FrameEventLog.EMPTY,
+                        2,
+                        "test",
+                        board.bridge,
+                        viewingSeatId = viewingSeatId,
+                        effectFacts = board.bridge.materializeEffectProjectionFacts(),
+                        abilityExhaustionFacts = leyline.game.state.AbilityExhaustionFacts(),
+                    ).gsm.gameObjectsList
+                    .filter { it.zoneId == ZoneIds.P2_LIBRARY && it.grpId != 0 }
+
+            val owner = libraryObjects(viewingSeatId = 2)
+            assertSoftly {
+                libraryObjects(viewingSeatId = 1).map { it.instanceId } shouldBe emptyList()
+                owner.map { it.visibility }.toSet() shouldBe setOf(Visibility.Private)
+                owner.map { it.viewersList }.toSet() shouldBe setOf(listOf(2))
+            }
+        }
     })

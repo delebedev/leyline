@@ -17,9 +17,12 @@ object ScriptedAction {
         leyline.tooling.headless.ScriptedAction
             .PlayLand(name)
 
-    fun CastSpell(name: String): leyline.tooling.headless.ScriptedAction =
+    fun CastSpell(
+        name: String,
+        faceDown: Boolean = false,
+    ): leyline.tooling.headless.ScriptedAction =
         leyline.tooling.headless.ScriptedAction
-            .CastSpell(name)
+            .CastSpell(name, faceDown)
 
     val PassPriority: leyline.tooling.headless.ScriptedAction = leyline.tooling.headless.ScriptedAction.PassPriority
     val DeclareNoAttackers: leyline.tooling.headless.ScriptedAction = leyline.tooling.headless.ScriptedAction.DeclareNoAttackers

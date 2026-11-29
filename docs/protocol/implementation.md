@@ -1258,6 +1258,12 @@ grouped by family, then by entity.
   - Leyline: writes `grpid` `0` for some resolving abilities whose object
     carries a nonzero `grpId`.
   - Owner: `AnnotationPipeline`, `StateProjectionCompiler`
+- **`compat`** — [Open points](annotations/ResolutionStart.md#open-points), a resolving face-down object
+  - Contract: which identity `grpid` carries for an object with an
+    `overlayGrpId` is an open point.
+  - Leyline: writes the `grpId` of the face-down object each viewer receives,
+    so a viewer who cannot see the face gets the face-down identity.
+  - Owner: `StateProjectionCompiler.viewerRevealAnnotations`
 
 #### ShouldntPlay
 

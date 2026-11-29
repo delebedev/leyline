@@ -231,7 +231,7 @@ object ZoneMapper {
      * Hand zone viewers: the owner, the opponent while the hand is revealed, and a seat
      * controlling the owner (CR 723.4). Hand card objects follow each card's mayLookSeatIds.
      */
-    private fun handZoneViewers(
+    internal fun handZoneViewers(
         seatId: SeatId,
         snap: GsmSnapshot,
         revealHand: Boolean,
