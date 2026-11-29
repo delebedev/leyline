@@ -1,25 +1,23 @@
 ---
-summary: "Bounded protocol contracts over deterministic acceptance scenarios, generic mutation rejection, a CI lane, and checker regressions."
+summary: "Bounded protocol contracts verified on acceptance scenario output, generic mutation rejection, and checker regressions."
 read_when:
   - "running or extending protocol conformance checks"
   - "deciding which lifecycle assertions can replace duplicate session tests"
 ---
 # Protocol conformance
 
-Run `just test-conformance` for authored YAML protocol obligations over the emitted
-GRE stream. Every file under [`conformance/contracts/`](../conformance/contracts/)
-is discovered and verified. Contracts sharing a `(suite, id)` execute their scenario
-once, with independent named failures for each contract. The extended CI job runs the same task and propagates failures.
-JUnit output lives under `engine/build/test-results/testConformance/`.
+The acceptance run verifies authored YAML protocol obligations over the GRE stream
+each scenario emits. Every file under [`conformance/contracts/`](../conformance/contracts/)
+names an acceptance `scenario`. [`AcceptanceSuitesTest`](../engine/src/test/kotlin/leyline/acceptance/AcceptanceSuitesTest.kt)
+runs each scenario once and then checks each of its contracts as a separate test,
+`<suite> — <id> — contract: <name>`, against the messages that run produced. `<suite>`
+is the suite file name. A contract test is skipped when its scenario test did not complete.
+A contract that fails to load, or names an unknown suite or scenario, fails as its own
+`contract file: <file>` test. Extended runs it within
+`just test-acceptance`, and JUnit output lives under `engine/build/test-results/testAcceptance/`.
+`just test-conformance` runs only the scenarios that contracts name.
 
-Conformance runs immediately after Build in Extended, before the longer
-integration, simclient, and acceptance suites. It shares Forge setup with those
-suites and executes its own scenarios, without depending on another task's
-output. A failure fails the required Extended check. Its check name stays stable
-for branch rules.
-
-[`ProtocolConformanceTest`](../engine/src/test/kotlin/leyline/behavior/conformance/ProtocolConformanceTest.kt)
-reuses `MatchdoorAcceptanceExecutor` and the existing scenario YAML:
+Current contracts cover:
 
 | Scenario | Protocol obligations |
 |---|---|
@@ -95,11 +93,11 @@ with that workload. This is not a discoverable acceptance scenario: the canonica
 scenario driver still starts by automatic keep or puzzle setup. Readiness,
 competing waiters, interruption and cleanup remain separate mechanism tests.
 
-Checker regression coverage is separate from the conformance driver.
+Checker regression coverage is separate from the acceptance run.
 [`ProtocolContractTest`](../engine/src/test/kotlin/leyline/testkit/ProtocolContractTest.kt)
 runs pure parsing, matching and mutation-check regressions in the unit lane.
 
-The conformance lane also requires each contract to reject generic mutations of
+Each contract test also requires the contract to reject generic mutations of
 the messages it accepted. For every bound event it removes that event, and for every
 field the event pins in `fields` or `equals` it alters that field at its wire location.
 Integers become `0`, or `1` when already `0`; enums take another value; messages are
