@@ -1,6 +1,7 @@
 package leyline.tooling.simclient
 
 import leyline.copilot.DefaultDecisions
+import leyline.copilot.DefaultDecisions.rejectsCardName
 import leyline.copilot.ForgeAiPolicy
 import leyline.copilot.PromptDecisionAdvisor
 import leyline.copilot.PromptDecisionBoard
@@ -94,6 +95,8 @@ internal open class GreedyPromptPolicy(
                 SimPromptResponse(respondOptionalAction())
             GREMessageType.NumericInputReq_695e ->
                 SimPromptResponse(respondNumericInput(prompt.msg))
+            GREMessageType.StringInputReq_695e ->
+                SimPromptResponse(respondCardName(prompt))
             GREMessageType.AssignDamageReq_695e ->
                 SimPromptResponse(respondAssignDamage(prompt.msg))
             GREMessageType.IntermissionReq_695e ->
@@ -294,6 +297,26 @@ internal open class GreedyPromptPolicy(
     private fun respondOptionalAction(): SimDecision = DefaultDecisions.optionalAction()
 
     private fun respondNumericInput(msg: GREToClientMessage): SimDecision = DefaultDecisions.numericInput(msg)
+
+    /**
+     * Each re-asked card-name prompt for the same source reports one rejected name, so the
+     * run of rejected prompts ending at [prompt] selects the next candidate. Failing once
+     * every candidate is rejected ends the row instead of waiting for the engine deadline.
+     */
+    private fun respondCardName(prompt: ActivePrompt): SimDecision {
+        val sourceId = prompt.msg.stringInputReq.sourceId
+        val rejected =
+            harness.allMessages
+                .filter { it.hasStringInputReq() && it.msgId <= prompt.msgId }
+                .asReversed()
+                .takeWhile { it.stringInputReq.sourceId == sourceId && it.rejectsCardName() }
+                .size
+        val name =
+            checkNotNull(DefaultDecisions.CARD_NAME_CANDIDATES.getOrNull(rejected)) {
+                "Every card-name candidate was rejected for source $sourceId"
+            }
+        return SimDecision.CardName(name)
+    }
 
     private fun respondGroup(msg: GREToClientMessage): SimDecision = DefaultDecisions.group(msg)
 

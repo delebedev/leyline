@@ -16,8 +16,11 @@ import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupSpecification
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.Prompt
+import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+import wotc.mtgo.gre.external.messaging.Messages.StringInputReq
 import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
@@ -39,6 +42,25 @@ class PromptDecisionAdvisorTest :
             val unavailable = result.shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
             unavailable.reason shouldBe PromptUnavailableReason.UnsupportedPrompt
             unavailable.detail shouldBe "no advisor route for None_aa0d"
+        }
+
+        test("card-name prompt names the first candidate and leaves a rejected name to the host") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
+            val fresh =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.StringInputReq_695e)
+                    .setStringInputReq(StringInputReq.newBuilder().setSourceId(7))
+                    .build()
+            val rejected =
+                fresh
+                    .toBuilder()
+                    .setPrompt(Prompt.newBuilder().addParameters(PromptParameter.newBuilder().setParameterName("validationError")))
+                    .build()
+
+            advisor.decide(fresh).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe SimDecision.CardName("Grizzly Bears")
+            advisor.decide(rejected).shouldBeInstanceOf<PromptDecisionResult.Unavailable>().reason shouldBe
+                PromptUnavailableReason.RejectedAttempt
         }
 
         test("forced effect cost remains payable without reconstructed Forge cost context") {

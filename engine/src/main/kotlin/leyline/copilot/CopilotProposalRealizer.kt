@@ -406,6 +406,8 @@ internal object CopilotProposalRealizer {
             SimDecision.DeclareAllAttackers ->
                 unrealizable(promptType, seat, "declare-all-attackers has no autoplay response")
 
+            is SimDecision.CardName -> unrealizable(promptType, seat, "card names have no copilot route")
+
             is SimDecision.DeclareBlockers ->
                 withResponses(
                     base("block", promptType, seat).copy(

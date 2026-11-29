@@ -79,6 +79,7 @@ class MatchFlowHarness(
          * rather than failing the wait.
          */
         const val GAMEPLAY_WAIT_MS = (HEADLESS_AI_TIMEOUT_SECONDS + AI_WAIT_MARGIN_SECONDS) * 1_000L
+        private val DECLARATION_KINDS = setOf(PendingActionKind.DECLARE_ATTACKERS, PendingActionKind.DECLARE_BLOCKERS)
 
         /** Engine settings for headless and simclient games. */
         fun headlessEngineSettings(): EngineSettings =
@@ -200,7 +201,10 @@ class MatchFlowHarness(
         aiRef = bridge.getPlayer(opponentSeatId)
     }
 
-    /** Start game, keep hand, advance to first real-action phase through MatchConnection. */
+    /**
+     * Start game, keep hand, advance to the first human Main1 action window through MatchConnection.
+     * Returns earlier when the engine first asks the human seat another decision.
+     */
     fun connectAndKeep(aiScript: List<ScriptedAction>? = null) {
         GameBootstrap.initializeCardDatabase(quiet = true)
         val repo = cardRepositoryForConstructedDecks()
@@ -242,15 +246,45 @@ class MatchFlowHarness(
                         !isAiTurn() &&
                         pending?.state?.kind == PendingActionKind.PRIORITY
                 messagesSince(outputStart).any(humanMain1) ||
-                    humanMain1Pending
+                    humanMain1Pending ||
+                    awaitsHumanDecision(pending?.state?.kind)
             }
         }
         bridge.actionBridge(seatId).getPending()?.let { pending ->
-            if (pending.state.kind == PendingActionKind.PRIORITY && phase() == "MAIN1" && !isAiTurn()) {
-                awaitPendingActionHorizon(pending, outputStart)
-            }
+            val kind = pending.state.kind
+            val main1 = kind == PendingActionKind.PRIORITY && phase() == "MAIN1" && !isAiTurn()
+            if (main1 || kind in DECLARATION_KINDS && awaitsHumanDecision(kind)) awaitPendingActionHorizon(pending, outputStart)
         }
+        if (awaitsHumanDecision(null)) awaitDecisionRequest()
         if (fullControl) updateSettings(SettingsMessage.newBuilder().setAutoPassOption(AutoPassOption.FullControl).build())
+    }
+
+    /**
+     * A prompt published before the first human main-phase window ends the startup wait:
+     * the engine waits for its answer, so the caller answers it instead of the bridge timeout.
+     * In test mode, declarations and prompts that [drainSink] answers automatically keep the wait going.
+     */
+    private fun awaitsHumanDecision(pendingKind: PendingActionKind?): Boolean {
+        if (pendingKind in DECLARATION_KINDS && responseMode != HeadlessResponseMode.AutoForTests) return true
+        if (!bridge.hasPendingNonActionInteraction()) return false
+        if (responseMode != HeadlessResponseMode.AutoForTests) return true
+        return when (bridge.cutCoordinator.currentBlockingInteraction()?.interaction) {
+            is BlockingInteraction.Optional -> holdNextOptionalResponse
+            is BlockingInteraction.Numeric -> holdNextNumericInputResponse
+            else -> true
+        }
+    }
+
+    /**
+     * A pending interaction's request is committed before the interaction becomes current,
+     * so the committed prompt horizon names it; wait until that prompt has been drained.
+     */
+    private fun awaitDecisionRequest() {
+        val requestMsgId = bridge.committedSequence().lastPromptMsgId
+        GameLoopPoller.awaitCondition(timeoutMs = GAMEPLAY_WAIT_MS) {
+            drainSink()
+            latestPromptMsgId() >= requestMsgId
+        }
     }
 
     /** Start puzzle game from classpath resource, advance to first action phase. */

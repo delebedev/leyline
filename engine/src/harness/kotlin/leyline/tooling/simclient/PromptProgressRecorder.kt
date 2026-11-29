@@ -160,6 +160,7 @@ internal fun SimDecision.targetIds(): List<Int> =
         is SimDecision.AlternateCost,
         is SimDecision.ManaTypeChoices,
         is SimDecision.NumericInput,
+        is SimDecision.CardName,
         is SimDecision.AssignDamage,
         SimDecision.DeclareAllAttackers,
         SimDecision.DeclareNoBlockers,

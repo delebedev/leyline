@@ -169,6 +169,13 @@ internal sealed interface SimDecision {
         override val kind: String = "numeric-input"
     }
 
+    /** A card name for a card-name text-input prompt. */
+    data class CardName(
+        val name: String,
+    ) : SimDecision {
+        override val kind: String = "card-name"
+    }
+
     data class Distribution(
         val amountsByInstanceId: Map<Int, Int>,
     ) : SimDecision {
