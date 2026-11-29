@@ -126,6 +126,7 @@ DelayedTriggerAffectees.holder-affector
 DelayedTriggerAffectees.persistent
 DelayedTriggerAffectees.retired-on-resolution
 Discover.accepted
+Discover.cast-option
 Discover.residue
 Discover.reveal-affector
 Disguise.accepted

@@ -1,5 +1,5 @@
 # protocol: SagaChapter.final-sacrifice, AbilityInstanceDeleted.after-resolution
-# protocol: AbilityInstanceDeleted.matches-created, ObjectIdChanged.precedes-transfer
+# protocol: ObjectIdChanged.precedes-transfer
 # protocol: ZoneTransfer.post-transfer-id
 name: Origin of Spider-Man final chapter sacrifice
 scenario: {suite: mechanics-protocol, id: saga-origin-final-sacrifice}

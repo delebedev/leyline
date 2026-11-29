@@ -23,7 +23,7 @@ frames:
         lane: transient
         where: {fields: {details.actionType: [2]}}
         keys: [actionType, abilityGrpId]
-        fields: {details.actionType: [2]}
+        fields: {details.actionType: [2], affectedIds.length: 1}
         equals: {"affectedIds[0]": ability.affectorId, "details.abilityGrpId[0]": ability.raw.grpId}
       - id: exhausted
         type: AbilityExhausted

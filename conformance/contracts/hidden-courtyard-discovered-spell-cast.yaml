@@ -1,4 +1,4 @@
-# protocol: Discover.cast-option, CastingTimeOption.spell-envelope, ObjectIdChanged.precedes-transfer
+# protocol: CastingTimeOption.spell-envelope, ObjectIdChanged.precedes-transfer
 # protocol: ZoneTransfer.post-transfer-id, ZoneTransfer.single-object, ResolutionStart.grpid
 # protocol: ResolutionComplete.after-start
 name: Discover accepted cast and casting-option lifetime
@@ -22,7 +22,7 @@ frames:
         type: ZoneTransfer
         lane: transient
         keys: [zone_src, zone_dest, category]
-        fields: {details.category: [Exile], details.zone_src: [32], details.zone_dest: [29]}
+        fields: {details.category: [Exile], details.zone_src: [32], details.zone_dest: [29], affectedIds.length: 1}
         equals: {"affectedIds[0]": discovered.affectorId}
   - id: free-cast-prompt
     events:
