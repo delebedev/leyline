@@ -1,7 +1,5 @@
 package leyline.behavior.conformance
 
-import io.kotest.assertions.assertSoftly
-import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.ConformanceTag
@@ -27,10 +25,7 @@ class ProtocolConformanceTest :
             test("${identity.first}/${identity.second}") {
                 val scenario = AcceptanceSuiteLoader.load(identity.first).scenarios.single { it.id == identity.second }
                 MatchdoorAcceptanceExecutor().runScenario(scenario) { messages ->
-                    val results = contracts.map { it.name to runCatching { it.verifyRejectsMutations(messages) } }
-                    assertSoftly {
-                        for ((name, result) in results) withClue(name) { result.exceptionOrNull() shouldBe null }
-                    }
+                    ProtocolContract.verifyAll(contracts, messages) { it.verifyRejectsMutations(messages) }
                 } shouldBe scenario.steps.size
             }
         }

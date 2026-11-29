@@ -101,9 +101,10 @@ runs pure parsing, matching and mutation-check regressions in the unit lane.
 
 The conformance lane also requires each contract to reject generic mutations of
 the messages it accepted. For every bound event it removes that event, and for every
-field the event pins in `fields`, `equals` or `present` it alters that field at its
-wire location. Integers become `0`, or `1` when already `0`; enums take another value;
-messages are cleared; a pinned `length` gains one element. A contract that still
+field the event pins in `fields` or `equals` it alters that field at its wire location.
+Integers become `0`, or `1` when already `0`; enums take another value; messages are
+cleared; a pinned `length` gains one element. Each `present` selector instead has its
+field, list element or detail removed. A contract that still
 accepts the altered stream fails. When the stream legitimately offers a second match,
 list the mutation under `accepts` with a reason:
 
@@ -130,7 +131,8 @@ are separate lists even though both use the persistent lane. A later frame may
 continue in the same message without reusing an already selected wire entry.
 Multiple types on one annotation share that entry’s position.
 An event matches `type`, optional `lane` and `op`, exact detail `keys`, typed
-`fields`, positive `present` selectors, and `equals` references to earlier events. `sameRow` relates persistent
+`fields`, positive `present` selectors, `equals` references to earlier events, and
+`contains` references whose value must appear in the selected list. `sameRow` relates persistent
 row introduction and deletion. Field selectors support protobuf `raw` fields,
 normalized `details`, `detailTypes`, identities, array indices, and `length`.
 The normalized `gameStateId` is the GSM’s state identity or a separate GRE message’s

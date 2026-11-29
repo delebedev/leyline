@@ -48,6 +48,10 @@ class ProtocolContractTest :
                 contractText.replace("fields:", "where: null\n        fields:"),
                 contractText.replace("fields:", "where: {fields: null}\n        fields:"),
                 contractText + "\ncounts: null",
+                contractText.replace("fields: {details.damage: [3]}", "equals: {raw: start.raw}"),
+                contractText.replace("fields: {details.damage: [3]}", "present: [details]"),
+                contractText.replace("fields: {details.damage: [3]}", "present: [state]"),
+                contractText.replace("fields: {details.damage: [3]}", "contains: {affectedIds: missing.affectorId}"),
             )) {
                 shouldThrowAny { ProtocolContract.parse(invalid) }
             }
@@ -69,6 +73,69 @@ class ProtocolContractTest :
             )) {
                 shouldThrowAny { ProtocolContract.parse("$contractText\n$invalid") }
             }
+        }
+
+        test("a retired row's fields are altered at the emission the deletion reports") {
+            val row =
+                AnnotationInfo
+                    .newBuilder()
+                    .setId(3)
+                    .setAffectorId(5)
+                    .addType(AnnotationType.TemporaryPermanent)
+                    .build()
+
+            fun state(
+                rows: List<AnnotationInfo>,
+                deleted: List<Int> = emptyList(),
+            ) = GREToClientMessage
+                .newBuilder()
+                .setGameStateMessage(
+                    GameStateMessage.newBuilder().addAllPersistentAnnotations(rows).addAllDiffDeletedPersistentAnnotationIds(deleted),
+                ).build()
+            val contract = ProtocolContract.parse(retiredRowContractText)
+            contract.verifyRejectsMutations(listOf(state(listOf(row), listOf(3))))
+            val republished = listOf(state(listOf(row.toBuilder().setAffectorId(4).build())), state(listOf(row), listOf(3)))
+            ProtocolContract
+                .parse("$retiredRowContractText\naccepts:\n  - mutation: drop row\n    reason: the republished row binds")
+                .verifyRejectsMutations(republished)
+            shouldThrow<AssertionError> { contract.verifyRejectsMutations(republished) }.message.orEmpty() shouldContain "drop row"
+        }
+
+        test("a presence mutation removes the asserted detail") {
+            val contract = ProtocolContract.parse(contractText.replace("fields: {details.damage: [3]}", "present: [details.damage]"))
+            contract.verifyRejectsMutations(listOf(frame(start, damage)))
+            val stale =
+                ProtocolContract.parse(
+                    contractText.replace("fields: {details.damage: [3]}", "present: [details.damage]") +
+                        "\naccepts:\n  - mutation: remove damage details.damage\n    reason: x",
+                )
+            shouldThrow<AssertionError> { stale.verifyRejectsMutations(listOf(frame(start, damage))) }
+        }
+
+        test("a contains count matches a row that lists the identity at any position") {
+            val source = start.toBuilder().setAffectorId(7).build()
+            val contract =
+                ProtocolContract.parse(
+                    "$contractText\ncounts:\n" +
+                        "  - match: {type: TemporaryPermanent, lane: persistent, contains: {affectedIds: start.affectorId}}\n" +
+                        "    exactly: 0",
+                )
+
+            fun withRow(vararg ids: Int) =
+                frame(source, damage)
+                    .toBuilder()
+                    .apply {
+                        gameStateMessageBuilder.addPersistentAnnotations(
+                            AnnotationInfo
+                                .newBuilder()
+                                .setId(9)
+                                .addType(AnnotationType.TemporaryPermanent)
+                                .addAllAffectedIds(ids.toList()),
+                        )
+                    }.build()
+            contract.verify(listOf(withRow(8)))
+            shouldThrow<AssertionError> { contract.verify(listOf(withRow(7, 8))) }
+            shouldThrow<AssertionError> { contract.verify(listOf(withRow(8, 7))) }
         }
 
         test("co-occurrence and order are required within each frame") {
@@ -436,6 +503,27 @@ private val contractText =
           - id: damage
             type: DamageDealt
             fields: {details.damage: [3]}
+    """.trimIndent()
+
+private val retiredRowContractText =
+    """
+    name: retired row
+    scenario: {suite: warmup, id: land-spell-face}
+    frames:
+      - id: created
+        events:
+          - id: row
+            type: TemporaryPermanent
+            lane: persistent
+            op: create
+      - id: retired
+        events:
+          - id: retired
+            type: TemporaryPermanent
+            lane: persistent
+            op: delete
+            sameRow: row
+            fields: {affectorId: 5}
     """.trimIndent()
 
 private val start = AnnotationInfo.newBuilder().addType(AnnotationType.ResolutionStart).build()

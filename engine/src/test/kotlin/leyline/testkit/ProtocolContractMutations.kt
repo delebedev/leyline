@@ -12,7 +12,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
  * Generic rejection check over one scenario's emitted messages. Every bound event is
  * removed, and every field it pins is altered, at its wire location; the contract must
  * reject each result. Mutations listed under `accepts` must still be accepted, so a
- * stale exception fails as well. Altered integers become 0, or 1 when already 0;
+ * stale exception fails as well. A presence assertion's field or detail is removed.
+ * Altered integers become 0, or 1 when already 0;
  * enums take another value, strings gain a suffix, messages are cleared, and a pinned
  * `length` gains one repeated element.
  */
@@ -23,26 +24,29 @@ internal fun ProtocolContract.verifyRejectsMutations(messages: List<GREToClientM
             .flatMap { pattern ->
                 val event = bound.getValue(pattern["id"] as String)
                 mutationNames(pattern).filter { mutation ->
-                    val mutant = mutate(messages, event, mutation.split(' ').getOrNull(2))
+                    val (kind, _, selector) = (mutation.split(' ') + listOf("")).take(3)
                     try {
-                        verify(mutant)
+                        verify(mutate(messages, event, kind, selector))
                         true
                     } catch (_: AssertionError) {
                         false
+                    } catch (failure: RuntimeException) {
+                        throw IllegalStateException("$name: cannot apply mutation $mutation", failure)
                     }
                 }
             }.toSet()
     withClue("$name: accepted mutations must equal the contract's accepts list") { accepted shouldBe accepts }
 }
 
-/** `drop <event>` and one `alter <event> <selector>` per field, identity or presence the event pins. */
+/**
+ * `drop <event>`, one `alter <event> <selector>` per field or identity the event pins, and one
+ * `remove <event> <selector>` per presence assertion.
+ */
 internal fun mutationNames(pattern: Map<String, Any?>): List<String> {
     val id = pattern["id"] as String
-    val pinned =
-        (pattern["fields"] as? Map<*, *>).orEmpty().keys +
-            (pattern["equals"] as? Map<*, *>).orEmpty().keys +
-            (pattern["present"] as? List<*>).orEmpty()
-    return listOf("drop $id") + pinned.map { "alter $id $it" }.distinct()
+    val pinned = (pattern["fields"] as? Map<*, *>).orEmpty().keys + (pattern["equals"] as? Map<*, *>).orEmpty().keys
+    val present = (pattern["present"] as? List<*>).orEmpty()
+    return listOf("drop $id") + pinned.map { "alter $id $it" }.distinct() + present.map { "remove $id $it" }
 }
 
 internal fun validateMutation(
@@ -55,20 +59,25 @@ internal fun validateMutation(
 private fun mutate(
     messages: List<GREToClientMessage>,
     event: ContractEvent,
-    selector: String?,
+    kind: String,
+    selector: String,
 ): List<GREToClientMessage> {
     val index = event.position.messageIndex
-    if (selector == null) return messages.replacingAt(index, messages[index].without(event))
+    if (kind == "drop") return messages.replacingAt(index, messages[index].without(event))
+    val remove = kind == "remove"
     if (selector == "gameStateId" || selector.startsWith("state.")) {
         val state = if (messages[index].hasGameStateMessage()) listOf(Step("gameStateMessage", null)) else emptyList()
         val rest = if (selector == "gameStateId") listOf(Step("gameStateId", null)) else steps(selector.substringAfter('.'))
-        return messages.replacingAt(index, messages[index].altered(state + rest))
+        return messages.replacingAt(index, messages[index].altered(state + rest, remove))
     }
     val (target, prefix) = location(messages, event)
-    return messages.replacingAt(target, messages[target].altered(prefix + steps(event, selector)))
+    return messages.replacingAt(target, messages[target].altered(prefix + steps(event, selector, remove), remove))
 }
 
-/** Wire path of the event's source object; a retired row is altered at its last emission. */
+/**
+ * Wire path of the event's source object. A retired row is altered at its last emission,
+ * which may be the deleting message itself: a GSM publishes rows before it deletes them.
+ */
 private fun location(
     messages: List<GREToClientMessage>,
     event: ContractEvent,
@@ -81,9 +90,9 @@ private fun location(
         "diffDeletedPersistentAnnotationIds" -> {
             val row = event.values["annotationId"]
             val last =
-                (position.messageIndex - 1 downTo 0).first { index ->
+                (position.messageIndex downTo 0).firstOrNull { index ->
                     messages[index].gameStateMessage.persistentAnnotationsList.any { it.id == row }
-                }
+                } ?: error("retired row $row has no emission")
             last to
                 listOf(
                     state,
@@ -100,9 +109,11 @@ private fun location(
     }
 }
 
+/** Removing a detail drops its whole key-value pair. */
 private fun steps(
     event: ContractEvent,
     selector: String,
+    remove: Boolean,
 ): List<Step> {
     val parts = steps(selector)
     val head = parts.first()
@@ -115,7 +126,7 @@ private fun steps(
             val key = parts[1]
             val index = annotation.detailsList.indexOfFirst { it.key == key.name }
             val value = if (head.name == "details") "value${annotation.getDetails(index).type.name}" else "type"
-            listOf(Step("details", index), Step(value, key.index)) + parts.drop(2)
+            if (remove) listOf(Step("details", index)) else listOf(Step("details", index), Step(value, key.index)) + parts.drop(2)
         }
         else -> parts
     }
@@ -177,7 +188,11 @@ private fun AnnotationInfo.withoutType(type: String): AnnotationInfo? {
 }
 
 @Suppress("UNCHECKED_CAST")
-private fun <T : Message> T.altered(path: List<Step>): T {
+/** With [remove], the last step's field, element or detail is removed instead of changed. */
+private fun <T : Message> T.altered(
+    path: List<Step>,
+    remove: Boolean = false,
+): T {
     val step = path.first()
     val rest = path.drop(1)
     val field =
@@ -185,6 +200,13 @@ private fun <T : Message> T.altered(path: List<Step>): T {
             ?: error("no field ${step.name} in ${descriptorForType.fullName}")
     val builder = toBuilder()
     when {
+        remove && rest.isEmpty() && field.isRepeated && step.index != null -> {
+            builder.clearField(field)
+            (0 until getRepeatedFieldCount(field)).filter { it != step.index }.forEach {
+                builder.addRepeatedField(field, getRepeatedField(field, it))
+            }
+        }
+        remove && rest.isEmpty() -> builder.clearField(field)
         rest.singleOrNull()?.name == "length" -> {
             val count = getRepeatedFieldCount(field)
             builder.addRepeatedField(field, if (count > 0) getRepeatedField(field, count - 1) else blank(builder, field))
@@ -196,7 +218,7 @@ private fun <T : Message> T.altered(path: List<Step>): T {
             } else {
                 val element = getRepeatedField(field, index)
                 when {
-                    rest.isNotEmpty() -> builder.setRepeatedField(field, index, (element as Message).altered(rest))
+                    rest.isNotEmpty() -> builder.setRepeatedField(field, index, (element as Message).altered(rest, remove))
                     element is Message -> {
                         builder.clearField(field)
                         (0 until getRepeatedFieldCount(field)).filter { it != index }.forEach {
@@ -207,7 +229,7 @@ private fun <T : Message> T.altered(path: List<Step>): T {
                 }
             }
         }
-        rest.isNotEmpty() -> builder.setField(field, (getField(field) as Message).altered(rest))
+        rest.isNotEmpty() -> builder.setField(field, (getField(field) as Message).altered(rest, remove))
         field.javaType == FieldDescriptor.JavaType.MESSAGE -> builder.clearField(field)
         else -> builder.setField(field, changed(field, getField(field)))
     }

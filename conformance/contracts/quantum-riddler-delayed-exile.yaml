@@ -94,7 +94,7 @@ frames:
 counts:
   - match: {type: TriggerHolder, lane: object}
     exactly: 1
-  - match: {type: TemporaryPermanent, lane: persistent, equals: {affectedIds: pending.affectedIds}}
+  - match: {type: TemporaryPermanent, lane: persistent, contains: {affectedIds: "pending.affectedIds[0]"}}
     exactly: 0
   - match: {type: UserActionTaken, lane: transient, fields: {details.actionType: [1], details.abilityGrpId: [0]}, equals: {affectedIds: pending.affectedIds, "details.alternativeGrpId[0]": "warp-option.details.alternateCostGrpId[0]"}}
     exactly: 1
