@@ -41,6 +41,30 @@ class OfferDiffReportTest :
             }
         }
 
+        test("a run whose every comparison threw never reports zero unnamed differences") {
+            val totals =
+                OfferDiffReport.totals(
+                    listOf(stats(OfferDiffDiagnostics.Snapshot(2, emptyList(), mapOf("java.lang.IllegalStateException" to 2)))),
+                )
+            assertSoftly {
+                totals.unnamedCount shouldBe 2
+                OfferDiffReport.toJson(totals) shouldContain "\"unnamed\":2,"
+            }
+        }
+
+        test("run totals order findings that differ only in ability and description") {
+            val later = named.copy(ability = "Spell Warp 1 R", description = "b")
+            val earlier = named.copy(ability = "Spell Warp 1 R", description = "a")
+            val totals =
+                OfferDiffReport.totals(
+                    listOf(
+                        stats(OfferDiffDiagnostics.Snapshot(1, listOf(OfferDiffDiagnostics.Finding(later, 1)), emptyMap())),
+                        stats(OfferDiffDiagnostics.Snapshot(1, listOf(OfferDiffDiagnostics.Finding(earlier, 1)), emptyMap())),
+                    ),
+                )
+            totals.findings.map { it.key.description } shouldBe listOf("a", "b")
+        }
+
         test("run totals sum windows and each finding across rows") {
             val rows =
                 listOf(
@@ -59,7 +83,8 @@ class OfferDiffReportTest :
                 totals.windows shouldBe 9
                 totals.findings.associate { it.key to it.windows } shouldBe mapOf(unnamed to 5, named to 3)
                 totals.unnamed.map { it.key } shouldBe listOf(unnamed)
-                json shouldContain "\"byBucket\":{\"EnumerationGap\":0,\"ProjectionDrop\":1,\"OfferedInactive\":1,\"OfferedNotInForge\":0}"
+                json shouldContain
+                    "\"byBucket\":{\"EnumerationGap\":0,\"ProjectionDrop\":1,\"OfferedInactive\":1,\"OfferedNotInForge\":0,\"Unaccounted\":0}"
                 json shouldContain "\"rule\":\"InactiveUnaffordable\""
             }
         }

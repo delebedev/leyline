@@ -9,10 +9,13 @@ import forge.game.GameActionUtil
 import forge.game.card.Card
 import forge.game.cost.CostPartMana
 import forge.game.player.Player
+import forge.game.spellability.LandAbility
+import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.PlayerAction
+import leyline.bridge.types.ForgeCardId
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /**
@@ -28,15 +31,22 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
  *   match by card and [Kind], each standing for at most one F ability. An F
  *   ability counts as offered inactive only
  *   when Leyline's own availability check rejects it; otherwise the inactive
- *   action belongs to another ability and this one was dropped.
+ *   action belongs to another ability and this one was dropped. Candidate
+ *   abilities claim inactive actions before the rest of F, so an ability
+ *   Leyline never built cannot take the inactive action of one it did.
+ * - **A**: the projection's [OfferAccounting.Result], when it accounted for
+ *   its candidates. A dropped candidate suppressed under a named
+ *   [OfferSuppression] is named; a candidate it did not account for and that
+ *   no other bucket reports is [OfferDiffBucket.Unaccounted].
  *
  * Abilities match by [signature], since Forge builds a fresh copy of every
  * alternative-cost ability on each enumeration. An F ability whose exact
- * signature is not offered still counts as offered when an active offer is one
- * of its cost variants ([isCostVariant]): Leyline offers additional-cost
- * choices and Jumpstart or Retrace payments as separate actions of the one
- * Forge spell. Abilities have no such split, so two abilities of one card never
- * stand in for each other.
+ * signature is not offered still counts as offered when it cannot be cast on
+ * its own ([needsVariant]) and an active offer is one of its cost variants
+ * ([isCostVariant]): Leyline offers required additional-cost choices and
+ * Jumpstart or Retrace payments as separate actions of the one Forge spell.
+ * Abilities have no such split, so two abilities of one card never stand in
+ * for each other.
  *
  * Every difference falls into one [OfferDiffBucket] and is named by the first
  * [OfferDiffRule] that matches it; a difference no rule names is a gap.
@@ -57,6 +67,7 @@ object OfferDiff {
         candidates: PriorityActionCandidates,
         offers: List<ActionOffer>,
         inactive: List<InactiveOffer>,
+        accounting: OfferAccounting.Result? = null,
     ): List<OfferDiffEntry> =
         NonInteractiveScope.bestEffort {
             val forge = forgeEnumeration(game, player)
@@ -67,6 +78,8 @@ object OfferDiff {
                     offers,
                     inactive,
                     canExecute = { ActionAvailability.canExecute(it, player) },
+                    accounting = accounting,
+                    landCard = { id -> findCard(game, ForgeCardId(id)) },
                 ),
             )
         }
@@ -90,12 +103,15 @@ object OfferDiff {
                 listOfNotNull(candidate.landAbility, candidate.mdfcLandAbility)
         }
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod") // one pass per bucket over the same indexes.
     internal fun diff(
         forge: List<SpellAbility>,
         candidates: List<SpellAbility>,
         offers: List<ActionOffer>,
         inactive: Collection<InactiveOffer>,
         canExecute: (SpellAbility) -> Boolean,
+        accounting: OfferAccounting.Result? = null,
+        landCard: (Int) -> Card? = { null },
     ): List<OfferDiffEntry> {
         val offered = offers.mapNotNull { offeredAbility(it.command) }
         // A land play names only its card; the action type says which face it plays.
@@ -103,18 +119,6 @@ object OfferDiff {
             offers.mapNotNullTo(mutableSetOf()) { offer ->
                 (offer.command as? PlayerAction.PlayLand)?.let { it.cardId.value to (offer.action.actionType == ActionType.PlayMdfc) }
             }
-        // Each inactive action stands for at most one F ability.
-        val unclaimedInactive = inactive.groupingBy { it }.eachCount().toMutableMap()
-
-        fun claimInactive(
-            key: InactiveOffer,
-            unavailable: () -> Boolean,
-        ): Boolean {
-            val left = unclaimedInactive[key] ?: 0
-            if (left == 0 || !unavailable()) return false
-            unclaimedInactive[key] = left - 1
-            return true
-        }
         val offeredSignatures = offered.mapTo(mutableSetOf()) { signature(it) }
         val offeredByFamily = offered.groupBy { family(it) }
         val candidateSignatures = candidates.mapTo(mutableSetOf()) { signature(it) }
@@ -127,27 +131,56 @@ object OfferDiff {
             byFamily: Map<String, List<SpellAbility>>,
         ) = byFamily[family(base)].orEmpty().any { isCostVariant(it, base) }
 
+        fun isCandidate(sa: SpellAbility) = signature(sa) in candidateSignatures || hasVariant(sa, candidatesByFamily)
+
         // A spell with required additional costs is played through Forge's variants of it, so those decide it.
         fun isExecutable(sa: SpellAbility): Boolean = GameActionUtil.getAdditionalCostSpell(sa).any(canExecute)
 
+        fun inactiveKey(sa: SpellAbility): InactiveOffer {
+            val kind = kindOf(sa)
+            return InactiveOffer(sa.hostCard.id, kind, kind == Kind.Land && isBackFace(sa))
+        }
+        val unoffered =
+            forge.distinctBy { signature(it) }.filterNot { sa ->
+                signature(sa) in offeredSignatures ||
+                    (needsVariant(sa) && hasVariant(sa, offeredByFamily)) ||
+                    (kindOf(sa) == Kind.Land && (sa.hostCard.id to isBackFace(sa)) in offeredLands)
+            }
+        // Each inactive action stands for at most one F ability; candidates claim first.
+        val unclaimedInactive = inactive.groupingBy { it }.eachCount().toMutableMap()
+        val claimed = java.util.IdentityHashMap<SpellAbility, Unit>()
+        for (sa in unoffered.filter(::isCandidate) + unoffered.filterNot(::isCandidate)) {
+            val key = inactiveKey(sa)
+            val left = unclaimedInactive[key] ?: 0
+            if (left == 0 || isExecutable(sa)) continue
+            unclaimedInactive[key] = left - 1
+            claimed[sa] = Unit
+        }
+        val shown = claimed.keys.mapTo(mutableSetOf()) { inactiveKey(it).copy(backFace = false) }
+        val suppressions = accounting?.suppressed.orEmpty().associate { (sa, rule) -> signature(sa) to rule }
+        val unaccountedSignatures = accounting?.unaccounted.orEmpty().mapTo(mutableSetOf()) { (sa, _) -> signature(sa) }
+
         val missing =
-            forge.distinctBy { signature(it) }.mapNotNull { sa ->
-                val card = sa.hostCard
-                val kind = kindOf(sa)
+            unoffered.map { sa ->
                 val bucket =
                     when {
-                        signature(sa) in offeredSignatures || hasVariant(sa, offeredByFamily) -> return@mapNotNull null
-                        kind == Kind.Land && (card.id to isBackFace(sa)) in offeredLands -> return@mapNotNull null
-                        claimInactive(InactiveOffer(card.id, kind, kind == Kind.Land && isBackFace(sa))) { !isExecutable(sa) } ->
-                            OfferDiffBucket.OfferedInactive
-                        signature(sa) in candidateSignatures || hasVariant(sa, candidatesByFamily) -> OfferDiffBucket.ProjectionDrop
+                        sa in claimed -> OfferDiffBucket.OfferedInactive
+                        isCandidate(sa) -> OfferDiffBucket.ProjectionDrop
                         else -> OfferDiffBucket.EnumerationGap
                     }
+                // Forge listing a play it would reject now is a contradiction, so that drop stays unnamed.
                 entry(
                     bucket,
                     sa,
                     costVariant = false,
                     unaffordable = bucket == OfferDiffBucket.ProjectionDrop && !isExecutable(sa),
+                    inactiveShown = inactiveKey(sa).copy(backFace = false) in shown,
+                    suppression =
+                        suppressions[signature(sa)]?.takeIf {
+                            bucket == OfferDiffBucket.ProjectionDrop &&
+                                it != OfferSuppression.NotPlayableNow &&
+                                signature(sa) !in unaccountedSignatures
+                        },
                 )
             }
         val extra =
@@ -164,10 +197,44 @@ object OfferDiff {
             offeredLands.filterNot { it in forgeLands }.mapNotNull { face ->
                 val land =
                     candidates.firstOrNull { it.isLandAbility && it.hostCard.id == face.first && isBackFace(it) == face.second }
+                        ?: landCard(face.first)?.let { landPlay(it, backFace = face.second) }
                         ?: return@mapNotNull null
                 entry(OfferDiffBucket.OfferedNotInForge, land, costVariant = false)
             }
-        return missing + extra + extraLands
+        val reported = unoffered.mapTo(mutableSetOf()) { signature(it) }
+        val unaccounted =
+            accounting
+                ?.unaccounted
+                .orEmpty()
+                .filter { (sa, _) -> signature(sa) !in offeredSignatures && signature(sa) !in reported }
+                .distinctBy { (sa, _) -> signature(sa) }
+                .map { (sa, outcome) -> entry(OfferDiffBucket.Unaccounted, sa, costVariant = false, hint = outcome.hint) }
+        return missing + extra + extraLands + unaccounted
+    }
+
+    /** A land play of [card]'s front face, or of its modal double-faced back face. */
+    private fun landPlay(
+        card: Card,
+        backFace: Boolean,
+    ): SpellAbility? =
+        if (backFace) {
+            buildMdfcBackLandAbility(card)
+        } else {
+            LandAbility(card, card.getState(CardStateName.Original) ?: card.currentState)
+        }
+
+    /**
+     * [base] cannot be cast without adding a cost to it: its card requires one of several additional costs, or it
+     * is a graveyard cast that Jumpstart or Retrace allows. Only then does an offered cost variant stand for it.
+     */
+    internal fun needsVariant(base: SpellAbility): Boolean {
+        if (!base.isSpell) return false
+        val card = base.hostCard ?: return false
+        if (card.keywords.any { it.original.startsWith("AlternateAdditionalCost") }) return true
+        return card.isInZone(ZoneType.Graveyard) &&
+            base.alternativeCost == null &&
+            base.mayPlay == null &&
+            GameActionUtil.getOptionalCostValues(base).any { it.type == OptionalCost.Jumpstart || it.type == OptionalCost.Retrace }
     }
 
     /** A land play of a modal double-faced card's back face. */
@@ -243,11 +310,15 @@ object OfferDiff {
             sa.isCastFaceDown,
         ).joinToString("|")
 
+    @Suppress("LongParameterList") // one constructor of the entry per bucket's facts.
     private fun entry(
         bucket: OfferDiffBucket,
         sa: SpellAbility,
         costVariant: Boolean,
         unaffordable: Boolean = false,
+        inactiveShown: Boolean = false,
+        suppression: OfferSuppression? = null,
+        hint: String? = null,
     ): OfferDiffEntry {
         val card: Card = sa.hostCard
         return OfferDiffEntry(
@@ -268,6 +339,9 @@ object OfferDiff {
             illegalOnStack = sa.isSpell && !permitsFixedCostSpell(sa),
             noPayableAdditionalCost = bucket == OfferDiffBucket.EnumerationGap && hasNoPayableAdditionalCost(sa),
             sample = sample(card),
+            inactiveShown = inactiveShown,
+            suppression = suppression,
+            hint = hint,
         )
     }
 
@@ -319,6 +393,9 @@ enum class OfferDiffBucket {
 
     /** Offered as an active action, not in F: an intended split or an over-offer. */
     OfferedNotInForge,
+
+    /** A candidate the projection neither offered, showed inactive, nor suppressed under a named rule. */
+    Unaccounted,
 }
 
 /** One ability on which F and the published window disagree, with the rule that names it. */
@@ -346,6 +423,12 @@ data class OfferDiffEntry(
     val noPayableAdditionalCost: Boolean = false,
     /** The window and card state the difference appeared in. */
     val sample: String = "",
+    /** The window shows an inactive action of this card and [kind] that another ability claimed. */
+    val inactiveShown: Boolean = false,
+    /** The named rule the projection dropped this candidate under. */
+    val suppression: OfferSuppression? = null,
+    /** What the projection saw when it published nothing for an unaccounted candidate. */
+    val hint: String? = null,
     val rule: OfferDiffRule? = null,
 )
 
@@ -370,7 +453,13 @@ enum class OfferDiffRule(
         "Forge lists each cost of a card it cannot pay; Leyline shows one inactive action for the card " +
             "and none for the other unaffordable costs",
     ) {
-        override fun matches(entry: OfferDiffEntry) = entry.bucket == bucket && entry.unaffordable
+        override fun matches(entry: OfferDiffEntry) = entry.bucket == bucket && entry.unaffordable && entry.inactiveShown
+    },
+    Suppressed(
+        OfferDiffBucket.ProjectionDrop,
+        "the projection dropped the candidate under a named suppression rule; the entry names the rule",
+    ) {
+        override fun matches(entry: OfferDiffEntry) = entry.bucket == bucket && entry.suppression != null
     },
     CostVariantSplit(
         OfferDiffBucket.OfferedNotInForge,

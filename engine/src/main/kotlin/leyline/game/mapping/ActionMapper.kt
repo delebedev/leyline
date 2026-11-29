@@ -10,15 +10,21 @@ import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.Affordability
 import leyline.bridge.CompanionAction
+import leyline.bridge.OfferAccounting
+import leyline.bridge.OfferSuppression
 import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.buildMdfcBackLandAbility
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
+import leyline.bridge.handoff.DisambiguatedActionCatalog
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.disambiguateActionCatalog
 import leyline.bridge.handoff.forgeAbility
 import leyline.bridge.isSuspendHandAction
+import leyline.bridge.offerShape
+import leyline.bridge.types.AbilityLookup
+import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
@@ -63,10 +69,20 @@ import wotc.mtgo.gre.external.messaging.Messages.*
 object ActionMapper {
     private val log = LoggerFactory.getLogger(ActionMapper::class.java)
 
-    /** Protocol actions and their positionally aligned, window-scoped executable commands. */
+    /**
+     * Protocol actions and their positionally aligned, window-scoped executable commands.
+     * [accounting] is each priority candidate's outcome when the projection was asked to account for them.
+     */
     data class ActionProjection(
         val actions: ActionsAvailableReq,
         val offers: List<ActionOffer>,
+        val accounting: OfferAccounting.Result? = null,
+    )
+
+    private class BuiltProjection(
+        val projection: ActionProjection,
+        val candidates: PriorityActionCandidates?,
+        val accounting: OfferAccounting,
     )
 
     private fun canExecute(
@@ -205,6 +221,10 @@ object ActionMapper {
     /**
      * Unsure verdicts reach the client as ordinary active actions; each one is
      * recorded in [GameBridge.affordabilityDiagnostics].
+     *
+     * With [accountCandidates], the projection also resolves each priority
+     * candidate to its [OfferAccounting] outcome while the window's Forge state
+     * is still current.
      */
     fun buildProjectionFromSnapshot(
         seatId: Int,
@@ -212,17 +232,21 @@ object ActionMapper {
         bridge: GameBridge,
         priorityCandidates: PriorityActionCandidates? = null,
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>> = emptyMap(),
+        accountCandidates: Boolean = bridge.engineSettings.dev.offerDiff,
     ): ActionProjection {
         val unsure = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SpellAbility, Boolean>())
-        val projection =
+        val built =
             ActionAvailability.observing({ sa, verdict -> if (verdict == Affordability.Unsure) unsure += sa }) {
                 buildProjection(seatId, snap, bridge, priorityCandidates, activationOccurrences)
             }
-        for (offer in projection.offers) {
+        for (offer in built.projection.offers) {
             val ability = offer.forgeAbility()
             if (ability != null && ability in unsure) bridge.affordabilityDiagnostics.recordOfferedWhileUnsure(ability)
         }
-        return distinguishable(projection, bridge)
+        val catalog = disambiguateActionCatalog(built.projection.offers)
+        val projection = distinguishable(built.projection, catalog, bridge)
+        if (!accountCandidates) return projection
+        return projection.copy(accounting = built.accounting.result(built.candidates, projection.offers, catalog.dropped))
     }
 
     /**
@@ -231,9 +255,9 @@ object ActionMapper {
      */
     private fun distinguishable(
         projection: ActionProjection,
+        catalog: DisambiguatedActionCatalog,
         bridge: GameBridge,
     ): ActionProjection {
-        val catalog = disambiguateActionCatalog(projection.offers)
         if (catalog.dropped.isEmpty()) return projection
         bridge.abilityIdentities.ledger.recordIndistinguishableOffers(catalog.dropped)
         val actions =
@@ -252,13 +276,14 @@ object ActionMapper {
         bridge: GameBridge,
         priorityCandidates: PriorityActionCandidates?,
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
-    ): ActionProjection {
+    ): BuiltProjection {
         // A controlling seat is offered the controlled player's actions with that player's resources (CR 723.5a).
         val seatId = snap.prioritySeatDecidedBy(SeatId(receiverSeatId)).value
         val builder = ActionsAvailableReq.newBuilder()
         val offers = mutableListOf<ActionOffer>()
         val player = bridge.getPlayer(SeatId(seatId))
         val candidates = priorityCandidates ?: bridge.getGame()?.let { game -> player?.let { PriorityActionCandidates.query(game, it) } }
+        val accounting = OfferAccounting(player)
 
         fun bindOffer(
             action: Action,
@@ -327,6 +352,7 @@ object ActionMapper {
                     { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
                     { c, d -> bridge.abilityRegistryFor(c, d) },
                     candidates?.forCard(forgeCard)?.manaAbilities ?: emptyList(),
+                    accounting,
                 )
                 ) {
                     addOffer(
@@ -345,6 +371,7 @@ object ActionMapper {
                     { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
                     { c, d -> bridge.abilityRegistryFor(c, d) },
                     candidates?.forCard(forgeCard)?.manaAbilities ?: emptyList(),
+                    accounting,
                 )
                 ) {
                     addOffer(
@@ -359,6 +386,7 @@ object ActionMapper {
                         grpId,
                         { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
                         { c, d -> bridge.abilityRegistryFor(c, d) },
+                        accounting::inactive,
                     ),
                 )
             }
@@ -379,6 +407,7 @@ object ActionMapper {
                     skipSpecialTurnFaceUp = true,
                     abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                     occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
+                    onInactive = accounting::inactive,
                     onActive = { action, abilityIndex, ability, abilityGrpId ->
                         bindOffer(
                             action,
@@ -412,6 +441,7 @@ object ActionMapper {
                 builder,
                 checkLegality = true,
                 castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
+                onInactive = accounting::inactive,
             ) { action, abilityIndex, ability ->
                 bindOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
             }
@@ -458,6 +488,7 @@ object ActionMapper {
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
                 builder = builder,
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
+                accounting = accounting,
                 onActive = { action, abilityIndex, ability ->
                     bindOffer(
                         action,
@@ -478,6 +509,7 @@ object ActionMapper {
             emitPlayLandAction(builder, instanceId, grpId, canPlayLand) { action ->
                 bindOffer(action, PlayerAction.PlayLand(fid))
             }
+            landAbility?.let { if (canPlayLand) accounting.active(it) else accounting.inactive(it) }
         }
         // Non-hand lands require Forge's explicit play permission.
         for ((zoneId, _) in zoneRailBuckets) {
@@ -494,6 +526,7 @@ object ActionMapper {
                     canPlay = true,
                     includeCardFields = false,
                 ) { action -> bindOffer(action, PlayerAction.PlayLand(fid)) }
+                accounting.active(landAbility)
             }
         }
 
@@ -516,6 +549,7 @@ object ActionMapper {
                     builder,
                     checkLegality = true,
                     castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
+                    onInactive = accounting::inactive,
                 ) { action, abilityIndex, ability ->
                     bindOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
                 }
@@ -531,6 +565,7 @@ object ActionMapper {
                     builder,
                     castable,
                     bridge.cardRepository,
+                    accounting,
                 ) { action, index, ability, faceGrpId ->
                     bindOffer(
                         action,
@@ -553,12 +588,15 @@ object ActionMapper {
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
                     builder = builder,
                     castable = castable,
+                    primary = null,
+                    accounting = accounting,
                     onActive = { action, index, ability ->
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
                 continue
             }
+            suppressAdditionalCostVariants(forgeCard, sa, castable, accounting)
             val abilityIndex = castable.indexOfFirst { it === sa }
             val canPay = canExecute(sa, player)
             val instanceId = bridge.getOrAllocInstanceId(fid).value
@@ -580,6 +618,8 @@ object ActionMapper {
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
                     builder = builder,
                     castable = castable,
+                    primary = sa,
+                    accounting = accounting,
                     onActive = { action, index, ability ->
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
@@ -596,6 +636,7 @@ object ActionMapper {
                         .setFacetId(instanceId)
                         .addAllManaCost(displayedManaCost)
                 builder.addInactiveActions(inactiveBuilder)
+                accounting.inactive(sa)
                 if (!preferAltCostFirst) {
                     addHandAltCostCastActions(
                         bridge = bridge,
@@ -606,6 +647,8 @@ object ActionMapper {
                         altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
                         builder = builder,
                         castable = castable,
+                        primary = sa,
+                        accounting = accounting,
                         onActive = { action, index, ability ->
                             bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                         },
@@ -613,7 +656,16 @@ object ActionMapper {
                 }
                 // Adventure / Omen offers are independent of the main face's
                 // payability — emit them even when the main cast is unaffordable.
-                addSecondaryFaceCastActions(forgeCard, player, instanceId, grpId, cardSnap, builder, castable) { action, index, ability ->
+                addSecondaryFaceCastActions(
+                    forgeCard,
+                    player,
+                    instanceId,
+                    grpId,
+                    cardSnap,
+                    builder,
+                    castable,
+                    accounting,
+                ) { action, index, ability ->
                     bindOffer(
                         action,
                         PlayerAction.CastSpell(fid, index, ability = ability),
@@ -649,13 +701,24 @@ object ActionMapper {
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
                     builder = builder,
                     castable = castable,
+                    primary = sa,
+                    accounting = accounting,
                     onActive = { action, index, ability ->
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
             }
 
-            addSecondaryFaceCastActions(forgeCard, player, instanceId, grpId, cardSnap, builder, castable) { action, index, ability ->
+            addSecondaryFaceCastActions(
+                forgeCard,
+                player,
+                instanceId,
+                grpId,
+                cardSnap,
+                builder,
+                castable,
+                accounting,
+            ) { action, index, ability ->
                 bindOffer(
                     action,
                     PlayerAction.CastSpell(fid, index, ability = ability),
@@ -680,6 +743,7 @@ object ActionMapper {
                 checkLegality = true,
                 castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
                 mdfcLandAbility = candidates?.forCard(forgeCard)?.mdfcLandAbility,
+                accounting = accounting,
                 onCast = { action, index, ability ->
                     bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                 },
@@ -704,6 +768,7 @@ object ActionMapper {
                 { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
                 { c, d -> bridge.abilityRegistryFor(c, d) },
                 candidates?.forCard(forgeCard)?.manaAbilities ?: emptyList(),
+                accounting,
             )
             ) {
                 addOffer(manaAction.action, PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability))
@@ -720,6 +785,7 @@ object ActionMapper {
                 autoTapSolution = { cost -> autoTapForCost(player, cost) },
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                 occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
+                onInactive = accounting::inactive,
                 onActive = { action, abilityIndex, ability, abilityGrpId ->
                     bindOffer(
                         action,
@@ -738,12 +804,13 @@ object ActionMapper {
             builder,
             bridge,
             candidates,
+            accounting,
             ::addOffer,
             { player, cost -> autoTapForCost(player, cost) },
         )
 
         // --- Graveyard: activated abilities (Unearth, Embalm, Eternalize) ---
-        addGraveyardActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, ::bindOffer)
+        addGraveyardActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, accounting, ::bindOffer)
 
         val companion = snap.seats.firstOrNull { it.seatId.value == seatId }?.companion
         if (player != null && companion?.available == true) {
@@ -783,6 +850,7 @@ object ActionMapper {
                         )
                     } else {
                         builder.addInactiveActions(action)
+                        accounting.inactive(ability)
                     }
                 }
             }
@@ -808,7 +876,7 @@ object ActionMapper {
         )
 
         check(builder.actionsCount == offers.size) { "Every active priority action must have an executable offer" }
-        return ActionProjection(builder.build(), offers)
+        return BuiltProjection(ActionProjection(builder.build(), offers), candidates, accounting)
     }
 
     /**
@@ -878,6 +946,7 @@ object ActionMapper {
         builder: ActionsAvailableReq.Builder,
         bridge: GameBridge,
         candidates: PriorityActionCandidates?,
+        accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
         autoTapSolution: (Player, ManaCost) -> AutoTapSolution?,
     ) {
@@ -887,19 +956,44 @@ object ActionMapper {
             for (fid in zone.contents) {
                 val forgeCard = bridge.findCard(fid) ?: continue
                 val castable = candidates?.forCard(forgeCard)?.casts ?: emptyList()
-                val emitted = mutableSetOf<Triple<Int, Int, Int>>()
-                var backFaceEmitted = false
+                val emitted = mutableMapOf<Triple<Int, Int, Int>, SpellAbility>()
+                var backFace: SpellAbility? = null
                 for ((abilityIndex, sa) in castable.withIndex()) {
                     val executable = canExecute(sa, player)
                     if (isMdfcBackSpell(sa)) {
-                        if (!backFaceEmitted) {
-                            backFaceEmitted =
-                                addZoneMdfcBackCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, addOffer)
+                        val emittedBackFace = backFace
+                        if (emittedBackFace == null) {
+                            if (addZoneMdfcBackCast(
+                                    fid,
+                                    sa,
+                                    abilityIndex,
+                                    executable,
+                                    snap,
+                                    builder,
+                                    bridge,
+                                    player,
+                                    accounting,
+                                    addOffer,
+                                )
+                            ) {
+                                backFace = sa
+                            }
+                        } else {
+                            accountSameAction(accounting, emittedBackFace, sa)
                         }
                         continue
                     }
                     val actionBuilder = buildZoneCastAction(fid, forgeCard, sa, rails, executable, snap, bridge, player)
-                    if (!emitted.add(Triple(actionBuilder.grpId, actionBuilder.alternativeGrpId, actionBuilder.abilityGrpId))) continue
+                    if (actionBuilder == null) {
+                        accounting.unaccounted(sa, "no catalog row identifies the alternative cast")
+                        continue
+                    }
+                    val identity = Triple(actionBuilder.grpId, actionBuilder.alternativeGrpId, actionBuilder.abilityGrpId)
+                    val kept = emitted.putIfAbsent(identity, sa)
+                    if (kept != null) {
+                        accountSameAction(accounting, kept, sa)
+                        continue
+                    }
                     zoneCastAutoTapSolution(executable, sa, player, autoTapSolution)
                         ?.let(actionBuilder::setAutoTapSolution)
                     if (executable) {
@@ -911,6 +1005,7 @@ object ActionMapper {
                         )
                     } else {
                         builder.addInactiveActions(actionBuilder)
+                        accounting.inactive(sa)
                     }
                 }
             }
@@ -935,6 +1030,7 @@ object ActionMapper {
         builder: ActionsAvailableReq.Builder,
         bridge: GameBridge,
         player: Player,
+        accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
     ): Boolean {
         val instanceId = bridge.getOrAllocInstanceId(fid).value
@@ -942,10 +1038,29 @@ object ActionMapper {
         val action = buildMdfcSpellAction(sa, player, instanceId, parentGrpId, bridge.cardRepository) ?: return false
         when {
             executable -> addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = sa), null, null)
-            canPlay(sa) -> builder.addInactiveActions(action)
+            canPlay(sa) -> {
+                builder.addInactiveActions(action)
+                accounting.inactive(sa)
+            }
             else -> return false
         }
         return true
+    }
+
+    /**
+     * [dropped] projects to the action already emitted for [kept]. It is the same play when the player can tell
+     * nothing apart between the two abilities; otherwise the play behind [dropped] is lost.
+     */
+    private fun accountSameAction(
+        accounting: OfferAccounting,
+        kept: SpellAbility,
+        dropped: SpellAbility,
+    ) {
+        if (kept.offerShape() == dropped.offerShape()) {
+            accounting.suppress(dropped, OfferSuppression.SameAction)
+        } else {
+            accounting.unaccounted(dropped, "its action equals another cast's of the card, which does something else")
+        }
     }
 
     @Suppress("LongParameterList") // source identity, rail bucket, and legality inputs stay coupled.
@@ -958,7 +1073,7 @@ object ActionMapper {
         snap: GsmSnapshot,
         bridge: GameBridge,
         player: Player,
-    ): Action.Builder {
+    ): Action.Builder? {
         val instanceId = bridge.getOrAllocInstanceId(fid).value
         val cardSnap = snap.objects[fid]
         val sourceGrpId =
@@ -1011,7 +1126,7 @@ object ActionMapper {
                 actionBuilder.setAlternativeGrpId(grantedAlternativeGrpId)
                 emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = grantedAlternativeGrpId)
             }
-            else -> configureZoneCastFallback(actionBuilder, sa, bound, player)
+            else -> if (!configureZoneCastFallback(actionBuilder, sa, bound, player, bridge)) return null
         }
         return actionBuilder
     }
@@ -1059,6 +1174,7 @@ object ActionMapper {
         bridge: GameBridge,
         candidates: PriorityActionCandidates?,
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
+        accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
@@ -1104,6 +1220,7 @@ object ActionMapper {
                             ability.id,
                         )
                     },
+                    onInactive = { accounting.inactive(ability) },
                 )
             }
         }
@@ -1193,16 +1310,28 @@ object ActionMapper {
         sa: SpellAbility,
         bound: BoundCard?,
         player: Player,
-    ) {
+        bridge: GameBridge,
+    ): Boolean {
         val altCost = sa.alternativeCost
-        if (altCost == null) {
-            actionBuilder.addAllManaCost(CastDisplayCost.requirements(sa, player, bound?.data))
-        } else {
-            val keywordId = KeywordAbilityIds.fromForgeAltCostName(altCost.name)
-            val abilityGrpId = if (keywordId != null) bound?.altCost(keywordId)?.abilityGrpId ?: 0 else 0
-            if (abilityGrpId > 0) actionBuilder.setAbilityGrpId(abilityGrpId)
-            emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = 0)
+        val keywordId = altCost?.let { KeywordAbilityIds.fromForgeAltCostName(it.name) }
+        val boundAbilityGrpId = keywordId?.let { bound?.altCost(it)?.abilityGrpId } ?: 0
+        when {
+            boundAbilityGrpId > 0 -> {
+                actionBuilder.setAbilityGrpId(boundAbilityGrpId)
+                emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = 0)
+            }
+            // A keyword or face-down cast with no bound row, such as More Than Meets the Eye or morph from the
+            // command zone, carries the ability's own keyword row; without one it would take the printed cast's
+            // identity, so it is not offered.
+            altCost != null || sa.keyword != null || sa.isCastFaceDown -> {
+                val keywordRow = keywordRowFallback(sa, bridge)
+                if (keywordRow <= 0) return false
+                actionBuilder.setAlternativeGrpId(keywordRow)
+                emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = keywordRow)
+            }
+            else -> actionBuilder.addAllManaCost(CastDisplayCost.requirements(sa, player, bound?.data))
         }
+        return true
     }
 
     /** Emit the SA's displayed mana cost; echo [abilityGrpIdEcho] on each
@@ -1230,6 +1359,7 @@ object ActionMapper {
         checkLegality: Boolean,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player, checkTiming = checkLegality),
         mdfcLandAbility: LandAbility? = buildMdfcBackLandAbility(card),
+        accounting: OfferAccounting? = null,
         onCast: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
         onLand: (Action) -> Unit = {},
     ) {
@@ -1246,6 +1376,7 @@ object ActionMapper {
                     onCast(action, index.coerceAtLeast(0), backSpell)
                 } else if (canPlay(backSpell)) {
                     builder.addInactiveActions(action)
+                    accounting?.inactive(backSpell)
                 }
             }
         }
@@ -1264,8 +1395,10 @@ object ActionMapper {
                 val built = action.build()
                 builder.addActions(built)
                 onLand(built)
+                accounting?.active(landAbility)
             } else if (checkLegality) {
                 builder.addInactiveActions(action)
+                accounting?.inactive(landAbility)
             }
         }
     }
@@ -1364,6 +1497,7 @@ object ActionMapper {
         cardSnap: leyline.game.snapshot.CardSnapshot,
         builder: ActionsAvailableReq.Builder,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player),
+        accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         if (cardSnap.isAdventureCard) {
@@ -1373,8 +1507,10 @@ object ActionMapper {
                 builder.addActions(advAction)
                 onActive(advAction, castable.indexOfFirst { it === adventureSa }, adventureSa)
             } else {
-                buildInactiveAdventureAction(card, player, instanceId, grpId)
-                    ?.let { builder.addInactiveActions(it) }
+                buildInactiveAdventureAction(card, player, instanceId, grpId)?.let {
+                    builder.addInactiveActions(it)
+                    adventureSa?.let { sa -> accounting?.inactive(sa) }
+                }
             }
         }
         if (cardSnap.isOmenCard) {
@@ -1384,8 +1520,10 @@ object ActionMapper {
                 builder.addActions(omenAction)
                 onActive(omenAction, castable.indexOfFirst { it === omenSa }, omenSa)
             } else {
-                buildInactiveOmenAction(card, player, instanceId)
-                    ?.let { builder.addInactiveActions(it) }
+                buildInactiveOmenAction(card, player, instanceId)?.let {
+                    builder.addInactiveActions(it)
+                    omenSa?.let { sa -> accounting?.inactive(sa) }
+                }
             }
         }
     }
@@ -1447,6 +1585,7 @@ object ActionMapper {
         builder: ActionsAvailableReq.Builder,
         checkLegality: Boolean,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player, checkTiming = checkLegality),
+        onInactive: (SpellAbility) -> Unit = {},
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         for (state in card.lockedRooms) {
@@ -1473,6 +1612,7 @@ object ActionMapper {
                 onActive(action, abilityIndex, sa)
             } else {
                 builder.addInactiveActions(actionBuilder)
+                onInactive(sa)
             }
         }
     }
@@ -1484,6 +1624,7 @@ object ActionMapper {
         builder: ActionsAvailableReq.Builder,
         castable: List<SpellAbility>,
         cardRepository: CardRepository,
+        accounting: OfferAccounting,
         onActive: (Action, Int, SpellAbility, Int) -> Unit,
     ) {
         for (state in listOf(CardStateName.LeftSplit, CardStateName.RightSplit)) {
@@ -1513,6 +1654,7 @@ object ActionMapper {
                 onActive(built, abilityIndex, sa, faceGrpId)
             } else {
                 builder.addInactiveActions(action)
+                accounting.inactive(sa)
             }
         }
     }
@@ -1535,6 +1677,7 @@ object ActionMapper {
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
         builder: ActionsAvailableReq.Builder,
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
+        accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         val abilityIndex = abilities.indexOfFirst { it.isTurnFaceUp }
@@ -1543,7 +1686,10 @@ object ActionMapper {
         val canPay = canExecute(turnFaceUpSa, player)
         val registry = abilityRegistryLookup(card, cardData)
         val alternativeGrpId = registry?.forSpellAbility(turnFaceUpSa.definitionId) ?: fallbackAlternativeGrpId
-        if (alternativeGrpId == 0) return
+        if (alternativeGrpId == 0) {
+            accounting?.unaccounted(turnFaceUpSa, "no catalog row identifies the turn-face-up action")
+            return
+        }
         val actionBuilder =
             Action
                 .newBuilder()
@@ -1559,6 +1705,7 @@ object ActionMapper {
             onActive(action, abilityIndex, turnFaceUpSa)
         } else {
             builder.addInactiveActions(actionBuilder)
+            accounting?.inactive(turnFaceUpSa)
         }
     }
 
@@ -1629,22 +1776,29 @@ object ActionMapper {
     }
 
     /**
-     * Hand-zone alt-cost casts — emit one [Action] per eligible alt-cost SA.
-     * Iterates [CastRails.handWithAltCost]; a rail matches when its
-     * [HandWithAltCost.saPredicate] holds for the SA. Each action carries:
+     * Hand-zone alternative casts: one [Action] per castable ability of the card
+     * that is not [primary] and that no other hand family owns (an Adventure or
+     * Omen face, a modal double-faced back face, an additional-cost option of
+     * [primary]). A rail of [CastRails.handWithAltCost] matches when its
+     * [HandWithAltCost.saPredicate] holds for the ability. Each action carries:
      *
      *  - `instanceId` = hand card iid, `grpId` = card grpId, `facetId` = iid
      *  - `abilityGrpId` = 0 (the alt-cost row is on `alternativeGrpId`)
      *  - `alternativeGrpId` = per-card row resolved per the rail's lookup mode,
-     *    or the granting static's row for a cost granted by another object
-     *    ([GrantedAlternativeCosts])
+     *    the granting static's row for a cost granted by another object
+     *    ([GrantedAlternativeCosts]), or, for an ability no rail describes,
+     *    the ability's own keyword row; the identity ledger counts that rail miss
      *  - `manaCost` entries echo `alternativeGrpId` on each slot
+     *
+     * An alternative cast the player cannot afford is an inactive action. One
+     * with no row is unaccounted: its action would read as the printed cast.
      *
      * Madness and Flashback are intentionally NOT in
      * [CastRails.handWithAltCost] — they ride other rails (OptionalAction for
      * Madness, zone-cast for Flashback).
      */
-    private fun addHandAltCostCastActions(
+    @Suppress("LongParameterList", "CyclomaticComplexMethod") // source identity, legality and exact-source callback.
+    internal fun addHandAltCostCastActions(
         bridge: GameBridge,
         card: Card,
         player: Player,
@@ -1653,28 +1807,40 @@ object ActionMapper {
         altCosts: List<AltCostBinding>,
         builder: ActionsAvailableReq.Builder,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player),
+        primary: SpellAbility? = null,
+        accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
-        val emitted = mutableSetOf<Pair<Int, List<Pair<ManaColor, Int>>>>()
-        for ((abilityIndex, sa) in castable.withIndex()) {
+        val emitted = mutableMapOf<Pair<Int, List<Pair<ManaColor, Int>>>, SpellAbility>()
+        // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
+        val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
+        for ((abilityIndex, sa, canPay) in ordered) {
             val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
             // A cost granted by another object's static has no hand rail.
-            val grantedAlternativeGrpId =
-                if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) ?: continue else null
-            if (!ActionAvailability.hasLegalTargetsAndModes(sa)) continue
+            val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
+            if (rail == null && grantedAlternativeGrpId == null && !isUnrailedAlternativeCast(card, sa, primary)) continue
             val (payCostPairs, railAlternativeGrpId) =
-                if (rail != null) {
-                    computeEffectiveCostForOffer(rail, sa, player, altCosts, bridge.abilityIdentities.ledger)
-                } else {
-                    effectiveCostPairs(sa, player) to 0
+                when {
+                    rail != null -> computeEffectiveCostForOffer(rail, sa, player, altCosts, bridge.abilityIdentities.ledger)
+                    grantedAlternativeGrpId != null -> effectiveCostPairs(sa, player) to 0
+                    else ->
+                        effectiveCostPairs(sa, player) to
+                            (bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) ?: keywordRowFallback(sa, bridge))
                 }
             val alternativeGrpId =
-                grantedAlternativeGrpId ?: bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) ?: railAlternativeGrpId
-            if (rail?.kind == AltCostKind.EMERGE && alternativeGrpId <= 0) continue
-            val canPay = canExecute(sa, player)
-            if (!canPay) continue
-            if (alternativeGrpId <= 0) continue
-            if (!emitted.add(alternativeGrpId to payCostPairs)) continue
+                grantedAlternativeGrpId
+                    ?: bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa)
+                    ?: railAlternativeGrpId.takeIf { it > 0 || rail == null }
+                    ?: keywordRowFallback(sa, bridge, recordMiss = false)
+            if (alternativeGrpId <= 0) {
+                accounting?.unaccounted(sa, "no catalog row identifies the alternative cast")
+                continue
+            }
+            val kept = emitted.putIfAbsent(alternativeGrpId to payCostPairs, sa)
+            if (kept != null) {
+                accounting?.let { accountSameAction(it, kept, sa) }
+                continue
+            }
 
             val actionBuilder =
                 Action
@@ -1684,22 +1850,93 @@ object ActionMapper {
                     .setGrpId(grpId)
                     .setFacetId(instanceId)
                     .setAlternativeGrpId(alternativeGrpId)
-                    .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
+            if (canPay) actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
 
-            if (payCostPairs.isNotEmpty()) {
-                payCostPairs.forEach { (color, count) ->
-                    actionBuilder.addManaCost(
-                        ManaRequirement
-                            .newBuilder()
-                            .addColor(color)
-                            .setCount(count)
-                            .setAbilityGrpId(alternativeGrpId),
-                    )
-                }
+            payCostPairs.forEach { (color, count) ->
+                actionBuilder.addManaCost(
+                    ManaRequirement
+                        .newBuilder()
+                        .addColor(color)
+                        .setCount(count)
+                        .setAbilityGrpId(alternativeGrpId),
+                )
             }
-            val action = actionBuilder.build()
-            builder.addActions(action)
-            onActive(action, abilityIndex, sa)
+            if (canPay) {
+                val action = actionBuilder.build()
+                builder.addActions(action)
+                onActive(action, abilityIndex, sa)
+            } else {
+                builder.addInactiveActions(actionBuilder)
+                accounting?.inactive(sa)
+            }
+        }
+    }
+
+    /**
+     * The ability's own keyword row, for an alternative cast no [CastRails] row describes, such as bestow or
+     * prototype, or for a railed cast whose rail found no row. With [recordMiss], the ledger counts the cast as a
+     * cast-rail miss; a rail that found no row has recorded its own miss.
+     */
+    private fun keywordRowFallback(
+        sa: SpellAbility,
+        bridge: GameBridge,
+        recordMiss: Boolean = true,
+    ): Int {
+        if (recordMiss) {
+            bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, AbilityLookup.Missing(AbilityLookupMiss.NoRail))
+        }
+        return AbilityRegistry
+            .resolveSpellAbility(
+                sa,
+                { bridge.cardRepository.findByGrpId(bridge.resolveGrpId(it)) },
+                bridge::abilityRegistryFor,
+            )?.abilityGrpId ?: 0
+    }
+
+    /**
+     * A keyword cast of the card, such as bestow, prototype or More Than Meets the Eye, that no rail describes and
+     * no other hand family offers: not [primary], an Adventure or Omen face, a modal double-faced back face, or an
+     * additional-cost option of [primary].
+     */
+    private fun isUnrailedAlternativeCast(
+        card: Card,
+        sa: SpellAbility,
+        primary: SpellAbility?,
+    ): Boolean =
+        sa !== primary &&
+            sa.isSpell &&
+            (sa.alternativeCost != null || sa.keyword != null) &&
+            !sa.isAdventure &&
+            !sa.isOmen &&
+            !isMdfcBackSpell(sa) &&
+            !isAdditionalCostVariant(card, sa, primary)
+
+    /**
+     * Another of [primary]'s additional-cost options. Forge lists one castable ability per option of an
+     * `AlternateAdditionalCost` card; the hand offers one Cast and asks for the option after it is submitted.
+     */
+    private fun isAdditionalCostVariant(
+        card: Card,
+        sa: SpellAbility,
+        primary: SpellAbility?,
+    ): Boolean =
+        primary != null &&
+            sa !== primary &&
+            sa.isSpell &&
+            sa.alternativeCost == null &&
+            !sa.isCastFaceDown &&
+            sa.cardStateName == primary.cardStateName &&
+            sa.definitionId == primary.definitionId &&
+            card.keywords.any { it.original.startsWith("AlternateAdditionalCost") }
+
+    private fun suppressAdditionalCostVariants(
+        card: Card,
+        primary: SpellAbility,
+        castable: List<SpellAbility>,
+        accounting: OfferAccounting,
+    ) {
+        castable.filter { isAdditionalCostVariant(card, it, primary) }.forEach {
+            accounting.suppress(it, OfferSuppression.AdditionalCostChoice)
         }
     }
 

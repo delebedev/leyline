@@ -560,7 +560,6 @@ internal class MatchActionWindowRuntime(
                     owner.fail(ex)
                 }
             val promptGsId = result.actionGameStateId ?: result.messages.firstOrNull()?.gameStateId ?: planner.currentGsId()
-            OfferDiffProbe.recordWindow(owner.bridge, game, pending, result.actionOffers, result.messages)
             val created =
                 try {
                     createRuntimeActionWindow(
@@ -609,6 +608,7 @@ internal class MatchActionWindowRuntime(
             feed.requestedCut = null
             beforePublished?.invoke()
             created.status = ActionWindowStatus.Published
+            OfferDiffProbe.recordWindow(owner.bridge, game, pending, result.actionOffers, result.messages, result.offerAccounting)
         }
     }
 

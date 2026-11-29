@@ -3,6 +3,7 @@ package leyline.game.state
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.IndistinguishableOffer
 import leyline.bridge.handoff.forgeAbility
+import leyline.bridge.offerShape
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import org.slf4j.LoggerFactory
@@ -142,6 +143,3 @@ class AbilityIdentityLedger(
 }
 
 private val log = LoggerFactory.getLogger(AbilityIdentityLedger::class.java)
-
-/** What a player can tell about an offered ability: its effect, cost, text and the keyword declaration it came from. */
-private fun SpellAbility.offerShape(): List<Any?> = listOf(api, payCosts?.toSimpleString(), description, keyword?.original)

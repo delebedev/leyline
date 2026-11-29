@@ -4,6 +4,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNot
 import io.kotest.matchers.shouldNotBe
@@ -14,7 +15,9 @@ import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
 import leyline.testkit.humanPlayer
+import leyline.testkit.offerActiveAltCost
 import leyline.testkit.offerAltCost
+import leyline.testkit.showInactiveAltCost
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /**
@@ -117,9 +120,9 @@ class DisguiseTest :
             }
         }
 
-        test("disguise card in hand insufficient mana → no Cast offer with alternativeGrpId=DISGUISE") {
-            // Disguise face-down requires {3}. 2 Plains can pay neither the
-            // {W} regular cast nor the {3} disguise cast.
+        test("disguise card in hand insufficient mana → the DISGUISE Cast is inactive") {
+            // Disguise face-down requires {3}. 2 Plains can pay the {W}
+            // regular cast but not the {3} disguise cast.
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
                     addCard("Plains", human, ZoneType.Battlefield)
@@ -130,7 +133,8 @@ class DisguiseTest :
             val snap = SnapshotCapture.run(game, b, "test", 0)
             val fromSnap = ActionMapper.buildFromSnapshot(1, snap, b)
 
-            fromSnap shouldNot offerAltCost(KeywordAbilityIds.DISGUISE)
+            fromSnap shouldNot offerActiveAltCost(KeywordAbilityIds.DISGUISE)
+            fromSnap should showInactiveAltCost(KeywordAbilityIds.DISGUISE)
         }
 
         test("disguise card only in graveyard → no Cast offer with alternativeGrpId=DISGUISE") {

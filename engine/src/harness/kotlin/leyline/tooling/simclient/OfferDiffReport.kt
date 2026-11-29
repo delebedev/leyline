@@ -18,7 +18,7 @@ internal object OfferDiffReport {
                 .aggregate { _, acc: OfferDiffDiagnostics.Finding?, finding, _ ->
                     acc?.copy(windows = acc.windows + finding.windows) ?: finding
                 }.values
-                .sortedWith(compareBy({ it.key.bucket }, { it.key.rule?.name ?: "" }, { it.key.card }, { it.key.apiType }))
+                .sortedWith(OfferDiffDiagnostics.FINDING_ORDER)
         val failures =
             stats
                 .flatMap {
@@ -36,7 +36,7 @@ internal object OfferDiffReport {
         buildString {
             append('{')
             append("\"windows\":${snapshot.windows},")
-            append("\"unnamed\":${snapshot.unnamed.size},")
+            append("\"unnamed\":${snapshot.unnamedCount},")
             append("\"byBucket\":${mapToJson(byBucket(snapshot))},")
             append("\"failures\":${mapToJson(snapshot.failures)},")
             append(
@@ -51,6 +51,8 @@ internal object OfferDiffReport {
                         append("\"apiType\":${simJsonString(key.apiType)},")
                         append("\"ability\":${simJsonString(key.ability)},")
                         append("\"description\":${simJsonString(key.description)},")
+                        key.suppression?.let { append("\"suppression\":${simJsonString(it.name)},") }
+                        finding.hint?.let { append("\"hint\":${simJsonString(it)},") }
                         append("\"windows\":${finding.windows},")
                         append("\"sample\":${simJsonString(finding.sample)}")
                         append('}')
@@ -61,7 +63,7 @@ internal object OfferDiffReport {
         }
 
     fun printSummary(snapshot: OfferDiffDiagnostics.Snapshot) {
-        println("offerDiff: windows=${snapshot.windows} unnamed=${snapshot.unnamed.size} failures=${snapshot.failures.values.sum()}")
+        println("offerDiff: windows=${snapshot.windows} unnamed=${snapshot.unnamedCount} failures=${snapshot.failures.values.sum()}")
         // Counts are distinct findings; each unnamed line gives its window count.
         byBucket(snapshot).forEach { (bucket, count) -> println("  $bucket findings=$count") }
         snapshot.findings
@@ -71,8 +73,10 @@ internal object OfferDiffReport {
             .forEach { (rule, count) -> println("  named $rule findings=$count") }
         snapshot.unnamed.forEach { finding ->
             val key = finding.key
+            val hint = finding.hint?.let { " hint: $it" }.orEmpty()
             println(
-                "  unnamed ${key.bucket.name} ${key.card} [${key.zone}] ${key.apiType} \"${key.ability}\" windows=${finding.windows} (${finding.sample})",
+                "  unnamed ${key.bucket.name} ${key.card} [${key.zone}] ${key.apiType} \"${key.ability}\" " +
+                    "windows=${finding.windows} (${finding.sample})$hint",
             )
         }
         snapshot.failures.forEach { (type, count) -> println("  failed $type = $count") }

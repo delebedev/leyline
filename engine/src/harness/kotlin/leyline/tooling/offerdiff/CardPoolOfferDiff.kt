@@ -52,6 +52,7 @@ class CardPoolOfferDiff(
         Error,
         EnumerationGap,
         ProjectionDrop,
+        Unaccounted,
         OverOffer,
         InactiveAffordability,
         Agrees,
@@ -74,6 +75,7 @@ class CardPoolOfferDiff(
                     result.error != null || result.failures.isNotEmpty() -> Error
                     OfferDiffBucket.EnumerationGap in unnamed -> EnumerationGap
                     OfferDiffBucket.ProjectionDrop in unnamed -> ProjectionDrop
+                    OfferDiffBucket.Unaccounted in unnamed -> Unaccounted
                     OfferDiffBucket.OfferedNotInForge in unnamed -> OverOffer
                     // Every state has four of each basic land and two Wastes, so an inactive play points at an
                     // affordability check or a cost the board cannot meet, such as snow mana or a large X.

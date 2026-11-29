@@ -1,0 +1,84 @@
+package leyline.tooling.offerdiff
+
+/**
+ * The checked-in list of offer gaps a strict card-pool run accepts.
+ *
+ * One line per gap, sorted, each ending in the issue that tracks it:
+ * `<card> | <zone> | <bucket> | <api type> | <ability> #<issue>`. Lines that
+ * start with `# ` are comments. A strict run fails on a gap the list does not
+ * name and on a listed gap that no longer reproduces, so the list only shrinks
+ * unless a change adds a gap together with its issue.
+ */
+internal object KnownGaps {
+    data class Entry(
+        val key: String,
+        val issue: Int,
+    )
+
+    data class Comparison(
+        /** Gaps the run found that the list does not name. */
+        val unlisted: List<String>,
+        /** Listed gaps the run no longer finds. */
+        val stale: List<Entry>,
+        /** Lines that are not a gap with an issue, or that break the sort order. */
+        val malformed: List<String>,
+    ) {
+        val passed: Boolean get() = unlisted.isEmpty() && stale.isEmpty() && malformed.isEmpty()
+    }
+
+    private val LINE = Regex("""^(.+?)\s+#(\d+)$""")
+
+    fun parse(lines: List<String>): Pair<List<Entry>, List<String>> {
+        val entries = mutableListOf<Entry>()
+        val malformed = mutableListOf<String>()
+        val gapLines = lines.filter { it.isNotBlank() && !it.startsWith("# ") && it != "#" }
+        for (line in gapLines) {
+            val match = LINE.matchEntire(line.trim())
+            if (match == null) {
+                malformed += "no issue link: $line"
+                continue
+            }
+            entries += Entry(normalize(match.groupValues[1]), match.groupValues[2].toInt())
+        }
+        val ordered = gapLines.map { line -> normalize(LINE.matchEntire(line.trim())?.groupValues?.get(1) ?: line) }
+        if (ordered != ordered.sorted()) malformed += "gap lines are not sorted"
+        entries
+            .map { it.key }
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
+            .forEach { malformed += "duplicate gap: $it" }
+        return entries to malformed
+    }
+
+    fun compare(
+        found: Set<String>,
+        lines: List<String>,
+    ): Comparison {
+        val (entries, malformed) = parse(lines)
+        val listed = entries.mapTo(mutableSetOf()) { it.key }
+        return Comparison(
+            unlisted = found.map(::normalize).filterNot { it in listed }.sorted(),
+            stale = entries.filterNot { it.key in found.mapTo(mutableSetOf(), ::normalize) },
+            malformed = malformed,
+        )
+    }
+
+    /** Every gap of one card-and-zone state: unnamed differences, failed comparisons, and a state that threw. */
+    fun of(result: CardPoolOfferDiff.ZoneResult): Set<String> {
+        if (result.notPlaceable) return emptySet()
+        val findings =
+            (result.findings + result.baselineFindings)
+                .filter { it.key.rule == null }
+                .map { key(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability) }
+        val failures = result.failures.keys.map { key(result.card, result.zone.name, "Failure", it, "") }
+        val error = result.error?.let { key(result.card, result.zone.name, "Error", it.substringBefore(':'), "") }
+        return (findings + failures + listOfNotNull(error)).toSet()
+    }
+
+    private fun key(vararg fields: String): String = fields.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ")
+
+    /** A gap key with each field trimmed, so a field ending in whitespace still matches its listed line. */
+    private fun normalize(key: String): String = key.split("|").joinToString(" | ") { it.trim() }
+}

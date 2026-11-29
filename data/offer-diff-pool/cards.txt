@@ -1,0 +1,401 @@
+# Fixed card pool for the strict offer diff gate (just offer-diff-gate).
+# Cards whose plays go beyond the ordinary cast: alternative and additional costs, face-down casts,
+# linked faces, zone casts and activations, and mana abilities outside the battlefield.
+Nimbus Naiad
+Nyxborn Unicorn
+Nyxborn Hydra
+Triton Wavebreaker
+Glyph Elemental
+Spotter Thopter
+Combat Thresher
+Goring Warplow
+Rootwire Amalgam
+Frogmyr Enforcer
+Iron-Craw Crusher
+Slicer, Hired Muscle
+Jack-o'-Lantern
+Pit of Offerings
+Brightclimb Pathway
+Quantum Riddler
+Kinsbaile Aspirant
+Dusk Rose Reliquary
+Radical Idea
+Lightning Bolt
+Shivan Dragon
+Adarkar Wastes
+Burst Lightning
+Demon Bolt
+Railway Brawler
+Germinating Wurm
+Wheel of Fate
+Rift Bolt
+Baleful Eidolon
+Boon Satyr
+Cavern Lampad
+Celestial Archon
+Chromanticore
+Autonomous Assembler
+Blitz Automaton
+Boulderbranch Golem
+Cradle Clearcutter
+Arcee, Sharpshooter
+Blaster, Combat DJ
+Blitzwing, Cruel Tormentor
+Cyclonus, the Saboteur
+Flamewar, Brash Veteran
+Abandon the Post
+Acorn Harvest
+Alter Reality
+Ancestral Tribute
+Ancient Grudge
+Alex Wilder, Runaway
+Bloodbraid Challenger
+Chainweb Aracnir
+Charred Graverobber
+Cling to Dust
+Baithook Angler
+Beloved Beggar
+Binding Geist
+Brine Comber
+Chaplain of Alms
+Beacon Bolt
+Chemister's Insight
+Dihada's Ploy
+Direct Current
+Gravitic Punch
+Call the Skybreaker
+Cenn's Enlistment
+Decaying Time Loop
+Embrace the Unknown
+Flame Jab
+Channeled Dragonfire
+Glacial Dragonhunt
+Mammoth Bellow
+Nature's Rhythm
+Roamer's Routine
+Aloe Alchemist
+Beastbond Outcaster
+Blacksnag Buzzard
+Brimstone Roundup
+Cunning Coyote
+Alrund's Epiphany
+Augury Raven
+Battle Mammoth
+Behold the Multiverse
+Cosmic Intervention
+Aeon Chronicler
+Ancestral Vision
+Arc Blade
+Atraxi Warden
+Benalish Commander
+All-Fates Stalker
+Anticausal Vestige
+Astelli Reclaimer
+Axavar, Fate Thief
+Broodguard Elite
+Dark Leo & Shredder
+Donatello's Technique
+Donatello, Gadget Master
+Elektra, Daughter of the Hand
+Foot Ninjas
+Archipelagore
+Auspicious Starrix
+Boneyard Lurker
+Brokkos, Apex of Forever
+Cavern Whisperer
+Aethersnipe
+Briarhorn
+Catharsis
+Cloudthresher
+Dawnfluke
+Caldaia Guardian
+Caldaia Strongarm
+Effluence Devourer
+Girder Goons
+Jaxis, the Troublemaker
+Alesha's Vanguard
+Ambuscade Shaman
+Death-Greeter's Champion
+Flamerush Rider
+Goblin Heelcutter
+Abundant Maw
+Adipose Offspring
+Crabomination
+Cresting Mosasaurus
+Decimator of the Provinces
+Blade Juggler
+Body Count
+Dead Revels
+Drill Bit
+Hackrobat
+Boulder Salvo
+Comparative Analysis
+Containment Membrane
+Crush of Tentacles
+Fall of the Titans
+Bail Out
+Blustersquall
+Break the Ice
+Chemister's Trick
+Corporeal Projection
+Lurker in the Deep
+Overlord of the Balemurk
+Overlord of the Boilerbilges
+Overlord of the Floodpits
+Overlord of the Hauntwoods
+Alchemist's Gambit
+Alchemist's Retrieval
+Believe in the Cleave
+Bladehold Cleaver
+Butcher's Cleaver
+Abandon Reason
+Alchemist's Greeting
+Alms of the Vein
+Anje's Ravager
+Archfiend of Spite
+Abomination of Gudul
+Abzan Guide
+Ainok Tracker
+Akroma, Angel of Fury
+Aphetto Alchemist
+Acid-Spewer Dragon
+Aerie Bowmasters
+Ainok Survivalist
+Atarka Efreet
+Aven Sunstriker
+Alley Assailant
+Arno Dorian
+Aurelia's Vindicator
+Aveline de Grandpré
+Basilica Stalker
+Aang's Journey
+Academy Drake
+Aether Figment
+Aggressive Sabotage
+Agonizing Demise
+Apex Hawks
+Batroc the Leaper
+Bloodhusk Ritualist
+Chun-Li, Countless Kicks
+Comet Storm
+Allay
+Anoint
+Blast from the Past
+Brush with Death
+Capsize
+Abuna's Chant
+Barbed Lightning
+Betrayal of Flesh
+Blinding Beam
+Dream's Grip
+Agonasaur Rex
+Airship Crash
+Akroma's Blessing
+Akroma's Vengeance
+Angel of the God-Pharaoh
+Action News Crew
+Ghost-Lit Drifter
+Ghost-Lit Nourisher
+Ghost-Lit Raider
+Ghost-Lit Redeemer
+Azra Smokeshaper
+Biting-Palm Ninja
+Blade-Blizzard Kitsune
+Coiling Stalker
+Covert Technician
+Anathemancer
+Archfiend of Sorrows
+Artificer's Dragon
+Ashnod's Harvester
+Brackwater Elemental
+Angel of Sanctions
+Anointer Priest
+Aven Initiate
+Aven Wind Guide
+Glyph Keeper
+Adorned Pouncer
+Champion of Wits
+Dreamstealer
+Earthshaker Khenra
+Fanatic of Rhonas
+Amphin Mutineer
+Angel of Indemnity
+Belonging
+Briarblade Adept
+Broodmate Tyrant
+Bannerhide Krushok
+Boneyard Mycodrax
+Deadbridge Goliath
+Dodgy Jalopy
+Dreg Mangler
+Boiling Earth
+Clutch of Currents
+Coastal Discovery
+Earthen Arms
+Encircling Fissure
+Auntie's Snitch
+Earwig Squad
+Enigma Thief
+Knowledge Exploitation
+Latchkey Faerie
+Abomination, World Ravager
+Carnage, Crimson Chaos
+Chameleon, Master of Disguise
+Electro's Bolt
+Green Goblin, Back for More
+Amazing Spider-Girl
+Arachne, Psionic Weaver
+Scarlet Spider, Ben Reilly
+Silk, Web Weaver
+Spider-Man India
+Achilles Davenport
+Brotherhood Ambushers
+Chain Assassination
+Distract the Guards
+Eagle Vision
+Accident-Prone Apprentice
+Albiorix, Goose Tyrant
+Altar of Bhaal
+Amethyst Dragon
+An Unexpected Party
+Bloomvine Regent
+Cunning Azurescale
+Dirgur Island Dragon
+Disruptive Stormbrood
+Feral Deathgorger
+Agadeem's Awakening
+Akoum Warrior
+Alrund, God of the Cosmos
+Augmenter Pugilist
+Bala Ged Recovery
+Alive
+Appeal
+Armed
+Assault
+Assure
+Bottomless Pool
+Central Elevator
+Charred Foyer
+Cramped Vents
+Crude Abattoir
+Annihilating Glare
+Bayou Groff
+Betrayer's Bargain
+Bitter Triumph
+Bogslither's Embrace
+Altar of the Wretched
+Braided Net
+Clay-Fired Bricks
+Dire Flail
+Eye of Ojer Taq
+Acquisition Octopus
+Armguard Familiar
+Blade of the Oni
+Bronzeplate Boar
+Chainflail Centipede
+Adrestia
+Adventurer's Airship
+Aerial Surveyor
+Aetherflux Car
+Aethersphere Harvester
+Alacrian Jaguar
+Archmage's Newt
+Autarch Mammoth
+Bounding Felidar
+Bridled Bighorn
+Adagia, Windswept Bastion
+Atmospheric Greenhouse
+Borg Cube
+Borg Scout Sphere
+Candela, Aegis of Adagia
+Afterburner Expert
+Audacious Knuckleblade
+Bitter Work
+Boom Scholar
+Boommobile
+Agate Instigator
+Bushy Bodyguard
+Coruscation Mage
+Darkstar Augur
+Finch Formation
+Archival Whorl
+Bilbo's Gambit
+Blooming Blast
+Coiling Rebirth
+Consumed by Greed
+A Little Chat
+Audacious Swap
+Cut Your Losses
+Cut of the Profits
+Dig Up the Body
+Agatha's Champion
+Archon's Glory
+Back for Seconds
+Beseech the Mirror
+Brave the Wilds
+Aerial Boost
+Ancient Imperiosaur
+Angel of Salvation
+Appeal to Eirdu
+Arboretum Elemental
+Afterlife from the Loam
+Become Immense
+Dead Drop
+Death Rattle
+Delve too Deep
+Arc Reactor
+Barricade Breaker
+Bastion Inventor
+Battle at the Bridge
+Bottle-Cap Blast
+Aang, Swift Savior
+Aang, at the Crossroads
+Aberrant Researcher
+Accursed Witch
+Aclazotz, Deepest Betrayal
+Beastbreaker of Bala Ged
+Brimstone Mage
+Caravan Escort
+Coralhelm Commander
+Echo Mage
++2 Mace
+Accorder's Shield
+Ace's Baseball Bat
+Adaptive Omnitool
+Adventuring Gear
+Gyruda, Doom of Depths
+Jegantha, the Wellspring
+Kaheera, the Orphanguard
+Keruga, the Macrosage
+Lurrus of the Dream-Den
+Barbflare Gremlin
+Benthic Explorers
+Cactus Preserve
+Chrome Mox
+Elvish Spirit Guide
+Simian Spirit Guide
+Brainspoil
+Clutch of the Undercity
+Dimir House Guard
+Dimir Infiltrator
+Dimir Machinations
+Claim
+Commit
+Consign
+Cut
+Destined
+Beck
+Breaking
+Catch
+Double Jump
+Down
+Abolish
+Admiral's Order
+Advancing the Spirit
+Allosaurus Rider
+Angelic Favor
+Flames of Moradin
+Mine Security
+Monk Class
+Sanguine Soothsayer
+Sarkhan, Wanderer to Shiv
