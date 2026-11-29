@@ -37,7 +37,7 @@ object ChooseEntitiesPlanner {
                 context.optionCount,
                 when {
                     context.sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
-                    SpellAbilityShapes.movesWithoutSearching(context.sa) -> ResolutionAbilityShape.LibraryChoice
+                    SpellAbilityShapes.isLibraryChoiceWithoutSearch(context.sa) -> ResolutionAbilityShape.LibraryChoice
                     else -> ResolutionAbilityShape.Other
                 },
                 context.allCandidatesProjectable,
@@ -70,7 +70,7 @@ object ChooseEntitiesPlanner {
             sa?.api == ApiType.Proliferate -> PromptSemantic.Proliferate
             sa?.alternativeCost == AlternativeCost.Escape -> PromptSemantic.SelectNCostExileFromGrave
             SpellAbilityShapes.isHandToLibraryReorder(sa) -> PromptSemantic.SelectNLibraryPutback
-            SpellAbilityShapes.searchesLibrary(sa) && resolutionInput.isCompleteLibraryCardChoice -> PromptSemantic.Search
+            SpellAbilityShapes.isLibrarySearch(sa) && resolutionInput.isCompleteLibraryCardChoice -> PromptSemantic.Search
             else -> PromptSemantic.SelectNResolution
         }
 }

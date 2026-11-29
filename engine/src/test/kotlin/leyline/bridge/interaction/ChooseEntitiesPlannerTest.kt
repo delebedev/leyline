@@ -105,7 +105,7 @@ class ChooseEntitiesPlannerTest :
         }
 
         test("ChangeZone without looking chooses among identified library cards instead of searching") {
-            val plan = planFor(abilitySub(api = ApiType.ChangeZone, params = mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
+            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
             assertSoftly(plan) {
                 semantic shouldBe PromptSemantic.SelectNResolution
                 candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
@@ -197,7 +197,8 @@ private fun handToLibraryReorderSa(): SpellAbility =
 
 private fun genericSa(): SpellAbility = abilitySub(api = ApiType.ChooseCard)
 
-private fun changeZoneSa(): SpellAbility = abilitySub(api = ApiType.ChangeZone)
+private fun changeZoneSa(params: Map<String, String> = emptyMap()): SpellAbility =
+    abilitySub(api = ApiType.ChangeZone, params = mapOf("Origin" to "Library") + params)
 
 private fun digSa(): SpellAbility = abilitySub(api = ApiType.Dig)
 

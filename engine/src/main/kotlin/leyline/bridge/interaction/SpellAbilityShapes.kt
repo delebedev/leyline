@@ -47,15 +47,18 @@ object SpellAbilityShapes {
         (sa?.alternativeCost ?: sa?.rootAbility?.alternativeCost) in
             setOf(AlternativeCost.Warp, AlternativeCost.Foretold, AlternativeCost.Evoke)
 
-    /** A zone change that searches its library; [movesWithoutSearching] is the one that does not. */
-    fun searchesLibrary(sa: SpellAbility?): Boolean = sa?.api == ApiType.ChangeZone && !sa.hasParam("NoLooking")
+    /** A zone change from a library that searches it; [isLibraryChoiceWithoutSearch] is the one that does not. */
+    fun isLibrarySearch(sa: SpellAbility?): Boolean = sa != null && sa.isLibraryZoneChange() && !sa.hasParam("NoLooking")
 
     /**
-     * A library zone change Forge resolves without searching (NoLooking), such as Elemental Teachings'
-     * opponent picking two of the revealed lands or Cultivate splitting its revealed lands. Only the
-     * cards offered are shown to the chooser; the rest of the library stays hidden.
+     * A zone change from a library that Forge resolves without searching (NoLooking), such as
+     * Elemental Teachings' opponent picking two of the revealed lands or Cultivate splitting its
+     * revealed lands. Only the offered cards are shown to the chooser; the rest of the library stays hidden.
      */
-    fun movesWithoutSearching(sa: SpellAbility?): Boolean = sa?.api == ApiType.ChangeZone && sa.hasParam("NoLooking")
+    fun isLibraryChoiceWithoutSearch(sa: SpellAbility?): Boolean = sa != null && sa.isLibraryZoneChange() && sa.hasParam("NoLooking")
+
+    private fun SpellAbility.isLibraryZoneChange(): Boolean =
+        api == ApiType.ChangeZone && paramTokens("Origin").any { it.equals("Library", ignoreCase = true) }
 
     fun isReconfigureAttach(sa: SpellAbility?): Boolean = sa?.api == ApiType.Attach && sa.getParam("PrecostDesc") == "Reconfigure"
 

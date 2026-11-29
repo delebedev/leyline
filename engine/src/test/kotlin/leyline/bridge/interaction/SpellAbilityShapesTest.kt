@@ -55,4 +55,22 @@ class SpellAbilityShapesTest :
                 SpellAbilityShapes.usesCostOnlyCastingOption(ability) shouldBe false
             }
         }
+
+        test("library zone changes split into searches and choices without searching") {
+            fun changeZone(params: Map<String, String>) = AbilitySub(ApiType.ChangeZone, Card(7, null), null, params)
+
+            val search = changeZone(mapOf("Origin" to "Library,Graveyard"))
+            val noLooking = changeZone(mapOf("Origin" to "Library", "NoLooking" to "True"))
+            val handNoLooking = changeZone(mapOf("Origin" to "Hand", "NoLooking" to "True"))
+            assertSoftly {
+                SpellAbilityShapes.isLibrarySearch(search) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(search) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(noLooking) shouldBe false
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(noLooking) shouldBe true
+                SpellAbilityShapes.isLibrarySearch(handNoLooking) shouldBe false
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(handNoLooking) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(changeZone(mapOf("Origin" to "Hand"))) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(null) shouldBe false
+            }
+        }
     })

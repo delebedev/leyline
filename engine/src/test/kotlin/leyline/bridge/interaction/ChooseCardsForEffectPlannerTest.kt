@@ -174,7 +174,7 @@ class ChooseCardsForEffectPlannerTest :
                 .semantic shouldBe PromptSemantic.RevealChoose
         }
 
-        test("ChangeZone cards-for-effect uses Search only for hidden library selections") {
+        test("ChangeZone cards-for-effect uses Search only for searched hidden library selections") {
             assertSoftly {
                 ChooseCardsForEffectPlanner.plan(context(changeZoneSa(), candidateRefs = libraryRefs)).let { plan ->
                     plan.semantic shouldBe PromptSemantic.Search
@@ -183,6 +183,16 @@ class ChooseCardsForEffectPlannerTest :
                 }
                 ChooseCardsForEffectPlanner
                     .plan(context(changeZoneSa(), optionCount = libraryRefs.size + 1, candidateRefs = libraryRefs))
+                    .semantic shouldBe PromptSemantic.SelectNResolution
+                ChooseCardsForEffectPlanner
+                    .plan(context(changeZoneSa(mapOf("NoLooking" to "True")), candidateRefs = libraryRefs))
+                    .let { plan ->
+                        plan.semantic shouldBe PromptSemantic.SelectNResolution
+                        plan.resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
+                        plan.candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
+                    }
+                ChooseCardsForEffectPlanner
+                    .plan(context(abilitySub(api = ApiType.ChangeZone, params = mapOf("Origin" to "Hand")), candidateRefs = libraryRefs))
                     .semantic shouldBe PromptSemantic.SelectNResolution
                 ChooseCardsForEffectPlanner.plan(context(changeZoneSa())).let { plan ->
                     plan.semantic shouldBe PromptSemantic.SelectNResolution
@@ -234,7 +244,8 @@ private fun chooseCardSa(
 
 private fun alterAttributeSa(params: Map<String, String>): AbilitySub = abilitySub(api = ApiType.AlterAttribute, params = params)
 
-private fun changeZoneSa(): SpellAbility = abilitySub(api = ApiType.ChangeZone)
+private fun changeZoneSa(params: Map<String, String> = emptyMap()): SpellAbility =
+    abilitySub(api = ApiType.ChangeZone, params = mapOf("Origin" to "Library") + params)
 
 private fun abilitySub(
     api: ApiType,

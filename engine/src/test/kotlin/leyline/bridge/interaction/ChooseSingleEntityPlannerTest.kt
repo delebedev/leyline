@@ -44,7 +44,12 @@ class ChooseSingleEntityPlannerTest :
 
         test("delayed reveal does not turn a graveyard choice into library search") {
             val graveyardRefs = refs.map { it.copy(zone = "Graveyard") }
-            val plan = planFor(changeZoneSa(), candidateRefs = graveyardRefs, hasDelayedReveal = true)
+            val plan =
+                planFor(
+                    abilitySub(ApiType.ChangeZone, mapOf("Origin" to "Graveyard")),
+                    candidateRefs = graveyardRefs,
+                    hasDelayedReveal = true,
+                )
             assertSoftly {
                 plan.semantic shouldBe PromptSemantic.SelectNResolution
                 plan.isSearch shouldBe false
@@ -128,7 +133,7 @@ class ChooseSingleEntityPlannerTest :
         }
 
         test("ChangeZone without looking chooses among its library cards instead of searching") {
-            val plan = planFor(abilitySub(ApiType.ChangeZone, mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
+            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
 
             assertSoftly(plan) {
                 routePolicy shouldBe ChooseSingleEntityRoutePolicy.Prompt
@@ -236,7 +241,8 @@ private fun mutateSa(): SpellAbility = genericSa().also { it.setAlternativeCost(
 
 private fun legendRuleSa(): SpellAbility = abilitySub(ApiType.InternalLegendaryRule)
 
-private fun changeZoneSa(): SpellAbility = abilitySub(ApiType.ChangeZone)
+private fun changeZoneSa(params: Map<String, String> = emptyMap()): SpellAbility =
+    abilitySub(ApiType.ChangeZone, mapOf("Origin" to "Library") + params)
 
 private fun learnSa(): SpellAbility = abilitySub(ApiType.Learn)
 
