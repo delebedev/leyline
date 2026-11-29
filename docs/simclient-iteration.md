@@ -248,19 +248,24 @@ Use logs only after stats tell you what to search for.
 ### Known gaps
 
 `--known-gaps <file>` judges prompt option gaps for the whole run against a
-checked-in list. The run fails on a gap the list does not name, on a malformed
+checked-in list, with or without `--strict`. The run fails on a gap the list does not name, on a malformed
 list and, unless it is a shard or a resumed run, on a listed gap it did not
 observe. Each line is one sorted gap key followed by its issue,
 `<gap> | <asking Forge code> | <promptType> | <semantic> #<issue>`; lines that
 start with `# ` are comments. Every run writes the gaps it observed in that
-format to `prompt-option-gaps.txt` in the output directory; copy a new gap's
-line from there. The list only shrinks unless a change adds a gap together with
+format to `prompt-option-gaps.txt` in the output directory, adding to the
+file a shard or resumed run finds there. Copy a new gap's line from it and
+replace its `#?` with the tracking issue's number. The list only shrinks unless a change adds a gap together with
 its issue.
 
-`just prompt-option-gate` runs the fixed matrix the CI gate uses against
-`data/simclient/known-prompt-option-gaps.txt`. A list entry is valid only for
-that matrix, so change the matrix and the list together. The gate ignores the
-quarantine file so that its decks stay fixed.
+`just prompt-option-gate` is the CI gate: the decks in
+`data/simclient/prompt-option-gate-decks.txt` plus puzzle rows added with
+`--also-puzzles`, judged only on prompt option gaps against
+`data/simclient/known-prompt-option-gaps.txt`. Deck games vary with the
+opponent's time-bounded AI, so every listed gap needs a puzzle row that
+reaches it on every run; otherwise a slow runner can miss the gap and report
+its line as stale. Change the matrix and the list together. The gate ignores
+the quarantine file so that its decks stay fixed.
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone

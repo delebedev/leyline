@@ -46,7 +46,8 @@ object SimClientMain {
         val config = SimClientConfig.parse(args, env) ?: return 0
         SimClientLogging.configure(config.verbose)
         val result = runnerFactory(config).run()
-        return if (config.strict && result.hasStrictFailures) 1 else 0
+        // A known-gaps list judges prompt option gaps on its own; --strict adds every other strict finding.
+        return if ((config.strict && result.hasStrictFailures) || result.knownGaps?.failed == true) 1 else 0
     }
 }
 
@@ -58,6 +59,9 @@ class SimClientRunner internal constructor(
     /** Test-only seam: replaces the driver inside the row's timeout and failure handling. */
     private val gameOverride: ((MatchFlowHarness) -> GameStats)? = null,
 ) {
+    /** Read before any row runs, so an unreadable list fails before the matrix rather than after it. */
+    private val knownGapList: KnownGapList? = config.knownGapsFile?.let(KnownGapList::read)
+
     /** One shared card repository for every row in this run. */
     private val cardRepo: CardRepository by lazy {
         cardRepositoryOverride
@@ -66,6 +70,7 @@ class SimClientRunner internal constructor(
 
     fun run(): SimClientRunResult {
         config.outDir.mkdirs()
+        knownGapList?.malformed?.forEach { println("malformed known-gaps file: $it") }
         val rows = expandSimClientRows(config)
         // Resolve the selected catalog before any game starts.
         if (rows.isNotEmpty()) cardRepo
@@ -108,11 +113,24 @@ class SimClientRunner internal constructor(
      * reports no stale entries.
      */
     private fun knownGapReport(results: List<SimClientRowResult>): KnownGapReport? {
+        val partial = config.shardCount != null || config.resume
         val observed = results.flatMap { row -> row.stats.promptOptionGaps.map { it.key } }
-        File(config.outDir, "prompt-option-gaps.txt").writeText(KnownGapList.draft(observed))
-        val file = config.knownGapsFile ?: return null
-        val report = KnownGapList.read(file).reconcile(observed)
-        return if (config.shardCount != null || config.resume) report.copy(stale = emptyList()) else report
+        val draft = File(config.outDir, "prompt-option-gaps.txt")
+        // A partial run keeps the gaps earlier runs into the same directory wrote.
+        val earlier =
+            if (partial &&
+                draft.isFile
+            ) {
+                draft.readLines().map { it.removeSuffix(" #?") }.filter { it.isNotBlank() }
+            } else {
+                emptyList()
+            }
+        draft.writeText(KnownGapList.draft(observed + earlier))
+        val report = knownGapList?.reconcile(observed) ?: return null
+        // Evicted gaps were never judged, so the list cannot accept them.
+        val overflow = listOf(PromptRouteAuditor.DROPPED_GAPS).filter { it in observed && it !in report.unlisted }
+        val judged = report.copy(unlisted = report.unlisted + overflow)
+        return if (partial) judged.copy(stale = emptyList()) else judged
     }
 
     private fun runRow(row: SimClientRow): GameStats {

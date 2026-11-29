@@ -2,8 +2,8 @@ package leyline.bridge.handoff
 
 /**
  * Plans a generic label request that no typed route or [AutomaticAnswerRule] covers.
- * It is asked as a named choice over the labels that are not section headers, which drop
- * under [OptionDropRule.SectionHeader]. It is answered under [AutomaticAnswerRule.SingleLegalOption]
+ * It is asked as a named choice over the labels that are not section headers, which group
+ * options and are not answers. It is answered under [AutomaticAnswerRule.SingleLegalOption]
  * when one mandatory label remains, and under [AutomaticAnswerRule.NoSelectableOption] when none does.
  */
 internal object UnnamedLabelChoice {

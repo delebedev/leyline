@@ -1159,10 +1159,12 @@ class TargetingCoordinator(
                 sourceEntityId = sa?.hostCard?.id ?: currentSourceEntityId()?.takeIf { it > 0 },
             )
         val handles = filteredCards.toList()
-        RevealChoiceWindowCapture.misfit(request, handles, reveal)?.let { misfit ->
+        // An unpublished prompt never builds the window, so its fallback answers it as before.
+        val misfit = if (bridge.publishesPrompts()) RevealChoiceWindowCapture.misfit(request, handles, reveal) else null
+        misfit?.let { reason ->
             // The reveal cannot hold these options, so it is over; a later choice must not reuse it.
             bridge.journal.clearActiveReveal(reveal)
-            val chosen = askPlainChoice(request, handles, misfit).map(handles::get)
+            val chosen = askPlainChoice(request, handles, reason).map(handles::get)
             val source = request.sourceEntityId?.let(::ForgeCardId)
             if (recordExiledUnderSource && source != null) {
                 chosen.forEach { bridge.journal.record(PromptSideEffect.ExiledUnderSource(ForgeCardId(it.id), source)) }
@@ -1268,8 +1270,13 @@ class TargetingCoordinator(
         options: List<GameEntity>,
     ): List<Int> {
         val cards = options.filterIsInstance<Card>()
+        // An unpublished prompt never builds the window, so its fallback answers it as before.
         val misfit =
-            if (cards.size != options.size) "CardSelect options must be cards" else CardSelectWindowCapture.misfit(request, cards)
+            when {
+                !bridge.publishesPrompts() -> null
+                cards.size != options.size -> "CardSelect options must be cards"
+                else -> CardSelectWindowCapture.misfit(request, cards)
+            }
         if (misfit != null) return askPlainChoice(request, options, misfit)
         return bridge
             .requestCardSelect(request, cards)
@@ -1292,10 +1299,11 @@ class TargetingCoordinator(
         // Section headers are labels, not answers.
         val answers = options.indices.filterNot { options[it].isSectionHeader() }
         bridge.recordOptionGap(request, PromptOptionGap.FamilyMisfit, answers, misfit)
-        if (answers.isEmpty()) return emptyList()
+        // Forge asked for no card, so there is nothing to choose.
+        if (answers.isEmpty() || request.max <= 0) return emptyList()
         val entities = answers.map(options::get)
         val min = request.min.coerceIn(0, answers.size)
-        val max = request.max.coerceIn(maxOf(min, 1), answers.size)
+        val max = request.max.coerceIn(min, answers.size)
         val plain =
             request.copy(
                 options = answers.map(request.options::get),

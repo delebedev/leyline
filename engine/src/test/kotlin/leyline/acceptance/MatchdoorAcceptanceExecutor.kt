@@ -6,13 +6,13 @@ import forge.game.zone.ZoneType
 import leyline.bridge.coord.GameLoopPoller
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.handoff.PromptCallStatus
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.checkNoIndistinguishableOffers
-import leyline.testkit.checkNoPromptOptionGaps
 import leyline.testkit.promptOptionGapFailure
 import leyline.testkit.promptOptionGaps
 import leyline.tooling.headless.HeadlessResponseMode
@@ -34,6 +34,7 @@ class MatchdoorAcceptanceExecutor(
         onComplete: (List<GREToClientMessage>) -> Unit = {},
     ): Int {
         require(scenario.steps.isNotEmpty()) { "scenario ${scenario.id} has no executable steps" }
+        val expectedGaps = scenario.promptOptionGaps.map(PromptOptionGap::valueOf).toSet()
         val harness =
             MatchFlowHarness(
                 seed = seed,
@@ -67,20 +68,16 @@ class MatchdoorAcceptanceExecutor(
                 }
             } catch (failure: Throwable) {
                 // A hidden or misfit Forge option usually explains the step failure that follows it.
-                throw (if (scenario.promptOptionGaps.isEmpty()) harness.bridge.promptOptionGapFailure(failure) else null) ?: failure
+                // The bridge does not exist yet when setup itself failed.
+                throw runCatching { harness.bridge.promptOptionGapFailure(failure, expectedGaps) }.getOrNull() ?: failure
             }
-            if (scenario.promptOptionGaps.isEmpty()) {
-                harness.bridge.checkNoPromptOptionGaps()
-            } else {
-                val gaps =
-                    harness.bridge
-                        .promptOptionGaps()
-                        .map { it.gap.name }
-                        .toSet()
-                check(gaps == scenario.promptOptionGaps) {
-                    "${scenario.id}: expected prompt option gaps ${scenario.promptOptionGaps}, got $gaps"
-                }
-            }
+            harness.bridge.promptOptionGapFailure(expected = expectedGaps)?.let { throw it }
+            val gaps =
+                harness.bridge
+                    .promptOptionGaps()
+                    .map { it.gap }
+                    .toSet()
+            check(gaps == expectedGaps) { "${scenario.id}: expected prompt option gaps $expectedGaps, got $gaps" }
             harness.bridge.checkNoIndistinguishableOffers()
             onComplete(harness.allMessages.toList())
             return scenario.steps.size

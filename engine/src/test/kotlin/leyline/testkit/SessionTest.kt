@@ -152,7 +152,18 @@ abstract class SessionTest(
                 harness.bridge.checkNoIndistinguishableOffers()
             } catch (failure: Throwable) {
                 harness.dumpDiagnostics(name)
-                throw (if (allowPromptOptionGaps) null else harness.bridge.promptOptionGapFailure(failure)) ?: failure
+                // The bridge does not exist yet when setup itself failed.
+                val gapFailure =
+                    if (allowPromptOptionGaps) {
+                        null
+                    } else {
+                        runCatching {
+                            harness.bridge.promptOptionGapFailure(
+                                failure,
+                            )
+                        }.getOrNull()
+                    }
+                throw gapFailure ?: failure
             } finally {
                 harness.shutdown()
             }

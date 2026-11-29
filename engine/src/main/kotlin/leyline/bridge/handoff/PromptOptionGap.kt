@@ -20,12 +20,6 @@ enum class PromptOptionGap(
     FamilyMisfit("the prompt family could not fit the options; a plain choice over every option was asked"),
 }
 
-/** Why a Forge option is absent from a published prompt without losing a choice. */
-enum class OptionDropRule {
-    /** Forge's "--CARDS IN ...:--" captions group options and are not answers. */
-    SectionHeader,
-}
-
 /** One [PromptOptionGap] at one prompt call. [optionIndices] are Forge option indices the gap affects. */
 data class PromptOptionGapRecord(
     val gap: PromptOptionGap,
@@ -37,22 +31,6 @@ data class PromptOptionGapRecord(
     val callerFrames: List<String>,
     val detail: String? = null,
 )
-
-/**
- * Compares F, the options Forge passed to a choice, with P, the options the prompt
- * published. Each option in F must be published or dropped under an [OptionDropRule].
- */
-object PromptOptionDiff {
-    /** Option indices of F that are neither in [published] nor in [dropped]. */
-    fun unaccounted(
-        forgeOptionCount: Int,
-        published: Collection<Int>,
-        dropped: Map<Int, OptionDropRule> = emptyMap(),
-    ): List<Int> {
-        val shown = published.toSet()
-        return (0 until forgeOptionCount).filter { it !in shown && it !in dropped }
-    }
-}
 
 /** Every [PromptOptionGap] recorded on this bridge, oldest first. */
 val InteractivePromptBridge.optionGaps: List<PromptOptionGapRecord> get() = promptHistory.gaps

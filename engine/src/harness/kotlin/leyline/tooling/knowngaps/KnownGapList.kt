@@ -37,7 +37,9 @@ data class KnownGapList(
                 gapLines.mapNotNull { line ->
                     val match = LINE.matchEntire(line)
                     if (match == null) malformed += "no issue link: $line"
-                    match?.let { it.groupValues[1] to it.groupValues[2].toInt() }
+                    val issue = match?.groupValues?.get(2)?.toIntOrNull()
+                    if (match != null && issue == null) malformed += "issue number out of range: $line"
+                    issue?.let { match.groupValues[1] to it }
                 }
             val ordered = gapLines.map { line -> LINE.matchEntire(line)?.groupValues?.get(1) ?: line }
             if (ordered != ordered.sorted()) malformed += "gap lines are not sorted"

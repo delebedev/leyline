@@ -226,7 +226,16 @@ class PromptRouteAuditTest :
                 audit.promptOptionGaps.first().sampleOptions shouldBe listOf("Island")
                 failureClass(stats) shouldBe "natural"
                 isStrictFailure(stats) shouldBe true
-                isStrictFailure(stats, gapsListed = true) shouldBe false
+                isStrictFailure(stats, gapsListed = true) shouldBe true
+                val withoutOverflow =
+                    stats.copy(
+                        promptOptionGaps =
+                            audit.promptOptionGaps.filterNot {
+                                it.key ==
+                                    PromptRouteAuditor.DROPPED_GAPS
+                            },
+                    )
+                isStrictFailure(withoutOverflow, gapsListed = true) shouldBe false
             }
         }
 

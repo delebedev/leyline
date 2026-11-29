@@ -15,6 +15,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import leyline.bridge.NonInteractiveScope
 import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.CardSelectInteractionResult
 import leyline.bridge.handoff.CardSelectInteractionRuntime
@@ -284,6 +285,38 @@ class TargetingCoordinatorTest :
                     bridge.history.none { it.route is ResolvedPromptRoute.CardSelect } shouldBe true
                     bridge.optionGaps.map { it.gap to it.optionIndices } shouldBe listOf(PromptOptionGap.HiddenCandidates to listOf(0, 1))
                 }
+            }
+        }
+
+        test("an unpublished card-select prompt that the family cannot fit keeps its fallback and records no gap") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Battlefield)
+                    addCard("Mountain", human, ZoneType.Battlefield)
+                    addCard("Island", human, ZoneType.Battlefield)
+                }
+            val cards = CardCollection(board.human.getZone(ZoneType.Battlefield).cards)
+            val bridge = testPromptBridge(cardSelectRuntime = failingCardSelect(), compatibility = selectingEntities(2, 0))
+            val coordinator = TargetingCoordinator(bridge, testSeating)
+
+            val selected =
+                NonInteractiveScope.quiet {
+                    coordinator.chooseEntities(
+                        cards,
+                        2,
+                        2,
+                        "Choose two cards to put back",
+                        abilitySub(
+                            ApiType.ChangeZone,
+                            mapOf("Origin" to "Hand", "Destination" to "Library", "Reorder" to "True"),
+                        ),
+                    )
+                }
+
+            assertSoftly {
+                selected shouldHaveSize 2
+                bridge.optionGaps shouldBe emptyList()
+                bridge.history.none { it.route is ResolvedPromptRoute.CompatibilityCostSelection } shouldBe true
             }
         }
 

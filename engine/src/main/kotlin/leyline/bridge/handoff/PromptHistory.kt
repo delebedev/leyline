@@ -2,6 +2,8 @@ package leyline.bridge.handoff
 
 import org.slf4j.LoggerFactory
 
+private val log = LoggerFactory.getLogger(PromptHistory::class.java)
+
 /**
  * Recent prompt calls, capped at [capacity].
  *
@@ -9,8 +11,6 @@ import org.slf4j.LoggerFactory
  * game's routine prompts cannot evict the decisions nobody was asked about.
  * [PromptOptionGap]s are kept in [gaps] under the same cap as [defaults].
  */
-private val log = LoggerFactory.getLogger(PromptHistory::class.java)
-
 internal class PromptHistory(
     private val capacity: Int,
     private val defaultCapacity: Int = capacity * 10,
