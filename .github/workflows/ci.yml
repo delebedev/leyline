@@ -274,6 +274,11 @@ jobs:
         run: just test-integration
         continue-on-error: true
 
+      - name: Test (Forge catalog)
+        id: forge_catalog
+        run: just test-forge-catalog
+        continue-on-error: true
+
       - name: Test (simclient)
         id: simclient
         run: just test-simclient
@@ -316,6 +321,7 @@ jobs:
         if: >-
           always() &&
           (steps.integration.outcome == 'failure' ||
+           steps.forge_catalog.outcome == 'failure' ||
            steps.simclient.outcome == 'failure' ||
            steps.prompt-option-gate.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
