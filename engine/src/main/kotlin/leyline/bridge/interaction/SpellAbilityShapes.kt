@@ -47,6 +47,40 @@ object SpellAbilityShapes {
         (sa?.alternativeCost ?: sa?.rootAbility?.alternativeCost) in
             setOf(AlternativeCost.Warp, AlternativeCost.Foretold, AlternativeCost.Evoke)
 
+    /**
+     * A zone change treated as a library search when its candidates are library cards. Forge has no
+     * default origin, so an absent Origin keeps this rule rather than narrowing it.
+     * [isLibraryChoiceWithoutSearch] is the one exception.
+     */
+    fun isLibrarySearch(sa: SpellAbility?): Boolean = sa?.api == ApiType.ChangeZone && !isLibraryChoiceWithoutSearch(sa)
+
+    /**
+     * A zone change from a library that Forge resolves without searching (NoLooking) over cards an
+     * earlier step identified: Elemental Teachings' opponent picking two of the revealed lands, or
+     * Cultivate splitting its revealed lands. Every origin, from Origin and OriginAlternative as Forge
+     * resolves a hidden origin, is the library. Only the offered cards are shown to the chooser.
+     * A NoLooking zone change over unidentified cards stays a search.
+     */
+    fun isLibraryChoiceWithoutSearch(sa: SpellAbility?): Boolean =
+        sa != null &&
+            sa.api == ApiType.ChangeZone &&
+            sa.hasParam("NoLooking") &&
+            sa.originsAreOnlyLibrary() &&
+            sa.movesCardsItIdentified()
+
+    private fun SpellAbility.originsAreOnlyLibrary(): Boolean {
+        val origins = paramTokens("Origin") + paramTokens("OriginAlternative")
+        return origins.isNotEmpty() && origins.all { it.equals("Library", ignoreCase = true) }
+    }
+
+    /** ChangeZoneEffect reads ChooseFromDefined as the defined-cards selector when present, else Defined. */
+    private fun SpellAbility.movesCardsItIdentified(): Boolean {
+        val defined = getParam("ChooseFromDefined") ?: getParam("Defined")
+        if (defined != null) return defined.substringBefore('.') in IDENTIFIED_DEFINED
+        val changeType = getParam("ChangeType") ?: return false
+        return changeType.split(',').all(IDENTIFIED_VALID::containsMatchIn)
+    }
+
     fun isReconfigureAttach(sa: SpellAbility?): Boolean = sa?.api == ApiType.Attach && sa.getParam("PrecostDesc") == "Reconfigure"
 
     fun isSuspectChoice(sa: SpellAbility?): Boolean =

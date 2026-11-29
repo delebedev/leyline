@@ -1,0 +1,21 @@
+# Mechanic: The caster splits two lands they revealed from their library between battlefield and hand.
+# Forcing: Cultivate is the only spell and the library holds exactly two basic lands.
+# AI behavior: No AI cards interrupt resolution.
+# Failure modes: The split is offered as a library search or shows unrevealed cards; the wrong land moves.
+# Card roles: Cultivate is the effect; Forests pay for it; Bears stays hidden in the library.
+# Protocol path: Search and reveal, single card choice among the revealed lands, zone moves.
+[metadata]
+Name:Cultivate revealed split
+Goal:Win
+Turns:5
+Difficulty:Tutorial
+Description:Search for two basic lands with Cultivate and put Plains onto the battlefield.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Cultivate
+humanbattlefield=Forest;Forest;Forest
+humanlibrary=Grizzly Bears;Plains;Grizzly Bears;Island
+ailibrary=Forest;Forest;Forest;Forest;Forest

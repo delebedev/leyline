@@ -35,7 +35,11 @@ object ChooseEntitiesPlanner {
             resolutionRouteInput(
                 context.candidateRefs,
                 context.optionCount,
-                if (context.sa?.api == ApiType.Dig) ResolutionAbilityShape.Dig else ResolutionAbilityShape.Other,
+                when {
+                    context.sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
+                    SpellAbilityShapes.isLibraryChoiceWithoutSearch(context.sa) -> ResolutionAbilityShape.LibraryChoice
+                    else -> ResolutionAbilityShape.Other
+                },
                 context.allCandidatesProjectable,
             )
         val semantic = semanticFor(context.sa, resolutionInput)
@@ -66,7 +70,7 @@ object ChooseEntitiesPlanner {
             sa?.api == ApiType.Proliferate -> PromptSemantic.Proliferate
             sa?.alternativeCost == AlternativeCost.Escape -> PromptSemantic.SelectNCostExileFromGrave
             SpellAbilityShapes.isHandToLibraryReorder(sa) -> PromptSemantic.SelectNLibraryPutback
-            sa?.api == ApiType.ChangeZone && resolutionInput.isCompleteLibraryCardChoice -> PromptSemantic.Search
+            SpellAbilityShapes.isLibrarySearch(sa) && resolutionInput.isCompleteLibraryCardChoice -> PromptSemantic.Search
             else -> PromptSemantic.SelectNResolution
         }
 }
