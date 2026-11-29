@@ -3,6 +3,7 @@ package leyline.behavior.annotations.layeredeffect
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -260,7 +261,19 @@ class EffectLifecycleTest :
                 allTransient.filter {
                     it.typeList.contains(AnnotationType.PowerToughnessModCreated)
                 }
-            ptmCreated.size shouldBeGreaterThan 0
+            // protocol: ModifiedPower.persistent
+            assertSoftly {
+                ptmCreated.size shouldBeGreaterThan 0
+                playbackGsms.maxOf { gsm ->
+                    gsm.annotationsList.count {
+                        AnnotationType.PowerToughnessModCreated in it.typeList &&
+                            swiftspearIid in it.affectedIdsList
+                    }
+                } shouldBe 1
+                allTransient
+                    .filter { AnnotationType.ModifiedPower in it.typeList || AnnotationType.ModifiedToughness in it.typeList }
+                    .shouldBeEmpty()
+            }
 
             // --- LayeredEffect persistent (multi-type) ---
             val layeredEffects =
@@ -269,6 +282,7 @@ class EffectLifecycleTest :
                 }
             layeredEffects.size shouldBeGreaterThan 0
 
+            // protocol: ModifiedPower.co-type
             // Multi-type array: [ModifiedToughness, ModifiedPower, LayeredEffect]
             val ptEffect = layeredEffects.first { it.affectedIdsList.contains(swiftspearIid) }
             assertSoftly {

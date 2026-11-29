@@ -149,8 +149,8 @@ the type's page. Types without a page are described only by their row.
 | `ModifiedColor` | persistent | `color`, `modificationType`, `effect_id` | A continuous effect changed an object's color; `modificationType` distinguishes setting from adding. |
 | `ModifiedName` | persistent | `effect_id` | A continuous effect changed an object's name. |
 | `TextChange` | persistent | `effect_id` | A continuous effect changed an object's rules text. |
-| `ModifiedPower` | persistent | none | An object's power is modified; counter-based rows carry `counter_type` and `count`, effect-based rows carry `effect_id`. |
-| `ModifiedToughness` | persistent | none | An object's toughness is modified, with the same branches as `ModifiedPower`. |
+| [ModifiedPower](ModifiedPower.md) | persistent | none | An object's power is modified; counter-based rows carry `counter_type` and `count`, effect-based rows carry `effect_id`. |
+| [ModifiedToughness](ModifiedPower.md) | persistent | none | An object's toughness is modified, with the same branches as `ModifiedPower`. |
 | `PowerToughnessModCreated` | transient | `power`, `toughness` | A direct power/toughness modification began, such as a +2/+2 pump. |
 | `SuppressedPowerAndToughness` | persistent | none | An object's ordinary power and toughness are suppressed, optionally replaced by `power` and `toughness`. |
 | [CopiedObject](CopiedObject.md) | persistent | `copyFromGrpid`, `LayeredEffectType`, `effect_id` | An object is a copy of the card definition in `copyFromGrpid`. |

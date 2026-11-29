@@ -261,68 +261,58 @@ class MechanicAnnotationPipelineTest :
 
         // -- PowerToughnessChanged --
 
-        test("powerToughnessChangedBothAnnotations") {
-            val events =
-                listOf(
-                    GameEvent.PowerToughnessChanged(
-                        cardId = ForgeCardId(50),
-                        oldPower = 2,
-                        newPower = 4,
-                        oldToughness = 3,
-                        newToughness = 5,
-                    ),
-                )
-            val annotations = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver).transient
+        fun ptChange(
+            power: Pair<Int, Int>,
+            toughness: Pair<Int, Int>,
+        ) = listOf(
+            GameEvent.PowerToughnessChanged(
+                cardId = ForgeCardId(50),
+                oldPower = power.first,
+                newPower = power.second,
+                oldToughness = toughness.first,
+                newToughness = toughness.second,
+            ),
+        )
 
-            assertSoftly {
-                annotations.size shouldBe 3
-                annotations[0].typeList shouldContain AnnotationType.ModifiedPower
-                annotations[0].affectedIdsList shouldContain 1050
-                annotations[0].detailsCount shouldBe 0
-                annotations[1].typeList shouldContain AnnotationType.ModifiedToughness
-                annotations[1].detailsCount shouldBe 0
-                annotations[2].typeList shouldContain AnnotationType.PowerToughnessModCreated
-            }
+        test("a change no persistent row carries keeps the bare ModifiedPower and ModifiedToughness rows") {
+            val annotations = MechanicAnnotations.mechanicAnnotations(ptChange(2 to 4, 3 to 5), idResolver = ::testResolver).transient
+
+            annotations.map { it.typeList } shouldBe
+                listOf(
+                    listOf(AnnotationType.ModifiedPower),
+                    listOf(AnnotationType.ModifiedToughness),
+                    listOf(AnnotationType.PowerToughnessModCreated),
+                )
         }
 
-        test("powerOnlyChangedOneAnnotation") {
-            val events =
-                listOf(
-                    GameEvent.PowerToughnessChanged(
-                        cardId = ForgeCardId(50),
-                        oldPower = 2,
-                        newPower = 5,
-                        oldToughness = 3,
-                        newToughness = 3,
-                    ),
-                )
-            val annotations = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver).transient
+        test("a power-only change keeps only the bare ModifiedPower row") {
+            val annotations = MechanicAnnotations.mechanicAnnotations(ptChange(2 to 5, 3 to 3), idResolver = ::testResolver).transient
 
-            assertSoftly {
-                annotations.size shouldBe 2
-                annotations[0].typeList shouldContain AnnotationType.ModifiedPower
-                annotations[1].typeList shouldContain AnnotationType.PowerToughnessModCreated
-            }
+            annotations.map { it.typeList } shouldBe
+                listOf(listOf(AnnotationType.ModifiedPower), listOf(AnnotationType.PowerToughnessModCreated))
         }
 
-        test("toughnessOnlyChangedOneAnnotation") {
-            val events =
-                listOf(
-                    GameEvent.PowerToughnessChanged(
-                        cardId = ForgeCardId(50),
-                        oldPower = 2,
-                        newPower = 2,
-                        oldToughness = 3,
-                        newToughness = 1,
-                    ),
-                )
-            val annotations = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver).transient
+        test("a change a persistent co-type row carries adds no transient ModifiedPower or ModifiedToughness") {
+            // protocol: ModifiedPower.persistent
+            val annotations =
+                MechanicAnnotations
+                    .mechanicAnnotations(ptChange(2 to 4, 3 to 5), idResolver = ::testResolver, ptRowCardIids = setOf(1050))
+                    .transient
 
-            assertSoftly {
-                annotations.size shouldBe 2
-                annotations[0].typeList shouldContain AnnotationType.ModifiedToughness
-                annotations[1].typeList shouldContain AnnotationType.PowerToughnessModCreated
-            }
+            annotations.map { it.typeList } shouldBe listOf(listOf(AnnotationType.PowerToughnessModCreated))
+        }
+
+        test("a tracked boost's change adds no second PowerToughnessModCreated") {
+            val annotations =
+                MechanicAnnotations
+                    .mechanicAnnotations(
+                        ptChange(2 to 4, 3 to 5),
+                        idResolver = ::testResolver,
+                        ptRowCardIids = setOf(1050),
+                        ptModCardIids = setOf(1050),
+                    ).transient
+
+            annotations.shouldBeEmpty()
         }
 
         // -- CardAttached --

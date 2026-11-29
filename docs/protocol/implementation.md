@@ -146,6 +146,8 @@ Rows are grouped by family and sorted by entity name.
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `partial` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
+| [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
+| [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
 | [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `implemented` |
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler` | `implemented` |
@@ -197,8 +199,6 @@ the table above when its page is written.
 | `ModifiedColor` | — | `absent` |
 | `ModifiedLife` | `AnnotationBuilder.modifiedLife` | emitted |
 | `ModifiedName` | — | `absent` |
-| `ModifiedPower` | `AnnotationBuilder.modifiedPower`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter` | emitted |
-| `ModifiedToughness` | `AnnotationBuilder.modifiedToughness`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter` | emitted |
 | `MultistepEffectComplete` | — | `absent` |
 | `MultistepEffectStarted` | — | `absent` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted` | emitted |
@@ -1179,6 +1179,18 @@ grouped by family, then by entity.
 - **`absent`** — [ModifiedCost](annotations/ModifiedCost.md), the entity
   - Leyline: publishes no `ModifiedCost` row. Its `RemoveAbility` rows are
     typed `RemoveAbility` and `LayeredEffect` only.
+
+#### ModifiedPower
+
+- **`diverges`** — [ModifiedPower.persistent](annotations/ModifiedPower.md#ModifiedPower.persistent), [ModifiedPower.co-type](annotations/ModifiedPower.md#ModifiedPower.co-type)
+  - Contract: `ModifiedPower` and `ModifiedToughness` appear only as
+    persistent co-types of a `Counter` or `LayeredEffect` row.
+  - Leyline: carries them that way for tracked boosts, `+1/+1` and `-1/-1`
+    counters and earthbend. A change from any other source, such as a set
+    base power and toughness, a characteristic-defining ability, a switch or
+    another counter kind, gets bare transient `ModifiedPower` and
+    `ModifiedToughness` rows with no persistent `LayeredEffect`.
+  - Owner: `MechanicAnnotations`, `AnnotationPipeline`
 
 #### ModifiedType
 

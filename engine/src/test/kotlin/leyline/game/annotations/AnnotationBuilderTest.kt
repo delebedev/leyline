@@ -674,29 +674,6 @@ class AnnotationBuilderTest :
             }
         }
 
-        // --- ModifiedPower (Group B) ---
-
-        test("modifiedPowerFields") {
-            val ann = AnnotationBuilder.modifiedPower(instanceId = 1200.iid)
-            assertSoftly {
-                ann.typeList shouldContain AnnotationType.ModifiedPower
-                ann.affectedIdsList shouldContain 1200
-                ann.affectorId shouldBe 0
-                ann.detailsCount shouldBe 0
-            }
-        }
-
-        // --- ModifiedToughness (Group B) ---
-
-        test("modifiedToughnessFields") {
-            val ann = AnnotationBuilder.modifiedToughness(instanceId = 1300.iid)
-            assertSoftly {
-                ann.typeList shouldContain AnnotationType.ModifiedToughness
-                ann.affectedIdsList shouldContain 1300
-                ann.detailsCount shouldBe 0
-            }
-        }
-
         // --- RemoveAttachment (Group A+) ---
 
         test("removeAttachmentFields") {
