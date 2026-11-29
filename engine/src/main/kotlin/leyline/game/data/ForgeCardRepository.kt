@@ -221,7 +221,7 @@ class ForgeCardRepository private constructor(
         ): AbilityLocalization {
             val definition = if (kind == SlotKind.Keyword) keywordDefinition(raw) else null
             val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw)
-            return AbilityLocalization(text, mana, definition?.keyword?.toString())
+            return AbilityLocalization(text, mana, definition?.keyword?.toString(), raw.takeIf { kind == SlotKind.Keyword })
         }
 
         private fun definitionKeywords(face: ICardFace): List<String> =

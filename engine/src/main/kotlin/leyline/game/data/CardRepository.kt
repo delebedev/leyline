@@ -204,10 +204,16 @@ data class AbilityInfo(
     val subCategory: Int = 0,
 )
 
+/**
+ * @param declaration the Forge keyword declaration a keyword row comes from, such as `Ward:2`.
+ *   [text] holds the player-facing title instead, so a consumer that rebuilds the Forge keyword
+ *   reads this. Null for rows that are not declared keywords.
+ */
 data class AbilityLocalization(
     val text: String,
     val manaCost: List<Pair<ManaColor, Int>> = emptyList(),
     val keyword: String? = null,
+    val declaration: String? = null,
 )
 
 /**
