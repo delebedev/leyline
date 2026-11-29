@@ -1,9 +1,11 @@
 package leyline.tooling.simclient
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.copilot.DefaultDecisions
 import leyline.copilot.SimDecision
 import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -19,6 +21,7 @@ class GreedyPromptPolicyTest :
 
         fun cardNamePrompt(
             msgId: Int,
+            sourceId: Int,
             rejected: Boolean,
         ): GREToClientMessage {
             val prompt = Prompt.newBuilder()
@@ -36,25 +39,54 @@ class GreedyPromptPolicyTest :
                 .setMsgId(msgId)
                 .setGameStateId(msgId)
                 .setType(GREMessageType.StringInputReq_695e)
-                .setStringInputReq(StringInputReq.newBuilder().setSourceId(7))
+                .setStringInputReq(StringInputReq.newBuilder().setSourceId(sourceId))
                 .setPrompt(prompt)
                 .build()
         }
 
-        test("card-name prompt names the next candidate after a rejected name and restarts on a new prompt") {
-            val harness = MatchFlowHarness()
-            val policy = GreedyPromptPolicy(harness)
+        fun MatchFlowHarness.answer(msg: GREToClientMessage): SimPromptResponseValue {
+            allMessages += msg
+            val prompt = SimPromptLedger(this).activePrompt()!!
+            return GreedyPromptPolicy(this).respondToPrompt(prompt, ActionAttemptLedger { 1 }).value
+        }
 
-            fun answer(msg: GREToClientMessage): SimPromptResponseValue {
-                harness.allMessages += msg
-                val prompt = SimPromptLedger(harness).activePrompt()!!
-                return policy.respondToPrompt(prompt, ActionAttemptLedger { 1 }).value
-            }
+        fun named(name: String) = SimPromptResponseValue.Decision(SimDecision.CardName(name))
+
+        test("each rejected card-name prompt for a source names the next candidate") {
+            val harness = MatchFlowHarness()
 
             assertSoftly {
-                answer(cardNamePrompt(1, rejected = false)) shouldBe SimPromptResponseValue.Decision(SimDecision.CardName("Grizzly Bears"))
-                answer(cardNamePrompt(2, rejected = true)) shouldBe SimPromptResponseValue.Decision(SimDecision.CardName("Plains"))
-                answer(cardNamePrompt(3, rejected = false)) shouldBe SimPromptResponseValue.Decision(SimDecision.CardName("Grizzly Bears"))
+                harness.answer(cardNamePrompt(1, sourceId = 7, rejected = false)) shouldBe named("Grizzly Bears")
+                harness.answer(cardNamePrompt(2, sourceId = 7, rejected = true)) shouldBe named("Plains")
+                harness.answer(cardNamePrompt(3, sourceId = 7, rejected = true)) shouldBe named("Lightning Bolt")
+                harness.answer(cardNamePrompt(4, sourceId = 8, rejected = false)) shouldBe named("Grizzly Bears")
+            }
+        }
+
+        test("a card-name source that rejects every candidate fails instead of repeating names") {
+            val harness = MatchFlowHarness()
+            harness.allMessages += cardNamePrompt(1, sourceId = 7, rejected = false)
+            DefaultDecisions.CARD_NAME_CANDIDATES.indices.drop(1).forEach {
+                harness.allMessages +=
+                    cardNamePrompt(it + 1, 7, rejected = true)
+            }
+
+            shouldThrow<IllegalStateException> {
+                harness.answer(cardNamePrompt(DefaultDecisions.CARD_NAME_CANDIDATES.size + 1, sourceId = 7, rejected = true))
+            }
+        }
+
+        test("an answered card-name prompt is not answered again after the re-ask") {
+            val harness = MatchFlowHarness()
+            val ledger = SimPromptLedger(harness)
+            harness.allMessages += cardNamePrompt(1, sourceId = 7, rejected = false)
+            ledger.markHandled(1)
+            harness.allMessages += cardNamePrompt(2, sourceId = 7, rejected = true)
+
+            assertSoftly {
+                ledger.activePrompt()?.msgId shouldBe 2
+                ledger.markHandled(2)
+                ledger.activePrompt() shouldBe null
             }
         }
     })

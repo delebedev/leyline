@@ -1,6 +1,7 @@
 package leyline.tooling.simclient
 
 import leyline.copilot.DefaultDecisions
+import leyline.copilot.DefaultDecisions.rejectsCardName
 import leyline.copilot.ForgeAiPolicy
 import leyline.copilot.PromptDecisionAdvisor
 import leyline.copilot.PromptDecisionBoard
@@ -95,7 +96,7 @@ internal open class GreedyPromptPolicy(
             GREMessageType.NumericInputReq_695e ->
                 SimPromptResponse(respondNumericInput(prompt.msg))
             GREMessageType.StringInputReq_695e ->
-                SimPromptResponse(respondCardName(prompt.msg))
+                SimPromptResponse(respondCardName(prompt))
             GREMessageType.AssignDamageReq_695e ->
                 SimPromptResponse(respondAssignDamage(prompt.msg))
             GREMessageType.IntermissionReq_695e ->
@@ -297,16 +298,24 @@ internal open class GreedyPromptPolicy(
 
     private fun respondNumericInput(msg: GREToClientMessage): SimDecision = DefaultDecisions.numericInput(msg)
 
-    private var cardNameAttempt = 0
-
     /**
-     * The prompt names no permitted cards, so a rejected name is answered with the next
-     * candidate. The candidates span the card types a naming effect usually restricts to.
+     * Each re-asked card-name prompt for the same source reports one rejected name, so the
+     * run of rejected prompts ending at [prompt] selects the next candidate. Failing once
+     * every candidate is rejected ends the row instead of waiting for the engine deadline.
      */
-    private fun respondCardName(msg: GREToClientMessage): SimDecision {
-        val rejected = msg.prompt.parametersList.any { it.parameterName == "validationError" }
-        cardNameAttempt = if (rejected) cardNameAttempt + 1 else 0
-        return SimDecision.CardName(CARD_NAME_CANDIDATES[cardNameAttempt % CARD_NAME_CANDIDATES.size])
+    private fun respondCardName(prompt: ActivePrompt): SimDecision {
+        val sourceId = prompt.msg.stringInputReq.sourceId
+        val rejected =
+            harness.allMessages
+                .filter { it.hasStringInputReq() && it.msgId <= prompt.msgId }
+                .asReversed()
+                .takeWhile { it.stringInputReq.sourceId == sourceId && it.rejectsCardName() }
+                .size
+        val name =
+            checkNotNull(DefaultDecisions.CARD_NAME_CANDIDATES.getOrNull(rejected)) {
+                "Every card-name candidate was rejected for source $sourceId"
+            }
+        return SimDecision.CardName(name)
     }
 
     private fun respondGroup(msg: GREToClientMessage): SimDecision = DefaultDecisions.group(msg)
@@ -315,7 +324,6 @@ internal open class GreedyPromptPolicy(
 
     private companion object {
         const val NUMERIC_INPUT_DEFAULT_MAX = 3
-        val CARD_NAME_CANDIDATES = listOf("Grizzly Bears", "Plains", "Lightning Bolt", "Pacifism", "Ornithopter")
     }
 }
 

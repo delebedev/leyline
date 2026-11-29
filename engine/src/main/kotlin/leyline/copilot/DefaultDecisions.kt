@@ -61,6 +61,18 @@ internal object DefaultDecisions {
         return SimDecision.NumericInput(req.minValue.coerceAtLeast(NUMERIC_INPUT_DEFAULT_MAX.coerceAtMost(req.maxValue)))
     }
 
+    /**
+     * Card names spanning the types a naming effect usually restricts to. The prompt lists
+     * no permitted names, so a host answers a rejected name with the next one.
+     */
+    val CARD_NAME_CANDIDATES = listOf("Grizzly Bears", "Plains", "Lightning Bolt", "Pacifism", "Ornithopter")
+
+    /** The first candidate name, or null when the prompt reports a rejected name. */
+    fun cardName(msg: GREToClientMessage): SimDecision.CardName? =
+        SimDecision.CardName(CARD_NAME_CANDIDATES.first()).takeUnless { msg.rejectsCardName() }
+
+    fun GREToClientMessage.rejectsCardName(): Boolean = prompt.parametersList.any { it.parameterName == "validationError" }
+
     /** Submit an allocation only when the prompt constraints leave one possible answer. */
     fun forcedDistribution(msg: GREToClientMessage): SimDecision.Distribution? {
         val req = msg.distributionReq

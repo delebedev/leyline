@@ -18,6 +18,7 @@ import leyline.config.RuntimeMatchConfig
 import leyline.config.RuntimeMatchConfigRegistry
 import leyline.domain.deck.DeckSource
 import leyline.game.bundle.InvariantSelection
+import leyline.game.bundle.PROMPT_GRE_TYPES
 import leyline.game.data.CardRepository
 import leyline.game.generator.PuzzleSource
 import leyline.game.state.GameBridge
@@ -79,6 +80,7 @@ class MatchFlowHarness(
          * rather than failing the wait.
          */
         const val GAMEPLAY_WAIT_MS = (HEADLESS_AI_TIMEOUT_SECONDS + AI_WAIT_MARGIN_SECONDS) * 1_000L
+        private val DECLARATION_KINDS = setOf(PendingActionKind.DECLARE_ATTACKERS, PendingActionKind.DECLARE_BLOCKERS)
 
         /** Engine settings for headless and simclient games. */
         fun headlessEngineSettings(): EngineSettings =
@@ -250,10 +252,11 @@ class MatchFlowHarness(
             }
         }
         bridge.actionBridge(seatId).getPending()?.let { pending ->
-            if (pending.state.kind == PendingActionKind.PRIORITY && phase() == "MAIN1" && !isAiTurn()) {
-                awaitPendingActionHorizon(pending, outputStart)
-            }
+            val kind = pending.state.kind
+            val main1 = kind == PendingActionKind.PRIORITY && phase() == "MAIN1" && !isAiTurn()
+            if (main1 || kind in DECLARATION_KINDS) awaitPendingActionHorizon(pending, outputStart)
         }
+        if (awaitsHumanDecision(null)) awaitDecisionRequest(outputStart)
         if (fullControl) updateSettings(SettingsMessage.newBuilder().setAutoPassOption(AutoPassOption.FullControl).build())
     }
 
@@ -263,11 +266,24 @@ class MatchFlowHarness(
      * Prompts that [drainSink] answers automatically keep the wait going.
      */
     private fun awaitsHumanDecision(pendingKind: PendingActionKind?): Boolean {
-        if (pendingKind == PendingActionKind.DECLARE_ATTACKERS || pendingKind == PendingActionKind.DECLARE_BLOCKERS) return true
+        if (pendingKind in DECLARATION_KINDS) return true
         if (!bridge.hasPendingNonActionInteraction()) return false
         if (responseMode != HeadlessResponseMode.AutoForTests) return true
-        val blocking = bridge.cutCoordinator.currentBlockingInteraction()?.interaction
-        return blocking !is BlockingInteraction.Optional && blocking !is BlockingInteraction.Numeric
+        return when (bridge.cutCoordinator.currentBlockingInteraction()?.interaction) {
+            is BlockingInteraction.Optional -> holdNextOptionalResponse
+            is BlockingInteraction.Numeric -> holdNextNumericInputResponse
+            else -> true
+        }
+    }
+
+    /** The engine is blocked on the pending decision, so its request is the newest prompt once delivered. */
+    private fun awaitDecisionRequest(outputStart: Int) {
+        GameLoopPoller.awaitCondition(timeoutMs = GAMEPLAY_WAIT_MS) {
+            drainSink()
+            messagesSince(outputStart).lastOrNull { it.type in PROMPT_GRE_TYPES }?.type.let {
+                it != null && it != GREMessageType.ActionsAvailableReq_695e && it != GREMessageType.MulliganReq_aa0d
+            }
+        }
     }
 
     /** Start puzzle game from classpath resource, advance to first action phase. */

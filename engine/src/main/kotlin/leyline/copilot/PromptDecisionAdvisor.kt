@@ -129,6 +129,10 @@ internal class PromptDecisionAdvisor(
                 forgeAi.chooseNumericInput(prompt)?.let { forgeChosen(SimDecision.NumericInput(it)) }
                     ?: defaulted(DefaultDecisions.numericInput(prompt), forgeAiAttempted = true)
 
+            GREMessageType.StringInputReq_695e ->
+                DefaultDecisions.cardName(prompt)?.let(::defaulted)
+                    ?: unavailable(PromptUnavailableReason.RejectedAttempt, "card name rejected; the host picks the next name")
+
             GREMessageType.DistributionReq_695e ->
                 DefaultDecisions.forcedDistribution(prompt)?.let(::defaulted)
                     ?: unavailable(PromptUnavailableReason.UnsupportedPrompt, "distribution is not forced")
@@ -400,6 +404,7 @@ internal object PromptDecisionValidator {
                     }
             is SimDecision.NumericInput ->
                 prompt.hasNumericInputReq() && decision.value in prompt.numericInputReq.minValue..prompt.numericInputReq.maxValue
+            is SimDecision.CardName -> prompt.hasStringInputReq() && decision.name.isNotBlank()
             is SimDecision.AssignDamage ->
                 prompt.hasAssignDamageReq() && decision == DefaultDecisions.assignDamage(prompt)
             is SimDecision.OptionalAction -> prompt.hasOptionalActionMessage()
@@ -422,7 +427,6 @@ internal object PromptDecisionValidator {
             is SimDecision.UnselectTargets,
             SimDecision.SubmitTargets,
             is SimDecision.CastingTimeX,
-            is SimDecision.CardName,
             SimDecision.DeclareAllAttackers,
             is SimDecision.DeclareAttackers,
             is SimDecision.DeclareBlockers,
