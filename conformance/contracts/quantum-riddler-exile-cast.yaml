@@ -122,6 +122,7 @@ frames:
     equals: {affectorId: 'draw-trigger-created.affectedIds[0]', 'affectedIds[0]': 'drawn-card-reallocated.details.new_id[0]'}
     fields:
       details.category: [Draw]
+      affectedIds.length: 1
   - id: draw-resolved
     type: ResolutionComplete
     lane: transient

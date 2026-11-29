@@ -41,5 +41,5 @@ frames:
         type: ZoneTransfer
         lane: transient
         keys: [zone_src, zone_dest, category]
-        fields: {details.zone_src: [28], details.zone_dest: [33], details.category: [Sacrifice]}
+        fields: {details.zone_src: [28], details.zone_dest: [33], details.category: [Sacrifice], affectedIds.length: 1}
         equals: {"affectedIds[0]": "reallocated.details.new_id[0]"}

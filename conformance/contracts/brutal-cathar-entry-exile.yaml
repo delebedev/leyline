@@ -134,6 +134,7 @@ frames:
         type: AbilityInstanceDeleted
         lane: transient
         keys: []
+        fields: {affectedIds.length: 1}
         equals: {affectorId: source.affectorId, affectedIds: created.affectedIds}
       - id: target-retired
         type: TargetSpec

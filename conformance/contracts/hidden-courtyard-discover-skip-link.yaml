@@ -16,6 +16,7 @@ frames:
   - id: ability
     type: Ability
     lane: object
+    op: create
     where: {equals: {raw.parentId: source.affectorId}}
     fields: {raw.zoneId: 27}
     equals: {raw.parentId: source.affectorId, raw.objectSourceGrpId: source.raw.grpId}

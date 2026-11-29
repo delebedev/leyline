@@ -37,7 +37,7 @@ frames:
         type: PhaseOrStepModified
         lane: transient
         where: {fields: {details.phase: [1], details.step: [2], affectedIds: [1]}}
-        fields: {details.phase: [1], details.step: [2], affectedIds: [1]}
+        fields: {details.phase: [1], details.step: [2]}
 counts:
   - match: {type: PhasedIn, lane: transient}
     exactly: 1
@@ -49,6 +49,4 @@ accepts:
   - mutation: "alter upkeep details.phase"
     reason: the phase-in message carries two identical upkeep rows, though one row per step is expected (#950); the second binds
   - mutation: "alter upkeep details.step"
-    reason: the phase-in message carries two identical upkeep rows, though one row per step is expected (#950); the second binds
-  - mutation: "alter upkeep affectedIds"
     reason: the phase-in message carries two identical upkeep rows, though one row per step is expected (#950); the second binds
