@@ -178,7 +178,7 @@ class ViewerIdentityCheckTest :
             }
         }
 
-        test("a seeded baseline gives each seat its zone viewers and face-down objects") {
+        test("a seeded baseline gives the seat it was delivered to its zone viewers and face-down objects") {
             val revealedHand =
                 ZoneInfo
                     .newBuilder()
@@ -219,6 +219,7 @@ class ViewerIdentityCheckTest :
                     .addZones(revealedHand)
                     .addGameObjects(faceDown)
                     .build(),
+                seatIds = listOf(1),
             )
             checker.processAll(listOf(gsm(2, listOf(handCard)), gsm(3, annotations = listOf(resolution))))
 

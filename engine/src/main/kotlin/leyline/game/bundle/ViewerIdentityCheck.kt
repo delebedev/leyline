@@ -19,9 +19,8 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
  *   identity in the `grpid` of its resolution annotations until the seat receives it face up.
  * - A card identity in another seat's library, hand or sideboard needs one of: the zone lists
  *   the receiving seat as a viewer (a revealed hand); the object's own viewers list the seat
- *   and another seat (a granted look); or the seat's next request, or a request earlier in the
- *   same batch, names the object. A request settles what it leaves unexplained, and so does
- *   the end of the batch.
+ *   and the zone's owner (a granted look); or the seat's latest request names the object.
+ *   A request settles what it leaves unexplained, and so does the end of the batch.
  */
 internal class ViewerIdentityCheck {
     private class Unexplained(
@@ -42,12 +41,13 @@ internal class ViewerIdentityCheck {
     }
 
     private val seats = mutableMapOf<Int, SeatState>()
-    private var seed: GameStateMessage? = null
 
-    /** Records a baseline every seat's state starts from; reports nothing. */
-    fun seed(gsm: GameStateMessage) {
-        seed = gsm
-        seats.forEach { (seat, state) -> absorb(state, gsm, seat) }
+    /** Records the baseline [gsm] delivered to [seatIds]; reports nothing. */
+    fun seed(
+        gsm: GameStateMessage,
+        seatIds: List<Int>,
+    ) {
+        seatIds.forEach { seat -> absorb(seats.getOrPut(seat, ::SeatState), gsm, seat) }
     }
 
     fun check(
@@ -55,7 +55,7 @@ internal class ViewerIdentityCheck {
         report: (Int, String) -> Unit,
     ) {
         val seat = msg.systemSeatIdsList.singleOrNull() ?: return
-        val state = seats.getOrPut(seat) { SeatState().also { fresh -> seed?.let { absorb(fresh, it, seat) } } }
+        val state = seats.getOrPut(seat, ::SeatState)
         if (!msg.hasGameStateMessage()) {
             if (msg.type in PROMPT_GRE_TYPES) {
                 state.named.clear()
@@ -132,8 +132,8 @@ internal class ViewerIdentityCheck {
 
     /**
      * A card identity in another seat's hidden zone that nothing explains yet. A look granted by
-     * Forge names every seat that may look, so it lists the zone's owner or every seat; a prompt
-     * candidate projected for one viewer lists that viewer alone and needs the request instead.
+     * Forge lists the zone's owner with every seat that may look; a prompt candidate projected
+     * for one viewer lists that viewer alone and needs the seat's latest request to name it.
      */
     private fun revealsHiddenCard(
         state: SeatState,
@@ -142,7 +142,7 @@ internal class ViewerIdentityCheck {
     ): Boolean {
         val owner = HIDDEN_ZONE_OWNERS[obj.zoneId] ?: return false
         if (owner == seat || seat in state.zoneViewers[obj.zoneId].orEmpty()) return false
-        if (seat in obj.viewersList && obj.viewersList.any { it != seat }) return false
+        if (seat in obj.viewersList && owner in obj.viewersList) return false
         return obj.type != GameObjectType.RevealedCard && obj.grpId != 0 && obj.instanceId !in state.named
     }
 

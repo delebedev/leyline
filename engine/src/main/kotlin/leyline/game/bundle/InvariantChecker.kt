@@ -129,10 +129,13 @@ class InvariantChecker(
         }
     }
 
-    /** Seed with a Full GSM baseline (e.g. handshake). */
-    fun seedFull(gsm: GameStateMessage) {
+    /** Seed with a Full GSM baseline (e.g. handshake) delivered to [seatIds]. */
+    fun seedFull(
+        gsm: GameStateMessage,
+        seatIds: List<Int> = emptyList(),
+    ) {
         accumulator.seedFull(gsm)
-        viewerIdentity.seed(gsm)
+        viewerIdentity.seed(gsm, seatIds)
         val gsId = gsm.gameStateId
         seenGsIds.add(gsId)
         if (gsId > highWaterGsId) highWaterGsId = gsId

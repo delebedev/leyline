@@ -70,11 +70,14 @@ class ValidatingMessageSink(
     // --- Seed support ---
 
     /**
-     * Seed the internal checker with a Full GSM (e.g. handshake baseline).
+     * Seed the internal checker with a Full GSM (e.g. handshake baseline) delivered to [seatIds].
      * Must be called before processing thin Diffs so zone/object state is populated.
      */
-    fun seedFull(gsm: GameStateMessage) {
-        checker.seedFull(gsm)
+    fun seedFull(
+        gsm: GameStateMessage,
+        seatIds: List<Int> = emptyList(),
+    ) {
+        checker.seedFull(gsm, seatIds)
     }
 
     private fun recordNew() {
