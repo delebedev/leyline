@@ -204,10 +204,12 @@ the table above when its page is written.
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted` | emitted |
 | `ObjectsSelected` | — | `absent` |
 | `ObjectsToDistinguish` | — | `absent` |
+| `PermanentRegenerated` | — | `absent` |
 | `PlayerSelectingTargets` | `AnnotationBuilder.playerSelectingTargets` | emitted |
 | `PlayerSubmittedTargets` | `AnnotationBuilder.playerSubmittedTargets` | emitted |
 | `PowerToughnessModCreated` | `AnnotationBuilder.powerToughnessModCreated` | emitted |
 | `PredictedDirectDamage` | `AnnotationBuilder.predictedDirectDamage` | emitted |
+| `RegeneratePending` | — | `absent` |
 | `RemoveAttachment` | `AnnotationBuilder.removeAttachment` | emitted |
 | `ReplacementEffectApplied` | — | `absent` |
 | `RevealedCardCreated` | `AnnotationBuilder.revealedCardCreated` | emitted |
@@ -1313,6 +1315,12 @@ grouped by family, then by entity.
     when no player has priority. An opponent's instant that resolves while the
     active player receives priority is attributed to the active player.
   - Owner: `TransferAnnotations.annotationsForTransfer`, `StateMapper`
+- **`absent`** — [Variants](annotations/ZoneTransfer.md#variants), `SBA_ZeroToughness` and `SBA_ZeroLoyalty`
+  - Contract: a creature put into the graveyard for zero toughness, or a
+    planeswalker for zero loyalty, moves with its own state-based category.
+  - Leyline: has neither category; both moves fall back to the Battlefield to
+    Graveyard `Destroy` category.
+  - Owner: `TransferCategory`, `TransferCategoryResolver`
 
 ### Mechanic exceptions
 
