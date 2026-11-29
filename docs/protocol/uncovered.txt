@@ -16,7 +16,6 @@ Afterlife.tokens
 Afterlife.trigger-with-death
 Afterlife.triggering-object
 AnnotationOrdering.damage-before-death
-AnnotationOrdering.draw-block
 AnnotationOrdering.life-last
 AnnotationOrdering.spell-before-sba
 Ascend.blessing
@@ -264,7 +263,6 @@ Mentor.prompt-source
 Messages.action-rail-envelope
 Messages.action-rail-opponent
 Messages.connect-seat
-Messages.gsid-advances
 Messages.hifi-no-pending
 Messages.pending-count
 Messages.queued-closure

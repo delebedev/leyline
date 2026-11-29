@@ -14,9 +14,7 @@ import kotlin.text.get
  * Runtime checker for GRE message streams. Shared by test assertions and
  * post-hoc diagnostics.
  *
- * The default selection is [InvariantSelection.protocolFacts]: hard
- * client-compatible failures only. Other checks remain available through
- * [InvariantSelection.diagnostics] for focused shape debugging.
+ * The default selection is [InvariantSelection.protocolFacts], every check.
  */
 class InvariantChecker(
     private val selection: InvariantSelection = InvariantSelection.protocolFacts(),
@@ -33,10 +31,7 @@ class InvariantChecker(
 
     private val accumulator = RuntimeAccumulator()
     private val seenGsIds = mutableSetOf<Int>()
-    private val seenMsgIds = mutableSetOf<Int>()
     private var highWaterGsId = 0
-    private var highWaterMsgId = 0
-    private var pendingCountdown = 0
     private var messageIndex = 0
     private val aicAffectorByAbilityIid = mutableMapOf<Int, Int>()
     private val viewerIdentity = ViewerIdentityCheck()
@@ -45,10 +40,7 @@ class InvariantChecker(
     val violations: List<Violation> get() = _violations
 
     private val needsRuntimeAccumulator =
-        selection.includes(InvariantCheck.ActionInstanceIds) ||
-            selection.includes(InvariantCheck.ZoneObjects) ||
-            selection.includes(InvariantCheck.AnnotationReferences) ||
-            selection.includes(InvariantCheck.PhaseFirst) ||
+        selection.includes(InvariantCheck.PhaseFirst) ||
             selection.includes(InvariantCheck.AnnotationOrdering) ||
             selection.includes(InvariantCheck.ZoneTransitionIdentity)
 
@@ -57,14 +49,7 @@ class InvariantChecker(
     /** Process a single GRE message through the selected checks. */
     fun process(msg: GREToClientMessage) {
         messageIndex++
-        val gsId = if (msg.hasGameStateMessage()) msg.gameStateMessage.gameStateId else 0
 
-        if (selection.includes(InvariantCheck.MsgIdMonotonicity)) {
-            checkMsgIdMonotonicity(msg, gsId)
-        }
-        if (selection.includes(InvariantCheck.MsgIdUnique)) {
-            checkMsgIdUnique(msg, gsId)
-        }
         if (selection.includes(InvariantCheck.ViewerIdentity)) {
             viewerIdentity.check(msg) { atGsId, message -> record(atGsId, InvariantCheck.ViewerIdentity.id, message) }
         }
@@ -74,9 +59,6 @@ class InvariantChecker(
             checkGsIdChain(gsm)
             if (selection.includes(InvariantCheck.PersistentPacket)) {
                 checkPersistentPacket(gsm)
-            }
-            if (selection.includes(InvariantCheck.AnnotationSequentiality)) {
-                checkAnnotationIdSequentiality(gsm)
             }
             if (selection.includes(InvariantCheck.AnnotationOrdering)) {
                 checkAnnotationOrdering(gsm)
@@ -91,28 +73,14 @@ class InvariantChecker(
                 val aidIids = checkAidAffectorConsistency(gsm)
                 recordAicAffectorHistory(gsm, aidIids)
             }
-            if (selection.includes(InvariantCheck.PendingMessageCount)) {
-                checkPendingMessageCountContract(gsm)
-            }
         }
 
         if (needsRuntimeAccumulator) {
             accumulator.process(msg)
         }
 
-        if (selection.includes(InvariantCheck.ActionInstanceIds) && msg.hasActionsAvailableReq()) {
-            checkActionInstanceIdConsistency(gsId)
-        }
-        if (msg.hasGameStateMessage()) {
-            if (selection.includes(InvariantCheck.ZoneTransitionIdentity)) {
-                checkZoneTransitionIdentity(msg.gameStateMessage)
-            }
-            if (selection.includes(InvariantCheck.ZoneObjects)) {
-                checkZoneObjectConsistency(gsId)
-            }
-            if (selection.includes(InvariantCheck.AnnotationReferences)) {
-                checkAnnotationReferentialIntegrity(msg.gameStateMessage)
-            }
+        if (msg.hasGameStateMessage() && selection.includes(InvariantCheck.ZoneTransitionIdentity)) {
+            checkZoneTransitionIdentity(msg.gameStateMessage)
         }
     }
 
@@ -162,7 +130,10 @@ class InvariantChecker(
 
             for ((i, gsm) in gsms.withIndex()) {
                 val gsId = gsm.gameStateId
-                if (gsId == 0) continue
+                if (gsId == 0) {
+                    violations.add(Violation(i, gsId, "gsid_monotonicity", "gsId not monotonic: got 0, expected > $highWater"))
+                    continue
+                }
                 if (highWater > 0 && gsId <= highWater) {
                     violations.add(
                         Violation(
@@ -197,33 +168,12 @@ class InvariantChecker(
 
     // --- Individual checks ---
 
-    private fun checkMsgIdMonotonicity(
-        msg: GREToClientMessage,
-        gsId: Int,
-    ) {
-        val msgId = msg.msgId
-        if (msgId == 0) return
-        if (highWaterMsgId > 0 && msgId <= highWaterMsgId) {
-            record(gsId, "msgid_monotonicity", "msgId not monotonic: got $msgId, expected > $highWaterMsgId")
-        }
-        highWaterMsgId = msgId
-    }
-
-    private fun checkMsgIdUnique(
-        msg: GREToClientMessage,
-        gsId: Int,
-    ) {
-        val msgId = msg.msgId
-        if (msgId == 0) return
-        if (msgId in seenMsgIds) {
-            record(gsId, "msgid_unique", "Duplicate msgId: $msgId")
-        }
-        seenMsgIds.add(msgId)
-    }
-
     private fun checkGsIdChain(gsm: GameStateMessage) {
         val gsId = gsm.gameStateId
         if (gsId == 0) {
+            if (selection.includes(InvariantCheck.GsIdMonotonicity)) {
+                record(gsId, "gsid_monotonicity", "gsId not monotonic: got 0, expected > $highWaterGsId")
+            }
             return
         }
         if (
@@ -236,13 +186,6 @@ class InvariantChecker(
         val prev = gsm.prevGameStateId
         if (selection.includes(InvariantCheck.GsIdUnique) && gsId in seenGsIds) {
             record(gsId, "gsid_unique", "Duplicate gsId: $gsId")
-        }
-        if (
-            selection.includes(InvariantCheck.GsIdPrevKnown) &&
-            prev != 0 &&
-            !seenGsIds.contains(prev)
-        ) {
-            record(gsm.gameStateId, "gsid_prev_unknown", "prevGsId $prev not in known set (gsId=${gsm.gameStateId})")
         }
         if (selection.includes(InvariantCheck.GsIdNoSelfRef) && prev == gsId) {
             record(gsm.gameStateId, "gsid_self_ref", "Self-referential gsId: gameStateId=${gsm.gameStateId} == prevGameStateId")
@@ -270,36 +213,16 @@ class InvariantChecker(
         }
     }
 
-    private fun checkAnnotationIdSequentiality(gsm: GameStateMessage) {
-        val annotations = gsm.annotationsList
-        if (annotations.isEmpty()) return
-        if (annotations.all { it.id == 0 }) return
-
-        for ((idx, ann) in annotations.withIndex()) {
-            if (ann.id == 0) {
-                record(gsm.gameStateId, "annotation_seq", "Annotation at index $idx has id=0 in mixed-id GSM (gsId=${gsm.gameStateId})")
-                continue
-            }
-            if (idx > 0 && annotations[idx - 1].id != 0) {
-                val prev = annotations[idx - 1].id
-                if (ann.id != prev + 1) {
-                    record(
-                        gsm.gameStateId,
-                        "annotation_seq",
-                        "Annotation IDs not sequential: index $idx has id=${ann.id}, expected ${prev + 1} (gsId=${gsm.gameStateId})",
-                    )
-                }
-            }
-        }
-    }
-
     private fun frameEntryStep(gsm: GameStateMessage): Step? =
         if (gsm.type == GameStateType.Diff && gsm.update != GameStateUpdate.Undo) accumulator.turnInfo?.step else null
 
     /**
-     * Verify annotation ordering invariants (Rules 1 and 2) by delegating
-     * to [AnnotationOrderEnforcer]. If enforce() returns a different list,
-     * the input had ordering violations.
+     * Rejects a frame [AnnotationOrderEnforcer] would reorder.
+     *
+     * This enforces the enforcer's order, not the Contract's. Where the two
+     * differ ([leyline.game.annotations.ObjectIdChangedFirstRule] for the rows the Contract exempts from
+     * identity-first, and [leyline.game.annotations.SameCardIncrementalRule]), the check is stricter
+     * than `docs/protocol/stream/annotation-ordering.md`.
      */
     private fun checkAnnotationOrdering(gsm: GameStateMessage) {
         val annotations = gsm.annotationsList
@@ -322,10 +245,7 @@ class InvariantChecker(
         }
     }
 
-    /**
-     * Diagnostic shape check for PhaseOrStepModified position. Some client-like
-     * streams put phase markers first; this is not part of the hard default set.
-     */
+    /** A frame's leading phase markers precede its other rows, as [PhaseOrStepFirstRule] places them. */
     private fun checkPhaseFirst(gsm: GameStateMessage) {
         val annotations = gsm.annotationsList
         val firstPosIdx = annotations.indexOfFirst { AnnotationType.PhaseOrStepModified in it.typeList }
@@ -339,19 +259,33 @@ class InvariantChecker(
     }
 
     /**
-     * In any GSM that contains both [AnnotationType.ResolutionStart] and
-     * [AnnotationType.ResolutionComplete], Resolve-category transfers are
-     * ordered by source zone.
+     * Resolve-category transfers sit where their resolution bracket puts them.
      *
-     * Stack-exit transfers apply after the RS/RC pair. Non-stack transfers caused
-     * by resolving ability effects stay inside the pair.
-     * Kept opt-in so the default validator only enforces stable hard facts.
+     * Each [AnnotationType.ResolutionStart] pairs with the
+     * [AnnotationType.ResolutionComplete] that names the same `affectorId`,
+     * the resolving object. A stack-exit transfer belongs to the bracket whose
+     * object it moves, by that id or by the `orig_id` of the same-GSM
+     * [AnnotationType.ObjectIdChanged] that renamed it, and must follow that
+     * bracket's ResolutionComplete. When it names no bracket's object and the
+     * GSM holds one bracket, it belongs to that one; with several, it is
+     * skipped. A non-stack transfer is an effect of a resolving object and
+     * must lie inside some bracket.
      */
     private fun checkResolutionTransferOrdering(gsm: GameStateMessage) {
         val annotations = gsm.annotationsList
-        val rsIdx = annotations.indexOfFirst { AnnotationType.ResolutionStart in it.typeList }
-        val rcIdx = annotations.indexOfLast { AnnotationType.ResolutionComplete in it.typeList }
-        if (rsIdx < 0 || rcIdx < 0) return
+        val brackets =
+            annotations
+                .withIndex()
+                .filter { AnnotationType.ResolutionStart in it.value.typeList }
+                .mapNotNull { (rsIdx, rs) ->
+                    val rcIdx =
+                        (rsIdx + 1 until annotations.size).firstOrNull { k ->
+                            AnnotationType.ResolutionComplete in annotations[k].typeList &&
+                                annotations[k].affectorId == rs.affectorId
+                        } ?: return@mapNotNull null
+                    ResolutionBracket(rs.affectorId, rsIdx, rcIdx)
+                }
+        if (brackets.isEmpty()) return
         val gsId = gsm.gameStateId
         annotations.forEachIndexed { idx, ann ->
             if (AnnotationType.ZoneTransfer_af5a !in ann.typeList) return@forEachIndexed
@@ -362,23 +296,42 @@ class InvariantChecker(
                 }
             if (!isResolve) return@forEachIndexed
             val srcZone = ann.detailInt(DetailKeys.ZONE_SRC)
-            val invalid =
+            val affected = ann.affectedIdsList.firstOrNull() ?: 0
+            val expected =
                 if (srcZone == ZoneIds.STACK) {
-                    idx <= rcIdx
+                    val bracket = stackExitBracket(annotations, affected, brackets) ?: return@forEachIndexed
+                    if (idx > bracket.rcIdx) return@forEachIndexed
+                    "after RC=${bracket.rcIdx}"
                 } else {
-                    idx <= rsIdx || idx >= rcIdx
+                    if (brackets.any { idx > it.rsIdx && idx < it.rcIdx }) return@forEachIndexed
+                    "inside a RS..RC bracket"
                 }
-            if (invalid) {
-                val affected = ann.affectedIdsList.firstOrNull() ?: 0
-                val expected = if (srcZone == ZoneIds.STACK) "after RC=$rcIdx" else "inside RS=$rsIdx..RC=$rcIdx"
-                record(
-                    gsId,
-                    "resolution_transfer_ordering",
-                    "Resolve-category ZoneTransfer affected=$affected at index $idx " +
-                        "not $expected (srcZone=$srcZone, gsId=$gsId)",
-                )
-            }
+            record(
+                gsId,
+                "resolution_transfer_ordering",
+                "Resolve-category ZoneTransfer affected=$affected at index $idx " +
+                    "not $expected (srcZone=$srcZone, gsId=$gsId)",
+            )
         }
+    }
+
+    private data class ResolutionBracket(
+        val sourceId: Int,
+        val rsIdx: Int,
+        val rcIdx: Int,
+    )
+
+    private fun stackExitBracket(
+        annotations: List<AnnotationInfo>,
+        movedId: Int,
+        brackets: List<ResolutionBracket>,
+    ): ResolutionBracket? {
+        val origIds =
+            annotations
+                .filter { AnnotationType.ObjectIdChanged in it.typeList && it.detailInt(DetailKeys.NEW_ID) == movedId }
+                .flatMap { it.affectedIdsList + it.detailInt(DetailKeys.ORIG_ID) }
+                .toSet() + movedId
+        return brackets.firstOrNull { it.sourceId in origIds } ?: brackets.singleOrNull()
     }
 
     /**
@@ -445,119 +398,6 @@ class InvariantChecker(
             val abilityIid = ann.affectedIdsList.firstOrNull() ?: continue
             if (abilityIid in aidIidsThisGsm) continue
             aicAffectorByAbilityIid[abilityIid] = ann.affectorId
-        }
-    }
-
-    private fun checkPendingMessageCountContract(gsm: GameStateMessage) {
-        // TODO: too strict — our phaseTransitionDiff sets pendingMessageCount=1
-        // but AI action diffs can arrive before the expected follow-up.
-        // Revisit once the diff pipeline guarantees correct pending counts.
-        // val isSendAndRecord = gsm.update == GameStateUpdate.SendAndRecord
-        // if (pendingCountdown > 0 && isSendAndRecord) {
-        //     record(
-        //         gsm.gameStateId,
-        //         "pending_count",
-        //         "pendingMessageCount violation: ...",
-        //     )
-        // }
-
-        val pending = gsm.pendingMessageCount
-        if (pending > 0) {
-            pendingCountdown = pending
-        } else if (pendingCountdown > 0) {
-            pendingCountdown--
-        }
-    }
-
-    private fun checkActionInstanceIdConsistency(gsId: Int) {
-        val missing = accumulator.actionInstanceIdsMissingFromObjects()
-        if (missing.isNotEmpty()) {
-            record(gsId, "action_iid", "Action instanceIds missing from objects: $missing")
-        }
-    }
-
-    private fun checkZoneObjectConsistency(gsId: Int) {
-        val missing = accumulator.zoneObjectsMissingFromObjects()
-        if (missing.isNotEmpty()) {
-            record(gsId, "zone_object", "Zone objects missing from objects: $missing")
-        }
-    }
-
-    /**
-     * Validate annotation affectorId/affectedIds resolve to known entities.
-     *
-     * Valid targets: accumulated object instanceIds, player seats (1/2),
-     * zone IDs (affector can be a zone, e.g. EnteredZoneThisTurn).
-     * Runs after accumulator.process() so current GSM's objects are included.
-     *
-     * ObjectIdChanged annotations are exempt: they reference old instanceIds
-     * (origId) that may have been deleted in this or a prior GSM, or may
-     * reference objects from hidden zones (library) that were never visible.
-     */
-    private fun checkAnnotationReferentialIntegrity(gsm: GameStateMessage) {
-        val gsId = gsm.gameStateId
-        val annotations = gsm.annotationsList + gsm.persistentAnnotationsList
-        if (annotations.isEmpty()) return
-
-        // Collect transient ability IDs created by AbilityInstanceCreated annotations.
-        // These are mana ability instance IDs that exist only within the annotation
-        // sequence (created then deleted in the same GSM) and don't appear as game objects.
-        val transientAbilityIds =
-            annotations
-                .filter { it.typeList.any { t -> t == AnnotationType.AbilityInstanceCreated } }
-                .flatMap { it.affectedIdsList }
-                .toSet()
-        val closingAbilityIds =
-            annotations
-                .filter { it.typeList.any { t -> t == AnnotationType.AbilityInstanceDeleted } }
-                .flatMap { it.affectedIdsList }
-                .toSet()
-        val sameGsmKnownIds =
-            gsm.diffDeletedInstanceIdsList.toSet() +
-                annotations
-                    .filter { it.typeList.any { t -> t == AnnotationType.ObjectIdChanged } }
-                    .flatMap { ann ->
-                        ann.detailsList
-                            .filter { detail -> detail.key == DetailKeys.NEW_ID }
-                            .flatMap { detail -> (0 until detail.valueInt32Count).map { detail.getValueInt32(it) } }
-                    }.toSet()
-
-        fun isKnown(id: Int) =
-            accumulator.isKnownEntity(id) ||
-                id in transientAbilityIds ||
-                id in closingAbilityIds ||
-                id in aicAffectorByAbilityIid ||
-                id in sameGsmKnownIds
-
-        for (ann in annotations) {
-            // ObjectIdChanged references old (replaced) instanceIds — skip entirely
-            val isObjectIdChanged = ann.typeList.any { it == AnnotationType.ObjectIdChanged }
-            if (isObjectIdChanged) continue
-            // LayeredEffect annotations use synthetic effect IDs, not entity references
-            val isLayeredEffect =
-                ann.typeList.any {
-                    it == AnnotationType.LayeredEffectCreated || it == AnnotationType.LayeredEffectDestroyed
-                }
-            if (isLayeredEffect) continue
-
-            if (ann.affectorId != 0 && !isKnown(ann.affectorId)) {
-                record(
-                    gsId,
-                    "annotation_ref",
-                    "annotation ${ann.id}: affectorId ${ann.affectorId} unresolvable " +
-                        "(type=${ann.typeList}, gsId=$gsId)",
-                )
-            }
-            for (affected in ann.affectedIdsList) {
-                if (affected != 0 && !isKnown(affected)) {
-                    record(
-                        gsId,
-                        "annotation_ref",
-                        "annotation ${ann.id}: affectedId $affected unresolvable " +
-                            "(type=${ann.typeList}, gsId=$gsId)",
-                    )
-                }
-            }
         }
     }
 
@@ -667,60 +507,22 @@ class InvariantChecker(
 }
 
 /**
- * Minimal client state accumulator for runtime use.
- *
- * Same logic as test-only ClientAccumulator but in main source scope.
- * Processes Full/Diff GSMs, tracks objects/zones/actions for invariant checking.
+ * Tracks the turn info, objects and zones that the ordering and transition
+ * checks read, applying Full and Diff GSMs as a client would.
  */
 class RuntimeAccumulator {
     var turnInfo: TurnInfo? = null
         private set
     val objects = mutableMapOf<Int, GameObjectInfo>()
     val zones = mutableMapOf<Int, ZoneInfo>()
-    var actions: ActionsAvailableReq? = null
-        private set
 
     fun process(gre: GREToClientMessage) {
-        when {
-            gre.hasGameStateMessage() -> processGameState(gre.gameStateMessage)
-            gre.hasActionsAvailableReq() -> actions = gre.actionsAvailableReq
-        }
+        if (gre.hasGameStateMessage()) processGameState(gre.gameStateMessage)
     }
 
     fun seedFull(gsm: GameStateMessage) {
         require(gsm.type == GameStateType.Full) { "seedFull requires Full GSM, got ${gsm.type}" }
         processGameState(gsm)
-    }
-
-    /**
-     * Check if an ID is a known entity: object instanceId, player seat (1/2), or zone ID.
-     * Annotations use affectorId/affectedIds to reference any of these.
-     */
-    fun isKnownEntity(id: Int): Boolean =
-        id in 1..2 ||
-            objects.containsKey(id) ||
-            zones.containsKey(id) ||
-            zones.values.any { zone -> id in zone.objectInstanceIdsList }
-
-    fun actionInstanceIdsMissingFromObjects(): List<Int> {
-        val req = actions ?: return emptyList()
-        return req.actionsList
-            .filter { it.instanceId != 0 && !isKnownEntity(it.instanceId) }
-            .map { it.instanceId }
-    }
-
-    fun zoneObjectsMissingFromObjects(): List<Pair<Int, Int>> {
-        val missing = mutableListOf<Pair<Int, Int>>()
-        for ((zoneId, zone) in zones) {
-            if (zone.visibility == Visibility.Hidden || zone.visibility == Visibility.Private) continue
-            if (zone.type == ZoneType.Limbo) continue
-            for (iid in zone.objectInstanceIdsList) {
-                if (!objects.containsKey(iid)) {
-                    missing.add(zoneId to iid)
-                }
-            }
-        }
-        return missing
     }
 
     private fun processGameState(gs: GameStateMessage) {

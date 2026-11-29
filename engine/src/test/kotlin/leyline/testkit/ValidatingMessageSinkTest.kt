@@ -86,7 +86,7 @@ class ValidatingMessageSinkTest :
 
         fun selectedSink(selection: InvariantSelection) = ValidatingMessageSink(strict = false, selection = selection)
 
-        fun diagnosticSink(
+        fun focusedSink(
             reason: String,
             vararg checks: InvariantCheck,
         ) = selectedSink(InvariantSelection.only(reason, *checks))
@@ -159,6 +159,7 @@ class ValidatingMessageSinkTest :
         // --- gsId monotonicity ---
 
         test("Detects non-monotonic gsId") {
+            // protocol: Messages.gsid-advances
             val sink = lenientSink()
 
             val gsm1 = gsm(gsId = 5, type = GameStateType.Full)
@@ -170,6 +171,26 @@ class ValidatingMessageSinkTest :
             sink.violations shouldBe listOf("gsId=3 gsId not monotonic: got 3, expected > 5")
         }
 
+        test("Detects a GSM without a gsId") {
+            // protocol: Messages.gsid-advances
+            val sink = lenientSink()
+
+            sink.send(listOf(greMessage(msgId = 1, gsm = gsm(gsId = 5, type = GameStateType.Full))))
+            sink.send(listOf(greMessage(msgId = 2, gsm = gsm(gsId = 0))))
+
+            sink.violations shouldBe listOf("gsId=0 gsId not monotonic: got 0, expected > 5")
+        }
+
+        test("Detects a repeated gsId") {
+            // protocol: Messages.gsid-advances
+            val sink = lenientSink()
+
+            sink.send(listOf(greMessage(msgId = 1, gsm = gsm(gsId = 5, type = GameStateType.Full))))
+            sink.send(listOf(greMessage(msgId = 2, gsm = gsm(gsId = 5))))
+
+            sink.violationsByCheck[InvariantCheck.GsIdUnique.id] shouldBe 1
+        }
+
         test("Lenient validation records violations by check") {
             val sink = lenientSink()
 
@@ -177,40 +198,6 @@ class ValidatingMessageSinkTest :
             sink.send(listOf(greMessage(msgId = 2, gsm = gsm(gsId = 3))))
 
             sink.violationsByCheck[InvariantCheck.GsIdMonotonicity.id] shouldBe 1
-        }
-
-        test("Annotation references may target same-GSM ObjectIdChanged new ids") {
-            val sink = selectedSink(InvariantSelection.only("annotation refs", InvariantCheck.AnnotationReferences))
-            val oic =
-                annotation(1, AnnotationType.ObjectIdChanged)
-                    .toBuilder()
-                    .addDetails(intDetail(DetailKeys.ORIG_ID, 100))
-                    .addDetails(intDetail(DetailKeys.NEW_ID, 220))
-                    .build()
-            val zt = annotation(2, AnnotationType.ZoneTransfer_af5a).toBuilder().addAffectedIds(220).build()
-
-            sink.send(listOf(greMessage(msgId = 1, gsm = gsm(gsId = 1, annotations = listOf(oic, zt)))))
-
-            sink.violationsByCheck[InvariantCheck.AnnotationReferences.id] shouldBe null
-        }
-
-        test("Annotation references may target same-GSM deleted ids") {
-            val sink = selectedSink(InvariantSelection.only("annotation refs", InvariantCheck.AnnotationReferences))
-            val deletedToken =
-                annotation(1, AnnotationType.TokenDeleted)
-                    .toBuilder()
-                    .setAffectorId(242)
-                    .addAffectedIds(242)
-                    .build()
-            val gsm =
-                gsm(gsId = 1, annotations = listOf(deletedToken))
-                    .toBuilder()
-                    .addDiffDeletedInstanceIds(242)
-                    .build()
-
-            sink.send(listOf(greMessage(msgId = 1, gsm = gsm)))
-
-            sink.violationsByCheck[InvariantCheck.AnnotationReferences.id] shouldBe null
         }
 
         test("gsId monotonicity throws in strict mode") {
@@ -222,21 +209,6 @@ class ValidatingMessageSinkTest :
             shouldThrow<AssertionError> {
                 sink.send(listOf(greMessage(msgId = 2, gsm = gsm(gsId = 3))))
             }.message shouldContain "gsId not monotonic"
-        }
-
-        // --- prevGsId validity ---
-
-        test("Detects prevGsId referencing unknown gsId") {
-            val sink = diagnosticSink("prev gsId diagnostic", InvariantCheck.GsIdPrevKnown)
-
-            val gsm1 = gsm(gsId = 1, type = GameStateType.Full)
-            val gsm2 = gsm(gsId = 2, prevGsId = 99) // violation: 99 never seen
-
-            sink.send(listOf(greMessage(msgId = 1, gsm = gsm1)))
-            sink.send(listOf(greMessage(msgId = 2, gsm = gsm2)))
-
-            sink.violationsByCheck[InvariantCheck.GsIdPrevKnown.id] shouldBe 1
-            sink.violations.shouldExist { "prevGsId 99 not in known set" in it }
         }
 
         test("Selection can relax one protocol fact while preserving others") {
@@ -263,6 +235,7 @@ class ValidatingMessageSinkTest :
         // --- No self-referential gsId ---
 
         test("Detects self-referential gsId == prevGsId") {
+            // protocol: Messages.gsid-advances
             val sink = lenientSink()
 
             // Seed gsId=5 first so monotonicity passes
@@ -275,163 +248,6 @@ class ValidatingMessageSinkTest :
             sink.violationsByCheck[InvariantCheck.GsIdNoSelfRef.id] shouldBe 1
             sink.violations.shouldExist { "Self-referential gsId" in it }
         }
-
-        // --- msgId monotonicity ---
-
-        test("Detects non-monotonic msgId") {
-            val sink = diagnosticSink("msgId diagnostic", InvariantCheck.MsgIdMonotonicity)
-
-            val msg1 = gre(msgId = 5)
-            val msg2 = gre(msgId = 3) // violation: 3 < 5
-
-            sink.send(listOf(msg1))
-            sink.send(listOf(msg2))
-
-            sink.violationsByCheck[InvariantCheck.MsgIdMonotonicity.id] shouldBe 1
-            sink.violations.shouldExist { "msgId not monotonic" in it }
-        }
-
-        // --- Annotation ID sequentiality ---
-
-        test("Detects non-sequential annotation IDs") {
-            val sink = diagnosticSink("annotation id diagnostic", InvariantCheck.AnnotationSequentiality)
-
-            // IDs must be contiguous: 1,5 has a gap (expected 2 after 1)
-            val badGsm =
-                gsm(
-                    gsId = 1,
-                    type = GameStateType.Full,
-                    annotations = listOf(annotation(1), annotation(5)),
-                )
-
-            sink.send(listOf(greMessage(msgId = 1, gsm = badGsm)))
-
-            sink.violationsByCheck[InvariantCheck.AnnotationSequentiality.id] shouldBe 1
-            sink.violations.shouldExist { "Annotation IDs not sequential" in it }
-        }
-
-        test("Sequential annotation IDs starting from arbitrary value are OK") {
-            val sink = diagnosticSink("annotation id diagnostic", InvariantCheck.AnnotationSequentiality)
-
-            // IDs 50,51,52 — contiguous, just not starting from 1
-            val goodGsm =
-                gsm(
-                    gsId = 1,
-                    type = GameStateType.Full,
-                    annotations = listOf(annotation(50), annotation(51), annotation(52)),
-                )
-
-            sink.send(listOf(greMessage(msgId = 1, gsm = goodGsm)))
-
-            sink.violations.shouldBeEmpty()
-        }
-
-        test("Detects zero annotation ID in mixed-id GSM") {
-            val sink = diagnosticSink("annotation id diagnostic", InvariantCheck.AnnotationSequentiality)
-
-            // Mix of assigned and unassigned IDs — id=0 among non-zero triggers violation
-            val badGsm =
-                gsm(
-                    gsId = 1,
-                    type = GameStateType.Full,
-                    annotations = listOf(annotation(1), annotation(0)), // violation: id=0 mixed with assigned
-                )
-
-            sink.send(listOf(greMessage(msgId = 1, gsm = badGsm)))
-
-            sink.violationsByCheck[InvariantCheck.AnnotationSequentiality.id] shouldBe 1
-            sink.violations.shouldExist { "id=0" in it }
-        }
-
-        // --- Action instanceId consistency ---
-
-        test("Detects action instanceId missing from objects") {
-            val sink = diagnosticSink("action iid diagnostic", InvariantCheck.ActionInstanceIds)
-
-            // Send a Full GSM with no objects
-            val fullGsm = gsm(gsId = 1, type = GameStateType.Full)
-            sink.send(listOf(greMessage(msgId = 1, gsm = fullGsm)))
-
-            // Send AAR referencing instanceId=999 which doesn't exist
-            sink.send(
-                listOf(
-                    actionsMessage(msgId = 2) {
-                        addActions(Action.newBuilder().setActionType(ActionType.Play_add3).setInstanceId(999))
-                    },
-                ),
-            )
-
-            sink.violationsByCheck[InvariantCheck.ActionInstanceIds.id] shouldBe 1
-            sink.violations.shouldExist { "Action instanceIds missing" in it }
-        }
-
-        // --- Zone-object consistency ---
-
-        test("Detects zone object missing from objects map") {
-            val sink = diagnosticSink("zone object diagnostic", InvariantCheck.ZoneObjects)
-
-            // Full GSM with a visible zone referencing instanceId=42, but no matching object
-            sink.send(
-                listOf(
-                    greMessage(msgId = 1, gsId = 1) {
-                        setType(GameStateType.Full)
-                        addZones(
-                            ZoneInfo
-                                .newBuilder()
-                                .setZoneId(1)
-                                .setType(ZoneType.Battlefield)
-                                .setVisibility(Visibility.Public)
-                                .addObjectInstanceIds(42),
-                        )
-                    },
-                ),
-            )
-
-            sink.violationsByCheck[InvariantCheck.ZoneObjects.id] shouldBe 1
-            sink.violations.shouldExist { "Zone objects missing" in it }
-        }
-
-        test("Hidden/Private/Limbo zones are skipped for zone-object check") {
-            val sink = diagnosticSink("zone object diagnostic", InvariantCheck.ZoneObjects)
-
-            sink.send(
-                listOf(
-                    greMessage(msgId = 1, gsId = 1) {
-                        setType(GameStateType.Full)
-                        addZones(
-                            ZoneInfo
-                                .newBuilder()
-                                .setZoneId(1)
-                                .setType(ZoneType.Library)
-                                .setVisibility(Visibility.Hidden)
-                                .addObjectInstanceIds(100),
-                        )
-                        addZones(
-                            ZoneInfo
-                                .newBuilder()
-                                .setZoneId(2)
-                                .setType(ZoneType.Hand)
-                                .setVisibility(Visibility.Private)
-                                .addObjectInstanceIds(200),
-                        )
-                        addZones(
-                            ZoneInfo
-                                .newBuilder()
-                                .setZoneId(3)
-                                .setType(ZoneType.Limbo)
-                                .setVisibility(Visibility.Public)
-                                .addObjectInstanceIds(300),
-                        )
-                    },
-                ),
-            )
-
-            sink.violations.shouldBeEmpty()
-        }
-
-        // No pendingMessageCount coverage here on purpose: the corresponding
-        // InvariantChecker rule is disabled, so a test would assert against a
-        // check that never runs. Add both together, not a test alone.
 
         // --- Delegation ---
 
@@ -487,7 +303,8 @@ class ValidatingMessageSinkTest :
         // --- annotation ordering ---
 
         test("Detects ObjectIdChanged after annotation referencing its newId") {
-            val sink = diagnosticSink("annotation ordering diagnostic", InvariantCheck.AnnotationOrdering)
+            // protocol: AnnotationOrdering.identity-first
+            val sink = focusedSink("annotation ordering check", InvariantCheck.AnnotationOrdering)
 
             val zt =
                 AnnotationInfo
@@ -518,7 +335,7 @@ class ValidatingMessageSinkTest :
         }
 
         test("No violation when ObjectIdChanged precedes referencing annotation") {
-            val sink = diagnosticSink("annotation ordering diagnostic", InvariantCheck.AnnotationOrdering)
+            val sink = focusedSink("annotation ordering check", InvariantCheck.AnnotationOrdering)
 
             val oic =
                 AnnotationInfo
@@ -540,7 +357,6 @@ class ValidatingMessageSinkTest :
                     .addAffectedIds(200)
                     .build()
 
-            // Include game objects so referential integrity check passes
             val obj200 = GameObjectInfo.newBuilder().setInstanceId(200).build()
             val goodGsm =
                 GameStateMessage

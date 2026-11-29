@@ -81,10 +81,10 @@ local function or direct assertion.
 
 ## Validate emitted streams
 
-Session tests validate emitted streams by default — the sink checks stable
-game-state identity and affector facts on every message. Use
-`InvariantSelection.diagnostics()` or `only(...)` for focused structural
-checks.
+Session tests validate emitted streams by default. The sink runs every
+`InvariantCheck` on every message. A check's test cites the Contract
+statements the check enforces. Use `only(...)` to focus a unit test on one check, and
+`protocolFactsExcept(...)` with a reason only for a tracked limitation.
 
 For puzzle state limits and setup-action choices, read
 `docs/puzzle-harness.md`.
