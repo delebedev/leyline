@@ -2,6 +2,7 @@ package leyline.game.mapping
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.SeatId
 import leyline.game.annotations.TransferResult
 import leyline.game.snapshot.BoundCard
 import leyline.game.snapshot.GsmSnapshot
@@ -19,6 +20,7 @@ object LinkedFaceCompanionProjector {
         editor: ProjectionState.Editor,
         environment: StateProjectionEnvironment,
         frameIds: FrameIdResolver,
+        prev: GsmSnapshot?,
         revealedHandSeat: Int? = null,
     ): TransferResult {
         val parents = transferResult.patchedObjects.toMutableList()
@@ -37,6 +39,7 @@ object LinkedFaceCompanionProjector {
                             transferResult,
                             environment,
                             snap,
+                            prev,
                             revealedHandSeat,
                         )?.also { transferredParent ->
                             parents.add(transferredParent)
@@ -92,6 +95,7 @@ object LinkedFaceCompanionProjector {
         transferResult: TransferResult,
         environment: StateProjectionEnvironment,
         snap: GsmSnapshot,
+        prev: GsmSnapshot?,
         revealedHandSeat: Int?,
     ) = transferResult.transfers
         .firstOrNull { transfer -> transfer.forgeCardId == bound.forgeCardId && transfer.newId == parentIid }
@@ -106,14 +110,32 @@ object LinkedFaceCompanionProjector {
                     visibility = Visibility.Public,
                     parentLinkage = bound.parentLinkage,
                 )
-            // A card that leaves a hidden zone shows its identity only to the seats that could see it there.
+            // A card that leaves or enters a hidden zone shows its identity only to the seats that may see it there.
+            // Face-down exile counts only as a source: a card entering it is projected with the shared zones.
             val owner = bound.snapshot.owner
-            when (transfer.srcZoneId) {
-                ZoneIds.handOf(owner) ->
-                    parent.privateTo(ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value))
-                ZoneIds.libraryOf(owner), ZoneIds.sideboardOf(owner) -> parent.privateTo(setOf(owner.value))
-                else -> parent
-            }
+            val sourceViewers =
+                hiddenZoneViewers(transfer.srcZoneId, owner, snap, revealedHandSeat)
+                    ?: prev
+                        ?.objects
+                        ?.get(bound.forgeCardId)
+                        ?.takeIf { transfer.srcZoneId == ZoneIds.EXILE && it.isFaceDownInExile }
+                        ?.mayLookSeatIds
+                        ?.mapTo(mutableSetOf()) { it.value }
+            val viewers = listOfNotNull(sourceViewers, hiddenZoneViewers(transfer.destZoneId, owner, snap, revealedHandSeat))
+            if (viewers.isEmpty()) parent else parent.privateTo(viewers.flatten().toSet())
+        }
+
+    /** Seats that may see a card in the owner's hand, library or sideboard [zoneId]; null for any other zone. */
+    private fun hiddenZoneViewers(
+        zoneId: Int,
+        owner: SeatId,
+        snap: GsmSnapshot,
+        revealedHandSeat: Int?,
+    ): Set<Int>? =
+        when (zoneId) {
+            ZoneIds.handOf(owner) -> ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value)
+            ZoneIds.libraryOf(owner), ZoneIds.sideboardOf(owner) -> setOf(owner.value)
+            else -> null
         }
 
     private fun GameObjectInfo.privateTo(viewers: Set<Int>): GameObjectInfo =
