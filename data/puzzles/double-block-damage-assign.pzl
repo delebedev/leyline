@@ -1,10 +1,11 @@
 # Design Narrative
 # Mechanic: Divide a non-trampling attacker's combat damage between two blockers.
-# Forcing: Craw Wurm's six damage is lethal to the opponent at six life, so the opponent blocks; two two-power blockers together kill it.
+# Forcing: Craw Wurm's six damage is lethal to the opponent at six life, so the opponent blocks with both creatures; their four damage kills it.
 # AI behavior: The opponent has no cards in hand and both creatures are available to block the only attacker.
+# Goal: Survive only keeps the game running; the proof is the combat itself, not the puzzle result.
 # Failure modes:
-#   WIN   = the division is accepted and combat damage kills both blockers.
-#   LOSE  = combat resolves without the attacking player's division.
+#   PASS  = the attacking player's division is accepted and combat damage kills both blockers.
+#   FAIL  = combat resolves without the attacking player's division, or a blocker survives.
 #   TIMEOUT = the damage-assignment interaction fails to advance.
 # Card roles:
 #   Craw Wurm — the six-power attacker without trample.
