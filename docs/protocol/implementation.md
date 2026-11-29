@@ -208,7 +208,7 @@ the table above when its page is written.
 | `PlayerSelectingTargets` | `AnnotationBuilder.playerSelectingTargets` | emitted |
 | `PlayerSubmittedTargets` | `AnnotationBuilder.playerSubmittedTargets` | emitted |
 | `PowerToughnessModCreated` | `AnnotationBuilder.powerToughnessModCreated` | emitted |
-| `PredictedDirectDamage` | `AnnotationBuilder.predictedDirectDamage` | emitted |
+| `PredictedDirectDamage` | — | `absent` |
 | `RegeneratePending` | — | `absent` |
 | `RemoveAttachment` | `AnnotationBuilder.removeAttachment` | emitted |
 | `ReplacementEffectApplied` | — | `absent` |
