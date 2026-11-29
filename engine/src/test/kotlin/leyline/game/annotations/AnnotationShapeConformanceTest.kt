@@ -8,11 +8,9 @@ import leyline.UnitTag
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.AnnotationLossReason
 import leyline.game.eid
-import leyline.game.event.DamageSourceKind
 import leyline.game.grp
 import leyline.game.iid
 import leyline.game.sid
-import leyline.game.wid
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
@@ -41,60 +39,14 @@ class AnnotationShapeConformanceTest :
         // the client expects.
         // =======================================================================
 
-        test("DamageDealt shape: {damage, type, markDamage}") {
-            val ann =
-                AnnotationBuilder.damageDealt(
-                    sourceInstanceId = 1.iid,
-                    targetId = 2.wid,
-                    amount = 3,
-                    sourceKind = DamageSourceKind.Combat,
-                )
-            detailKeys(ann) shouldBe setOf("damage", "type", "markDamage")
-        }
-
         test("ManaPaid shape: {id, color}") {
             val ann = AnnotationBuilder.manaPaid(spellInstanceId = 1.iid, landInstanceId = 2.iid, manaId = 1, color = 4)
             detailKeys(ann) shouldBe setOf("id", "color")
         }
 
-        test("AbilityInstanceCreated shape: {source_zone}") {
-            val ann = AnnotationBuilder.abilityInstanceCreated(abilityInstanceId = 1.iid, sourceZoneId = 31)
-            detailKeys(ann) shouldBe setOf("source_zone")
-        }
-
-        test("ZoneTransfer shape: {zone_src, zone_dest, category}") {
-            val ann = AnnotationBuilder.zoneTransfer(1.iid, 31, 28, "PlayLand")
-            detailKeys(ann) shouldBe setOf("zone_src", "zone_dest", "category")
-        }
-
-        test("ResolutionStart shape: {grpid}") {
-            val ann = AnnotationBuilder.resolutionStart(1.iid, 12345.grp)
-            detailKeys(ann) shouldBe setOf("grpid")
-        }
-
-        test("ResolutionComplete shape: {grpid}") {
-            val ann = AnnotationBuilder.resolutionComplete(1.iid, 12345.grp)
-            detailKeys(ann) shouldBe setOf("grpid")
-        }
-
         test("UserActionTaken shape: {actionType, abilityGrpId}") {
             val ann = AnnotationBuilder.userActionTaken(1.iid, 1.sid, ActionType.Cast, 0.grp)
             detailKeys(ann) shouldBe setOf("actionType", "abilityGrpId")
-        }
-
-        test("TappedUntappedPermanent shape: {tapped}") {
-            val ann = AnnotationBuilder.tappedUntappedPermanent(1.iid, 2.iid)
-            detailKeys(ann) shouldBe setOf("tapped")
-        }
-
-        test("ObjectIdChanged shape: {orig_id, new_id}") {
-            val ann = AnnotationBuilder.objectIdChanged(1.iid, 2.iid)
-            detailKeys(ann) shouldBe setOf("orig_id", "new_id")
-        }
-
-        test("PhaseOrStepModified shape: {phase, step}") {
-            val ann = AnnotationBuilder.phaseOrStepModified(1.sid, 1, 2)
-            detailKeys(ann) shouldBe setOf("phase", "step")
         }
 
         test("ModifiedLife shape: {delta}") {
@@ -130,11 +82,6 @@ class AnnotationShapeConformanceTest :
         test("Scry shape: {topIds, bottomIds}") {
             val ann = AnnotationBuilder.scry(1.sid, listOf(2, 3), listOf(4))
             detailKeys(ann) shouldBe setOf("topIds", "bottomIds")
-        }
-
-        test("SyntheticEvent shape: {type}") {
-            val ann = AnnotationBuilder.syntheticEvent(1.iid, 1.sid)
-            detailKeys(ann) shouldBe setOf("type")
         }
 
         test("Counter shape: {count, counter_type}") {
@@ -181,20 +128,6 @@ class AnnotationShapeConformanceTest :
                 setOf("abilityGrpId", "index", "promptId", "promptParameters")
         }
 
-        test("TargetSpec distributions are optional") {
-            detailKeys(
-                AnnotationBuilder.targetSpec(
-                    instanceIds = listOf(1.iid, 2.iid),
-                    affectorId = 3.iid,
-                    abilityGrpId = 4.grp,
-                    index = 1,
-                    promptId = 11869,
-                    promptParameters = 3,
-                    distributions = listOf(1, 1),
-                ),
-            ) shouldBe setOf("abilityGrpId", "index", "promptId", "promptParameters", "distributions")
-        }
-
         test("PowerToughnessModCreated shape: {power, toughness}") {
             detailKeys(AnnotationBuilder.powerToughnessModCreated(1.iid, 1, 1)) shouldBe setOf("power", "toughness")
         }
@@ -215,8 +148,6 @@ class AnnotationShapeConformanceTest :
         test("No-detail annotations: NewTurnStarted, EnteredZoneThisTurn, etc.") {
             assertSoftly {
                 detailKeys(AnnotationBuilder.newTurnStarted(1.sid)) shouldBe emptySet()
-                detailKeys(AnnotationBuilder.enteredZoneThisTurn(28, 1.iid)) shouldBe emptySet()
-                detailKeys(AnnotationBuilder.abilityInstanceDeleted(1.iid)) shouldBe emptySet()
                 detailKeys(AnnotationBuilder.tokenCreated(1.iid)) shouldBe emptySet()
                 detailKeys(AnnotationBuilder.tokenDeleted(1.iid)) shouldBe emptySet()
                 detailKeys(AnnotationBuilder.attachmentCreated(1.iid, 2.iid)) shouldBe emptySet()
@@ -227,8 +158,6 @@ class AnnotationShapeConformanceTest :
                 detailKeys(AnnotationBuilder.layeredEffectDestroyed(1.eid)) shouldBe emptySet()
                 detailKeys(AnnotationBuilder.playerSelectingTargets(1.iid, 1.sid)) shouldBe emptySet()
                 detailKeys(AnnotationBuilder.playerSubmittedTargets(1.iid, 1.sid)) shouldBe emptySet()
-                detailKeys(AnnotationBuilder.damagedThisTurn(listOf(1.iid))) shouldBe emptySet()
-                detailKeys(AnnotationBuilder.instanceRevealedToOpponent(1.iid)) shouldBe emptySet()
             }
         }
 
@@ -250,25 +179,14 @@ class AnnotationShapeConformanceTest :
         val referenceAlwaysKeys: Map<String, Set<String>> =
             mapOf(
                 // --- Most-common types ---
-                "PhaseOrStepModified" to setOf("phase", "step"),
-                "ZoneTransfer" to setOf("category", "zone_dest", "zone_src"),
-                "EnteredZoneThisTurn" to emptySet(), // persistent, no details
                 "UserActionTaken" to setOf("abilityGrpId", "actionType"),
-                "ObjectIdChanged" to setOf("new_id", "orig_id"),
-                "TappedUntappedPermanent" to setOf("tapped"),
-                "AbilityInstanceCreated" to setOf("source_zone"),
-                "AbilityInstanceDeleted" to emptySet(),
                 "ManaPaid" to setOf("color", "id"),
                 "ManaDetails" to setOf("ManaSpecType_DoesNotEmpty"),
-                "ResolutionComplete" to setOf("grpid"),
-                "ResolutionStart" to setOf("grpid"),
                 // --- Medium frequency ---
                 "NewTurnStarted" to emptySet(),
-                "DamageDealt" to setOf("damage", "markDamage", "type"),
                 "ModifiedToughness" to emptySet(), // all detail keys are optional
                 "ModifiedPower" to emptySet(), // all detail keys are optional
                 "ModifiedLife" to setOf("life"),
-                "SyntheticEvent" to setOf("type"),
                 // --- Rare types ---
                 "TokenCreated" to emptySet(),
                 "AttachmentCreated" to emptySet(),
@@ -285,8 +203,6 @@ class AnnotationShapeConformanceTest :
                 "LayeredEffectDestroyed" to emptySet(),
                 "PlayerSelectingTargets" to emptySet(),
                 "PlayerSubmittedTargets" to emptySet(),
-                "DamagedThisTurn" to emptySet(),
-                "InstanceRevealedToOpponent" to emptySet(),
                 "ColorProduction" to setOf("colors"),
                 "TriggeringObject" to setOf("source_zone"),
                 "TargetSpec" to setOf("abilityGrpId", "index", "promptId", "promptParameters"),
@@ -301,27 +217,16 @@ class AnnotationShapeConformanceTest :
          */
         val ourBuilderKeys: Map<String, Set<String>> =
             mapOf(
-                "PhaseOrStepModified" to detailKeys(AnnotationBuilder.phaseOrStepModified(1.sid, 1, 2)),
-                "ZoneTransfer" to detailKeys(AnnotationBuilder.zoneTransfer(1.iid, 31, 28, "PlayLand")),
-                "EnteredZoneThisTurn" to detailKeys(AnnotationBuilder.enteredZoneThisTurn(28, 1.iid)),
                 "UserActionTaken" to detailKeys(AnnotationBuilder.userActionTaken(1.iid, 1.sid, ActionType.Cast, 0.grp)),
-                "ObjectIdChanged" to detailKeys(AnnotationBuilder.objectIdChanged(1.iid, 2.iid)),
-                "TappedUntappedPermanent" to detailKeys(AnnotationBuilder.tappedUntappedPermanent(1.iid, 2.iid)),
-                "AbilityInstanceCreated" to detailKeys(AnnotationBuilder.abilityInstanceCreated(1.iid, sourceZoneId = 31)),
-                "AbilityInstanceDeleted" to detailKeys(AnnotationBuilder.abilityInstanceDeleted(1.iid)),
                 "ManaPaid" to
                     detailKeys(
                         AnnotationBuilder.manaPaid(spellInstanceId = 1.iid, landInstanceId = 2.iid, manaId = 1, color = 4),
                     ),
                 "ManaDetails" to detailKeys(AnnotationBuilder.manaDetails(sourceInstanceId = 2.iid, manaId = 1)),
-                "ResolutionComplete" to detailKeys(AnnotationBuilder.resolutionComplete(1.iid, 1.grp)),
-                "ResolutionStart" to detailKeys(AnnotationBuilder.resolutionStart(1.iid, 1.grp)),
                 "NewTurnStarted" to detailKeys(AnnotationBuilder.newTurnStarted(1.sid)),
-                "DamageDealt" to detailKeys(AnnotationBuilder.damageDealt(1.iid, 2.wid, 3, DamageSourceKind.Combat)),
                 "ModifiedToughness" to detailKeys(AnnotationBuilder.modifiedToughness(1.iid)),
                 "ModifiedPower" to detailKeys(AnnotationBuilder.modifiedPower(1.iid)),
                 "ModifiedLife" to detailKeys(AnnotationBuilder.modifiedLife(1.sid, -3)),
-                "SyntheticEvent" to detailKeys(AnnotationBuilder.syntheticEvent(1.iid, 1.sid)),
                 "TokenCreated" to detailKeys(AnnotationBuilder.tokenCreated(1.iid)),
                 "AttachmentCreated" to detailKeys(AnnotationBuilder.attachmentCreated(1.iid, 2.iid)),
                 "Attachment" to detailKeys(AnnotationBuilder.attachment(1.iid, 2.iid)),
@@ -338,8 +243,6 @@ class AnnotationShapeConformanceTest :
                 "LayeredEffectDestroyed" to detailKeys(AnnotationBuilder.layeredEffectDestroyed(1.eid)),
                 "PlayerSelectingTargets" to detailKeys(AnnotationBuilder.playerSelectingTargets(1.iid, 1.sid)),
                 "PlayerSubmittedTargets" to detailKeys(AnnotationBuilder.playerSubmittedTargets(1.iid, 1.sid)),
-                "DamagedThisTurn" to detailKeys(AnnotationBuilder.damagedThisTurn(listOf(1.iid))),
-                "InstanceRevealedToOpponent" to detailKeys(AnnotationBuilder.instanceRevealedToOpponent(1.iid)),
                 "ColorProduction" to detailKeys(AnnotationBuilder.colorProduction(1.iid, listOf(1))),
                 "TriggeringObject" to detailKeys(AnnotationBuilder.triggeringObject(1.iid, 2.iid, 27)),
                 "TargetSpec" to detailKeys(AnnotationBuilder.targetSpec(1.iid, 1.iid, 1.grp, 1, 1, 1)),

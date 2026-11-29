@@ -129,6 +129,14 @@ payload is the semantic discriminator; a prompt ID selects text, not meaning.
 8. `## Contract`
 9. `## Open points`
 
+The Fields table is executable. Each row's first cell names its keys in
+backticks, comma-separated, or is `details` for none, `` `<instanceId>` `` for
+keys named by an instance ID, or `other keys` for keys whose names are open. The
+`annotation_detail_keys` stream check fails an emitted annotation that carries a
+detail key the table of none of its types lists, so a new key lands with its row.
+A key emitted before its row exists goes on
+`data/simclient/known-annotation-detail-keys.txt` with an issue.
+
 ### Action — `actions/<Type>.md`
 
 1. `## Meaning and object model` — parent, face and child identities from the

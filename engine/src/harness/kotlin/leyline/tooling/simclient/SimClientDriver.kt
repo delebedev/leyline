@@ -248,6 +248,11 @@ class SimClientDriver(
                     ?.violationsByCheck
                     ?.toMap()
                     .orEmpty(),
+            knownAnnotationDetailKeys =
+                harness.validatingSink
+                    ?.knownAnnotationDetailKeys
+                    ?.toSet()
+                    .orEmpty(),
             validationViolations =
                 harness.validatingSink
                     ?.violations

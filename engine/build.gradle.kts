@@ -22,6 +22,18 @@ val harness =
         runtimeClasspath += sourceSets.main.get().output + configurations["runtimeClasspath"]
     }
 
+// The annotation pages' Fields tables and their known-gaps list, read by the stream checks.
+val protocolCheckResources =
+    tasks.register<Sync>("protocolCheckResources") {
+        into(layout.buildDirectory.dir("generated/protocol-check"))
+        from(rootProject.file("docs/protocol/annotations")) {
+            include("*.md")
+            into("protocol/annotations")
+        }
+        from(rootProject.file("data/simclient/known-annotation-detail-keys.txt")) { into("protocol") }
+    }
+harness.resources.srcDir(protocolCheckResources)
+
 // Harness needs to see main's `internal` declarations (e.g. ActionMapper helpers),
 // same as the built-in test <-> main friend relationship.
 kotlin.target.compilations

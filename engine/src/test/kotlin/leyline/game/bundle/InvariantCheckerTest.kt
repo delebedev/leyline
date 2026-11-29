@@ -151,7 +151,13 @@ class InvariantCheckerTest :
         }
 
         test("persistent rows may rebroadcast and change membership affectors and details") {
-            val checker = InvariantChecker()
+            val checker =
+                InvariantChecker(
+                    InvariantSelection.protocolFactsExcept(
+                        "the changed detail is a placeholder key its row's page does not list",
+                        InvariantCheck.AnnotationDetailKeys,
+                    ),
+                )
             val updated =
                 persistentRow
                     .toBuilder()

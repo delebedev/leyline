@@ -14,6 +14,7 @@ enum class InvariantCheck(
     PersistentPacket("persistent_packet"),
     ZoneTransitionIdentity("zone_transition_identity"),
     ViewerIdentity("viewer_identity"),
+    AnnotationDetailKeys("annotation_detail_keys"),
 }
 
 /**

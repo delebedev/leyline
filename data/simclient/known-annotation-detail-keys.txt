@@ -1,0 +1,4 @@
+# Annotation detail keys emitted without a row in their protocol page's Fields table, accepted by every
+# stream check and by the simclient gate (just simclient-gate). One sorted line per pair, ending in its issue:
+# AnnotationDetailKey | <page> | <key> #<issue>. A pair the gate no longer reaches fails it as stale, so the
+# line goes once the page gains the field or the builder stops sending the key.
