@@ -3,6 +3,7 @@ package leyline.game.data
 import forge.game.keyword.Keyword
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
@@ -25,6 +26,17 @@ class ForgeCardRepositoryTest :
             }
         }
 
+        test("catalog names include flavor names of the same card") {
+            val repo = ForgeCardRepository.open()
+            val rick = requireNotNull(repo.findGrpIdByName("Rick, Steadfast Leader"))
+            val camera = requireNotNull(repo.findGrpIdByName("Peter Parker's Camera"))
+
+            assertSoftly {
+                repo.findNamesByGrpId(rick) shouldBe listOf("Rick, Steadfast Leader", "Greymond, Avacyn's Stalwart")
+                repo.findDeckGrpIdByName("Greymond, Avacyn's Stalwart") shouldBe rick
+                repo.findNamesByGrpId(camera) shouldContain "Phenomena Recorder"
+            }
+        }
         test("keyword-granted activated abilities read as their keyword title instead of the script declaration") {
             val repo = ForgeCardRepository.open()
 

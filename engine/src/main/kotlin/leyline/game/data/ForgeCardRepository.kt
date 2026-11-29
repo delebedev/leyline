@@ -414,7 +414,24 @@ class ForgeCardRepository private constructor(
             add(parentName)
             addAll(faceAliasesByParent[parentName].orEmpty().map(FaceAlias::name))
             combinedNamesByParent[parentName]?.let(::add)
+            addAll(flavorNames(parentName))
         }.distinct()
+    }
+
+    /**
+     * Printings such as Universes Within give a card another printed name.
+     * Forge records each as a functional variant; the card's rules stay the
+     * same, so these names identify the same deck-legal card.
+     */
+    private fun flavorNames(parentName: String): List<String> {
+        val rules = StaticData.instance().commonCards.getRules(parentName, false) ?: return emptyList()
+        val variants = rules.supportedFunctionalVariants ?: return emptyList()
+        return variants
+            .sorted()
+            .flatMap { variant ->
+                listOf(rules.getDisplayNameForVariant(variant)) +
+                    rules.allFaces.mapNotNull { it.getFunctionalVariant(variant)?.flavorName }
+            }.filter { it != parentName }
     }
 
     private fun registerRules(
