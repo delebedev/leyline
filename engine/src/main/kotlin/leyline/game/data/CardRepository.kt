@@ -206,8 +206,10 @@ data class AbilityInfo(
 
 /**
  * @param declaration the Forge keyword declaration a keyword row comes from, such as `Ward:2`.
- *   [text] holds the player-facing title instead, so a consumer that rebuilds the Forge keyword
- *   reads this. Null for rows that are not declared keywords.
+ *   [text] holds the player-facing text instead, so a consumer that rebuilds the Forge keyword
+ *   reads this. The Forge catalog sets it on every keyword row: keywords a card or token
+ *   declares and keywords a continuous effect grants. Null on every other row and on rows from
+ *   repositories that do not read Forge scripts.
  */
 data class AbilityLocalization(
     val text: String,
