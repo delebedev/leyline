@@ -1,3 +1,4 @@
+# protocol: ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id, ZoneTransfer.single-object
 name: Turn-based cleanup discard
 scenario: {suite: core-turns, id: cleanup-discard}
 frames:

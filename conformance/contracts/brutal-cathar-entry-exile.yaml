@@ -1,3 +1,10 @@
+# protocol: ZoneTransfer.cast-from-hand, UserActionTaken.cast, Enums.action-type-detail
+# protocol: ResolutionComplete.after-start, ResolutionComplete.before-resolve-transfer, ResolutionStart.grpid
+# protocol: AnnotationOrdering.resolution-bracket, Ability.parent, TriggeringObject.born-with-instance
+# protocol: TriggeringObject.ability-affector, TriggeringObject.source-zone, SelectTargetsReq.bounds
+# protocol: TargetSpec.persistent, ObjectIdChanged.affected-orig, ObjectIdChanged.precedes-transfer
+# protocol: ZoneTransfer.post-transfer-id, AbilityInstanceDeleted.after-resolution
+# protocol: AbilityInstanceDeleted.matches-created, AbilityInstanceDeleted.no-details
 name: Brutal Cathar entry targeting and exile link
 scenario: {suite: mechanics-protocol, id: daynight-roundtrip-cathar}
 frames:
@@ -127,6 +134,7 @@ frames:
         type: AbilityInstanceDeleted
         lane: transient
         keys: []
+        fields: {affectedIds.length: 1}
         equals: {affectorId: source.affectorId, affectedIds: created.affectedIds}
       - id: target-retired
         type: TargetSpec

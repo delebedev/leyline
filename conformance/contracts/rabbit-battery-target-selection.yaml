@@ -1,3 +1,5 @@
+# protocol: SelectTargetsReq.bounds, SelectTargetsReq.cancel-keeps-bounds, SelectTargetsReq.spell-cancel
+# protocol: TargetSpec.persistent
 name: Rabbit Battery reconfigure targeting
 scenario: {suite: mechanics-warmup, id: reconfigure-attach-unattach}
 frames:

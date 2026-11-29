@@ -1,3 +1,6 @@
+# protocol: AbilityInstanceCreated.single-instance, ObjectIdChanged.precedes-transfer
+# protocol: ZoneTransfer.post-transfer-id, ResolutionComplete.after-start
+# protocol: AbilityInstanceDeleted.after-resolution
 name: Attack trigger resolution pauses for sacrifice selection
 scenario: {suite: resolution-choice, id: annihilator-sacrifice}
 frames:
@@ -27,7 +30,7 @@ frames:
       - id: sacrificed
         type: ZoneTransfer
         lane: transient
-        fields: {details.category: [Sacrifice]}
+        fields: {details.category: [Sacrifice], affectedIds.length: 1}
         equals: {affectorId: started.affectorId, "affectedIds[0]": "changed.details.new_id[0]"}
       - id: completed
         type: ResolutionComplete

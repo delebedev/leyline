@@ -1,3 +1,7 @@
+# protocol: Boast.exhausted, UserActionTaken.activate, Enums.action-type-detail
+# protocol: AbilityInstanceCreated.single-instance, ResolutionStart.grpid, ResolutionComplete.after-start
+# protocol: AbilityInstanceDeleted.matches-created, AbilityInstanceDeleted.no-details
+# protocol: AbilityInstanceDeleted.after-resolution
 name: Usher of the Fallen boast activation
 scenario: {suite: mechanics-protocol, id: boast-usher-of-the-fallen}
 frames:
@@ -19,7 +23,7 @@ frames:
         lane: transient
         where: {fields: {details.actionType: [2]}}
         keys: [actionType, abilityGrpId]
-        fields: {details.actionType: [2]}
+        fields: {details.actionType: [2], affectedIds.length: 1}
         equals: {"affectedIds[0]": ability.affectorId, "details.abilityGrpId[0]": ability.raw.grpId}
       - id: exhausted
         type: AbilityExhausted

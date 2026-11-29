@@ -1,3 +1,6 @@
+# protocol: AbilityInstanceCreated.single-instance, AbilityInstanceDeleted.matches-created
+# protocol: AbilityInstanceDeleted.no-details, AbilityInstanceDeleted.after-resolution
+# protocol: TriggeringObject.born-with-instance, TriggeringObject.source-zone
 name: Ward trigger and source-row lifecycle
 scenario: {suite: mechanics-protocol, id: ward-tax}
 frames:

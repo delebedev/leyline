@@ -1,3 +1,6 @@
+# protocol: ZoneTransfer.cast-from-hand, Ability.parent, SelectTargetsReq.bounds, TargetSpec.persistent
+# protocol: TargetSpec.one-row-per-group, ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id
+# protocol: AbilityInstanceDeleted.matches-created
 name: Deep-Cavern Bat opponent targeting and private hand choice
 scenario: {suite: mechanics-protocol, id: deep-cavern-bat-reveal-exile}
 frames:
@@ -94,11 +97,12 @@ frames:
         type: ZoneTransfer
         lane: transient
         keys: [zone_src, zone_dest, category]
-        fields: {details.zone_src: [35], details.zone_dest: [29], details.category: [Exile]}
+        fields: {details.zone_src: [35], details.zone_dest: [29], details.category: [Exile], affectedIds.length: 1}
         equals: {'affectedIds[0]': 'reallocated.details.new_id[0]'}
       - id: retired
         type: AbilityInstanceDeleted
         lane: transient
+        fields: {affectedIds.length: 1}
         equals: {affectorId: source.affectorId, affectedIds: created.affectedIds}
       - id: target-retired
         type: TargetSpec

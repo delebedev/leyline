@@ -1,3 +1,7 @@
+# protocol: ZoneTransfer.cast-from-hand, ZoneTransfer.post-transfer-id, ObjectIdChanged.precedes-transfer
+# protocol: ObjectIdChanged.resolve-elsewhere-renames, IdentityAndZones.resolve-renames, ResolutionStart.grpid
+# protocol: ResolutionComplete.after-start, ResolutionComplete.before-resolve-transfer
+# protocol: AnnotationOrdering.resolution-bracket
 name: Signaling Roar Omen cast
 scenario: {suite: mechanics-warmup, id: omen-lifecycle}
 frames:
@@ -17,7 +21,7 @@ frames:
         type: ZoneTransfer
         lane: transient
         keys: [zone_src, zone_dest, category]
-        fields: {details.category: [CastSpell], details.zone_src: [31], details.zone_dest: [27]}
+        fields: {details.category: [CastSpell], details.zone_src: [31], details.zone_dest: [27], affectedIds.length: 1}
         equals: {"affectedIds[0]": spell.affectorId}
   - id: resolution
     events:
@@ -45,7 +49,7 @@ frames:
         type: ZoneTransfer
         lane: transient
         keys: [zone_src, zone_dest, category]
-        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [32]}
+        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [32], affectedIds.length: 1}
         equals: {"affectedIds[0]": "library-reallocated.details.new_id[0]"}
 counts:
   - match: {type: TokenCreated, lane: transient}

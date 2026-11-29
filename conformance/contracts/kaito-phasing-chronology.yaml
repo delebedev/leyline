@@ -1,3 +1,4 @@
+# protocol: PhaseOrStepModified.step-order, PhaseOrStepModified.turn-seat
 name: Kaito natural phase-in chronology
 scenario: {suite: phasing, id: kaito-cycle}
 frames:
@@ -13,7 +14,7 @@ frames:
         type: PhaseOrStepModified
         lane: transient
         where: {fields: {details.phase: [1], details.step: [1], affectedIds: [1]}}
-        fields: {details.phase: [1], details.step: [1]}
+        fields: {details.phase: [1], details.step: [1], affectedIds: [1]}
       - id: phase-in
         type: PhasedIn
         lane: transient
