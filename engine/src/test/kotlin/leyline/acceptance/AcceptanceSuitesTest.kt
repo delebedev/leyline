@@ -1,6 +1,8 @@
 package leyline.acceptance
 
+import io.kotest.assertions.fail
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.core.test.Enabled
 import io.kotest.matchers.shouldBe
 import leyline.AcceptanceTag
 import leyline.IntegrationTag
@@ -27,56 +29,62 @@ class AcceptanceSuitesTest :
         val suiteFilter = csvProperty("acceptance.suites")
         val scenarioFilter = csvProperty("acceptance.scenarios")
         val emitScry = System.getProperty("acceptance.scry").toBoolean()
-        val contracts = ProtocolContract.files().map(ProtocolContract::load).groupBy { it.suite to it.scenario }
         val contractsOnly = System.getProperty("acceptance.contracts").toBoolean()
         val allSuites = discoverSuiteNames()
+        val loadedSuites = mutableMapOf<String, AcceptanceSuite?>()
+
+        fun suite(stem: String): AcceptanceSuite? =
+            loadedSuites.getOrPut(stem) { if (stem in allSuites) AcceptanceSuiteLoader.load(stem) else null }
+
+        val contractFiles = ProtocolContract.files()
+        require(!contractsOnly || contractFiles.isNotEmpty()) { "no protocol contracts" }
+        val contracts =
+            planAcceptanceContracts(contractFiles.map { path -> path.fileName.toString() to { ProtocolContract.load(path) } }, ::suite)
         val suiteNames = allSuites.filter { suiteFilter == null || it in suiteFilter }
-        val unknown = contracts.keys.filter { (suite, _) -> suite !in allSuites }
-        require(unknown.isEmpty()) { "protocol contracts name unknown suites: $unknown" }
 
         require(suiteNames.isNotEmpty()) {
             "No acceptance suites matched acceptance.suites=${suiteFilter.orEmpty()}"
         }
 
+        // Keyed by file stem: contracts name a suite by its file, not its YAML name.
         val suites =
-            suiteNames.map { suiteName ->
-                val suite = AcceptanceSuiteLoader.load(suiteName)
-                if (suiteFilter == null && scenarioFilter == null) {
-                    val missing =
-                        contracts.keys.filter {
-                            it.first == suiteName &&
-                                suite.scenarios.none { scenario -> scenario.id == it.second }
-                        }
-                    require(missing.isEmpty()) { "protocol contracts name unknown scenarios: $missing" }
-                }
-                suite.copy(
-                    scenarios =
-                        suite.scenarios.filter {
-                            (scenarioFilter == null || it.id in scenarioFilter) && (!contractsOnly || (suiteName to it.id) in contracts)
-                        },
-                )
+            suiteNames.map { stem ->
+                stem to
+                    suite(stem)!!.scenarios.filter {
+                        (scenarioFilter == null || it.id in scenarioFilter) && (!contractsOnly || (stem to it.id) in contracts.byScenario)
+                    }
             }
 
-        require(suites.any { it.scenarios.isNotEmpty() }) {
-            "No acceptance scenarios matched acceptance.scenarios=${scenarioFilter.orEmpty()}"
+        require(suites.any { (_, scenarios) -> scenarios.isNotEmpty() }) {
+            if (contractsOnly) {
+                "No contract scenarios matched acceptance.suites=${suiteFilter.orEmpty()} acceptance.scenarios=${scenarioFilter.orEmpty()}"
+            } else {
+                "No acceptance scenarios matched acceptance.scenarios=${scenarioFilter.orEmpty()}"
+            }
         }
 
-        suites.forEach { suite ->
-            suite.scenarios.forEach { scenario ->
-                val scenarioContracts = contracts[suite.name to scenario.id].orEmpty()
+        for ((file, reason) in contracts.broken) {
+            test("contract file: $file") { fail("$file $reason") }
+        }
+
+        suites.forEach { (stem, scenarios) ->
+            scenarios.forEach { scenario ->
+                val scenarioContracts = contracts.byScenario[stem to scenario.id].orEmpty()
                 var emitted: List<GREToClientMessage>? = null
-                test("${suite.name} — ${scenario.id}") {
+                test("$stem — ${scenario.id}") {
                     val onComplete = { messages: List<GREToClientMessage> ->
                         if (scenarioContracts.isNotEmpty()) emitted = messages
-                        if (emitScry) writeScryRun(suite.name, scenario.id, messages)
+                        if (emitScry) writeScryRun(stem, scenario.id, messages)
                     }
                     executor.runScenario(scenario, onComplete) shouldBe scenario.steps.size
                 }
                 for (contract in scenarioContracts) {
-                    test("${suite.name} — ${scenario.id} — contract: ${contract.name}") {
-                        val messages = checkNotNull(emitted) { "${suite.name}/${scenario.id} emitted no messages" }
-                        contract.verifyRejectsMutations(messages)
-                    }
+                    test("$stem — ${scenario.id} — contract: ${contract.name}")
+                        .config(
+                            enabledOrReasonIf = {
+                                if (emitted != null) Enabled.enabled else Enabled.disabled("scenario test did not complete")
+                            },
+                        ) { contract.verifyRejectsMutations(emitted!!) }
                 }
             }
         }

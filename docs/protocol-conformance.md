@@ -10,8 +10,10 @@ The acceptance run verifies authored YAML protocol obligations over the GRE stre
 each scenario emits. Every file under [`conformance/contracts/`](../conformance/contracts/)
 names an acceptance `scenario`. [`AcceptanceSuitesTest`](../engine/src/test/kotlin/leyline/acceptance/AcceptanceSuitesTest.kt)
 runs each scenario once and then checks each of its contracts as a separate test,
-`<suite> — <id> — contract: <name>`, against the messages that run produced. A contract
-naming an unknown suite or scenario fails discovery. Extended runs it within
+`<suite> — <id> — contract: <name>`, against the messages that run produced. `<suite>`
+is the suite file name. A contract test is skipped when its scenario test did not complete.
+A contract that fails to load, or names an unknown suite or scenario, fails as its own
+`contract file: <file>` test. Extended runs it within
 `just test-acceptance`, and JUnit output lives under `engine/build/test-results/testAcceptance/`.
 `just test-conformance` runs only the scenarios that contracts name.
 
