@@ -332,6 +332,34 @@ internal class MatchBlockingInteractionRuntime(
             pending.future.complete(Answer.Damage(assignments))
         }
 
+    /**
+     * Sends the open damage request again under a fresh msgId after its answer was refused.
+     * The window stays pending with the same game state; only the re-sent msgId correlates.
+     * Returns false when no damage request is open for [interactionId] and [gameStateId].
+     */
+    fun resendDamage(
+        interactionId: String,
+        gameStateId: Int,
+    ): Boolean =
+        synchronized(owner.feedLock) {
+            val pending = matching(interactionId, gameStateId) ?: return false
+            if (pending.damageAssigners.isEmpty()) return false
+            val prior = owner.bridge.projectionStateSnapshot()
+            val planner = LogicalSequencePlanner(prior.sequence)
+            val resent =
+                pending.cut.messages
+                    .single { it.hasAssignDamageReq() }
+                    .toBuilder()
+                    .setMsgId(planner.nextMsgId())
+                    .build()
+            owner.cutInstaller.install(
+                owner.feed(owner.humanSeat),
+                PreparedCut.prepare(prior, planner, listOf(resent), projection = null, closesPlaybackFrame = false),
+            ) { ex -> owner.fail(ex, pending.cut) }
+            pending.cut = pending.cut.copy(messages = pending.cut.messages.map { if (it.hasAssignDamageReq()) resent else it })
+            true
+        }
+
     override fun terminate(cause: Throwable) {
         synchronized(owner.feedLock) {
             window?.future?.completeExceptionally(cause)

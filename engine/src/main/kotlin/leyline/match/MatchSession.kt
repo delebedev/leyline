@@ -254,7 +254,11 @@ class MatchSession(
     /** Handle AssignDamageResp — delegates to [CombatHandler]. */
     override fun onAssignDamage(greMsg: ClientToGREMessage) =
         withValidResponse(greMsg) { completedActionId ->
-            if (combatHandler.onAssignDamage(greMsg)) runtimeContinuation.awaitHorizon(completedActionId)
+            if (combatHandler.onAssignDamage(greMsg)) {
+                runtimeContinuation.awaitHorizon(completedActionId)
+            } else {
+                drainCoordinatorFeed()
+            }
         }
 
     /** Handle OptionalActionResp — delegates to [OptionalActionHandler]. */

@@ -1,0 +1,31 @@
+# Design Narrative
+# Mechanic: Divide a non-trampling attacker's combat damage between two blockers.
+# Forcing: Craw Wurm's six damage is lethal to the opponent at six life, so the opponent blocks; two two-power blockers together kill it.
+# AI behavior: The opponent has no cards in hand and both creatures are available to block the only attacker.
+# Failure modes:
+#   WIN   = the division is accepted and combat damage kills both blockers.
+#   LOSE  = combat resolves without the attacking player's division.
+#   TIMEOUT = the damage-assignment interaction fails to advance.
+# Card roles:
+#   Craw Wurm — the six-power attacker without trample.
+#   Grizzly Bears — the first two-toughness blocker.
+#   Runeclaw Bear — the second two-toughness blocker.
+# Protocol path: DeclareAttackersReq, DeclareBlockersReq, AssignDamageReq, and their correlated responses.
+
+[metadata]
+Name:Double Block Damage Division
+Goal:Survive
+Turns:4
+Difficulty:Tutorial
+Description:Divide a six-power attacker's damage between two blockers.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=6
+
+humanbattlefield=Forest;Craw Wurm
+humanlibrary=Forest;Forest;Forest;Forest
+aibattlefield=Forest;Grizzly Bears;Runeclaw Bear
+ailibrary=Forest;Forest;Forest;Forest

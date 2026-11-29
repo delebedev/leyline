@@ -247,6 +247,11 @@ internal class MatchCutCoordinator(
         assignments: List<DamageAssignmentCommand>,
     ): Boolean = interactions.submitDamageCommand(interactionId, gameStateId, assignments)
 
+    fun resendDamage(
+        interactionId: String,
+        gameStateId: Int,
+    ): Boolean = interactions.resendDamage(interactionId, gameStateId)
+
     override fun awaitOptional(
         interaction: BlockingInteraction.Optional,
         timeoutMs: Long?,

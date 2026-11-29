@@ -22,7 +22,6 @@ AnnotationOrdering.spell-before-sba
 Ascend.blessing
 Ascend.blessing-stays
 Ascend.count
-AssignDamageReq.proposal-total
 AssignDamageReq.resp-slots
 AssignDamageReq.single-assigner
 Backup.counters

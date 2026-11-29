@@ -102,7 +102,7 @@ Rows are grouped by family and sorted by entity name.
 | Entity | Owner | Status |
 |---|---|---|
 | [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `ActionMapper`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority` | `partial` |
-| [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand` | `partial` |
+| [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `MulliganHandler` | `partial` |
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq`, `BundleBuilder`, `CombatHandler` | `partial` |
@@ -697,13 +697,13 @@ grouped by family, then by entity.
 
 #### AssignDamageReq
 
-- **`diverges`** — [AssignDamageReq.proposal-total](prompts/AssignDamageReq.md#AssignDamageReq.proposal-total)
-  - Contract: the proposal assigns all of `totalDamage`, putting damage left
-    over after lethal on the last slot.
-  - Leyline: without trample, leaves damage beyond the blockers' lethal
-    amounts unassigned, so the proposal sums to less than `totalDamage` and
-    fails Leyline's own sum check if returned unchanged.
-  - Owner: `BlockingInteractionMaterializer.damage`
+- **`compat`** — [Response](prompts/AssignDamageReq.md#response) that cannot be applied
+  - Contract: how the server answers a response it cannot apply is an open
+    point.
+  - Leyline: rejects it with `IllegalRequest` reason `InvalidOptionSelection`
+    and sends the same request again under a fresh `msgId`; only that
+    `msgId` answers it.
+  - Owner: `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.resendDamage`
 - **`diverges`** — [Request `canIgnoreBlockers`](prompts/AssignDamageReq.md#request)
   - Contract: trample assigners carry no `canIgnoreBlockers`.
   - Leyline: sets `canIgnoreBlockers` on every trample assigner.
