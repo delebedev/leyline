@@ -94,11 +94,11 @@ test-forge-catalog:
 test-simclient:
     cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testSimClient
 
-# strict simclient matrix: every data/decks deck at seed 1 plus gate puzzle rows, every
-# strict finding judged against the checked-in known-gaps lists
+# strict simclient matrix: the gate decks at seed 1 plus gate puzzle rows, every strict
+# finding judged against the checked-in known-gaps lists
 [group('test')]
 simclient-gate:
-    cd "{{project_dir}}" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(ls data/decks | sed 's/\.txt$//' | paste -sd, -)" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
+    cd "{{project_dir}}" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(paste -sd, data/simclient/simclient-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
 
 # strict integration test for slice verification — bypasses gradle's test
 # build cache (which serves stale PASS results when forge jar inputs match

@@ -269,9 +269,10 @@ finds there. Copy a new gap's line from it and replace its `#?` with the
 tracking issue's number. The lists only shrink unless a change adds a gap
 together with its issue.
 
-`just simclient-gate` is the CI gate: every `data/decks` deck at seed 1 with
-greedy policy, the Forge card catalog and a 20-turn cap, plus puzzle rows added
-with `--also-puzzles`. Prompt option gaps are listed in
+`just simclient-gate` is the CI gate: the decks in
+`data/simclient/simclient-gate-decks.txt` at seed 1 with greedy policy, the
+Forge card catalog and a 20-turn cap, plus puzzle rows added with
+`--also-puzzles`. Prompt option gaps are listed in
 `data/simclient/known-prompt-option-gaps.txt`, every other finding in
 `data/simclient/known-gaps.txt`. A greedy deck row repeats at a fixed seed.
 The opponent's Forge AI has a wall-clock limit per decision. A decision cut short
@@ -279,6 +280,38 @@ by it is an `AiTimeout` finding, so a slow runner fails by name instead of
 silently playing a different game. Every listed offer difference also has a gate
 puzzle row that reaches it on every run. The gate ignores the quarantine file so
 that its decks stay fixed.
+
+The gate decks fit the step's CI time budget. They are the decks that reach every
+prompt kind, GRE prompt type, automatic-answer rule, ability lookup source,
+decision outcome, action type and offer bucket that the whole `data/decks`
+matrix reaches, plus the decks that add the most cards no other gate deck has
+per second of play. These `data/decks` decks are left out. Each reaches no
+category that the gate decks miss, and together they hold 34 cards that no gate
+deck has:
+
+- `25-12-20-5-color-allies-jacob-goudie-793478`
+- `26-01-30-grixis-control-martin-dominguez-805471`
+- `26-02-07-4c-elementals-silversane-808608`
+- `26-02-21-esper-exile-caleb-wiggins-815136`
+- `26-02-25-dimir-control-aedand-816427`
+- `26-02-25-esper-control-brian-feria-816429`
+- `26-03-15-jeskai-luis-v-822304`
+- `26-04-29-temur-harmonizer-wojciech-urba-ski-841140`
+- `26-05-15-bant-airbending-andrew-maine-847013`
+- `26-05-17-jeskai-control-kritik-846755`
+- `26-05-29-jeskai-control-jacob-dunlap-852963`
+- `26-05-29-superior-doomsday-tyler-fritz-852980`
+- `26-06-06-superior-doomsday-oafmcnamara-855627`
+- `Carrier test`
+- `Green stompy`
+- `Pauper Red Burn`
+- `Prompt Route Group`
+- `Prompt Route Search`
+- `Prompt Route Search Optional`
+- `User Sultai Control`
+- `bears`
+- `forest-only`
+- `mono-g-curve`
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone
