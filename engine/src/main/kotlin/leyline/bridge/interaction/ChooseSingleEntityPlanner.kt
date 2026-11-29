@@ -39,7 +39,8 @@ data class ChooseSingleEntityPlan(
 )
 
 object ChooseSingleEntityPlanner {
-    fun isLibrarySearchAbility(sa: SpellAbility?): Boolean = sa?.api == ApiType.ChangeZone || sa?.hasParam("QuasiLibrarySearch") == true
+    fun isLibrarySearchAbility(sa: SpellAbility?): Boolean =
+        SpellAbilityShapes.searchesLibrary(sa) || sa?.hasParam("QuasiLibrarySearch") == true
 
     private fun isDelayedLibrarySearch(
         context: ChooseSingleEntityContext,
@@ -120,7 +121,10 @@ object ChooseSingleEntityPlanner {
     private fun abilityShape(sa: SpellAbility?): ResolutionAbilityShape =
         when {
             sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
-            SpellAbilityShapes.playsCardsItIdentified(sa) -> ResolutionAbilityShape.LibraryChoice
+            SpellAbilityShapes.playsCardsItIdentified(
+                sa,
+            ) ||
+                SpellAbilityShapes.movesWithoutSearching(sa) -> ResolutionAbilityShape.LibraryChoice
             else -> ResolutionAbilityShape.Other
         }
 }

@@ -9,10 +9,13 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.handoff.CardSelectKind
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
+import leyline.bridge.handoff.ResolutionAbilityShape
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.PromptCandidateRefDto
@@ -98,6 +101,19 @@ class ChooseEntitiesPlannerTest :
                     plan.candidateRefsPolicy shouldBe CandidateRefsPolicy.SelectableAndUnfilteredForResolution
                     plan.candidateRefsPolicy.unfilteredRefs(refs, plan.semantic) shouldBe refs
                 }
+            }
+        }
+
+        test("ChangeZone without looking chooses among identified library cards instead of searching") {
+            val plan = planFor(abilitySub(api = ApiType.ChangeZone, params = mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
+            assertSoftly(plan) {
+                semantic shouldBe PromptSemantic.SelectNResolution
+                candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
+                resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
+                PromptRouteResolver
+                    .resolve(semantic, hasCandidateRefs = true, resolutionInput = resolutionRouteInput)
+                    .shouldBeInstanceOf<ResolvedPromptRoute.CardSelect>()
+                    .descriptor.kind shouldBe CardSelectKind.LibraryChoice
             }
         }
 

@@ -127,6 +127,19 @@ class ChooseSingleEntityPlannerTest :
             }
         }
 
+        test("ChangeZone without looking chooses among its library cards instead of searching") {
+            val plan = planFor(abilitySub(ApiType.ChangeZone, mapOf("NoLooking" to "True")), candidateRefs = libraryRefs)
+
+            assertSoftly(plan) {
+                routePolicy shouldBe ChooseSingleEntityRoutePolicy.Prompt
+                semantic shouldBe PromptSemantic.SelectNResolution
+                isSearch shouldBe false
+                resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
+                candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
+                sourceIdPolicy shouldBe SourceIdPolicy.HostCard
+            }
+        }
+
         test("Play identifies its library cards only through identified Defined cards or fully narrowed Valid filters") {
             fun shape(params: Map<String, String>) =
                 planFor(playSa(params), isOptional = true, candidateRefs = libraryRefs).resolutionRouteInput?.abilityShape

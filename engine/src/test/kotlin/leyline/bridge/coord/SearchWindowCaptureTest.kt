@@ -434,6 +434,69 @@ class SearchWindowCaptureTest :
             }
         }
 
+        test("opponent choice among revealed library cards selects only those cards") {
+            val board =
+                startPuzzleAtMain1(
+                    (puzzle + "\naihand=Elemental Teachings")
+                        .replace("ailibrary=Forest", "ailibrary=Forest;Mountain;Island;Swamp;Plains;Wastes"),
+                )
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.registerViewer(SeatId(2))
+            coordinator.drain(SeatId(1))
+            val library = board.ai.getZone(ZoneType.Library).cards
+            val revealed = forge.game.card.CardCollection(library.take(4))
+            val unrevealed = library.drop(4).map { board.instanceId(it.id) }.toSet()
+            val choice =
+                board.ai.hand
+                    .card("Elemental Teachings")
+                    .spellAbilities
+                    .single()
+                    .subAbility
+            val chosen =
+                java.util.concurrent.atomic
+                    .AtomicReference<List<forge.game.card.Card>>()
+            Thread {
+                board.bridge.promptBridge(SeatId(1)).setDiagnosticContext(board.game, Thread.currentThread())
+                chosen.set(
+                    board.human.controller.chooseCardsForZoneChange(
+                        ZoneType.Graveyard,
+                        listOf(ZoneType.Library),
+                        choice,
+                        revealed,
+                        2,
+                        2,
+                        null,
+                        "Select two cards",
+                        board.human,
+                    ),
+                )
+            }.start()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (coordinator.search.current() == null && coordinator.cardSelect.current() == null && System.nanoTime() < deadline) {
+                Thread.onSpinWait()
+            }
+            val messages = coordinator.drain(SeatId(1)).flatten()
+            val prompt = checkNotNull(messages.singleOrNull { it.hasSelectNReq() || it.hasSearchReq() }) { "No choice prompt" }
+            val shown =
+                messages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .filter { it.zoneId == ZoneIds.libraryOf(SeatId(2)) && it.type == GameObjectType.Card }
+                    .map { it.instanceId }
+                    .toSet()
+            val revealedIds = revealed.map { board.instanceId(it.id) }.toSet()
+            assertSoftly {
+                prompt.hasSearchReq() shouldBe false
+                prompt.selectNReq.idsList.toSet() shouldBe revealedIds
+                (shown intersect unrevealed).shouldBeEmpty()
+            }
+            val picks = prompt.selectNReq.idsList.take(2)
+            coordinator.acceptSettled(leyline.testkit.selectNResp(picks), prompt.gameStateId) shouldBe true
+            val deadlineChosen = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (chosen.get() == null && System.nanoTime() < deadlineChosen) Thread.onSpinWait()
+            chosen.get().map { board.instanceId(it.id) } shouldContainExactly picks
+        }
+
         test("delayed non-search library reveal retains its callback behavior") {
             val board = startPuzzleAtMain1(puzzle + "\nhumanhand=Strategic Planning")
             val cards = board.ai.getZone(ZoneType.Library).cards
