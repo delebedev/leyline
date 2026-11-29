@@ -259,7 +259,8 @@ its issue.
 
 `just prompt-option-gate` runs the fixed matrix the CI gate uses against
 `data/simclient/known-prompt-option-gaps.txt`. A list entry is valid only for
-that matrix, so change the matrix and the list together.
+that matrix, so change the matrix and the list together. The gate ignores the
+quarantine file so that its decks stay fixed.
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone

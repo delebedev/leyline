@@ -6,6 +6,7 @@ import leyline.bridge.handoff.PromptOptionGapRecord
 import leyline.bridge.handoff.PromptRecord
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.isUnnamedDefault
 import leyline.tooling.simclient.PromptRouteFinding
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
@@ -143,7 +144,7 @@ object PromptRouteAuditor {
      */
     fun unnamedDefaultAnswers(defaults: List<PromptRecord>): List<UnnamedDefaultAnswer> =
         defaults
-            .filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY && it.options.size >= 2 && it.automaticRule() == null }
+            .filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY && it.options.size >= 2 && it.isUnnamedDefault() }
             .groupBy { Triple(askedBy(it.callerFrames), it.promptType, it.semantic.name) }
             .map { (key, records) ->
                 UnnamedDefaultAnswer(

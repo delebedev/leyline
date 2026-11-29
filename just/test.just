@@ -93,7 +93,7 @@ test-simclient:
 # is valid only for this matrix, so change both together
 [group('test')]
 prompt-option-gate:
-    cd "{{project_dir}}" && SIMCLIENT_DECKS="$(paste -sd, data/simclient/prompt-option-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1..2 --strict --no-offer-diff --card-catalog forge --known-gaps data/simclient/known-prompt-option-gaps.txt --out-dir {{project_dir}}/engine/build/prompt-option-gate"
+    cd "{{project_dir}}" && SIMCLIENT_DECKS="$(paste -sd, data/simclient/prompt-option-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1..2 --strict --no-offer-diff --card-catalog forge --known-gaps data/simclient/known-prompt-option-gaps.txt --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/prompt-option-gate"
 
 # strict integration test for slice verification — bypasses gradle's test
 # build cache (which serves stale PASS results when forge jar inputs match

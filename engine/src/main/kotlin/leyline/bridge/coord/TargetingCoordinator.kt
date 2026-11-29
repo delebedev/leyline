@@ -18,10 +18,8 @@ import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.DistributionTargetRef
 import leyline.bridge.handoff.GroupingSourceValue
 import leyline.bridge.handoff.InteractivePromptBridge
-import leyline.bridge.handoff.OptionDropRule
 import leyline.bridge.handoff.OrderMoveIntent
 import leyline.bridge.handoff.PayCostsPromptSourceInput
-import leyline.bridge.handoff.PromptOptionDiff
 import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
@@ -166,7 +164,6 @@ class TargetingCoordinator(
                 searchGroupOptionIndices = groupedSearch.orEmpty(),
             )
         val residual = resolveUnclassified(request, optionList.toList(), optional = isOptional)
-        if (residual == null) recordUnpublishedOptions(request, optionList.toList())
         val chosen =
             if (residual != null) {
                 residual.firstOrNull()?.let(optionList::get)
@@ -341,7 +338,6 @@ class TargetingCoordinator(
                 searchGroupOptionIndices = groupedSearch.orEmpty(),
             )
         val residual = resolveUnclassified(request, optionList.toList(), optional = plan.effectiveMin == 0)
-        if (residual == null) recordUnpublishedOptions(request, optionList.toList())
         if (request.route is ResolvedPromptRoute.PayCosts && request.route.descriptor.manaSourcePayment == null) {
             val candidateCards = optionList.filterIsInstance<Card>()
             check(candidateCards.size == optionList.size) { "One-shot PayCosts options must be cards" }
@@ -1115,7 +1111,6 @@ class TargetingCoordinator(
                 searchGroupOptionIndices = searchGroupOptionIndices,
             )
         val residual = resolveUnclassified(request, cards.toList(), optional = effectiveMin == 0)
-        if (residual == null) recordUnpublishedOptions(request, cards.toList())
         if (request.route is ResolvedPromptRoute.PayCosts && request.route.descriptor.manaSourcePayment == null) {
             return CardCollection(bridge.requestOneShotPayCosts(request, cards.toList()).handles)
         }
@@ -1292,12 +1287,16 @@ class TargetingCoordinator(
         misfit: String,
     ): List<Int> {
         check(options.size == request.options.size) { "A plain choice needs one label per option" }
-        bridge.recordOptionGap(request, PromptOptionGap.FamilyMisfit, options.indices.toList(), misfit)
-        if (options.isEmpty()) return emptyList()
-        val min = request.min.coerceIn(0, options.size)
-        val max = request.max.coerceIn(maxOf(min, 1), options.size)
+        // Section headers are labels, not answers.
+        val answers = options.indices.filterNot { options[it].isSectionHeader() }
+        bridge.recordOptionGap(request, PromptOptionGap.FamilyMisfit, answers, misfit)
+        if (answers.isEmpty()) return emptyList()
+        val entities = answers.map(options::get)
+        val min = request.min.coerceIn(0, answers.size)
+        val max = request.max.coerceIn(maxOf(min, 1), answers.size)
         val plain =
             request.copy(
+                options = answers.map(request.options::get),
                 min = min,
                 max = max,
                 defaultIndex = 0,
@@ -1307,38 +1306,26 @@ class TargetingCoordinator(
                 searchGroupOptionIndices = emptyList(),
             )
         val chosen =
-            if (options.all { it.isShowableToChooser() }) {
+            if (entities.all { it.isShowableToChooser() }) {
                 val selection =
                     plain.copy(
-                        candidateRefs = options.toCandidateRefs(),
+                        candidateRefs = entities.toCandidateRefs(),
                         route = ResolvedPromptRoute.CompatibilityCostSelection(request.route.semantic),
                     )
-                bridge.requestCompatibilityCostSelection(selection, options).optionIndices
+                bridge.requestCompatibilityCostSelection(selection, entities).optionIndices
             } else {
                 val labels =
                     plain.copy(
                         route = PromptRouteResolver.resolve(PromptSemantic.NamedChoice),
                         staticList = null,
-                        staticOptionIds = options.indices.map { it + 1 },
+                        staticOptionIds = answers.indices.map { it + 1 },
                     )
                 bridge.requestStaticChoice(labels)
-            }.filter { it in options.indices }.distinct()
+            }.filter { it in answers.indices }.distinct()
         // A timed-out or non-interactive prompt answers with one default index; a mandatory choice still needs its count.
         val missing = min - chosen.size
-        return if (missing <= 0) chosen else chosen + (options.indices - chosen.toSet()).take(missing)
-    }
-
-    /** Counts Forge options a typed route's [request] does not publish as candidates. */
-    private fun recordUnpublishedOptions(
-        request: PromptRequest,
-        options: List<GameEntity>,
-    ) {
-        if (request.candidateRefs.isEmpty()) return
-        val dropped = options.indices.filter { options[it].isSectionHeader() }.associateWith { OptionDropRule.SectionHeader }
-        val missing = PromptOptionDiff.unaccounted(options.size, request.candidateRefs.map { it.index }, dropped)
-        if (missing.isNotEmpty()) {
-            bridge.recordOptionGap(request, PromptOptionGap.HiddenCandidates, missing, "not published as candidates")
-        }
+        val complete = if (missing <= 0) chosen else chosen + (answers.indices - chosen.toSet()).take(missing)
+        return complete.map(answers::get)
     }
 
     /** Records a planner's answer to a choice that offers one answer, under [rule]. */

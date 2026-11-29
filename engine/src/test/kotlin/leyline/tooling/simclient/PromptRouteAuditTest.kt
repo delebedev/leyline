@@ -230,6 +230,18 @@ class PromptRouteAuditTest :
             }
         }
 
+        test("an automatic answer recorded with a gap is a gap, not an unnamed default") {
+            val gapAnswer =
+                promptRecord(
+                    "choose_cards",
+                    route = ResolvedPromptRoute.AutoResolve(PromptSemantic.Generic, gap = PromptOptionGap.HiddenCandidates),
+                    outcome = PromptCallStatus.DEFAULTED_POLICY,
+                    options = listOf("Forest", "Island"),
+                )
+
+            PromptRouteAuditor.unnamedDefaultAnswers(listOf(gapAnswer)) shouldBe emptyList()
+        }
+
         test("names cost and handler callers when no effect frame is present") {
             PromptRouteAuditor.askedBy(listOf("PlayerControllerHuman#x:1", "HumanCostDecision#visit:4")) shouldBe
                 "HumanCostDecision#visit"
