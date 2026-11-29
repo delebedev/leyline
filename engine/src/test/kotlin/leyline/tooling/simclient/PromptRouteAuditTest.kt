@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.maps.shouldContainExactly
@@ -7,6 +8,8 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.handoff.OrderRouteKind
 import leyline.bridge.handoff.PromptCallStatus
+import leyline.bridge.handoff.PromptOptionGap
+import leyline.bridge.handoff.PromptOptionGapRecord
 import leyline.bridge.handoff.PromptRecord
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
@@ -183,6 +186,48 @@ class PromptRouteAuditTest :
 
             audit.unnamedDefaultAnswers.map { it.askedBy to it.count } shouldBe listOf(PromptRouteAuditor.DROPPED_DEFAULTS to 3)
             isStrictFailure(statsWithFindings(emptyList()).copy(unnamedDefaultAnswers = audit.unnamedDefaultAnswers)) shouldBe true
+        }
+
+        test("prompt option gaps group by gap, asking site and prompt kind, and fail a strict run unless a known-gaps list judges them") {
+            fun gap(
+                gap: PromptOptionGap,
+                frames: List<String>,
+            ) = PromptOptionGapRecord(
+                gap = gap,
+                promptType = "choose_cards",
+                semantic = PromptSemantic.SelectNResolution,
+                message = "Choose a card",
+                options = listOf("Forest", "Island"),
+                optionIndices = listOf(1),
+                callerFrames = frames,
+            )
+            val dig = listOf("PlayerControllerHuman#chooseSingleEntityForEffect:10", "DigEffect#resolve:120")
+            val audit =
+                PromptRouteAuditor.audit(
+                    history = emptyList(),
+                    promptHistogram = emptyMap(),
+                    gaps =
+                        listOf(
+                            gap(PromptOptionGap.HiddenCandidates, dig),
+                            gap(PromptOptionGap.HiddenCandidates, dig.map { it.replace(":120", ":133") }),
+                            gap(PromptOptionGap.FamilyMisfit, dig),
+                        ),
+                    droppedGaps = 2,
+                )
+            val stats = statsWithFindings(emptyList()).copy(promptOptionGaps = audit.promptOptionGaps)
+
+            assertSoftly {
+                audit.promptOptionGaps.map { it.key to it.count } shouldBe
+                    listOf(
+                        "FamilyMisfit | DigEffect#resolve | choose_cards | SelectNResolution" to 1,
+                        "HiddenCandidates | DigEffect#resolve | choose_cards | SelectNResolution" to 2,
+                        PromptRouteAuditor.DROPPED_GAPS to 2,
+                    )
+                audit.promptOptionGaps.first().sampleOptions shouldBe listOf("Island")
+                failureClass(stats) shouldBe "natural"
+                isStrictFailure(stats) shouldBe true
+                isStrictFailure(stats, gapsListed = true) shouldBe false
+            }
         }
 
         test("names cost and handler callers when no effect frame is present") {

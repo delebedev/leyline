@@ -5,6 +5,7 @@ package leyline.bridge.handoff
  *
  * Policy defaults are also kept in [defaults] with their own cap, so a long
  * game's routine prompts cannot evict the decisions nobody was asked about.
+ * [PromptOptionGap]s are kept in [gaps] under the same cap as [defaults].
  */
 internal class PromptHistory(
     private val capacity: Int,
@@ -12,6 +13,7 @@ internal class PromptHistory(
 ) {
     private val entries = ArrayDeque<PromptRecord>(capacity)
     private val defaultEntries = ArrayDeque<PromptRecord>()
+    private val gapEntries = ArrayDeque<PromptOptionGapRecord>()
 
     val snapshot: List<PromptRecord>
         get() = synchronized(entries) { entries.toList() }
@@ -24,21 +26,22 @@ internal class PromptHistory(
     val droppedDefaults: Int
         get() = synchronized(entries) { droppedDefaultCount }
 
+    /** Every recorded [PromptOptionGap], oldest first, capped at [defaultCapacity]. */
+    val gaps: List<PromptOptionGapRecord>
+        get() = synchronized(entries) { gapEntries.toList() }
+
+    /** Gaps evicted from [gaps] by its cap; nonzero means [gaps] is incomplete. */
+    val droppedGaps: Int
+        get() = synchronized(entries) { droppedGapCount }
+
     private var droppedDefaultCount = 0
+    private var droppedGapCount = 0
 
     fun record(
         request: PromptRequest,
         outcome: PromptCallStatus,
         result: List<Int>,
     ) {
-        val frames =
-            Thread
-                .currentThread()
-                .stackTrace
-                .drop(4)
-                .filter { it.className.startsWith("forge.") }
-                .take(6)
-                .map { "${it.className.substringAfterLast('.')}#${it.methodName}:${it.lineNumber}" }
         val record =
             PromptRecord(
                 promptType = request.promptType,
@@ -50,7 +53,7 @@ internal class PromptHistory(
                 candidateCount = request.candidateRefs.size,
                 outcome = outcome,
                 result = result,
-                callerFrames = frames,
+                callerFrames = forgeCallerFrames(),
                 costSelectionWeights = request.costSelectionWeights,
                 minSelectionWeight = request.minSelectionWeight,
             )
@@ -66,14 +69,56 @@ internal class PromptHistory(
         }
     }
 
+    fun recordGap(
+        request: PromptRequest,
+        gap: PromptOptionGap,
+        optionIndices: List<Int>,
+        detail: String? = null,
+    ) {
+        val record =
+            PromptOptionGapRecord(
+                gap = gap,
+                promptType = request.promptType,
+                semantic = request.route.semantic,
+                message = request.message,
+                options = request.options,
+                optionIndices = optionIndices,
+                callerFrames = forgeCallerFrames(),
+                detail = detail,
+            )
+        synchronized(entries) {
+            if (gapEntries.size >= defaultCapacity) {
+                gapEntries.removeFirst()
+                droppedGapCount++
+            }
+            gapEntries.addLast(record)
+        }
+    }
+
     fun clear() {
         synchronized(entries) {
             entries.clear()
             defaultEntries.clear()
+            gapEntries.clear()
             droppedDefaultCount = 0
+            droppedGapCount = 0
         }
     }
+
+    /** The Forge frames nearest the prompt call, which name the effect or cost that asked. */
+    private fun forgeCallerFrames(): List<String> =
+        Thread
+            .currentThread()
+            .stackTrace
+            .drop(4)
+            .filter { it.className.startsWith("forge.") }
+            .take(6)
+            .map { "${it.className.substringAfterLast('.')}#${it.methodName}:${it.lineNumber}" }
 }
 
-/** Named automatic answers also record as policy defaults; only the unnamed ones are audit findings. */
-private fun PromptRecord.isUnnamedDefault(): Boolean = (route as? ResolvedPromptRoute.AutoResolve)?.rule == null
+/**
+ * Named automatic answers also record as policy defaults; only the unnamed ones are audit findings.
+ * An answer recorded with a [PromptOptionGap] is counted through [PromptHistory.gaps].
+ */
+internal fun PromptRecord.isUnnamedDefault(): Boolean =
+    (route as? ResolvedPromptRoute.AutoResolve)?.let { it.rule == null && it.gap == null } ?: true

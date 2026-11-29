@@ -17,10 +17,43 @@ internal object CardSelectWindowCapture {
         val handlesByOption: Map<Int, Card>,
     )
 
+    /** Why the card-select family cannot fit [candidateHandles], or null when [initial] accepts them. */
+    fun misfit(
+        request: PromptRequest,
+        candidateHandles: List<Card>,
+    ): String? =
+        try {
+            validate(request, candidateHandles)
+            null
+        } catch (ex: IllegalStateException) {
+            ex.message ?: ex.toString()
+        }
+
     fun initial(
         request: PromptRequest,
         candidateHandles: List<Card>,
     ): Initial {
+        val (route, candidates) = validate(request, candidateHandles)
+        return Initial(
+            value =
+                CardSelectWindowValue(
+                    kind = route.descriptor.kind,
+                    candidates = candidates,
+                    sourceForgeCardId = request.sourceEntityId?.let(::ForgeCardId),
+                    min = request.min,
+                    max = request.max,
+                    defaultOptionIndex = request.defaultIndex,
+                    choiceResultSentiment = route.descriptor.choiceResultSentiment,
+                    forgeAbilityId = request.forgeAbilityId,
+                ),
+            handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
+        )
+    }
+
+    private fun validate(
+        request: PromptRequest,
+        candidateHandles: List<Card>,
+    ): Pair<ResolvedPromptRoute.CardSelect, List<CardSelectCandidateValue>> {
         val route = request.route as? ResolvedPromptRoute.CardSelect ?: error("CardSelect route required")
         check(candidateHandles.size == request.options.size) { "CardSelect handles must match options" }
         val refsByOption = request.candidateRefs.associateBy { it.index }
@@ -73,20 +106,7 @@ internal object CardSelectWindowCapture {
                 "Learn candidates must be in hand or sideboard"
             }
         }
-        return Initial(
-            value =
-                CardSelectWindowValue(
-                    kind = route.descriptor.kind,
-                    candidates = candidates,
-                    sourceForgeCardId = request.sourceEntityId?.let(::ForgeCardId),
-                    min = request.min,
-                    max = request.max,
-                    defaultOptionIndex = request.defaultIndex,
-                    choiceResultSentiment = route.descriptor.choiceResultSentiment,
-                    forgeAbilityId = request.forgeAbilityId,
-                ),
-            handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
-        )
+        return route to candidates
     }
 
     private fun Card.originZone(): CardSelectOriginZone =

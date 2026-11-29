@@ -89,6 +89,9 @@ abstract class SessionTest(
      * [forgeCatalog] resolves card identities from the Forge-backed catalog
      *   rather than the retained per-card fixtures. On by default; a
      *   [FixturePinned] spec turns it off for every session it declares.
+     * [allowPromptOptionGaps] accepts prompts that hide or misfit Forge options; a session
+     *   that sets it asserts the gap itself. Otherwise any gap fails the session, and is
+     *   reported before the failure it may have caused.
      *
      * When the block throws, harness diagnostics are printed before the
      * failure propagates; the harness is shut down either way.
@@ -114,6 +117,7 @@ abstract class SessionTest(
         timeout: Duration? = null,
         costChoicePresentation: CostChoicePresentation = CostChoicePresentation.Native,
         offerDiff: Boolean = false,
+        allowPromptOptionGaps: Boolean = false,
         block: suspend MatchFlowHarness.() -> Unit,
     ) {
         require(puzzle == null || puzzleFile == null) {
@@ -144,10 +148,11 @@ abstract class SessionTest(
             try {
                 harness.connect(puzzleText = puzzleText, puzzleResource = puzzleFile, aiScript = aiScript)
                 harness.block()
+                if (!allowPromptOptionGaps) harness.bridge.checkNoPromptOptionGaps()
                 harness.bridge.checkNoIndistinguishableOffers()
             } catch (failure: Throwable) {
                 harness.dumpDiagnostics(name)
-                throw failure
+                throw (if (allowPromptOptionGaps) null else harness.bridge.promptOptionGapFailure(failure)) ?: failure
             } finally {
                 harness.shutdown()
             }

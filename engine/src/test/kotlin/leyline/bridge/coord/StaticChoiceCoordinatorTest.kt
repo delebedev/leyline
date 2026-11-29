@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.forge.PlayerController
 import leyline.bridge.handoff.AutomaticAnswerRule
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedStaticChoiceInteraction
 import leyline.bridge.handoff.ResolvedPromptRoute
@@ -299,8 +300,9 @@ class StaticChoiceCoordinatorTest :
                         .drop(before)
                         .single()
                         .route as? ResolvedPromptRoute.AutoResolve
-                )?.rule shouldBe
-                    AutomaticAnswerRule.NoChoiceAmongShownOptions
+                )?.gap shouldBe
+                    PromptOptionGap.UnmappedValue
+                bridge.optionGaps.single().let { it.gap to it.optionIndices } shouldBe (PromptOptionGap.UnmappedValue to listOf(0))
             }
         }
 
@@ -332,7 +334,7 @@ class StaticChoiceCoordinatorTest :
                 .result shouldBe listOf(1)
         }
 
-        test("a type choice with one shown value or none answers without a prompt under its named rule") {
+        test("a type choice with one shown value or none answers without a prompt under its named rule or counted gap") {
             val board = startPuzzleAtMain1(puzzle)
             val controller = board.human.controller as PlayerController
             val source = board.human.battlefield.card("Island")
@@ -347,8 +349,18 @@ class StaticChoiceCoordinatorTest :
                 controller.chooseSomeType("Card", sa, emptyList(), false) shouldBe null
                 board.bridge.cutCoordinator.staticChoices
                     .current() shouldBe null
-                bridge.history.drop(before).map { (it.route as? ResolvedPromptRoute.AutoResolve)?.rule } shouldBe
-                    List(5) { AutomaticAnswerRule.NoChoiceAmongShownOptions }
+                bridge.history.drop(before).map {
+                    (it.route as? ResolvedPromptRoute.AutoResolve)?.let { route ->
+                        route.rule ?: route.gap
+                    }
+                } shouldBe
+                    listOf(
+                        PromptOptionGap.UnmappedValue,
+                        AutomaticAnswerRule.SingleLegalOption,
+                        PromptOptionGap.UnmappedValue,
+                        PromptOptionGap.UnmappedValue,
+                        AutomaticAnswerRule.NoSelectableOption,
+                    )
             }
         }
     })

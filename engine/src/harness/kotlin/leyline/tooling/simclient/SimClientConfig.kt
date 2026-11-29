@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import leyline.tooling.knowngaps.KnownGapReport
 import java.io.File
 
 private const val DEFAULT_DECKS = "forest-only,bears,mono-g-curve,mono-r-burn"
@@ -29,6 +30,11 @@ data class SimClientConfig(
     val verbose: Boolean = false,
     /** Compare every published priority window with Forge's ability enumeration. */
     val offerDiff: Boolean = true,
+    /**
+     * Prompt option gaps a strict run accepts. A strict run then fails on a gap the list
+     * does not name and, over a whole matrix, on a listed gap the run did not observe.
+     */
+    val knownGapsFile: File? = null,
 ) {
     init {
         require(maxTurns > 0) { "--max-turns must be > 0" }
@@ -107,6 +113,7 @@ data class SimClientConfig(
                         "--exclude-policy" -> config.copy(excludePolicy = SimClientExcludePolicy.parse(value()))
                         "--verbose" -> config.copy(verbose = true)
                         "--no-offer-diff" -> config.copy(offerDiff = false)
+                        "--known-gaps" -> config.copy(knownGapsFile = File(value()))
                         "--help", "-h" -> {
                             printUsage()
                             return null
@@ -152,6 +159,7 @@ data class SimClientConfig(
                   --exclude-policy <policy>     replace-basic|skip-deck.
                   --verbose                     Keep detailed console logging; default stdout is compact.
                   --no-offer-diff               Skip comparing priority windows with Forge's ability enumeration.
+                  --known-gaps <path>           Prompt option gaps a strict run accepts; unlisted and stale entries fail it.
                 """.trimIndent(),
             )
         }
@@ -224,23 +232,31 @@ enum class SimClientExcludePolicy {
     }
 }
 
+/** @param knownGaps the run's prompt option gaps against its known-gaps list; null when the run has no list */
 data class SimClientRunResult(
     val rows: List<SimClientRowResult>,
     val skipped: Int,
+    val knownGaps: KnownGapReport? = null,
 ) {
     val hasStrictFailures: Boolean =
-        rows.any { row ->
-            isStrictFailure(row.stats)
-        }
+        knownGaps?.failed == true ||
+            rows.any { row ->
+                isStrictFailure(row.stats, gapsListed = knownGaps != null)
+            }
 }
 
 /**
  * A strict run also fails on any unnamed default answer, on any ability row that disagrees with its Forge
- * ability, on any action catalog that offered indistinguishable actions, and on any unnamed offer difference,
+ * ability, on any action catalog that offered indistinguishable actions, on any unnamed offer difference,
+ * and, unless a known-gaps list judges them for the whole run ([gapsListed]), on any prompt option gap,
  * whatever the row's failure class.
  */
-fun isStrictFailure(stats: GameStats): Boolean =
+fun isStrictFailure(
+    stats: GameStats,
+    gapsListed: Boolean = false,
+): Boolean =
     failureClass(stats) in strictFailureClasses ||
+        (!gapsListed && stats.promptOptionGaps.isNotEmpty()) ||
         stats.unnamedDefaultAnswers.isNotEmpty() ||
         stats.abilityRowMismatches.isNotEmpty() ||
         stats.ambiguousActionCatalogs.isNotEmpty() ||

@@ -61,6 +61,12 @@ object AcceptanceSuiteLoader {
             steps = map.optionalList("steps", context)?.mapIndexed { stepIndex, step -> parseStep(stepIndex, step) } ?: emptyList(),
             fullControl =
                 map["headless"]?.asMap("$context.headless")?.get("full_control")?.asBoolean("$context.headless.full_control") ?: false,
+            promptOptionGaps =
+                map
+                    .optionalList("prompt_option_gaps", context)
+                    ?.mapIndexed { gapIndex, gap -> gap as? String ?: error("$context.prompt_option_gaps[$gapIndex] must be a gap name") }
+                    ?.toSet()
+                    .orEmpty(),
         )
     }
 

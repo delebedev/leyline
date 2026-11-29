@@ -161,7 +161,7 @@ class InteractivePromptBridgeTest :
             assertSoftly {
                 result shouldContainExactly listOf(1)
                 (bridge.history.single().route as ResolvedPromptRoute.AutoResolve).rule shouldBe
-                    AutomaticAnswerRule.NoChoiceAmongShownOptions
+                    AutomaticAnswerRule.SingleLegalOption
             }
         }
 

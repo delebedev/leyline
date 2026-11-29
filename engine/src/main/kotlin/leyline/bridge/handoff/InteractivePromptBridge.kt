@@ -194,6 +194,45 @@ class InteractivePromptBridge(
         indices: List<Int>,
     ) = recordPolicyDefault(request.copy(route = ResolvedPromptRoute.AutoResolve(request.route.semantic, rule)), indices)
 
+    /**
+     * Record [indices] chosen for [request] without publishing it, because [gap] left
+     * nothing to ask over [gapIndices]. The answer is counted as a gap, not as an unnamed default.
+     */
+    fun recordGapAnswer(
+        request: PromptRequest,
+        gap: PromptOptionGap,
+        gapIndices: List<Int>,
+        indices: List<Int>,
+    ) {
+        recordOptionGap(request, gap, gapIndices)
+        recordPolicyDefault(request.copy(route = ResolvedPromptRoute.AutoResolve(request.route.semantic, gap = gap)), indices)
+    }
+
+    /** Every [PromptOptionGap] recorded on this bridge, oldest first. */
+    val optionGaps: List<PromptOptionGapRecord> get() = promptHistory.gaps
+
+    /** Gaps evicted from [optionGaps] by its cap. */
+    val droppedOptionGapCount: Int get() = promptHistory.droppedGaps
+
+    /** Count [gap] for the Forge options at [optionIndices] of [request]. */
+    fun recordOptionGap(
+        request: PromptRequest,
+        gap: PromptOptionGap,
+        optionIndices: List<Int>,
+        detail: String? = null,
+    ) {
+        log.warn(
+            "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
+            gap,
+            request.promptType,
+            request.route.semantic,
+            request.message,
+            optionIndices.map { request.options.getOrNull(it) },
+            detail,
+        )
+        promptHistory.recordGap(request, gap, optionIndices, detail)
+    }
+
     /** Record a confirmation answered Yes under [rule] without publishing it. */
     fun recordAutomaticAnswer(
         rule: AutomaticAnswerRule,
@@ -351,7 +390,7 @@ class InteractivePromptBridge(
         return when (val plan = UnnamedLabelChoice.plan(request) ?: return null) {
             is UnnamedLabelChoice.Plan.Automatic ->
                 plan.indices.also {
-                    recordAutomaticAnswer(request, AutomaticAnswerRule.NoChoiceAmongShownOptions, it)
+                    recordAutomaticAnswer(request, plan.rule, it)
                     prioritySignal?.markPromptResolved()
                 }
             is UnnamedLabelChoice.Plan.Ask -> requestStaticChoice(plan.request).mapNotNull(plan.shown::getOrNull)

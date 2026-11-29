@@ -231,8 +231,35 @@ Start with these fields in `*.stats.json`:
   `OfferedNotInForge`. Each finding names the `OfferDiffRule` that explains it;
   a finding without a rule fails `--strict`, as does a comparison that threw.
   `--no-offer-diff` turns the comparison off.
+- `automaticAnswersByRule`: choices answered without asking, by the
+  `AutomaticAnswerRule` that says why no choice was lost. An automatic answer
+  without a rule is an `unnamedDefaultAnswers` entry and fails `--strict`.
+- `promptOptionGaps`: player choices lost between the options Forge passed and
+  the prompt the player saw, keyed `<gap> | <asking Forge code> | <promptType> | <semantic>`.
+  `HiddenCandidates` are options in a zone the prompt family cannot show the
+  chooser, `UnmappedValue` are values with no protocol representation, and
+  `FamilyMisfit` is a prompt family that could not fit Forge's options, so the
+  player was asked a plain choice over every option instead. Section headers
+  drop under a named rule and are not gaps. Any gap fails `--strict` unless the
+  run names a known-gaps list.
 
 Use logs only after stats tell you what to search for.
+
+### Known gaps
+
+`--known-gaps <file>` judges prompt option gaps for the whole run against a
+checked-in list. The run fails on a gap the list does not name, on a malformed
+list and, unless it is a shard or a resumed run, on a listed gap it did not
+observe. Each line is one sorted gap key followed by its issue,
+`<gap> | <asking Forge code> | <promptType> | <semantic> #<issue>`; lines that
+start with `# ` are comments. Every run writes the gaps it observed in that
+format to `prompt-option-gaps.txt` in the output directory; copy a new gap's
+line from there. The list only shrinks unless a change adds a gap together with
+its issue.
+
+`just prompt-option-gate` runs the fixed matrix the CI gate uses against
+`data/simclient/known-prompt-option-gaps.txt`. A list entry is valid only for
+that matrix, so change the matrix and the list together.
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone
