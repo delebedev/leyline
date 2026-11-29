@@ -84,6 +84,11 @@ test-conformance:
 acceptance-scry suite scenario:
     cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance -PacceptanceSuites={{suite}} -PacceptanceScenarios={{scenario}} -PacceptanceScry=true
 
+# Forge-catalog probes: real Forge card scripts, no card database or test fixtures
+[group('test')]
+test-forge-catalog:
+    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testForgeCatalog
+
 # sim-client E2E suite — synthetic GRE log generation, drives full games (slow)
 [group('test')]
 test-simclient:
