@@ -13,7 +13,17 @@ internal data class ForgeCatalogDescriptor(
     val faceAliases: Map<String, List<FaceAlias>>,
     val version: String,
     /** Flavor names by the catalog name of the card they print, in variant order. */
-    val flavorNames: Map<String, List<String>> = emptyMap(),
+    val flavorNames: Map<String, List<FlavorName>> = emptyMap(),
+)
+
+/**
+ * Another printed name for a catalog card. [faceName] is the real name of the
+ * secondary face it renames; null when it names the whole card.
+ */
+@Serializable
+internal data class FlavorName(
+    val name: String,
+    val faceName: String? = null,
 )
 
 @Serializable

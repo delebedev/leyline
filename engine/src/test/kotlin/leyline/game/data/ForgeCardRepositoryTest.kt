@@ -2,7 +2,6 @@ package leyline.game.data
 
 import forge.game.keyword.Keyword
 import io.kotest.assertions.assertSoftly
-import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
@@ -28,39 +27,51 @@ class ForgeCardRepositoryTest :
             }
         }
 
-        test("catalog names include flavor names of the same card, and each resolves to it") {
+        test("every catalog name other than a face name resolves back to its card for deck entry") {
+            // A face name may also be another card's own name; that card keeps it.
+            val repo = ForgeCardRepository.open()
+            val unresolved =
+                repo.findAllGrpIds().flatMap { grpId ->
+                    val faceNames = requireNotNull(repo.findByGrpId(grpId)).linkedFaceGrpIds.mapNotNull(repo::findNameByGrpId)
+                    (repo.findNamesByGrpId(grpId) - faceNames.toSet())
+                        .filter { repo.findDeckGrpIdByName(it) != grpId }
+                        .map { "$it ($grpId)" }
+                }
+
+            unresolved shouldBe emptyList()
+        }
+
+        test("flavor names list with their card and resolve like the names they replace") {
             val repo = ForgeCardRepository.open()
             val rick = requireNotNull(repo.findGrpIdByName("Rick, Steadfast Leader"))
-            val camera = requireNotNull(repo.findGrpIdByName("Peter Parker's Camera"))
             val hauken = requireNotNull(repo.findGrpIdByName("Jacob Hauken, Inspector"))
-            val haukenNames = repo.findNamesByGrpId(hauken)
+            val haukenBack = requireNotNull(repo.findGrpIdByNameAnyFace("Hauken's Insight"))
 
             assertSoftly {
                 repo.findNamesByGrpId(rick) shouldBe listOf("Rick, Steadfast Leader", "Greymond, Avacyn's Stalwart")
-                repo.findNamesByGrpId(camera) shouldContain "Phenomena Recorder"
-                haukenNames shouldContain "Harker's Obsessive Inquiry"
-                haukenNames shouldContain "Jonathan Harker // Harker's Obsessive Inquiry"
-                for ((grpId, name) in listOf(rick, camera, hauken).flatMap { id -> repo.findNamesByGrpId(id).map { id to it } }) {
-                    withClue(name) {
-                        repo.findDeckGrpIdByName(name) shouldBe grpId
-                        repo.findDeckGrpIdByName(name.lowercase()) shouldBe grpId
-                    }
-                }
                 repo.findGrpIdByName("Greymond, Avacyn's Stalwart") shouldBe rick
-                repo.findGrpIdByName("Harker's Obsessive Inquiry") shouldBe hauken
+                repo.findDeckGrpIdByName("greymond, avacyn\u2019s stalwart") shouldBe rick
+                repo.findNamesByGrpId(hauken) shouldContain "Jonathan Harker // Harker's Obsessive Inquiry"
+                repo.findGrpIdByName("Harker's Obsessive Inquiry") shouldBe repo.findGrpIdByName("Hauken's Insight")
+                repo.findGrpIdByNameAnyFace("Harker's Obsessive Inquiry") shouldBe haukenBack
+                repo.findDeckGrpIdByName("Harker's Obsessive Inquiry") shouldBe hauken
             }
         }
 
         test("an index-opened catalog lists and resolves flavor names from the index") {
             val path = Files.createTempFile("catalog-index-", ".json")
-            val archiveHash = "c".repeat(64)
-            ForgeCardRepository.writeCatalogIndex(path, archiveHash)
-            val repo = ForgeCardRepository.open(path, archiveHash)
-            val rick = requireNotNull(ForgeCardRepository.open().findGrpIdByName("Rick, Steadfast Leader"))
+            try {
+                val archiveHash = "c".repeat(64)
+                ForgeCardRepository.writeCatalogIndex(path, archiveHash)
+                val repo = ForgeCardRepository.open(path, archiveHash)
+                val rick = requireNotNull(ForgeCardRepository.open().findGrpIdByName("Rick, Steadfast Leader"))
 
-            assertSoftly {
-                repo.findNamesByGrpId(rick) shouldBe listOf("Rick, Steadfast Leader", "Greymond, Avacyn's Stalwart")
-                repo.findDeckGrpIdByName("Greymond, Avacyn's Stalwart") shouldBe rick
+                assertSoftly {
+                    repo.findNamesByGrpId(rick) shouldBe listOf("Rick, Steadfast Leader", "Greymond, Avacyn's Stalwart")
+                    repo.findDeckGrpIdByName("Greymond, Avacyn's Stalwart") shouldBe rick
+                }
+            } finally {
+                Files.deleteIfExists(path)
             }
         }
 
