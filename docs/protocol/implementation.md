@@ -255,7 +255,7 @@ Leyline cannot play at all is `absent`.
 | Dash | `CastRails`, `BoundCard` | `implemented` |
 | [Decayed](mechanics/Decayed.md) | `PersistentTemporaryFeedBuilder`, `ProjectionCardReferences`, `StateMapper` | `implemented` |
 | Delve | `CostPaymentCoordinator` | `implemented` |
-| [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver` | `implemented` |
+| [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver` | `partial` |
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject` | `implemented` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
@@ -1360,6 +1360,21 @@ grouped by family, then by entity.
   - Leyline: emits no casualty row; casualty is paid as a binary keyword cost
     without a casting-time-option annotation.
   - Owner: `AnnotationBuilder.castingTimeOption`
+
+#### Discover
+
+- **`diverges`** — [Discover.reveal-affector](mechanics/Discover.md#Discover.reveal-affector)
+  - Contract: each card Discover exiles moves Library to Exile with the
+    Discover ability as `affectorId`.
+  - Leyline: when an activated ability of a sacrificed permanent discovers,
+    names that permanent's graveyard instance instead of the resolving ability.
+  - Owner: `GameEventCollector`, `TransferAnnotations`
+- **`diverges`** — [Discover.residue](mechanics/Discover.md#Discover.residue)
+  - Contract: after an accepted cast, each other exiled card moves Exile to
+    Library with `category` `Put` and the Discover ability as `affectorId`.
+  - Leyline: moves it with the generic `ZoneTransfer` category and no
+    `affectorId`.
+  - Owner: `TransferCategoryResolver`, `TransferAnnotations`
 
 #### Disguise
 
