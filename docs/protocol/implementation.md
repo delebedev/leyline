@@ -146,6 +146,8 @@ Rows are grouped by family and sorted by entity name.
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `partial` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
+| [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter` | `implemented` |
+| [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter` | `implemented` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
 | [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `implemented` |
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler` | `implemented` |
@@ -197,8 +199,6 @@ the table above when its page is written.
 | `ModifiedColor` | — | `absent` |
 | `ModifiedLife` | `AnnotationBuilder.modifiedLife` | emitted |
 | `ModifiedName` | — | `absent` |
-| `ModifiedPower` | `AnnotationBuilder.modifiedPower`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter` | emitted |
-| `ModifiedToughness` | `AnnotationBuilder.modifiedToughness`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter` | emitted |
 | `MultistepEffectComplete` | — | `absent` |
 | `MultistepEffectStarted` | — | `absent` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted` | emitted |

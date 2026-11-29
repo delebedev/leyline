@@ -102,16 +102,6 @@ class AnnotationShapeConformanceTest :
             detailKeys(ann) shouldBe setOf("life")
         }
 
-        test("ModifiedPower shape: no required keys") {
-            val ann = AnnotationBuilder.modifiedPower(1.iid)
-            detailKeys(ann) shouldBe emptySet()
-        }
-
-        test("ModifiedToughness shape: no required keys") {
-            val ann = AnnotationBuilder.modifiedToughness(1.iid)
-            detailKeys(ann) shouldBe emptySet()
-        }
-
         test("LossOfGame shape: {reason}") {
             val ann = AnnotationBuilder.lossOfGame(1.sid, AnnotationLossReason.LifeTotal)
             detailKeys(ann) shouldBe setOf("reason")
@@ -265,8 +255,7 @@ class AnnotationShapeConformanceTest :
                 // --- Medium frequency ---
                 "NewTurnStarted" to emptySet(),
                 "DamageDealt" to setOf("damage", "markDamage", "type"),
-                "ModifiedToughness" to emptySet(), // all detail keys are optional
-                "ModifiedPower" to emptySet(), // all detail keys are optional
+                // ModifiedPower and ModifiedToughness are co-types; their keys belong to the Counter or LayeredEffect row.
                 "ModifiedLife" to setOf("life"),
                 "SyntheticEvent" to setOf("type"),
                 // --- Rare types ---
@@ -318,8 +307,6 @@ class AnnotationShapeConformanceTest :
                 "ResolutionStart" to detailKeys(AnnotationBuilder.resolutionStart(1.iid, 1.grp)),
                 "NewTurnStarted" to detailKeys(AnnotationBuilder.newTurnStarted(1.sid)),
                 "DamageDealt" to detailKeys(AnnotationBuilder.damageDealt(1.iid, 2.wid, 3, DamageSourceKind.Combat)),
-                "ModifiedToughness" to detailKeys(AnnotationBuilder.modifiedToughness(1.iid)),
-                "ModifiedPower" to detailKeys(AnnotationBuilder.modifiedPower(1.iid)),
                 "ModifiedLife" to detailKeys(AnnotationBuilder.modifiedLife(1.sid, -3)),
                 "SyntheticEvent" to detailKeys(AnnotationBuilder.syntheticEvent(1.iid, 1.sid)),
                 "TokenCreated" to detailKeys(AnnotationBuilder.tokenCreated(1.iid)),

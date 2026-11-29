@@ -540,24 +540,6 @@ object AnnotationBuilder {
             .addDetails(int32Detail(DetailKeys.LINK_TYPE, 2))
             .build()
 
-    /** Card's power changed. State parser — P/T values from gameObject fields, not annotation.
-     *  Optional details (context needed): effect_id, counter_type, count, sourceAbilityGRPID. */
-    fun modifiedPower(instanceId: InstanceId): AnnotationInfo =
-        AnnotationInfo
-            .newBuilder()
-            .addType(AnnotationType.ModifiedPower)
-            .addAffectedIds(instanceId.value)
-            .build()
-
-    /** Card's toughness changed. State parser — P/T values from gameObject fields, not annotation.
-     *  Optional details (context needed): effect_id, counter_type, count, sourceAbilityGRPID. */
-    fun modifiedToughness(instanceId: InstanceId): AnnotationInfo =
-        AnnotationInfo
-            .newBuilder()
-            .addType(AnnotationType.ModifiedToughness)
-            .addAffectedIds(instanceId.value)
-            .build()
-
     /**
      * Player lost the game. client annotation type 2 (LossOfGame_af5a).
      * [affectedPlayerSeatId] = seat of the losing player.

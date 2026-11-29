@@ -244,13 +244,8 @@ object MechanicAnnotations {
                 }
                 is GameEvent.PowerToughnessChanged -> {
                     val instanceId = idResolver(ev.cardId)
-                    if (ev.oldPower != ev.newPower) {
-                        annotations.add(AnnotationBuilder.modifiedPower(instanceId))
-                    }
-                    if (ev.oldToughness != ev.newToughness) {
-                        annotations.add(AnnotationBuilder.modifiedToughness(instanceId))
-                    }
-                    // P/T modification event for buff animation
+                    // P/T modification event for buff animation. ModifiedPower and ModifiedToughness
+                    // travel only as persistent co-types of the Counter or LayeredEffect row behind the change.
                     val powerDelta = ev.newPower - ev.oldPower
                     val toughnessDelta = ev.newToughness - ev.oldToughness
                     if (powerDelta != 0 || toughnessDelta != 0) {
