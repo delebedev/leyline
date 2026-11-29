@@ -21,7 +21,7 @@ internal fun localizeGrantedKeyword(keyword: String): AbilityLocalization? {
     // that cost, and a catalog definition has none, so the definition's reminder
     // template is formatted with "its mana cost" instead.
     if (definition !is KeywordWithCost) {
-        return AbilityLocalization(definition.reminderText, mana, definition.title)
+        return AbilityLocalization(definition.reminderText, mana, definition.title, declaration = keyword)
     }
     val hostCostKeyword = takesHostCost(definition)
     val symbolicCost = definition.costString == "ManaCost" || (hostCostKeyword && definition.keyword.reminderText.contains("%s"))
@@ -30,6 +30,7 @@ internal fun localizeGrantedKeyword(keyword: String): AbilityLocalization? {
             definition.reminderText,
             mana,
             if (hostCostKeyword) definition.keyword.toString() else definition.title,
+            declaration = keyword,
         )
     }
 
@@ -44,7 +45,7 @@ internal fun localizeGrantedKeyword(keyword: String): AbilityLocalization? {
         }
     val costDescription = "Its ${name.lowercase()} cost is equal to its mana cost${reduction.orEmpty()}."
     val reminder = definition.keyword.reminderText.replace("%s", "its mana cost")
-    return AbilityLocalization("$reminder $costDescription", mana, name)
+    return AbilityLocalization("$reminder $costDescription", mana, name, declaration = keyword)
 }
 
 /**

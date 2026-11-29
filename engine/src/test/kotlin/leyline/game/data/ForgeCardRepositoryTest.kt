@@ -25,17 +25,28 @@ class ForgeCardRepositoryTest :
             }
         }
 
-        test("keyword-granted activated abilities read as their keyword title instead of the script declaration") {
+        test("keyword rows read as their keyword title and keep the script declaration") {
             val repo = ForgeCardRepository.open()
 
-            fun keywordTexts(name: String): List<String> {
-                val data = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName(name))))
+            fun keywordRows(grpId: Int): List<AbilityLocalization> {
+                val data = requireNotNull(repo.findByGrpId(grpId))
                 return data.abilityIds
                     .zip(data.abilityKinds)
                     .filter { it.second == SlotKind.Keyword }
-                    .map { requireNotNull(repo.findAbilityLocalization(it.first.first)).text }
+                    .map { requireNotNull(repo.findAbilityLocalization(it.first.first)) }
             }
+
+            fun keywordRows(name: String): List<AbilityLocalization> = keywordRows(requireNotNull(repo.findGrpIdByName(name)))
+
+            fun keywordTexts(name: String): List<String> = keywordRows(name).map { it.text }
+            val cultist = requireNotNull(repo.findGrpIdByName("Cultist of the Absolute"))
+            val grantedWard = requireNotNull(repo.findGrantedKeywordAbilityGrpId(cultist, "Ward:PayLife<3>"))
             assertSoftly {
+                keywordRows("Wizard's Staff").map { it.declaration } shouldBe listOf("Equip:1:Wizard.YouCtrl:Wizard you control", "Equip:3")
+                keywordRows("Smuggler's Copter").map { it.declaration } shouldBe listOf("Flying", "Crew:1")
+                keywordRows(requireNotNull(repo.findTokenGrpIdByScript("w_1_1_human_ward"))).map { it.declaration } shouldBe
+                    listOf("Ward:2")
+                repo.findAbilityLocalization(grantedWard)?.declaration shouldBe "Ward:PayLife<3>"
                 keywordTexts("Wizard's Staff") shouldBe listOf("Equip Wizard you control {1}", "Equip {3}")
                 keywordTexts("Bonesplitter") shouldBe listOf("Equip {1}")
                 keywordTexts("Darksteel Garrison") shouldBe listOf("Fortify {3}")
