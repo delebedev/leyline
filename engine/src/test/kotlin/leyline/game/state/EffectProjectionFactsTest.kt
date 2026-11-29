@@ -1,5 +1,6 @@
 package leyline.game.state
 
+import forge.game.keyword.Keyword
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -172,6 +173,33 @@ class EffectProjectionFactsTest :
             assertSoftly {
                 keyword.staticId shouldBe 0L
                 keyword.affectorForgeCardId shouldBe null
+            }
+        }
+
+        test("one grant's keywords keep definition order whatever order Forge enumerates them") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    repeat(2) { addCard("Grizzly Bears", human, ZoneType.Battlefield) }
+                }
+            val (forward, reversed) =
+                board.human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .toList()
+            val granted = listOf("Flying", "First Strike", "Deathtouch", "Haste", "Lifelink", "Trample", "Vigilance", "Reach")
+            forward.addChangedCardKeywords(granted, null, false, 401L, null)
+            reversed.addChangedCardKeywords(granted.reversed(), null, false, 401L, null)
+
+            val byCard =
+                board.bridge
+                    .materializeEffectProjectionFacts()
+                    .keywordEntries
+                    .groupBy({ it.forgeCardId }, { Keyword.smartValueOf(it.keyword) })
+            val definitionOrder = granted.map(Keyword::smartValueOf).sortedBy { it.ordinal }
+
+            assertSoftly {
+                byCard.getValue(ForgeCardId(forward.id)) shouldBe definitionOrder
+                byCard.getValue(ForgeCardId(reversed.id)) shouldBe definitionOrder
             }
         }
     })

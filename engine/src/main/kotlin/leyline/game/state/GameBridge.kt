@@ -8,6 +8,7 @@ import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardCollectionView
 import forge.game.keyword.Keyword
+import forge.game.keyword.KeywordInterface
 import forge.game.player.Player
 import forge.game.player.PlayerView
 import forge.game.spellability.SpellAbility
@@ -2030,7 +2031,7 @@ class GameBridge(
                 val keywordTable = card.changedCardKeywords
                 if (!keywordTable.isEmpty) {
                     for (cell in keywordTable.cellSet()) {
-                        for (keyword in cell.value.keywords) {
+                        for (keyword in grantOrder(cell.value.keywords)) {
                             keywords +=
                                 EffectProjectionFacts.KeywordEntry(
                                     forgeCardId = forgeCardId,
@@ -2093,6 +2094,12 @@ class GameBridge(
             battlefieldEarthbendSignatures = earthbendSignatures,
         )
     }
+
+    /**
+     * Keywords of one grant, ordered by keyword definition. Forge groups them under hash-ordered keyword keys,
+     * and the order assigns each grant's effect and occurrence ids, so it must not vary between runs.
+     */
+    private fun grantOrder(keywords: Iterable<KeywordInterface>): List<KeywordInterface> = keywords.sortedBy { it.keyword.ordinal }
 
     private fun boostSourceByStaticId(cards: List<Card>): Map<Long, Card> =
         buildMap {
