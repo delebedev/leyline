@@ -66,6 +66,8 @@ jobs:
 
       - id: start
         name: Record the review start, the reviewed head and the earlier rounds
+        # bash with pipefail, so a failed lookup in a pipe counts as failed.
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -109,8 +111,9 @@ jobs:
           echo "Previous reviewed head: ${prev:-none}; mode: $mode"
 
           # Every review thread this workflow started. Replies count only from
-          # people who can merge and from this workflow, since anyone may comment
-          # on a public pull request.
+          # people who can merge, since anyone may comment on a public pull
+          # request; this workflow's own replies are left out, so a thread that a
+          # maintainer reopens is judged afresh.
           if ! gh api graphql --paginate -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
               query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
                 repository(owner: $owner, name: $name) {
@@ -129,7 +132,7 @@ jobs:
                 id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
                 finding: .comments.nodes[0].body,
                 replies: [.comments.nodes[1:][]
-                  | select(.author.login == "github-actions" or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
+                  | select(.author.login != "github-actions" and (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
                   | {author: .author.login, body}]
               })' > "$DIR/threads.json"; then
             echo '[]' > "$DIR/threads.json"
@@ -154,9 +157,9 @@ jobs:
                 echo "The review target $prev..$head holds the commits pushed since the last complete review of this pull request, which reviewed $prev. Review that range and the code it directly affects; the rest of the pull request was reviewed already."
                 echo "A problem that was already in the code at $prev, which the new commits neither cause nor change, is one the earlier review missed. Post it only when it is a real defect, and start its comment with \`Advisory (previously missed):\` before the severity word. Problems that the new commits cause, also on lines they leave unchanged, are ordinary findings."
               fi
-              echo "Earlier review threads on this pull request are listed below; $DIR/threads.json has each in full with its replies. Do not post a finding that an earlier thread already raises, whatever its state, even at another line: another step follows those threads up. The one exception is a problem that a resolved thread records as fixed and that the new commits bring back: post it as a new finding."
+              echo "Earlier review threads on this pull request are listed below; $DIR/threads.json has each in full with its replies. Do not post a finding that an earlier thread already raises about the same code, whatever its state: another step follows those threads up. Post it anyway when the new commits bring back a problem that a resolved thread records as fixed, or copy a known problem into other code. An outdated thread's line is from an earlier commit."
               echo
-              jq -r '.[] | "- \(if .resolved then "resolved" else "open" end)\(if .outdated then ", outdated" else "" end) `\(.path):\(.line)`: \(.finding | gsub("\\s+"; " ") | .[0:400])"' "$DIR/threads.json"
+              jq -r '.[-60:][] | "- \(if .resolved then "resolved" else "open" end)\(if .outdated then ", outdated" else "" end) `\(.path):\(.line)`: \(.finding | gsub("\\s+"; " ") | .[0:300])"' "$DIR/threads.json"
             } > "$DIR/system-prompt.md"
             echo "review_args=--add-dir $DIR" >> "$GITHUB_OUTPUT"
             {
@@ -165,14 +168,14 @@ jobs:
               echo "SYSTEM_PROMPT_END"
             } >> "$GITHUB_OUTPUT"
           fi
-          # A follow-up reads its range with git; without `gh pr diff` it cannot
-          # widen itself to the whole pull request.
-          tools="Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),mcp__github_inline_comment__create_inline_comment"
+          # A follow-up reads its range with git and has no `gh pr diff`, so the
+          # whole pull request diff is not handed to it.
+          tools="Read,Glob,Grep,Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),mcp__github_inline_comment__create_inline_comment"
           if [ "$mode" = delta ]; then
             echo "target=$prev..$head" >> "$GITHUB_OUTPUT"
           else
             echo "target=$PR" >> "$GITHUB_OUTPUT"
-            tools="$tools,Bash(gh pr diff:*),Bash(gh pr view:*)"
+            tools="$tools,Bash(gh pr diff:*)"
           fi
           echo "review_tools=$tools" >> "$GITHUB_OUTPUT"
 
@@ -311,17 +314,20 @@ jobs:
             if [ "$CLASSIFY_OUTCOME" != success ] || ! jq -e '.threads | type == "array"' <<<"$CLASSIFIED" >/dev/null 2>&1; then
               add_incomplete "- The earlier threads could not be sorted."
             else
-              while IFS=$'\t' read -r id status reason; do
+              while read -r entry; do
+                id=$(jq -r .id <<<"$entry")
+                status=$(jq -r .status <<<"$entry")
+                reason=$(jq -r .reason <<<"$entry")
                 case "$status" in
                   fixed) text="Fixed as of $short: $reason" ;;
                   answered) text="Settled by the reply: $reason" ;;
                   *) continue ;;
                 esac
-                if gh api graphql -F thread="$id" -F body="$text" -f query='
+                if gh api graphql -f thread="$id" -f body="$text" -f query='
                     mutation($thread: ID!, $body: String!) {
                       addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id } }
                     }' >/dev/null &&
-                  gh api graphql -F thread="$id" -f query='
+                  gh api graphql -f thread="$id" -f query='
                     mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { isResolved } } }' >/dev/null; then
                   resolved=$((resolved + 1))
                 else
@@ -329,7 +335,7 @@ jobs:
                 fi
               done < <(jq -r --slurpfile open "$DIR/open-threads.json" '
                 ($open[0] | map(.id)) as $ids
-                | .threads[] | select(.id as $id | $ids | index($id)) | [.id, .status, (.reason | gsub("[\t\n]"; " "))] | @tsv' <<<"$CLASSIFIED")
+                | .threads[] | select(.id as $id | $ids | index($id)) | .reason |= gsub("\n"; " ") | tojson' <<<"$CLASSIFIED")
             fi
           fi
 
@@ -377,13 +383,15 @@ jobs:
             | "- `\(.path):\(.line // .originalLine)` \(.comments.nodes[0].body | sub("^\\W*Important\\W*"; ""; "i") | split("\n")[0] | .[0:160])"' open.json)
           # A finding the review could not anchor to a changed line stays in its
           # result text, so the result naming more Important findings than were
-          # posted means some did not post. Advisory findings count on both sides.
+          # posted means some did not post. A follow-up skips this check: it
+          # leaves out findings that earlier threads hold, and its advisory
+          # findings may sit outside the diff, so its count would not match.
           stated=$(jq -r '.result // "" | [
               ([scan("🔴[^\n`]*`[^`\n]+`")] | length),
               ([scan("\"severity\"\\s*:\\s*\"important\"")] | length)
             ] | max' <<<"$result")
           posted=$(jq '[.[] | select(.body | test("^\\W*(Advisory[^:]*:\\W*)?Important"; "i"))] | length' findings.json)
-          if [ "$stated" -gt "$posted" ]; then
+          if [ "$MODE" = full ] && [ "$stated" -gt "$posted" ]; then
             important="${important:+$important
           }- Important findings did not post inline; see this run's summary."
           fi
@@ -422,7 +430,7 @@ jobs:
             if [ -n "$CLASSIFIED" ]; then
               echo
               echo "### Earlier threads"
-              jq -r '.threads[]? | "- \(.status): \(.reason)"' <<<"$CLASSIFIED"
+              jq -r '.threads[]? | "- \(.status): \(.reason)"' <<<"$CLASSIFIED" || true
             fi
             echo
             jq -r '.result // ""' <<<"$result"
