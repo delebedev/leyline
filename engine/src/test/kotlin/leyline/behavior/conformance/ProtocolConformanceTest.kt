@@ -7,11 +7,13 @@ import leyline.IntegrationTag
 import leyline.acceptance.AcceptanceSuiteLoader
 import leyline.acceptance.MatchdoorAcceptanceExecutor
 import leyline.testkit.ProtocolContract
+import leyline.testkit.verifyRejectsMutations
 
 /**
  * Executes every authored protocol contract against its deterministic acceptance scenario.
  * Scenario steps own gameplay intent; YAML owns the emitted protocol obligations.
- * Checker regressions run separately, so adding a contract requires no Kotlin dispatch.
+ * Each contract must accept the emitted messages and reject their generic mutations,
+ * so adding a contract requires no Kotlin.
  */
 class ProtocolConformanceTest :
     FunSpec({
@@ -23,7 +25,7 @@ class ProtocolConformanceTest :
             test("${identity.first}/${identity.second}") {
                 val scenario = AcceptanceSuiteLoader.load(identity.first).scenarios.single { it.id == identity.second }
                 MatchdoorAcceptanceExecutor().runScenario(scenario) { messages ->
-                    ProtocolContract.verifyAll(contracts, messages)
+                    ProtocolContract.verifyAll(contracts, messages) { it.verifyRejectsMutations(messages) }
                 } shouldBe scenario.steps.size
             }
         }

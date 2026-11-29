@@ -60,3 +60,6 @@ windows:
     before: completed
     count: {type: ZoneTransfer, fields: {details.category: [Sacrifice]}, equals: {affectorId: started.affectorId}}
     exactly: 6
+accepts:
+  - mutation: "drop changed"
+    reason: six sacrifices emit six reallocation and transfer pairs; the next pair binds

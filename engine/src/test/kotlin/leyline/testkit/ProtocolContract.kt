@@ -31,13 +31,22 @@ class ProtocolContract private constructor(
     private val frames: List<List<Map<String, Any?>>>,
     private val counts: List<Map<String, Any?>>,
     private val windows: List<Map<String, Any?>>,
+    /** Generic mutations this contract deliberately accepts, as `drop <event>` or `alter <event> <selector>`. */
+    internal val accepts: Set<String>,
 ) {
+    internal val events: List<Map<String, Any?>> get() = frames.flatten()
+
+    fun verify(messages: List<GREToClientMessage>) {
+        bind(messages)
+    }
+
     /**
      * Selects one matching start, then checks the first eligible event at each step.
      * An explicit `where` skips unrelated interactions without skipping contradictory
      * fields on the selected interaction. Later frames may continue in the same message.
+     * Returns the event bound to each contract event id.
      */
-    fun verify(messages: List<GREToClientMessage>) {
+    internal fun bind(messages: List<GREToClientMessage>): Map<String, ContractEvent> {
         val projection = projectContract(messages)
         val events = projection.events
         val bound = mutableMapOf<String, ContractEvent>()
@@ -82,6 +91,7 @@ class ProtocolContract private constructor(
             }
         }
         verifyWindows(projection, bound)
+        return bound
     }
 
     private fun verifyWindows(
@@ -123,13 +133,14 @@ class ProtocolContract private constructor(
     }
 
     companion object {
-        /** Evaluate sibling contracts before collecting their named failures. */
+        /** Run [check] on sibling contracts before collecting their named failures. */
         fun verifyAll(
             contracts: List<ProtocolContract>,
             messages: List<GREToClientMessage>,
+            check: (ProtocolContract) -> Unit = { it.verify(messages) },
         ) {
             require(contracts.isNotEmpty()) { "no protocol contracts" }
-            val results = contracts.map { contract -> contract.name to runCatching { contract.verify(messages) } }
+            val results = contracts.map { contract -> contract.name to runCatching { check(contract) } }
             assertSoftly {
                 for ((name, result) in results) {
                     withClue(name) { result.exceptionOrNull() shouldBe null }
@@ -147,7 +158,7 @@ class ProtocolContract private constructor(
         fun parse(text: String): ProtocolContract {
             val options = LoaderOptions().apply { isAllowDuplicateKeys = false }
             val root = Yaml(SafeConstructor(options)).load<Any?>(text).map()
-            root.keysOnly("name", "scenario", "frames", "counts", "windows")
+            root.keysOnly("name", "scenario", "frames", "counts", "windows", "accepts")
             val scenario = root["scenario"].map()
             scenario.keysOnly("suite", "id")
             val ids = mutableSetOf<String>()
@@ -162,7 +173,19 @@ class ProtocolContract private constructor(
                             .list()
                             .map { rawEvent ->
                                 val event = rawEvent.map()
-                                event.keysOnly("id", "type", "lane", "op", "keys", "fields", "present", "equals", "sameRow", "where")
+                                event.keysOnly(
+                                    "id",
+                                    "type",
+                                    "lane",
+                                    "op",
+                                    "keys",
+                                    "fields",
+                                    "present",
+                                    "equals",
+                                    "contains",
+                                    "sameRow",
+                                    "where",
+                                )
                                 validatePattern(event, ids)
                                 require(ids.add(event.string("id"))) { "duplicate event id" }
                                 event
@@ -173,14 +196,30 @@ class ProtocolContract private constructor(
                     val count = raw.map()
                     count.keysOnly("match", "exactly")
                     val pattern = count["match"].map()
-                    pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "sameRow")
+                    pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "contains", "sameRow")
                     validatePattern(pattern, ids)
                     require(count["exactly"] is Int && (count["exactly"] as Int) >= 0) { "invalid exact count" }
                     count
                 } ?: emptyList()
             val windows = root["windows"]?.list()?.map { it.map() } ?: emptyList()
             validateWindows(windows, frames.flatten())
-            return ProtocolContract(root.string("name"), scenario.string("suite"), scenario.string("id"), frames, counts, windows)
+            val accepts =
+                root["accepts"]?.list()?.map { raw ->
+                    val accept = raw.map()
+                    accept.keysOnly("mutation", "reason")
+                    require(accept.string("reason").isNotBlank()) { "accepted mutation needs a reason" }
+                    accept.string("mutation").also { validateMutation(it, frames.flatten()) }
+                } ?: emptyList()
+            require(accepts.toSet().size == accepts.size) { "duplicate accepted mutation" }
+            return ProtocolContract(
+                root.string("name"),
+                scenario.string("suite"),
+                scenario.string("id"),
+                frames,
+                counts,
+                windows,
+                accepts.toSet(),
+            )
         }
     }
 }
@@ -203,14 +242,21 @@ private fun matches(
     for ((selector, expected) in pattern["fields"]?.map().orEmpty()) {
         if (select(event.values, selector) != expected) return false
     }
-    for ((selector, reference) in pattern["equals"]?.map().orEmpty()) {
-        val value = reference as String
-        val other = bound[value.substringBefore('.')]
-        val expected = other?.let { select(it.values, value.substringAfter('.')) } ?: return false
-        if (select(event.values, selector) != expected) return false
-    }
-    return true
+    val equal =
+        pattern["equals"]?.map().orEmpty().all { (selector, reference) ->
+            referenced(reference as String, bound)?.let { select(event.values, selector) == it } == true
+        }
+    val contained =
+        pattern["contains"]?.map().orEmpty().all { (selector, reference) ->
+            referenced(reference as String, bound)?.let { (select(event.values, selector) as? List<*>)?.contains(it) } == true
+        }
+    return equal && contained
 }
+
+private fun referenced(
+    reference: String,
+    bound: Map<String, ContractEvent>,
+): Any? = bound[reference.substringBefore('.')]?.let { select(it.values, reference.substringAfter('.')) }
 
 private fun kindMatches(
     event: ContractEvent,
@@ -247,6 +293,9 @@ private fun validateSelector(selector: String) {
         "unknown selector $selector"
     }
     require(selector.split('.').all { segment.matches(it) }) { "invalid selector $selector" }
+    require('.' in selector || selector.substringBefore('[') !in setOf("state", "details", "detailTypes", "raw")) {
+        "selector $selector names no field"
+    }
     require(
         selector.split('.').all { part ->
             val index = segment.matchEntire(part)!!.groupValues[2]
@@ -255,7 +304,7 @@ private fun validateSelector(selector: String) {
     ) { "invalid selector index $selector" }
 }
 
-private fun select(
+internal fun select(
     values: Map<String, Any?>,
     selector: String,
 ): Any? {
@@ -304,7 +353,7 @@ private fun validatePattern(
             "invalid expected value for $selector"
         }
     }
-    for ((selector, reference) in pattern["equals"]?.map().orEmpty()) {
+    for ((selector, reference) in pattern["equals"]?.map().orEmpty() + pattern["contains"]?.map().orEmpty()) {
         validateSelector(selector)
         require(reference is String && '.' in reference && reference.substringBefore('.') in ids) { "unknown event reference $reference" }
         validateSelector(reference.substringAfter('.'))
@@ -376,7 +425,7 @@ private fun validateWindows(
                 require(window["exactly"] is Int && (window["exactly"] as Int) >= 0) { "invalid window count" }
             }
             val pattern = (window["absent"] ?: window["count"] ?: window["exists"]).map()
-            pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "sameRow")
+            pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "contains", "sameRow")
             validatePattern(pattern, ids.toSet())
         }
         val start = window.string(if (window["holds"] != null) "holds" else "after")

@@ -95,3 +95,6 @@ counts:
     exactly: 0
   - match: {type: ResolutionComplete, lane: transient, equals: {affectorId: "cast-reallocated.details.new_id[0]"}}
     exactly: 1
+accepts:
+  - mutation: "drop targets"
+    reason: the target request is sent again after the selection with the same fields

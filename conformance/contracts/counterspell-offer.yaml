@@ -37,3 +37,10 @@ frames:
         where: {fields: {details.actionType: [1]}}
         fields: {details.actionType: [1], details.abilityGrpId: [0], affectorId: 1}
         equals: {affectedIds: reallocated.details.new_id}
+accepts:
+  - mutation: "drop source"
+    reason: source names the hand card by any emission; a later emission binds the same instance
+  - mutation: "alter source raw.zoneId"
+    reason: source names the hand card by any emission; a later emission binds the same instance
+  - mutation: "alter source raw.controllerSeatId"
+    reason: source names the hand card by any emission; a later emission binds the same instance

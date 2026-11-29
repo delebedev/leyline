@@ -1,5 +1,5 @@
 ---
-summary: "Bounded protocol contracts over deterministic acceptance scenarios, a CI lane, and separate checker regressions."
+summary: "Bounded protocol contracts over deterministic acceptance scenarios, generic mutation rejection, a CI lane, and checker regressions."
 read_when:
   - "running or extending protocol conformance checks"
   - "deciding which lifecycle assertions can replace duplicate session tests"
@@ -97,24 +97,27 @@ competing waiters, interruption and cleanup remain separate mechanism tests.
 
 Checker regression coverage is separate from the conformance driver.
 [`ProtocolContractTest`](../engine/src/test/kotlin/leyline/testkit/ProtocolContractTest.kt)
-runs pure parsing and matching regressions in the unit lane.
-[`ProtocolContractMutationTest`](../engine/src/test/kotlin/leyline/testkit/ProtocolContractMutationTest.kt)
-runs selected scenarios in the integration lane, verifies each baseline, then
-requires its contract to reject altered project-generated output:
-duplicate or wrong damage, premature retirement, empty target groups, incorrect
-source, prompt parameters or undo flags, untapped mana sources, incorrect payment
-sources, incorrect token parents or sources, remaining Boast uses, and missing
-retirement, reintroduced retired rows, contradictory row updates,
-incorrect optional-decision identities or life payments, incorrect
-Disturb source zones, incorrect Omen destinations, string or incorrect Defense
-counter types, incorrect counter deltas and counts, and missing counter-row
-retirement, incorrect solve progress and designation, duplicate solve triggers,
-incorrect delayed holder identities or exile destination, and premature Ward
-ability retirement, incorrect transformation faces or identity, mismatched Discover
-cast offers, broken stack reallocation, and early casting-option creation or retirement, wrong foretell state or action, broken cycling identities or retirement, and incorrect selection bounds, source, ordering domain or repeated selection, incorrect attachment/action/layer identities, cast permissions and alternative costs, return identities, and option-row updates or reintroduction.
-Each regression scenario runs once, grouped by `(suite, id)`; mutations reuse its messages.
-Sibling baseline and mutation checks retain independent named failures. The conformance lane only discovers,
-executes, and verifies authored contracts.
+runs pure parsing, matching and mutation-check regressions in the unit lane.
+
+The conformance lane also requires each contract to reject generic mutations of
+the messages it accepted. For every bound event it removes that event, and for every
+field the event pins in `fields` or `equals` it alters that field at its wire location.
+Integers become `0`, or `1` when already `0`; enums take another value; messages are
+cleared; a pinned `length` gains one element. Each `present` selector instead has its
+field, list element or detail removed. A contract that still
+accepts the altered stream fails. When the stream legitimately offers a second match,
+list the mutation under `accepts` with a reason:
+
+```yaml
+accepts:
+  - mutation: "drop target-prompt"
+    reason: the target request is sent again after the selection with the same fields
+  - mutation: "alter source raw.zoneId"
+    reason: source names the card by any emission; a later emission binds the same instance
+```
+
+The accepted set must equal the listed set, so a listed mutation the contract now
+rejects also fails. Adding a contract needs no Kotlin.
 
 Keep mechanism, concurrency, cancellation, transport, and head presentation
 tests. Remove a duplicate lifecycle test only after a contract proves every
@@ -128,7 +131,8 @@ are separate lists even though both use the persistent lane. A later frame may
 continue in the same message without reusing an already selected wire entry.
 Multiple types on one annotation share that entry’s position.
 An event matches `type`, optional `lane` and `op`, exact detail `keys`, typed
-`fields`, positive `present` selectors, and `equals` references to earlier events. `sameRow` relates persistent
+`fields`, positive `present` selectors, `equals` references to earlier events, and
+`contains` references whose value must appear in the selected list. `sameRow` relates persistent
 row introduction and deletion. Field selectors support protobuf `raw` fields,
 normalized `details`, `detailTypes`, identities, array indices, and `length`.
 The normalized `gameStateId` is the GSM’s state identity or a separate GRE message’s

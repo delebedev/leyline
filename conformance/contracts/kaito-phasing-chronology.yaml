@@ -42,3 +42,10 @@ counts:
     exactly: 1
   - match: {type: PhasedOut, lane: transient}
     exactly: 1
+accepts:
+  - mutation: "drop upkeep"
+    reason: the phase-in message carries two identical upkeep rows, though one row per step is expected (#950); the second binds
+  - mutation: "alter upkeep details.phase"
+    reason: the phase-in message carries two identical upkeep rows, though one row per step is expected (#950); the second binds
+  - mutation: "alter upkeep details.step"
+    reason: the phase-in message carries two identical upkeep rows, though one row per step is expected (#950); the second binds
