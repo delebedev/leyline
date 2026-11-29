@@ -200,7 +200,10 @@ class MatchFlowHarness(
         aiRef = bridge.getPlayer(opponentSeatId)
     }
 
-    /** Start game, keep hand, advance to first real-action phase through MatchConnection. */
+    /**
+     * Start game, keep hand, advance to the first human Main1 action window through MatchConnection.
+     * Returns earlier when the engine first asks the human seat another decision.
+     */
     fun connectAndKeep(aiScript: List<ScriptedAction>? = null) {
         GameBootstrap.initializeCardDatabase(quiet = true)
         val repo = cardRepositoryForConstructedDecks()
@@ -242,7 +245,8 @@ class MatchFlowHarness(
                         !isAiTurn() &&
                         pending?.state?.kind == PendingActionKind.PRIORITY
                 messagesSince(outputStart).any(humanMain1) ||
-                    humanMain1Pending
+                    humanMain1Pending ||
+                    awaitsHumanDecision(pending?.state?.kind)
             }
         }
         bridge.actionBridge(seatId).getPending()?.let { pending ->
@@ -251,6 +255,19 @@ class MatchFlowHarness(
             }
         }
         if (fullControl) updateSettings(SettingsMessage.newBuilder().setAutoPassOption(AutoPassOption.FullControl).build())
+    }
+
+    /**
+     * A prompt published before the first human main-phase window ends the startup wait:
+     * the engine waits for its answer, so the caller answers it instead of the bridge timeout.
+     * Prompts that [drainSink] answers automatically keep the wait going.
+     */
+    private fun awaitsHumanDecision(pendingKind: PendingActionKind?): Boolean {
+        if (pendingKind == PendingActionKind.DECLARE_ATTACKERS || pendingKind == PendingActionKind.DECLARE_BLOCKERS) return true
+        if (!bridge.hasPendingNonActionInteraction()) return false
+        if (responseMode != HeadlessResponseMode.AutoForTests) return true
+        val blocking = bridge.cutCoordinator.currentBlockingInteraction()?.interaction
+        return blocking !is BlockingInteraction.Optional && blocking !is BlockingInteraction.Numeric
     }
 
     /** Start puzzle game from classpath resource, advance to first action phase. */

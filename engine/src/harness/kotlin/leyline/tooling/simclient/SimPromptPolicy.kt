@@ -94,6 +94,8 @@ internal open class GreedyPromptPolicy(
                 SimPromptResponse(respondOptionalAction())
             GREMessageType.NumericInputReq_695e ->
                 SimPromptResponse(respondNumericInput(prompt.msg))
+            GREMessageType.StringInputReq_695e ->
+                SimPromptResponse(respondCardName(prompt.msg))
             GREMessageType.AssignDamageReq_695e ->
                 SimPromptResponse(respondAssignDamage(prompt.msg))
             GREMessageType.IntermissionReq_695e ->
@@ -295,12 +297,25 @@ internal open class GreedyPromptPolicy(
 
     private fun respondNumericInput(msg: GREToClientMessage): SimDecision = DefaultDecisions.numericInput(msg)
 
+    private var cardNameAttempt = 0
+
+    /**
+     * The prompt names no permitted cards, so a rejected name is answered with the next
+     * candidate. The candidates span the card types a naming effect usually restricts to.
+     */
+    private fun respondCardName(msg: GREToClientMessage): SimDecision {
+        val rejected = msg.prompt.parametersList.any { it.parameterName == "validationError" }
+        cardNameAttempt = if (rejected) cardNameAttempt + 1 else 0
+        return SimDecision.CardName(CARD_NAME_CANDIDATES[cardNameAttempt % CARD_NAME_CANDIDATES.size])
+    }
+
     private fun respondGroup(msg: GREToClientMessage): SimDecision = DefaultDecisions.group(msg)
 
     private fun respondAssignDamage(msg: GREToClientMessage): SimDecision = DefaultDecisions.assignDamage(msg)
 
     private companion object {
         const val NUMERIC_INPUT_DEFAULT_MAX = 3
+        val CARD_NAME_CANDIDATES = listOf("Grizzly Bears", "Plains", "Lightning Bolt", "Pacifism", "Ornithopter")
     }
 }
 

@@ -422,6 +422,7 @@ internal object PromptDecisionValidator {
             is SimDecision.UnselectTargets,
             SimDecision.SubmitTargets,
             is SimDecision.CastingTimeX,
+            is SimDecision.CardName,
             SimDecision.DeclareAllAttackers,
             is SimDecision.DeclareAttackers,
             is SimDecision.DeclareBlockers,

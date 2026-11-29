@@ -208,7 +208,8 @@ internal fun isSimPrompt(msg: GREToClientMessage): Boolean =
         msg.hasIntermissionReq() ||
         msg.hasOptionalActionMessage() ||
         msg.hasCastingTimeOptionsReq() ||
-        msg.hasNumericInputReq()
+        msg.hasNumericInputReq() ||
+        msg.hasStringInputReq()
 
 internal fun Action.actionFingerprint(): String =
     listOf(actionType.name, instanceId, grpId, abilityGrpId, alternativeGrpId).joinToString(":")

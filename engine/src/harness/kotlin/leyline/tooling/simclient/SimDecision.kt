@@ -75,6 +75,7 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
         is SimDecision.ModalChoice -> "modal-choice:${selectedGrpIds.sorted().joinToString("+")}"
         is SimDecision.ManaTypeChoices -> "mana-type:${choicesByCtoId.joinToString("+") { (ctoId, color) -> "$ctoId=$color" }}"
         is SimDecision.NumericInput -> "numeric-input:$value"
+        is SimDecision.CardName -> "card-name:$name"
         is SimDecision.Distribution ->
             "distribution:${amountsByInstanceId.entries.joinToString("+") { "${it.key}=${it.value}" }}"
         is SimDecision.AssignDamage -> {
@@ -211,6 +212,7 @@ internal class SimDecisionSubmitter(
             is SimDecision.ModalChoice -> submitted { harness.respondModalChoice(decision.selectedGrpIds) }
             is SimDecision.ManaTypeChoices -> submitted { harness.respondToManaTypeChoices(decision.choicesByCtoId) }
             is SimDecision.NumericInput -> submitted { harness.respondToNumericInput(decision.value) }
+            is SimDecision.CardName -> submitted { harness.respondToCardName(decision.name) }
             is SimDecision.AssignDamage ->
                 submitted {
                     harness.assignDamage(
