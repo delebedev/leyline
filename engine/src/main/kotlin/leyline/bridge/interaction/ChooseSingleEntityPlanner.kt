@@ -121,10 +121,8 @@ object ChooseSingleEntityPlanner {
     private fun abilityShape(sa: SpellAbility?): ResolutionAbilityShape =
         when {
             sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
-            SpellAbilityShapes.playsCardsItIdentified(
-                sa,
-            ) ||
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice
+            SpellAbilityShapes.playsCardsItIdentified(sa) -> ResolutionAbilityShape.LibraryChoice
+            SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice
             else -> ResolutionAbilityShape.Other
         }
 }

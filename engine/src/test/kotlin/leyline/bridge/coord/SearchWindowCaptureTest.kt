@@ -435,22 +435,27 @@ class SearchWindowCaptureTest :
         }
 
         /**
-         * Runs one library card choice on a daemon engine thread, answers it with the first [pick] offered
-         * cards and checks that only [offered] reach either seat, without a public reveal. The callers pass
-         * no DelayedReveal because ChangeZoneEffect builds a library one only for a library search, and
-         * NoLooking keeps the effect from searching.
+         * Resolves [effect] through Forge's ChangeZoneEffect on a daemon engine thread, answers the
+         * chooser's prompt with the first [pick] offered cards, and checks that only [offered] reach
+         * either seat, with no RevealedCard published. Forge, not the test, decides whether the choice
+         * carries a DelayedReveal, so a library reveal from Forge would fail the RevealedCard check.
+         * Returns the picked instance IDs.
          */
-        fun assertLibraryChoiceShowsOnlyOffered(
+        fun resolveLibraryChoiceShowingOnlyOffered(
             board: Board,
             librarySeat: SeatId,
             offered: List<forge.game.card.Card>,
             pick: Int,
-            choose: () -> List<forge.game.card.Card>,
-        ) {
+            effect: forge.game.spellability.SpellAbility,
+            activator: forge.game.player.Player,
+        ): List<Int> {
             val coordinator = board.bridge.cutCoordinator
             coordinator.registerViewer(SeatId(2))
             coordinator.drain(SeatId(1))
             coordinator.drain(SeatId(2))
+            effect.hostCard.clearRemembered()
+            offered.forEach(effect.hostCard::addRemembered)
+            effect.setActivatingPlayer(activator)
             val offeredIds = offered.map { board.instanceId(it.id) }.toSet()
             val hiddenIds =
                 board.bridge
@@ -459,13 +464,13 @@ class SearchWindowCaptureTest :
                     .cards
                     .map { board.instanceId(it.id) }
                     .toSet() - offeredIds
-            val chosen =
+            val failure =
                 java.util.concurrent.atomic
-                    .AtomicReference<List<forge.game.card.Card>>()
+                    .AtomicReference<Throwable>()
             val engine =
                 Thread {
                     board.bridge.promptBridge(SeatId(1)).setDiagnosticContext(board.game, Thread.currentThread())
-                    chosen.set(choose())
+                    runCatching { effect.api.spellEffect.resolve(effect) }.onFailure(failure::set)
                 }.apply {
                     isDaemon = true
                     start()
@@ -483,7 +488,7 @@ class SearchWindowCaptureTest :
                     .flatMap { it.gameStateMessage.gameObjectsList }
             val prompt =
                 checkNotNull(messages.singleOrNull { it.hasSelectNReq() || it.hasSearchReq() }) {
-                    "No choice prompt: messages=${messages.map { it.type }}"
+                    "No choice prompt: messages=${messages.map { it.type }}, failure=${failure.get()}"
                 }
             val objects = messages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.gameObjectsList }
             val shown =
@@ -500,45 +505,39 @@ class SearchWindowCaptureTest :
             val picks = prompt.selectNReq.idsList.take(pick)
             coordinator.acceptSettled(leyline.testkit.selectNResp(picks), prompt.gameStateId) shouldBe true
             engine.join(TimeUnit.SECONDS.toMillis(3))
-            checkNotNull(chosen.get()) { "Choice did not return within 3s" }.map { board.instanceId(it.id) } shouldContainExactly picks
+            check(!engine.isAlive) { "Effect did not finish within 3s" }
+            failure.get()?.let { throw it }
+            val afterObjects =
+                (coordinator.drain(SeatId(1)) + coordinator.drain(SeatId(2)))
+                    .flatten()
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+            afterObjects.filter { it.type == GameObjectType.RevealedCard }.shouldBeEmpty()
+            return picks
         }
 
-        fun elementalTeachingsBoard(): Board =
-            startPuzzleAtMain1(
-                (puzzle + "\naihand=Elemental Teachings")
-                    .replace("ailibrary=Forest", "ailibrary=Forest;Mountain;Island;Swamp;Plains;Wastes"),
-            )
-
-        fun elementalTeachingsChoice(board: Board): forge.game.spellability.SpellAbility =
-            board.ai.hand
-                .card("Elemental Teachings")
-                .spellAbilities
-                .single()
-                .subAbility
-
-        test("opponent choice among revealed library cards selects only those cards without a further reveal (Elemental Teachings)") {
-            val board = elementalTeachingsBoard()
-            val revealed =
-                board.ai
-                    .getZone(ZoneType.Library)
-                    .cards
-                    .take(4)
-            assertLibraryChoiceShowsOnlyOffered(board, SeatId(2), revealed, pick = 2) {
-                board.human.controller.chooseCardsForZoneChange(
-                    ZoneType.Graveyard,
-                    listOf(ZoneType.Library),
-                    elementalTeachingsChoice(board),
-                    forge.game.card.CardCollection(revealed),
-                    2,
-                    2,
-                    null,
-                    "Select two cards",
-                    board.human,
+        test("opponent choice among revealed library cards shows only those cards and no further reveal (Elemental Teachings)") {
+            val board =
+                startPuzzleAtMain1(
+                    (puzzle + "\naihand=Elemental Teachings")
+                        .replace("ailibrary=Forest", "ailibrary=Forest;Mountain;Island;Swamp;Plains;Wastes"),
                 )
-            }
+            val revealed = listOf("Forest", "Mountain", "Island", "Swamp").map { board.ai.library.card(it) }
+            val choice =
+                board.ai.hand
+                    .card("Elemental Teachings")
+                    .spellAbilities
+                    .single()
+                    .subAbility
+            val picks = resolveLibraryChoiceShowingOnlyOffered(board, SeatId(2), revealed, pick = 2, effect = choice, activator = board.ai)
+            board.ai
+                .getZone(ZoneType.Graveyard)
+                .cards
+                .map { board.instanceId(it.id) }
+                .containsAll(picks) shouldBe true
         }
 
-        test("choice without searching publishes no reveal beyond the offered cards (Cultivate)") {
+        test("own choice among revealed library cards shows only those cards and no further reveal (Cultivate)") {
             val board =
                 startPuzzleAtMain1(
                     (puzzle + "\nhumanhand=Cultivate").replace(
@@ -553,19 +552,13 @@ class SearchWindowCaptureTest :
                     .spellAbilities
                     .single()
                     .subAbility
-            assertLibraryChoiceShowsOnlyOffered(board, SeatId(1), revealed, pick = 1) {
-                listOfNotNull(
-                    board.human.controller.chooseSingleEntityForEffect(
-                        forge.game.card.CardCollection(revealed),
-                        null,
-                        choice,
-                        "Select a card to put onto the battlefield",
-                        false,
-                        null,
-                        null,
-                    ),
-                )
-            }
+            val picks =
+                resolveLibraryChoiceShowingOnlyOffered(board, SeatId(1), revealed, pick = 1, effect = choice, activator = board.human)
+            board.human
+                .getZone(ZoneType.Battlefield)
+                .cards
+                .map { board.instanceId(it.id) }
+                .containsAll(picks) shouldBe true
         }
 
         test("delayed non-search library reveal retains its callback behavior") {

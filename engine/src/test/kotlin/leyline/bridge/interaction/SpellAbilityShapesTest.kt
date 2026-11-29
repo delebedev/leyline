@@ -1,9 +1,12 @@
 package leyline.bridge.interaction
 
+import forge.StaticData
+import forge.game.ability.AbilityFactory
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.AlternativeCost
+import forge.game.spellability.SpellAbility
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -61,7 +64,9 @@ class SpellAbilityShapesTest :
 
             val identified = mapOf("NoLooking" to "True", "ChangeType" to "Land.Basic+IsRemembered")
             val noLooking = changeZone(identified + ("Origin" to "Library"))
-            val alternative = changeZone(identified + mapOf("Origin" to "Graveyard", "OriginAlternative" to "Library"))
+            val alternative = changeZone(identified + ("OriginAlternative" to "Library"))
+            val mixedOrigin = changeZone(identified + ("Origin" to "Library,Graveyard"))
+            val alternativeGraveyard = changeZone(identified + mapOf("Origin" to "Library", "OriginAlternative" to "Graveyard"))
             val noOrigin = changeZone(identified)
             val unidentified = changeZone(mapOf("Origin" to "Library", "NoLooking" to "True", "ChangeType" to "Plains.YouCtrl"))
             val definedChosen = changeZone(mapOf("Origin" to "Library", "NoLooking" to "True", "Defined" to "ChosenCard"))
@@ -71,6 +76,10 @@ class SpellAbilityShapesTest :
                 SpellAbilityShapes.isLibrarySearch(noLooking) shouldBe false
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(alternative) shouldBe true
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(definedChosen) shouldBe true
+                // A choice that may also take cards from another zone keeps the search rule.
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(mixedOrigin) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(mixedOrigin) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(alternativeGraveyard) shouldBe false
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(
                     changeZone(
                         identified + ("Origin" to "Library") + ("ChangeType" to "Land.IsRemembered,Plains"),
@@ -87,6 +96,32 @@ class SpellAbilityShapesTest :
                 SpellAbilityShapes.isLibrarySearch(changeZone(mapOf("OriginAlternative" to "Library"))) shouldBe true
                 SpellAbilityShapes.isLibrarySearch(changeZone(mapOf("Origin" to "Library,Graveyard"))) shouldBe true
                 SpellAbilityShapes.isLibrarySearch(null) shouldBe false
+            }
+        }
+
+        test("ChooseFromDefined is read as the defined-cards selector of real scripts") {
+            fun subAbility(
+                cardName: String,
+                svar: String,
+                extra: String = "",
+            ): SpellAbility {
+                val rules = StaticData.instance().commonCards.getRules(cardName, false)
+                val script =
+                    rules.mainPart.variables
+                        .single { it.key == svar }
+                        .value
+                return AbilityFactory.getAbility(script + extra, Card(7, null))
+            }
+
+            val sanar = subAbility("Sanar, Innovative First-Year", "DBExileW")
+            val sanarNoLooking = subAbility("Sanar, Innovative First-Year", "DBExileW", " | NoLooking$ True")
+            val portalNoLooking = subAbility("Phyrexian Portal", "DBHand", " | NoLooking$ True")
+            assertSoftly {
+                sanar.getParam("ChooseFromDefined") shouldBe "Remembered.White"
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanar) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(sanar) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanarNoLooking) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(portalNoLooking) shouldBe true
             }
         }
     })

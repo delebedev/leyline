@@ -1,5 +1,7 @@
 # Mechanic: An opponent chooses two of the lands the caster revealed from their own library.
-# Forcing: Elemental Teachings is the AI's only spell and its library holds four differently named lands.
+# Forcing: Elemental Teachings is the AI's only spell. Its library holds exactly four lands, each with a
+#   different name, so the search can reveal no other land. The AI search takes a card while any is left,
+#   so all four are revealed; the scenario then names every revealed land in its choice and outcome.
 # AI behavior: The AI casts Elemental Teachings; the human is the opponent who chooses.
 # Failure modes: The choice offers the caster's whole library or no selectable card; unrevealed cards become visible.
 # Card roles: Elemental Teachings is the effect; Forests pay for it; Bears and Elves stay hidden in the library.

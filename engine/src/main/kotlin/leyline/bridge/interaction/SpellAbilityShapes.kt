@@ -57,17 +57,23 @@ object SpellAbilityShapes {
     /**
      * A zone change from a library that Forge resolves without searching (NoLooking) over cards an
      * earlier step identified: Elemental Teachings' opponent picking two of the revealed lands, or
-     * Cultivate splitting its revealed lands. Library is reached through Origin or OriginAlternative,
-     * as Forge resolves a hidden origin. Only the offered cards are shown to the chooser.
+     * Cultivate splitting its revealed lands. Every origin, from Origin and OriginAlternative as Forge
+     * resolves a hidden origin, is the library. Only the offered cards are shown to the chooser.
      * A NoLooking zone change over unidentified cards stays a search.
      */
     fun isLibraryChoiceWithoutSearch(sa: SpellAbility?): Boolean =
         sa != null &&
             sa.api == ApiType.ChangeZone &&
             sa.hasParam("NoLooking") &&
-            (sa.paramTokens("Origin") + sa.paramTokens("OriginAlternative")).any { it.equals("Library", ignoreCase = true) } &&
+            sa.originsAreOnlyLibrary() &&
             sa.movesCardsItIdentified()
 
+    private fun SpellAbility.originsAreOnlyLibrary(): Boolean {
+        val origins = paramTokens("Origin") + paramTokens("OriginAlternative")
+        return origins.isNotEmpty() && origins.all { it.equals("Library", ignoreCase = true) }
+    }
+
+    /** ChangeZoneEffect reads ChooseFromDefined as the defined-cards selector when present, else Defined. */
     private fun SpellAbility.movesCardsItIdentified(): Boolean {
         val defined = getParam("ChooseFromDefined") ?: getParam("Defined")
         if (defined != null) return defined.substringBefore('.') in IDENTIFIED_DEFINED
