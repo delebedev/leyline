@@ -5,6 +5,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.game.codes.CounterTypes
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
@@ -35,6 +36,7 @@ import leyline.game.state.TargetSpecKind
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.Step
 
 /**
@@ -890,6 +892,16 @@ object AnnotationPipeline {
                 }.toMap()
         val castSpellTransferCardIds = castStackIidsByCard.keys
         val naturalUntaps = naturalUntapEventIndices(events, ctx.frameEntryStep)
+        val earthbend = EarthbendEmitter.emit(ctx.effects.earthbend, ctx.effectFacts, snap)
+        val boostCreatedIids = effectDiff.created.flatMap { it.affectedCardInstanceIds }.toSet()
+        val ptRowCardIids =
+            boostCreatedIids +
+                effectDiff.destroyed.flatMap { it.affectedCardInstanceIds } +
+                earthbend.powerToughnessMods.flatMap { it.affectedIdsList } +
+                events
+                    .filterIsInstance<GameEvent.CountersChanged>()
+                    .filter { CounterTypes.counterTypeId(it.counterType) in PT_COUNTER_TYPES }
+                    .map { frameIds.cardIid(it.cardId).value }
         val mechanicResult =
             MechanicAnnotations.mechanicAnnotations(
                 events,
@@ -932,8 +944,9 @@ object AnnotationPipeline {
                         .firstOrNull { it.displaysAffectedCards && affected in it.affectedCardIds }
                         ?.let { pending -> frameIds.cardIid(pending.holderForgeId) }
                 },
+                ptRowCardIids = ptRowCardIids,
+                ptModCardIids = boostCreatedIids,
             )
-        val earthbend = EarthbendEmitter.emit(ctx.effects.earthbend, ctx.effectFacts, snap)
         annotations.addAll(earthbend.destroyed)
         annotations.addAll(earthbend.created)
         // Identity-changing mechanic entries belong inside the resolution bracket.
@@ -1101,3 +1114,6 @@ object AnnotationPipeline {
             cardIid,
         )
 }
+
+/** Counter kinds whose persistent Counter row carries the ModifiedPower/ModifiedToughness co-types. */
+private val PT_COUNTER_TYPES = setOf(CounterType.P1P1.number, CounterType.M1M1.number)

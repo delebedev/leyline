@@ -15,6 +15,7 @@ import leyline.game.state.QualificationKind
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import kotlin.collections.iterator
 
 /**
@@ -101,6 +102,8 @@ object MechanicAnnotations {
         castSpellTransferCardIds: Set<ForgeCardId> = emptySet(),
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
         delayedTriggerHolderResolver: (ForgeCardId) -> InstanceId? = { null },
+        ptRowCardIids: Set<Int> = emptySet(),
+        ptModCardIids: Set<Int> = emptySet(),
     ): MechanicAnnotationResult {
         val annotations = mutableListOf<AnnotationInfo>()
         val persistent = mutableListOf<AnnotationInfo>()
@@ -244,11 +247,19 @@ object MechanicAnnotations {
                 }
                 is GameEvent.PowerToughnessChanged -> {
                     val instanceId = idResolver(ev.cardId)
-                    // P/T modification event for buff animation. ModifiedPower and ModifiedToughness
-                    // travel only as persistent co-types of the Counter or LayeredEffect row behind the change.
+                    // A change carried by a persistent Counter or LayeredEffect row already has its
+                    // ModifiedPower/ModifiedToughness co-types there. The bare rows remain for the
+                    // changes no persistent row carries yet: set base P/T, CDAs, switches, other counters.
+                    if (instanceId.value !in ptRowCardIids) {
+                        if (ev.oldPower != ev.newPower) annotations.add(bareModification(AnnotationType.ModifiedPower, instanceId))
+                        if (ev.oldToughness != ev.newToughness) {
+                            annotations.add(bareModification(AnnotationType.ModifiedToughness, instanceId))
+                        }
+                    }
+                    // P/T modification event for buff animation; a tracked boost emits its own.
                     val powerDelta = ev.newPower - ev.oldPower
                     val toughnessDelta = ev.newToughness - ev.oldToughness
-                    if (powerDelta != 0 || toughnessDelta != 0) {
+                    if ((powerDelta != 0 || toughnessDelta != 0) && instanceId.value !in ptModCardIids) {
                         annotations.add(AnnotationBuilder.powerToughnessModCreated(instanceId, powerDelta, toughnessDelta))
                     }
                     log.debug(
@@ -420,6 +431,16 @@ object MechanicAnnotations {
      * Source attribution is carried by tracked lifecycle values. Forge IDs are
      * mapped to tentative client IDs only when a created annotation is emitted.
      */
+    private fun bareModification(
+        type: AnnotationType,
+        instanceId: InstanceId,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(type)
+            .addAffectedIds(instanceId.value)
+            .build()
+
     fun effectAnnotations(
         diff: EffectTracker.DiffResult,
         keywordDiff: EffectTracker.KeywordDiffResult = EffectTracker.KeywordDiffResult(emptyList(), emptyList()),

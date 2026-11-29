@@ -36,7 +36,7 @@ For example, a +2/+0 pump has `ModifiedPower` but no `ModifiedToughness`.
 | Field | Role |
 |---|---|
 | `affectedIds` | The objects whose power or toughness is modified. |
-| `affectorId` | On effect rows, the object the effect comes from. |
+| `affectorId` | On effect rows, the object the effect comes from. It is the affected object itself when that object's own ability modifies it. |
 | `counter_type` | Counter branch: the counter kind. |
 | `count` | Counter branch: how many of that counter the object has. |
 | `effect_id` | Effect branch: the continuous effect, shared with its `LayeredEffectCreated` and `LayeredEffectDestroyed`. |
@@ -65,10 +65,12 @@ starts. `ModifiedPower` describes the standing state.
 
 ## Contract
 
-- <a id="ModifiedPower.persistent-co-type"></a>**ModifiedPower.persistent-co-type.**
+- <a id="ModifiedPower.persistent"></a>**ModifiedPower.persistent.**
   A row typed `ModifiedPower` or `ModifiedToughness` `MUST` be carried in
-  `persistentAnnotations` and `MUST` also be typed `Counter` or
-  `LayeredEffect`.
+  `persistentAnnotations`.
+- <a id="ModifiedPower.co-type"></a>**ModifiedPower.co-type.**
+  A row typed `ModifiedPower` or `ModifiedToughness` `MUST` also be typed
+  `Counter` or `LayeredEffect`.
 
 ## Open points
 

@@ -1374,7 +1374,9 @@ object AnnotationBuilder {
      *
      *  Client expects multi-type arrays: `[ModifiedToughness, ModifiedPower, LayeredEffect]`
      *  for P/T buffs — the co-types are part of the contract (drive client animation dispatch).
-     *  [affectorId] = the affected creature (for P/T buffs), not the ability instance.
+     *  [affectorId] = the object the effect comes from, never the ability instance. Callers pass
+     *  the source card when they know it and otherwise the affected card, which is also the
+     *  source when an object modifies itself.
      *  [sourceAbilityGrpId] = ability grpId that created the effect (drives specific VFX, e.g. Prowess).
      *
      *  No `LayeredEffectType` for P/T buffs — client only expects it for CopyObject. */
