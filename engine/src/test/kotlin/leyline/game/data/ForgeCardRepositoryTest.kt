@@ -30,11 +30,13 @@ class ForgeCardRepositoryTest :
             val repo = ForgeCardRepository.open()
             val rick = requireNotNull(repo.findGrpIdByName("Rick, Steadfast Leader"))
             val camera = requireNotNull(repo.findGrpIdByName("Peter Parker's Camera"))
+            val hauken = requireNotNull(repo.findGrpIdByName("Jacob Hauken, Inspector"))
 
             assertSoftly {
                 repo.findNamesByGrpId(rick) shouldBe listOf("Rick, Steadfast Leader", "Greymond, Avacyn's Stalwart")
                 repo.findDeckGrpIdByName("Greymond, Avacyn's Stalwart") shouldBe rick
                 repo.findNamesByGrpId(camera) shouldContain "Phenomena Recorder"
+                repo.findNamesByGrpId(hauken) shouldContain "Harker's Obsessive Inquiry"
             }
         }
         test("keyword-granted activated abilities read as their keyword title instead of the script declaration") {

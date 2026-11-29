@@ -420,8 +420,8 @@ class ForgeCardRepository private constructor(
 
     /**
      * Printings such as Universes Within give a card another printed name.
-     * Forge records each as a functional variant; the card's rules stay the
-     * same, so these names identify the same deck-legal card.
+     * Forge records each as a functional variant with the same rules, so
+     * players can search for the card by any of these names.
      */
     private fun flavorNames(parentName: String): List<String> {
         val rules = StaticData.instance().commonCards.getRules(parentName, false) ?: return emptyList()
