@@ -299,6 +299,7 @@ fun strictFindings(
     val offers = stats.offerDiff
     return ended +
         stats.validationViolationsByCheck.keys.map { key("Validation", it) } +
+        stats.knownAnnotationDetailKeys +
         stats.promptOptionGaps.map { it.key } +
         stats.unnamedDefaultAnswers.map { key("UnnamedDefaultAnswer", it.askedBy, it.promptType, it.semantic) } +
         stats.abilityRowMismatches.keys.map { key("AbilityRowMismatch", it) } +

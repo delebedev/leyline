@@ -204,6 +204,13 @@ class SimClientRunnerTest :
                     listOf("Exception | java.lang.IllegalStateException | leyline.bridge.Foo.bar", "Validation | MonotonicGsId")
                 strictFindings(failureStats().copy(completionReason = "wall-timeout"), "bears") shouldBe listOf("Timeout | bears")
                 strictFindings(failureStats().copy(completionReason = "natural", errorsByType = emptyMap())) shouldBe emptyList()
+                strictFindings(
+                    failureStats().copy(
+                        completionReason = "natural",
+                        errorsByType = emptyMap(),
+                        knownAnnotationDetailKeys = setOf("AnnotationDetailKey | AddAbility | extra"),
+                    ),
+                ) shouldBe listOf("AnnotationDetailKey | AddAbility | extra")
                 strictFindings(thrown.copy(exceptionStackTop = "leyline.bridge.Foo\$bar\$1.lambda\$invoke\$3:7")).first() shouldBe
                     "Exception | java.lang.IllegalStateException | leyline.bridge.Foo\$bar.lambda\$invoke"
                 strictFindings(

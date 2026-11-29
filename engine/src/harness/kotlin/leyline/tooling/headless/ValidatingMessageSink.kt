@@ -30,6 +30,9 @@ class ValidatingMessageSink(
     val violations = mutableListOf<String>()
     val violationsByCheck = mutableMapOf<String, Int>()
 
+    /** Known-gap lines for listed annotation detail keys the stream emitted. */
+    val knownAnnotationDetailKeys: Set<String> get() = checker.knownAnnotationDetailKeys
+
     // --- MessageSink ---
 
     override fun send(messages: List<GREToClientMessage>) {

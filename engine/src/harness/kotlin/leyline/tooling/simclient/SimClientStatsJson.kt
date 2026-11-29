@@ -62,6 +62,7 @@ fun statsToJson(
         append("\"logErrorSamples\":${stringsToJson(stats.logErrorSamples)},")
         append("\"validationViolationsByCheck\":${mapToJson(stats.validationViolationsByCheck)},")
         append("\"validationViolations\":${stringsToJson(stats.validationViolations)},")
+        append("\"knownAnnotationDetailKeys\":${stringsToJson(stats.knownAnnotationDetailKeys.toList())},")
         append("\"exceptionMessage\":${stats.exceptionMessage?.let(::simJsonString) ?: "null"},")
         append("\"exceptionStackTop\":${stats.exceptionStackTop?.let(::simJsonString) ?: "null"},")
         append("\"promptRetiredByReason\":${mapToJson(stats.promptRetiredByReason)},")

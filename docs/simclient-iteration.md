@@ -263,7 +263,7 @@ key is `<gap> | <asking Forge code> | <promptType> | <semantic>`, an unnamed
 offer difference uses the card-pool key below, and every other finding starts
 with its kind (`Exception`, `Timeout`, `Validation`, `LogError`,
 `UnnamedDefaultAnswer`, `AbilityRowMismatch`, `AmbiguousActionCatalog`,
-`OfferFailure`, `AiTimeout`). Every run writes the keys it observed in that format to
+`OfferFailure`, `AiTimeout`, `AnnotationDetailKey`). Every run writes the keys it observed in that format to
 `gaps.txt` in the output directory, adding to the file a shard or resumed run
 finds there. Copy a new gap's line from it and replace its `#?` with the
 tracking issue's number. The lists only shrink unless a change adds a gap
@@ -273,8 +273,11 @@ together with its issue.
 `data/simclient/simclient-gate-decks.txt` at seed 1 with greedy policy, the
 Forge card catalog and a 20-turn cap, plus puzzle rows added with
 `--also-puzzles`. Prompt option gaps are listed in
-`data/simclient/known-prompt-option-gaps.txt`, every other finding in
-`data/simclient/known-gaps.txt`. A greedy deck row repeats at a fixed seed.
+`data/simclient/known-prompt-option-gaps.txt`, annotation detail keys a
+protocol page does not list in `data/simclient/known-annotation-detail-keys.txt`,
+and every other finding in `data/simclient/known-gaps.txt`. Every stream check
+accepts a pair on the detail-key list, so the gate is what proves the pair is
+still emitted: each listed pair has a gate puzzle row that reaches it. A greedy deck row repeats at a fixed seed.
 The opponent's Forge AI has a wall-clock limit per decision. A decision cut short
 by it is an `AiTimeout` finding, so a slow runner fails by name instead of
 silently playing a different game. Every listed offer difference also has a gate

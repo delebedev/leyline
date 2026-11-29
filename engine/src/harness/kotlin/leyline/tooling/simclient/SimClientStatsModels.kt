@@ -39,6 +39,8 @@ data class GameStats(
     val logErrorSamples: List<String> = emptyList(),
     val validationViolationsByCheck: Map<String, Int> = emptyMap(),
     val validationViolations: List<String> = emptyList(),
+    /** Listed annotation detail keys the game emitted, in the known-gaps line format. */
+    val knownAnnotationDetailKeys: Set<String> = emptySet(),
     val exceptionMessage: String? = null,
     val exceptionStackTop: String? = null,
     val stalledPrompt: String? = null,

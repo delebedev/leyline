@@ -35,6 +35,10 @@ class InvariantChecker(
     private var messageIndex = 0
     private val aicAffectorByAbilityIid = mutableMapOf<Int, Int>()
     private val viewerIdentity = ViewerIdentityCheck()
+    private val detailKeys = lazy { AnnotationDetailKeyCheck() }
+
+    /** Known-gap lines for annotation detail keys the stream emitted; see [KnownAnnotationDetailKeys]. */
+    val knownAnnotationDetailKeys: Set<String> get() = if (detailKeys.isInitialized()) detailKeys.value.knownSeen else emptySet()
 
     private val _violations = mutableListOf<Violation>()
     val violations: List<Violation> get() = _violations
@@ -59,6 +63,9 @@ class InvariantChecker(
             checkGsIdChain(gsm)
             if (selection.includes(InvariantCheck.PersistentPacket)) {
                 checkPersistentPacket(gsm)
+            }
+            if (selection.includes(InvariantCheck.AnnotationDetailKeys)) {
+                detailKeys.value.check(gsm) { record(gsm.gameStateId, InvariantCheck.AnnotationDetailKeys.id, it) }
             }
             if (selection.includes(InvariantCheck.AnnotationOrdering)) {
                 checkAnnotationOrdering(gsm)
