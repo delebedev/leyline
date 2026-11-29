@@ -144,6 +144,8 @@ scenarios:
     puzzle: patchwork-banner-static-choice
     run: cast Patchwork Banner and choose Goblin
     expect: Raging Goblin gets the chosen-type +1/+1 buff
+    # The client's subtype enum has no value for some of Forge's creature types.
+    prompt_option_gaps: [UnmappedValue]
     steps:
       - expect:
           action: { type: cast, card: Patchwork Banner }

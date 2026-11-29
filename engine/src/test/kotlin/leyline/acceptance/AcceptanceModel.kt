@@ -18,6 +18,8 @@ data class AcceptanceScenario(
     val steps: List<AcceptanceStep>,
     /** Headless-only control for scenarios that explicitly respond to their own stack. */
     val fullControl: Boolean = false,
+    /** Prompt option gaps the scenario expects, by gap name; any other gap fails it. */
+    val promptOptionGaps: Set<String> = emptySet(),
 )
 
 sealed interface AcceptanceStep {

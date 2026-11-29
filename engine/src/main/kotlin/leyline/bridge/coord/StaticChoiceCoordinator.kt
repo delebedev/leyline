@@ -9,10 +9,13 @@ import forge.game.player.PlayerController.BinaryChoiceType
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.InteractivePromptBridge
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.recordGapAnswer
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.types.StaticChoiceIds
 import org.slf4j.LoggerFactory
@@ -387,15 +390,18 @@ class StaticChoiceCoordinator(
         val shown =
             bridge.publishingStaticChoiceRuntime()?.takeIf { choices.isNotEmpty() }?.shownOptions(request())
                 ?: choices.indices.filter { choices[it].second != null }
+        val unmapped = choices.indices - shown.toSet()
         if (shown.size < 2 && !(isOptional && shown.size == 1)) {
             val answer = if (isOptional) null else shown.firstOrNull()?.let { choices[it].first } ?: validTypes.firstOrNull()
-            bridge.recordAutomaticAnswer(
-                request(),
-                AutomaticAnswerRule.NoChoiceAmongShownOptions,
-                listOfNotNull(answer?.let { choices.indexOfFirst { pair -> pair.first == it } }),
-            )
+            val answered = listOfNotNull(answer?.let { choices.indexOfFirst { pair -> pair.first == it } })
+            when {
+                unmapped.isNotEmpty() -> bridge.recordGapAnswer(request(), PromptOptionGap.UnmappedValue, unmapped, answered)
+                choices.isEmpty() -> bridge.recordAutomaticAnswer(request(), AutomaticAnswerRule.NoSelectableOption, answered)
+                else -> bridge.recordAutomaticAnswer(request(), AutomaticAnswerRule.SingleLegalOption, answered)
+            }
             return answer
         }
+        if (unmapped.isNotEmpty()) bridge.recordOptionGap(request(), PromptOptionGap.UnmappedValue, unmapped)
 
         val idx = requestChoice(request(defaultIndex = shown.first())).firstOrNull()
         return idx?.let { choices.getOrNull(it)?.first } ?: if (isOptional) null else choices[shown.first()].first

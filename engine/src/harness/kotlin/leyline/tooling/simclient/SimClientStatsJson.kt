@@ -52,6 +52,7 @@ fun statsToJson(
         append("\"promptRouteFindings\":${routeFindingsToJson(stats.promptRouteFindings)},")
         append("\"unnamedDefaultAnswers\":${unnamedDefaultAnswersToJson(stats.unnamedDefaultAnswers)},")
         append("\"automaticAnswersByRule\":${mapToJson(stats.automaticAnswersByRule)},")
+        append("\"promptOptionGaps\":${promptOptionGapsToJson(stats.promptOptionGaps)},")
         stats.offerDiff?.let { append("\"offerDiff\":${OfferDiffReport.toJson(it)},") }
         append("\"simFindings\":${simFindingsToJson(stats.simFindings)},")
         append("\"promptProgressSamples\":${promptProgressToJson(stats.promptProgressSamples)},")
@@ -143,7 +144,7 @@ private fun longMapToJson(m: Map<String, Long>): String =
 private fun stringMapToJson(m: Map<String, String>): String =
     m.entries.joinToString(",", "{", "}") { (k, v) -> "${simJsonString(k)}:${simJsonString(v)}" }
 
-private fun stringsToJson(values: List<String>): String = values.joinToString(",", "[", "]") { simJsonString(it) }
+internal fun stringsToJson(values: List<String>): String = values.joinToString(",", "[", "]") { simJsonString(it) }
 
 private fun overlayToJson(report: DeckOverlayReport?): String {
     if (report == null) return "null"
@@ -224,6 +225,19 @@ internal fun unnamedDefaultAnswersToJson(values: List<UnnamedDefaultAnswer>): St
             append("\"count\":${answer.count},")
             append("\"sampleMessage\":${simJsonString(answer.sampleMessage)},")
             append("\"sampleOptions\":${stringsToJson(answer.sampleOptions)}")
+            append('}')
+        }
+    }
+
+internal fun promptOptionGapsToJson(values: List<PromptOptionGapEntry>): String =
+    values.joinToString(",", "[", "]") { entry ->
+        buildString {
+            append('{')
+            append("\"key\":${simJsonString(entry.key)},")
+            append("\"count\":${entry.count},")
+            append("\"sampleMessage\":${simJsonString(entry.sampleMessage)},")
+            append("\"sampleOptions\":${stringsToJson(entry.sampleOptions)}")
+            entry.sampleDetail?.let { append(",\"sampleDetail\":${simJsonString(it)}") }
             append('}')
         }
     }

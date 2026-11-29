@@ -89,6 +89,12 @@ acceptance-scry suite scenario:
 test-simclient:
     cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testSimClient
 
+# prompt option gaps of a fixed deck matrix against the checked-in list; a puzzle
+# row reaches each listed gap on every run. Change the matrix and the list together
+[group('test')]
+prompt-option-gate:
+    cd "{{project_dir}}" && SIMCLIENT_DECKS="$(paste -sd, data/simclient/prompt-option-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1..2 --no-offer-diff --card-catalog forge --known-gaps data/simclient/known-prompt-option-gaps.txt --also-puzzles patchwork-banner-static-choice --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/prompt-option-gate"
+
 # strict integration test for slice verification — bypasses gradle's test
 # build cache (which serves stale PASS results when forge jar inputs match
 # a prior cached run, hiding regressions across forge submodule pointer

@@ -66,6 +66,8 @@ data class GameStats(
     val promptRouteFindings: List<PromptRouteFinding> = emptyList(),
     val unnamedDefaultAnswers: List<UnnamedDefaultAnswer> = emptyList(),
     val automaticAnswersByRule: Map<String, Int> = emptyMap(),
+    /** Forge options a prompt did not show, and automatic answers they caused, by gap key. */
+    val promptOptionGaps: List<PromptOptionGapEntry> = emptyList(),
     val simFindings: List<SimClientFinding> = emptyList(),
     val promptProgressSamples: List<PromptProgressSample> = emptyList(),
     /** Active offers built on uncertain affordability, by card. */
@@ -105,6 +107,27 @@ data class UnnamedDefaultAnswer(
     val sampleMessage: String,
     val sampleOptions: List<String>,
 )
+
+/**
+ * One prompt option gap site. [key] joins the gap, the Forge code that asked, and the
+ * prompt kind; a known-gaps list names gaps by it.
+ */
+data class PromptOptionGapEntry(
+    val key: String,
+    val count: Int,
+    val sampleMessage: String,
+    val sampleOptions: List<String>,
+    val sampleDetail: String? = null,
+) {
+    companion object {
+        fun key(
+            gap: String,
+            askedBy: String,
+            promptType: String,
+            semantic: String,
+        ): String = "$gap | $askedBy | $promptType | $semantic"
+    }
+}
 
 data class SimClientFinding(
     val kind: String,

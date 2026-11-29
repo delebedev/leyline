@@ -6,9 +6,11 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
+import leyline.testkit.promptOptionGaps
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
@@ -17,22 +19,26 @@ class ResolutionChoiceFallbackTest :
     SessionTest({
         session(
             "Creeping Renaissance asks for a permanent type and returns the chosen cards",
-            """
-            ActivePlayer=Human
-            ActivePhase=Main1
-            HumanLife=20
-            AILife=20
-            humanbattlefield=Forest;Forest;Forest;Forest;Forest;Forest;Forest
-            humanhand=Creeping Renaissance
-            humangraveyard=Grizzly Bears;Forest;Pacifism;Lightning Bolt
-            humanlibrary=Forest;Forest;Forest;Forest;Forest
-            ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
-            """.trimIndent(),
+            allowPromptOptionGaps = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Forest;Forest;Forest;Forest;Forest;Forest;Forest
+                humanhand=Creeping Renaissance
+                humangraveyard=Grizzly Bears;Forest;Pacifism;Lightning Bolt
+                humanlibrary=Forest;Forest;Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
         ) {
             val req = castSpellUntilSelectNReq("Creeping Renaissance")
             assertSoftly {
                 req.staticList shouldBe StaticList.CardTypes
-                // Forge's domain also holds Stickers, which has no card type id and is left out.
+                // Forge's domain also holds Stickers, which has no card type id; it is left out and counted.
+                bridge.promptOptionGaps().map { gap -> gap.gap to gap.optionIndices.map(gap.options::get) } shouldBe
+                    listOf(PromptOptionGap.UnmappedValue to listOf("Stickers"))
                 req.idsList shouldContainExactlyInAnyOrder
                     listOf(
                         CardType.Artifact_a80b,

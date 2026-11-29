@@ -1,5 +1,7 @@
 package leyline.tooling.simclient
 
+import leyline.bridge.handoff.droppedOptionGapCount
+import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.SeatId
 import leyline.copilot.ForgeAiPolicy
 import leyline.copilot.SimDecision
@@ -170,7 +172,16 @@ class SimClientDriver(
                 .filter { isSimPrompt(it) }
                 .groupingBy { it.type }
                 .eachCount()
-        val promptRouteAudit = PromptRouteAuditor.audit(promptHistory(), histogram, promptDefaults(), droppedPromptDefaults())
+        val promptBridge = runCatching { harness.bridge.promptBridge(SeatId(1)) }.getOrNull()
+        val promptRouteAudit =
+            PromptRouteAuditor.audit(
+                promptHistory(),
+                histogram,
+                promptDefaults(),
+                droppedPromptDefaults(),
+                promptBridge?.optionGaps.orEmpty(),
+                promptBridge?.droppedOptionGapCount ?: 0,
+            )
         val durationMs = (System.nanoTime() - t0) / 1_000_000
         val logs = tap.stopAndDrain()
         val aiTimeoutsByDecision = aiTimeouts.counts()
@@ -267,6 +278,7 @@ class SimClientDriver(
             promptRouteFindings = promptRouteAudit.findings,
             unnamedDefaultAnswers = promptRouteAudit.unnamedDefaultAnswers,
             automaticAnswersByRule = promptRouteAudit.automaticAnswersByRule,
+            promptOptionGaps = promptRouteAudit.promptOptionGaps,
             simFindings = simFindings,
             promptProgressSamples = promptProgress.snapshot(),
             offeredWhileUnsureByCard = affordability.offeredWhileUnsureByCard,

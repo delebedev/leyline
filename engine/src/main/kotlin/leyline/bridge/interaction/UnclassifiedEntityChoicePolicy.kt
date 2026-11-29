@@ -1,6 +1,7 @@
 package leyline.bridge.interaction
 
 import leyline.DevCheck
+import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 
@@ -9,19 +10,29 @@ import leyline.bridge.handoff.ResolvedPromptRoute
  * creature-and-player domain or a domain holding section headers or hidden cards.
  *
  * Generic entity choices without a typed route or named rule share this policy.
- * The choice is asked over the options the chooser can be shown. It is answered
- * without asking when the shown options leave nothing to choose.
+ * The choice is asked over the options the chooser can be shown. Section headers are
+ * not answers. Selectable options the chooser cannot be shown are [Disposition.hidden];
+ * the caller counts them as a [leyline.bridge.handoff.PromptOptionGap.HiddenCandidates] gap.
  */
 internal object UnclassifiedEntityChoicePolicy {
     sealed interface Disposition {
+        /** Original indices of selectable options the chooser cannot be shown. */
+        val hidden: List<Int>
+
         /** Original option indices to ask over. */
         data class Ask(
             val shown: List<Int>,
+            override val hidden: List<Int> = emptyList(),
         ) : Disposition
 
-        /** Original option indices answered without asking. */
+        /**
+         * Original option indices answered without asking. [rule] names why no choice
+         * is lost; it is null when only [hidden] options left nothing to ask.
+         */
         data class Automatic(
             val indices: List<Int>,
+            val rule: AutomaticAnswerRule?,
+            override val hidden: List<Int> = emptyList(),
         ) : Disposition
     }
 
@@ -41,18 +52,25 @@ internal object UnclassifiedEntityChoicePolicy {
         require(showable.size == request.options.size && selectable.size == request.options.size) {
             "Every option needs a showable and selectable flag"
         }
-        val shown = request.options.indices.filter { showable[it] && selectable[it] }
-        if (optional) return if (shown.isEmpty()) Disposition.Automatic(emptyList()) else Disposition.Ask(shown)
-        val required = request.min.coerceAtLeast(1)
-        if (shown.size > required) return Disposition.Ask(shown)
-        // Every shown option is required. The rest cannot be told apart by the chooser,
-        // so any legal pick among them is equivalent. An unclassified domain without a
-        // shown option is a gap.
+        val legal = request.options.indices.filter { selectable[it] }
+        val shown = legal.filter { showable[it] }
+        val hidden = legal - shown.toSet()
+        val required = if (optional) 0 else request.min.coerceAtLeast(1)
+        // A rule names the answer only when the hidden options could not have changed it.
+        val rule =
+            when {
+                legal.isEmpty() -> AutomaticAnswerRule.NoSelectableOption
+                hidden.isNotEmpty() -> null
+                legal.size == 1 -> AutomaticAnswerRule.SingleLegalOption
+                else -> AutomaticAnswerRule.RequiredTakesAll
+            }
+        if (optional) return if (shown.isEmpty()) Disposition.Automatic(emptyList(), rule, hidden) else Disposition.Ask(shown, hidden)
+        if (shown.size > required) return Disposition.Ask(shown, hidden)
+        // Every shown option is required; the rest are hidden from the chooser.
         if (shown.isEmpty() && unclassified) {
             DevCheck.fail { "Mandatory resolution choice has no option the chooser can be shown" }
         }
-        val hidden = request.options.indices.filter { selectable[it] && it !in shown }
-        return Disposition.Automatic(shown + hidden.take(required - shown.size))
+        return Disposition.Automatic(shown + hidden.take(required - shown.size), rule, hidden)
     }
 
     /** A generic entity choice that no typed route or [leyline.bridge.handoff.AutomaticAnswerRule] covers. */

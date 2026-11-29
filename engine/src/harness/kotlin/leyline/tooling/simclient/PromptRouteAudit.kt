@@ -2,9 +2,11 @@ package leyline.tooling.simclient
 
 import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.PromptCallStatus
+import leyline.bridge.handoff.PromptOptionGapRecord
 import leyline.bridge.handoff.PromptRecord
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.isUnnamedDefault
 import leyline.tooling.simclient.PromptRouteFinding
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
@@ -14,6 +16,7 @@ data class PromptRouteAudit(
     val findings: List<PromptRouteFinding>,
     val unnamedDefaultAnswers: List<UnnamedDefaultAnswer> = emptyList(),
     val automaticAnswersByRule: Map<String, Int> = emptyMap(),
+    val promptOptionGaps: List<PromptOptionGapEntry> = emptyList(),
 ) {
     companion object {
         val Empty = PromptRouteAudit(emptyMap(), emptyMap(), emptyList())
@@ -23,19 +26,26 @@ data class PromptRouteAudit(
 object PromptRouteAuditor {
     const val SAME_GRE_ROUTE_UNVERIFIED = "same_gre_route_unverified"
     const val DROPPED_DEFAULTS = "DefaultHistoryOverflow"
+    const val DROPPED_GAPS = "GapHistoryOverflow"
 
     /**
      * @param defaults every policy default of the game; [history] may be capped and
      *   miss early ones.
      * @param droppedDefaults defaults evicted from [defaults] by its own cap
+     * @param gaps every prompt option gap of the game
+     * @param droppedGaps gaps evicted from [gaps] by its cap
      */
+    @Suppress("LongParameterList")
     fun audit(
         history: List<PromptRecord>,
         promptHistogram: Map<GREMessageType, Int>,
         defaults: List<PromptRecord> = history.filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY },
         droppedDefaults: Int = 0,
+        gaps: List<PromptOptionGapRecord> = emptyList(),
+        droppedGaps: Int = 0,
     ): PromptRouteAudit {
         val unnamedDefaultAnswers = unnamedDefaultAnswers(defaults) + listOfNotNull(droppedDefaultsEntry(droppedDefaults))
+        val promptOptionGaps = promptOptionGaps(gaps) + listOfNotNull(droppedGapsEntry(droppedGaps))
         val automaticAnswersByRule =
             defaults
                 .mapNotNull { it.automaticRule()?.name }
@@ -46,6 +56,7 @@ object PromptRouteAuditor {
             return PromptRouteAudit.Empty.copy(
                 unnamedDefaultAnswers = unnamedDefaultAnswers,
                 automaticAnswersByRule = automaticAnswersByRule,
+                promptOptionGaps = promptOptionGaps,
             )
         }
 
@@ -91,8 +102,40 @@ object PromptRouteAuditor {
                         sampleMessage = records.first().message.compactSample(),
                     )
                 }.sortedWith(compareBy<PromptRouteFinding> { it.bucket }.thenBy { it.routeKey })
-        return PromptRouteAudit(requestsByKind, samplesByKind, findings, unnamedDefaultAnswers, automaticAnswersByRule)
+        return PromptRouteAudit(requestsByKind, samplesByKind, findings, unnamedDefaultAnswers, automaticAnswersByRule, promptOptionGaps)
     }
+
+    /** Prompt option gaps grouped by gap, the Forge code that asked, and the prompt kind. */
+    fun promptOptionGaps(gaps: List<PromptOptionGapRecord>): List<PromptOptionGapEntry> =
+        gaps
+            .groupBy { PromptOptionGapEntry.key(it.gap.name, askedBy(it.callerFrames), it.promptType, it.semantic.name) }
+            .map { (key, records) ->
+                val first = records.first()
+                PromptOptionGapEntry(
+                    key = key,
+                    count = records.size,
+                    sampleMessage = first.message.compactSample(),
+                    sampleOptions =
+                        first.optionIndices
+                            .take(
+                                MAX_SAMPLE_OPTIONS,
+                            ).mapNotNull { first.options.getOrNull(it)?.compactSample() },
+                    sampleDetail = first.detail?.compactSample(),
+                )
+            }.sortedBy { it.key }
+
+    /** Gaps evicted before the audit make the gap count incomplete; the entry keeps a strict run from passing unchecked. */
+    internal fun droppedGapsEntry(dropped: Int): PromptOptionGapEntry? =
+        if (dropped <= 0) {
+            null
+        } else {
+            PromptOptionGapEntry(
+                key = DROPPED_GAPS,
+                count = dropped,
+                sampleMessage = "prompt option gaps evicted before the audit; earlier gaps may be missing",
+                sampleOptions = emptyList(),
+            )
+        }
 
     /**
      * Decisions with two or more options that no player was asked about and no
@@ -101,7 +144,7 @@ object PromptRouteAuditor {
      */
     fun unnamedDefaultAnswers(defaults: List<PromptRecord>): List<UnnamedDefaultAnswer> =
         defaults
-            .filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY && it.options.size >= 2 && it.automaticRule() == null }
+            .filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY && it.options.size >= 2 && it.isUnnamedDefault() }
             .groupBy { Triple(askedBy(it.callerFrames), it.promptType, it.semantic.name) }
             .map { (key, records) ->
                 UnnamedDefaultAnswer(

@@ -30,12 +30,19 @@ enum class AutomaticAnswerRule(
         "a fair flip is won with the same chance whichever side is called; the flip and its result are shown",
     ),
 
-    /**
-     * A choice where the shown options leave nothing to choose: at most one can be
-     * shown, or the required count takes every shown option.
-     */
-    NoChoiceAmongShownOptions(
-        "the shown options leave nothing to choose; section headers, hidden cards and unmapped values cannot be told apart or chosen",
+    /** A mandatory choice with exactly one option the engine accepts. */
+    SingleLegalOption(
+        "exactly one option can be chosen; asking would offer one answer",
+    ),
+
+    /** A mandatory choice whose required count takes every option the engine accepts. */
+    RequiredTakesAll(
+        "the required count takes every option; asking would offer one answer",
+    ),
+
+    /** A choice whose only options are section headers, which the engine does not accept as answers. */
+    NoSelectableOption(
+        "no option can be chosen; Forge's section headers group options and are not answers",
     ),
 
     /**

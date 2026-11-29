@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import leyline.tooling.knowngaps.KnownGapReport
 import java.io.File
 
 private const val DEFAULT_DECKS = "forest-only,bears,mono-g-curve,mono-r-burn"
@@ -11,6 +12,8 @@ data class SimClientConfig(
     val opponentDeck: String? = null,
     val seedSpec: String = DEFAULT_SEEDS,
     val puzzleSpec: String? = null,
+    /** Puzzle rows run after the deck rows, so a deck matrix can also reach a fixed game state. */
+    val extraPuzzleSpec: String? = null,
     val policy: SimClientPolicyMode = SimClientPolicyMode.Greedy,
     val cardCatalog: SimClientCardCatalog = SimClientCardCatalog.Client,
     val maxTurns: Int = 25,
@@ -29,6 +32,11 @@ data class SimClientConfig(
     val verbose: Boolean = false,
     /** Compare every published priority window with Forge's ability enumeration. */
     val offerDiff: Boolean = true,
+    /**
+     * Prompt option gaps a strict run accepts. A strict run then fails on a gap the list
+     * does not name and, over a whole matrix, on a listed gap the run did not observe.
+     */
+    val knownGapsFile: File? = null,
 ) {
     init {
         require(maxTurns > 0) { "--max-turns must be > 0" }
@@ -88,6 +96,7 @@ data class SimClientConfig(
                         "--opponent-deck" -> config.copy(opponentDeck = value(allowSpaces = true))
                         "--seeds" -> config.copy(seedSpec = value())
                         "--puzzles" -> config.copy(puzzleSpec = value(allowSpaces = true))
+                        "--also-puzzles" -> config.copy(extraPuzzleSpec = value(allowSpaces = true))
                         "--policy" -> config.copy(policy = SimClientPolicyMode.parse(value()))
                         "--card-catalog" -> config.copy(cardCatalog = SimClientCardCatalog.parse(value()))
                         "--max-turns" -> config.copy(maxTurns = value().toInt())
@@ -107,6 +116,8 @@ data class SimClientConfig(
                         "--exclude-policy" -> config.copy(excludePolicy = SimClientExcludePolicy.parse(value()))
                         "--verbose" -> config.copy(verbose = true)
                         "--no-offer-diff" -> config.copy(offerDiff = false)
+                        "--known-gaps" ->
+                            config.copy(knownGapsFile = File(value()).also { require(it.isFile) { "no such known-gaps file: $it" } })
                         "--help", "-h" -> {
                             printUsage()
                             return null
@@ -131,6 +142,7 @@ data class SimClientConfig(
                   --decks <a,b>                 Deck matrix, data/decks basenames.
                   --opponent-deck <name>        Fixed seat-2 deck; omitted means mirror.
                   --puzzles <a.pzl,b.pzl>       Puzzle matrix instead of decks.
+                  --also-puzzles <a.pzl,b.pzl>  Puzzle rows after the deck rows.
                   --seeds <1..20|1,2,3>         Seed matrix.
                   --policy <greedy|forge-ai|shadow-ai|snapshot-shadow|snapshot>
                                                   snapshot drives reconstructed-state proposals; snapshot-shadow compares.
@@ -152,6 +164,8 @@ data class SimClientConfig(
                   --exclude-policy <policy>     replace-basic|skip-deck.
                   --verbose                     Keep detailed console logging; default stdout is compact.
                   --no-offer-diff               Skip comparing priority windows with Forge's ability enumeration.
+                  --known-gaps <path>           Judge prompt option gaps against this list: an unlisted, stale or
+                                                  malformed entry exits nonzero. Add --strict to fail on other findings.
                 """.trimIndent(),
             )
         }
@@ -224,23 +238,33 @@ enum class SimClientExcludePolicy {
     }
 }
 
+/** @param knownGaps the run's prompt option gaps against its known-gaps list; null when the run has no list */
 data class SimClientRunResult(
     val rows: List<SimClientRowResult>,
     val skipped: Int,
+    val knownGaps: KnownGapReport? = null,
 ) {
     val hasStrictFailures: Boolean =
-        rows.any { row ->
-            isStrictFailure(row.stats)
-        }
+        knownGaps?.failed == true ||
+            rows.any { row ->
+                isStrictFailure(row.stats, gapsListed = knownGaps != null)
+            }
 }
 
 /**
  * A strict run also fails on any unnamed default answer, on any ability row that disagrees with its Forge
- * ability, on any action catalog that offered indistinguishable actions, and on any unnamed offer difference,
- * whatever the row's failure class.
+ * ability, on any action catalog that offered indistinguishable actions, on any unnamed offer difference,
+ * and, unless a known-gaps list judges them for the whole run ([gapsListed]), on any prompt option gap,
+ * whatever the row's failure class. Gaps evicted from the history cap fail it either way.
  */
-fun isStrictFailure(stats: GameStats): Boolean =
+fun isStrictFailure(
+    stats: GameStats,
+    gapsListed: Boolean = false,
+): Boolean =
     failureClass(stats) in strictFailureClasses ||
+        (!gapsListed && stats.promptOptionGaps.isNotEmpty()) ||
+        // Evicted gaps were never judged, so no list can accept them.
+        stats.promptOptionGaps.any { it.key == PromptRouteAuditor.DROPPED_GAPS } ||
         stats.unnamedDefaultAnswers.isNotEmpty() ||
         stats.abilityRowMismatches.isNotEmpty() ||
         stats.ambiguousActionCatalogs.isNotEmpty() ||

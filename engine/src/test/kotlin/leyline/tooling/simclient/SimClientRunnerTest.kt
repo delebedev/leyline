@@ -134,6 +134,44 @@ class SimClientRunnerTest :
             }
         }
 
+        test("a known-gaps list judges only prompt option gaps, and never accepts evicted gaps") {
+            val key = "UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice"
+            val list = Files.createTempFile("known-gaps", ".txt").toFile().apply { writeText("$key #1\n") }
+            val outDir = Files.createTempDirectory("simclient-runner-known-gaps").toFile()
+
+            fun run(vararg keys: String): Int =
+                SimClientMain.run(
+                    listOf("--decks", "forest-only", "--seeds", "1", "--out-dir", outDir.path, "--known-gaps", list.path),
+                    emptyMap(),
+                ) { config ->
+                    val gaps = keys.map { PromptOptionGapEntry(it, 1, "Choose a creature type", emptyList()) }
+                    SimClientRunner(config, TestCardRegistry.repo) { failureStats().copy(promptOptionGaps = gaps) }
+                }
+
+            assertSoftly {
+                run(key) shouldBe 0
+                run() shouldBe 1
+                run(key, "FamilyMisfit | X#resolve | choose_cards | RevealChoose") shouldBe 1
+                run(key, PromptRouteAuditor.DROPPED_GAPS) shouldBe 1
+                outDir.resolve("prompt-option-gaps.txt").readText() shouldBe "${PromptRouteAuditor.DROPPED_GAPS} #?\n$key #?\n"
+            }
+        }
+
+        test("puzzle rows can follow the deck rows") {
+            val config =
+                SimClientConfig.parse(
+                    listOf("--decks", "forest-only", "--seeds", "1..2", "--also-puzzles", "patchwork-banner-static-choice"),
+                    emptyMap(),
+                )!!
+            expandSimClientRows(config).map { it.runKind to it.name } shouldBe
+                listOf(
+                    "deck" to "forest-only",
+                    "deck" to "forest-only",
+                    "puzzle" to "patchwork-banner-static-choice",
+                    "puzzle" to "patchwork-banner-static-choice",
+                )
+        }
+
         test("summary sums affordability diagnostics by card across rows") {
             val stats =
                 failureStats().copy(

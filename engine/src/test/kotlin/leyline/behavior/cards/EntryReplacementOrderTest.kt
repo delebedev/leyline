@@ -35,7 +35,8 @@ class EntryReplacementOrderTest :
                     .mapNotNull { (it.route as? ResolvedPromptRoute.AutoResolve)?.rule }
             assertSoftly {
                 allMessages.none { it.hasSelectNReq() }.shouldBeTrue()
-                automatic shouldBe listOf(AutomaticAnswerRule.OwnEntryReplacementOrder)
+                // The only opponent protects the Siege without a question.
+                automatic shouldBe listOf(AutomaticAnswerRule.OwnEntryReplacementOrder, AutomaticAnswerRule.SingleLegalOption)
                 siege.protectingPlayer shouldBe ai
                 siege.getCounters(CounterEnumType.DEFENSE) shouldBe 3
             }

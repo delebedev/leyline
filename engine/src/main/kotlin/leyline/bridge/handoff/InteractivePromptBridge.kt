@@ -170,7 +170,7 @@ class InteractivePromptBridge(
     // a trace it's impossible to tell WHAT prompted and WHETHER it timed out.
     // Tests inspect `history` to diagnose unexpected blocking calls.
 
-    private val promptHistory = PromptHistory(HISTORY_CAP)
+    internal val promptHistory = PromptHistory(HISTORY_CAP)
 
     /** Immutable snapshot of recent prompt calls (oldest first, capped at [HISTORY_CAP]). */
     val history: List<PromptRecord> get() = promptHistory.snapshot
@@ -347,11 +347,11 @@ class InteractivePromptBridge(
 
     /** Asks an unnamed generic request through [UnnamedLabelChoice] inside an interactive window. */
     private fun askAsLabelChoice(request: PromptRequest): List<Int>? {
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) return null
+        if (!publishesPrompts()) return null
         return when (val plan = UnnamedLabelChoice.plan(request) ?: return null) {
             is UnnamedLabelChoice.Plan.Automatic ->
                 plan.indices.also {
-                    recordAutomaticAnswer(request, AutomaticAnswerRule.NoChoiceAmongShownOptions, it)
+                    recordAutomaticAnswer(request, plan.rule, it)
                     prioritySignal?.markPromptResolved()
                 }
             is UnnamedLabelChoice.Plan.Ask -> requestStaticChoice(plan.request).mapNotNull(plan.shown::getOrNull)
@@ -376,7 +376,7 @@ class InteractivePromptBridge(
         if (route?.descriptor?.manaSourcePayment == null || runtime == null) {
             return ManaSourcePaymentResult(requestChoice(request), emptyList())
         }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             return ManaSourcePaymentResult(requestChoice(request), emptyList())
         }
 
@@ -408,7 +408,7 @@ class InteractivePromptBridge(
             record(request, PromptCallStatus.DEFAULTED_POLICY, fallback)
             return fallbackOneShot(fallback, candidateHandles)
         }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             val fallback = listOf(request.defaultIndex)
             val outcome =
                 when {
@@ -442,7 +442,7 @@ class InteractivePromptBridge(
         candidateHandles: List<Card>,
     ): GatherCountersResult {
         val runtime = runtimeBindings.oneShotPayCosts
-        if (runtime == null || NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (runtime == null || !publishesPrompts()) {
             return window.firstFitResult(candidateHandles)
         }
         val result = runtime.awaitGatherCounters(window, candidateHandles, timeoutMs)
@@ -457,7 +457,7 @@ class InteractivePromptBridge(
         move: OrderMoveIntent? = null,
     ): OrderInteractionResult {
         check(request.route is ResolvedPromptRoute.Order) { "Order route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             return fallbackOrder(requestChoice(request), candidateHandles)
         }
         val runtime = checkNotNull(runtimeBindings.order) { "Order runtime is not registered" }
@@ -483,7 +483,7 @@ class InteractivePromptBridge(
         window: DistributionWindowValue,
     ): DistributionInteractionResult {
         check(request.route is ResolvedPromptRoute.Distribution) { "Distribution route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             val fallback = window.fallback()
             record(request, PromptCallStatus.DEFAULTED_POLICY, fallback.amounts.values.toList())
             return fallback
@@ -510,7 +510,7 @@ class InteractivePromptBridge(
         candidateHandles: List<Card>,
     ): GroupingInteractionResult {
         check(request.route is ResolvedPromptRoute.Grouping) { "Grouping route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             return fallbackGrouping(request, requestChoice(request), candidateHandles)
         }
         val runtime = checkNotNull(runtimeBindings.grouping) { "Grouping runtime is not registered" }
@@ -546,12 +546,16 @@ class InteractivePromptBridge(
     }
 
     /** Route one card-backed SelectN request with its exact Forge option handles. */
+
+    /** True when a prompt requested now reaches a player; otherwise it is answered by its fallback. */
+    fun publishesPrompts(): Boolean = NonInteractiveScope.active == null && isGameLoopThread() && timeoutMs != 0L
+
     fun requestCardSelect(
         request: PromptRequest,
         candidateHandles: List<Card>,
     ): CardSelectInteractionResult {
         check(request.route is ResolvedPromptRoute.CardSelect) { "CardSelect route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             return fallbackCardSelect(request, candidateHandles)
         }
         val runtime = checkNotNull(runtimeBindings.cardSelect) { "CardSelect runtime is not registered" }
@@ -580,7 +584,7 @@ class InteractivePromptBridge(
             "CompatibilityCostSelection route required"
         }
         val runtime = runtimeBindings.compatibilityCostSelection
-        if (runtime == null || NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (runtime == null || !publishesPrompts()) {
             val fallback = listOf(request.defaultIndex).filter { request.min > 0 && it in candidateHandles.indices }
             val outcome =
                 when {
@@ -613,12 +617,12 @@ class InteractivePromptBridge(
 
     /** The static-choice runtime when a request from this thread would publish a window. */
     internal fun publishingStaticChoiceRuntime(): StaticChoiceInteractionRuntime? =
-        runtimeBindings.staticChoice.takeIf { NonInteractiveScope.active == null && isGameLoopThread() && timeoutMs != 0L }
+        runtimeBindings.staticChoice.takeIf { publishesPrompts() }
 
     /** Route one static enum SelectN request through its frozen protocol values. */
     fun requestStaticChoice(request: PromptRequest): List<Int> {
         check(request.route is ResolvedPromptRoute.StaticChoice) { "StaticChoice route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             return requestChoice(request)
         }
         val runtime = checkNotNull(runtimeBindings.staticChoice) { "StaticChoice runtime is not registered" }
@@ -646,7 +650,7 @@ class InteractivePromptBridge(
         recordExiledUnderSource: Boolean,
     ): RevealChoiceInteractionResult {
         check(request.route is ResolvedPromptRoute.RevealChoice) { "RevealChoice route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) {
+        if (!publishesPrompts()) {
             val indices =
                 try {
                     requestChoice(request)
@@ -737,7 +741,7 @@ class InteractivePromptBridge(
         possibleReplacers: List<ReplacementEffect>,
     ): ReplacementInteractionResult? {
         check(request.route is ResolvedPromptRoute.SelectReplacement) { "SelectReplacement route required" }
-        if (NonInteractiveScope.active != null || !isGameLoopThread() || timeoutMs == 0L) return null
+        if (!publishesPrompts()) return null
         val runtime = checkNotNull(runtimeBindings.replacement) { "Replacement runtime is not registered" }
         return try {
             // Null means no typed replacement window exists; the caller asks generically.
