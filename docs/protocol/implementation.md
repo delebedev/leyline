@@ -1498,6 +1498,16 @@ grouped by family, then by entity.
 
 #### OpeningHand
 
+- **`diverges`** — [OpeningHand.accepted](mechanics/OpeningHand.md#OpeningHand.accepted),
+  [OpeningHand.put-transfer](mechanics/OpeningHand.md#OpeningHand.put-transfer)
+  - Contract: the put moves Hand to Battlefield by a `Put` transfer from the
+    opening-hand ability, and `UserActionTaken` `actionType` `15` names that
+    ability.
+  - Leyline: with Forge card data, which lacks the opening-hand ability
+    category, finds no opening-hand ability. The card moves by a `PlayLand`
+    transfer with no affector and `UserActionTaken` `actionType` `3`, with no
+    ability lifecycle.
+  - Owner: `GameBridge.openingHandAbilityGrpId`, `GameEventCollector`
 - **`diverges`** — [OpeningHand.no-resolution-complete](mechanics/OpeningHand.md#OpeningHand.no-resolution-complete)
   - Contract: the opening-hand put GSM carries `ResolutionStart` but no
     `ResolutionComplete` for the opening-hand ability.
