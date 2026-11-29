@@ -1,0 +1,5 @@
+# Prompt option gaps the simclient gate (just prompt-option-gate) accepts. Each needs a gate puzzle row that reaches it.
+# One sorted line per gap, ending in its issue. Fixing a gap fails the gate until its line is deleted;
+# a new gap fails it until fixed or listed with an issue. Copy a new line from prompt-option-gaps.txt in the run's output
+# and replace its "#?" with the issue number.
+UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937

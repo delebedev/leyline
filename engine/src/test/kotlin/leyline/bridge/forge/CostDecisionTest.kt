@@ -312,7 +312,10 @@ class CostDecisionTest :
                 unsupported.controller
                     .chooseCardsForTapCost(unsupportedCards, unsupported.ability, CostTeamwork("5"), 0, 1, 5, "tap for five power")
                     .map { it } shouldContainExactly listOf(unsupported.source)
-                unsupported.bridge.promptBridge(SeatId(1)).history shouldBe emptyList()
+                unsupported.bridge
+                    .promptBridge(SeatId(1))
+                    .history
+                    .map { (it.route as? ResolvedPromptRoute.AutoResolve)?.rule } shouldBe listOf(AutomaticAnswerRule.SingleLegalOption)
             }
         }
 

@@ -53,19 +53,7 @@ fun fileSafeName(value: String): String = value.replace(Regex("[^A-Za-z0-9._-]+"
 private fun expandRows(config: SimClientConfig): List<SimClientRow> {
     val seeds = parseSeeds(config.seedSpec)
     val puzzleSpec = config.puzzleSpec
-    if (puzzleSpec != null) {
-        return puzzleSpec
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .flatMap { puzzleName ->
-                val puzzleText = readPuzzle(puzzleName)
-                val basename = puzzleName.removeSuffix(".pzl").substringAfterLast('/')
-                seeds.map { seed ->
-                    PuzzleSimClientRow(basename, puzzleText, seed)
-                }
-            }
-    }
+    if (puzzleSpec != null) return puzzleRows(puzzleSpec, seeds)
     val opponent = config.opponentDeck?.let { resolveDeck(it) }
     return config.deckSpec
         .split(",")
@@ -82,8 +70,22 @@ private fun expandRows(config: SimClientConfig): List<SimClientRow> {
                     seed = seed,
                 )
             }
-        }
+        } + config.extraPuzzleSpec?.let { puzzleRows(it, seeds) }.orEmpty()
 }
+
+private fun puzzleRows(
+    spec: String,
+    seeds: List<Long>,
+): List<SimClientRow> =
+    spec
+        .split(",")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .flatMap { puzzleName ->
+            val puzzleText = readPuzzle(puzzleName)
+            val basename = puzzleName.removeSuffix(".pzl").substringAfterLast('/')
+            seeds.map { seed -> PuzzleSimClientRow(basename, puzzleText, seed) }
+        }
 
 private fun includedInShard(
     config: SimClientConfig,

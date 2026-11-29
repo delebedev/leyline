@@ -2,15 +2,16 @@ package leyline.bridge.handoff
 
 /**
  * Plans a generic label request that no typed route or [AutomaticAnswerRule] covers.
- * It is asked as a named choice over the labels that are not section headers, and
- * answered under [AutomaticAnswerRule.NoChoiceAmongShownOptions] when one shown label or
- * none remains.
+ * It is asked as a named choice over the labels that are not section headers, which group
+ * options and are not answers. It is answered under [AutomaticAnswerRule.SingleLegalOption]
+ * when one mandatory label remains, and under [AutomaticAnswerRule.NoSelectableOption] when none does.
  */
 internal object UnnamedLabelChoice {
     sealed interface Plan {
-        /** Original option indices answered without asking. */
+        /** Original option indices answered without asking under [rule]. */
         data class Automatic(
             val indices: List<Int>,
+            val rule: AutomaticAnswerRule,
         ) : Plan
 
         /** [request] asks over [shown], the original indices of its options. */
@@ -26,7 +27,11 @@ internal object UnnamedLabelChoice {
         val shown = request.options.indices.filterNot { request.options[it].isSectionHeaderLabel() }
         val min = request.min.coerceIn(0, shown.size)
         if (shown.size < 2 && !(min == 0 && shown.size == 1)) {
-            return Plan.Automatic(if (min == 0) emptyList() else shown.ifEmpty { listOf(request.defaultIndex) })
+            return if (shown.isEmpty()) {
+                Plan.Automatic(if (min == 0) emptyList() else listOf(request.defaultIndex), AutomaticAnswerRule.NoSelectableOption)
+            } else {
+                Plan.Automatic(shown, AutomaticAnswerRule.SingleLegalOption)
+            }
         }
         val labels =
             request.copy(

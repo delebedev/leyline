@@ -15,18 +15,24 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import leyline.bridge.NonInteractiveScope
+import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.CardSelectInteractionResult
 import leyline.bridge.handoff.CardSelectInteractionRuntime
 import leyline.bridge.handoff.CardSelectInteractionTimeoutException
 import leyline.bridge.handoff.CardSelectKind
+import leyline.bridge.handoff.CompatibilityCostSelectionResult
+import leyline.bridge.handoff.CompatibilityCostSelectionRuntime
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.OrderInteractionResult
 import leyline.bridge.handoff.OrderInteractionRuntime
 import leyline.bridge.handoff.OrderMoveIntent
 import leyline.bridge.handoff.PromptCallStatus
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PrioritySignal
 import leyline.bridge.types.SeatId
@@ -254,7 +260,8 @@ class TargetingCoordinatorTest :
                 coordinator.chooseCardsToRevealFromHand(1, 1, CardCollection()).shouldBeEmpty()
                 coordinator.chooseCardsForEffect(cards, null, null, 1, 1, false).single() shouldBeSameInstanceAs cards[0]
                 coordinator.chooseCardsToRevealFromHand(1, 1, cards).single() shouldBeSameInstanceAs cards[0]
-                bridge.history.shouldBeEmpty()
+                bridge.history.map { (it.route as? ResolvedPromptRoute.AutoResolve)?.rule } shouldBe
+                    List(2) { AutomaticAnswerRule.SingleLegalOption }
             }
         }
 
@@ -273,8 +280,79 @@ class TargetingCoordinatorTest :
                 val bridge = testPromptBridge(cardSelectRuntime = failingCardSelect())
                 val coordinator = TargetingCoordinator(bridge, testSeating)
                 val chosen = coordinator.chooseCardsForEffect(cards, null, null, 1, 1, false)
-                chosen.single() shouldBeSameInstanceAs cards[0]
-                bridge.history.none { it.route is ResolvedPromptRoute.CardSelect } shouldBe true
+                assertSoftly {
+                    chosen.single() shouldBeSameInstanceAs cards[0]
+                    bridge.history.none { it.route is ResolvedPromptRoute.CardSelect } shouldBe true
+                    bridge.optionGaps.map { it.gap to it.optionIndices } shouldBe listOf(PromptOptionGap.HiddenCandidates to listOf(0, 1))
+                }
+            }
+        }
+
+        test("an unpublished card-select prompt that the family cannot fit keeps its fallback and records no gap") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Battlefield)
+                    addCard("Mountain", human, ZoneType.Battlefield)
+                    addCard("Island", human, ZoneType.Battlefield)
+                }
+            val cards = CardCollection(board.human.getZone(ZoneType.Battlefield).cards)
+            val bridge = testPromptBridge(cardSelectRuntime = failingCardSelect(), compatibility = selectingEntities(2, 0))
+            val coordinator = TargetingCoordinator(bridge, testSeating)
+
+            val selected =
+                NonInteractiveScope.quiet {
+                    coordinator.chooseEntities(
+                        cards,
+                        2,
+                        2,
+                        "Choose two cards to put back",
+                        abilitySub(
+                            ApiType.ChangeZone,
+                            mapOf("Origin" to "Hand", "Destination" to "Library", "Reorder" to "True"),
+                        ),
+                    )
+                }
+
+            assertSoftly {
+                selected shouldHaveSize 2
+                bridge.optionGaps shouldBe emptyList()
+                bridge.history.none { it.route is ResolvedPromptRoute.CompatibilityCostSelection } shouldBe true
+            }
+        }
+
+        test("a card-select family that cannot fit Forge's options asks a plain choice over every option") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Battlefield)
+                    addCard("Mountain", human, ZoneType.Battlefield)
+                    addCard("Island", human, ZoneType.Battlefield)
+                }
+            val cards = CardCollection(board.human.getZone(ZoneType.Battlefield).cards)
+            val bridge = testPromptBridge(cardSelectRuntime = failingCardSelect(), compatibility = selectingEntities(2, 0))
+            val coordinator = TargetingCoordinator(bridge, testSeating)
+
+            val selected =
+                coordinator.chooseEntities(
+                    cards,
+                    2,
+                    2,
+                    "Choose two cards to put back",
+                    abilitySub(
+                        ApiType.ChangeZone,
+                        mapOf("Origin" to "Hand", "Destination" to "Library", "Reorder" to "True"),
+                    ),
+                )
+
+            assertSoftly {
+                selected shouldHaveSize 2
+                selected[0] shouldBeSameInstanceAs cards[2]
+                selected[1] shouldBeSameInstanceAs cards[0]
+                bridge.history.single().route shouldBe ResolvedPromptRoute.CompatibilityCostSelection(PromptSemantic.SelectNLibraryPutback)
+                bridge.history.single().candidateCount shouldBe 3
+                val gap = bridge.optionGaps.single()
+                gap.gap shouldBe PromptOptionGap.FamilyMisfit
+                gap.optionIndices shouldBe listOf(0, 1, 2)
+                gap.detail shouldBe "Library putback candidates must be in hand"
             }
         }
 
@@ -398,14 +476,13 @@ class TargetingCoordinatorTest :
         }
 
         test("library putback returns the exact selected handles in client order") {
-            val cards =
-                CardCollection(
-                    listOf(
-                        Card(20, null).also { it.name = "First" },
-                        Card(21, null).also { it.name = "Second" },
-                        Card(22, null).also { it.name = "Third" },
-                    ),
-                )
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Hand)
+                    addCard("Mountain", human, ZoneType.Hand)
+                    addCard("Island", human, ZoneType.Hand)
+                }
+            val cards = CardCollection(board.human.getZone(ZoneType.Hand).cards)
             val bridge = testPromptBridge(cardSelectRuntime = selectingCards(2, 0))
             val coordinator = TargetingCoordinator(bridge, testSeating)
 
@@ -526,11 +603,13 @@ private val testSeating = Seating(humanSeat = SeatId(1), familiarSeat = SeatId(2
 private fun testPromptBridge(
     cardSelectRuntime: CardSelectInteractionRuntime? = null,
     prioritySignal: PrioritySignal? = null,
+    compatibility: CompatibilityCostSelectionRuntime? = null,
 ): InteractivePromptBridge =
     InteractivePromptBridge(timeoutMs = 1, prioritySignal = prioritySignal, strict = false).also { bridge ->
         bridge.runtimeBindings =
             leyline.bridge.handoff.PromptRuntimeBindings(
                 cardSelect = cardSelectRuntime,
+                compatibilityCostSelection = compatibility,
                 order =
                     object : OrderInteractionRuntime {
                         override fun awaitOrder(
@@ -584,6 +663,15 @@ private fun timingOutCardSelect(): CardSelectInteractionRuntime =
             candidateHandles: List<Card>,
             timeoutMs: Long?,
         ): CardSelectInteractionResult = throw CardSelectInteractionTimeoutException()
+    }
+
+private fun selectingEntities(vararg indices: Int): CompatibilityCostSelectionRuntime =
+    object : CompatibilityCostSelectionRuntime {
+        override fun awaitSelection(
+            request: PromptRequest,
+            candidateHandles: List<GameEntity>,
+            timeoutMs: Long?,
+        ): CompatibilityCostSelectionResult = CompatibilityCostSelectionResult(indices.toList(), indices.map(candidateHandles::get))
     }
 
 private fun failingCardSelect(): CardSelectInteractionRuntime =

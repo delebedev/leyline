@@ -17,6 +17,19 @@ internal object RevealChoiceWindowCapture {
         val handlesByOption: Map<Int, Card>,
     )
 
+    /** Why the reveal-choice family cannot fit [candidateHandles], or null when [initial] accepts them. */
+    fun misfit(
+        request: PromptRequest,
+        candidateHandles: List<Card>,
+        revealEntry: PromptJournal.RevealEntry,
+    ): String? =
+        try {
+            validate(request, candidateHandles, revealEntry)
+            null
+        } catch (ex: IllegalStateException) {
+            ex.message ?: ex.toString()
+        }
+
     fun initial(
         request: PromptRequest,
         candidateHandles: List<Card>,
@@ -24,6 +37,34 @@ internal object RevealChoiceWindowCapture {
         journalSeatId: SeatId,
         recordExiledUnderSource: Boolean,
     ): Initial {
+        val candidates = validate(request, candidateHandles, revealEntry)
+        val fullRevealCardIds = revealEntry.reveal.allHandCardIds
+        val source = request.sourceEntityId?.let(::ForgeCardId)
+        return Initial(
+            value =
+                RevealChoiceWindowValue(
+                    candidates = candidates,
+                    fullRevealCardIds = fullRevealCardIds.toList(),
+                    journalSeatId = journalSeatId,
+                    revealVersion = revealEntry.version,
+                    revealOwnerSeatId = revealEntry.reveal.ownerSeatId,
+                    sourceForgeCardId = source,
+                    exileUnderSourceForgeCardId = source.takeIf { recordExiledUnderSource },
+                    min = request.min,
+                    max = request.max,
+                    defaultOptionIndex = request.defaultIndex,
+                    lookOnly = revealEntry.reveal.lookOnly,
+                ),
+            revealEntry = revealEntry,
+            handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
+        )
+    }
+
+    private fun validate(
+        request: PromptRequest,
+        candidateHandles: List<Card>,
+        revealEntry: PromptJournal.RevealEntry,
+    ): List<RevealChoiceCandidateValue> {
         check(request.route is ResolvedPromptRoute.RevealChoice) { "RevealChoice route required" }
         check(candidateHandles.size == request.options.size) { "RevealChoice handles must match options" }
         val refsByOption = request.candidateRefs.associateBy { it.index }
@@ -53,24 +94,6 @@ internal object RevealChoiceWindowCapture {
         check(candidates.isNotEmpty() || (request.min == 0 && request.max == 0)) {
             "Empty RevealChoice requires zero cardinality"
         }
-        val source = request.sourceEntityId?.let(::ForgeCardId)
-        return Initial(
-            value =
-                RevealChoiceWindowValue(
-                    candidates = candidates,
-                    fullRevealCardIds = fullRevealCardIds.toList(),
-                    journalSeatId = journalSeatId,
-                    revealVersion = revealEntry.version,
-                    revealOwnerSeatId = revealEntry.reveal.ownerSeatId,
-                    sourceForgeCardId = source,
-                    exileUnderSourceForgeCardId = source.takeIf { recordExiledUnderSource },
-                    min = request.min,
-                    max = request.max,
-                    defaultOptionIndex = request.defaultIndex,
-                    lookOnly = revealEntry.reveal.lookOnly,
-                ),
-            revealEntry = revealEntry,
-            handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
-        )
+        return candidates
     }
 }

@@ -22,6 +22,12 @@ only inspects projected state, move it to Board. A `TierPlacementCheck`
 suppression requires `@Suppress("TierPlacementCheck")` plus a comment naming
 the loop behavior the rule cannot see.
 
+A `SessionTest` session and a headless acceptance scenario fail when a prompt
+hid or misfit a Forge option (`PromptOptionGap`), and report the gap before the
+failure it may have caused. A session that expects a gap, such as a client enum
+without a value for one of Forge's types, sets `allowPromptOptionGaps = true` and
+asserts the gap; a scenario lists it under `prompt_option_gaps`.
+
 Every direct spec declares exactly one lane tag. `BoardTest` and `SessionTest`
 provide theirs automatically; semantic tags may be added separately. Do not
 mix Board and Integration tests in one file.

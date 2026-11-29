@@ -1,6 +1,9 @@
 package leyline.tooling.simclient
 
 import leyline.bridge.OfferDiffDiagnostics
+import leyline.bridge.handoff.droppedOptionGapCount
+import leyline.bridge.handoff.optionGaps
+import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.copilot.ForgeAiPolicy
 import leyline.game.bundle.InvariantSelection
@@ -15,6 +18,8 @@ import leyline.tooling.artifact.ingestSyntheticArtifacts
 import leyline.tooling.artifact.openSyntheticArtifactRun
 import leyline.tooling.headless.HeadlessResponseMode
 import leyline.tooling.headless.MatchFlowHarness
+import leyline.tooling.knowngaps.KnownGapList
+import leyline.tooling.knowngaps.KnownGapReport
 import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -41,7 +46,8 @@ object SimClientMain {
         val config = SimClientConfig.parse(args, env) ?: return 0
         SimClientLogging.configure(config.verbose)
         val result = runnerFactory(config).run()
-        return if (config.strict && result.hasStrictFailures) 1 else 0
+        // A known-gaps list judges prompt option gaps on its own; --strict adds every other strict finding.
+        return if ((config.strict && result.hasStrictFailures) || result.knownGaps?.failed == true) 1 else 0
     }
 }
 
@@ -53,6 +59,9 @@ class SimClientRunner internal constructor(
     /** Test-only seam: replaces the driver inside the row's timeout and failure handling. */
     private val gameOverride: ((MatchFlowHarness) -> GameStats)? = null,
 ) {
+    /** Read before any row runs, so an unreadable list fails before the matrix rather than after it. */
+    private val knownGapList: KnownGapList? = config.knownGapsFile?.let(KnownGapList::read)
+
     /** One shared card repository for every row in this run. */
     private val cardRepo: CardRepository by lazy {
         cardRepositoryOverride
@@ -61,6 +70,7 @@ class SimClientRunner internal constructor(
 
     fun run(): SimClientRunResult {
         config.outDir.mkdirs()
+        knownGapList?.malformed?.forEach { println("malformed known-gaps file: $it") }
         val rows = expandSimClientRows(config)
         // Resolve the selected catalog before any game starts.
         if (rows.isNotEmpty()) cardRepo
@@ -90,11 +100,37 @@ class SimClientRunner internal constructor(
                 error("simclient row failed: ${row.tag} reason=${stats.completionReason}")
             }
         }
-        val result = SimClientRunResult(results, skipped)
+        val result = SimClientRunResult(results, skipped, knownGapReport(results))
         printAggregate(result)
         writeSummary(result)
         if (config.ingestScry) ingestScry()
         return result
+    }
+
+    /**
+     * Prompt option gaps of the run against [SimClientConfig.knownGapsFile]. A partial run
+     * (a shard or a resumed run) cannot tell a fixed gap from one it did not reach, so it
+     * reports no stale entries.
+     */
+    private fun knownGapReport(results: List<SimClientRowResult>): KnownGapReport? {
+        val partial = config.shardCount != null || config.resume
+        val observed = results.flatMap { row -> row.stats.promptOptionGaps.map { it.key } }
+        val draft = File(config.outDir, "prompt-option-gaps.txt")
+        // A partial run keeps the gaps earlier runs into the same directory wrote.
+        val earlier =
+            if (partial &&
+                draft.isFile
+            ) {
+                draft.readLines().map { it.removeSuffix(" #?") }.filter { it.isNotBlank() }
+            } else {
+                emptyList()
+            }
+        draft.writeText(KnownGapList.draft(observed + earlier))
+        val report = knownGapList?.reconcile(observed) ?: return null
+        // Evicted gaps were never judged, so the list cannot accept them.
+        val overflow = listOf(PromptRouteAuditor.DROPPED_GAPS).filter { it in observed && it !in report.unlisted }
+        val judged = report.copy(unlisted = report.unlisted + overflow)
+        return if (partial) judged.copy(stale = emptyList()) else judged
     }
 
     private fun runRow(row: SimClientRow): GameStats {
@@ -338,10 +374,19 @@ class SimClientRunner internal constructor(
         ).withIdentityLedger(harness)
     }
 
-    /** A failed row still reports the identity outcomes its game reached, so strict runs see them. */
+    /** A failed row still reports the identity outcomes and prompt option gaps its game reached, so strict runs see them. */
     private fun GameStats.withIdentityLedger(harness: MatchFlowHarness?): GameStats {
-        val ledger = runCatching { harness?.bridge?.abilityIdentities?.ledger }.getOrNull() ?: return this
-        return copy(
+        val promptBridge = runCatching { harness?.bridge?.promptBridge(SeatId(1)) }.getOrNull()
+        val withGaps =
+            promptBridge?.let {
+                copy(
+                    promptOptionGaps =
+                        PromptRouteAuditor.promptOptionGaps(it.optionGaps) +
+                            listOfNotNull(PromptRouteAuditor.droppedGapsEntry(it.droppedOptionGapCount)),
+                )
+            } ?: this
+        val ledger = runCatching { harness?.bridge?.abilityIdentities?.ledger }.getOrNull() ?: return withGaps
+        return withGaps.copy(
             abilityLookupsBySource = ledger.resolvedBySource(),
             abilityLookupMisses = ledger.missedByReason(),
             abilityRowMismatches = ledger.rowMismatches(),
@@ -374,7 +419,7 @@ class SimClientRunner internal constructor(
         println("rows run: ${rows.size}")
         println("rows skipped: ${result.skipped}")
         println("gameOver: ${rows.count { it.stats.gameOver }}")
-        println("strictFailures: ${rows.count { isStrictFailure(it.stats) }}")
+        println("strictFailures: ${rows.count { isStrictFailure(it.stats, result.knownGaps != null) }}")
         rows
             .groupingBy { failureClass(it.stats) }
             .eachCount()
@@ -395,6 +440,15 @@ class SimClientRunner internal constructor(
             println("  ${answer.count} ${answer.askedBy} ${answer.promptType}/${answer.semantic} \"${answer.sampleMessage}\"")
         }
         automaticAnswerTotals(rows).forEach { (rule, count) -> println("automatic $rule = $count") }
+        val gaps = promptOptionGapTotals(rows)
+        println("promptOptionGaps: ${gaps.sumOf { it.count }} in ${rows.count { it.stats.promptOptionGaps.isNotEmpty() }} row(s)")
+        gaps.forEach { gap -> println("  ${gap.count} ${gap.key} \"${gap.sampleMessage}\" ${gap.sampleOptions}") }
+        result.knownGaps?.let { report ->
+            println("knownGaps: unlisted=${report.unlisted.size} stale=${report.stale.size} malformed=${report.malformed.size}")
+            report.malformed.forEach { println("  malformed known-gaps file: $it") }
+            report.unlisted.forEach { println("  new gap, add it with its issue or fix it: $it #<issue>") }
+            report.stale.forEach { println("  fixed gap, delete its line: $it") }
+        }
         val lookups = AbilityLookupTotals.of(rows.map { it.stats })
         println("abilityLookups: ${lookups.bySource.values.sum()} resolved, ${lookups.misses.values.sum()} missed")
         lookups.bySource.forEach { (key, count) -> println("  resolved $key = $count") }
@@ -431,6 +485,14 @@ class SimClientRunner internal constructor(
             .fold(0) { total, entry -> total + entry.value }
             .toSortedMap()
 
+    /** Run-wide prompt option gaps per key; samples come from the first row that hit each key. */
+    private fun promptOptionGapTotals(rows: List<SimClientRowResult>): List<PromptOptionGapEntry> =
+        rows
+            .flatMap { it.stats.promptOptionGaps }
+            .groupBy { it.key }
+            .map { (_, entries) -> entries.first().copy(count = entries.sumOf { it.count }) }
+            .sortedWith(compareByDescending<PromptOptionGapEntry> { it.count }.thenBy { it.key })
+
     /** Run-wide unnamed defaults per asking site; samples come from the first row that hit each site. */
     private fun unnamedDefaultTotals(rows: List<SimClientRowResult>): List<UnnamedDefaultAnswer> =
         rows
@@ -449,11 +511,18 @@ class SimClientRunner internal constructor(
                 append("\"schemaVersion\":$STATS_SCHEMA_VERSION,")
                 append("\"rowsRun\":${result.rows.size},")
                 append("\"rowsSkipped\":${result.skipped},")
-                append("\"strictFailures\":${result.rows.count { isStrictFailure(it.stats) }},")
+                append("\"strictFailures\":${result.rows.count { isStrictFailure(it.stats, result.knownGaps != null) }},")
                 append("\"failureClasses\":${mapToJson(failures)},")
                 append("\"affordability\":${AffordabilityTotals.of(result.rows.map { it.stats }).toJson()},")
                 append("\"unnamedDefaultAnswers\":${unnamedDefaultAnswersToJson(unnamedDefaultTotals(result.rows))},")
                 append("\"automaticAnswersByRule\":${mapToJson(automaticAnswerTotals(result.rows))},")
+                append("\"promptOptionGaps\":${promptOptionGapsToJson(promptOptionGapTotals(result.rows))},")
+                result.knownGaps?.let { report ->
+                    append(
+                        "\"knownGaps\":{\"unlisted\":${stringsToJson(report.unlisted)},\"stale\":${stringsToJson(report.stale)}," +
+                            "\"malformed\":${stringsToJson(report.malformed)}},",
+                    )
+                }
                 append("\"abilityLookups\":${AbilityLookupTotals.of(result.rows.map { it.stats }).toJson()},")
                 if (config.offerDiff) {
                     append("\"offerDiff\":${OfferDiffReport.toJson(OfferDiffReport.totals(result.rows.map { it.stats }))},")

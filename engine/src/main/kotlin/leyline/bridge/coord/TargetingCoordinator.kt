@@ -20,6 +20,7 @@ import leyline.bridge.handoff.GroupingSourceValue
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.OrderMoveIntent
 import leyline.bridge.handoff.PayCostsPromptSourceInput
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
@@ -29,6 +30,8 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.SearchSourceValue
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TargetingCandidateValue
+import leyline.bridge.handoff.recordGapAnswer
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ChooseCardsForEffectContext
 import leyline.bridge.interaction.ChooseCardsForEffectPlanner
 import leyline.bridge.interaction.ChooseEntitiesContext
@@ -131,7 +134,10 @@ class TargetingCoordinator(
                 if (reveal != null) {
                     return chooseSingleEntityFromReveal(revealedCards, isOptional, sa, title, reveal)
                 }
-            ChooseSingleEntityRoutePolicy.AutoReturnFirst -> return optionList.getFirst()
+            ChooseSingleEntityRoutePolicy.AutoReturnFirst -> {
+                recordAutomaticChoice(AutomaticAnswerRule.SingleLegalOption, title ?: "Choose one", optionList, sa)
+                return optionList.getFirst()
+            }
             ChooseSingleEntityRoutePolicy.Prompt -> Unit
         }
 
@@ -164,10 +170,7 @@ class TargetingCoordinator(
             if (residual != null) {
                 residual.firstOrNull()?.let(optionList::get)
             } else if (request.route is ResolvedPromptRoute.CardSelect) {
-                val cards = optionList.filterIsInstance<Card>()
-                check(cards.size == optionList.size) { "CardSelect requires card options" }
-                @Suppress("UNCHECKED_CAST")
-                (bridge.requestCardSelect(request, cards).handles.firstOrNull() as? T)
+                selectCards(request, optionList.toList()).firstOrNull()?.let(optionList::get)
                     ?: if (isOptional) null else optionList.getFirst()
             } else if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
                 val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList())
@@ -264,12 +267,9 @@ class TargetingCoordinator(
                 route = PromptRouteResolver.resolve(PromptSemantic.MutateTopBottom),
                 sourceEntityId = sa.hostCard?.id,
             )
-        val handles = optionList.filterIsInstance<Card>()
-        check(handles.size == optionList.size) { "Mutate card selection requires card options" }
-        val selected = bridge.requestCardSelect(request, handles).handles.firstOrNull()
+        val selected = selectCards(request, optionList.toList()).firstOrNull()
         if (selected == null && !isOptional) return optionList.get(request.defaultIndex)
-        @Suppress("UNCHECKED_CAST")
-        return selected as? T
+        return optionList.get(selected ?: return null)
     }
 
     fun <T : GameEntity> chooseEntities(
@@ -313,7 +313,10 @@ class TargetingCoordinator(
                     allCandidatesProjectable = allCandidatesProjectable(optionList),
                 ),
             )
-        if (plan.autoReturnPolicy.shouldReturnAll) return optionList.toList()
+        if (plan.autoReturnPolicy.shouldReturnAll) {
+            recordAutomaticChoice(takesAllRule(optionList.size), title ?: "Choose cards", optionList, sa, takeAll = true)
+            return optionList.toList()
+        }
         val groupedSearch = groupedSearchOptionIndices(plan.semantic, sa, optionList)
         val semantic = if (groupedSearch != null) PromptSemantic.GroupedSearch else plan.semantic
         val request =
@@ -344,10 +347,7 @@ class TargetingCoordinator(
             return selected.handles.map { handle -> optionList.first { it === handle } }
         }
         if (request.route is ResolvedPromptRoute.CardSelect) {
-            val candidateCards = optionList.filterIsInstance<Card>()
-            check(candidateCards.size == optionList.size) { "CardSelect options must be cards" }
-            val selected = bridge.requestCardSelect(request, candidateCards)
-            return selected.handles.map { handle -> optionList.first { it === handle } }
+            return selectCards(request, optionList.toList()).map(optionList::get)
         }
         if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
             val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList())
@@ -419,7 +419,10 @@ class TargetingCoordinator(
             return chooseCardsViaBridgeForReveal(sourceList, effectiveMin, max, sa, reveal)
         }
         if (sourceList.isEmpty()) return CardCollection()
-        if (plan.mandatoryChoicePolicy.shouldAutoResolve(isOptional, sourceList.size, min)) return sourceList
+        if (plan.mandatoryChoicePolicy.shouldAutoResolve(isOptional, sourceList.size, min)) {
+            recordAutomaticChoice(takesAllRule(sourceList.size), title ?: "Choose cards", sourceList, sa, takeAll = true)
+            return sourceList
+        }
         val effectiveMin = if (isOptional) 0 else min
         val groupedSearch = groupedSearchOptionIndices(plan.semantic, sa, sourceList)
         val semantic = if (groupedSearch != null) PromptSemantic.GroupedSearch else plan.semantic
@@ -1079,7 +1082,10 @@ class TargetingCoordinator(
         val effectiveMax = max.coerceAtMost(cards.size)
         val effectiveMin = min.coerceAtLeast(0).coerceAtMost(effectiveMax)
         if (effectiveMax == 0) return CardCollection()
-        if (!forcePrompt && cards.size <= effectiveMin) return CardCollection(cards)
+        if (!forcePrompt && cards.size <= effectiveMin) {
+            recordAutomaticChoice(takesAllRule(cards.size), message, cards, sourceEntityId = sourceEntityId, takeAll = true)
+            return CardCollection(cards)
+        }
         val labels = cards.map { it.name }
         val request =
             PromptRequest(
@@ -1111,7 +1117,7 @@ class TargetingCoordinator(
             return CardCollection(bridge.requestOneShotPayCosts(request, cards.toList()).handles)
         }
         if (request.route is ResolvedPromptRoute.CardSelect) {
-            return CardCollection(bridge.requestCardSelect(request, cards.toList()).handles)
+            return CardCollection(selectCards(request, cards.toList()).map(cards::get))
         }
         if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
             val indices = bridge.requestCompatibilityCostSelection(request, cards.toList()).optionIndices
@@ -1152,11 +1158,24 @@ class TargetingCoordinator(
                 route = PromptRouteResolver.resolve(PromptSemantic.RevealChoose),
                 sourceEntityId = sa?.hostCard?.id ?: currentSourceEntityId()?.takeIf { it > 0 },
             )
+        val handles = filteredCards.toList()
+        // An unpublished prompt never builds the window, so its fallback answers it as before.
+        val misfit = if (bridge.publishesPrompts()) RevealChoiceWindowCapture.misfit(request, handles, reveal) else null
+        misfit?.let { reason ->
+            // The reveal cannot hold these options, so it is over; a later choice must not reuse it.
+            bridge.journal.clearActiveReveal(reveal)
+            val chosen = askPlainChoice(request, handles, reason).map(handles::get)
+            val source = request.sourceEntityId?.let(::ForgeCardId)
+            if (recordExiledUnderSource && source != null) {
+                chosen.forEach { bridge.journal.record(PromptSideEffect.ExiledUnderSource(ForgeCardId(it.id), source)) }
+            }
+            return CardCollection(chosen)
+        }
         return CardCollection(
             bridge
                 .requestRevealChoice(
                     request,
-                    filteredCards.filterIsInstance<Card>(),
+                    handles,
                     reveal,
                     recordExiledUnderSource,
                 ).handles,
@@ -1204,9 +1223,19 @@ class TargetingCoordinator(
                 selectable = options.map { !it.isSectionHeader() },
             ) ?: return null
         return when (disposition) {
-            is UnclassifiedEntityChoicePolicy.Disposition.Automatic ->
-                disposition.indices.also { bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.NoChoiceAmongShownOptions, it) }
+            is UnclassifiedEntityChoicePolicy.Disposition.Automatic -> {
+                val rule = disposition.rule
+                if (rule != null) {
+                    bridge.recordAutomaticAnswer(request, rule, disposition.indices)
+                } else {
+                    bridge.recordGapAnswer(request, PromptOptionGap.HiddenCandidates, disposition.hidden, disposition.indices)
+                }
+                disposition.indices
+            }
             is UnclassifiedEntityChoicePolicy.Disposition.Ask -> {
+                if (disposition.hidden.isNotEmpty()) {
+                    bridge.recordOptionGap(request, PromptOptionGap.HiddenCandidates, disposition.hidden)
+                }
                 val shown = disposition.shown
                 val entities = shown.map(options::get)
                 val selection =
@@ -1231,6 +1260,110 @@ class TargetingCoordinator(
             }
         }
     }
+
+    /**
+     * Asks [request] through its card-select family, or through [askPlainChoice] when the
+     * family cannot fit [options]. Returns original option indices.
+     */
+    private fun selectCards(
+        request: PromptRequest,
+        options: List<GameEntity>,
+    ): List<Int> {
+        val cards = options.filterIsInstance<Card>()
+        // An unpublished prompt never builds the window, so its fallback answers it as before.
+        val misfit =
+            when {
+                !bridge.publishesPrompts() -> null
+                cards.size != options.size -> "CardSelect options must be cards"
+                else -> CardSelectWindowCapture.misfit(request, cards)
+            }
+        if (misfit != null) return askPlainChoice(request, options, misfit)
+        return bridge
+            .requestCardSelect(request, cards)
+            .handles
+            .map { handle -> options.indexOfFirst { it === handle } }
+            .filter { it >= 0 }
+    }
+
+    /**
+     * Counts a [PromptOptionGap.FamilyMisfit] and asks a plain choice over every option of
+     * [request]: an entity selection when the chooser can be shown every option, otherwise a
+     * named choice over the option labels. Returns original option indices.
+     */
+    private fun askPlainChoice(
+        request: PromptRequest,
+        options: List<GameEntity>,
+        misfit: String,
+    ): List<Int> {
+        check(options.size == request.options.size) { "A plain choice needs one label per option" }
+        // Section headers are labels, not answers.
+        val answers = options.indices.filterNot { options[it].isSectionHeader() }
+        bridge.recordOptionGap(request, PromptOptionGap.FamilyMisfit, answers, misfit)
+        // Forge asked for no card, so there is nothing to choose.
+        if (answers.isEmpty() || request.max <= 0) return emptyList()
+        val entities = answers.map(options::get)
+        val min = request.min.coerceIn(0, answers.size)
+        val max = request.max.coerceIn(min, answers.size)
+        val plain =
+            request.copy(
+                options = answers.map(request.options::get),
+                min = min,
+                max = max,
+                defaultIndex = 0,
+                candidateRefs = emptyList(),
+                unfilteredRefs = emptyList(),
+                searchSource = null,
+                searchGroupOptionIndices = emptyList(),
+            )
+        val chosen =
+            if (entities.all { it.isShowableToChooser() }) {
+                val selection =
+                    plain.copy(
+                        candidateRefs = entities.toCandidateRefs(),
+                        route = ResolvedPromptRoute.CompatibilityCostSelection(request.route.semantic),
+                    )
+                bridge.requestCompatibilityCostSelection(selection, entities).optionIndices
+            } else {
+                val labels =
+                    plain.copy(
+                        route = PromptRouteResolver.resolve(PromptSemantic.NamedChoice),
+                        staticList = null,
+                        staticOptionIds = answers.indices.map { it + 1 },
+                    )
+                bridge.requestStaticChoice(labels)
+            }.filter { it in answers.indices }.distinct()
+        // A timed-out or non-interactive prompt answers with one default index; a mandatory choice still needs its count.
+        val missing = min - chosen.size
+        val complete = if (missing <= 0) chosen else chosen + (answers.indices - chosen.toSet()).take(missing)
+        return complete.map(answers::get)
+    }
+
+    /** Records a planner's answer to a choice that offers one answer, under [rule]. */
+    private fun recordAutomaticChoice(
+        rule: AutomaticAnswerRule,
+        message: String,
+        options: Iterable<GameEntity>,
+        sa: SpellAbility? = null,
+        sourceEntityId: Int? = sa?.hostCard?.id,
+        takeAll: Boolean = false,
+    ) {
+        val labels = options.map { it.entityLabel() }
+        val indices = if (takeAll) labels.indices.toList() else listOf(0)
+        val request =
+            PromptRequest(
+                promptType = "choose_cards",
+                message = message,
+                options = labels,
+                min = indices.size,
+                max = indices.size,
+                defaultIndex = 0,
+                sourceEntityId = sourceEntityId,
+            )
+        bridge.recordAutomaticAnswer(request, rule, indices)
+    }
+
+    private fun takesAllRule(optionCount: Int): AutomaticAnswerRule =
+        if (optionCount == 1) AutomaticAnswerRule.SingleLegalOption else AutomaticAnswerRule.RequiredTakesAll
 
     private fun GameEntity.isShowableToChooser(): Boolean =
         this is Player || (this is Card && !isSectionHeader() && isProjectableToChooser())

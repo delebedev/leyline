@@ -279,6 +279,11 @@ jobs:
         run: just test-simclient
         continue-on-error: true
 
+      - name: Test (prompt option gate)
+        id: prompt-option-gate
+        run: just prompt-option-gate
+        continue-on-error: true
+
       - name: Test (acceptance)
         id: acceptance
         run: just test-acceptance
@@ -307,6 +312,7 @@ jobs:
           always() &&
           (steps.integration.outcome == 'failure' ||
            steps.simclient.outcome == 'failure' ||
+           steps.prompt-option-gate.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
            steps.conformance.outcome == 'failure')
         run: exit 1
