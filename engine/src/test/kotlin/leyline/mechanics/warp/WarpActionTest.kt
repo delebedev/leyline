@@ -16,7 +16,9 @@ import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
 import leyline.testkit.beAltCostOffer
 import leyline.testkit.humanPlayer
+import leyline.testkit.offerActiveAltCost
 import leyline.testkit.offerAltCost
+import leyline.testkit.showInactiveAltCost
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /**
@@ -218,7 +220,7 @@ class WarpActionTest :
             }
         }
 
-        test("warp card in hand but insufficient mana -> no alt-cost Cast offer") {
+        test("warp card in hand but insufficient mana -> the warp Cast is inactive") {
             // Only one Forest — can't pay {1}{G}.
             val board =
                 startWithBoard { _, human, _ ->
@@ -233,8 +235,8 @@ class WarpActionTest :
 
             val actions = board.actions()
 
-            actions.actionsList.count { it.alternativeGrpId == warpAbilityGrpId } shouldBe 0
-            actions shouldNot offerAltCost(warpAbilityGrpId)
+            actions shouldNot offerActiveAltCost(warpAbilityGrpId)
+            actions should showInactiveAltCost(warpAbilityGrpId)
         }
 
         test("warp card only in library -> no alt-cost Cast offer (no speculative library-top rail)") {

@@ -4,6 +4,7 @@ import forge.game.Game
 import forge.game.card.Card
 import forge.game.phase.PhaseType
 import forge.game.player.Player
+import leyline.bridge.OfferAccounting
 import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.CardSelectWindowValue
@@ -117,6 +118,8 @@ class BundleBuilder(
         val messages: List<GREToClientMessage>,
         val actionOffers: List<ActionOffer> = emptyList(),
         val actionGameStateId: Int? = null,
+        /** The priority projection's candidate outcomes, when it accounted for them. */
+        val offerAccounting: OfferAccounting.Result? = null,
     )
 
     internal data class ActionWindowPrepared(
@@ -407,7 +410,7 @@ class BundleBuilder(
                 )
 
         return ActionWindowPrepared(
-            BundleResult(messages, projection.offers, nextGs),
+            BundleResult(messages, projection.offers, nextGs, projection.accounting),
             compiled.transition.copy(nextState = next),
             closesPlaybackFrame = true,
         )
@@ -520,7 +523,7 @@ class BundleBuilder(
                         it.setPrompt(Prompt.newBuilder().setPromptId(PromptIds.PASS_PRIORITY).build())
                     },
                 )
-        return Triple(BundleResult(messages, projection.offers, frame.gameStateId), projectionNext, actions)
+        return Triple(BundleResult(messages, projection.offers, frame.gameStateId, projection.accounting), projectionNext, actions)
     }
 
     private fun prepareInitialDeclaration(
@@ -1252,6 +1255,7 @@ class BundleBuilder(
                 messages,
                 actionOffers = actionOffers,
                 actionGameStateId = commitGs,
+                offerAccounting = priorityProjection?.accounting,
             ),
             snap,
         )

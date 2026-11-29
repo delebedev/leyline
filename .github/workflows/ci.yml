@@ -284,6 +284,11 @@ jobs:
         run: just test-acceptance
         continue-on-error: true
 
+      - name: Offer diff (strict card pool)
+        id: offer_diff
+        run: just offer-diff-gate
+        continue-on-error: true
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -308,6 +313,7 @@ jobs:
           (steps.integration.outcome == 'failure' ||
            steps.simclient.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
+           steps.offer_diff.outcome == 'failure' ||
            steps.conformance.outcome == 'failure')
         run: exit 1
 

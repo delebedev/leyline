@@ -89,6 +89,28 @@ fun offerAltCost(altGrpId: Int): Matcher<ActionsAvailableReq> =
         )
     }
 
+/** An active action carries [altGrpId]; an inactive one does not count. */
+fun offerActiveAltCost(altGrpId: Int): Matcher<ActionsAvailableReq> =
+    Matcher { req ->
+        val matches = req.actionsList.count { it.alternativeGrpId == altGrpId || it.abilityGrpId == altGrpId }
+        MatcherResult(
+            matches > 0,
+            { "ActionsAvailableReq should expose an active offer with alt-cost grpId=$altGrpId" },
+            { "ActionsAvailableReq should NOT expose an active offer with alt-cost grpId=$altGrpId (found $matches)" },
+        )
+    }
+
+/** Exactly one inactive action carries [altGrpId] as its alternative cost row. */
+fun showInactiveAltCost(altGrpId: Int): Matcher<ActionsAvailableReq> =
+    Matcher { req ->
+        val matches = req.inactiveActionsList.count { it.alternativeGrpId == altGrpId }
+        MatcherResult(
+            matches == 1,
+            { "ActionsAvailableReq should show one inactive action with alt-cost grpId=$altGrpId (found $matches)" },
+            { "ActionsAvailableReq should not show an inactive action with alt-cost grpId=$altGrpId" },
+        )
+    }
+
 fun haveManaCost(
     generic: Int = 0,
     white: Int = 0,

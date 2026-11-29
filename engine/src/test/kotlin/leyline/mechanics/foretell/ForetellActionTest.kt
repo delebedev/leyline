@@ -14,7 +14,9 @@ import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
 import leyline.testkit.beAltCostOffer
 import leyline.testkit.humanPlayer
+import leyline.testkit.offerActiveAltCost
 import leyline.testkit.offerAltCost
+import leyline.testkit.showInactiveAltCost
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /**
@@ -128,9 +130,9 @@ class ForetellActionTest :
             }
         }
 
-        test("foretell card in hand but only one land → no Cast offer with alternativeGrpId=FORETELL row") {
+        test("foretell card in hand but only one land → the FORETELL row Cast is inactive") {
             // Only one Mountain — can't pay foretell action cost {2}. Base Cast at {R}
-            // is payable but carries no alternativeGrpId; the foretell offer must be absent.
+            // is payable but carries no alternativeGrpId; the foretell offer is inactive.
             val board =
                 startWithBoard { _, human, _ ->
                     addCard("Mountain", human, ZoneType.Battlefield)
@@ -144,7 +146,8 @@ class ForetellActionTest :
 
             val actions = board.actions()
 
-            actions shouldNot offerAltCost(foretellAbilityGrpId)
+            actions shouldNot offerActiveAltCost(foretellAbilityGrpId)
+            actions should showInactiveAltCost(foretellAbilityGrpId)
         }
 
         test("foretell card only in graveyard → no Cast offer with alternativeGrpId=FORETELL row") {

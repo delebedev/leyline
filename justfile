@@ -314,6 +314,14 @@ offer-diff-pool *args:
     done
     ./gradlew :engine:offerDiffPool --args="$quoted"
 
+# Strict offer diff over the fixed card pool: fails on a gap
+# data/offer-diff-pool/known-gaps.txt does not list, and on a listed gap that
+# no longer reproduces. engine/build/offer-diff-pool/gaps.txt holds every gap
+# the run found, in the known-gaps line format.
+[group('simclient')]
+offer-diff-gate:
+    just offer-diff-pool --cards-file data/offer-diff-pool/cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt
+
 # --- Serve ---
 
 # default dev mode: local FD + local MD. Ports and paths come from leyline.toml

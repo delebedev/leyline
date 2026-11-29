@@ -227,9 +227,15 @@ Start with these fields in `*.stats.json`:
   enumeration (`leyline.bridge.OfferDiff`). Findings are grouped by bucket,
   card, zone and Forge API type, with the number of windows each appeared in:
   `EnumerationGap` (Forge lists the play, Leyline never built a candidate),
-  `ProjectionDrop` (a candidate that became no offer), `OfferedInactive` and
-  `OfferedNotInForge`. Each finding names the `OfferDiffRule` that explains it;
-  a finding without a rule fails `--strict`, as does a comparison that threw.
+  `ProjectionDrop` (a candidate that became no offer), `Unaccounted` (a
+  candidate Forge does not list that the window neither offered nor named a
+  reason for), `OfferedInactive` and `OfferedNotInForge`. Every candidate ends
+  active, inactive or under a named `OfferSuppression` (`NotPlayableNow`,
+  `SameAction`, `AdditionalCostChoice`); a dropped candidate under a
+  suppression has the `Suppressed` rule. Each finding names the
+  `OfferDiffRule` that explains it; a finding without a rule fails `--strict`,
+  as does a comparison that threw. A window is compared only after it is
+  published.
   `--no-offer-diff` turns the comparison off.
 
 Use logs only after stats tell you what to search for.
@@ -242,7 +248,19 @@ writes a verdict per card and zone plus coverage: the cards for which Forge
 listed a play beyond the ordinary hand cast. A state that publishes other than
 one window, or whose card Forge does not know, is an error. A known card that
 state-based actions remove, such as an Aura with nothing to enchant, is
-`NotPlaceable`. The run exits non-zero when every state errored.
+`NotPlaceable`. The run exits non-zero when every state errored. Every gap,
+in the known-gaps line format, goes to `gaps.txt` in the output directory.
+
+`just offer-diff-gate` is the strict form CI runs over
+`data/offer-diff-pool/cards.txt`, a fixed pool of cards whose plays go beyond
+the ordinary cast, with the Forge card catalog. It fails on a gap
+`data/offer-diff-pool/known-gaps.txt` does not list and on a listed gap that
+no longer reproduces, so the list only shrinks unless a change adds a gap
+together with its issue. Each line is one sorted gap key followed by its
+issue, `<card> | <zone> | <bucket> | <api type> | <ability> #<issue>`; copy a
+new gap's line from `gaps.txt`. The gate covers single-window states only:
+plays that need a stack, combat, a prior game action or another player's
+permanents are outside it.
 
 Optional-cost coverage: set `SIMCLIENT_ACCEPT_OPTIONAL_COSTS=true` when a deck
 or puzzle needs greedy policy to accept optional costs instead of declining

@@ -15,7 +15,9 @@ import leyline.testkit.BoardTest
 import leyline.testkit.beAltCostOffer
 import leyline.testkit.humanPlayer
 import leyline.testkit.lostPlays
+import leyline.testkit.offerActiveAltCost
 import leyline.testkit.offerAltCost
+import leyline.testkit.showInactiveAltCost
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
@@ -121,7 +123,7 @@ class PlotActionTest :
             }
         }
 
-        test("plot card in hand but insufficient mana → no Cast offer with alternativeGrpId=PLOTTED row") {
+        test("plot card in hand but insufficient mana → the PLOTTED row Cast is inactive") {
             // Plot {3}{G} unpayable with 2 Forests. The non-alt-cost base Cast at 4G
             // is also unpayable. Both must be absent from active offers.
             val board =
@@ -138,7 +140,8 @@ class PlotActionTest :
 
             val actions = board.actions()
 
-            actions shouldNot offerAltCost(plottedAbilityGrpId)
+            actions shouldNot offerActiveAltCost(plottedAbilityGrpId)
+            actions should showInactiveAltCost(plottedAbilityGrpId)
         }
 
         test("plot cost reduction makes plot affordable and the offer carries the reduced cost") {

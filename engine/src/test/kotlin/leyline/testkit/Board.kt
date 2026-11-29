@@ -114,8 +114,9 @@ class Board(
                     .run(game, bridge, TEST_MATCH_ID, 0),
                 bridge,
                 candidates,
+                accountCandidates = true,
             )
-        return OfferDiffProbe.compare(bridge, game, human, candidates, projection.offers, projection.actions)
+        return OfferDiffProbe.compare(bridge, game, human, candidates, projection.offers, projection.actions, projection.accounting)
     }
 
     /** Add a card to a player's zone, registered so the bridge can resolve its instanceId. */

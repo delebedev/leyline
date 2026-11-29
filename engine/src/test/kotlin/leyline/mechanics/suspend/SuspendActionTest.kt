@@ -5,12 +5,15 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNot
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.BoardTest
 import leyline.testkit.lostPlays
+import leyline.testkit.offerActiveAltCost
 import leyline.testkit.offerAltCost
+import leyline.testkit.showInactiveAltCost
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -69,7 +72,7 @@ class SuspendActionTest :
             }
         }
 
-        test("suspend is offered only from hand and only when its cost is payable") {
+        test("suspend is offered only from hand, and inactive when its cost is unpayable") {
             val board =
                 startWithBoard { _, human, _ ->
                     addCard("Mountain", human, ZoneType.Battlefield)
@@ -82,7 +85,8 @@ class SuspendActionTest :
             fun suspendRow(name: String): Int = repo.findKeywordAbilityGrpId(repo.findGrpIdByName(name)!!, KeywordAbilityIds.SUSPEND)!!
 
             assertSoftly {
-                actions shouldNot offerAltCost(suspendRow("Wheel of Fate"))
+                actions shouldNot offerActiveAltCost(suspendRow("Wheel of Fate"))
+                actions should showInactiveAltCost(suspendRow("Wheel of Fate"))
                 actions shouldNot offerAltCost(suspendRow("Rift Bolt"))
                 actions.actionsList.none { it.actionType == ActionType.Cast } shouldBe true
             }

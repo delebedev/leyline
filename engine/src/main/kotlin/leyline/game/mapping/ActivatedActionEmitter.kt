@@ -11,6 +11,8 @@ import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
+import leyline.bridge.OfferAccounting
+import leyline.bridge.OfferSuppression
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.getPlayableManaAbilities
 import leyline.game.data.BasicLandAbilities
@@ -71,6 +73,7 @@ internal object ActivatedActionEmitter {
         onActive: (Action, Int, SpellAbility, Int) -> Unit = { _, _, _, _ -> },
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
         occurrences: List<ActivatedAbilityOccurrence> = emptyList(),
+        onInactive: (SpellAbility) -> Unit = {},
     ) {
         for ((abilityIndex, ability) in abilities.withIndex()) {
             if (!ability.canPlay()) continue
@@ -115,6 +118,7 @@ internal object ActivatedActionEmitter {
                 canPay = canPay,
                 envelope = envelope,
                 onActive = { action -> onActive(action, abilityIndex, ability, abilityGrpId) },
+                onInactive = { onInactive(ability) },
             )
         }
     }
@@ -131,6 +135,7 @@ internal object ActivatedActionEmitter {
         canPay: Boolean,
         envelope: Envelope,
         onActive: (Action) -> Unit = {},
+        onInactive: () -> Unit = {},
     ) {
         val actionBuilder =
             Action
@@ -157,6 +162,7 @@ internal object ActivatedActionEmitter {
             onActive(action)
         } else {
             builder.addInactiveActions(actionBuilder)
+            onInactive()
         }
     }
 
@@ -168,6 +174,16 @@ internal object ActivatedActionEmitter {
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
     ): List<Action> = buildActivateManaActions(card, instanceId, grpId, cardDataLookup, abilityRegistryLookup).map { it.action }
 
+    /** Mana abilities that collapse into another ability's action are the same action. */
+    private fun suppressCollapsedManaAbilities(
+        abilities: List<SpellAbility>,
+        distinct: List<IndexedValue<SpellAbility>>,
+        accounting: OfferAccounting,
+    ) {
+        val kept = distinct.mapTo(mutableSetOf()) { it.index }
+        abilities.withIndex().filter { it.index !in kept }.forEach { accounting.suppress(it.value, OfferSuppression.SameAction) }
+    }
+
     fun buildActivateManaActions(
         card: Card,
         instanceId: Int,
@@ -175,8 +191,11 @@ internal object ActivatedActionEmitter {
         cardDataLookup: (Card) -> CardData?,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
         abilities: List<SpellAbility> = getPlayableManaAbilities(card, card.controller),
+        accounting: OfferAccounting? = null,
     ): List<ManaAction> {
-        return distinctManaAbilities(card, abilities).mapNotNull { (abilityIndex, sa) ->
+        val distinct = distinctManaAbilities(card, abilities)
+        accounting?.let { suppressCollapsedManaAbilities(abilities, distinct, it) }
+        return distinct.mapNotNull { (abilityIndex, sa) ->
             val basicLandAbilityGrpId = basicLandAbilityGrpId(card, sa)
             val identity = AbilityRegistry.resolveActivated(card, sa, cardDataLookup, abilityRegistryLookup, basicLandAbilityGrpId)
             val abilityGrpId = identity.abilityGrpId
@@ -191,7 +210,8 @@ internal object ActivatedActionEmitter {
                     (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
                     allocatesMana
             val colors = if (hasDeferredMana) emptyList() else producedManaColors(sa)
-            if (colors.isEmpty() && !hasDeferredMana) return@mapNotNull null
+            val noColour = colors.isEmpty() && !hasDeferredMana
+            if (noColour) return@mapNotNull null.also { accounting?.unaccounted(sa, "the ability names no colour it can make") }
 
             val actionBuilder =
                 Action
@@ -293,6 +313,7 @@ internal object ActivatedActionEmitter {
         grpId: Int,
         cardDataLookup: (Card) -> CardData?,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
+        onInactive: (SpellAbility) -> Unit = {},
     ): List<Action> {
         return distinctManaAbilities(card, card.manaAbilities).mapNotNull { (_, sa) ->
             sa.setActivatingPlayer(card.controller)
@@ -316,6 +337,7 @@ internal object ActivatedActionEmitter {
                 ?.totalMana
                 ?.takeIf { !it.isNoCost }
                 ?.let { ActionManaCosts.addManaCostFromForge(it, actionBuilder, abilityGrpId) }
+            onInactive(sa)
             actionBuilder.build()
         }
     }

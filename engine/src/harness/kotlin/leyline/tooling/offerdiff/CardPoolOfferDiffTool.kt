@@ -10,8 +10,13 @@ import kotlin.system.exitProcess
 
 /**
  * Command-line entry for [CardPoolOfferDiff]: reads card names, runs one state
- * per card and zone, and writes `results.jsonl` (one line per card and zone)
- * and `summary.json` (verdicts, gap counts by bucket and API type, coverage).
+ * per card and zone, and writes `results.jsonl` (one line per card and zone),
+ * `summary.json` (verdicts, gap counts by bucket and API type, coverage) and
+ * `gaps.txt` (every gap in the [KnownGaps] line format).
+ *
+ * `--strict` fails the run on any gap. With `--known-gaps`, it fails only on a
+ * gap the file does not list, on a listed gap that no longer reproduces, and
+ * on a malformed file.
  */
 fun main(args: Array<String>) {
     exitProcess(CardPoolOfferDiffTool.run(args.toList()))
@@ -43,8 +48,26 @@ internal object CardPoolOfferDiffTool {
         val summary = summaryJson(cards, results, elapsedMs, options)
         File(options.outDir, "summary.json").writeText(summary)
         printSummary(cards, results, elapsedMs)
+        val gaps = results.flatMapTo(sortedSetOf()) { KnownGaps.of(it) }
+        File(options.outDir, "gaps.txt").writeText(gaps.joinToString("") { "$it #?\n" })
         // A run that compared nothing is broken, not clean.
-        return if (results.isEmpty() || results.all { it.verdict == CardPoolOfferDiff.Verdict.Error }) 1 else 0
+        if (results.isEmpty() || results.all { it.verdict == CardPoolOfferDiff.Verdict.Error }) return 1
+        if (!options.strict) return 0
+        return if (checkGaps(gaps, options.knownGaps)) 0 else 1
+    }
+
+    /** Prints what a strict run found against the known gaps; true when the run passes. */
+    private fun checkGaps(
+        gaps: Set<String>,
+        knownGaps: File?,
+    ): Boolean {
+        val comparison = KnownGaps.compare(gaps, knownGaps?.readLines().orEmpty())
+        println("\n=== strict offer diff: ${gaps.size} gap(s), known-gaps ${knownGaps ?: "none"} ===")
+        comparison.malformed.forEach { println("  malformed known-gaps file: $it") }
+        comparison.unlisted.forEach { println("  new gap, add it with its issue or fix it: $it #<issue>") }
+        comparison.stale.forEach { println("  fixed gap, delete its line: ${it.key} #${it.issue}") }
+        println(if (comparison.passed) "strict: passed" else "strict: FAILED")
+        return comparison.passed
     }
 
     private fun usageError(ex: RuntimeException): Int {
@@ -58,6 +81,8 @@ internal object CardPoolOfferDiffTool {
         val zones: List<ZoneType>,
         val catalog: SimClientCardCatalog,
         val outDir: File,
+        val strict: Boolean = false,
+        val knownGaps: File? = null,
     )
 
     private fun parse(args: List<String>): Options? {
@@ -65,10 +90,21 @@ internal object CardPoolOfferDiffTool {
         var zones = CardPoolOfferDiff.DEFAULT_ZONES
         var catalog = SimClientCardCatalog.Client
         var outDir = File("engine/build/offer-diff-pool")
+        var strict = false
+        var knownGaps: File? = null
         var i = 0
         while (i < args.size) {
             val value = { requireNotNull(args.getOrNull(i + 1)) { "missing value for ${args[i]}" } }
             when (args[i]) {
+                "--strict" -> {
+                    strict = true
+                    i += 1
+                    continue
+                }
+                "--known-gaps" -> {
+                    knownGaps = File(value()).also { require(it.isFile) { "no such known-gaps file: $it" } }
+                    strict = true
+                }
                 "--cards" -> cards = cards + value().split(";").map { it.trim() }.filter { it.isNotEmpty() }
                 "--cards-file" ->
                     cards = cards + readCardsFile(File(value()))
@@ -84,7 +120,7 @@ internal object CardPoolOfferDiffTool {
             i += 2
         }
         require(cards.isNotEmpty()) { "no cards given: use --cards or --cards-file" }
-        return Options(cards.distinct(), zones, catalog, outDir)
+        return Options(cards.distinct(), zones, catalog, outDir, strict, knownGaps)
     }
 
     private fun readCardsFile(file: File): List<String> {
@@ -111,7 +147,8 @@ internal object CardPoolOfferDiffTool {
                 result.findings.joinToString(",", "\"findings\":[", "],") { finding ->
                     val key = finding.key
                     "{\"bucket\":${simJsonString(key.bucket.name)},\"rule\":${key.rule?.let { simJsonString(it.name) } ?: "null"}," +
-                        "\"apiType\":${simJsonString(key.apiType)},\"ability\":${simJsonString(key.ability)}}"
+                        "\"apiType\":${simJsonString(key.apiType)},\"ability\":${simJsonString(key.ability)}" +
+                        finding.hint?.let { ",\"hint\":${simJsonString(it)}" }.orEmpty() + "}"
                 },
             )
             append("\"baselineFindings\":${result.baselineFindings.size},")
@@ -205,5 +242,7 @@ internal object CardPoolOfferDiffTool {
   --cards-file <path>       One card name per line; # starts a comment.
   --zones <hand,...>        Zones to place each card in; default hand,battlefield,graveyard,exile,command.
   --card-catalog <client|forge>  Card identities; defaults to the native client catalog.
-  --out-dir <path>          Output directory; default engine/build/offer-diff-pool."""
+  --out-dir <path>          Output directory; default engine/build/offer-diff-pool.
+  --strict                  Fail on any gap: an unnamed difference, a failed comparison or an errored state.
+  --known-gaps <path>       Strict, but accept the gaps the file lists; fail on a listed gap that no longer reproduces."""
 }

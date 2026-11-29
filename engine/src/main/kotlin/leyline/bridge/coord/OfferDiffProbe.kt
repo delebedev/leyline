@@ -3,6 +3,7 @@ package leyline.bridge.coord
 import forge.game.Game
 import forge.game.player.Player
 import forge.game.zone.ZoneType
+import leyline.bridge.OfferAccounting
 import leyline.bridge.OfferDiff
 import leyline.bridge.OfferDiffEntry
 import leyline.bridge.PriorityActionCandidates
@@ -20,9 +21,10 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
  * [GameBridge.offerDiffDiagnostics].
  *
  * The comparison runs on the engine thread while Forge is blocked for this
- * window, against the same [PriorityActionCandidates] the window was built
- * from. A comparison that throws is recorded as a failure and never fails the
- * window.
+ * window, once the window is created and its cut published, against the same
+ * [PriorityActionCandidates] and [OfferAccounting.Result] the window was built
+ * from. A window whose publication fails is never compared. A comparison that
+ * throws is recorded as a failure and never fails the window.
  */
 internal object OfferDiffProbe {
     private val log = LoggerFactory.getLogger(OfferDiffProbe::class.java)
@@ -33,13 +35,14 @@ internal object OfferDiffProbe {
         pending: GameActionBridge.PendingAction,
         offers: List<GameActionBridge.ActionOffer>,
         messages: List<GREToClientMessage>,
+        accounting: OfferAccounting.Result? = null,
     ) {
         val candidates = pending.priorityCandidates
         if (!bridge.engineSettings.dev.offerDiff || pending.state.kind != PendingActionKind.PRIORITY || candidates == null) return
         try {
             val player = game.players.first { it.id == pending.state.priorityPlayerId }
             val actions = messages.firstOrNull { it.hasActionsAvailableReq() }?.actionsAvailableReq
-            bridge.offerDiffDiagnostics.record(compare(bridge, game, player, candidates, offers, actions))
+            bridge.offerDiffDiagnostics.record(compare(bridge, game, player, candidates, offers, actions, accounting))
         } catch (error: VirtualMachineError) {
             throw error
         } catch (ex: Throwable) {
@@ -57,6 +60,7 @@ internal object OfferDiffProbe {
         candidates: PriorityActionCandidates,
         offers: List<GameActionBridge.ActionOffer>,
         actions: ActionsAvailableReq?,
+        accounting: OfferAccounting.Result? = null,
     ): List<OfferDiffEntry> {
         val inactive =
             actions
@@ -69,7 +73,7 @@ internal object OfferDiffProbe {
                         OfferDiff.InactiveOffer(cardId.value, it, backFace = action.actionType == ActionType.PlayMdfc)
                     }
                 }
-        return OfferDiff.compare(game, player, candidates, offers, inactive)
+        return OfferDiff.compare(game, player, candidates, offers, inactive, accounting)
     }
 
     /**

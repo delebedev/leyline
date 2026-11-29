@@ -75,7 +75,7 @@ Rows are grouped by family and sorted by entity name.
 | Entity | Owner | Status |
 |---|---|---|
 | [Activate_Mana](actions/Activate_Mana.md) | `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer` | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `implemented` |
+| [Cast](actions/Cast.md) | `ActionMapper`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `ActionMapper.addSplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -535,6 +535,20 @@ grouped by family, then by entity.
     decided later, such as special mana; sends `manaSelections` for every
     ability that names its colors, including single-color ones.
   - Owner: `ActivatedActionEmitter`
+
+#### Cast
+
+- **`compat`** — [Offer](actions/Cast.md#offer), alternative casts without a cast rail
+  - Contract: an alternative-cost cast carries the cost's ability definition
+    as `alternativeGrpId`; how each keyword family other than the ones the
+    page lists is offered is not yet known.
+  - Leyline: a keyword or alternative-cost cast no cast rail describes, such
+    as bestow, prototype or More Than Meets the Eye, from the hand or the
+    command zone, is a `Cast` whose `alternativeGrpId` is the ability's own
+    keyword row, with that row on each `manaCost` entry. When no row
+    resolves, the cast is not offered. Prototype is offered this way, not as
+    a separate action type.
+  - Owner: `ActionMapper.addHandAltCostCastActions`, `ActionMapper.configureZoneCastFallback`
 
 #### CastAdventure
 

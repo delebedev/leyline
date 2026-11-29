@@ -126,4 +126,7 @@ enum class AbilityLookupMiss(
 
     /** The resolved row has no printed slot or grant ordinal. */
     NoOccurrence("no-occurrence"),
+
+    /** An alternative cast has no cast rail, so its offer falls back to the ability's own keyword row. */
+    NoRail("no-rail"),
 }

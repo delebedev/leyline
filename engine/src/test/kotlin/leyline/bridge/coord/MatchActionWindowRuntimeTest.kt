@@ -9,11 +9,13 @@ import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.handoff.PendingActionState
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.config.EngineSettings
 import leyline.game.PlaybackTerminalFailure
 import leyline.game.state.PendingSubmittedTargets
 import leyline.game.state.ProjectionViewer
@@ -44,6 +46,45 @@ class MatchActionWindowRuntimeTest :
             humanlibrary=Forest
             ailibrary=Forest
             """.trimIndent()
+
+        test("the offer diff counts a priority window only once its publication succeeds") {
+            val board =
+                startPuzzleAtMain1(
+                    puzzle,
+                    EngineSettings().let { it.copy(dev = it.dev.copy(offerDiff = true)) },
+                )
+            val coordinator = board.bridge.cutCoordinator
+
+            fun publish(id: String) =
+                coordinator.actions.publish(
+                    SeatId(1),
+                    GameActionBridge.PendingAction(
+                        actionId = id,
+                        state = PendingActionState("Main1", 1, 1, 1, kind = PendingActionKind.PRIORITY),
+                        future = CompletableFuture(),
+                        priorityCandidates = PriorityActionCandidates.query(board.game, board.human),
+                        windowRuntime = coordinator.actionWindowRuntime(SeatId(1)),
+                    ),
+                )
+            val before =
+                board.bridge.offerDiffDiagnostics
+                    .snapshot()
+                    .windows
+            publish("counted")
+            val published =
+                board.bridge.offerDiffDiagnostics
+                    .snapshot()
+                    .windows
+            coordinator.actions.beforeCatalogInstall = { error("catalog unavailable") }
+            shouldThrow<PlaybackTerminalFailure> { publish("failed") }
+
+            assertSoftly {
+                published shouldBe before + 1
+                board.bridge.offerDiffDiagnostics
+                    .snapshot()
+                    .windows shouldBe published
+            }
+        }
 
         test("phase replacement leaves exactly one committed action request") {
             val board = startPuzzleAtMain1(puzzle)
