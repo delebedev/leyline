@@ -5,7 +5,6 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.TransferResult
 import leyline.game.snapshot.BoundCard
-import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.LinkedFaceRole
 import leyline.game.state.ProjectionState
@@ -112,19 +111,23 @@ object LinkedFaceCompanionProjector {
                     parentLinkage = bound.parentLinkage,
                 )
             // A card that leaves or enters a hidden zone shows its identity only to the seats that may see it there.
+            // Face-down exile counts only as a source: a card entering it is projected with the shared zones.
             val owner = bound.snapshot.owner
-            val viewers =
-                listOfNotNull(
-                    hiddenZoneViewers(transfer.srcZoneId, prev?.objects?.get(bound.forgeCardId), owner, snap, revealedHandSeat),
-                    hiddenZoneViewers(transfer.destZoneId, bound.snapshot, owner, snap, revealedHandSeat),
-                )
+            val sourceViewers =
+                hiddenZoneViewers(transfer.srcZoneId, owner, snap, revealedHandSeat)
+                    ?: prev
+                        ?.objects
+                        ?.get(bound.forgeCardId)
+                        ?.takeIf { transfer.srcZoneId == ZoneIds.EXILE && it.isFaceDownInExile }
+                        ?.mayLookSeatIds
+                        ?.mapTo(mutableSetOf()) { it.value }
+            val viewers = listOfNotNull(sourceViewers, hiddenZoneViewers(transfer.destZoneId, owner, snap, revealedHandSeat))
             if (viewers.isEmpty()) parent else parent.privateTo(viewers.flatten().toSet())
         }
 
-    /** Seats that may see [card] in [zoneId], or null when the zone shows it to every seat. */
+    /** Seats that may see a card in the owner's hand, library or sideboard [zoneId]; null for any other zone. */
     private fun hiddenZoneViewers(
         zoneId: Int,
-        card: CardSnapshot?,
         owner: SeatId,
         snap: GsmSnapshot,
         revealedHandSeat: Int?,
@@ -132,7 +135,6 @@ object LinkedFaceCompanionProjector {
         when (zoneId) {
             ZoneIds.handOf(owner) -> ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value)
             ZoneIds.libraryOf(owner), ZoneIds.sideboardOf(owner) -> setOf(owner.value)
-            ZoneIds.EXILE -> card?.takeIf { it.isFaceDownInExile }?.mayLookSeatIds?.mapTo(mutableSetOf()) { it.value }
             else -> null
         }
 
