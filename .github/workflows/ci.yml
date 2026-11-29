@@ -308,6 +308,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Upload simclient gate output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simclient-gate-output-${{ github.run_attempt }}
+          path: engine/build/simclient-gate/**
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4

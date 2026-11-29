@@ -4,7 +4,8 @@
 #   stays unaffordable while the land play keeps the main-phase window open.
 # AI behavior: Opponent has no board or hand decisions.
 # Failure modes:
-#   The simclient gate compares each published priority window with Forge's ability
+#   WIN = the human survives to the next upkeep; the puzzle is a fixed state for the simclient gate.
+#   The gate compares each published priority window with Forge's ability
 #   enumeration. This state reaches the plot offer difference on every run, so its
 #   known-gaps line cannot go stale through opponent timing.
 # Card roles:
@@ -13,7 +14,7 @@
 
 [metadata]
 Name:Unaffordable Plot Offer
-Goal:Win
+Goal:Survive
 Turns:1
 Difficulty:Easy
 Description:Reach a main-phase priority window with an unaffordable plot in hand.

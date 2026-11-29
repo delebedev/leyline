@@ -247,7 +247,16 @@ data class SimClientRunResult(
     val skipped: Int,
     val knownGaps: KnownGapReport? = null,
 ) {
-    val hasStrictFailures: Boolean = rows.any { isStrictFailure(it.stats) }
+    /** Rows with a strict finding; with known-gaps lists, only rows with a finding no list names. */
+    val strictFailures: List<SimClientRowResult> =
+        if (knownGaps == null) {
+            rows.filter { isStrictFailure(it.stats) }
+        } else {
+            val unlisted = knownGaps.unlisted.toSet()
+            rows.filter { row -> strictFindings(row.stats, row.row.runLabel).any { it in unlisted } }
+        }
+
+    val hasStrictFailures: Boolean = strictFailures.isNotEmpty()
 }
 
 /** A strict run fails on a row with any [strictFindings]. */
@@ -258,8 +267,10 @@ fun isStrictFailure(stats: GameStats): Boolean = strictFindings(stats).isNotEmpt
  * [rowLabel], each stream validation check, each logged error type, each prompt option gap, each
  * unnamed default answer, each ability row that disagrees with its Forge ability, each action
  * catalog that offered indistinguishable actions, each unnamed offer difference in the card-pool
- * key format, and each failed offer comparison. An offer key reached here and by the card-pool
- * gate is the same key.
+ * key format, each failed offer comparison, and each kind of Forge AI decision cut short by its
+ * time limit. An offer key reached here and by the card-pool gate is the same key. Forge AI is the
+ * only wall-clock input to a fixed-seed greedy row, so a cut-short decision is a finding rather than
+ * a silent change to the row's game.
  */
 fun strictFindings(
     stats: GameStats,
@@ -273,8 +284,12 @@ fun strictFindings(
                     key(
                         "Exception",
                         stats.exceptionMessage.orEmpty().substringBefore(':'),
-                        // Line numbers move with unrelated edits, so the key keeps class and method only.
-                        stats.exceptionStackTop.orEmpty().substringBeforeLast(':'),
+                        // Line numbers and compiler-numbered lambda or anonymous class suffixes move with
+                        // unrelated edits, so the key keeps the named class and method only.
+                        stats.exceptionStackTop
+                            .orEmpty()
+                            .substringBeforeLast(':')
+                            .replace(SYNTHETIC_SUFFIX, ""),
                     ),
                 )
             "wall-timeout" -> listOf(key("Timeout", rowLabel))
@@ -293,8 +308,11 @@ fun strictFindings(
             ?.failures
             ?.keys
             .orEmpty()
-            .map { key("OfferFailure", it) }
+            .map { key("OfferFailure", it) } +
+        stats.aiTimeoutsByDecision.keys.map { key("AiTimeout", it) }
 }
+
+private val SYNTHETIC_SUFFIX = Regex("""\$\d+(?=[.$]|$)""")
 
 data class SimClientRowResult(
     val row: SimClientRow,

@@ -177,6 +177,10 @@ class SimClientRunnerTest :
 
             assertSoftly {
                 run(key) shouldBe 0
+                // Every finding is listed, so no row counts as a strict failure.
+                outDir.resolve("summary.json").readText() shouldContain "\"strictFailures\":0,"
+                run(key, lists = listOf(prompts)) shouldBe 1
+                outDir.resolve("summary.json").readText() shouldContain "\"strictFailures\":1,"
                 run() shouldBe 1
                 run(key, offers = emptyList()) shouldBe 1
                 run(key, lists = listOf(prompts)) shouldBe 1
@@ -200,6 +204,19 @@ class SimClientRunnerTest :
                     listOf("Exception | java.lang.IllegalStateException | leyline.bridge.Foo.bar", "Validation | MonotonicGsId")
                 strictFindings(failureStats().copy(completionReason = "wall-timeout"), "bears") shouldBe listOf("Timeout | bears")
                 strictFindings(failureStats().copy(completionReason = "natural", errorsByType = emptyMap())) shouldBe emptyList()
+                strictFindings(thrown.copy(exceptionStackTop = "leyline.bridge.Foo\$bar\$1.lambda\$invoke\$3:7")).first() shouldBe
+                    "Exception | java.lang.IllegalStateException | leyline.bridge.Foo\$bar.lambda\$invoke"
+                strictFindings(
+                    failureStats().copy(
+                        completionReason = "natural",
+                        errorsByType = emptyMap(),
+                        aiTimeoutsByDecision =
+                            mapOf(
+                                "block" to 2,
+                            ),
+                    ),
+                ) shouldBe
+                    listOf("AiTimeout | block")
             }
         }
 

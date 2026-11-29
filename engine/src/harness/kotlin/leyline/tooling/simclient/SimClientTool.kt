@@ -420,7 +420,7 @@ class SimClientRunner internal constructor(
         println("rows run: ${rows.size}")
         println("rows skipped: ${result.skipped}")
         println("gameOver: ${rows.count { it.stats.gameOver }}")
-        println("strictFailures: ${rows.count { isStrictFailure(it.stats) }}")
+        println("strictFailures: ${result.strictFailures.size}")
         rows
             .groupingBy { failureClass(it.stats) }
             .eachCount()
@@ -512,7 +512,7 @@ class SimClientRunner internal constructor(
                 append("\"schemaVersion\":$STATS_SCHEMA_VERSION,")
                 append("\"rowsRun\":${result.rows.size},")
                 append("\"rowsSkipped\":${result.skipped},")
-                append("\"strictFailures\":${result.rows.count { isStrictFailure(it.stats) }},")
+                append("\"strictFailures\":${result.strictFailures.size},")
                 append("\"failureClasses\":${mapToJson(failures)},")
                 append("\"affordability\":${AffordabilityTotals.of(result.rows.map { it.stats }).toJson()},")
                 append("\"unnamedDefaultAnswers\":${unnamedDefaultAnswersToJson(unnamedDefaultTotals(result.rows))},")

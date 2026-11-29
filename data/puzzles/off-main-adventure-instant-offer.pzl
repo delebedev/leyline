@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: an instant Adventure in hand outside the human's main phase.
+# Forcing: the opponent is active in its second main phase; Raise the Alarm is an instant the human
+#   can cast, so the window is published, and two Plains pay Ardenvale Fealty's {1}{W}.
+# AI behavior: Opponent has no board or hand decisions.
+# Failure modes:
+#   WIN = the human survives to the next upkeep; the puzzle is a fixed state for the simclient gate.
+#   The gate compares each published priority window with Forge's ability enumeration. This state
+#   reaches the Adventure offer difference on every run, so its known-gaps line cannot go stale
+#   through opponent timing.
+# Card roles:
+#   Virtue of Loyalty - card whose Adventure, Ardenvale Fealty, is an instant.
+#   Raise the Alarm - instant that makes the off-turn window executable.
+#   Plains - mana for either instant.
+
+[metadata]
+Name:Off-Main Adventure Instant Offer
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Reach a priority window on the opponent's turn with an instant Adventure in hand.
+
+[state]
+ActivePlayer=AI
+ActivePhase=Main2
+HumanLife=20
+AILife=20
+
+humanbattlefield=Plains;Plains
+humanhand=Virtue of Loyalty;Raise the Alarm
+humanlibrary=Plains
+ailibrary=Forest
