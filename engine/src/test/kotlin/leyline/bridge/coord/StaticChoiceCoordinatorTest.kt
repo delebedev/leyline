@@ -9,6 +9,7 @@ import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedStaticChoiceInteraction
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds

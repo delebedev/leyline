@@ -62,8 +62,10 @@ class PendingTokenChoiceTest :
             castSpellUntilSelectNReq("Roaming Throne").staticList shouldBe StaticList.SubTypes
             respondToSelectN(listOf(StaticChoiceIds.subtypeIdFor("Goblin")!!))
             passUntilResolved()
-            human.battlefield.card("Roaming Throne").chosenType shouldBe "Goblin"
-            hasPendingAction().shouldBeTrue()
-            bridge.promptOptionGaps().map { it.gap }.toSet() shouldBe setOf(PromptOptionGap.UnmappedValue)
+            assertSoftly {
+                human.battlefield.card("Roaming Throne").chosenType shouldBe "Goblin"
+                hasPendingAction().shouldBeTrue()
+                bridge.promptOptionGaps().map { it.gap }.toSet() shouldBe setOf(PromptOptionGap.UnmappedValue)
+            }
         }
     })

@@ -31,6 +31,7 @@ import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PrioritySignal
 import leyline.bridge.types.SeatId
@@ -278,9 +279,11 @@ class TargetingCoordinatorTest :
                 val bridge = testPromptBridge(cardSelectRuntime = failingCardSelect())
                 val coordinator = TargetingCoordinator(bridge, testSeating)
                 val chosen = coordinator.chooseCardsForEffect(cards, null, null, 1, 1, false)
-                chosen.single() shouldBeSameInstanceAs cards[0]
-                bridge.history.none { it.route is ResolvedPromptRoute.CardSelect } shouldBe true
-                bridge.optionGaps.map { it.gap to it.optionIndices } shouldBe listOf(PromptOptionGap.HiddenCandidates to listOf(0, 1))
+                assertSoftly {
+                    chosen.single() shouldBeSameInstanceAs cards[0]
+                    bridge.history.none { it.route is ResolvedPromptRoute.CardSelect } shouldBe true
+                    bridge.optionGaps.map { it.gap to it.optionIndices } shouldBe listOf(PromptOptionGap.HiddenCandidates to listOf(0, 1))
+                }
             }
         }
 

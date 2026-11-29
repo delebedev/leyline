@@ -14,6 +14,8 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.recordGapAnswer
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.types.StaticChoiceIds
 import org.slf4j.LoggerFactory

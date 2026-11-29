@@ -30,6 +30,8 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.SearchSourceValue
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TargetingCandidateValue
+import leyline.bridge.handoff.recordGapAnswer
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ChooseCardsForEffectContext
 import leyline.bridge.interaction.ChooseCardsForEffectPlanner
 import leyline.bridge.interaction.ChooseEntitiesContext

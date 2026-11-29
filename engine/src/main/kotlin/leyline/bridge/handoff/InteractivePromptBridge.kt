@@ -170,7 +170,7 @@ class InteractivePromptBridge(
     // a trace it's impossible to tell WHAT prompted and WHETHER it timed out.
     // Tests inspect `history` to diagnose unexpected blocking calls.
 
-    private val promptHistory = PromptHistory(HISTORY_CAP)
+    internal val promptHistory = PromptHistory(HISTORY_CAP)
 
     /** Immutable snapshot of recent prompt calls (oldest first, capped at [HISTORY_CAP]). */
     val history: List<PromptRecord> get() = promptHistory.snapshot
@@ -193,45 +193,6 @@ class InteractivePromptBridge(
         rule: AutomaticAnswerRule,
         indices: List<Int>,
     ) = recordPolicyDefault(request.copy(route = ResolvedPromptRoute.AutoResolve(request.route.semantic, rule)), indices)
-
-    /**
-     * Record [indices] chosen for [request] without publishing it, because [gap] left
-     * nothing to ask over [gapIndices]. The answer is counted as a gap, not as an unnamed default.
-     */
-    fun recordGapAnswer(
-        request: PromptRequest,
-        gap: PromptOptionGap,
-        gapIndices: List<Int>,
-        indices: List<Int>,
-    ) {
-        recordOptionGap(request, gap, gapIndices)
-        recordPolicyDefault(request.copy(route = ResolvedPromptRoute.AutoResolve(request.route.semantic, gap = gap)), indices)
-    }
-
-    /** Every [PromptOptionGap] recorded on this bridge, oldest first. */
-    val optionGaps: List<PromptOptionGapRecord> get() = promptHistory.gaps
-
-    /** Gaps evicted from [optionGaps] by its cap. */
-    val droppedOptionGapCount: Int get() = promptHistory.droppedGaps
-
-    /** Count [gap] for the Forge options at [optionIndices] of [request]. */
-    fun recordOptionGap(
-        request: PromptRequest,
-        gap: PromptOptionGap,
-        optionIndices: List<Int>,
-        detail: String? = null,
-    ) {
-        log.warn(
-            "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
-            gap,
-            request.promptType,
-            request.route.semantic,
-            request.message,
-            optionIndices.map { request.options.getOrNull(it) },
-            detail,
-        )
-        promptHistory.recordGap(request, gap, optionIndices, detail)
-    }
 
     /** Record a confirmation answered Yes under [rule] without publishing it. */
     fun recordAutomaticAnswer(

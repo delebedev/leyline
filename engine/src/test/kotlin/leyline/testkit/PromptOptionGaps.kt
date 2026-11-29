@@ -1,6 +1,7 @@
 package leyline.testkit
 
 import leyline.bridge.handoff.PromptOptionGapRecord
+import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 

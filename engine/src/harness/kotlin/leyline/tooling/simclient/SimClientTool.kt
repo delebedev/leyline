@@ -1,6 +1,8 @@
 package leyline.tooling.simclient
 
 import leyline.bridge.OfferDiffDiagnostics
+import leyline.bridge.handoff.droppedOptionGapCount
+import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.copilot.ForgeAiPolicy

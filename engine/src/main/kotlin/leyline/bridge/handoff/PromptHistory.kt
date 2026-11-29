@@ -1,5 +1,7 @@
 package leyline.bridge.handoff
 
+import org.slf4j.LoggerFactory
+
 /**
  * Recent prompt calls, capped at [capacity].
  *
@@ -7,6 +9,8 @@ package leyline.bridge.handoff
  * game's routine prompts cannot evict the decisions nobody was asked about.
  * [PromptOptionGap]s are kept in [gaps] under the same cap as [defaults].
  */
+private val log = LoggerFactory.getLogger(PromptHistory::class.java)
+
 internal class PromptHistory(
     private val capacity: Int,
     private val defaultCapacity: Int = capacity * 10,
@@ -75,6 +79,15 @@ internal class PromptHistory(
         optionIndices: List<Int>,
         detail: String? = null,
     ) {
+        log.warn(
+            "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
+            gap,
+            request.promptType,
+            request.route.semantic,
+            request.message,
+            optionIndices.map { request.options.getOrNull(it) },
+            detail,
+        )
         val record =
             PromptOptionGapRecord(
                 gap = gap,
