@@ -33,10 +33,10 @@ data class SimClientConfig(
     /** Compare every published priority window with Forge's ability enumeration. */
     val offerDiff: Boolean = true,
     /**
-     * Prompt option gaps a strict run accepts. A strict run then fails on a gap the list
-     * does not name and, over a whole matrix, on a listed gap the run did not observe.
+     * Strict findings the run accepts, read as one list. The run then fails on a finding no list
+     * names and, over a whole matrix, on a listed finding the run did not observe.
      */
-    val knownGapsFile: File? = null,
+    val knownGapsFiles: List<File> = emptyList(),
 ) {
     init {
         require(maxTurns > 0) { "--max-turns must be > 0" }
@@ -117,7 +117,10 @@ data class SimClientConfig(
                         "--verbose" -> config.copy(verbose = true)
                         "--no-offer-diff" -> config.copy(offerDiff = false)
                         "--known-gaps" ->
-                            config.copy(knownGapsFile = File(value()).also { require(it.isFile) { "no such known-gaps file: $it" } })
+                            config.copy(
+                                knownGapsFiles =
+                                    config.knownGapsFiles + File(value()).also { require(it.isFile) { "no such known-gaps file: $it" } },
+                            )
                         "--help", "-h" -> {
                             printUsage()
                             return null
@@ -164,8 +167,8 @@ data class SimClientConfig(
                   --exclude-policy <policy>     replace-basic|skip-deck.
                   --verbose                     Keep detailed console logging; default stdout is compact.
                   --no-offer-diff               Skip comparing priority windows with Forge's ability enumeration.
-                  --known-gaps <path>           Judge prompt option gaps against this list: an unlisted, stale or
-                                                  malformed entry exits nonzero. Add --strict to fail on other findings.
+                  --known-gaps <path>           Judge every strict finding against this list, repeatable: an unlisted,
+                                                  stale or malformed entry exits nonzero, whether or not --strict is set.
                 """.trimIndent(),
             )
         }
@@ -238,46 +241,60 @@ enum class SimClientExcludePolicy {
     }
 }
 
-/** @param knownGaps the run's prompt option gaps against its known-gaps list; null when the run has no list */
+/** @param knownGaps the run's strict findings against its known-gaps lists; null when the run has no list */
 data class SimClientRunResult(
     val rows: List<SimClientRowResult>,
     val skipped: Int,
     val knownGaps: KnownGapReport? = null,
 ) {
-    val hasStrictFailures: Boolean =
-        knownGaps?.failed == true ||
-            rows.any { row ->
-                isStrictFailure(row.stats, gapsListed = knownGaps != null)
-            }
+    val hasStrictFailures: Boolean = rows.any { isStrictFailure(it.stats) }
 }
 
-/**
- * A strict run also fails on any unnamed default answer, on any ability row that disagrees with its Forge
- * ability, on any action catalog that offered indistinguishable actions, on any unnamed offer difference,
- * and, unless a known-gaps list judges them for the whole run ([gapsListed]), on any prompt option gap,
- * whatever the row's failure class. Gaps evicted from the history cap fail it either way.
- */
-fun isStrictFailure(
-    stats: GameStats,
-    gapsListed: Boolean = false,
-): Boolean =
-    failureClass(stats) in strictFailureClasses ||
-        (!gapsListed && stats.promptOptionGaps.isNotEmpty()) ||
-        // Evicted gaps were never judged, so no list can accept them.
-        stats.promptOptionGaps.any { it.key == PromptRouteAuditor.DROPPED_GAPS } ||
-        stats.unnamedDefaultAnswers.isNotEmpty() ||
-        stats.abilityRowMismatches.isNotEmpty() ||
-        stats.ambiguousActionCatalogs.isNotEmpty() ||
-        stats.offerDiff
-            ?.unnamed
-            .orEmpty()
-            .isNotEmpty() ||
-        stats.offerDiff
-            ?.failures
-            .orEmpty()
-            .isNotEmpty()
+/** A strict run fails on a row with any [strictFindings]. */
+fun isStrictFailure(stats: GameStats): Boolean = strictFindings(stats).isNotEmpty()
 
-private val strictFailureClasses = setOf("exception", "wall-timeout", "validation", "log-error")
+/**
+ * Every finding that fails a strict run, as known-gaps keys: an exception, a wall-clock timeout of
+ * [rowLabel], each stream validation check, each logged error type, each prompt option gap, each
+ * unnamed default answer, each ability row that disagrees with its Forge ability, each action
+ * catalog that offered indistinguishable actions, each unnamed offer difference in the card-pool
+ * key format, and each failed offer comparison. An offer key reached here and by the card-pool
+ * gate is the same key.
+ */
+fun strictFindings(
+    stats: GameStats,
+    rowLabel: String = "",
+): List<String> {
+    fun key(vararg fields: String) = fields.map(String::trim).filter(String::isNotEmpty).joinToString(" | ")
+    val ended =
+        when (stats.completionReason) {
+            "exception" ->
+                listOf(
+                    key(
+                        "Exception",
+                        stats.exceptionMessage.orEmpty().substringBefore(':'),
+                        // Line numbers move with unrelated edits, so the key keeps class and method only.
+                        stats.exceptionStackTop.orEmpty().substringBeforeLast(':'),
+                    ),
+                )
+            "wall-timeout" -> listOf(key("Timeout", rowLabel))
+            // Exception and timeout rows record their cause as a logged error too.
+            else -> stats.errorsByType.keys.map { key("LogError", it) }
+        }
+    val offers = stats.offerDiff
+    return ended +
+        stats.validationViolationsByCheck.keys.map { key("Validation", it) } +
+        stats.promptOptionGaps.map { it.key } +
+        stats.unnamedDefaultAnswers.map { key("UnnamedDefaultAnswer", it.askedBy, it.promptType, it.semantic) } +
+        stats.abilityRowMismatches.keys.map { key("AbilityRowMismatch", it) } +
+        stats.ambiguousActionCatalogs.keys.map { key("AmbiguousActionCatalog", it) } +
+        offers?.unnamed.orEmpty().map { key(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability) } +
+        offers
+            ?.failures
+            ?.keys
+            .orEmpty()
+            .map { key("OfferFailure", it) }
+}
 
 data class SimClientRowResult(
     val row: SimClientRow,

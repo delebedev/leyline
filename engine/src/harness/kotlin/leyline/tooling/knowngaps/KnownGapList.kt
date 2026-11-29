@@ -25,6 +25,13 @@ data class KnownGapList(
         )
     }
 
+    /** Both lists read as one; a gap listed in both is malformed. */
+    operator fun plus(other: KnownGapList): KnownGapList =
+        KnownGapList(
+            issueByKey + other.issueByKey,
+            malformed + other.malformed + (issueByKey.keys intersect other.issueByKey.keys).sorted().map { "duplicate gap: $it" },
+        )
+
     companion object {
         private val LINE = Regex("""^(.+?)\s+#(\d+)$""")
 

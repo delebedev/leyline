@@ -284,9 +284,9 @@ jobs:
         run: just test-simclient
         continue-on-error: true
 
-      - name: Test (prompt option gate)
-        id: prompt-option-gate
-        run: just prompt-option-gate
+      - name: Test (simclient matrix)
+        id: simclient_gate
+        run: just simclient-gate
         continue-on-error: true
 
       - name: Test (acceptance)
@@ -323,7 +323,7 @@ jobs:
           (steps.integration.outcome == 'failure' ||
            steps.forge_catalog.outcome == 'failure' ||
            steps.simclient.outcome == 'failure' ||
-           steps.prompt-option-gate.outcome == 'failure' ||
+           steps.simclient_gate.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
            steps.offer_diff.outcome == 'failure' ||
            steps.conformance.outcome == 'failure')

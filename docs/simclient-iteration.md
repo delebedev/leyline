@@ -253,25 +253,30 @@ Use logs only after stats tell you what to search for.
 
 ### Known gaps
 
-`--known-gaps <file>` judges prompt option gaps for the whole run against a
-checked-in list, with or without `--strict`. The run fails on a gap the list does not name, on a malformed
-list and, unless it is a shard or a resumed run, on a listed gap it did not
-observe. Each line is one sorted gap key followed by its issue,
-`<gap> | <asking Forge code> | <promptType> | <semantic> #<issue>`; lines that
-start with `# ` are comments. Every run writes the gaps it observed in that
-format to `prompt-option-gaps.txt` in the output directory, adding to the
-file a shard or resumed run finds there. Copy a new gap's line from it and
-replace its `#?` with the tracking issue's number. The list only shrinks unless a change adds a gap together with
-its issue.
+`--known-gaps <file>` judges every strict finding of the run against a
+checked-in list, with or without `--strict`; repeat it to read several lists as
+one. The run fails on a finding no list names, on a malformed list or a gap
+listed twice and, unless it is a shard or a resumed run, on a listed gap it did
+not observe. Each line is one sorted gap key followed by its issue,
+`<key> #<issue>`; lines that start with `# ` are comments. A prompt option gap's
+key is `<gap> | <asking Forge code> | <promptType> | <semantic>`, an unnamed
+offer difference uses the card-pool key below, and every other finding starts
+with its kind (`Exception`, `Timeout`, `Validation`, `LogError`,
+`UnnamedDefaultAnswer`, `AbilityRowMismatch`, `AmbiguousActionCatalog`,
+`OfferFailure`). Every run writes the keys it observed in that format to
+`gaps.txt` in the output directory, adding to the file a shard or resumed run
+finds there. Copy a new gap's line from it and replace its `#?` with the
+tracking issue's number. The lists only shrink unless a change adds a gap
+together with its issue.
 
-`just prompt-option-gate` is the CI gate: the decks in
-`data/simclient/prompt-option-gate-decks.txt` plus puzzle rows added with
-`--also-puzzles`, judged only on prompt option gaps against
-`data/simclient/known-prompt-option-gaps.txt`. Deck games vary with the
-opponent's time-bounded AI, so every listed gap needs a puzzle row that
-reaches it on every run; otherwise a slow runner can miss the gap and report
-its line as stale. Change the matrix and the list together. The gate ignores
-the quarantine file so that its decks stay fixed.
+`just simclient-gate` is the CI gate: every `data/decks` deck at seed 1 with
+greedy policy, the Forge card catalog and a 20-turn cap, plus puzzle rows added
+with `--also-puzzles`. Prompt option gaps are listed in
+`data/simclient/known-prompt-option-gaps.txt`, every other finding in
+`data/simclient/known-gaps.txt`. Greedy deck rows repeat at a fixed seed, but
+the opponent's AI is time-bounded, so a listed gap that only a deck row reaches
+can go stale on a slow runner; give it a gate puzzle row that reaches it on
+every run. The gate ignores the quarantine file so that its decks stay fixed.
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone

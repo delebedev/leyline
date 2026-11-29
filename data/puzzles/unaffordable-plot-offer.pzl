@@ -1,0 +1,29 @@
+# Design Narrative
+# Mechanic: plot offered from hand while its cost is unaffordable.
+# Forcing: the only mana source is a Forest in hand, so Slickshot Show-Off's plot cost of {1}{R}
+#   stays unaffordable while the land play keeps the main-phase window open.
+# AI behavior: Opponent has no board or hand decisions.
+# Failure modes:
+#   The simclient gate compares each published priority window with Forge's ability
+#   enumeration. This state reaches the plot offer difference on every run, so its
+#   known-gaps line cannot go stale through opponent timing.
+# Card roles:
+#   Slickshot Show-Off - plot ability whose cost no available mana can pay.
+#   Forest - the land play that makes the window executable; it cannot pay {R}.
+
+[metadata]
+Name:Unaffordable Plot Offer
+Goal:Win
+Turns:1
+Difficulty:Easy
+Description:Reach a main-phase priority window with an unaffordable plot in hand.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Slickshot Show-Off;Forest
+humanlibrary=Forest
+ailibrary=Forest

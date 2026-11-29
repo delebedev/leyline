@@ -10,6 +10,8 @@ import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import leyline.SimClientTag
+import leyline.bridge.OfferDiffBucket
+import leyline.bridge.OfferDiffDiagnostics
 import leyline.tooling.headless.TestCardRegistry
 import java.nio.file.Files
 
@@ -134,26 +136,70 @@ class SimClientRunnerTest :
             }
         }
 
-        test("a known-gaps list judges only prompt option gaps, and never accepts evicted gaps") {
+        test("known-gaps lists judge every strict finding by key, and never accept evicted gaps") {
             val key = "UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice"
-            val list = Files.createTempFile("known-gaps", ".txt").toFile().apply { writeText("$key #1\n") }
+            val offer = "Shivan Dragon | Hand | ProjectionDrop | PermanentCreature | Spell 4 R R"
+            val prompts = Files.createTempFile("known-prompt-gaps", ".txt").toFile().apply { writeText("$key #1\n") }
+            val others = Files.createTempFile("known-gaps", ".txt").toFile().apply { writeText("LogError | test.failure #2\n$offer #3\n") }
             val outDir = Files.createTempDirectory("simclient-runner-known-gaps").toFile()
+            val drop =
+                OfferDiffDiagnostics.Finding(
+                    OfferDiffDiagnostics.Key(
+                        OfferDiffBucket.ProjectionDrop,
+                        "Shivan Dragon",
+                        "Hand",
+                        "PermanentCreature",
+                        "Spell 4 R R",
+                        null,
+                    ),
+                    1,
+                )
 
-            fun run(vararg keys: String): Int =
+            fun run(
+                vararg keys: String,
+                offers: List<OfferDiffDiagnostics.Finding> = listOf(drop),
+                lists: List<java.io.File> = listOf(prompts, others),
+            ): Int =
                 SimClientMain.run(
-                    listOf("--decks", "forest-only", "--seeds", "1", "--out-dir", outDir.path, "--known-gaps", list.path),
+                    listOf("--decks", "forest-only", "--seeds", "1", "--out-dir", outDir.path) +
+                        lists.flatMap { listOf("--known-gaps", it.path) },
                     emptyMap(),
                 ) { config ->
                     val gaps = keys.map { PromptOptionGapEntry(it, 1, "Choose a creature type", emptyList()) }
-                    SimClientRunner(config, TestCardRegistry.repo) { failureStats().copy(promptOptionGaps = gaps) }
+                    val stats =
+                        failureStats().copy(
+                            completionReason = "max-turns",
+                            promptOptionGaps = gaps,
+                            offerDiff = OfferDiffDiagnostics.Snapshot(1, offers, emptyMap()),
+                        )
+                    SimClientRunner(config, TestCardRegistry.repo) { stats }
                 }
 
             assertSoftly {
                 run(key) shouldBe 0
                 run() shouldBe 1
+                run(key, offers = emptyList()) shouldBe 1
+                run(key, lists = listOf(prompts)) shouldBe 1
+                run(key, lists = listOf(prompts, prompts)) shouldBe 1
                 run(key, "FamilyMisfit | X#resolve | choose_cards | RevealChoose") shouldBe 1
                 run(key, PromptRouteAuditor.DROPPED_GAPS) shouldBe 1
-                outDir.resolve("prompt-option-gaps.txt").readText() shouldBe "${PromptRouteAuditor.DROPPED_GAPS} #?\n$key #?\n"
+                outDir.resolve("gaps.txt").readText() shouldBe
+                    "${PromptRouteAuditor.DROPPED_GAPS} #?\nLogError | test.failure #?\n$offer #?\n$key #?\n"
+            }
+        }
+
+        test("a strict finding's key names its cause, not the line it threw from") {
+            val thrown =
+                failureStats().copy(
+                    exceptionMessage = "java.lang.IllegalStateException: no card 42",
+                    exceptionStackTop = "leyline.bridge.Foo.bar:120",
+                    validationViolationsByCheck = mapOf("MonotonicGsId" to 2),
+                )
+            assertSoftly {
+                strictFindings(thrown) shouldBe
+                    listOf("Exception | java.lang.IllegalStateException | leyline.bridge.Foo.bar", "Validation | MonotonicGsId")
+                strictFindings(failureStats().copy(completionReason = "wall-timeout"), "bears") shouldBe listOf("Timeout | bears")
+                strictFindings(failureStats().copy(completionReason = "natural", errorsByType = emptyMap())) shouldBe emptyList()
             }
         }
 
