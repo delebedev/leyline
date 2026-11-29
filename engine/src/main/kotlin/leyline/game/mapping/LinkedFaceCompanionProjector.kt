@@ -83,16 +83,22 @@ object LinkedFaceCompanionProjector {
     ) = transferResult.transfers
         .firstOrNull { transfer -> transfer.forgeCardId == bound.forgeCardId && transfer.newId == parentIid }
         ?.let { transfer ->
-            ObjectMapper.buildFromSnapshot(
-                cardSnap = bound.snapshot,
-                instanceId = parentIid,
-                zoneId = transfer.destZoneId,
-                ownerSeatId = transfer.ownerSeatId,
-                cardProto = environment.cardProto,
-                visibility = Visibility.Public,
-                parentLinkage = bound.parentLinkage,
-            )
+            val fromHiddenZone = transfer.srcZoneId in HIDDEN_ZONES
+            ObjectMapper
+                .buildFromSnapshot(
+                    cardSnap = bound.snapshot,
+                    instanceId = parentIid,
+                    zoneId = transfer.destZoneId,
+                    ownerSeatId = transfer.ownerSeatId,
+                    cardProto = environment.cardProto,
+                    // A card that leaves a hidden zone shows its identity only to its owner.
+                    visibility = if (fromHiddenZone) Visibility.Private else Visibility.Public,
+                    parentLinkage = bound.parentLinkage,
+                ).let { parent -> if (fromHiddenZone) parent.toBuilder().addViewers(bound.snapshot.owner.value).build() else parent }
         }
+
+    private val HIDDEN_ZONES =
+        setOf(ZoneIds.P1_HAND, ZoneIds.P1_LIBRARY, ZoneIds.P1_SIDEBOARD, ZoneIds.P2_HAND, ZoneIds.P2_LIBRARY, ZoneIds.P2_SIDEBOARD)
 
     /** Reconstruct companion ids projected for a prior snapshot and viewer. */
     fun instanceIds(

@@ -33,15 +33,12 @@ class ValidatingMessageSink(
     // --- MessageSink ---
 
     override fun send(messages: List<GREToClientMessage>) {
-        val beforeCount = checker.violations.size
         for (msg in messages) {
             checker.process(msg)
-            // Check for new violations after each message
-            while (checker.violations.size > beforeCount + violations.size) {
-                val v = checker.violations[beforeCount + violations.size]
-                record(v.gsId, v.check, v.message)
-            }
+            recordNew()
         }
+        checker.endBatch()
+        recordNew()
         inner.send(messages)
     }
 
@@ -78,6 +75,13 @@ class ValidatingMessageSink(
      */
     fun seedFull(gsm: GameStateMessage) {
         checker.seedFull(gsm)
+    }
+
+    private fun recordNew() {
+        while (checker.violations.size > violations.size) {
+            val v = checker.violations[violations.size]
+            record(v.gsId, v.check, v.message)
+        }
     }
 
     private fun record(

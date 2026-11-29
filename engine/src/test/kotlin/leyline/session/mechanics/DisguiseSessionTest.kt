@@ -6,7 +6,9 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.getNonManaActivatedAbilities
+import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
+import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -27,6 +29,44 @@ private val DISGUISE_FORUM_FAMILIAR_PUZZLE =
 
 class DisguiseSessionTest :
     SessionTest({
+        session(
+            "an opponent's face-down spell resolves under the face-down identity",
+            puzzle =
+                """
+                ActivePlayer=AI
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                aihand=Forum Familiar
+                aibattlefield=Forest;Forest;Forest
+                ailibrary=Forest;Forest;Forest;Forest
+                humanlibrary=Plains;Plains;Plains;Plains
+                """.trimIndent(),
+            turns = 6,
+            aiScript = listOf(ScriptedAction.CastSpell("Forum Familiar", faceDown = true)),
+        ) {
+            passUntil(maxPasses = 6) { ai.getCreaturesInPlay().isNotEmpty() } shouldBe true
+            val resolution =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { AnnotationType.ResolutionStart in it.typeList || AnnotationType.ResolutionComplete in it.typeList }
+            val permanent =
+                allMessages
+                    .last { msg -> msg.gameStateMessage.gameObjectsList.any { it.instanceId == resolution.first().affectorId } }
+                    .gameStateMessage.gameObjectsList
+                    .single { it.instanceId == resolution.first().affectorId }
+
+            // protocol: ResolutionStart.grpid
+            assertSoftly {
+                resolution shouldHaveSize 2
+                permanent.isFacedown shouldBe true
+                resolution.forEach { annotation ->
+                    annotation.detailsList.single { it.key == DetailKeys.GRPID }.valueInt32List shouldBe listOf(permanent.grpId)
+                }
+            }
+        }
+
         session(
             "disguise cast emits FaceDown on the battlefield iid immediately",
             puzzle = DISGUISE_FORUM_FAMILIAR_PUZZLE,

@@ -21,6 +21,7 @@ enum class InvariantCheck(
     AnnotationReferences("annotation_ref"),
     PersistentPacket("persistent_packet"),
     ZoneTransitionIdentity("zone_transition_identity"),
+    ViewerIdentity("viewer_identity"),
 }
 
 /**
@@ -50,6 +51,7 @@ class InvariantSelection private constructor(
                 InvariantCheck.AidAffector,
                 InvariantCheck.PersistentPacket,
                 InvariantCheck.ZoneTransitionIdentity,
+                InvariantCheck.ViewerIdentity,
             )
 
         fun protocolFacts(): InvariantSelection = InvariantSelection(PROTOCOL_FACTS, relaxationReason = null)

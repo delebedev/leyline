@@ -25,6 +25,9 @@ import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.PromptCandidateRefDto
 import leyline.bridge.types.SeatId
 import leyline.game.bundle.BundleBuilder
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantChecker
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PromptIds
 import leyline.game.state.ProjectionViewer
@@ -157,8 +160,12 @@ class MatchGroupingInteractionRuntimeTest :
             val candidateIds = group.groupReq.instanceIdsList
             assertSoftly {
                 listOf(SeatId(2), SeatId(3)).forEach { viewer ->
-                    coordinator
-                        .drain(viewer)
+                    val batches = coordinator.drain(viewer)
+                    InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+                        .apply { batches.forEach(::processAll) }
+                        .violations
+                        .shouldBeEmpty()
+                    batches
                         .flatten()
                         .filter { it.hasGameStateMessage() }
                         .flatMap { it.gameStateMessage.gameObjectsList }
