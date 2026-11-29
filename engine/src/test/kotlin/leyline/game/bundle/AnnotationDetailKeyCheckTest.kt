@@ -15,6 +15,10 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
 import java.io.File
 
+/**
+ * Enforces the executable Fields table rule in `docs/protocol/authoring.md`: every detail key an annotation
+ * carries is listed in the `## Fields` table of `docs/protocol/annotations/<Type>.md` for one of its types.
+ */
 class AnnotationDetailKeyCheckTest :
     FunSpec({
         tags(UnitTag)
