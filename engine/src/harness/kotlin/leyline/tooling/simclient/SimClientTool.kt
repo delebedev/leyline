@@ -498,8 +498,10 @@ class SimClientRunner internal constructor(
                 append("\"automaticAnswersByRule\":${mapToJson(automaticAnswerTotals(result.rows))},")
                 append("\"promptOptionGaps\":${promptOptionGapsToJson(promptOptionGapTotals(result.rows))},")
                 result.knownGaps?.let { report ->
-                    append("\"knownGaps\":{\"unlisted\":${stringsToJson(report.unlisted)},\"stale\":${stringsToJson(report.stale)}," +
-                            "\"malformed\":${stringsToJson(report.malformed)}},")
+                    append(
+                        "\"knownGaps\":{\"unlisted\":${stringsToJson(report.unlisted)},\"stale\":${stringsToJson(report.stale)}," +
+                            "\"malformed\":${stringsToJson(report.malformed)}},",
+                    )
                 }
                 append("\"abilityLookups\":${AbilityLookupTotals.of(result.rows.map { it.stats }).toJson()},")
                 if (config.offerDiff) {

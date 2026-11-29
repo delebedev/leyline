@@ -32,7 +32,11 @@ class KnownGapListTest :
                 KnownGapList.parse(listOf(hidden)).malformed shouldBe listOf("no issue link: $hidden")
                 KnownGapList.parse(listOf("$hidden #1", "$hidden #1")).malformed shouldBe listOf("duplicate gap: $hidden")
                 KnownGapList.parse(listOf("$unmapped #2", "$hidden #1")).malformed shouldBe listOf("gap lines are not sorted")
-                KnownGapList.parse(listOf("$hidden #1")).reconcile(emptyList()).copy(stale = emptyList()).failed shouldBe false
+                KnownGapList
+                    .parse(listOf("$hidden #1"))
+                    .reconcile(emptyList())
+                    .copy(stale = emptyList())
+                    .failed shouldBe false
                 KnownGapList.parse(listOf(hidden)).reconcile(listOf(hidden)).failed shouldBe true
             }
         }
