@@ -7,10 +7,14 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.AnnotationLossReason
+import leyline.game.bundle.AnnotationDetailKeyCheck
+import leyline.game.bundle.AnnotationFields
 import leyline.game.eid
+import leyline.game.event.DamageSourceKind
 import leyline.game.grp
 import leyline.game.iid
 import leyline.game.sid
+import leyline.game.wid
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
@@ -19,7 +23,9 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
  *
  * Two concerns:
  * 1. **Per-builder shape tests** — assert each builder produces the exact
- *    set of detail keys the client expects.
+ *    set of detail keys the client expects. For a type with a protocol page,
+ *    only the required keys: the `annotation_detail_keys` stream check fails
+ *    a key the page's Fields table leaves out.
  * 2. **Reference conformance** — cross-check all builders against the
  *    baseline set of always-present detail keys per annotation type.
  *
@@ -32,6 +38,11 @@ class AnnotationShapeConformanceTest :
 
         fun detailKeys(ann: AnnotationInfo): Set<String> = ann.detailsList.map { it.key }.toSet()
 
+        fun missingKeys(
+            ann: AnnotationInfo,
+            vararg required: String,
+        ): Set<String> = required.toSet() - detailKeys(ann)
+
         // =======================================================================
         // Per-builder detail-key shape tests
         //
@@ -39,14 +50,60 @@ class AnnotationShapeConformanceTest :
         // the client expects.
         // =======================================================================
 
+        test("DamageDealt sends its required keys {damage, type, markDamage}") {
+            val ann =
+                AnnotationBuilder.damageDealt(
+                    sourceInstanceId = 1.iid,
+                    targetId = 2.wid,
+                    amount = 3,
+                    sourceKind = DamageSourceKind.Combat,
+                )
+            missingKeys(ann, "damage", "type", "markDamage") shouldBe emptySet()
+        }
+
         test("ManaPaid shape: {id, color}") {
             val ann = AnnotationBuilder.manaPaid(spellInstanceId = 1.iid, landInstanceId = 2.iid, manaId = 1, color = 4)
             detailKeys(ann) shouldBe setOf("id", "color")
         }
 
+        test("AbilityInstanceCreated sends its required keys {source_zone}") {
+            val ann = AnnotationBuilder.abilityInstanceCreated(abilityInstanceId = 1.iid, sourceZoneId = 31)
+            missingKeys(ann, "source_zone") shouldBe emptySet()
+        }
+
+        test("ZoneTransfer sends its required keys {zone_src, zone_dest, category}") {
+            val ann = AnnotationBuilder.zoneTransfer(1.iid, 31, 28, "PlayLand")
+            missingKeys(ann, "zone_src", "zone_dest", "category") shouldBe emptySet()
+        }
+
+        test("ResolutionStart sends its required keys {grpid}") {
+            val ann = AnnotationBuilder.resolutionStart(1.iid, 12345.grp)
+            missingKeys(ann, "grpid") shouldBe emptySet()
+        }
+
+        test("ResolutionComplete sends its required keys {grpid}") {
+            val ann = AnnotationBuilder.resolutionComplete(1.iid, 12345.grp)
+            missingKeys(ann, "grpid") shouldBe emptySet()
+        }
+
         test("UserActionTaken shape: {actionType, abilityGrpId}") {
             val ann = AnnotationBuilder.userActionTaken(1.iid, 1.sid, ActionType.Cast, 0.grp)
             detailKeys(ann) shouldBe setOf("actionType", "abilityGrpId")
+        }
+
+        test("TappedUntappedPermanent sends its required keys {tapped}") {
+            val ann = AnnotationBuilder.tappedUntappedPermanent(1.iid, 2.iid)
+            missingKeys(ann, "tapped") shouldBe emptySet()
+        }
+
+        test("ObjectIdChanged sends its required keys {orig_id, new_id}") {
+            val ann = AnnotationBuilder.objectIdChanged(1.iid, 2.iid)
+            missingKeys(ann, "orig_id", "new_id") shouldBe emptySet()
+        }
+
+        test("PhaseOrStepModified sends its required keys {phase, step}") {
+            val ann = AnnotationBuilder.phaseOrStepModified(1.sid, 1, 2)
+            missingKeys(ann, "phase", "step") shouldBe emptySet()
         }
 
         test("ModifiedLife shape: {delta}") {
@@ -82,6 +139,11 @@ class AnnotationShapeConformanceTest :
         test("Scry shape: {topIds, bottomIds}") {
             val ann = AnnotationBuilder.scry(1.sid, listOf(2, 3), listOf(4))
             detailKeys(ann) shouldBe setOf("topIds", "bottomIds")
+        }
+
+        test("SyntheticEvent sends its required keys {type}") {
+            val ann = AnnotationBuilder.syntheticEvent(1.iid, 1.sid)
+            missingKeys(ann, "type") shouldBe emptySet()
         }
 
         test("Counter shape: {count, counter_type}") {
@@ -126,6 +188,25 @@ class AnnotationShapeConformanceTest :
         test("TargetSpec shape: {abilityGrpId, index, promptId, promptParameters}") {
             detailKeys(AnnotationBuilder.targetSpec(1.iid, 1.iid, 1.grp, 1, 1, 1)) shouldBe
                 setOf("abilityGrpId", "index", "promptId", "promptParameters")
+        }
+
+        test("TargetSpec distributions are optional") {
+            missingKeys(
+                AnnotationBuilder.targetSpec(
+                    instanceIds = listOf(1.iid, 2.iid),
+                    affectorId = 3.iid,
+                    abilityGrpId = 4.grp,
+                    index = 1,
+                    promptId = 11869,
+                    promptParameters = 3,
+                    distributions = listOf(1, 1),
+                ),
+                "abilityGrpId",
+                "index",
+                "promptId",
+                "promptParameters",
+                "distributions",
+            ) shouldBe emptySet()
         }
 
         test("PowerToughnessModCreated shape: {power, toughness}") {
@@ -179,14 +260,25 @@ class AnnotationShapeConformanceTest :
         val referenceAlwaysKeys: Map<String, Set<String>> =
             mapOf(
                 // --- Most-common types ---
+                "PhaseOrStepModified" to setOf("phase", "step"),
+                "ZoneTransfer" to setOf("category", "zone_dest", "zone_src"),
+                "EnteredZoneThisTurn" to emptySet(), // persistent, no details
                 "UserActionTaken" to setOf("abilityGrpId", "actionType"),
+                "ObjectIdChanged" to setOf("new_id", "orig_id"),
+                "TappedUntappedPermanent" to setOf("tapped"),
+                "AbilityInstanceCreated" to setOf("source_zone"),
+                "AbilityInstanceDeleted" to emptySet(),
                 "ManaPaid" to setOf("color", "id"),
                 "ManaDetails" to setOf("ManaSpecType_DoesNotEmpty"),
+                "ResolutionComplete" to setOf("grpid"),
+                "ResolutionStart" to setOf("grpid"),
                 // --- Medium frequency ---
                 "NewTurnStarted" to emptySet(),
+                "DamageDealt" to setOf("damage", "markDamage", "type"),
                 "ModifiedToughness" to emptySet(), // all detail keys are optional
                 "ModifiedPower" to emptySet(), // all detail keys are optional
                 "ModifiedLife" to setOf("life"),
+                "SyntheticEvent" to setOf("type"),
                 // --- Rare types ---
                 "TokenCreated" to emptySet(),
                 "AttachmentCreated" to emptySet(),
@@ -203,6 +295,8 @@ class AnnotationShapeConformanceTest :
                 "LayeredEffectDestroyed" to emptySet(),
                 "PlayerSelectingTargets" to emptySet(),
                 "PlayerSubmittedTargets" to emptySet(),
+                "DamagedThisTurn" to emptySet(),
+                "InstanceRevealedToOpponent" to emptySet(),
                 "ColorProduction" to setOf("colors"),
                 "TriggeringObject" to setOf("source_zone"),
                 "TargetSpec" to setOf("abilityGrpId", "index", "promptId", "promptParameters"),
@@ -217,16 +311,27 @@ class AnnotationShapeConformanceTest :
          */
         val ourBuilderKeys: Map<String, Set<String>> =
             mapOf(
+                "PhaseOrStepModified" to detailKeys(AnnotationBuilder.phaseOrStepModified(1.sid, 1, 2)),
+                "ZoneTransfer" to detailKeys(AnnotationBuilder.zoneTransfer(1.iid, 31, 28, "PlayLand")),
+                "EnteredZoneThisTurn" to detailKeys(AnnotationBuilder.enteredZoneThisTurn(28, 1.iid)),
                 "UserActionTaken" to detailKeys(AnnotationBuilder.userActionTaken(1.iid, 1.sid, ActionType.Cast, 0.grp)),
+                "ObjectIdChanged" to detailKeys(AnnotationBuilder.objectIdChanged(1.iid, 2.iid)),
+                "TappedUntappedPermanent" to detailKeys(AnnotationBuilder.tappedUntappedPermanent(1.iid, 2.iid)),
+                "AbilityInstanceCreated" to detailKeys(AnnotationBuilder.abilityInstanceCreated(1.iid, sourceZoneId = 31)),
+                "AbilityInstanceDeleted" to detailKeys(AnnotationBuilder.abilityInstanceDeleted(1.iid)),
                 "ManaPaid" to
                     detailKeys(
                         AnnotationBuilder.manaPaid(spellInstanceId = 1.iid, landInstanceId = 2.iid, manaId = 1, color = 4),
                     ),
                 "ManaDetails" to detailKeys(AnnotationBuilder.manaDetails(sourceInstanceId = 2.iid, manaId = 1)),
+                "ResolutionComplete" to detailKeys(AnnotationBuilder.resolutionComplete(1.iid, 1.grp)),
+                "ResolutionStart" to detailKeys(AnnotationBuilder.resolutionStart(1.iid, 1.grp)),
                 "NewTurnStarted" to detailKeys(AnnotationBuilder.newTurnStarted(1.sid)),
+                "DamageDealt" to detailKeys(AnnotationBuilder.damageDealt(1.iid, 2.wid, 3, DamageSourceKind.Combat)),
                 "ModifiedToughness" to detailKeys(AnnotationBuilder.modifiedToughness(1.iid)),
                 "ModifiedPower" to detailKeys(AnnotationBuilder.modifiedPower(1.iid)),
                 "ModifiedLife" to detailKeys(AnnotationBuilder.modifiedLife(1.sid, -3)),
+                "SyntheticEvent" to detailKeys(AnnotationBuilder.syntheticEvent(1.iid, 1.sid)),
                 "TokenCreated" to detailKeys(AnnotationBuilder.tokenCreated(1.iid)),
                 "AttachmentCreated" to detailKeys(AnnotationBuilder.attachmentCreated(1.iid, 2.iid)),
                 "Attachment" to detailKeys(AnnotationBuilder.attachment(1.iid, 2.iid)),
@@ -243,6 +348,8 @@ class AnnotationShapeConformanceTest :
                 "LayeredEffectDestroyed" to detailKeys(AnnotationBuilder.layeredEffectDestroyed(1.eid)),
                 "PlayerSelectingTargets" to detailKeys(AnnotationBuilder.playerSelectingTargets(1.iid, 1.sid)),
                 "PlayerSubmittedTargets" to detailKeys(AnnotationBuilder.playerSubmittedTargets(1.iid, 1.sid)),
+                "DamagedThisTurn" to detailKeys(AnnotationBuilder.damagedThisTurn(listOf(1.iid))),
+                "InstanceRevealedToOpponent" to detailKeys(AnnotationBuilder.instanceRevealedToOpponent(1.iid)),
                 "ColorProduction" to detailKeys(AnnotationBuilder.colorProduction(1.iid, listOf(1))),
                 "TriggeringObject" to detailKeys(AnnotationBuilder.triggeringObject(1.iid, 2.iid, 27)),
                 "TargetSpec" to detailKeys(AnnotationBuilder.targetSpec(1.iid, 1.iid, 1.grp, 1, 1, 1)),
@@ -260,6 +367,11 @@ class AnnotationShapeConformanceTest :
          */
         val expectedMismatch: Map<String, String> = emptyMap()
 
+        val pagedTypes =
+            AnnotationFields.pages.keys
+                .map(AnnotationDetailKeyCheck::pageName)
+                .toSet()
+
         test("Reference set: our builder detail keys match always-present keys") {
             val failures = mutableListOf<String>()
 
@@ -271,7 +383,9 @@ class AnnotationShapeConformanceTest :
                 }
 
                 val missing = referenceKeys - ourKeys // reference has, we don't
-                val extra = ourKeys - referenceKeys // we have, reference doesn't
+                // The annotation_detail_keys stream check fails a key a page leaves out,
+                // so a paged type is held here only to its required keys.
+                val extra = if (typeName in pagedTypes) emptySet() else ourKeys - referenceKeys
 
                 if (missing.isEmpty() && extra.isEmpty()) {
                     // OK — check it's NOT in expectedMismatch (stale entry)

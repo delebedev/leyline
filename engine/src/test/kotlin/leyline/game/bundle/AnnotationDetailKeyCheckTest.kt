@@ -79,6 +79,19 @@ class AnnotationDetailKeyCheckTest :
             check.knownSeen shouldBe sortedSetOf("AnnotationDetailKey | AddAbility | extra")
         }
 
+        test("a listed pair is recorded for every paged type that carries it") {
+            val parsed = AnnotationFields.parse("X.md", page)!!
+            val fields = mapOf(AnnotationType.AddAbility_af5a to parsed, AnnotationType.LayeredEffect to parsed)
+            val check = AnnotationDetailKeyCheck(fields, knownGaps = setOf("AddAbility" to "extra", "LayeredEffect" to "extra"))
+            reports(check, annotation(AnnotationType.AddAbility_af5a, AnnotationType.LayeredEffect, keys = listOf("extra"))).shouldBeEmpty()
+            check.knownSeen shouldBe sortedSetOf("AnnotationDetailKey | AddAbility | extra", "AnnotationDetailKey | LayeredEffect | extra")
+        }
+
+        test("only the first table under Fields is read") {
+            val later = page.replace("## Identity model", "Prose after the table.\n\n| `notAKey` | Another table. |\n\n## Identity model")
+            AnnotationFields.parse("X.md", later)!!.allows("notAKey") shouldBe false
+        }
+
         test("the known list is well formed and names only keys its page still leaves out") {
             val file = File(System.getProperty("leyline.content.root"), "data/simclient/known-annotation-detail-keys.txt")
             val list = KnownGapList.read(file)

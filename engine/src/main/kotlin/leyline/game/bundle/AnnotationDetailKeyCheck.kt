@@ -35,9 +35,9 @@ internal class AnnotationDetailKeyCheck(
         for (detail in annotation.detailsList) {
             val key = detail.key
             if (paged.any { (_, table) -> table.allows(key) }) continue
-            val known = paged.firstOrNull { (type, _) -> (pageName(type) to key) in knownGaps }
-            if (known != null) {
-                knownSeen += KnownAnnotationDetailKeys.line(pageName(known.first), key)
+            val known = paged.map { pageName(it.first) }.filter { (it to key) in knownGaps }
+            if (known.isNotEmpty()) {
+                known.forEach { knownSeen += KnownAnnotationDetailKeys.line(it, key) }
                 continue
             }
             report(
@@ -56,7 +56,7 @@ internal class AnnotationDetailKeyCheck(
 }
 
 /**
- * The detail keys one annotation page's Fields table lists. A row names its keys in backticks,
+ * The detail keys one annotation page's Fields table, the first table under `## Fields`, lists. A row names its keys in backticks,
  * says `details` for none, `<instanceId>` for keys named by an instance ID, or `other keys`
  * for keys whose names are open.
  */
@@ -84,8 +84,9 @@ internal data class AnnotationFields(
                     .lineSequence()
                     .dropWhile { it.trim() != "## Fields" }
                     .drop(1)
-                    .takeWhile { !it.startsWith("## ") }
-                    .filter { it.startsWith("|") }
+                    .takeWhile { !it.startsWith("#") }
+                    .dropWhile { it.isBlank() }
+                    .takeWhile { it.startsWith("|") }
                     .toList()
             if (section.isEmpty()) return null
             require(section.size >= 2 && section[1].replace(Regex("[|\\-: ]"), "").isEmpty()) {
@@ -136,7 +137,8 @@ internal data class AnnotationFields(
 /**
  * The shrink-only list of annotation detail keys emitted without a page row, each with its issue:
  * `AnnotationDetailKey | <page> | <key> #<issue>`. The simclient gate reads the same file as a
- * known-gaps list, so a listed pair the gate no longer reaches fails it as stale.
+ * known-gaps list, so every listed pair needs a gate puzzle row that reaches it, and a pair the
+ * gate no longer reaches fails it as stale.
  */
 internal object KnownAnnotationDetailKeys {
     private const val KIND = "AnnotationDetailKey"
