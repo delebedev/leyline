@@ -168,6 +168,7 @@ object OfferDiff {
                         isCandidate(sa) -> OfferDiffBucket.ProjectionDrop
                         else -> OfferDiffBucket.EnumerationGap
                     }
+                // Forge listing a play it would reject now is a contradiction, so that drop stays unnamed.
                 entry(
                     bucket,
                     sa,
@@ -176,7 +177,9 @@ object OfferDiff {
                     inactiveShown = inactiveKey(sa).copy(backFace = false) in shown,
                     suppression =
                         suppressions[signature(sa)]?.takeIf {
-                            bucket == OfferDiffBucket.ProjectionDrop && signature(sa) !in unaccountedSignatures
+                            bucket == OfferDiffBucket.ProjectionDrop &&
+                                it != OfferSuppression.NotPlayableNow &&
+                                signature(sa) !in unaccountedSignatures
                         },
                 )
             }

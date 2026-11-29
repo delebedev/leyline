@@ -1,5 +1,6 @@
 package leyline.bridge
 
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.IndistinguishableOffer
@@ -17,7 +18,10 @@ import java.util.IdentityHashMap
  * not let the player play now is suppressed as [OfferSuppression.NotPlayableNow].
  * Anything else is unaccounted, which [OfferDiff] reports as a gap.
  */
-class OfferAccounting {
+class OfferAccounting(
+    /** The priority player, who would activate each candidate. */
+    private val player: Player? = null,
+) {
     sealed interface Outcome {
         data object Active : Outcome
 
@@ -97,8 +101,8 @@ class OfferAccounting {
                             sa in inactive -> Outcome.Inactive
                             sa in droppedHints -> droppedHints.getValue(sa)
                             sa in suppressed -> Outcome.Suppressed(suppressed.getValue(sa))
-                            sa in hints -> Outcome.Unaccounted(hints[sa])
                             !playableNow(sa) -> Outcome.Suppressed(OfferSuppression.NotPlayableNow)
+                            sa in hints -> Outcome.Unaccounted(hints[sa])
                             else -> Outcome.Unaccounted()
                         }
                 }
@@ -107,9 +111,12 @@ class OfferAccounting {
 
     private fun playableNow(sa: SpellAbility): Boolean =
         try {
-            NonInteractiveScope.bestEffort { sa.canPlay() }
+            NonInteractiveScope.bestEffort {
+                player?.let { sa.activatingPlayer = it }
+                sa.canPlay()
+            }
         } catch (_: Exception) {
-            false
+            true
         }
 
     /** Each candidate with its outcome, in candidate order. */

@@ -294,6 +294,41 @@ class OfferDiffTest :
             }
         }
 
+        test("a Forge-listed play the projection dropped as not playable now stays an unnamed drop") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Mountain", human, ZoneType.Battlefield)
+                    addCard("Lightning Bolt", human, ZoneType.Hand)
+                }
+            val candidates = PriorityActionCandidates.query(board.game, board.human)
+            val bolt = candidates.forCard(board.human.hand.card("Lightning Bolt")).casts.single()
+            val accounting =
+                OfferAccounting(board.human).apply { suppress(bolt, OfferSuppression.NotPlayableNow) }.result(candidates, emptyList())
+            val forge = OfferDiff.forgeEnumeration(board.game, board.human).filter { it.hostCard.name == "Lightning Bolt" }
+            val entries =
+                OfferDiff.classify(
+                    OfferDiff.diff(forge, listOf(bolt), emptyList(), emptySet(), canExecute = { true }, accounting = accounting),
+                )
+            entries.filter { it.card == "Lightning Bolt" }.map { Triple(it.bucket, it.suppression, it.rule) } shouldBe
+                listOf(Triple(OfferDiffBucket.ProjectionDrop, null, null))
+        }
+
+        test("a candidate the window never looked at is not playable now only when Forge rejects it for the priority player") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Mountain", human, ZoneType.Battlefield)
+                    addCard("Lightning Bolt", human, ZoneType.Hand)
+                }
+            val candidates = PriorityActionCandidates.query(board.game, board.human)
+            val bolt = candidates.forCard(board.human.hand.card("Lightning Bolt")).casts.single()
+            OfferAccounting(board.human)
+                .result(candidates, emptyList())
+                .outcomes
+                .single { it.first === bolt }
+                .second shouldBe
+                OfferAccounting.Outcome.Unaccounted()
+        }
+
         test("a candidate Forge does not list and the window does not account for is unaccounted") {
             val board =
                 startWithBoard { _, human, _ ->

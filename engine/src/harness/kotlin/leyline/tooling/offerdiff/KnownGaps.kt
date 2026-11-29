@@ -38,9 +38,9 @@ internal object KnownGaps {
                 malformed += "no issue link: $line"
                 continue
             }
-            entries += Entry(match.groupValues[1], match.groupValues[2].toInt())
+            entries += Entry(normalize(match.groupValues[1]), match.groupValues[2].toInt())
         }
-        val ordered = gapLines.map { line -> LINE.matchEntire(line.trim())?.groupValues?.get(1) ?: line.trim() }
+        val ordered = gapLines.map { line -> normalize(LINE.matchEntire(line.trim())?.groupValues?.get(1) ?: line) }
         if (ordered != ordered.sorted()) malformed += "gap lines are not sorted"
         entries
             .map { it.key }
@@ -59,8 +59,8 @@ internal object KnownGaps {
         val (entries, malformed) = parse(lines)
         val listed = entries.mapTo(mutableSetOf()) { it.key }
         return Comparison(
-            unlisted = found.filterNot { it in listed }.sorted(),
-            stale = entries.filterNot { it.key in found },
+            unlisted = found.map(::normalize).filterNot { it in listed }.sorted(),
+            stale = entries.filterNot { it.key in found.mapTo(mutableSetOf(), ::normalize) },
             malformed = malformed,
         )
     }
@@ -77,5 +77,8 @@ internal object KnownGaps {
         return (findings + failures + listOfNotNull(error)).toSet()
     }
 
-    private fun key(vararg fields: String): String = fields.filter { it.isNotEmpty() }.joinToString(" | ")
+    private fun key(vararg fields: String): String = fields.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ")
+
+    /** A gap key with each field trimmed, so a field ending in whitespace still matches its listed line. */
+    private fun normalize(key: String): String = key.split("|").joinToString(" | ") { it.trim() }
 }

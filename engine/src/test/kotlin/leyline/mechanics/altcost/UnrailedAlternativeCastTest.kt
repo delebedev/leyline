@@ -1,5 +1,6 @@
 package leyline.mechanics.altcost
 
+import forge.game.cost.Cost
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -9,6 +10,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.PriorityActionCandidates
+import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.handoff.PlayerAction
 import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.SnapshotCapture
@@ -17,6 +19,7 @@ import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.lostPlays
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 
 /**
  * A hand cast no cast rail describes, such as bestow, prototype or More Than
@@ -52,6 +55,41 @@ class UnrailedAlternativeCastTest :
                 val cast = offer.command as? PlayerAction.CastSpell ?: return@mapNotNull null
                 val ability = cast.ability ?: return@mapNotNull null
                 (offer.action to ability).takeIf { offer.action.actionType == ActionType.Cast && ability.hostCard.name == card }
+            }
+        }
+
+        test("a payable keyword cast is offered even when an unpayable cast with the same identity comes first") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    repeat(9) { addCard("Island", human, ZoneType.Battlefield) }
+                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    addCard("Nimbus Naiad", human, ZoneType.Hand)
+                }
+            val naiad =
+                board.human
+                    .getZone(forge.game.zone.ZoneType.Hand)
+                    .cards
+                    .single()
+            val bestow = getAllCastableAbilities(naiad, board.human).single { it.alternativeCost?.name == "Bestow" }
+            // Same ability and mana cost, plus a sacrifice the player cannot pay.
+            val unpayable = bestow.copy().apply { setPayCosts(Cost("4 U Sac<1/Mountain>", false)) }
+            val builder = ActionsAvailableReq.newBuilder()
+            val active = mutableListOf<SpellAbility>()
+            ActionMapper.addHandAltCostCastActions(
+                bridge = board.bridge,
+                card = naiad,
+                player = board.human,
+                instanceId = 1,
+                grpId = 1,
+                altCosts = emptyList(),
+                builder = builder,
+                castable = listOf(unpayable, bestow),
+                primary = null,
+                onActive = { _, _, ability -> active += ability },
+            )
+            assertSoftly {
+                active.map { it === bestow } shouldBe listOf(true)
+                builder.inactiveActionsCount shouldBe 0
             }
         }
 

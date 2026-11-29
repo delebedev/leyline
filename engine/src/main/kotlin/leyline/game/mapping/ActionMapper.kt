@@ -283,7 +283,7 @@ object ActionMapper {
         val offers = mutableListOf<ActionOffer>()
         val player = bridge.getPlayer(SeatId(seatId))
         val candidates = priorityCandidates ?: bridge.getGame()?.let { game -> player?.let { PriorityActionCandidates.query(game, it) } }
-        val accounting = OfferAccounting()
+        val accounting = OfferAccounting(player)
 
         fun bindOffer(
             action: Action,
@@ -984,6 +984,10 @@ object ActionMapper {
                         continue
                     }
                     val actionBuilder = buildZoneCastAction(fid, forgeCard, sa, rails, executable, snap, bridge, player)
+                    if (actionBuilder == null) {
+                        accounting.unaccounted(sa, "no catalog row identifies the alternative cast")
+                        continue
+                    }
                     val identity = Triple(actionBuilder.grpId, actionBuilder.alternativeGrpId, actionBuilder.abilityGrpId)
                     val kept = emitted.putIfAbsent(identity, sa)
                     if (kept != null) {
@@ -1069,7 +1073,7 @@ object ActionMapper {
         snap: GsmSnapshot,
         bridge: GameBridge,
         player: Player,
-    ): Action.Builder {
+    ): Action.Builder? {
         val instanceId = bridge.getOrAllocInstanceId(fid).value
         val cardSnap = snap.objects[fid]
         val sourceGrpId =
@@ -1122,7 +1126,7 @@ object ActionMapper {
                 actionBuilder.setAlternativeGrpId(grantedAlternativeGrpId)
                 emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = grantedAlternativeGrpId)
             }
-            else -> configureZoneCastFallback(actionBuilder, sa, bound, player, bridge)
+            else -> if (!configureZoneCastFallback(actionBuilder, sa, bound, player, bridge)) return null
         }
         return actionBuilder
     }
@@ -1307,7 +1311,7 @@ object ActionMapper {
         bound: BoundCard?,
         player: Player,
         bridge: GameBridge,
-    ) {
+    ): Boolean {
         val altCost = sa.alternativeCost
         val keywordId = altCost?.let { KeywordAbilityIds.fromForgeAltCostName(it.name) }
         val boundAbilityGrpId = keywordId?.let { bound?.altCost(it)?.abilityGrpId } ?: 0
@@ -1317,15 +1321,17 @@ object ActionMapper {
                 emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = 0)
             }
             // A keyword or face-down cast with no bound row, such as More Than Meets the Eye or morph from the
-            // command zone, carries the ability's own keyword row; without it the offer has the printed cast's
-            // identity and collapses into it.
+            // command zone, carries the ability's own keyword row; without one it would take the printed cast's
+            // identity, so it is not offered.
             altCost != null || sa.keyword != null || sa.isCastFaceDown -> {
                 val keywordRow = keywordRowFallback(sa, bridge)
-                if (keywordRow > 0) actionBuilder.setAlternativeGrpId(keywordRow)
+                if (keywordRow <= 0) return false
+                actionBuilder.setAlternativeGrpId(keywordRow)
                 emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = keywordRow)
             }
             else -> actionBuilder.addAllManaCost(CastDisplayCost.requirements(sa, player, bound?.data))
         }
+        return true
     }
 
     /** Emit the SA's displayed mana cost; echo [abilityGrpIdEcho] on each
@@ -1792,7 +1798,7 @@ object ActionMapper {
      * Madness, zone-cast for Flashback).
      */
     @Suppress("LongParameterList", "CyclomaticComplexMethod") // source identity, legality and exact-source callback.
-    private fun addHandAltCostCastActions(
+    internal fun addHandAltCostCastActions(
         bridge: GameBridge,
         card: Card,
         player: Player,
@@ -1806,7 +1812,9 @@ object ActionMapper {
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         val emitted = mutableMapOf<Pair<Int, List<Pair<ManaColor, Int>>>, SpellAbility>()
-        for ((abilityIndex, sa) in castable.withIndex()) {
+        // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
+        val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
+        for ((abilityIndex, sa, canPay) in ordered) {
             val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
             // A cost granted by another object's static has no hand rail.
             val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
@@ -1815,7 +1823,9 @@ object ActionMapper {
                 when {
                     rail != null -> computeEffectiveCostForOffer(rail, sa, player, altCosts, bridge.abilityIdentities.ledger)
                     grantedAlternativeGrpId != null -> effectiveCostPairs(sa, player) to 0
-                    else -> effectiveCostPairs(sa, player) to keywordRowFallback(sa, bridge)
+                    else ->
+                        effectiveCostPairs(sa, player) to
+                            (bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) ?: keywordRowFallback(sa, bridge))
                 }
             val alternativeGrpId =
                 grantedAlternativeGrpId
@@ -1831,7 +1841,6 @@ object ActionMapper {
                 accounting?.let { accountSameAction(it, kept, sa) }
                 continue
             }
-            val canPay = canExecute(sa, player)
 
             val actionBuilder =
                 Action
