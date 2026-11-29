@@ -74,10 +74,10 @@ test-integration forks='':
 test-acceptance:
     cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance
 
-# authored protocol contracts over scripted scenarios
+# authored protocol contracts: only the acceptance scenarios that contracts name
 [group('test')]
 test-conformance:
-    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testConformance
+    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance -PacceptanceContracts=true
 
 # one scripted acceptance path with a local diagnostic trace
 [group('test')]

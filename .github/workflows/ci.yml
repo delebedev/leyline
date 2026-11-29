@@ -264,11 +264,6 @@ jobs:
       - name: Build
         run: just build
 
-      - name: Test (conformance)
-        id: conformance
-        run: just test-conformance
-        continue-on-error: true
-
       - name: Test (integration)
         id: integration
         run: just test-integration
@@ -325,8 +320,7 @@ jobs:
            steps.simclient.outcome == 'failure' ||
            steps.prompt-option-gate.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
-           steps.offer_diff.outcome == 'failure' ||
-           steps.conformance.outcome == 'failure')
+           steps.offer_diff.outcome == 'failure')
         run: exit 1
 
   report:

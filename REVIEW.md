@@ -106,6 +106,11 @@ valid review.
 Name the regression a missing or weak test would catch. Never write "needs more
 tests".
 
+- A fix whose symptom is visible in emitted messages without a contract.
+  It adds or extends a contract under `conformance/contracts/` that cites a
+  `protocol:` statement. A Kotlin lifecycle test is removed in the pull
+  request that touches it once a contract covers every obligation it protects.
+  Mechanism, concurrency, cancellation and transport tests stay in Kotlin.
 - Stale enumerations: a parity test loops over a hand-written list that omits
   the new case.
 - Migration loss: calls move, old assertions disappear, the test name stays
