@@ -51,6 +51,7 @@ jobs:
       at: ${{ steps.start.outputs.at }}
       head: ${{ steps.start.outputs.head }}
       mode: ${{ steps.start.outputs.mode }}
+      threads: ${{ steps.start.outputs.threads }}
       open_threads: ${{ steps.start.outputs.open_threads }}
       lookup_failed: ${{ steps.start.outputs.lookup_failed }}
       classify_outcome: ${{ steps.classify.outcome }}
@@ -140,6 +141,7 @@ jobs:
           }- The earlier review threads could not be read."
           fi
           jq 'map(select(.resolved | not))' "$DIR/threads.json" > "$DIR/open-threads.json"
+          echo "threads=$(jq length "$DIR/threads.json")" >> "$GITHUB_OUTPUT"
           echo "open_threads=$(jq length "$DIR/open-threads.json")" >> "$GITHUB_OUTPUT"
           echo "Earlier threads: $(jq length "$DIR/threads.json"), unresolved: $(jq length "$DIR/open-threads.json")"
           {
@@ -287,6 +289,7 @@ jobs:
           MODE: ${{ needs.review.outputs.mode }}
           HEAD_SHA: ${{ needs.review.outputs.head }}
           SINCE: ${{ needs.review.outputs.at }}
+          THREADS: ${{ needs.review.outputs.threads }}
           OPEN_THREADS: ${{ needs.review.outputs.open_threads }}
           LOOKUP_FAILED: ${{ needs.review.outputs.lookup_failed }}
           CLASSIFY_OUTCOME: ${{ needs.review.outputs.classify_outcome }}
@@ -383,15 +386,16 @@ jobs:
             | "- `\(.path):\(.line // .originalLine)` \(.comments.nodes[0].body | sub("^\\W*Important\\W*"; ""; "i") | split("\n")[0] | .[0:160])"' open.json)
           # A finding the review could not anchor to a changed line stays in its
           # result text, so the result naming more Important findings than were
-          # posted means some did not post. A follow-up skips this check: it
-          # leaves out findings that earlier threads hold, and its advisory
-          # findings may sit outside the diff, so its count would not match.
+          # posted means some did not post. Only a first review runs this check:
+          # any later review leaves out findings that earlier threads hold, and
+          # a follow-up's advisory findings may sit outside the diff, so their
+          # counts would not match.
           stated=$(jq -r '.result // "" | [
               ([scan("🔴[^\n`]*`[^`\n]+`")] | length),
               ([scan("\"severity\"\\s*:\\s*\"important\"")] | length)
             ] | max' <<<"$result")
           posted=$(jq '[.[] | select(.body | test("^\\W*(Advisory[^:]*:\\W*)?Important"; "i"))] | length' findings.json)
-          if [ "$MODE" = full ] && [ "$stated" -gt "$posted" ]; then
+          if [ "$MODE" = full ] && [ "$THREADS" = 0 ] && [ "$stated" -gt "$posted" ]; then
             important="${important:+$important
           }- Important findings did not post inline; see this run's summary."
           fi
