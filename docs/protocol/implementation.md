@@ -1642,7 +1642,12 @@ players by seat ID. An optional choice accepts an empty submission. Because
 nothing is being targeted, the state carries no `PlayerSelectingTargets` or
 `PlayerSubmittedTargets` rows.
 
-- Owner: `MatchCompatibilityCostSelectionRuntime`, `MatchTargetingInteractionRuntime`, `BundleBuilder`
+A card choice whose prompt family cannot hold every option Forge offers, such
+as a reveal choice with a candidate outside the reveal and the public zones,
+is sent this way over every option instead. When an option has no entity the
+chooser can see, the choice is a named label choice over every option's label.
+
+- Owner: `MatchCompatibilityCostSelectionRuntime`, `MatchTargetingInteractionRuntime`, `BundleBuilder`, `TargetingCoordinator.askPlainChoice`
 
 ### Named label choice
 
