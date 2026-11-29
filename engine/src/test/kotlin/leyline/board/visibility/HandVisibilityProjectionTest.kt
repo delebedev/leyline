@@ -113,6 +113,20 @@ class HandVisibilityProjectionTest :
                     observer.gsm.zonesList
                         .filter { it.type == wotc.mtgo.gre.external.messaging.Messages.ZoneType.Revealed }
                         .flatMap { it.objectInstanceIdsList } shouldBe observerProxies
+                    val observerFrames = listOf(observer.gsm, observerClosed.gsm)
+                    val sentToObserver =
+                        observerFrames
+                            .flatMap { frame ->
+                                frame.gameObjectsList.map { it.instanceId } +
+                                    frame.zonesList.flatMap { listOf(it.zoneId) + it.objectInstanceIdsList } +
+                                    frame.diffDeletedInstanceIdsList +
+                                    frame.playersList.map { it.systemSeatNumber }
+                            }.toSet()
+                    observerFrames
+                        .flatMap { it.annotationsList }
+                        .flatMap { listOf(it.affectorId).filter { id -> id != 0 } + it.affectedIdsList }
+                        .filterNot { it in sentToObserver }
+                        .shouldBeEmpty()
                 }
             }
         }

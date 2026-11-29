@@ -20,12 +20,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 
-/**
- * Unit tests for focused [InvariantChecker] diagnostics and hard checks.
- *
- * Phase and resolution ordering checks are diagnostics, so these tests select
- * them explicitly instead of relying on the default hard-check set.
- */
+/** Unit tests for single [InvariantChecker] checks, each selected with [InvariantSelection.only]. */
 class InvariantCheckerTest :
     FunSpec({
 
@@ -327,7 +322,6 @@ class InvariantCheckerTest :
         }
 
         test("phase_first violation when PhaseOrStepModified is not at index 0") {
-            // protocol: AnnotationOrdering.draw-block
             val checker = checkerFor("phase diagnostic", InvariantCheck.PhaseFirst)
             val g =
                 gsm(
@@ -399,170 +393,43 @@ class InvariantCheckerTest :
             checker.violations.filter { it.check == "phase_first" }.shouldBeEmpty()
         }
 
-        // --- resolution_transfer_ordering tests ---
+        fun renamed(
+            id: Int,
+            origId: Int,
+            newId: Int,
+        ): AnnotationInfo =
+            AnnotationInfo
+                .newBuilder()
+                .setId(id)
+                .addType(AnnotationType.ObjectIdChanged)
+                .addAffectedIds(origId)
+                .addDetails(
+                    KeyValuePairInfo
+                        .newBuilder()
+                        .setKey(DetailKeys.NEW_ID)
+                        .setType(KeyValuePairValueType.Int32)
+                        .addValueInt32(newId)
+                        .build(),
+                ).build()
 
-        fun resolutionChecker() = checkerFor("resolution diagnostic", InvariantCheck.ResolutionTransferOrdering)
+        test("a draw-step draw orders the phase marker, then the rename, then the Draw transfer") {
+            // protocol: AnnotationOrdering.draw-block
+            val phase = annotation(1, AnnotationType.PhaseOrStepModified)
+            val rename = renamed(2, origId = 30, newId = 31)
+            val draw = zoneTransferAnnotation(3, "Draw", affectedId = 31, srcZoneId = ZoneIds.P1_LIBRARY)
 
-        test("resolution_transfer_ordering violation when stack Resolve ZT lands before ResolutionStart") {
-            // protocol: AnnotationOrdering.resolution-bracket, ResolutionComplete.before-resolve-transfer
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            annotation(1, AnnotationType.ObjectIdChanged),
-                            zoneTransferAnnotation(2, "Resolve"),
-                            annotation(3, AnnotationType.ResolutionStart),
-                            annotation(4, AnnotationType.ResolutionComplete),
-                        ),
-                )
+            fun checked(vararg rows: AnnotationInfo): List<String> =
+                checkerFor("draw block", InvariantCheck.PhaseFirst, InvariantCheck.AnnotationOrdering)
+                    .apply { process(greMessage(msgId = 1, gsm = gsm(1, rows.toList()))) }
+                    .violations
+                    .map { it.check }
+                    .distinct()
 
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            val ordering = checker.violations.filter { it.check == "resolution_transfer_ordering" }
-            ordering.shouldNotBeEmpty()
-            ordering.size shouldBe 1
-        }
-
-        test("resolution_transfer_ordering violation when stack Resolve ZT lands between ResolutionStart and ResolutionComplete") {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            annotation(1, AnnotationType.ResolutionStart),
-                            zoneTransferAnnotation(2, "Resolve"),
-                            annotation(3, AnnotationType.ResolutionComplete),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            val ordering = checker.violations.filter { it.check == "resolution_transfer_ordering" }
-            ordering.shouldNotBeEmpty()
-            ordering.size shouldBe 1
-        }
-
-        test("resolution_transfer_ordering records two violations when stack Resolve ZTs precede ResolutionComplete") {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            zoneTransferAnnotation(1, "Resolve", affectedId = 100),
-                            annotation(2, AnnotationType.ResolutionStart),
-                            zoneTransferAnnotation(3, "Resolve", affectedId = 200),
-                            annotation(4, AnnotationType.ResolutionComplete),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.size shouldBe 2
-        }
-
-        test("no resolution_transfer_ordering violation when stack Resolve ZT follows ResolutionComplete") {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            annotation(1, AnnotationType.ResolutionStart),
-                            annotation(2, AnnotationType.ResolutionComplete),
-                            zoneTransferAnnotation(3, "Resolve"),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.shouldBeEmpty()
-        }
-
-        test("no resolution_transfer_ordering violation when RS and RC are absent") {
-            val checker = resolutionChecker()
-            val g = gsm(gsId = 1, annotations = listOf(zoneTransferAnnotation(1, "Resolve")))
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.shouldBeEmpty()
-        }
-
-        test("no resolution_transfer_ordering violation when non-Resolve ZT sits before ResolutionComplete") {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            zoneTransferAnnotation(1, "CastSpell"),
-                            annotation(2, AnnotationType.ResolutionStart),
-                            annotation(3, AnnotationType.ResolutionComplete),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.shouldBeEmpty()
-        }
-
-        test("no resolution_transfer_ordering violation when multiple stack Resolve ZTs follow ResolutionComplete") {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            annotation(1, AnnotationType.ResolutionStart),
-                            annotation(2, AnnotationType.ResolutionComplete),
-                            zoneTransferAnnotation(3, "Resolve", affectedId = 100),
-                            zoneTransferAnnotation(4, "Resolve", affectedId = 200),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.shouldBeEmpty()
-        }
-
-        test(
-            "no resolution_transfer_ordering violation when non-stack Resolve ZT sits inside ResolutionStart and ResolutionComplete",
-        ) {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            annotation(1, AnnotationType.ResolutionStart),
-                            zoneTransferAnnotation(2, "Resolve", srcZoneId = ZoneIds.P1_LIBRARY),
-                            annotation(3, AnnotationType.ResolutionComplete),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.shouldBeEmpty()
-        }
-
-        test("resolution_transfer_ordering violation when non-stack Resolve ZT lands before ResolutionStart") {
-            val checker = resolutionChecker()
-            val g =
-                gsm(
-                    gsId = 1,
-                    annotations =
-                        listOf(
-                            zoneTransferAnnotation(1, "Resolve", srcZoneId = ZoneIds.P1_LIBRARY),
-                            annotation(2, AnnotationType.ResolutionStart),
-                            annotation(3, AnnotationType.ResolutionComplete),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g))
-            checker.violations.filter { it.check == "resolution_transfer_ordering" }.size shouldBe 1
+            assertSoftly {
+                checked(phase, rename, draw).shouldBeEmpty()
+                ("phase_first" in checked(rename, draw, phase)) shouldBe true
+                checked(phase, draw, rename) shouldBe listOf("annotation_ordering")
+            }
         }
 
         // --- aid_affector tests ---

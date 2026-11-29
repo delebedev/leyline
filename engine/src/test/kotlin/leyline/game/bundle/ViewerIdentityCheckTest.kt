@@ -63,7 +63,6 @@ class ViewerIdentityCheckTest :
                 .map { it.message }
 
         test("a private object whose viewers exclude the receiving seat fails") {
-            // protocol: IdentityAndZones.hidden-members
             val found =
                 violations(
                     listOf(

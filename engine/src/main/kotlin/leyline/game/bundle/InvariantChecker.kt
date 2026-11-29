@@ -211,9 +211,12 @@ class InvariantChecker(
         if (gsm.type == GameStateType.Diff && gsm.update != GameStateUpdate.Undo) accumulator.turnInfo?.step else null
 
     /**
-     * Verify annotation ordering invariants (Rules 1 and 2) by delegating
-     * to [AnnotationOrderEnforcer]. If enforce() returns a different list,
-     * the input had ordering violations.
+     * Rejects a frame [AnnotationOrderEnforcer] would reorder.
+     *
+     * This enforces the enforcer's order, not the Contract's. Where the two
+     * differ ([leyline.game.annotations.ObjectIdChangedFirstRule] for the rows the Contract exempts from
+     * identity-first, and [leyline.game.annotations.SameCardIncrementalRule]), the check is stricter
+     * than `docs/protocol/stream/annotation-ordering.md`.
      */
     private fun checkAnnotationOrdering(gsm: GameStateMessage) {
         val annotations = gsm.annotationsList
@@ -250,18 +253,33 @@ class InvariantChecker(
     }
 
     /**
-     * In any GSM that contains both [AnnotationType.ResolutionStart] and
-     * [AnnotationType.ResolutionComplete], Resolve-category transfers are
-     * ordered by source zone.
+     * Resolve-category transfers sit where their resolution bracket puts them.
      *
-     * Stack-exit transfers apply after the RS/RC pair. Non-stack transfers caused
-     * by resolving ability effects stay inside the pair.
+     * Each [AnnotationType.ResolutionStart] pairs with the
+     * [AnnotationType.ResolutionComplete] that names the same `affectorId`,
+     * the resolving object. A stack-exit transfer belongs to the bracket whose
+     * object it moves, by that id or by the `orig_id` of the same-GSM
+     * [AnnotationType.ObjectIdChanged] that renamed it, and must follow that
+     * bracket's ResolutionComplete. When it names no bracket's object and the
+     * GSM holds one bracket, it belongs to that one; with several, it is
+     * skipped. A non-stack transfer is an effect of a resolving object and
+     * must lie inside some bracket.
      */
     private fun checkResolutionTransferOrdering(gsm: GameStateMessage) {
         val annotations = gsm.annotationsList
-        val rsIdx = annotations.indexOfFirst { AnnotationType.ResolutionStart in it.typeList }
-        val rcIdx = annotations.indexOfLast { AnnotationType.ResolutionComplete in it.typeList }
-        if (rsIdx < 0 || rcIdx < 0) return
+        val brackets =
+            annotations
+                .withIndex()
+                .filter { AnnotationType.ResolutionStart in it.value.typeList }
+                .mapNotNull { (rsIdx, rs) ->
+                    val rcIdx =
+                        (rsIdx + 1 until annotations.size).firstOrNull { k ->
+                            AnnotationType.ResolutionComplete in annotations[k].typeList &&
+                                annotations[k].affectorId == rs.affectorId
+                        } ?: return@mapNotNull null
+                    ResolutionBracket(rs.affectorId, rsIdx, rcIdx)
+                }
+        if (brackets.isEmpty()) return
         val gsId = gsm.gameStateId
         annotations.forEachIndexed { idx, ann ->
             if (AnnotationType.ZoneTransfer_af5a !in ann.typeList) return@forEachIndexed
@@ -272,23 +290,42 @@ class InvariantChecker(
                 }
             if (!isResolve) return@forEachIndexed
             val srcZone = ann.detailInt(DetailKeys.ZONE_SRC)
-            val invalid =
+            val affected = ann.affectedIdsList.firstOrNull() ?: 0
+            val expected =
                 if (srcZone == ZoneIds.STACK) {
-                    idx <= rcIdx
+                    val bracket = stackExitBracket(annotations, affected, brackets) ?: return@forEachIndexed
+                    if (idx > bracket.rcIdx) return@forEachIndexed
+                    "after RC=${bracket.rcIdx}"
                 } else {
-                    idx <= rsIdx || idx >= rcIdx
+                    if (brackets.any { idx > it.rsIdx && idx < it.rcIdx }) return@forEachIndexed
+                    "inside a RS..RC bracket"
                 }
-            if (invalid) {
-                val affected = ann.affectedIdsList.firstOrNull() ?: 0
-                val expected = if (srcZone == ZoneIds.STACK) "after RC=$rcIdx" else "inside RS=$rsIdx..RC=$rcIdx"
-                record(
-                    gsId,
-                    "resolution_transfer_ordering",
-                    "Resolve-category ZoneTransfer affected=$affected at index $idx " +
-                        "not $expected (srcZone=$srcZone, gsId=$gsId)",
-                )
-            }
+            record(
+                gsId,
+                "resolution_transfer_ordering",
+                "Resolve-category ZoneTransfer affected=$affected at index $idx " +
+                    "not $expected (srcZone=$srcZone, gsId=$gsId)",
+            )
         }
+    }
+
+    private data class ResolutionBracket(
+        val sourceId: Int,
+        val rsIdx: Int,
+        val rcIdx: Int,
+    )
+
+    private fun stackExitBracket(
+        annotations: List<AnnotationInfo>,
+        movedId: Int,
+        brackets: List<ResolutionBracket>,
+    ): ResolutionBracket? {
+        val origIds =
+            annotations
+                .filter { AnnotationType.ObjectIdChanged in it.typeList && it.detailInt(DetailKeys.NEW_ID) == movedId }
+                .flatMap { it.affectedIdsList + it.detailInt(DetailKeys.ORIG_ID) }
+                .toSet() + movedId
+        return brackets.firstOrNull { it.sourceId in origIds } ?: brackets.singleOrNull()
     }
 
     /**
