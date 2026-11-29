@@ -7,6 +7,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -89,10 +90,11 @@ class AbilityWordScannerTest :
             }
         }
 
-        test("Delirium and Metalcraft rows name the seat; LifeGainedThisTurn names its card and keeps AbilityGrpId") {
-            // protocol: AbilityWordActive.affector-domain, AbilityWordActive.seat-no-grpid
+        test("Delirium and Metalcraft show one seat row per name; LifeGainedThisTurn names its card and keeps AbilityGrpId") {
+            // protocol: AbilityWordActive.affector-by-name, AbilityWordActive.one-row-per-seat, AbilityWordActive.seat-no-grpid
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
+                    addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
                     addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
                     addCard("Razorfield Rhino", human, ZoneType.Battlefield)
                     addCard("Poisoner's Apprentice", human, ZoneType.Battlefield)
@@ -101,7 +103,12 @@ class AbilityWordScannerTest :
             val human = game.humanPlayer
             human.lifeGainedThisTurn = 2
             val seat = game.registeredPlayers.indexOf(human) + 1
-            val ox = b.instanceId(human.battlefield.card("Inquisitor's Ox"))
+            val oxen =
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { it.name == "Inquisitor's Ox" }
+                    .map { b.instanceId(it) }
             val rhino = b.instanceId(human.battlefield.card("Razorfield Rhino"))
             val apprentice = b.instanceId(human.battlefield.card("Poisoner's Apprentice"))
 
@@ -124,18 +131,18 @@ class AbilityWordScannerTest :
                         promptFacts = PromptProjectionFacts(),
                         facts = PersistentFeedFacts(),
                         references = ProjectionCardReferences(InMemoryCardRepository()),
-                    ).associateBy { row -> row.detailsList.single { it.key == DetailKeys.ABILITY_WORD_NAME }.getValueString(0) }
+                    ).groupBy { row -> row.detailsList.single { it.key == DetailKeys.ABILITY_WORD_NAME }.getValueString(0) }
 
             fun AnnotationInfo.hasAbilityGrpId() = detailsList.any { it.key == DetailKeys.ABILITY_GRP_ID_UPPER }
 
             assertSoftly {
                 rows.keys shouldContainAll setOf("Delirium", "Metalcraft", "LifeGainedThisTurn")
-                rows.getValue("Delirium").affectedIdsList shouldBe listOf(ox)
-                rows.getValue("Metalcraft").affectedIdsList shouldBe listOf(rhino)
-                listOf("Delirium", "Metalcraft").map { rows.getValue(it).affectorId } shouldBe listOf(seat, seat)
-                listOf("Delirium", "Metalcraft").map { rows.getValue(it).hasAbilityGrpId() } shouldBe listOf(false, false)
-                rows.getValue("LifeGainedThisTurn").affectorId shouldBe apprentice
-                rows.getValue("LifeGainedThisTurn").hasAbilityGrpId() shouldBe true
+                rows.getValue("Delirium").single().affectedIdsList shouldContainExactlyInAnyOrder oxen
+                rows.getValue("Metalcraft").single().affectedIdsList shouldBe listOf(rhino)
+                listOf("Delirium", "Metalcraft").map { rows.getValue(it).single().affectorId } shouldBe listOf(seat, seat)
+                listOf("Delirium", "Metalcraft").map { rows.getValue(it).single().hasAbilityGrpId() } shouldBe listOf(false, false)
+                rows.getValue("LifeGainedThisTurn").single().affectorId shouldBe apprentice
+                rows.getValue("LifeGainedThisTurn").single().hasAbilityGrpId() shouldBe true
             }
         }
 

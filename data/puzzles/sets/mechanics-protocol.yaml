@@ -1428,6 +1428,23 @@ scenarios:
             - zone_contains: { side: opponent, zone: graveyard, card: Grizzly Bears }
             - battlefield_stats: { side: ours, card: Insatiable Skittermaw, power: 3, toughness: 3 }
             - stack_empty: true
+  - id: ability-word-delirium-metalcraft
+    puzzle: ability-word-delirium-metalcraft
+    run: cast Shock on Grizzly Bears with two Inquisitor's Ox and a Razorfield Rhino in play
+    expect: Delirium and Metalcraft each show one seat row, and Shock reaches the graveyard
+    steps:
+      - cast: Shock
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - annotation_seen:
+                type: AbilityWordActive
+                details: { AbilityWordName: Delirium }
+            - annotation_seen:
+                type: AbilityWordActive
+                details: { AbilityWordName: Metalcraft }
+            - zone_contains: { side: ours, zone: graveyard, card: Shock }
   - id: ability-word-colors-spent
     puzzle: ability-word-colors-spent
     run: cast Woodland Wanderer with green and red mana

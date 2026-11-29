@@ -1,0 +1,16 @@
+# protocol: AbilityWordActive.affector-by-name, AbilityWordActive.one-row-per-seat, AbilityWordActive.seat-no-grpid
+name: Delirium and Metalcraft rows name the seat
+scenario: {suite: mechanics-protocol, id: ability-word-delirium-metalcraft}
+frames:
+  - id: shown
+    events:
+      - id: delirium
+        type: AbilityWordActive
+        lane: persistent
+        keys: [AbilityWordName, threshold, value]
+        fields: {details.AbilityWordName: [Delirium], details.value: [1], details.threshold: [4], affectorId: 1, affectedIds.length: 2}
+      - id: metalcraft
+        type: AbilityWordActive
+        lane: persistent
+        keys: [AbilityWordName, threshold, value]
+        fields: {details.AbilityWordName: [Metalcraft], details.threshold: [3], affectorId: 1, affectedIds.length: 1}

@@ -79,18 +79,23 @@ evaluates the condition itself. [Qualification](Qualification.md) and
   For names other than `CollectEvidenceCount`, a change of `value` for one
   card and name `MUST` republish the existing persistent row under the same
   `id`.
-- <a id="AbilityWordActive.affector-domain"></a>**AbilityWordActive.affector-domain.**
+- <a id="AbilityWordActive.affector-by-name"></a>**AbilityWordActive.affector-by-name.**
   *(provisional)* Rows named `Raid`, `Morbid`, `Infusion`, `Delirium` or
-  `Metalcraft` `MUST` carry a seat as `affectorId`. Rows named `Threshold`, `LifeGainedThisTurn`
-  or `CollectEvidenceCount` `MUST` carry the affected card as `affectorId`.
+  `Metalcraft` `MUST` carry a seat as `affectorId`. Rows named `Threshold`,
+  `LifeGainedThisTurn` or `CollectEvidenceCount` `MUST` carry the affected
+  card as `affectorId`.
+- <a id="AbilityWordActive.one-row-per-seat"></a>**AbilityWordActive.one-row-per-seat.**
+  *(provisional)* For `Raid`, `Morbid`, `Infusion`, `Delirium` and
+  `Metalcraft`, at most one row per name and seat `MUST` be live, and its
+  `affectedIds` `MUST` list every card the condition is shown on.
 - <a id="AbilityWordActive.seat-no-grpid"></a>**AbilityWordActive.seat-no-grpid.**
-  *(provisional)* A row whose `affectorId` is a seat `MUST NOT` carry
-  `AbilityGrpId`.
+  *(provisional)* Rows named `Raid`, `Morbid`, `Infusion`, `Delirium` or
+  `Metalcraft` `MUST NOT` carry `AbilityGrpId`.
 
 ## Open points
 
 - What selects the transient rail for a name?
 - Why are `CollectEvidenceCount` rows reissued under new IDs?
-- Which names carry `AbilityGrpId`, and which printed ability words have no
-  row?
+- Which card-named rows carry `AbilityGrpId`, whether any other seat-named
+  row does, and which printed ability words have no row?
 - What do `ValueOfX` and the specialized keys encode?

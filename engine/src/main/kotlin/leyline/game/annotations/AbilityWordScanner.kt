@@ -53,8 +53,6 @@ object AbilityWordScanner {
         val perPlayer: Boolean = false,
         /** When true: suppress value/threshold from pAnn details (boolean-only wire shape). */
         val booleanOnly: Boolean = false,
-        /** When true: each card's row names its controller's seat as affector and carries no AbilityGrpId. */
-        val seatAffector: Boolean = false,
     )
 
     /**
@@ -74,9 +72,9 @@ object AbilityWordScanner {
         mapOf(
             // VERIFIED.
             "Threshold" to ConditionSpec(threshold = 7, value = { p, _ -> p.getZone(ZoneType.Graveyard).size() }),
-            // UNVERIFIED.
+            // VERIFIED.
             "Metalcraft" to
-                ConditionSpec(threshold = 3, seatAffector = true, value = {
+                ConditionSpec(threshold = 3, perPlayer = true, value = {
                     p,
                     _,
                     ->
@@ -84,7 +82,7 @@ object AbilityWordScanner {
                 }),
             // VERIFIED.
             "Delirium" to
-                ConditionSpec(threshold = 4, seatAffector = true, value = {
+                ConditionSpec(threshold = 4, perPlayer = true, value = {
                     p,
                     _,
                     ->
@@ -176,9 +174,8 @@ object AbilityWordScanner {
                             abilityWordName = condition,
                             value = spec.value?.invoke(controller, card),
                             threshold = spec.threshold,
-                            abilityGrpId =
-                                if (spec.seatAffector) null else registryForCard()?.forStaticAbility(sa.definitionId)?.takeIf { it > 0 },
-                            affectorId = if (spec.seatAffector) seatIdx else null,
+                            abilityGrpId = registryForCard()?.forStaticAbility(sa.definitionId)?.takeIf { it > 0 },
+                            forgeCardId = ForgeCardId(card.id),
                         ),
                     )
                 }
@@ -230,9 +227,8 @@ object AbilityWordScanner {
                                 abilityWordName = conditionName,
                                 value = spec.value?.invoke(controller, card),
                                 threshold = spec.threshold,
-                                abilityGrpId =
-                                    if (spec.seatAffector) null else registryForCard()?.forTrigger(trigger.definitionId)?.takeIf { it > 0 },
-                                affectorId = if (spec.seatAffector) seatIdx else null,
+                                abilityGrpId = registryForCard()?.forTrigger(trigger.definitionId)?.takeIf { it > 0 },
+                                forgeCardId = ForgeCardId(card.id),
                             ),
                         )
                     }
@@ -244,14 +240,15 @@ object AbilityWordScanner {
             }
         }
 
-        // Phase 3: emit one pAnn per player for perPlayer conditions (only when condition is true)
+        // Phase 3: one pAnn per player for perPlayer conditions. A boolean-only condition
+        // is omitted while false; a counted one is shown at every value.
         for ((conditionName, bySeat) in perPlayerCards) {
             val spec = CONDITIONS[conditionName] ?: continue
             for ((seatIdx, iids) in bySeat) {
                 val repCard = perPlayerRepCard[conditionName]?.get(seatIdx) ?: continue
                 val controller = repCard.controller ?: continue
                 val conditionValue = spec.value?.invoke(controller, repCard) ?: 1
-                if (conditionValue <= 0) continue // condition not met — omit pAnn
+                if (spec.booleanOnly && conditionValue <= 0) continue
 
                 results.add(
                     AbilityWordEntry(
