@@ -1,49 +1,199 @@
 name: Claude review
 
-# Runs Claude Code's bundled `/code-review` once when a maintainer adds the
-# `claude-review` label to a same-repository, non-draft pull request. Findings
-# land as inline comments; a script step then posts one verdict comment that
-# names the reviewed head. Re-add the label to review a newer head.
+# Runs Claude Code's bundled `/code-review` on a same-repository, non-draft pull
+# request when a maintainer adds the `claude-review` label, and again on every
+# push, or when the pull request leaves draft, while the label stays. Findings land as inline comments; a script step
+# then posts one verdict comment that names the reviewed head.
+#
+# The first review covers the whole pull request. A later review starts from the
+# head that the latest APPROVE or CHANGES verdict names: it reviews only the
+# commits since, and a separate session sorts every unresolved thread of earlier
+# rounds into fixed, answered or open, so fixed and answered threads get
+# resolved instead of raised again. A finding the earlier rounds missed in code
+# the new commits leave alone is posted as advisory and never blocks. The
+# verdict is CHANGES while any Important thread from any round stays open.
+# Re-adding the label at an already reviewed head only sorts the threads again.
+# When the start step finds no usable follow-up range, the review covers the
+# whole pull request again, still with the earlier threads in view.
 on:
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize, ready_for_review]
 
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  # Only runs that review share the pull request's group, so an unrelated label
+  # or a push to a draft cannot cancel a review in progress. A push cancels the
+  # review of the head it replaces.
+  group: >-
+    claude-review-${{ github.event.pull_request.number }}-${{
+    !github.event.pull_request.draft &&
+    (github.event.label.name == 'claude-review' ||
+    (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'claude-review')))
+    && 'review' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   review:
     if: >-
-      github.event.label.name == 'claude-review' &&
+      (
+        (github.event.action == 'labeled' && github.event.label.name == 'claude-review') ||
+        (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'claude-review'))
+      ) &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: read
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 1
+          # The branch, so the checkout is the newest head, and its history, so
+          # the previous reviewed head can be diffed against it.
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
           persist-credentials: false
 
       - id: start
-        name: Record the review start and the reviewed head
+        name: Record the review start, the reviewed head and the earlier rounds
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          DIR: ${{ runner.temp }}/claude-review
         run: |
           echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-          # `gh pr diff` reads the current head, which may be newer than the labelled one.
-          head=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          head=$(git rev-parse HEAD)
           test -n "$head"
           echo "head=$head" >> "$GITHUB_OUTPUT"
+          mkdir -p "$DIR"
+          # A lookup that fails falls back to a full review and makes the verdict
+          # INCOMPLETE, so this step itself still succeeds.
+          lookup_failed=""
+
+          # The latest complete review: an INCOMPLETE verdict may have stopped part way.
+          if ! gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[]' |
+            jq -s 'map(select(.user.login == "github-actions[bot]" and (.body | test("^Verdict: (APPROVE|CHANGES)")))) | last // {}' \
+            > "$DIR/last-verdict.json"; then
+            echo '{}' > "$DIR/last-verdict.json"
+            lookup_failed="- The earlier verdicts could not be read."
+          fi
+          prev=$(jq -r '.body // "" | scan("Reviewed head: ([0-9a-f]{40})")[0]' "$DIR/last-verdict.json")
+
+          # A follow-up reviews only the commits since that head. It covers the
+          # whole pull request again when the head left the branch history, when
+          # the new commits merge another branch in (their diff would hold that
+          # branch's changes), or when that review had Important findings that
+          # exist only in its run summary.
+          mode="full"
+          if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" "$head" 2>/dev/null &&
+            ! jq -e '.body | test("did not post inline")' "$DIR/last-verdict.json" >/dev/null; then
+            if [ "$prev" = "$head" ]; then
+              mode="same"
+            elif [ -z "$(git rev-list --merges "$prev..$head")" ]; then
+              mode="delta"
+            fi
+          fi
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Previous reviewed head: ${prev:-none}; mode: $mode"
+
+          # Every review thread this workflow started. Replies count only from
+          # people who can merge and from this workflow, since anyone may comment
+          # on a public pull request.
+          if ! gh api graphql --paginate -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
+              query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $pr) {
+                    reviewThreads(first: 50, after: $endCursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        id isResolved isOutdated path line originalLine
+                        comments(first: 100) { nodes { author { login } authorAssociation body } }
+                      }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]' |
+            jq -s 'map(select(.comments.nodes[0].author.login == "github-actions") | {
+                id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
+                finding: .comments.nodes[0].body,
+                replies: [.comments.nodes[1:][]
+                  | select(.author.login == "github-actions" or (.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")))
+                  | {author: .author.login, body}]
+              })' > "$DIR/threads.json"; then
+            echo '[]' > "$DIR/threads.json"
+            lookup_failed="${lookup_failed:+$lookup_failed
+          }- The earlier review threads could not be read."
+          fi
+          jq 'map(select(.resolved | not))' "$DIR/threads.json" > "$DIR/open-threads.json"
+          echo "open_threads=$(jq length "$DIR/open-threads.json")" >> "$GITHUB_OUTPUT"
+          echo "Earlier threads: $(jq length "$DIR/threads.json"), unresolved: $(jq length "$DIR/open-threads.json")"
+          {
+            echo "lookup_failed<<EOF"
+            echo "$lookup_failed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          # What the review session is told about the earlier rounds. A first
+          # review gets nothing extra.
+          if [ "$mode" = delta ] || [ "$(jq length "$DIR/threads.json")" -gt 0 ]; then
+            {
+              if [ "$mode" = delta ]; then
+                echo "This review is a follow-up on GitHub pull request #$PR in $REPO, so --comment posts to that pull request."
+                echo "The review target $prev..$head holds the commits pushed since the last complete review of this pull request, which reviewed $prev. Review that range and the code it directly affects; the rest of the pull request was reviewed already."
+                echo "A problem that was already in the code at $prev, which the new commits neither cause nor change, is one the earlier review missed. Post it only when it is a real defect, and start its comment with \`Advisory (previously missed):\` before the severity word. Problems that the new commits cause, also on lines they leave unchanged, are ordinary findings."
+              fi
+              echo "Earlier review threads on this pull request, with replies and whether each is resolved or outdated, are in $DIR/threads.json. Do not post a finding that an earlier thread already raises, whatever its state: another step follows those threads up."
+            } > "$DIR/system-prompt.md"
+            echo "review_args=--add-dir $DIR --append-system-prompt-file $DIR/system-prompt.md" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$mode" = delta ]; then
+            echo "target=$prev..$head" >> "$GITHUB_OUTPUT"
+          else
+            echo "target=$PR" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: classify
+        name: Sort the unresolved threads of earlier rounds
+        if: steps.start.outputs.open_threads != '0'
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        timeout-minutes: 10
+        # A failed sort still lets the review run; the verdict then says INCOMPLETE.
+        continue-on-error: true
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            An earlier automated review of pull request #${{ github.event.pull_request.number }} left the review threads in ${{ runner.temp }}/claude-review/open-threads.json unresolved. Each has its id, file and line, the finding, and every reply since.
+            The checkout is the pull request's head, ${{ steps.start.outputs.head }}.
+            ${{ steps.start.outputs.mode == 'delta' && format('That review read {0}; `git diff {0} {1}` shows what changed since.', steps.start.outputs.prev, steps.start.outputs.head) || 'Judge each thread against the code in the checkout.' }}
+
+            Give every thread in the file exactly one status:
+            - `fixed`: the code in the checkout no longer has the problem the finding describes. Read the code before you say so; a reply that claims a fix is not enough.
+            - `answered`: a reply settles the finding without a code change. It shows the finding is wrong, or it gives a reason to leave it that the finding did not already answer, such as a scope decision or a follow-up tracked elsewhere.
+            - `open`: neither.
+            Add a `reason` of one sentence that a reader of the thread can check.
+
+            Only read: change no file, post nothing, and raise no new findings.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 40
+            --permission-mode dontAsk
+            --add-dir ${{ runner.temp }}/claude-review
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --json-schema '{"type":"object","required":["threads"],"additionalProperties":false,"properties":{"threads":{"type":"array","items":{"type":"object","required":["id","status","reason"],"additionalProperties":false,"properties":{"id":{"type":"string"},"status":{"enum":["fixed","answered","open"]},"reason":{"type":"string"}}}}}}'
+
+      # Both sessions write the same execution file. The verdict reads the
+      # review's, so a review that never wrote one cannot borrow the sort's.
+      - name: Clear the sort's execution file
+        if: steps.classify.outcome != 'skipped'
+        run: rm -f "$RUNNER_TEMP/claude-execution-output.json"
 
       - id: review
+        name: Review the changes
+        if: steps.start.outputs.mode != 'same'
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         # Below the job limit, so a review that runs long still gets an INCOMPLETE verdict.
         timeout-minutes: 20
@@ -57,60 +207,135 @@ jobs:
           # `high` is the level Claude Code tunes for this model. `max` adds finder
           # subagents and a verify pass at about fifty times the cost and twenty
           # times the duration. The review takes its criteria from REVIEW.md
-          # through AGENTS.md, which every review agent loads.
-          prompt: /code-review high --comment ${{ github.event.pull_request.number }}
+          # through AGENTS.md, which every review agent loads. A follow-up names
+          # the commits since the previous review as a revision range target.
+          prompt: /code-review high --comment ${{ steps.start.outputs.target }}
           claude_args: |
             --model claude-opus-5-5
             --max-turns 80
             --permission-mode dontAsk
-            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr view:*),mcp__github_inline_comment__create_inline_comment"
+            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),mcp__github_inline_comment__create_inline_comment"
+            ${{ steps.start.outputs.review_args }}
 
-      - name: Post the verdict
+      - name: Resolve earlier threads and post the verdict
         if: ${{ !cancelled() && steps.start.outcome == 'success' }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          DIR: ${{ runner.temp }}/claude-review
+          MODE: ${{ steps.start.outputs.mode }}
           HEAD_SHA: ${{ steps.start.outputs.head }}
           SINCE: ${{ steps.start.outputs.at }}
+          OPEN_THREADS: ${{ steps.start.outputs.open_threads }}
+          LOOKUP_FAILED: ${{ steps.start.outputs.lookup_failed }}
+          CLASSIFY_OUTCOME: ${{ steps.classify.outcome }}
+          CLASSIFIED: ${{ steps.classify.outputs.structured_output }}
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
         run: |
+          # Every reason the review is incomplete, one line each.
+          incomplete="$LOOKUP_FAILED"
+          add_incomplete() { incomplete="${incomplete:+$incomplete
+          }$1"; }
+          short=${HEAD_SHA:0:7}
+
+          current=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid || true)
+          if [ "$current" != "$HEAD_SHA" ]; then
+            add_incomplete "- The head moved to ${current:-an unknown commit} during the review."
+          fi
+
+          # Resolve the earlier threads that are fixed or answered, each with a
+          # reply that says why. Open threads stay as they are, and so does every
+          # thread when the head moved: the sort judged code that is gone.
+          resolved=0
+          if [ "$OPEN_THREADS" != 0 ] && [ "$current" = "$HEAD_SHA" ]; then
+            if [ "$CLASSIFY_OUTCOME" != success ] || ! jq -e '.threads | type == "array"' <<<"$CLASSIFIED" >/dev/null 2>&1; then
+              add_incomplete "- The earlier threads could not be sorted."
+            else
+              while IFS=$'\t' read -r id status reason; do
+                case "$status" in
+                  fixed) text="Fixed as of $short: $reason" ;;
+                  answered) text="Settled by the reply: $reason" ;;
+                  *) continue ;;
+                esac
+                if gh api graphql -F thread="$id" -F body="$text" -f query='
+                    mutation($thread: ID!, $body: String!) {
+                      addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id } }
+                    }' >/dev/null &&
+                  gh api graphql -F thread="$id" -f query='
+                    mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { isResolved } } }' >/dev/null; then
+                  resolved=$((resolved + 1))
+                else
+                  add_incomplete "- An earlier thread could not be resolved."
+                fi
+              done < <(jq -r --slurpfile open "$DIR/open-threads.json" '
+                ($open[0] | map(.id)) as $ids
+                | .threads[] | select(.id as $id | $ids | index($id)) | [.id, .status, (.reason | gsub("[\t\n]"; " "))] | @tsv' <<<"$CLASSIFIED")
+            fi
+          fi
+
           # The review's closing result message, or null when the run never finished.
           result=null
           if [ -f "$EXECUTION_FILE" ]; then
             result=$(jq -c 'map(select(.type == "result")) | last // null' "$EXECUTION_FILE" 2>/dev/null || echo null)
           fi
 
-          # Inline comments posted since this run started. The review starts each
-          # one with its severity. A push during the review moves comments to the
-          # new head, so the head is not used as a filter.
-          incomplete=""
+          # Findings posted since this run started; replies are not findings. A push
+          # during the review moves comments to the new head, so the head is not
+          # used as a filter.
           if ! gh api --paginate "repos/$REPO/pulls/$PR/comments" --jq '.[]' |
-            jq -s --arg since "$SINCE" 'map(select(.user.login == "github-actions[bot]" and .created_at >= $since))' \
+            jq -s --arg since "$SINCE" 'map(select(.user.login == "github-actions[bot]" and .created_at >= $since and .in_reply_to_id == null))' \
             > findings.json; then
             echo '[]' > findings.json
-            incomplete="- The inline comments could not be read."
+            add_incomplete "- The inline comments could not be read."
           fi
-          if ! jq -e '.subtype == "success" and (.is_error | not)' <<<"$result" >/dev/null; then
-            incomplete="- The review did not finish."
+
+          if [ "$MODE" != same ]; then
+            if ! jq -e '.subtype == "success" and (.is_error | not)' <<<"$result" >/dev/null; then
+              add_incomplete "- The review did not finish."
+            fi
           fi
-          current=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid || true)
-          if [ "$current" != "$HEAD_SHA" ]; then
-            incomplete="- The head moved to ${current:-an unknown commit} during the review."
+
+          # A finding blocks while its thread is unresolved and it starts with its
+          # Important severity, whichever round posted it. A finding the review
+          # marked `Advisory (previously missed):` never blocks.
+          if ! gh api graphql --paginate -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
+              query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $pr) {
+                    reviewThreads(first: 50, after: $endCursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { isResolved path line originalLine comments(first: 1) { nodes { author { login } body } } }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]' |
+            jq -s 'map(select((.isResolved | not) and .comments.nodes[0].author.login == "github-actions"))' > open.json; then
+            echo '[]' > open.json
+            add_incomplete "- The review threads could not be read."
           fi
-          important=$(jq -r '.[] | select(.body | test("^\\W*Important"; "i"))
-            | "- `\(.path):\(.line // .original_line)` \(.body | sub("^\\W*Important\\W*"; ""; "i") | split("\n")[0] | .[0:160])"' findings.json)
-          # A finding the review could not anchor to a changed line stays in its result text.
-          if [ -z "$important" ] && jq -e '.result // "" | test("🔴|\"severity\"\\s*:\\s*\"important\"")' <<<"$result" >/dev/null; then
-            important="- Important findings did not post inline; see this run's summary."
+          important=$(jq -r '.[] | select(.comments.nodes[0].body | test("^\\W*Important"; "i"))
+            | "- `\(.path):\(.line // .originalLine)` \(.comments.nodes[0].body | sub("^\\W*Important\\W*"; ""; "i") | split("\n")[0] | .[0:160])"' open.json)
+          # A finding the review could not anchor to a changed line stays in its
+          # result text, so the result naming more Important findings than were
+          # posted means some did not post. Advisory findings count on both sides.
+          stated=$(jq -r '.result // "" | [
+              ([scan("🔴[^\n`]*`[^`\n]+`")] | length),
+              ([scan("\"severity\"\\s*:\\s*\"important\"")] | length)
+            ] | max' <<<"$result")
+          posted=$(jq '[.[] | select(.body | test("^\\W*(Advisory[^:]*:\\W*)?Important"; "i"))] | length' findings.json)
+          if [ "$stated" -gt "$posted" ]; then
+            important="${important:+$important
+          }- Important findings did not post inline; see this run's summary."
           fi
 
           {
             if [ -n "$incomplete" ]; then
               echo "Verdict: INCOMPLETE"
               echo "Reviewed head: $HEAD_SHA"
-              echo "$incomplete Re-add the label to review again."
+              echo "$incomplete"
+              echo "Push or re-add the label to review again."
               if [ -n "$important" ]; then echo "$important"; fi
             elif [ -n "$important" ]; then
               echo "Verdict: CHANGES"
@@ -123,7 +348,7 @@ jobs:
           } > verdict.md
           gh pr comment "$PR" --repo "$REPO" --body-file verdict.md
 
-          stats="$(jq length findings.json) inline findings"
+          stats="mode $MODE; $(jq length findings.json) new inline findings; $resolved earlier threads resolved"
           if [ -f "$EXECUTION_FILE" ]; then
             stats="$stats; $(jq -r '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | .name]
               | group_by(.) | map("\(.[0]) \(length)") | "tool calls: " + join(", ")' "$EXECUTION_FILE" 2>/dev/null || echo "tool calls: unreadable")"
@@ -136,6 +361,11 @@ jobs:
             cat verdict.md
             echo
             echo "$stats"
+            if [ -n "$CLASSIFIED" ]; then
+              echo
+              echo "### Earlier threads"
+              jq -r '.threads[]? | "- \(.status): \(.reason)"' <<<"$CLASSIFIED"
+            fi
             echo
             jq -r '.result // ""' <<<"$result"
           } >> "$GITHUB_STEP_SUMMARY"
