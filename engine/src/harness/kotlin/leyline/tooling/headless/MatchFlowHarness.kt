@@ -18,7 +18,6 @@ import leyline.config.RuntimeMatchConfig
 import leyline.config.RuntimeMatchConfigRegistry
 import leyline.domain.deck.DeckSource
 import leyline.game.bundle.InvariantSelection
-import leyline.game.bundle.PROMPT_GRE_TYPES
 import leyline.game.data.CardRepository
 import leyline.game.generator.PuzzleSource
 import leyline.game.state.GameBridge
@@ -254,19 +253,19 @@ class MatchFlowHarness(
         bridge.actionBridge(seatId).getPending()?.let { pending ->
             val kind = pending.state.kind
             val main1 = kind == PendingActionKind.PRIORITY && phase() == "MAIN1" && !isAiTurn()
-            if (main1 || kind in DECLARATION_KINDS) awaitPendingActionHorizon(pending, outputStart)
+            if (main1 || kind in DECLARATION_KINDS && awaitsHumanDecision(kind)) awaitPendingActionHorizon(pending, outputStart)
         }
-        if (awaitsHumanDecision(null)) awaitDecisionRequest(outputStart)
+        if (awaitsHumanDecision(null)) awaitDecisionRequest()
         if (fullControl) updateSettings(SettingsMessage.newBuilder().setAutoPassOption(AutoPassOption.FullControl).build())
     }
 
     /**
      * A prompt published before the first human main-phase window ends the startup wait:
      * the engine waits for its answer, so the caller answers it instead of the bridge timeout.
-     * Prompts that [drainSink] answers automatically keep the wait going.
+     * In test mode, declarations and prompts that [drainSink] answers automatically keep the wait going.
      */
     private fun awaitsHumanDecision(pendingKind: PendingActionKind?): Boolean {
-        if (pendingKind in DECLARATION_KINDS) return true
+        if (pendingKind in DECLARATION_KINDS && responseMode != HeadlessResponseMode.AutoForTests) return true
         if (!bridge.hasPendingNonActionInteraction()) return false
         if (responseMode != HeadlessResponseMode.AutoForTests) return true
         return when (bridge.cutCoordinator.currentBlockingInteraction()?.interaction) {
@@ -276,13 +275,15 @@ class MatchFlowHarness(
         }
     }
 
-    /** The engine is blocked on the pending decision, so its request is the newest prompt once delivered. */
-    private fun awaitDecisionRequest(outputStart: Int) {
+    /**
+     * A pending interaction's request is committed before the interaction becomes current,
+     * so the committed prompt horizon names it; wait until that prompt has been drained.
+     */
+    private fun awaitDecisionRequest() {
+        val requestMsgId = bridge.committedSequence().lastPromptMsgId
         GameLoopPoller.awaitCondition(timeoutMs = GAMEPLAY_WAIT_MS) {
             drainSink()
-            messagesSince(outputStart).lastOrNull { it.type in PROMPT_GRE_TYPES }?.type.let {
-                it != null && it != GREMessageType.ActionsAvailableReq_695e && it != GREMessageType.MulliganReq_aa0d
-            }
+            latestPromptMsgId() >= requestMsgId
         }
     }
 

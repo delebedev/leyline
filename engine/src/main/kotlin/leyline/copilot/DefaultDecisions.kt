@@ -65,7 +65,18 @@ internal object DefaultDecisions {
      * Card names spanning the types a naming effect usually restricts to. The prompt lists
      * no permitted names, so a host answers a rejected name with the next one.
      */
-    val CARD_NAME_CANDIDATES = listOf("Grizzly Bears", "Plains", "Lightning Bolt", "Pacifism", "Ornithopter")
+    val CARD_NAME_CANDIDATES =
+        listOf(
+            "Grizzly Bears",
+            "Plains",
+            "Lightning Bolt",
+            "Pacifism",
+            "Ornithopter",
+            "Divination",
+            "Prodigal Sorcerer",
+            "Mutavault",
+            "Liliana of the Veil",
+        )
 
     /** The first candidate name, or null when the prompt reports a rejected name. */
     fun cardName(msg: GREToClientMessage): SimDecision.CardName? =
