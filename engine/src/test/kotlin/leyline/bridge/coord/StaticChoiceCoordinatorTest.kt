@@ -364,4 +364,22 @@ class StaticChoiceCoordinatorTest :
                     )
             }
         }
+        test("a left-out type loses no choice only when a shown type has the same cards in the game") {
+            val board = startPuzzleAtMain1(puzzle.replace("humanbattlefield=Island", "humanbattlefield=Island;Tribble Cluster"))
+            val controller = board.human.controller as PlayerController
+            val sa =
+                board.human.battlefield
+                    .card("Island")
+                    .spellAbilities
+                    .first()
+            val bridge = board.bridge.promptBridge(SeatId(1))
+            assertSoftly {
+                StaticChoiceIds.subtypeIdFor("Android") shouldBe null
+                StaticChoiceIds.subtypeIdFor("Tribble") shouldBe null
+                controller.chooseSomeType("Creature", sa, listOf("Goblin", "Human", "Android"), false)
+                bridge.optionGaps shouldBe emptyList()
+                controller.chooseSomeType("Creature", sa, listOf("Goblin", "Human", "Tribble"), false)
+                bridge.optionGaps.map { it.options[it.optionIndices.single()] } shouldBe listOf("Tribble")
+            }
+        }
     })

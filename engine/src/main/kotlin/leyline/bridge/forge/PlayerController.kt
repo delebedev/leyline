@@ -972,7 +972,7 @@ class PlayerController(
         sa: SpellAbility?,
         validTypes: Collection<String>,
         isOptional: Boolean,
-    ): String? = staticChoiceCoordinator.chooseSomeType(kindOfType, sa, validTypes, isOptional)
+    ): String? = staticChoiceCoordinator.chooseSomeType(kindOfType, sa, validTypes, isOptional, player.game.cardsInGame)
 
     override fun willPutCardOnTop(c: Card): Boolean {
         // PCHuman uses InputConfirm

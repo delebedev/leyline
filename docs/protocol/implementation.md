@@ -1665,7 +1665,10 @@ modes differ:
   `ChoiceResult` and `LinkInfo` as the enum-list form. Forge applies a chosen
   type without an enum value, but no annotation names it to the client;
 - `Native` keeps the restricted enum list and leaves out the types without an
-  enum value, which the player cannot choose.
+  enum value, which the player cannot choose. A left-out type loses no choice
+  when a shown type has exactly the same cards in the game, such as two types
+  no card has, because either choice applies to the same cards. Any other
+  left-out type is counted as an option gap.
 
 A choice that shows fewer than two types is answered without a prompt, unless
 the choice is optional and shows one type: under `Native`, the one type with

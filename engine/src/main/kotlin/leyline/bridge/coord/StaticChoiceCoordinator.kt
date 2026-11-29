@@ -356,13 +356,15 @@ class StaticChoiceCoordinator(
      * Offers every type in Forge's [validTypes], each with its enum value when it has one.
      * Projection decides which types the request can show; the choice is answered without
      * a prompt when it shows fewer than two, unless the choice is optional and shows one
-     * type, and falls back to the first type it shows.
+     * type, and falls back to the first type it shows. A type left out is counted as an
+     * option gap unless [lostTypes] finds a shown type that plays the same.
      */
     fun chooseSomeType(
         kindOfType: String,
         sa: SpellAbility?,
         validTypes: Collection<String>,
         isOptional: Boolean,
+        gameCards: Iterable<Card>,
     ): String? {
         val isCardType = kindOfType == "Card"
         val types = if (isCardType) validTypes.toList() else validTypes.sorted()
@@ -390,7 +392,7 @@ class StaticChoiceCoordinator(
         val shown =
             bridge.publishingStaticChoiceRuntime()?.takeIf { choices.isNotEmpty() }?.shownOptions(request())
                 ?: choices.indices.filter { choices[it].second != null }
-        val unmapped = choices.indices - shown.toSet()
+        val unmapped = lostTypes(types, choices.indices - shown.toSet(), shown, gameCards)
         if (shown.size < 2 && !(isOptional && shown.size == 1)) {
             val answer = if (isOptional) null else shown.firstOrNull()?.let { choices[it].first } ?: validTypes.firstOrNull()
             val answered = listOfNotNull(answer?.let { choices.indexOfFirst { pair -> pair.first == it } })
@@ -405,6 +407,26 @@ class StaticChoiceCoordinator(
 
         val idx = requestChoice(request(defaultIndex = shown.first())).firstOrNull()
         return idx?.let { choices.getOrNull(it)?.first } ?: if (isOptional) null else choices[shown.first()].first
+    }
+
+    /**
+     * The [hidden] type indices whose choice the player loses. A hidden type is not lost when a [shown] type
+     * has exactly the same cards among [gameCards], such as two types no card has, because choosing either
+     * applies to the same cards.
+     */
+    private fun lostTypes(
+        types: List<String>,
+        hidden: List<Int>,
+        shown: List<Int>,
+        gameCards: Iterable<Card>,
+    ): List<Int> {
+        if (hidden.isEmpty() || shown.isEmpty()) return hidden
+        val cards = gameCards.toList()
+        val members = mutableMapOf<Int, Set<Int>>()
+
+        fun membersOf(index: Int) =
+            members.getOrPut(index) { cards.filter { it.type.hasStringType(types[index]) }.mapTo(HashSet()) { it.id } }
+        return hidden.filter { type -> shown.none { membersOf(it) == membersOf(type) } }
     }
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")

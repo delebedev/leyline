@@ -4,7 +4,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
-import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.types.StaticChoiceIds
 import leyline.config.CostChoicePresentation
 import leyline.game.codes.DetailKeys
@@ -61,14 +60,13 @@ class BannerStaticChoiceTest :
         session(
             "Patchwork Banner exposes the full creature subtype static subset",
             puzzleFile = "data/puzzles/patchwork-banner-static-choice.pzl",
-            allowPromptOptionGaps = true,
         ) {
             val req = castSpellUntilSelectNReq("Patchwork Banner")
             val ids = req.idsList
 
             assertSoftly {
-                // Arena's subtype enum has no value for some of Forge's creature types; they are counted, not shown.
-                bridge.promptOptionGaps().map { it.gap }.toSet() shouldBe setOf(PromptOptionGap.UnmappedValue)
+                // The types the subtype enum lacks are left out; no card in the game has one, so no choice is lost.
+                bridge.promptOptionGaps() shouldBe emptyList()
                 req.listType shouldBe SelectionListType.StaticSubset
                 req.staticList shouldBe StaticList.SubTypes
                 req.idsCount shouldBeGreaterThan 200
@@ -133,7 +131,6 @@ class BannerStaticChoiceTest :
         session(
             "Patchwork Banner static subtype choice emits ChoiceResult and LinkInfo",
             puzzleFile = "data/puzzles/patchwork-banner-static-choice.pzl",
-            allowPromptOptionGaps = true,
         ) {
             castSpellUntilSelectNReq("Patchwork Banner")
             val goblinId = StaticChoiceIds.subtypeIdFor("Goblin")!!
@@ -158,8 +155,8 @@ class BannerStaticChoiceTest :
                     .annotation(AnnotationType.LinkInfo)
 
             assertSoftly {
-                // Arena's subtype enum has no value for some of Forge's creature types; they are counted, not shown.
-                bridge.promptOptionGaps().map { it.gap }.toSet() shouldBe setOf(PromptOptionGap.UnmappedValue)
+                // The types the subtype enum lacks are left out; no card in the game has one, so no choice is lost.
+                bridge.promptOptionGaps() shouldBe emptyList()
                 choiceResult.detailInt(DetailKeys.CHOICE_VALUE) shouldBe goblinId
                 choiceResult.detailInt(DetailKeys.CHOICE_DOMAIN) shouldBe 5
                 allMessages.allPersistentAnnotations().none { AnnotationType.ChoiceResult in it.typeList } shouldBe true
