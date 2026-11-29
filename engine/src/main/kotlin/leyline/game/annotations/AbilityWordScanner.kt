@@ -53,6 +53,8 @@ object AbilityWordScanner {
         val perPlayer: Boolean = false,
         /** When true: suppress value/threshold from pAnn details (boolean-only wire shape). */
         val booleanOnly: Boolean = false,
+        /** When true: each card's row names its controller's seat as affector and carries no AbilityGrpId. */
+        val seatAffector: Boolean = false,
     )
 
     /**
@@ -74,7 +76,7 @@ object AbilityWordScanner {
             "Threshold" to ConditionSpec(threshold = 7, value = { p, _ -> p.getZone(ZoneType.Graveyard).size() }),
             // UNVERIFIED.
             "Metalcraft" to
-                ConditionSpec(threshold = 3, value = {
+                ConditionSpec(threshold = 3, seatAffector = true, value = {
                     p,
                     _,
                     ->
@@ -82,7 +84,7 @@ object AbilityWordScanner {
                 }),
             // VERIFIED.
             "Delirium" to
-                ConditionSpec(threshold = 4, value = {
+                ConditionSpec(threshold = 4, seatAffector = true, value = {
                     p,
                     _,
                     ->
@@ -174,7 +176,9 @@ object AbilityWordScanner {
                             abilityWordName = condition,
                             value = spec.value?.invoke(controller, card),
                             threshold = spec.threshold,
-                            abilityGrpId = registryForCard()?.forStaticAbility(sa.definitionId)?.takeIf { it > 0 },
+                            abilityGrpId =
+                                if (spec.seatAffector) null else registryForCard()?.forStaticAbility(sa.definitionId)?.takeIf { it > 0 },
+                            affectorId = if (spec.seatAffector) seatIdx else null,
                         ),
                     )
                 }
@@ -226,7 +230,9 @@ object AbilityWordScanner {
                                 abilityWordName = conditionName,
                                 value = spec.value?.invoke(controller, card),
                                 threshold = spec.threshold,
-                                abilityGrpId = registryForCard()?.forTrigger(trigger.definitionId)?.takeIf { it > 0 },
+                                abilityGrpId =
+                                    if (spec.seatAffector) null else registryForCard()?.forTrigger(trigger.definitionId)?.takeIf { it > 0 },
+                                affectorId = if (spec.seatAffector) seatIdx else null,
                             ),
                         )
                     }

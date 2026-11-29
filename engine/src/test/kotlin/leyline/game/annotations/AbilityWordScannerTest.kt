@@ -78,6 +78,41 @@ class AbilityWordScannerTest :
             }
         }
 
+        test("Delirium and Metalcraft rows name the controller's seat and carry no AbilityGrpId") {
+            // protocol: AbilityWordActive.affector-domain, AbilityWordActive.seat-no-grpid
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
+                    addCard("Razorfield Rhino", human, ZoneType.Battlefield)
+                    addCard("Plains", human, ZoneType.Graveyard)
+                }
+            val human = game.humanPlayer
+            val seat = game.registeredPlayers.indexOf(human) + 1
+            val ox = b.instanceId(human.battlefield.card("Inquisitor's Ox"))
+            val rhino = b.instanceId(human.battlefield.card("Razorfield Rhino"))
+
+            val results =
+                AbilityWordScanner
+                    .scan(
+                        battlefieldCards = human.getZone(ZoneType.Battlefield).cards.toList(),
+                        instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
+                        registryResolver = { card ->
+                            val grpId = b.cardRepository.findGrpIdByName(card.name) ?: 0
+                            b.abilityRegistryFor(card, b.cardRepository.findByGrpId(grpId))
+                        },
+                    ).filter { it.abilityWordName in setOf("Delirium", "Metalcraft") }
+                    .associateBy { it.abilityWordName }
+
+            assertSoftly {
+                results.keys shouldBe setOf("Delirium", "Metalcraft")
+                results.getValue("Delirium").instanceId shouldBe ox
+                results.getValue("Delirium").value shouldBe 1
+                results.getValue("Metalcraft").instanceId shouldBe rhino
+                results.values.map { it.affectorId }.toSet() shouldBe setOf(seat)
+                results.values.map { it.abilityGrpId }.toSet() shouldBe setOf(null)
+            }
+        }
+
         test("Morbid card with dead creature emits per-player AbilityWordEntry") {
             val (b, game, _) =
                 startWithBoard { _, human, ai ->

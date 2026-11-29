@@ -80,9 +80,11 @@ evaluates the condition itself. [Qualification](Qualification.md) and
   card and name `MUST` republish the existing persistent row under the same
   `id`.
 - <a id="AbilityWordActive.affector-domain"></a>**AbilityWordActive.affector-domain.**
-  *(provisional)* Rows named `Raid`, `Morbid`, `Infusion` or `Delirium` `MUST`
-  carry a seat as `affectorId`. Rows named `Threshold`, `LifeGainedThisTurn`
+  *(provisional)* Rows named `Raid`, `Morbid`, `Infusion`, `Delirium` or
+  `Metalcraft` `MUST` carry a seat as `affectorId`. Rows named `Threshold`, `LifeGainedThisTurn`
   or `CollectEvidenceCount` `MUST` carry the affected card as `affectorId`.
+- <a id="AbilityWordActive.seat-no-grpid"></a>**AbilityWordActive.seat-no-grpid.**
+  A row whose `affectorId` is a seat `MUST NOT` carry `AbilityGrpId`.
 
 ## Open points
 

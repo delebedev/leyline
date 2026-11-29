@@ -1,6 +1,5 @@
 Ability.zone
 AbilityInstanceCreated.mana-stackless
-AbilityWordActive.affector-domain
 ActionsAvailableReq.follows-state
 ActionsAvailableReq.inactive-no-execution
 ActionsAvailableReq.resp-offered
