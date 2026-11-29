@@ -1,0 +1,9 @@
+# Strict findings other than prompt option gaps that the simclient gate (just simclient-gate) accepts.
+# One sorted line per gap, ending in its issue. Fixing a gap fails the gate until its line is deleted;
+# a new gap fails it until fixed or listed with an issue. Copy a new line from gaps.txt in the run's output
+# and replace its "#?" with the issue number. Offer differences use the card-pool key,
+# <card> | <zone> | <bucket> | <api type> | <ability>; other findings start with their kind.
+# A listed gap that the fixed-seed decks reach only through opponent timing needs a gate puzzle row.
+Slickshot Show-Off | Hand | ProjectionDrop | Ability | Ability {1}{R} #943
+Unholy Annex | Battlefield | OfferedNotInForge | UnlockDoor | Ability {3}{B}{B} #943
+Virtue of Loyalty | Hand | EnumerationGap | Token | Spell {1}{W} #943

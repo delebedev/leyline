@@ -1,0 +1,47 @@
+26-01-07-allies-goron27-797658
+26-01-10-naya-control-yunk3r-798417
+26-01-24-ketramose-control-francisco-sifuentes-p-802914
+26-01-26-boros-control-enderw-804485
+26-02-01-jund-demos-albert-loaiza-806643
+26-02-21-jund-aggro-resonance-ryan-young-815079
+26-03-07-red-deck-wins-quinn-tonole-819932
+26-03-15-temur-hamonizer-ismael-eleut-rio-823206
+26-03-25-jeskai-aggro-hankthepigeon-826627
+26-03-25-mono-black-control-nathanael-williams-827087
+26-03-31-jund-control-predrag133-829065
+26-04-08-mono-u-elementals-marceli-szmagli-ski-832057
+26-04-11-mono-blue-blink-jerson-po-833207
+26-04-23-golgari-midrange-tentaclefan-838086
+26-05-09-bant-airbending-aldofiore-844034
+26-05-09-mono-w-tokens-max-florian-l-844019
+26-05-30-azorius-momo-jakub-pardubsky-853579
+26-05-30-izzet-spellementals-brendan-moon-853242
+26-05-30-sultai-control-remycloyd-853276
+26-05-31-4-5c-control-nicola-panza-853305
+26-05-31-mono-black-aggro-giordano-distefano-853316
+26-06-08-uw-control-taldoitalo-856937
+ANB Lifegain
+Black Behavior Scout
+Black aggro
+Brawl Arabella
+Cascade Discover test
+Green elves
+Pauper Black Sacrifice
+Pauper Blue Tempo
+Pauper Green Stompy
+Pauper White Lifegain
+Prompt Route Discard
+Prompt Route Learn
+Prompt Route Optional
+Prompt Route Order
+Prompt Route Pay Costs
+Prompt Route Targets
+Red aggro
+User ECL Elementals
+User MonoG Lands
+User Sultai Control 2
+User UR Prowess
+mono-r-burn
+mtgtop8-840128
+mtgtop8-847646
+mtgtop8-853241

@@ -46,8 +46,9 @@ object SimClientMain {
         val config = SimClientConfig.parse(args, env) ?: return 0
         SimClientLogging.configure(config.verbose)
         val result = runnerFactory(config).run()
-        // A known-gaps list judges prompt option gaps on its own; --strict adds every other strict finding.
-        return if ((config.strict && result.hasStrictFailures) || result.knownGaps?.failed == true) 1 else 0
+        // A known-gaps list judges every strict finding on its own.
+        val failed = result.knownGaps?.failed ?: (config.strict && result.hasStrictFailures)
+        return if (failed) 1 else 0
     }
 }
 
@@ -60,7 +61,7 @@ class SimClientRunner internal constructor(
     private val gameOverride: ((MatchFlowHarness) -> GameStats)? = null,
 ) {
     /** Read before any row runs, so an unreadable list fails before the matrix rather than after it. */
-    private val knownGapList: KnownGapList? = config.knownGapsFile?.let(KnownGapList::read)
+    private val knownGapList: KnownGapList? = config.knownGapsFiles.map(KnownGapList::read).reduceOrNull(KnownGapList::plus)
 
     /** One shared card repository for every row in this run. */
     private val cardRepo: CardRepository by lazy {
@@ -108,14 +109,14 @@ class SimClientRunner internal constructor(
     }
 
     /**
-     * Prompt option gaps of the run against [SimClientConfig.knownGapsFile]. A partial run
+     * Strict findings of the run against [SimClientConfig.knownGapsFiles]. A partial run
      * (a shard or a resumed run) cannot tell a fixed gap from one it did not reach, so it
      * reports no stale entries.
      */
     private fun knownGapReport(results: List<SimClientRowResult>): KnownGapReport? {
         val partial = config.shardCount != null || config.resume
-        val observed = results.flatMap { row -> row.stats.promptOptionGaps.map { it.key } }
-        val draft = File(config.outDir, "prompt-option-gaps.txt")
+        val observed = results.flatMap { strictFindings(it.stats, it.row.runLabel) }
+        val draft = File(config.outDir, "gaps.txt")
         // A partial run keeps the gaps earlier runs into the same directory wrote.
         val earlier =
             if (partial &&
@@ -419,7 +420,7 @@ class SimClientRunner internal constructor(
         println("rows run: ${rows.size}")
         println("rows skipped: ${result.skipped}")
         println("gameOver: ${rows.count { it.stats.gameOver }}")
-        println("strictFailures: ${rows.count { isStrictFailure(it.stats, result.knownGaps != null) }}")
+        println("strictFailures: ${result.strictFailures.size}")
         rows
             .groupingBy { failureClass(it.stats) }
             .eachCount()
@@ -511,7 +512,7 @@ class SimClientRunner internal constructor(
                 append("\"schemaVersion\":$STATS_SCHEMA_VERSION,")
                 append("\"rowsRun\":${result.rows.size},")
                 append("\"rowsSkipped\":${result.skipped},")
-                append("\"strictFailures\":${result.rows.count { isStrictFailure(it.stats, result.knownGaps != null) }},")
+                append("\"strictFailures\":${result.strictFailures.size},")
                 append("\"failureClasses\":${mapToJson(failures)},")
                 append("\"affordability\":${AffordabilityTotals.of(result.rows.map { it.stats }).toJson()},")
                 append("\"unnamedDefaultAnswers\":${unnamedDefaultAnswersToJson(unnamedDefaultTotals(result.rows))},")

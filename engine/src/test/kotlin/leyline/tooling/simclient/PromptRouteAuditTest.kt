@@ -188,7 +188,7 @@ class PromptRouteAuditTest :
             isStrictFailure(statsWithFindings(emptyList()).copy(unnamedDefaultAnswers = audit.unnamedDefaultAnswers)) shouldBe true
         }
 
-        test("prompt option gaps group by gap, asking site and prompt kind, and fail a strict run unless a known-gaps list judges them") {
+        test("prompt option gaps group by gap, asking site and prompt kind, and fail a strict run under their key") {
             fun gap(
                 gap: PromptOptionGap,
                 frames: List<String>,
@@ -226,16 +226,7 @@ class PromptRouteAuditTest :
                 audit.promptOptionGaps.first().sampleOptions shouldBe listOf("Island")
                 failureClass(stats) shouldBe "natural"
                 isStrictFailure(stats) shouldBe true
-                isStrictFailure(stats, gapsListed = true) shouldBe true
-                val withoutOverflow =
-                    stats.copy(
-                        promptOptionGaps =
-                            audit.promptOptionGaps.filterNot {
-                                it.key ==
-                                    PromptRouteAuditor.DROPPED_GAPS
-                            },
-                    )
-                isStrictFailure(withoutOverflow, gapsListed = true) shouldBe false
+                strictFindings(stats) shouldBe audit.promptOptionGaps.map { it.key }
             }
         }
 

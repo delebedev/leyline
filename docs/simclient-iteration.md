@@ -253,25 +253,65 @@ Use logs only after stats tell you what to search for.
 
 ### Known gaps
 
-`--known-gaps <file>` judges prompt option gaps for the whole run against a
-checked-in list, with or without `--strict`. The run fails on a gap the list does not name, on a malformed
-list and, unless it is a shard or a resumed run, on a listed gap it did not
-observe. Each line is one sorted gap key followed by its issue,
-`<gap> | <asking Forge code> | <promptType> | <semantic> #<issue>`; lines that
-start with `# ` are comments. Every run writes the gaps it observed in that
-format to `prompt-option-gaps.txt` in the output directory, adding to the
-file a shard or resumed run finds there. Copy a new gap's line from it and
-replace its `#?` with the tracking issue's number. The list only shrinks unless a change adds a gap together with
-its issue.
+`--known-gaps <file>` judges every strict finding of the run against a
+checked-in list, with or without `--strict`; repeat it to read several lists as
+one. The run fails on a finding no list names, on a malformed list or a gap
+listed twice and, unless it is a shard or a resumed run, on a listed gap it did
+not observe. Each line is one sorted gap key followed by its issue,
+`<key> #<issue>`; lines that start with `# ` are comments. A prompt option gap's
+key is `<gap> | <asking Forge code> | <promptType> | <semantic>`, an unnamed
+offer difference uses the card-pool key below, and every other finding starts
+with its kind (`Exception`, `Timeout`, `Validation`, `LogError`,
+`UnnamedDefaultAnswer`, `AbilityRowMismatch`, `AmbiguousActionCatalog`,
+`OfferFailure`, `AiTimeout`). Every run writes the keys it observed in that format to
+`gaps.txt` in the output directory, adding to the file a shard or resumed run
+finds there. Copy a new gap's line from it and replace its `#?` with the
+tracking issue's number. The lists only shrink unless a change adds a gap
+together with its issue.
 
-`just prompt-option-gate` is the CI gate: the decks in
-`data/simclient/prompt-option-gate-decks.txt` plus puzzle rows added with
-`--also-puzzles`, judged only on prompt option gaps against
-`data/simclient/known-prompt-option-gaps.txt`. Deck games vary with the
-opponent's time-bounded AI, so every listed gap needs a puzzle row that
-reaches it on every run; otherwise a slow runner can miss the gap and report
-its line as stale. Change the matrix and the list together. The gate ignores
-the quarantine file so that its decks stay fixed.
+`just simclient-gate` is the CI gate: the decks in
+`data/simclient/simclient-gate-decks.txt` at seed 1 with greedy policy, the
+Forge card catalog and a 20-turn cap, plus puzzle rows added with
+`--also-puzzles`. Prompt option gaps are listed in
+`data/simclient/known-prompt-option-gaps.txt`, every other finding in
+`data/simclient/known-gaps.txt`. A greedy deck row repeats at a fixed seed.
+The opponent's Forge AI has a wall-clock limit per decision. A decision cut short
+by it is an `AiTimeout` finding, so a slow runner fails by name instead of
+silently playing a different game. Every listed offer difference also has a gate
+puzzle row that reaches it on every run. The gate ignores the quarantine file so
+that its decks stay fixed.
+
+The gate decks fit the step's CI time budget. They are the decks that reach every
+prompt kind, GRE prompt type, automatic-answer rule, ability lookup source,
+decision outcome, action type and offer bucket that the whole `data/decks`
+matrix reaches, plus the decks that add the most cards no other gate deck has
+per second of play. These `data/decks` decks are left out. Each reaches no
+category that the gate decks miss, and together they hold 34 cards that no gate
+deck has:
+
+- `25-12-20-5-color-allies-jacob-goudie-793478`
+- `26-01-30-grixis-control-martin-dominguez-805471`
+- `26-02-07-4c-elementals-silversane-808608`
+- `26-02-21-esper-exile-caleb-wiggins-815136`
+- `26-02-25-dimir-control-aedand-816427`
+- `26-02-25-esper-control-brian-feria-816429`
+- `26-03-15-jeskai-luis-v-822304`
+- `26-04-29-temur-harmonizer-wojciech-urba-ski-841140`
+- `26-05-15-bant-airbending-andrew-maine-847013`
+- `26-05-17-jeskai-control-kritik-846755`
+- `26-05-29-jeskai-control-jacob-dunlap-852963`
+- `26-05-29-superior-doomsday-tyler-fritz-852980`
+- `26-06-06-superior-doomsday-oafmcnamara-855627`
+- `Carrier test`
+- `Green stompy`
+- `Pauper Red Burn`
+- `Prompt Route Group`
+- `Prompt Route Search`
+- `Prompt Route Search Optional`
+- `User Sultai Control`
+- `bears`
+- `forest-only`
+- `mono-g-curve`
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone
