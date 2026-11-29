@@ -73,7 +73,18 @@ internal class MatchBlockingInteractionRuntime(
         val future: CompletableFuture<Answer>,
         val damageCards: Map<ForgeCardId, Card> = emptyMap(),
         val damageAssigners: List<PublishedDamageAssigner> = emptyList(),
-    )
+    ) {
+        /** The engine waits for an answer until this instant; a re-sent request starts the wait again. */
+        @Volatile var deadlineNanos: Long = 0
+
+        var timeoutMs: Long = 0
+
+        fun restartDeadline() {
+            deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        }
+
+        fun remainingMs(): Long = maxOf(0, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()))
+    }
 
     private var window: Window? = null
     private val damageCache = mutableMapOf<ForgeCardId, DamageAssignmentValue>()
@@ -332,6 +343,35 @@ internal class MatchBlockingInteractionRuntime(
             pending.future.complete(Answer.Damage(assignments))
         }
 
+    /**
+     * Sends the open damage request again under a fresh msgId after its answer was refused.
+     * The window stays pending with the same game state; only the re-sent msgId correlates.
+     * Returns false when no damage request is open for [interactionId] and [gameStateId].
+     */
+    fun resendDamage(
+        interactionId: String,
+        gameStateId: Int,
+    ): Boolean =
+        synchronized(owner.feedLock) {
+            val pending = matching(interactionId, gameStateId) ?: return false
+            if (pending.damageAssigners.isEmpty()) return false
+            val prior = owner.bridge.projectionStateSnapshot()
+            val planner = LogicalSequencePlanner(prior.sequence)
+            val resent =
+                pending.cut.messages
+                    .single { it.hasAssignDamageReq() }
+                    .toBuilder()
+                    .setMsgId(planner.nextMsgId())
+                    .build()
+            owner.cutInstaller.install(
+                owner.feed(owner.humanSeat),
+                PreparedCut.prepare(prior, planner, listOf(resent), projection = null, closesPlaybackFrame = false),
+            ) { ex -> owner.fail(ex, pending.cut) }
+            pending.cut = pending.cut.copy(messages = pending.cut.messages.map { if (it.hasAssignDamageReq()) resent else it })
+            pending.restartDeadline()
+            true
+        }
+
     override fun terminate(cause: Throwable) {
         synchronized(owner.feedLock) {
             window?.future?.completeExceptionally(cause)
@@ -468,26 +508,43 @@ internal class MatchBlockingInteractionRuntime(
     private fun await(
         pending: Window,
         timeoutMs: Long,
-    ): Answer =
-        try {
-            pending.future.get(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (timeout: TimeoutException) {
-            beforeTimeoutClaim?.invoke()
-            synchronized(owner.feedLock) {
-                if (pending.future.completeExceptionally(timeout)) {
-                    if (window === pending) window = null
-                    damageCache.clear()
-                    throw timeout
-                }
-                owner.ensureOpen()
+    ): Answer {
+        synchronized(owner.feedLock) {
+            pending.timeoutMs = timeoutMs
+            pending.restartDeadline()
+        }
+        while (true) {
+            val answer =
                 try {
-                    checkNotNull(pending.future.getNow(null)) { "Completed interaction has no answer" }
-                } catch (ex: java.util.concurrent.CompletionException) {
+                    pending.future.get(pending.remainingMs(), TimeUnit.MILLISECONDS)
+                } catch (timeout: TimeoutException) {
+                    beforeTimeoutClaim?.invoke()
+                    claimTimeout(pending, timeout)
+                } catch (ex: ExecutionException) {
                     throw ex.cause ?: ex
                 }
+            if (answer != null) return answer
+        }
+    }
+
+    /** Fails [pending] with [timeout] unless it was answered or its deadline moved; null means wait again. */
+    private fun claimTimeout(
+        pending: Window,
+        timeout: TimeoutException,
+    ): Answer? =
+        synchronized(owner.feedLock) {
+            if (!pending.future.isDone && pending.remainingMs() > 0) return null
+            if (pending.future.completeExceptionally(timeout)) {
+                if (window === pending) window = null
+                damageCache.clear()
+                throw timeout
             }
-        } catch (ex: ExecutionException) {
-            throw ex.cause ?: ex
+            owner.ensureOpen()
+            try {
+                checkNotNull(pending.future.getNow(null)) { "Completed interaction has no answer" }
+            } catch (ex: java.util.concurrent.CompletionException) {
+                throw ex.cause ?: ex
+            }
         }
 
     private fun clear(pending: Window) {

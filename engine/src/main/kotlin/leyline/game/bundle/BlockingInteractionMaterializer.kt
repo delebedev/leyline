@@ -446,6 +446,12 @@ internal class BlockingInteractionMaterializer(
                         .setAssignedDamage(assigned)
                         .build()
             }
+            // Damage beyond lethal goes to the defending player with trample, otherwise to the last blocker.
+            if (remaining > 0 && !(interaction.hasTrample && interaction.hasDefender) && assignments.isNotEmpty()) {
+                val last = assignments.removeAt(assignments.lastIndex)
+                assignments += last.toBuilder().setAssignedDamage(last.assignedDamage + remaining).build()
+                remaining = 0
+            }
             if (interaction.hasTrample && interaction.hasDefender && remaining > 0) {
                 assignments +=
                     DamageAssignment

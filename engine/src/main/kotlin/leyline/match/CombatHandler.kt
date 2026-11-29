@@ -305,9 +305,18 @@ open class CombatHandler(
         )
 
         // Complete the future — engine thread unblocks in WPC.assignCombatDamage
-        if (assignmentValues.isEmpty()) log.warn("CombatHandler: no assigners in response, completing with empty map")
-        if (!bridge.cutCoordinator.submitDamageCommand(pending.interactionId, greMsg.gameStateId, assignmentValues)) return false
-        return true
+        if (assignmentValues.isEmpty()) log.warn("CombatHandler: AssignDamageResp has no assigners")
+        if (bridge.cutCoordinator.submitDamageCommand(pending.interactionId, greMsg.gameStateId, assignmentValues)) return true
+        // A refused division is asked again; without the re-send the engine waits for the damage timeout.
+        val open = bridge.cutCoordinator.currentBlockingInteraction()
+        if (open?.interactionId == pending.interactionId && open.gameStateId == greMsg.gameStateId) {
+            log.warn("CombatHandler: AssignDamageResp refused, asking again")
+            bridge.cutCoordinator.publishIllegalRequest(counters.seatId, greMsg, FailureReason.InvalidOptionSelection)
+            bridge.cutCoordinator.resendDamage(pending.interactionId, greMsg.gameStateId)
+        } else {
+            log.warn("CombatHandler: AssignDamageResp refused after its damage request closed")
+        }
+        return false
     }
 
     /**

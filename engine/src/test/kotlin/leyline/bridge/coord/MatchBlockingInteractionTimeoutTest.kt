@@ -4,6 +4,8 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.BlockingInteraction
+import leyline.bridge.handoff.DamageAssignmentCommand
+import leyline.bridge.handoff.DamageAssignmentRow
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.testkit.BoardTest
@@ -127,5 +129,66 @@ class MatchBlockingInteractionTimeoutTest :
 
             returned.get() shouldBe 2
             board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
+        }
+
+        test("a re-sent damage request restarts the engine's wait for an answer") {
+            val board = startPuzzleAtMain1(puzzle)
+            board.bridge.cutCoordinator.drain(SeatId(1))
+            val attacker =
+                board.human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .first()
+            val blocker =
+                board.ai
+                    .getZone(ZoneType.Library)
+                    .cards
+                    .first()
+            val interaction =
+                BlockingInteraction.Damage.of(
+                    attackerId = ForgeCardId(attacker.id),
+                    blockerIds = listOf(ForgeCardId(blocker.id)),
+                    damageDealt = 2,
+                    hasDeathtouch = false,
+                    hasTrample = false,
+                    hasDefender = true,
+                )
+            val resent = CountDownLatch(1)
+            // The first deadline passes; re-sending before the engine claims it must keep the window open.
+            board.bridge.cutCoordinator.beforeBlockingTimeoutClaim = {
+                if (resent.count > 0) {
+                    val open = checkNotNull(board.bridge.cutCoordinator.currentBlockingInteraction())
+                    check(board.bridge.cutCoordinator.resendDamage(open.interactionId, open.gameStateId))
+                    resent.countDown()
+                }
+            }
+            val returned = AtomicReference<MutableMap<forge.game.card.Card?, Int>?>()
+            val engine =
+                Thread {
+                    returned.set(
+                        board.bridge.cutCoordinator.awaitDamage(
+                            interaction,
+                            attacker,
+                            forge.game.card.CardCollection(listOf(blocker)),
+                            board.ai,
+                            timeoutMs = 1_000,
+                            fallback = { mutableMapOf() },
+                        ),
+                    )
+                }.also { it.start() }
+            check(resent.await(3, TimeUnit.SECONDS))
+            val open = checkNotNull(board.bridge.cutCoordinator.currentBlockingInteraction())
+            val attackerInstanceId = board.bridge.getOrAllocInstanceId(ForgeCardId(attacker.id)).value
+            val blockerInstanceId = board.bridge.getOrAllocInstanceId(ForgeCardId(blocker.id)).value
+
+            board.bridge.cutCoordinator.submitDamageCommand(
+                open.interactionId,
+                open.gameStateId,
+                listOf(DamageAssignmentCommand(attackerInstanceId, listOf(DamageAssignmentRow(blockerInstanceId, 2)), 2)),
+            ) shouldBe true
+            engine.join(3_000)
+            board.bridge.cutCoordinator.beforeBlockingTimeoutClaim = null
+
+            returned.get()?.get(blocker) shouldBe 2
         }
     })
