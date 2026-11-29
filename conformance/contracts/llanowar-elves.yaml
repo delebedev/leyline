@@ -81,3 +81,6 @@ counts:
     exactly: 1
   - match: {type: Ability, lane: object, op: create}
     exactly: 0
+accepts:
+  - mutation: "drop elf"
+    reason: without the entry emission, the next emission of the same instance is its creation

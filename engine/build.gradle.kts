@@ -126,7 +126,7 @@ val testIntegrationStrict =
         outputs.upToDateWhen { false }
     }
 
-// Mutation regressions consume contract and scenario files outside the test classpath.
+// Contract and scenario files that tests read live outside the test classpath.
 listOf(tasks.named<Test>("test"), testIntegration, testIntegrationStrict).forEach { task ->
     task.configure {
         inputs.dir(rootProject.layout.projectDirectory.dir("data/puzzles"))

@@ -55,3 +55,16 @@ counts:
     exactly: 1
   - match: {type: TriggeringObject, lane: persistent, op: delete, sameRow: source}
     exactly: 1
+accepts:
+  - mutation: "drop permanent"
+    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
+  - mutation: "alter permanent raw.zoneId"
+    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
+  - mutation: "alter permanent raw.controllerSeatId"
+    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
+  - mutation: "alter permanent raw.cardTypes[0]"
+    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
+  - mutation: "drop created"
+    reason: the warded permanent triggers Ward twice; the second trigger lifecycle binds
+  - mutation: "alter created affectorId"
+    reason: the warded permanent triggers Ward twice; the second trigger lifecycle binds

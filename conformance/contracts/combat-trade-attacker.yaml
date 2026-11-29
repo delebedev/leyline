@@ -79,3 +79,12 @@ windows:
       lane: transient
       fields: {affectedIds.length: 1, details.type: [1], details.markDamage: [1]}
       equals: {affectorId: "offered.raw.declareBlockersReq.blockers[0].blockerInstanceId", "affectedIds[0]": source.affectorId}
+accepts:
+  - mutation: "drop source"
+    reason: source names the attacker by any emission; its later attacking update binds the same instance
+  - mutation: "alter source raw.zoneId"
+    reason: source names the attacker by any emission; its later attacking update binds the same instance
+  - mutation: "alter source raw.controllerSeatId"
+    reason: source names the attacker by any emission; its later attacking update binds the same instance
+  - mutation: "alter source raw.power.value"
+    reason: source names the attacker by any emission; its later attacking update binds the same instance

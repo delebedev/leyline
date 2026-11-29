@@ -31,13 +31,22 @@ class ProtocolContract private constructor(
     private val frames: List<List<Map<String, Any?>>>,
     private val counts: List<Map<String, Any?>>,
     private val windows: List<Map<String, Any?>>,
+    /** Generic mutations this contract deliberately accepts, as `drop <event>` or `alter <event> <selector>`. */
+    internal val accepts: Set<String>,
 ) {
+    internal val events: List<Map<String, Any?>> get() = frames.flatten()
+
+    fun verify(messages: List<GREToClientMessage>) {
+        bind(messages)
+    }
+
     /**
      * Selects one matching start, then checks the first eligible event at each step.
      * An explicit `where` skips unrelated interactions without skipping contradictory
      * fields on the selected interaction. Later frames may continue in the same message.
+     * Returns the event bound to each contract event id.
      */
-    fun verify(messages: List<GREToClientMessage>) {
+    internal fun bind(messages: List<GREToClientMessage>): Map<String, ContractEvent> {
         val projection = projectContract(messages)
         val events = projection.events
         val bound = mutableMapOf<String, ContractEvent>()
@@ -82,6 +91,7 @@ class ProtocolContract private constructor(
             }
         }
         verifyWindows(projection, bound)
+        return bound
     }
 
     private fun verifyWindows(
@@ -147,7 +157,7 @@ class ProtocolContract private constructor(
         fun parse(text: String): ProtocolContract {
             val options = LoaderOptions().apply { isAllowDuplicateKeys = false }
             val root = Yaml(SafeConstructor(options)).load<Any?>(text).map()
-            root.keysOnly("name", "scenario", "frames", "counts", "windows")
+            root.keysOnly("name", "scenario", "frames", "counts", "windows", "accepts")
             val scenario = root["scenario"].map()
             scenario.keysOnly("suite", "id")
             val ids = mutableSetOf<String>()
@@ -180,7 +190,23 @@ class ProtocolContract private constructor(
                 } ?: emptyList()
             val windows = root["windows"]?.list()?.map { it.map() } ?: emptyList()
             validateWindows(windows, frames.flatten())
-            return ProtocolContract(root.string("name"), scenario.string("suite"), scenario.string("id"), frames, counts, windows)
+            val accepts =
+                root["accepts"]?.list()?.map { raw ->
+                    val accept = raw.map()
+                    accept.keysOnly("mutation", "reason")
+                    require(accept.string("reason").isNotBlank()) { "accepted mutation needs a reason" }
+                    accept.string("mutation").also { validateMutation(it, frames.flatten()) }
+                } ?: emptyList()
+            require(accepts.toSet().size == accepts.size) { "duplicate accepted mutation" }
+            return ProtocolContract(
+                root.string("name"),
+                scenario.string("suite"),
+                scenario.string("id"),
+                frames,
+                counts,
+                windows,
+                accepts.toSet(),
+            )
         }
     }
 }
@@ -255,7 +281,7 @@ private fun validateSelector(selector: String) {
     ) { "invalid selector index $selector" }
 }
 
-private fun select(
+internal fun select(
     values: Map<String, Any?>,
     selector: String,
 ): Any? {

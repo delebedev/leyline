@@ -72,3 +72,6 @@ counts:
     exactly: 1
   - match: {type: TargetSpec, lane: persistent, op: update, sameRow: target}
     exactly: 0
+accepts:
+  - mutation: "drop target-prompt"
+    reason: the target request is sent again after the selection with the same fields

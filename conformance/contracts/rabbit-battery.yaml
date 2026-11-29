@@ -80,3 +80,8 @@ frames:
     lane: transient
     keys: [grpid]
     equals: {affectorId: 'reconfigure-created.affectedIds[0]', 'details.grpid[0]': ability.raw.grpId}
+accepts:
+  - mutation: "drop target-prompt"
+    reason: the target request is sent again after the selection with the same fields
+  - mutation: "drop layer-created"
+    reason: resolution creates two layered effects from the same source; the second binds

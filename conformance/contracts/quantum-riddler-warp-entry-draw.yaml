@@ -140,3 +140,6 @@ counts:
   exactly: 1
 - match: {type: TriggeringObject, lane: persistent, op: delete, sameRow: draw-trigger-source}
   exactly: 1
+accepts:
+  - mutation: "drop drawn-card-reallocated"
+    reason: the entry trigger draws two cards; the second card's reallocation binds

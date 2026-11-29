@@ -53,6 +53,24 @@ class ProtocolContractTest :
             }
         }
 
+        test("generic mutations must be rejected unless the contract accepts them with a reason") {
+            val single = listOf(frame(start, damage))
+            val repeated = listOf(frame(start, damage, damage))
+            ProtocolContract.parse(contractText).verifyRejectsMutations(single)
+            val failure = shouldThrow<AssertionError> { ProtocolContract.parse(contractText).verifyRejectsMutations(repeated) }
+            failure.message.orEmpty() shouldContain "drop damage"
+            val accepting = ProtocolContract.parse("$contractText\naccepts:\n  - mutation: drop damage\n    reason: a second row binds")
+            accepting.verifyRejectsMutations(repeated)
+            shouldThrow<AssertionError> { accepting.verifyRejectsMutations(single) }
+            for (invalid in listOf(
+                "accepts:\n  - mutation: drop damage",
+                "accepts:\n  - mutation: drop missing\n    reason: x",
+                "accepts:\n  - mutation: alter damage details.other\n    reason: x",
+            )) {
+                shouldThrowAny { ProtocolContract.parse("$contractText\n$invalid") }
+            }
+        }
+
         test("co-occurrence and order are required within each frame") {
             val contract = ProtocolContract.parse(contractText)
             contract.verify(listOf(frame(start, damage)))
