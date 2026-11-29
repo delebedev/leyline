@@ -1821,7 +1821,7 @@ object ActionMapper {
                 grantedAlternativeGrpId
                     ?: bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa)
                     ?: railAlternativeGrpId.takeIf { it > 0 || rail == null }
-                    ?: keywordRowFallback(sa, bridge)
+                    ?: keywordRowFallback(sa, bridge, recordMiss = false)
             if (alternativeGrpId <= 0) {
                 accounting?.unaccounted(sa, "no catalog row identifies the alternative cast")
                 continue
@@ -1865,13 +1865,17 @@ object ActionMapper {
 
     /**
      * The ability's own keyword row, for an alternative cast no [CastRails] row describes, such as bestow or
-     * prototype. The ledger counts each such cast as a cast-rail miss.
+     * prototype, or for a railed cast whose rail found no row. With [recordMiss], the ledger counts the cast as a
+     * cast-rail miss; a rail that found no row has recorded its own miss.
      */
     private fun keywordRowFallback(
         sa: SpellAbility,
         bridge: GameBridge,
+        recordMiss: Boolean = true,
     ): Int {
-        bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, AbilityLookup.Missing(AbilityLookupMiss.NoRail))
+        if (recordMiss) {
+            bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, AbilityLookup.Missing(AbilityLookupMiss.NoRail))
+        }
         return AbilityRegistry
             .resolveSpellAbility(
                 sa,
