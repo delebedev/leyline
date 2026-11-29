@@ -116,7 +116,7 @@ class InvariantChecker(
         }
     }
 
-    /** Process a list of GRE messages. */
+    /** Process one delivered batch of GRE messages. */
     fun processAll(messages: List<GREToClientMessage>) {
         messages.forEach { process(it) }
         endBatch()
@@ -132,6 +132,7 @@ class InvariantChecker(
     /** Seed with a Full GSM baseline (e.g. handshake). */
     fun seedFull(gsm: GameStateMessage) {
         accumulator.seedFull(gsm)
+        viewerIdentity.seed(gsm)
         val gsId = gsm.gameStateId
         seenGsIds.add(gsId)
         if (gsId > highWaterGsId) highWaterGsId = gsId

@@ -31,7 +31,14 @@ object LinkedFaceCompanionProjector {
                         obj.instanceId == parentIid.value &&
                             (obj.type == GameObjectType.Card || obj.type == GameObjectType.Token)
                     }
-                        ?: buildTransferredParent(bound, parentIid.value, transferResult, environment, snap, revealedHandSeat)?.also { transferredParent ->
+                        ?: buildTransferredParent(
+                            bound,
+                            parentIid.value,
+                            transferResult,
+                            environment,
+                            snap,
+                            revealedHandSeat,
+                        )?.also { transferredParent ->
                             parents.add(transferredParent)
                             transientHiddenFamilyIds.add(transferredParent.instanceId)
                         }
