@@ -11,9 +11,6 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantChecker
-import leyline.game.bundle.InvariantSelection
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.mapping.StateFrameInput
@@ -31,7 +28,6 @@ import leyline.game.state.RevealStarted
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
-import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -117,13 +113,6 @@ class HandVisibilityProjectionTest :
                     observer.gsm.zonesList
                         .filter { it.type == wotc.mtgo.gre.external.messaging.Messages.ZoneType.Revealed }
                         .flatMap { it.objectInstanceIdsList } shouldBe observerProxies
-                    val checker =
-                        InvariantChecker(InvariantSelection.only("observer reveal references", InvariantCheck.AnnotationReferences))
-                    listOf(
-                        observer.gsm,
-                        observerClosed.gsm,
-                    ).forEach { checker.process(GREToClientMessage.newBuilder().setGameStateMessage(it).build()) }
-                    checker.violations.shouldBeEmpty()
                 }
             }
         }

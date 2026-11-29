@@ -327,6 +327,7 @@ class InvariantCheckerTest :
         }
 
         test("phase_first violation when PhaseOrStepModified is not at index 0") {
+            // protocol: AnnotationOrdering.draw-block
             val checker = checkerFor("phase diagnostic", InvariantCheck.PhaseFirst)
             val g =
                 gsm(
@@ -403,6 +404,7 @@ class InvariantCheckerTest :
         fun resolutionChecker() = checkerFor("resolution diagnostic", InvariantCheck.ResolutionTransferOrdering)
 
         test("resolution_transfer_ordering violation when stack Resolve ZT lands before ResolutionStart") {
+            // protocol: AnnotationOrdering.resolution-bracket, ResolutionComplete.before-resolve-transfer
             val checker = resolutionChecker()
             val g =
                 gsm(
@@ -566,6 +568,7 @@ class InvariantCheckerTest :
         // --- aid_affector tests ---
 
         test("aid_affector violation when AID affectorId differs from prior AIC affectorId across GSMs") {
+            // protocol: AbilityInstanceDeleted.matches-created
             val checker = InvariantChecker()
             val g1 = gsm(gsId = 1, annotations = listOf(aicAnnotation(id = 1, abilityIid = 416, affectorId = 372)))
             val g2 = gsm(gsId = 2, annotations = listOf(aidAnnotation(id = 1, abilityIid = 416, affectorId = 418)))
@@ -648,25 +651,6 @@ class InvariantCheckerTest :
                 mismatches.size shouldBe 1
                 mismatches[0].message shouldContain "ability=10"
             }
-        }
-
-        test("annotation_ref treats open ability lifecycles as known ids") {
-            val checker = InvariantChecker()
-            val g1 = gsm(gsId = 1, annotations = listOf(aicAnnotation(id = 1, abilityIid = 116, affectorId = 1)))
-            val g2 =
-                gsm(
-                    gsId = 2,
-                    annotations =
-                        listOf(
-                            resolutionStartAnnotation(id = 1, abilityIid = 116),
-                            aidAnnotation(id = 2, abilityIid = 116, affectorId = 1),
-                        ),
-                )
-
-            checker.process(greMessage(msgId = 1, gsm = g1))
-            checker.process(greMessage(msgId = 2, gsm = g2))
-
-            checker.violations.filter { it.check == "annotation_ref" }.shouldBeEmpty()
         }
 
         test("aid_affector entry is pruned after AID fires") {

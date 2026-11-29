@@ -84,6 +84,7 @@ class InvariantCheckerTransitionTest :
             InvariantChecker().also { it.process(GREToClientMessage.newBuilder().setGameStateMessage(gsm).build()) }.violations
 
         test("ordinary transitions reject malformed pairs and projections") {
+            // protocol: ObjectIdChanged.precedes-transfer, IdentityAndZones.limbo-retires
             check(clean).shouldBeEmpty()
             val mutants =
                 listOf(
