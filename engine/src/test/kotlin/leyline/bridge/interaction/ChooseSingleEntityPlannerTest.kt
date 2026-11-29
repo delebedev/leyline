@@ -44,7 +44,12 @@ class ChooseSingleEntityPlannerTest :
 
         test("delayed reveal does not turn a graveyard choice into library search") {
             val graveyardRefs = refs.map { it.copy(zone = "Graveyard") }
-            val plan = planFor(changeZoneSa(), candidateRefs = graveyardRefs, hasDelayedReveal = true)
+            val plan =
+                planFor(
+                    abilitySub(ApiType.ChangeZone, mapOf("Origin" to "Graveyard")),
+                    candidateRefs = graveyardRefs,
+                    hasDelayedReveal = true,
+                )
             assertSoftly {
                 plan.semantic shouldBe PromptSemantic.SelectNResolution
                 plan.isSearch shouldBe false
@@ -122,6 +127,19 @@ class ChooseSingleEntityPlannerTest :
                 min shouldBe 0
                 resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
                 resolutionRouteInput?.isHiddenLibraryCardChoice shouldBe true
+                candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
+                sourceIdPolicy shouldBe SourceIdPolicy.HostCard
+            }
+        }
+
+        test("ChangeZone without looking chooses among its library cards instead of searching") {
+            val plan = planFor(changeZoneSa(mapOf("NoLooking" to "True", "ChangeType" to "Card.IsRemembered")), candidateRefs = libraryRefs)
+
+            assertSoftly(plan) {
+                routePolicy shouldBe ChooseSingleEntityRoutePolicy.Prompt
+                semantic shouldBe PromptSemantic.SelectNResolution
+                isSearch shouldBe false
+                resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
                 candidateRefsPolicy shouldBe CandidateRefsPolicy.Selectable
                 sourceIdPolicy shouldBe SourceIdPolicy.HostCard
             }
@@ -223,7 +241,8 @@ private fun mutateSa(): SpellAbility = genericSa().also { it.setAlternativeCost(
 
 private fun legendRuleSa(): SpellAbility = abilitySub(ApiType.InternalLegendaryRule)
 
-private fun changeZoneSa(): SpellAbility = abilitySub(ApiType.ChangeZone)
+private fun changeZoneSa(params: Map<String, String> = emptyMap()): SpellAbility =
+    abilitySub(ApiType.ChangeZone, mapOf("Origin" to "Library") + params)
 
 private fun learnSa(): SpellAbility = abilitySub(ApiType.Learn)
 

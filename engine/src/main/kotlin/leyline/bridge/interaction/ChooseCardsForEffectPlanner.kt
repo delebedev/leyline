@@ -58,7 +58,7 @@ object ChooseCardsForEffectPlanner {
                     resolutionRouteInput = resolutionInput,
                 )
 
-            context.sa?.api == ApiType.ChangeZone && resolutionInput.isCompleteLibraryCardChoice ->
+            SpellAbilityShapes.isLibrarySearch(context.sa) && resolutionInput.isCompleteLibraryCardChoice ->
                 ChooseCardsForEffectPlan(
                     semantic = PromptSemantic.Search,
                     candidateRefsPolicy = CandidateRefsPolicy.Selectable,
@@ -85,7 +85,11 @@ object ChooseCardsForEffectPlanner {
         }
     }
 
-    /** ChooseCard over library cards picks among cards its effect shows the chooser. */
+    /** ChooseCard, or a zone change without searching, over library cards picks among cards its effect shows the chooser. */
     private fun lookAndPickShape(sa: SpellAbility?): ResolutionAbilityShape =
-        if (sa?.api == ApiType.ChooseCard) ResolutionAbilityShape.LibraryChoice else ResolutionAbilityShape.Other
+        if (sa?.api == ApiType.ChooseCard || SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa)) {
+            ResolutionAbilityShape.LibraryChoice
+        } else {
+            ResolutionAbilityShape.Other
+        }
 }
