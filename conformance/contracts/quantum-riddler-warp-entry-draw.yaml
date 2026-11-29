@@ -1,3 +1,11 @@
+# protocol: Cast.accepted, Enums.action-type-detail, CastingTimeOption.alternative-matches-action
+# protocol: CastingTimeOption.type-keys, CastingTimeOption.spell-envelope, UserActionTaken.single-affected
+# protocol: ZoneTransfer.cast-from-hand, ZoneTransfer.single-object, ZoneTransfer.post-transfer-id
+# protocol: ObjectIdChanged.precedes-transfer, Ability.parent, ResolutionStart.grpid
+# protocol: ResolutionComplete.after-start, ResolutionComplete.before-resolve-transfer
+# protocol: AnnotationOrdering.resolution-bracket, AbilityInstanceDeleted.after-resolution
+# protocol: AbilityInstanceDeleted.no-details, TriggeringObject.born-with-instance
+# protocol: TriggeringObject.ability-affector, TriggeringObject.source-zone
 name: Quantum Riddler initial Warp cast and entry draw
 scenario: {suite: mechanics-protocol, id: warp-quantum-riddler}
 frames:

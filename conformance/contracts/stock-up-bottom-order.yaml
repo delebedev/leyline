@@ -1,3 +1,4 @@
+# protocol: OrderReq.no-cancel, OrderReq.bottom-context, ResolutionStart.grpid, ResolutionComplete.after-start
 name: Stock Up selection and bottom ordering
 scenario: {suite: mechanics-protocol, id: stock-up-bottom-order}
 frames:

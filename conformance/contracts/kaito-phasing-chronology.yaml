@@ -1,3 +1,4 @@
+# protocol: PhaseOrStepModified.step-order, PhaseOrStepModified.turn-seat
 name: Kaito natural phase-in chronology
 scenario: {suite: phasing, id: kaito-cycle}
 frames:

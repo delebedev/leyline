@@ -1,3 +1,6 @@
+# protocol: DamageDealt.combat-type, DamageDealt.single-recipient, DeclareBlockersReq.echo
+# protocol: ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id, ZoneTransfer.single-object
+# protocol: AnnotationOrdering.damage-before-death
 name: Combat trade attacker damage and death
 scenario: {suite: combat-warmup, id: block-trade}
 frames:

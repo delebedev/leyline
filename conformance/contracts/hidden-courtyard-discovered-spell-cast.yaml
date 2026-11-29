@@ -1,3 +1,6 @@
+# protocol: Discover.cast-option, CastingTimeOption.spell-envelope, ObjectIdChanged.precedes-transfer
+# protocol: ZoneTransfer.post-transfer-id, ZoneTransfer.single-object, ResolutionStart.grpid
+# protocol: ResolutionComplete.after-start
 name: Discover accepted cast and casting-option lifetime
 scenario: {suite: mechanics-protocol, id: discover-hidden-courtyard}
 frames:

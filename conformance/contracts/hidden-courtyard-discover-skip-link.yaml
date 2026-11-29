@@ -1,3 +1,6 @@
+# protocol: Ability.parent, Ability.created, ResolutionStart.grpid, Discover.resolution-start
+# protocol: ResolutionComplete.after-start, ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id
+# protocol: ZoneTransfer.single-object
 name: Discover skipped-card identity and activation link lifetime
 scenario: {suite: mechanics-protocol, id: discover-hidden-courtyard}
 frames:

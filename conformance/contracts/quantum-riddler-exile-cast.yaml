@@ -1,3 +1,9 @@
+# protocol: Warp.exile-accepted, Warp.exile-option, Cast.accepted, Enums.action-type-detail
+# protocol: CastingTimeOption.type-keys, Ability.parent, ResolutionStart.grpid, ResolutionComplete.after-start
+# protocol: ResolutionComplete.before-resolve-transfer, AnnotationOrdering.resolution-bracket
+# protocol: ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id
+# protocol: AbilityInstanceDeleted.after-resolution, AbilityInstanceDeleted.no-details
+# protocol: TriggeringObject.born-with-instance, TriggeringObject.ability-affector, TriggeringObject.source-zone
 name: Quantum Riddler — cast from exile
 scenario: {suite: mechanics-protocol, id: warp-quantum-riddler}
 frames:

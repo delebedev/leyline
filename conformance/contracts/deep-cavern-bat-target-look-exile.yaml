@@ -1,3 +1,6 @@
+# protocol: ZoneTransfer.cast-from-hand, Ability.parent, SelectTargetsReq.bounds, TargetSpec.persistent
+# protocol: TargetSpec.one-row-per-group, ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id
+# protocol: AbilityInstanceDeleted.matches-created
 name: Deep-Cavern Bat opponent targeting and private hand choice
 scenario: {suite: mechanics-protocol, id: deep-cavern-bat-reveal-exile}
 frames:

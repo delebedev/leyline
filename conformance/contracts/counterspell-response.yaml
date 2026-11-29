@@ -1,3 +1,9 @@
+# protocol: Priority.request-to-holder, Cast.accepted, UserActionTaken.cast, UserActionTaken.seat-affector
+# protocol: UserActionTaken.single-affected, Enums.action-type-detail, ZoneTransfer.cast-from-hand
+# protocol: ZoneTransfer.post-transfer-id, ZoneTransfer.single-object, ObjectIdChanged.precedes-transfer
+# protocol: ObjectIdChanged.resolve-elsewhere-renames, IdentityAndZones.resolve-renames
+# protocol: AnnotationOrdering.resolution-bracket, ResolutionComplete.before-resolve-transfer
+# protocol: SelectTargetsReq.bounds
 name: Counterspell priority response and ordinary retirement
 scenario: {suite: core-actions, id: counterspell-response}
 frames:

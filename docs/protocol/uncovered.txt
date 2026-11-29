@@ -1,7 +1,5 @@
-Ability.parent
 Ability.zone
 AbilityInstanceCreated.mana-stackless
-AbilityInstanceDeleted.after-resolution
 AbilityWordActive.affector-domain
 ActionsAvailableReq.follows-state
 ActionsAvailableReq.inactive-no-execution
@@ -15,7 +13,6 @@ Adventure.stack-face
 Afterlife.tokens
 Afterlife.trigger-with-death
 Afterlife.triggering-object
-AnnotationOrdering.damage-before-death
 AnnotationOrdering.life-last
 AnnotationOrdering.spell-before-sba
 Ascend.blessing
@@ -32,7 +29,6 @@ BattleCry.trigger
 Behold.cast-option
 Behold.reveal
 Behold.unpaid
-Boast.exhausted
 Boast.offer
 Card.ability-handles
 Card.companion-parent
@@ -61,7 +57,6 @@ CastRight.accepted
 CastRight.face-cost
 CastRight.parent-instance
 CastRight.source-rail
-CastingTimeOption.type-keys
 CastingTimeOptionsReq.affected-object
 CastingTimeOptionsReq.cost-type
 CastingTimeOptionsReq.mana-type-rows
@@ -131,9 +126,7 @@ DelayedTriggerAffectees.holder-affector
 DelayedTriggerAffectees.persistent
 DelayedTriggerAffectees.retired-on-resolution
 Discover.accepted
-Discover.cast-option
 Discover.residue
-Discover.resolution-start
 Discover.reveal-affector
 Disguise.accepted
 Disguise.cast-offer
@@ -297,7 +290,6 @@ NumericInputReq.no-cancel
 NumericInputReq.resp-bounds
 NumericInputReq.resp-zero
 NumericInputReq.source-card
-ObjectIdChanged.affected-orig
 ObjectIdChanged.resolve-battlefield-keeps-id
 Offspring.decline
 Offspring.option-row
@@ -330,8 +322,6 @@ PayCostsReq.select-resp
 PayCostsReq.select-shape
 PhaseOrStepModified.main-phase-step
 PhaseOrStepModified.no-affector
-PhaseOrStepModified.step-order
-PhaseOrStepModified.turn-seat
 PlayerSpeed.persistent-shape
 Plotted.cast-remap
 Plotted.gain-on-exile
@@ -342,7 +332,6 @@ PowerUp.exhausted
 Prepared.copy-detail
 Prepared.lose-on-cast
 Priority.no-untap-request
-Priority.request-to-holder
 Priority.settings-accumulated
 Priority.yield-turn
 Prowess.causing-spell
@@ -361,7 +350,6 @@ RemoveAbility.instance-keys
 RemoveAbility.loses-all-projection
 RemoveAbility.persistent
 RemoveAbility.value-shape
-ResolutionComplete.after-start
 ResolutionComplete.self-affected
 ResolutionStart.self-affected
 RevealedCard.no-lineage
@@ -391,7 +379,6 @@ Saddled.lose-at-cleanup
 Saddled.no-detail
 Saddled.persistent
 SagaChapter.chapter-ability
-SagaChapter.final-sacrifice
 SagaChapter.lore-counter
 SearchFromGroupsReq.disjoint-groups
 SearchFromGroupsReq.no-cancel
@@ -408,8 +395,6 @@ SelectNReq.resp-empty-ok
 SelectNReq.trigger-order
 SelectNReq.trigger-order-arbitrary
 SelectNReq.weight-sentinels
-SelectTargetsReq.bounds
-SelectTargetsReq.cancel-keeps-bounds
 SelectTargetsReq.follows-state
 SelectTargetsReq.groups-together
 SelectTargetsReq.prompt
@@ -462,7 +447,6 @@ TappedUntappedPermanent.flag
 TappedUntappedPermanent.single-permanent
 TargetSpec.distribution-same-row
 TargetSpec.distributions-aligned
-TargetSpec.one-row-per-group
 TargetSpec.request-group
 Teamwork.decline
 Teamwork.payment-card-id
@@ -480,26 +464,21 @@ Training.trains-in-bracket
 TriggerHolder.before-affector
 TriggerHolder.per-trigger
 TriggerHolder.stable-id
-TriggeringObject.source-zone
 Unearth.designation
 Unearth.graveyard-source
 Unearth.no-cast
 Unearth.pending-exile
 Unearth.return-transfer
-UserActionTaken.single-affected
 Ward.cost-ability
 Ward.tax-object
 Ward.tax-prompt
 Ward.trigger-controller
 Ward.trigger-source
 Ward.triggering-object
-Warp.exile-accepted
 Warp.exile-category
-Warp.exile-option
 Warp.hand-accepted
 Warp.pending-exile
 Waterbend.cost-entry
 Waterbend.option-row
 ZoneTransfer.resolve-affector
 ZoneTransfer.sba-no-affector
-ZoneTransfer.single-object

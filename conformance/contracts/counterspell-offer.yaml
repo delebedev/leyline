@@ -1,3 +1,5 @@
+# protocol: Cast.accepted, UserActionTaken.cast, UserActionTaken.seat-affector, Enums.action-type-detail
+# protocol: ZoneTransfer.cast-from-hand, ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id
 name: Counterspell offered hand identity and accepted cast
 scenario: {suite: core-actions, id: counterspell-response}
 frames:

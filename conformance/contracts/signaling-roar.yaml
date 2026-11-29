@@ -1,3 +1,7 @@
+# protocol: ZoneTransfer.cast-from-hand, ZoneTransfer.post-transfer-id, ObjectIdChanged.precedes-transfer
+# protocol: ObjectIdChanged.resolve-elsewhere-renames, IdentityAndZones.resolve-renames, ResolutionStart.grpid
+# protocol: ResolutionComplete.after-start, ResolutionComplete.before-resolve-transfer
+# protocol: AnnotationOrdering.resolution-bracket
 name: Signaling Roar Omen cast
 scenario: {suite: mechanics-warmup, id: omen-lifecycle}
 frames:
