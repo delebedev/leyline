@@ -48,7 +48,7 @@ class AutomaticManaPaymentTest :
             }
         }
 
-        // Etherium Sculptor makes Thran Dynamo cost {3}; the Signet pays only if it is activated before the others.
+        // Foundry Inspector makes Hedron Archive cost {3}; Azorius Signet needs {1} from another source before it can add {W}{U}.
         val inertMox = PuzzleSource.definitionFromResource("data/puzzles/inert-reflected-mana-signet-payment.pzl").content
 
         session(
@@ -56,14 +56,15 @@ class AutomaticManaPaymentTest :
             puzzle = inertMox,
             fullControl = true,
         ) {
-            check(activateMana("Raffine's Tower"))
-            check(activateMana("Azorius Signet"))
-            check(activateMana("Talisman of Hierarchy"))
-            check(castSpellByName("Thran Dynamo"))
+            check(activateMana("Raffine's Tower")) { "Raffine's Tower has no mana activation offered" }
+            check(activateMana("Azorius Signet")) { "Azorius Signet has no mana activation offered" }
+            check(activateMana("Talisman of Hierarchy")) { "Talisman of Hierarchy has no mana activation offered" }
+            check(castSpellByName("Hedron Archive")) { "Hedron Archive is not in hand" }
             passUntilResolved()
 
             assertSoftly {
-                human.battlefield.card("Thran Dynamo")
+                human.battlefield.card("Hedron Archive")
+                human.battlefield.card("Mox Amber").isTapped shouldBe false
                 human.manaPool.totalMana() shouldBe 0
             }
         }
@@ -73,11 +74,11 @@ class AutomaticManaPaymentTest :
             puzzle = inertMox,
             fullControl = true,
         ) {
-            castSpellByName("Thran Dynamo").shouldBeTrue()
+            castSpellByName("Hedron Archive").shouldBeTrue()
             passUntilResolved()
 
             assertSoftly {
-                human.battlefield.card("Thran Dynamo")
+                human.battlefield.card("Hedron Archive")
                 human.battlefield.card("Mox Amber").isTapped shouldBe false
                 human.manaPool.totalMana() shouldBe 0
             }
