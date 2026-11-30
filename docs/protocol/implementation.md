@@ -239,6 +239,7 @@ Leyline cannot play at all is `absent`.
 | [Ascend](mechanics/Ascend.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `AnnotationBuilder.citysBlessingDesignation` | `implemented` |
 | [Backup](mechanics/Backup.md) | `TargetingWindowCapture`, `ProjectionCardReferences` | `implemented` |
 | [BattleCry](mechanics/BattleCry.md) | `MechanicAnnotations`, `AnnotationPipeline` | `partial` |
+| [BeamMeUp](mechanics/BeamMeUp.md) | `CastRails`, `PlayerController.chooseCardsForCost`, `OneShotPayCostsMaterializer` | `implemented` |
 | [Behold](mechanics/Behold.md) | `AnnotationBuilder.castingTimeOption` | `partial` |
 | Blight | `DeferredCastCostPlanMaterializer`, `DeferredCastCostPlan` | `implemented` |
 | Blitz | `CastRails`, `BoundCard` | `implemented` |

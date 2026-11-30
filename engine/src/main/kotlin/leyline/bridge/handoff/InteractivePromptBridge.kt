@@ -905,6 +905,9 @@ enum class PromptSemantic {
     /** Ninjutsu's "return an unblocked attacker" activation cost. */
     ReturnUnblockedAttackerCost,
 
+    /** Beam me up's "return a creature you control" cast cost. */
+    ReturnCreatureCost,
+
     /** Convoke's tap-creature cost payment. */
     ConvokeCost,
 

@@ -23,6 +23,7 @@ that flag described under [designations](../designations/README.md).
 | [Ascend](Ascend.md) | Count, blessing | Seat-owned permanent count that grants the city's blessing at ten. |
 | [Backup](Backup.md) | Enters trigger, target step, counters | Enters trigger that puts +1/+1 counters on a target creature. |
 | [BattleCry](BattleCry.md) | Attack trigger, pump | Attack trigger that gives each other attacker +1/+0. |
+| [BeamMeUp](BeamMeUp.md) | Graveyard Cast, PayCostsReq return cost, CastingTimeOption, exile on leaving the stack | Casts an instant or sorcery from the graveyard by returning a creature and exiles it afterwards. |
 | [Behold](Behold.md) | Cast submit, paid cost, hand reveal | Optional additional cost paid by revealing a qualifying card. |
 | Blight | Not yet characterized | Keyword action that puts -1/-1 counters on a creature its controller chooses, often as an additional cost. |
 | Blitz | Not yet characterized | Alternative cost that gives haste, draws a card when the creature dies, and sacrifices it at the next end step. |

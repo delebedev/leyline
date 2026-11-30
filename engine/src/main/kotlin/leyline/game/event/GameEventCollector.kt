@@ -28,6 +28,7 @@ import leyline.bridge.types.SeatId
 import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.CastRails
 import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.ZoneIds
@@ -313,7 +314,9 @@ class GameEventCollector(
                 bridge.cardRepository.findGenericAlternativeCostAbilityGrpId(grpId) ?: 0
             } else if (grpId != 0 && keywordId != null) {
                 eventSa?.let { bridge.abilityIdentities.grantedKeywordAbilityGrpId(it, AbilityIdentityLedger.Site.Event) }
-                    ?: bridge.cardRepository.findKeywordAbilityGrpId(grpId, keywordId) ?: 0
+                    ?: bridge.cardRepository.findKeywordAbilityGrpId(grpId, keywordId)
+                    ?: CastRails.unboundKeywordRow(keywordId)
+                    ?: 0
             } else {
                 eventSa
                     ?.takeIf { it.hostCard?.id == card.id }

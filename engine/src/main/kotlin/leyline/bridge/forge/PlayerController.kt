@@ -1388,12 +1388,12 @@ class PlayerController(
             when (cpl) {
                 is CostDiscard -> PromptSemantic.SelectNDiscard
                 is CostReturn ->
-                    if (cpl.type.contains("attacking+unblocked") ||
-                        cpl.descriptiveType.contains("unblocked attacker", ignoreCase = true)
-                    ) {
-                        PromptSemantic.ReturnUnblockedAttackerCost
-                    } else {
-                        PromptSemantic.Generic
+                    when {
+                        cpl.type.contains("attacking+unblocked") ||
+                            cpl.descriptiveType.contains("unblocked attacker", ignoreCase = true) ->
+                            PromptSemantic.ReturnUnblockedAttackerCost
+                        sa.isBeamMeUp -> PromptSemantic.ReturnCreatureCost
+                        else -> PromptSemantic.Generic
                     }
                 is CostSacrifice -> PromptSemantic.SelectNCostSacrifice
                 is CostEnlist -> PromptSemantic.EnlistCost

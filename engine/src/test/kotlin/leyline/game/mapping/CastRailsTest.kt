@@ -146,6 +146,24 @@ class CastRailsTest :
             }
         }
 
+        test("Beam me up graveyard rail binds the card's row, else the keyword's base row") {
+            val beamMeUp = CastRails.fromGraveyard.first { it.kind == AltCostKind.BEAM_ME_UP }
+            val beamRow =
+                AltCostBinding(
+                    keywordBaseId = KeywordAbilityIds.BEAM_ME_UP,
+                    abilityGrpId = 7401,
+                    manaCost = listOf(ManaColor.Generic to 2, ManaColor.Blue_afc9 to 1),
+                )
+            assertSoftly {
+                resolveAltGrpId(beamMeUp, listOf(beamRow), payCostPairs = emptyList()) shouldBe beamRow.abilityGrpId
+                resolveAltGrpId(beamMeUp, emptyList(), payCostPairs = emptyList()) shouldBe KeywordAbilityIds.BEAM_ME_UP
+                beamMeUp.namesGrantedKeywordRow(listOf(beamRow)) shouldBe false
+                beamMeUp.namesGrantedKeywordRow(emptyList()) shouldBe true
+                CastRails.unboundKeywordRow(KeywordAbilityIds.BEAM_ME_UP) shouldBe KeywordAbilityIds.BEAM_ME_UP
+                CastRails.unboundKeywordRow(KeywordAbilityIds.FLASHBACK) shouldBe null
+            }
+        }
+
         test("graveyard rails declare client-visible source projection") {
             val flashback = CastRails.fromGraveyard.first { it.kind == AltCostKind.FLASHBACK }
             val disturb = CastRails.fromGraveyard.first { it.kind == AltCostKind.DISTURB }
@@ -241,6 +259,7 @@ class CastRailsTest :
                 CastRails.fromGraveyard.map { it.kind } shouldContainExactly
                     listOf(
                         AltCostKind.FLASHBACK,
+                        AltCostKind.BEAM_ME_UP,
                         AltCostKind.DISTURB,
                         AltCostKind.ESCAPE,
                         AltCostKind.JUMP_START,

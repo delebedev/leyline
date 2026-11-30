@@ -1,0 +1,18 @@
+[metadata]
+Name:Beam Me Up - Energize
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Cast Energize from the graveyard for its beam me up cost, returning Grizzly Bears, to bounce Colossal Dreadmaw.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humangraveyard=Energize
+humanbattlefield=Island;Island;Island;Island;Grizzly Bears
+humanlibrary=Island;Island;Island
+aibattlefield=Colossal Dreadmaw
+ailibrary=Forest;Forest;Forest
