@@ -674,7 +674,10 @@ private fun awaitEngineParked(
     engine: Thread,
 ) {
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-    while (bridge.actionBridge(SeatId(1)).getPending() == null && engine.isAlive && System.nanoTime() < deadline) {
+
+    fun parked() = bridge.actionBridge(SeatId(1)).getPending() != null || !engine.isAlive
+    while (!parked() && System.nanoTime() < deadline) {
         Thread.onSpinWait()
     }
+    check(parked()) { "engine did not park at a stop or finish within 5 s" }
 }
