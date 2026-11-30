@@ -53,9 +53,11 @@ appears as the cast ability rather than as an alternative.
 
 ## Resolution lifecycle
 
-1. The spell's effect resolves.
+1. The spell's effect resolves between `ResolutionStart` and
+   `ResolutionComplete`.
 2. The spell gets a new instance ID and moves Stack to Exile with `category`
-   `Resolve`.
+   `Resolve`
+   ([ZoneTransfer.resolve-redirected](../annotations/ZoneTransfer.md#ZoneTransfer.resolve-redirected)).
 
 The card thus passes through three instance IDs: graveyard, stack and exile.
 The discarded card has its own new graveyard ID.

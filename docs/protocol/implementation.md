@@ -165,7 +165,7 @@ Rows are grouped by family and sorted by entity name.
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
-| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer` | `partial` |
+| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer` | `partial` |
 
 Annotation types without a page have no Contract to check. This table records
 only whether Leyline emits each one and which builder owns it. A type moves to
@@ -293,7 +293,7 @@ Leyline cannot play at all is `absent`.
 | [OpeningHand](mechanics/OpeningHand.md) | `PlayerController.chooseSaToActivateFromOpeningHand`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
 | Opus | `OpusAbilityWordFeedBuilder`, `CastAbilityWordScanner` | `implemented` |
 | [Overload](mechanics/Overload.md) | `CastRails`, `GameEventCollector` | `partial` |
-| [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `implemented` |
+| [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `partial` |
 | PlayerControl | `PriorityLoopCoordinator`, `ActionMapper`, `SnapshotCapture`, `ZoneMapper` | `partial` |
 | [PowerUp](mechanics/PowerUp.md) | `AbilityExhaustionFactsCapture` | `implemented` |
 | Proliferate | `ChooseEntitiesPlanner` | `implemented` |
@@ -1565,6 +1565,16 @@ grouped by family, then by entity.
     `alternateCostGrpId`, without `castAbilityGrpId`.
   - Leyline: also sets `castAbilityGrpId` on the row.
   - Owner: `GameEventCollector`
+
+#### Paradigm
+
+- **`diverges`** — [Paradigm.self-exile](mechanics/Paradigm.md#Paradigm.self-exile)
+  - Contract: a resolving Paradigm spell moves Stack to Exile with `category`
+    `Exile` after its `ResolutionComplete` in the same GSM.
+  - Leyline: moves it with `category` `Exile` but publishes no
+    `ResolutionStart` or `ResolutionComplete` for the spell, because those
+    rows follow the `Resolve` category.
+  - Owner: `TransferAnnotations.annotationsForTransfer`, `ZoneTransferDetector`
 
 #### Prowess
 

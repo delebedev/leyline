@@ -1,5 +1,6 @@
 package leyline.testkit
 
+import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -77,3 +78,35 @@ fun List<GREToClientMessage>.firstGameObjectByIid(iid: Int): GameObjectInfo? =
 fun List<GREToClientMessage>.firstGsmIntroducing(iid: Int): GameStateMessage? =
     gameStateMessages()
         .firstOrNull { gsm -> gsm.gameObjectsList.any { it.instanceId == iid } }
+
+/**
+ * How the GSM that moves a spell off the Stack into [destZone] publishes that departure:
+ * the `ResolutionStart` and `ResolutionComplete` rows naming the spell's stack instance,
+ * and the move itself as `ZoneTransfer:<category>`, in emitted order. Exactly one GSM in
+ * the slice may carry such a move.
+ */
+fun List<GREToClientMessage>.stackDepartureRows(destZone: Int): List<String> {
+    fun AnnotationInfo.isDeparture() =
+        AnnotationType.ZoneTransfer_af5a in typeList &&
+            detailInt("zone_src") == ZoneIds.STACK &&
+            detailInt("zone_dest") == destZone
+    val annotations = gameStateMessages().single { gsm -> gsm.annotationsList.any { it.isDeparture() } }.annotationsList
+    val departure = annotations.single { it.isDeparture() }
+    val departedIid = departure.affectedIdsList.single()
+    val stackIid =
+        annotations
+            .lastOrNull { AnnotationType.ObjectIdChanged in it.typeList && it.detailInt("new_id") == departedIid }
+            ?.detailInt("orig_id") ?: departedIid
+    return annotations.mapNotNull { annotation ->
+        when {
+            annotation == departure -> "ZoneTransfer:${annotation.detailString("category")}"
+            annotation.affectorId != stackIid -> null
+            AnnotationType.ResolutionStart in annotation.typeList -> "ResolutionStart"
+            AnnotationType.ResolutionComplete in annotation.typeList -> "ResolutionComplete"
+            else -> null
+        }
+    }
+}
+
+/** A resolved spell's departure from the Stack (protocol: ResolutionComplete.before-resolve-transfer). */
+val RESOLVED_SPELL_DEPARTURE = listOf("ResolutionStart", "ResolutionComplete", "ZoneTransfer:Resolve")

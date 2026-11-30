@@ -6,11 +6,13 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.beInExileOf
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.stackDepartureRows
 
 class ReboundLifecycleTest :
     SessionTest({
@@ -32,10 +34,13 @@ class ReboundLifecycleTest :
             fullControl = true,
         ) {
             val firstTarget = human.battlefield.iid("Grizzly Bears")
+            val handCastStart = messageSnapshot()
             castSpellByName("Ephemerate").shouldBeTrue()
             selectTargets(listOf(firstTarget))
             passUntilResolved()
             assertSoftly {
+                messagesSince(handCastStart).stackDepartureRows(ZoneIds.EXILE).take(2) shouldBe
+                    listOf("ResolutionStart", "ResolutionComplete")
                 "Ephemerate" should beInExileOf(human)
                 "Ephemerate" should beMissingFrom(ZoneType.Graveyard, human)
                 "Grizzly Bears" should beOnBattlefieldOf(human)

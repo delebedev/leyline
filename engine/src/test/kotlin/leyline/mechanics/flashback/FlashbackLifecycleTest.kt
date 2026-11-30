@@ -6,9 +6,11 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.ZoneIds
+import leyline.testkit.RESOLVED_SPELL_DEPARTURE
 import leyline.testkit.SessionTest
 import leyline.testkit.detailString
 import leyline.testkit.gameStateMessages
+import leyline.testkit.stackDepartureRows
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 private val PUZZLE =
@@ -39,6 +41,7 @@ class FlashbackLifecycleTest :
             castSpellByName("Think Twice").shouldBeTrue()
             passPriority()
             val handResolveMessages = messagesSince(handCastStart)
+            handResolveMessages.stackDepartureRows(ZoneIds.P1_GRAVEYARD) shouldBe RESOLVED_SPELL_DEPARTURE
             val handResolveFrame =
                 handResolveMessages
                     .gameStateMessages()
@@ -78,9 +81,12 @@ class FlashbackLifecycleTest :
             }
 
             val handBeforeFlashback = human.getZone(ZoneType.Hand).size()
+            val flashbackCastStart = messageSnapshot()
             castFromGraveyard("Think Twice").shouldBeTrue()
 
             assertSoftly {
+                // protocol: ZoneTransfer.resolve-redirected
+                messagesSince(flashbackCastStart).stackDepartureRows(ZoneIds.EXILE) shouldBe RESOLVED_SPELL_DEPARTURE
                 human.getZone(ZoneType.Hand).size() shouldBe handBeforeFlashback + 1
                 human
                     .getZone(ZoneType.Exile)
