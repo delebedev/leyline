@@ -430,6 +430,35 @@ class AbilityRegistryTest :
             }
         }
 
+        test("both events of a two-event trigger map to its one row when an activated row leads") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Inferno Titan", ZoneType.Battlefield).card
+            val cardData =
+                CardData(
+                    grpId = 37428,
+                    titleId = 0,
+                    power = "6",
+                    toughness = "6",
+                    colors = emptyList(),
+                    types = emptyList(),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = listOf(1097 to 0, 92958 to 0),
+                    abilityKinds = listOf(SlotKind.Activated, SlotKind.Intrinsic),
+                    abilityCategories = listOf(1, 2),
+                    manaCost = emptyList(),
+                )
+            val pump = card.spellAbilities.single { it.isActivatedAbility && it.isIntrinsic }
+
+            val registry = AbilityRegistry.build(card, cardData)
+
+            assertSoftly {
+                card.triggers.map { it.isSecondary } shouldBe listOf(false, true)
+                card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe listOf(92958, 92958)
+                registry.forSpellAbility(pump) shouldBe 1097
+            }
+        }
+
         test("mana slot interleaved before activated land ability does not shift mapping") {
             val cardName = "Racers' Ring"
             val (b, _, _) = startWithBoard { _, _, _ -> }

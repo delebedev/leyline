@@ -23,6 +23,7 @@ import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.resolutionGrantedAbilityVariables
+import leyline.game.mapping.ZoneMapper
 
 /**
  * Maps stable Forge definition IDs (SpellAbility, Trigger, StaticAbility) to client
@@ -375,6 +376,7 @@ class AbilityRegistry private constructor(
                 } else {
                     mapKeywords(card, cardData, rowKeywords, saMap, staticMap, triggerMap, keywordFamilies, keywordSlotIndices)
                 }
+            mapChapterTriggers(card, cardData, triggerMap)
             repeat(keywordRows.unbound.size) {
                 ledger?.record(AbilityIdentityLedger.Site.KeywordSlot, AbilityLookup.Missing(AbilityLookupMiss.NoRow))
             }
@@ -660,7 +662,8 @@ class AbilityRegistry private constructor(
         }
 
         /** Map card-specific intrinsic triggers when Arena's remaining
-         *  intrinsic slots line up exactly with Forge's unclaimed triggers.
+         *  intrinsic slots line up exactly with Forge's unclaimed triggers,
+         *  counting a two-event trigger once.
          *  Mixed static+trigger layouts keep the legacy fallback until CardData
          *  carries trigger/static categories separately. */
         private fun mapUnclaimedIntrinsicTriggers(
@@ -686,9 +689,45 @@ class AbilityRegistry private constructor(
                             cardData.abilityKinds[idx] == SlotKind.Intrinsic
                         }
                 }
-            if (intrinsicSlots.size != triggers.size) return
-            for ((trig, slotIdx) in triggers.zip(intrinsicSlots)) {
-                triggerMap[trig.definitionId] = abilityIds[slotIdx].first
+            if (intrinsicSlots.size == triggers.size) {
+                for ((trig, slotIdx) in triggers.zip(intrinsicSlots)) {
+                    triggerMap[trig.definitionId] = abilityIds[slotIdx].first
+                }
+                return
+            }
+            // A trigger printed for two events ("enters or dies") is scripted as a primary trigger plus a
+            // `Secondary` trigger repeating its description, and has one catalog row for both.
+            val primaryOf =
+                triggers.associateWith { trig ->
+                    if (!trig.isSecondary) {
+                        trig
+                    } else {
+                        triggers.singleOrNull {
+                            !it.isSecondary && it.getParam("TriggerDescription") == trig.getParam("TriggerDescription")
+                        } ?: trig
+                    }
+                }
+            val primaries = triggers.filter { primaryOf[it] == it }
+            if (intrinsicSlots.size != primaries.size) return
+            val rows = primaries.zip(intrinsicSlots).associate { (trig, slotIdx) -> trig to abilityIds[slotIdx].first }
+            for (trig in triggers) {
+                triggerMap[trig.definitionId] = rows.getValue(primaryOf.getValue(trig))
+            }
+        }
+
+        /**
+         * Map each Saga chapter trigger to its own chapter row. The Chapter keyword binds every chapter trigger to
+         * one row.
+         */
+        private fun mapChapterTriggers(
+            card: Card,
+            cardData: CardData,
+            triggerMap: MutableMap<Int, Int>,
+        ) {
+            if (cardData.abilityCategories.size != cardData.abilityIds.size) return
+            for (trig in card.triggers.orEmpty()) {
+                val chapter = trig.chapter?.takeIf { it >= 1 } ?: continue
+                ZoneMapper.chapterGrpIdFromCardData(cardData, chapter)?.let { triggerMap[trig.definitionId] = it }
             }
         }
 

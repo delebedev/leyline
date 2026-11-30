@@ -1,0 +1,12 @@
+name: "Dwalin, Weaponmaster"
+grpId: 103534
+titleId: 1113811
+abilities:
+  - id: 6
+    textId: 158
+    category: 3
+  - id: 205234
+    textId: 1113814
+    category: 2
+    subCategory: 10
+expansionCode: "HOB"
