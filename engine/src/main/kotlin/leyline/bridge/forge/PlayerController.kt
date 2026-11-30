@@ -233,7 +233,7 @@ class PlayerController(
     OwnerContext {
     private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime)
     private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime)
-    private val cardNameInputGate = CardNameInputGate(actionBridge, interactionRuntime)
+    private val cardNameInputGate = CardNameInputGate(interactionRuntime)
     private val spellExecutor = SpellExecutor(game, player, bridge)
     private val targetingCoordinator =
         TargetingCoordinator(
@@ -1875,13 +1875,13 @@ class PlayerController(
         params: MutableMap<String, Any>?,
     ): List<SpellAbility> = chooseModeForAbility(sa, spells.map { it as AbilitySub }.toMutableList(), num, num, false)
 
-    /** Retain Forge's final card-validity loop under one engine-thread input deadline. */
+    /** Forge's inherited validity loop re-asks after a rejected face; the re-ask tells the player why. */
     override fun chooseCardName(
         sa: SpellAbility,
         cpp: Predicate<ICardFace>,
         valid: String,
         message: String,
-    ): String = cardNameInputGate.withChoiceDeadline { super.chooseCardName(sa, cpp, valid, message) }
+    ): String = cardNameInputGate.withValidityRetries { super.chooseCardName(sa, cpp, valid, message) }
 
     /**
      * Inherited unrestricted input materializes the catalog and defaults through the GUI.

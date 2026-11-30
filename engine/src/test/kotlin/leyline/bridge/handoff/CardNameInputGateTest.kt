@@ -7,10 +7,19 @@ import forge.game.card.CardCollectionView
 import forge.game.spellability.SpellAbility
 import forge.player.PlayerControllerHuman
 import io.kotest.assertions.assertSoftly
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import leyline.copilot.DefaultDecisions
+import leyline.copilot.SimDecision
+import leyline.game.bundle.CardNameInteractionMaterializer
+import leyline.game.bundle.LogicalSequencePlanner
+import leyline.game.state.ProjectionState
 import leyline.testkit.BoardTest
-import java.util.concurrent.TimeUnit
+import leyline.testkit.MatchFlowHarness
+import leyline.tooling.simclient.ActionAttemptLedger
+import leyline.tooling.simclient.GreedyPromptPolicy
+import leyline.tooling.simclient.SimPromptLedger
+import leyline.tooling.simclient.SimPromptResponseValue
 import java.util.function.Predicate
 
 class CardNameInputGateTest :
@@ -32,65 +41,52 @@ class CardNameInputGateTest :
             ailibrary=Plains
             """.trimIndent()
 
-        test("inherited card validity retries share the original monotonic deadline") {
+        fun nameController(
+            board: leyline.testkit.Board,
+            gate: CardNameInputGate,
+        ) = object : PlayerControllerHuman(board.game, board.human, board.human.lobbyPlayer) {
+            override fun chooseCardName(
+                sa: SpellAbility,
+                cpp: Predicate<ICardFace>,
+                valid: String,
+                message: String,
+            ): String = gate.withValidityRetries { super.chooseCardName(sa, cpp, valid, message) }
+
+            override fun chooseSingleCardFace(
+                sa: SpellAbility,
+                message: String,
+                cpp: Predicate<ICardFace>,
+                name: String,
+            ): ICardFace = gate.await(sa, message, cpp)
+        }
+
+        test("a name Forge's validity check rejects is re-asked with validation feedback") {
             val board = startPuzzleAtMain1(puzzle)
-            val source = board.human.getCardsIn(forge.game.zone.ZoneType.Hand).first()
-            val sa = source.spellAbilities.first()
-            var now = 0L
-            val timeouts = mutableListOf<Long>()
+            val sa =
+                board.human
+                    .getCardsIn(forge.game.zone.ZoneType.Hand)
+                    .first()
+                    .spellAbilities
+                    .first()
+            val feedback = mutableListOf<String?>()
             val answers = ArrayDeque(listOf("Forest", "Grizzly Bears"))
-            val runtime =
-                NameRuntime { _, timeout ->
-                    timeouts += timeout
-                    now += TimeUnit.MILLISECONDS.toNanos(100)
-                    answers.removeFirst()
-                }
-            val gate = CardNameInputGate(null, runtime) { now }
-            val controller =
-                object : PlayerControllerHuman(board.game, board.human, board.human.lobbyPlayer) {
-                    override fun chooseSingleCardFace(
-                        sa: SpellAbility,
-                        message: String,
-                        cpp: Predicate<ICardFace>,
-                        name: String,
-                    ): ICardFace = gate.await(sa, message, cpp)
-                }
-            gate.withChoiceDeadline { controller.chooseCardName(sa, Predicate { true }, "Creature", "Name a creature card.") } shouldBe
+            val gate =
+                CardNameInputGate(
+                    NameRuntime { interaction ->
+                        feedback += interaction.validationMessage
+                        answers.removeFirst()
+                    },
+                )
+            nameController(board, gate).chooseCardName(sa, Predicate { true }, "Creature", "Name a creature card.") shouldBe
                 "Grizzly Bears"
-            timeouts shouldBe listOf(45_000L, 44_900L)
-        }
-
-        test("exceptions restore the deadline scope and an independent choice gets a fresh budget") {
-            val board = startPuzzleAtMain1(puzzle)
-            val sa =
-                board.human
-                    .getCardsIn(forge.game.zone.ZoneType.Hand)
-                    .first()
-                    .spellAbilities
-                    .first()
-            var now = 0L
-            val timeouts = mutableListOf<Long>()
-            val gate =
-                CardNameInputGate(
-                    null,
-                    NameRuntime { _, timeout ->
-                        timeouts += timeout
-                        "Island"
-                    },
-                ) { now }
-            shouldThrow<IllegalStateException> {
-                gate.withChoiceDeadline {
-                    now = TimeUnit.MILLISECONDS.toNanos(30_000)
-                    error("interrupted validation")
-                }
-            }
             assertSoftly {
-                gate.withChoiceDeadline { gate.await(sa, "Name a card.", Predicate { true }) }.name shouldBe "Island"
-                timeouts shouldBe listOf(45_000L)
+                feedback.size shouldBe 2
+                feedback[0] shouldBe null
+                feedback[1] shouldNotBe null
             }
         }
 
-        test("validation cannot return a name after its deadline") {
+        test("bot policies move past a name Forge's validity check rejects") {
             val board = startPuzzleAtMain1(puzzle)
             val sa =
                 board.human
@@ -98,30 +94,60 @@ class CardNameInputGateTest :
                     .first()
                     .spellAbilities
                     .first()
-            var now = 0L
-            val timeouts = mutableListOf<Long>()
+            val planner = LogicalSequencePlanner()
+            val bot = MatchFlowHarness()
+            val copilot = mutableListOf<SimDecision.CardName?>()
             val gate =
                 CardNameInputGate(
-                    null,
-                    NameRuntime { _, timeout ->
-                        timeouts += timeout
-                        check(timeout > 0) { "expired" }
-                        now = TimeUnit.MILLISECONDS.toNanos(45_000)
-                        "Island"
+                    NameRuntime { interaction ->
+                        check(copilot.size < 2) { "The bot repeated a rejected name" }
+                        val request =
+                            CardNameInteractionMaterializer
+                                .prepare(1, ProjectionState(), planner, interaction)
+                                .bundle.messages
+                                .single { it.hasStringInputReq() }
+                        copilot += DefaultDecisions.cardName(request)
+                        bot.allMessages += request
+                        val prompt = checkNotNull(SimPromptLedger(bot).activePrompt())
+                        val answer = GreedyPromptPolicy(bot).respondToPrompt(prompt, ActionAttemptLedger { 1 }).value
+                        ((answer as SimPromptResponseValue.Decision).decision as SimDecision.CardName).name
                     },
-                ) { now }
-            shouldThrow<IllegalStateException> { gate.withChoiceDeadline { gate.await(sa, "Name a card.", Predicate { true }) } }
-            timeouts shouldBe listOf(45_000L, 0L)
+                )
+            nameController(board, gate).chooseCardName(sa, Predicate { true }, "Card.nonCreature", "Name a noncreature card.") shouldBe
+                DefaultDecisions.CARD_NAME_CANDIDATES[1]
+            copilot shouldBe listOf(SimDecision.CardName(DefaultDecisions.CARD_NAME_CANDIDATES[0]), null)
+        }
+
+        test("unknown or oversized names re-prompt with feedback instead of resolving a face") {
+            val board = startPuzzleAtMain1(puzzle)
+            val sa =
+                board.human
+                    .getCardsIn(forge.game.zone.ZoneType.Hand)
+                    .first()
+                    .spellAbilities
+                    .first()
+            val feedback = mutableListOf<String?>()
+            val answers = ArrayDeque(listOf("Not A Card", "x".repeat(CardNameInputGate.MAX_INPUT_LENGTH + 1), " Island "))
+            val gate =
+                CardNameInputGate(
+                    NameRuntime { interaction ->
+                        feedback += interaction.validationMessage
+                        answers.removeFirst()
+                    },
+                )
+            assertSoftly {
+                gate.await(sa, "Name a card.", Predicate { true }).name shouldBe "Island"
+                feedback.first() shouldBe null
+                feedback.drop(1).all { it != null } shouldBe true
+                feedback.size shouldBe 3
+            }
         }
     })
 
 private class NameRuntime(
-    private val answer: (BlockingInteraction.CardName, Long) -> String,
+    private val answer: (BlockingInteraction.CardName) -> String,
 ) : BlockingInteractionRuntime {
-    override fun awaitCardName(
-        interaction: BlockingInteraction.CardName,
-        timeoutMs: Long,
-    ): String = answer(interaction, timeoutMs)
+    override fun awaitCardName(interaction: BlockingInteraction.CardName): String = answer(interaction)
 
     override fun awaitOptional(
         interaction: BlockingInteraction.Optional,

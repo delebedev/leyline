@@ -301,7 +301,7 @@ internal open class GreedyPromptPolicy(
     /**
      * Each re-asked card-name prompt for the same source reports one rejected name, so the
      * run of rejected prompts ending at [prompt] selects the next candidate. Failing once
-     * every candidate is rejected ends the row instead of waiting for the engine deadline.
+     * every candidate is rejected ends the row, since the prompt waits for a valid name.
      */
     private fun respondCardName(prompt: ActivePrompt): SimDecision {
         val sourceId = prompt.msg.stringInputReq.sourceId
