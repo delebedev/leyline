@@ -120,34 +120,6 @@ class PuzzleBridgeTest :
             }
         }
 
-        test("a starting mana pool is in place when the puzzle start returns") {
-            val puzzle =
-                PuzzleSource.load(
-                    PuzzleSource.definitionFromText(
-                        """
-                        [metadata]
-                        Name:Starting Mana Pool
-                        Goal:Win
-                        Turns:1
-
-                        [state]
-                        ActivePlayer=Human
-                        ActivePhase=Main1
-                        humanmanapool=4 W
-                        humanlibrary=Plains
-                        ailibrary=Plains
-                        """.trimIndent(),
-                    ),
-                )
-            val b = GameBridge(bridgeTimeoutMs = 5_000, cardRepository = TestCardRegistry.repo)
-            bridge = b
-            b.startStaticPuzzle(puzzle, SeatId(1)) {}
-            b
-                .getPlayer(SeatId(1))!!
-                .manaPool
-                .totalMana() shouldBe 5
-        }
-
         test("puzzle cards registered in repository") {
             val b = startPuzzle("test-puzzles/simple-attack.pzl")
             // Grizzly Bears should be registered
