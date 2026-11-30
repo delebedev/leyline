@@ -106,13 +106,16 @@ class EmpowerJaceTest :
             val minusOne = JACE_MINUS_ONE
             val minusThree = JACE_MINUS_THREE
             offeredActivations(jaceIid).map { it.abilityGrpId } shouldContainExactlyInAnyOrder listOf(minusOne, minusThree)
-            val minusOneStart = messageSnapshot()
             submitAction(offeredActivations(jaceIid).single { it.abilityGrpId == minusOne })
             passUntil(maxPasses = 5) { latestMessage { it.hasGroupReq() } != null }.shouldBeTrue()
             val surveilled = latestMessage { it.hasGroupReq() }.shouldNotBeNull()
             respondToGroupReq(emptyList(), surveilled.groupReq.instanceIdsList)
             passUntilResolved()
-            passUntil(maxPasses = 5) { messagesSince(minusOneStart).any { it.hasActionsAvailableReq() } }.shouldBeTrue()
+            // The surveil choice is answered during resolution, so an offer after it follows the resolved stack.
+            val surveilIndex = allMessages.indexOfLast { it.hasGroupReq() }
+            passUntil(maxPasses = 5) {
+                game().stack.isEmpty && allMessages.indexOfLast { it.hasActionsAvailableReq() } > surveilIndex
+            }.shouldBeTrue()
             assertSoftly {
                 phase() shouldBe "MAIN1"
                 jace.getCounters(CounterEnumType.LOYALTY) shouldBe 3
