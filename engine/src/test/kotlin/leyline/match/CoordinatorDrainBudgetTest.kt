@@ -70,7 +70,7 @@ class CoordinatorDrainBudgetTest :
                     engineFailure.get() shouldBe receiverFailure.get()
                     bridge.cutCoordinator.failure() shouldBe receiverFailure.get()
                     receiverFailure.get()?.cause?.message shouldBe
-                        "Synchronization drain exceeded its 50000 ms limit after 5 synchronization stops"
+                        "Synchronization drain exceeded its 50000 ms limit after 5 synchronization stops without stack progress"
                     sink.gameStateIds.size shouldBeGreaterThanOrEqual 5
                     sink.gameStateIds.distinct().size shouldBe sink.gameStateIds.size
                 }
@@ -157,6 +157,102 @@ class CoordinatorDrainBudgetTest :
                         .getPending()
                         ?.state
                         ?.kind shouldBe PendingActionKind.PRIORITY
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
+        test("a finite chain that shrinks the stack at every stop continues past the stop limit and the ceiling") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 10_000
+            val clock = AtomicLong()
+            val stepNanos = TimeUnit.SECONDS.toNanos(30)
+            // Three turn steps with an empty stack, then one land drop puts 20 landfall triggers on
+            // the stack and each stop resolves one: 23 stops and 690 s, past the stop limit, the
+            // total time and the ceiling, with only four stops that did not shrink the stack.
+            val engine =
+                Thread {
+                    runCatching {
+                        for (stackSize in listOf(0, 0, 0) + (20 downTo 1)) {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState(stackSize))
+                            clock.addAndGet(stepNanos)
+                        }
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
+                    }
+                }.also { it.start() }
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                val sink = DrainBudgetSink()
+                assertSoftly {
+                    drainCoordinatorBarrier(
+                        sink,
+                        bridge,
+                        SeatId(1),
+                        drainTimeoutMs = 50_000,
+                        drainStopLimit = 5,
+                        drainCeilingMs = 200_000,
+                        nowNanos = clock::get,
+                    ).sent shouldBe true
+                    clock.get() shouldBe 23 * stepNanos
+                    bridge.cutCoordinator.failure() shouldBe null
+                    bridge
+                        .actionBridge(SeatId(1))
+                        .getPending()
+                        ?.state
+                        ?.kind shouldBe PendingActionKind.PRIORITY
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
+        test("an endless stream that refills its stack between stops terminalizes at the stalled-stop limit") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 10_000
+            val clock = AtomicLong()
+            // Every other stop shrinks the stack and every other refills it, so half the stops stall.
+            val engine =
+                Thread {
+                    runCatching {
+                        var stackSize = 2
+                        while (true) {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState(stackSize))
+                            clock.addAndGet(TimeUnit.SECONDS.toNanos(30))
+                            stackSize = 3 - stackSize
+                        }
+                    }
+                }.also { it.start() }
+            val receiverFailure = AtomicReference<Throwable>()
+            val receiverDone = CountDownLatch(1)
+            val sink = DrainBudgetSink()
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                Thread {
+                    runCatching {
+                        drainCoordinatorBarrier(
+                            sink,
+                            bridge,
+                            SeatId(1),
+                            drainTimeoutMs = 50_000,
+                            drainStopLimit = 5,
+                            drainCeilingMs = 1_000_000,
+                            nowNanos = clock::get,
+                        )
+                    }.onFailure(receiverFailure::set)
+                    receiverDone.countDown()
+                }.start()
+                assertSoftly {
+                    receiverDone.await(5_000, TimeUnit.MILLISECONDS) shouldBe true
+                    (receiverFailure.get() is PlaybackTerminalFailure) shouldBe true
+                    receiverFailure.get()?.cause?.message shouldBe
+                        "Synchronization drain exceeded its 50000 ms limit after 5 synchronization stops without stack progress"
                 }
             } finally {
                 runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
@@ -438,13 +534,14 @@ class CoordinatorDrainBudgetTest :
         }
     })
 
-private fun syncState() =
+private fun syncState(stackSize: Int = 0) =
     PendingActionState(
         phase = "CLEANUP",
         turn = 15,
         activePlayerId = 1,
         priorityPlayerId = 1,
         kind = PendingActionKind.SYNC_ONLY,
+        stackSize = stackSize,
     )
 
 private class DrainBudgetSink : GreMessageSink {

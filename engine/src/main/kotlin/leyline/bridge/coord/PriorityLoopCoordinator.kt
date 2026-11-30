@@ -126,6 +126,7 @@ class PriorityLoopCoordinator(
                                 autoResolve = (decision as PriorityWindowDecision.Present).autoResolve,
                             )
                         },
+                    stackSize = game.stack.size(),
                 )
             val action = actionBridge.awaitAction(state, priorityCandidates.takeIf { mode == PriorityWindowMode.Visible })
             actionBridge.armSynchronizationContinuation(state.synchronizationContinuation)

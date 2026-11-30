@@ -41,13 +41,16 @@ internal data class DrainOutcome(
 /**
  * Deliver committed batches, then release each exact synchronization stop observed at the boundary.
  *
- * Two limits end a drain that keeps releasing synchronization stops. Once it has released
- * [drainStopLimit] stops, it fails after [drainTimeoutMs] in total. At any stop count it
- * fails after [drainCeilingMs]. Total time alone cannot separate unbounded automatic work
- * from a finite chain whose AI decisions are slow on the host, so a chain below the stop
- * limit may run past [drainTimeoutMs]. An endless automatic stream therefore holds the
- * session lock for at most [drainCeilingMs]. A drain whose engine publishes nothing more
- * returns without failure when one priority wait expires.
+ * The limits count only stalled stops: a released stop whose stack is not smaller than at the
+ * previously released stop. A stop that shrinks the stack is progress, and neither it nor the
+ * time the engine took to reach it is charged. Once the drain has released [drainStopLimit]
+ * stalled stops, it fails after [drainTimeoutMs] of stalled time. At any count it fails after
+ * [drainCeilingMs] of stalled time. A long finite chain, such as one trigger per creature
+ * resolving one by one, therefore runs to completion however slow each resolution is.
+ * Stack size is a non-negative integer, so consecutive shrinking stops are bounded by the stack
+ * at the first of them: an endless stream keeps producing stalled stops and still terminalizes.
+ * A drain whose engine publishes nothing more returns without failure when one priority wait
+ * expires.
  */
 internal fun drainCoordinatorBarrier(
     sink: GreMessageSink,
@@ -63,19 +66,32 @@ internal fun drainCoordinatorBarrier(
     val startedNanos = nowNanos()
     val totalDeadlineNanos = startedNanos + drainTimeoutMs * 1_000_000
     val ceilingDeadlineNanos = startedNanos + drainCeilingMs * 1_000_000
-    var releasedStops = 0
+    var stalledStops = 0
+    var progressNanos = 0L
+    var lastReleasedNanos = startedNanos
+    var lastReleasedStackSize: Int? = null
     var outcome = DrainOutcome(sent = false)
 
+    fun recordReleasedStop(stackSize: Int) {
+        val now = nowNanos()
+        val shrank = lastReleasedStackSize?.let { stackSize < it } ?: false
+        if (shrank) progressNanos += now - lastReleasedNanos else stalledStops++
+        lastReleasedNanos = now
+        lastReleasedStackSize = stackSize
+    }
+
     fun remainingMs(): Long {
-        val stopLimitReached = releasedStops >= drainStopLimit
-        val deadlineNanos = if (stopLimitReached) minOf(totalDeadlineNanos, ceilingDeadlineNanos) else ceilingDeadlineNanos
+        val stopLimitReached = stalledStops >= drainStopLimit
+        val totalNanos = totalDeadlineNanos + progressNanos
+        val ceilingNanos = ceilingDeadlineNanos + progressNanos
+        val deadlineNanos = if (stopLimitReached) minOf(totalNanos, ceilingNanos) else ceilingNanos
         val remaining = deadlineNanos - nowNanos()
         if (remaining <= 0) {
             val limit =
-                if (deadlineNanos == ceilingDeadlineNanos) {
+                if (deadlineNanos == ceilingNanos) {
                     "$drainCeilingMs ms ceiling"
                 } else {
-                    "$drainTimeoutMs ms limit after $releasedStops synchronization stops"
+                    "$drainTimeoutMs ms limit after $stalledStops synchronization stops without stack progress"
                 }
             bridge.cutCoordinator.failDrainUnlessVisibleOrGameOver(
                 seatId,
@@ -86,19 +102,21 @@ internal fun drainCoordinatorBarrier(
     }
     while (true) {
         remainingMs()
+        val synchronization =
+            bridge
+                .takeIf { it.cutCoordinator.committedGameOverOutcome() == null }
+                ?.actionBridge(seatId)
+                ?.getPending()
+                ?.takeIf { it.state.kind == leyline.bridge.handoff.PendingActionKind.SYNC_ONLY }
         val step =
             drainOneCoordinatorBarrier(
                 sink = sink,
-                synchronizationActionId =
-                    bridge
-                        .takeIf { it.cutCoordinator.committedGameOverOutcome() == null }
-                        ?.actionBridge(seatId)
-                        ?.getPending()
-                        ?.takeIf { it.state.kind == leyline.bridge.handoff.PendingActionKind.SYNC_ONLY }
-                        ?.actionId,
+                synchronizationActionId = synchronization?.actionId,
                 drainCommitted = { bridge.cutCoordinator.drain(seatId) },
                 completeSynchronization = { actionId ->
-                    bridge.actionBridge(seatId).completeSyncPass(actionId).also { if (it) releasedStops++ }
+                    bridge.actionBridge(seatId).completeSyncPass(actionId).also { released ->
+                        if (released) recordReleasedStop(checkNotNull(synchronization).state.stackSize)
+                    }
                 },
                 awaitNext = {
                     MatchReceiveProbe.inPhase(MatchReceivePhase.CoordinatorWait) {
