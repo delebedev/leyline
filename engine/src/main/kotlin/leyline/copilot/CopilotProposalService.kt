@@ -63,6 +63,54 @@ class CopilotProposalService(
             stampPrompt(proposal, prompt)
         }
 
+    /**
+     * Realize a caller-supplied decision for [prompt] through the same
+     * per-prompt steps [propose] uses for the Forge-AI decision. A decision
+     * the supplied vocabulary cannot express yields `unrealizable` with the
+     * missing piece as its reason. Nothing is submitted.
+     */
+    fun realize(
+        prompt: GREToClientMessage?,
+        supplied: SuppliedDecision,
+    ): CopilotProposal =
+        synchronized(consultationLock) {
+            if (prompt == null) {
+                return@synchronized CopilotProposalRealizer.unrealizable(
+                    GREMessageType.PromptReq,
+                    seatId.value,
+                    "no pending prompt for seat ${seatId.value}",
+                )
+            }
+            val proposal =
+                runCatching {
+                    when (val mapping = SuppliedDecisionMapper.map(supplied, prompt)) {
+                        is SuppliedMapping.Decision -> stepFor(mapping.decision, prompt, SUPPLIED_PLAN)
+                        SuppliedMapping.StartingPlayer -> startingPlayerProposal(prompt)
+                        is SuppliedMapping.Inexpressible -> CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, mapping.reason)
+                    }
+                }.getOrElse { t ->
+                    log.warn("supplied decision for {} failed: {}", prompt.type, t.message, t)
+                    CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "realize failed: ${t.message}")
+                }
+            stampPrompt(proposal, prompt)
+        }
+
+    /** Next deliverable step toward [decision] on [prompt]; iterative declarations diff against committed picks. */
+    private fun stepFor(
+        decision: SimDecision,
+        prompt: GREToClientMessage,
+        plan: String,
+    ): CopilotProposal =
+        when {
+            decision is SimDecision.SelectTargets && prompt.type == GREMessageType.SelectTargetsReq_695e ->
+                targetStep(prompt, decision, plan)
+            decision is SimDecision.DeclareAttackers && prompt.type == GREMessageType.DeclareAttackersReq_695e ->
+                attackerStep(prompt, decision)
+            decision is SimDecision.DeclareBlockers && prompt.type == GREMessageType.DeclareBlockersReq_695e ->
+                blockerStep(prompt, decision)
+            else -> proposalFor(decision, prompt)
+        }
+
     // The advisor owns ordinary prompt support; only Copilot host strategy and
     // incremental delivery differ here.
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
@@ -121,6 +169,14 @@ class CopilotProposalService(
         val desired =
             (result as PromptDecisionResult.Chosen).decision as? SimDecision.SelectTargets
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-target decision")
+        return targetStep(prompt, desired, ADVISOR_PLAN)
+    }
+
+    private fun targetStep(
+        prompt: GREToClientMessage,
+        desired: SimDecision.SelectTargets,
+        plan: String,
+    ): CopilotProposal {
         val req = prompt.selectTargetsReq
         val committed = TargetSelectionDiff.committedTargets(req)
         val step =
@@ -128,7 +184,7 @@ class CopilotProposalService(
                 ?: return CopilotProposalRealizer.unrealizable(
                     prompt.type,
                     seatId.value,
-                    "advisor target plan cannot converge from committed groups",
+                    "$plan target plan cannot converge from committed groups",
                 )
         return proposalFor(step, prompt)
     }
@@ -139,6 +195,13 @@ class CopilotProposalService(
         val decision =
             (result as PromptDecisionResult.Chosen).decision as? SimDecision.DeclareAttackers
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-attacker decision")
+        return attackerStep(prompt, decision)
+    }
+
+    private fun attackerStep(
+        prompt: GREToClientMessage,
+        decision: SimDecision.DeclareAttackers,
+    ): CopilotProposal {
         val req = prompt.declareAttackersReq
         val step =
             CombatDeclarationDiff.attackerStep(
@@ -156,6 +219,13 @@ class CopilotProposalService(
         val blockers =
             decision as? SimDecision.DeclareBlockers
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-blocker decision")
+        return blockerStep(prompt, blockers)
+    }
+
+    private fun blockerStep(
+        prompt: GREToClientMessage,
+        blockers: SimDecision.DeclareBlockers,
+    ): CopilotProposal {
         val req = prompt.declareBlockersReq
         val step =
             CombatDeclarationDiff.blockerStep(
@@ -234,5 +304,7 @@ class CopilotProposalService(
 
     companion object {
         private val log = LoggerFactory.getLogger(CopilotProposalService::class.java)
+        private const val ADVISOR_PLAN = "advisor"
+        private const val SUPPLIED_PLAN = "supplied"
     }
 }

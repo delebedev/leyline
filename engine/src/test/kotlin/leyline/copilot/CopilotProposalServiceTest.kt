@@ -1,6 +1,8 @@
 package leyline.copilot
 
+import forge.game.zone.ZoneType
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -290,4 +292,105 @@ class CopilotProposalServiceTest :
             response.gameStateId shouldBe 1
             response.respId shouldBe 5
         }
+
+        test("supplied cast and target realize the same responses as the equivalent decision") {
+            val harness = MatchFlowHarness()
+            harness.connectAndKeepPuzzleText(SUPPLIED_CAST_TARGET_PUZZLE)
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            val game = harness.bridge.getGame()!!
+
+            fun iid(name: String) =
+                harness.bridge.instanceId(
+                    (game.getCardsIn(ZoneType.Hand) + game.getCardsIn(ZoneType.Battlefield)).first { it.name == name },
+                )
+            val shock = iid("Shock")
+            val goblin = iid("Raging Goblin")
+
+            val aar = harness.pendingPrompt().shouldNotBeNull()
+            aar.type shouldBe GREMessageType.ActionsAvailableReq_695e
+            val offeredCast = aar.actionsAvailableReq.actionsList.single { it.instanceId == shock && it.actionType == ActionType.Cast }
+            val cast = service.realize(aar, SuppliedDecision(intent = "cast", card = shock))
+            val castExpected =
+                CopilotProposalRealizer.realize(
+                    SimDecision.PerformAction(offeredCast),
+                    aar.type,
+                    1,
+                    gsId = aar.gameStateId,
+                    respId = aar.msgId,
+                )
+            cast.intent shouldBe "cast"
+            cast.card.shouldNotBeNull().name shouldBe "Shock"
+            cast.responses shouldBe castExpected.responses
+            cast.promptKey shouldBe "${aar.gameStateId}:${aar.msgId}"
+
+            harness.castSpellByName("Shock").shouldBeTrue()
+            val targets = harness.pendingPrompt().shouldNotBeNull()
+            targets.type shouldBe GREMessageType.SelectTargetsReq_695e
+            val targetIdx =
+                targets.selectTargetsReq.targetsList
+                    .single()
+                    .targetIdx
+            val target = service.realize(targets, SuppliedDecision(intent = "target", targets = listOf(goblin)))
+            val targetExpected =
+                CopilotProposalRealizer.realize(
+                    SimDecision.SelectTargets(mapOf(targetIdx to listOf(goblin))),
+                    targets.type,
+                    1,
+                    gsId = targets.gameStateId,
+                    respId = targets.msgId,
+                )
+            target.intent shouldBe "target"
+            target.targets.single().name shouldBe "Raging Goblin"
+            target.responses shouldBe targetExpected.responses
+            target.promptKey shouldBe "${targets.gameStateId}:${targets.msgId}"
+            target.gameStateId shouldBe targets.gameStateId
+            target.respId shouldBe targets.msgId
+        }
+
+        test("inexpressible supplied decisions are unrealizable with the missing piece and no responses") {
+            val harness = MatchFlowHarness()
+            harness.connectAndKeepPuzzleText(SUPPLIED_CAST_TARGET_PUZZLE)
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            val aar = harness.pendingPrompt().shouldNotBeNull()
+            val cases =
+                mapOf(
+                    SuppliedDecision(intent = "assign_damage") to
+                        "assign_damage needs per-recipient damage assignments with their bounds, which the decision vocabulary does not carry",
+                    SuppliedDecision(intent = "cast") to "cast needs card",
+                    SuppliedDecision(intent = "cast", card = 999_999) to "prompt offers no cast action for card 999999",
+                    SuppliedDecision(intent = "target", targets = listOf(1)) to
+                        "target answers SelectTargetsReq_695e, not ActionsAvailableReq_695e",
+                    SuppliedDecision(intent = "dance") to "intent 'dance' has no supplied-decision mapping",
+                )
+
+            cases.forEach { (supplied, reason) ->
+                val proposal = service.realize(aar, supplied)
+                proposal.intent shouldBe "unrealizable"
+                proposal.reason shouldBe reason
+                proposal.responses shouldBe emptyList()
+                proposal.promptKey shouldBe "${aar.gameStateId}:${aar.msgId}"
+            }
+            service.realize(null, SuppliedDecision(intent = "pass")).reason shouldBe "no pending prompt for seat 1"
+        }
     })
+
+private val SUPPLIED_CAST_TARGET_PUZZLE =
+    """
+    [metadata]
+    Name:Supplied Cast And Target
+    Goal:Win
+    Turns:5
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Shock
+    humanbattlefield=Mountain
+    humanlibrary=Mountain
+    aibattlefield=Raging Goblin
+    ailibrary=Mountain
+    """.trimIndent()

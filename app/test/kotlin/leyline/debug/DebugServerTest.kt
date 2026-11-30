@@ -39,6 +39,8 @@ class DebugServerTest :
                     request(port, "GET", "/api/copilot-consult") shouldBe 405
                     // POST without a configured card repository → 503, not 404.
                     request(port, "POST", "/api/copilot-consult") shouldBe 503
+                    request(port, "GET", "/api/copilot-realize") shouldBe 405
+                    request(port, "POST", "/api/copilot-realize") shouldBe 200
 
                     listOf(
                         "/",
@@ -109,6 +111,45 @@ class DebugServerTest :
                     accepted["prompt"].toString() shouldBe "null"
                     response["ordinal"]!!.jsonPrimitive.content shouldBe "1"
                     response["respId"]!!.jsonPrimitive.content shouldBe "17"
+                }
+            } finally {
+                server.stop()
+                session.close()
+            }
+        }
+
+        test("realizes a supplied decision for the pending prompt") {
+            val port = ServerSocket(0).use { it.localPort }
+            val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(GameBootstrap.createGame()) }
+            val session =
+                MatchSession(
+                    ConnectionState(SeatId(1), "test-match", ListMessageSink(), MatchRegistry()),
+                    bridge,
+                    paceDelayMs = 0,
+                )
+            val server = DebugServer(port = port, sessionProvider = { session })
+            server.start()
+            try {
+                val prompt =
+                    GREToClientMessage
+                        .newBuilder()
+                        .setMsgId(17)
+                        .setGameStateId(42)
+                        .setType(GREMessageType.ActionsAvailableReq_695e)
+                        .build()
+                session.sendBundledGRE(listOf(prompt))
+
+                val pass = Json.parseToJsonElement(requestBody(port, "/api/copilot-realize", """{"intent":"pass"}""").body).jsonObject
+                val gap = Json.parseToJsonElement(requestBody(port, "/api/copilot-realize", """{"intent":"group"}""").body).jsonObject
+                assertSoftly {
+                    pass["intent"]!!.jsonPrimitive.content shouldBe "pass"
+                    pass["promptKey"]!!.jsonPrimitive.content shouldBe "42:17"
+                    pass["respId"]!!.jsonPrimitive.content shouldBe "17"
+                    pass["responses"]!!.jsonArray.size shouldBe 1
+                    gap["intent"]!!.jsonPrimitive.content shouldBe "unrealizable"
+                    gap["promptKey"]!!.jsonPrimitive.content shouldBe "42:17"
+                    gap["responses"]!!.jsonArray.size shouldBe 0
+                    request(port, "POST", "/api/copilot-realize") shouldBe 400
                 }
             } finally {
                 server.stop()

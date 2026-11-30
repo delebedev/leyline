@@ -9,6 +9,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.config.PuzzleDefinition
 import leyline.copilot.CopilotProposalService
+import leyline.copilot.SuppliedDecision
 import leyline.domain.json.productionJson
 import leyline.game.generator.PuzzleLibrary
 import leyline.game.generator.PuzzleSource
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
  * - `GET /api/copilot-proposal` → local decision view for the pending prompt
  * - `GET /api/response-acceptance` → offered prompt and accepted response identities
  * - `POST /api/copilot-consult` → stateless decision view for supplied state
+ * - `POST /api/copilot-realize` → responses for a caller-supplied decision on the pending prompt
  * - `POST /api/inject-full` → rebuild and deliver a full state update
  * - `GET /api/puzzle`       → current puzzle state
  * - `POST /api/puzzle`      → set/clear/hot-swap puzzle
@@ -80,6 +82,7 @@ class DebugServer(
 
         srv.postContext("/api/inject-full", ::serveInjectFull)
         srv.postContext("/api/copilot-consult", ::serveCopilotConsult)
+        srv.postContext("/api/copilot-realize", ::serveCopilotRealize)
         srv.createContext("/api/ai-deck") { ex ->
             try {
                 when (ex.requestMethod) {
@@ -323,6 +326,28 @@ class DebugServer(
         }
         val service = CopilotProposalService(session.gameBridge, session.seatId)
         val proposal = service.propose(session.lastPromptMessage())
+        respondJson(ex, json.encodeToString(proposal))
+    }
+
+    /**
+     * `POST /api/copilot-realize` realizes a [SuppliedDecision] body for the
+     * session seat's pending prompt and returns the [leyline.copilot.CopilotProposal]
+     * stamped with that prompt's identity. Read-only: nothing is submitted.
+     */
+    private fun serveCopilotRealize(ex: HttpExchange) {
+        val session = sessionProvider?.invoke()
+        if (session == null) {
+            respondJson(ex, """{"intent":"unrealizable","reason":"no active session"}""")
+            return
+        }
+        val supplied =
+            runCatching { json.decodeFromString<SuppliedDecision>(ex.requestBody.readBytes().decodeToString()) }
+                .getOrElse { t ->
+                    val error = json.encodeToString(mapOf("error" to "body must be a supplied decision: ${t.message}"))
+                    respond(ex, 400, "application/json; charset=utf-8", error)
+                    return
+                }
+        val proposal = CopilotProposalService(session.gameBridge, session.seatId).realize(session.lastPromptMessage(), supplied)
         respondJson(ex, json.encodeToString(proposal))
     }
 

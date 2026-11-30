@@ -976,6 +976,9 @@ class MatchFlowHarness(
         autoRespond = false,
     )
 
+    /** The local seat's pending prompt as its match session holds it. */
+    fun pendingPrompt(): GREToClientMessage? = withSessionLock { (localConnection.session as MatchSession).lastPromptMessage() }
+
     private inline fun <T> withSessionLock(block: () -> T): T {
         val session = localConnection.session as? MatchSession ?: error("Match session is not connected")
         return synchronized(session.connection.sessionLock) { block() }
