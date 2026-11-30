@@ -24,6 +24,7 @@ import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -178,6 +179,22 @@ internal class MatchCutCoordinator(
             )
         }
     }
+
+    /**
+     * Tell [seatId] that the priority action it chose was rolled back because its
+     * mana cost could not be paid. The engine republishes the same action window
+     * after this message, so the player needs this to see why nothing happened.
+     */
+    fun publishUnpayableCost(seatId: SeatId) =
+        publishIllegalRequest(
+            seatId,
+            ClientToGREMessage
+                .newBuilder()
+                .setType(ClientMessageType.PerformActionResp_097b)
+                .setSystemSeatId(seatId.value)
+                .build(),
+            FailureReason.UnpayableCost,
+        )
 
     fun legalAttackerIds(actionId: String): List<Int> = actions.legalAttackerIds(actionId)
 

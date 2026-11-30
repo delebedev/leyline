@@ -4,6 +4,7 @@ import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.ActionAvailability
@@ -15,6 +16,8 @@ import leyline.testkit.beInZoneOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 class UncertainAffordabilityTest :
     SessionTest({
@@ -48,6 +51,7 @@ class UncertainAffordabilityTest :
                 human.graveyard.card("Dispatch")
                 ai.battlefield.card("Grizzly Bears").isTapped shouldBe true
                 human.battlefield.card("Giant's Boulder").isTapped shouldBe true
+                allMessages.none { it.type == GREMessageType.IllegalRequest } shouldBe true
             }
         }
 
@@ -145,6 +149,7 @@ class UncertainAffordabilityTest :
                 human.battlefield.card("Exotic Orchard").isTapped shouldBe false
                 human.manaPool.totalMana() shouldBe 0
                 offersCast("Savannah Lions") shouldBe true
+                unpayableCostIndex() shouldBeLessThan allMessages.indexOfLast { it.hasActionsAvailableReq() }
                 bridge.affordabilityDiagnostics.snapshot().offeredThenPaymentFailedByCard shouldBe
                     mapOf("Savannah Lions (unsure)" to 1)
                 unsureOffers.keys shouldBe setOf("Savannah Lions")
@@ -156,6 +161,13 @@ class UncertainAffordabilityTest :
             }
         }
     })
+
+/** Index of the single rejection telling the player the chosen action could not be paid. */
+private fun MatchFlowHarness.unpayableCostIndex(): Int {
+    val rejections = allMessages.withIndex().filter { (_, message) -> message.type == GREMessageType.IllegalRequest }
+    rejections.map { (_, message) -> message.illegalRequestMessage.reason } shouldBe listOf(FailureReason.UnpayableCost)
+    return rejections.single().index
+}
 
 private fun MatchFlowHarness.offersCast(cardName: String): Boolean {
     val iid = human.hand.iid(cardName)

@@ -1017,6 +1017,7 @@ class GameBridge(
                 interactionRuntime = cutCoordinator,
                 onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
                 affordabilityDiagnostics = affordabilityDiagnostics,
+                onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(SeatId(1)) },
             )
         humanController = controller
         human.dangerouslySetController(controller)
@@ -1639,6 +1640,7 @@ class GameBridge(
                     interactionRuntime = cutCoordinator,
                     onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
                     affordabilityDiagnostics = affordabilityDiagnostics,
+                    onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(controlledSeat) },
                 )
             humanController = controller
             human.dangerouslySetController(controller)

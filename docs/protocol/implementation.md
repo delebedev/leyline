@@ -855,8 +855,10 @@ grouped by family, then by entity.
   - Leyline: pays ordinary mana costs from the `autoTapSolution` of the
     priority action and never sends a mana-payment `PayCostsReq` for them.
     It sends the mana family only for convoke, improvise and waterbend, as
-    `Make_Payment` steps.
-  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`
+    `Make_Payment` steps. When an automatic payment fails, Leyline rolls the action
+    back, sends `IllegalRequest` reason `UnpayableCost` to the acting seat,
+    and publishes the same action window again.
+  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `MatchCutCoordinator.publishUnpayableCost`
 - **`absent`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.

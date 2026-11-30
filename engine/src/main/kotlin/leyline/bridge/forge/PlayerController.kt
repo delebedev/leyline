@@ -229,6 +229,7 @@ class PlayerController(
     private val interactionRuntime: BlockingInteractionRuntime,
     private val viewerSeatId: SeatId = if (player.lobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat,
     private val affordabilityDiagnostics: AffordabilityDiagnostics? = null,
+    private val onManaPaymentFailed: (() -> Unit)? = null,
 ) : PlayerControllerHuman(game, player, lobbyPlayer),
     OwnerContext {
     private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime)
@@ -273,6 +274,7 @@ class PlayerController(
             interactionRuntime = interactionRuntime,
             viewerSeatId = viewerSeatId,
             affordabilityDiagnostics = affordabilityDiagnostics,
+            onManaPaymentFailed = onManaPaymentFailed,
         )
 
     /**
@@ -1784,7 +1786,10 @@ class PlayerController(
             withModalCastCancellation(sa) { req.playAbility(needsTargeting, false, false) }
         }.also { success ->
             if (success && CompanionAction.matches(chosenSa)) onCompanionToHand?.invoke(chosenSa)
-            if (costPaymentCoordinator.consumeManaPaymentFailure() && !success) recordPaymentFailure(chosenSa)
+            if (costPaymentCoordinator.consumeManaPaymentFailure() && !success) {
+                recordPaymentFailure(chosenSa)
+                onManaPaymentFailed?.invoke()
+            }
             priorityLoopCoordinator?.actionCompleted(success)
         }
     }
