@@ -3,7 +3,7 @@
 # Forcing: Patchwork Banner is the only hand card; choosing Goblin makes the existing Raging Goblin visibly larger.
 # AI behavior: Opponent has no board or hand decisions; the scripted player casts the artifact and answers the static prompt.
 # Failure modes:
-#   WIN = Patchwork Banner resolved; the acceptance suite checks Raging Goblin's buffed stats.
+#   WIN = not a goal here: the scenario reads the buffed board after the Banner enters, so the game keeps running.
 #   LOSE = the artifact could not be cast or did not resolve within the turn budget.
 #   TIMEOUT = the static SelectN prompt was not emitted or the response did not unblock resolution.
 # Card roles:
@@ -14,11 +14,10 @@
 
 [metadata]
 Name:Patchwork Banner Static Choice
-Goal:Play the Specified Permanent
+Goal:Win
 Turns:3
 Difficulty:Easy
 Description:Cast Patchwork Banner, choose Goblin, and verify the chosen-type buff applies.
-Targets:Card.namedPatchwork Banner
 
 [state]
 ActivePlayer=Human
