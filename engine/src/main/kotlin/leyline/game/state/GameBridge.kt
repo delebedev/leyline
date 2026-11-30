@@ -17,6 +17,7 @@ import forge.game.zone.ZoneType
 import forge.gamemodes.puzzle.Puzzle
 import forge.player.PlayerControllerHuman
 import forge.util.MyRandom
+import forge.util.ThreadUtil
 import leyline.DevCheck
 import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
@@ -72,6 +73,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import java.lang.reflect.InvocationTargetException
 import java.util.Random
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeoutException
 import forge.game.player.PlayerController as ForgePlayerController
 import leyline.bridge.forge.PlayerController as BridgedPlayerController
@@ -1769,27 +1772,63 @@ class GameBridge(
      * Apply puzzle state to the game via reflection.
      * Installs temp [PlayerController]s with autoKeep/zero-timeout during
      * application to handle any SBAs or triggers that fire during setup.
+     *
+     * Forge runs [forge.game.GameAction.invoke] work inline only on a Forge game thread and
+     * queues it on the game-thread pool otherwise; a puzzle's starting mana pool is such work.
+     * Application therefore runs on that pool and this call waits for it, so the whole imported
+     * position exists before the runtime loop evaluates the first priority window.
+     *
+     * An interrupt does not cut application short: the call still waits for the pool task, so
+     * no teardown can overlap a half-applied game, then restores the interrupt flag and throws.
      */
-    @Suppress("SwallowedException") // InvocationTargetException.targetException forwarded as cause
-    private fun applyPuzzleSafely(puzzle: Puzzle, game: Game) {
+    private fun applyPuzzleSafely(
+        puzzle: Puzzle,
+        game: Game,
+    ) {
         val method = puzzle.javaClass.superclass.getDeclaredMethod("applyGameOnThread", Game::class.java)
         method.isAccessible = true
-        runWithTempControllers(game.players.filter { it.controller is PlayerControllerHuman }) {
-            try {
-                method.invoke(puzzle, game)
-                for (player in game.players) {
-                    for (card in player.getCardsIn(ZoneType.Command).filter {
-                        it.hasKeyword(Keyword.COMPANION) &&
-                            !it.isCommander
-                    }) {
-                        player.getZone(ZoneType.Command).add(Player.createCompanionEffect(card))
+        val application =
+            FutureTask {
+                runWithTempControllers(game.players.filter { it.controller is PlayerControllerHuman }) {
+                    try {
+                        method.invoke(puzzle, game)
+                        for (player in game.players) {
+                            for (card in player.getCardsIn(ZoneType.Command).filter {
+                                it.hasKeyword(Keyword.COMPANION) &&
+                                    !it.isCommander
+                            }) {
+                                player.getZone(ZoneType.Command).add(Player.createCompanionEffect(card))
+                            }
+                        }
+                        game.action.checkStaticAbilities(false)
+                    } catch (e: InvocationTargetException) {
+                        throw e.targetException
                     }
                 }
-                game.action.checkStaticAbilities(false)
-            } catch (e: InvocationTargetException) {
-                throw IllegalStateException("Puzzle application failed", e.targetException)
             }
+        ThreadUtil.invokeInGameThread(application)
+        awaitPuzzleApplication(application)
+    }
+
+    /** Wait for [application] even across interrupts; then rethrow its failure or the interrupt. */
+    @Suppress("SwallowedException") // ExecutionException.cause is rethrown as the cause; the interrupt is re-raised
+    private fun awaitPuzzleApplication(application: FutureTask<Unit>) {
+        var interrupted = false
+        try {
+            while (true) {
+                try {
+                    application.get()
+                    break
+                } catch (e: InterruptedException) {
+                    interrupted = true
+                }
+            }
+        } catch (e: ExecutionException) {
+            throw IllegalStateException("Puzzle application failed", e.cause ?: e)
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
         }
+        if (interrupted) throw InterruptedException("Interrupted during puzzle application")
     }
 
     /**
