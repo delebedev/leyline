@@ -84,12 +84,9 @@ class MemoricideTest :
 
         session("only the chosen copies are exiled", puzzle = puzzle, fullControl = true) {
             val search = checkNotNull(castNamingDivination())
-            val handDivinations =
-                ai
-                    .getZone(ZoneType.Hand)
-                    .cards
-                    .filter { it.name == "Divination" }
-                    .map { bridge.instanceId(it) }
+            // The probe DSL resolves one copy per name, so take the two hand copies from the offered ids.
+            val handDivinations = search.itemsSoughtList.filter { cardByIid(it)?.zone?.zoneType == ZoneType.Hand }
+            handDivinations.size shouldBe 2
 
             respondToSearch(handDivinations)
             passUntilResolved()
