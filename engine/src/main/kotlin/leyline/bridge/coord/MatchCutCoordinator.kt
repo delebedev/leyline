@@ -24,7 +24,6 @@ import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
-import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -36,6 +35,7 @@ import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SetSettingsResp
 import wotc.mtgo.gre.external.messaging.Messages.SettingsMessage
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Owns journal close, exact cuts, projection install, committed viewer feeds,
@@ -56,6 +56,7 @@ internal class MatchCutCoordinator(
     )
 
     internal val feedLock = Any()
+    private val acceptedActions = ConcurrentHashMap<SeatId, ClientToGREMessage>()
     internal val deliverySignal = MatchDeliverySignal()
     private val feeds = mutableMapOf<SeatId, ViewerFeed>()
     private val viewers = linkedMapOf<SeatId, ProjectionViewer>()
@@ -181,20 +182,27 @@ internal class MatchCutCoordinator(
     }
 
     /**
-     * Tell [seatId] that the priority action it chose was rolled back because its
-     * mana cost could not be paid. The engine republishes the same action window
-     * after this message, so the player needs this to see why nothing happened.
+     * Remember the `PerformActionResp` whose action the engine is about to run, so
+     * a rejection of that action can echo it. Written on the session thread before
+     * the engine thread executes the action.
      */
-    fun publishUnpayableCost(seatId: SeatId) =
-        publishIllegalRequest(
-            seatId,
-            ClientToGREMessage
-                .newBuilder()
-                .setType(ClientMessageType.PerformActionResp_097b)
-                .setSystemSeatId(seatId.value)
-                .build(),
-            FailureReason.UnpayableCost,
-        )
+    fun recordAcceptedAction(
+        seatId: SeatId,
+        response: ClientToGREMessage,
+    ) {
+        acceptedActions[seatId] = response
+    }
+
+    /**
+     * Tell [seatId] that the priority action it chose was rolled back because its
+     * mana cost could not be paid, echoing the `PerformActionResp` that chose it.
+     * The engine republishes the same action window after this message, so the
+     * player needs this to see why nothing happened.
+     */
+    fun publishUnpayableCost(seatId: SeatId) {
+        val response = acceptedActions.remove(seatId) ?: return
+        publishIllegalRequest(seatId, response, FailureReason.UnpayableCost)
+    }
 
     fun legalAttackerIds(actionId: String): List<Int> = actions.legalAttackerIds(actionId)
 

@@ -16,6 +16,7 @@ import leyline.testkit.beInZoneOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
@@ -140,7 +141,16 @@ class UncertainAffordabilityTest :
             }
             val turn = game().phaseHandler.turn
             val unsureOffers = bridge.affordabilityDiagnostics.snapshot().offeredWhileUnsureByCard
-            check(castSpellByName("Savannah Lions"))
+            val cast =
+                submitWithGsId(
+                    performAction {
+                        actionType = ActionType.Cast
+                        instanceId = human.hand.iid("Savannah Lions")
+                        grpId = bridge.cardRepository.findGrpIdByName("Savannah Lions") ?: 0
+                    },
+                )
+            send(cast)
+            drainSink()
             assertSoftly {
                 game().phaseHandler.turn shouldBe turn
                 game().phaseHandler.phase shouldBe PhaseType.MAIN1
@@ -150,6 +160,13 @@ class UncertainAffordabilityTest :
                 human.manaPool.totalMana() shouldBe 0
                 offersCast("Savannah Lions") shouldBe true
                 unpayableCostIndex() shouldBeLessThan allMessages.indexOfLast { it.hasActionsAvailableReq() }
+                val echoed = allMessages.single { it.type == GREMessageType.IllegalRequest }.illegalRequestMessage.invalidMessage
+                echoed.type shouldBe ClientMessageType.PerformActionResp_097b
+                echoed.systemSeatId shouldBe cast.systemSeatId
+                echoed.gameStateId shouldBe cast.gameStateId
+                echoed.respId shouldBe cast.respId
+                echoed.respId shouldBeGreaterThan 0
+                echoed.performActionResp.actionsList shouldBe cast.performActionResp.actionsList
                 bridge.affordabilityDiagnostics.snapshot().offeredThenPaymentFailedByCard shouldBe
                     mapOf("Savannah Lions (unsure)" to 1)
                 unsureOffers.keys shouldBe setOf("Savannah Lions")

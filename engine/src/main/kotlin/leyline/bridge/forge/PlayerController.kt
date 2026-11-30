@@ -1785,12 +1785,15 @@ class PlayerController(
             val req = PlaySpellAbility(this, sa)
             withModalCastCancellation(sa) { req.playAbility(needsTargeting, false, false) }
         }.also { success ->
-            if (success && CompanionAction.matches(chosenSa)) onCompanionToHand?.invoke(chosenSa)
-            if (costPaymentCoordinator.consumeManaPaymentFailure() && !success) {
-                recordPaymentFailure(chosenSa)
-                onManaPaymentFailed?.invoke()
+            try {
+                if (success && CompanionAction.matches(chosenSa)) onCompanionToHand?.invoke(chosenSa)
+                if (costPaymentCoordinator.consumeManaPaymentFailure() && !success) {
+                    recordPaymentFailure(chosenSa)
+                    onManaPaymentFailed?.invoke()
+                }
+            } finally {
+                priorityLoopCoordinator?.actionCompleted(success)
             }
-            priorityLoopCoordinator?.actionCompleted(success)
         }
     }
 

@@ -88,6 +88,7 @@ internal class ActionPerformer(
                         else -> return
                     }
                 if (action.actionType == ActionType.Cast && !accepted) return
+                if (accepted) bridge.cutCoordinator.recordAcceptedAction(counters.seatId, greMsg)
                 if (!bridge.cutCoordinator.submitOptionalAnswer(blocking.interactionId, clientGsId, accepted)) return
                 bridge.prioritySignal.markPromptResolved()
                 continuation.awaitHorizon(completedActionId)
@@ -154,6 +155,7 @@ internal class ActionPerformer(
                 return
             }
             acceptedClaim = claim.actionClaim
+            bridge.cutCoordinator.recordAcceptedAction(counters.seatId, greMsg)
             log
                 .atDebug()
                 .addKeyValue("event", "match.action_accepted")
