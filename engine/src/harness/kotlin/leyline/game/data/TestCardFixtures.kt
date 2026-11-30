@@ -149,14 +149,14 @@ object TestCardFixtures {
             expansionCode = (raw["expansionCode"] as? String).orEmpty(),
             abilities =
                 (raw["abilities"] as? List<*>).orEmpty().mapIndexed { i, entry ->
-                    parseAbility(i, entry as Map<String, Any?>)
+                    parseAbility("abilities[$i]", entry as Map<String, Any?>)
                 },
             hiddenAbilities = parseAbilityPairs(raw["hiddenAbilities"] as? List<*>),
             hiddenAbilityRows =
                 (raw["hiddenAbilities"] as? List<*>).orEmpty().mapIndexedNotNull { i, entry ->
                     val m = entry as Map<String, Any?>
                     if (m["baseId"] == null) return@mapIndexedNotNull null
-                    parseAbility(i, m + ("category" to (m["category"] ?: 0)))
+                    parseAbility("hiddenAbilities[$i]", m + ("category" to (m["category"] ?: 0)))
                 },
             tokens = parseTokens(raw["tokens"] as? Map<*, *>),
             linkedFaceType = (raw["linkedFaceType"] as? Number)?.toInt() ?: 0,
@@ -167,13 +167,13 @@ object TestCardFixtures {
 
     @Suppress("UNCHECKED_CAST")
     private fun parseAbility(
-        i: Int,
+        path: String,
         m: Map<String, Any?>,
     ): Identity.Ability =
         Identity.Ability(
-            id = (m["id"] as? Number)?.toInt() ?: error("abilities[$i].id missing"),
-            textId = (m["textId"] as? Number)?.toInt() ?: error("abilities[$i].textId missing"),
-            category = (m["category"] as? Number)?.toInt() ?: error("abilities[$i].category missing"),
+            id = (m["id"] as? Number)?.toInt() ?: error("$path.id missing"),
+            textId = (m["textId"] as? Number)?.toInt() ?: error("$path.textId missing"),
+            category = (m["category"] as? Number)?.toInt() ?: error("$path.category missing"),
             subCategory = (m["subCategory"] as? Number)?.toInt() ?: 0,
             baseId = (m["baseId"] as? Number)?.toInt() ?: 0,
             activationMana = parseManaCost((m["mana"] as? String).orEmpty()),

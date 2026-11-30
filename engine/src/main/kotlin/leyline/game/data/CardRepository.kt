@@ -29,11 +29,11 @@ interface CardRepository {
      * Catalog identity for a dynamically granted keyword definition, such as `Ward:1` granted by
      * [sourceGrpId], when supported.
      *
-     * The answer is one of the source's hidden ability rows with the keyword's base id. Rows that
-     * carry a mana cost are matched against the granted cost. Some keywords keep their cost only in
-     * the row's text and carry no mana cost (every Ward row does); when no candidate carries a cost,
-     * the source's single candidate row is the answer, and several candidates resolve to null
-     * rather than a guess.
+     * The answer is one of the source's hidden ability rows with the keyword's base id. When any
+     * candidate carries a mana cost, the granted cost must be mana and match one of them exactly.
+     * Ward rows keep their cost, mana or otherwise, only in their text and carry no mana cost; for
+     * Ward with no costed candidate, the source's single Ward row is the answer, and several resolve
+     * to null rather than a guess. Every other keyword without a costed candidate resolves to null.
      */
     fun findGrantedKeywordAbilityGrpId(
         sourceGrpId: Int,
@@ -42,16 +42,18 @@ interface CardRepository {
         val parts = keyword.split(":")
         val baseId = KeywordAbilityIds.fromForgeCostedKeywordName(parts.first()) ?: return null
         val cost = parts.getOrNull(1) ?: return null
-
-        fun List<Pair<ManaColor, Int>>.totals() = groupBy { it.first }.mapValues { (_, symbols) -> symbols.sumOf { it.second } }
-        val mana = cost.split(Regex("\\s+")).map { manaTokenToPair(it) ?: return null }.totals()
         val candidates =
             findByGrpId(sourceGrpId)
                 ?.hiddenAbilityIds
                 ?.mapNotNull { (id, _) -> findAbilityInfo(id)?.takeIf { it.baseId == baseId }?.let { id to it } }
                 .orEmpty()
         val costed = candidates.filter { (_, info) -> info.manaCost.isNotEmpty() }
-        if (costed.isEmpty()) return candidates.singleOrNull()?.first
+        if (costed.isEmpty()) {
+            return candidates.singleOrNull()?.first?.takeIf { KeywordAbilityIds.keepsCostInTextOnly(baseId) }
+        }
+
+        fun List<Pair<ManaColor, Int>>.totals() = groupBy { it.first }.mapValues { (_, symbols) -> symbols.sumOf { it.second } }
+        val mana = cost.split(Regex("\\s+")).map { manaTokenToPair(it) ?: return null }.totals()
         return costed.singleOrNull { (_, info) -> info.manaCost.totals() == mana }?.first
     }
 
@@ -368,6 +370,9 @@ object KeywordAbilityIds {
 
     /** BaseId for a Forge keyword whose parameter is a mana cost: an alternative cost or a costed keyword. */
     fun fromForgeCostedKeywordName(name: String): Int? = fromForgeAltCostName(name) ?: FORGE_COSTED_KEYWORD_IDS[name.uppercase()]
+
+    /** Keywords whose client ability rows state their cost only in text, with no mana cost. */
+    fun keepsCostInTextOnly(baseId: Int): Boolean = baseId == WARD
 }
 
 /** Use the granted keyword definition retained by Forge across casting and resolution. */
