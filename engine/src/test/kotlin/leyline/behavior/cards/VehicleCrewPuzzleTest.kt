@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TapPaymentKind
+import leyline.game.data.catalogKeywords
 import leyline.game.data.grantedKeywordAbilityGrpId
 import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.GsmSnapshot
@@ -93,6 +94,65 @@ class VehicleCrewPuzzleTest :
                 passUntil(maxPasses = 4) { human.getZone(ZoneType.Hand).cards.any { it.name == "Kotori, Pilot Prodigy" } }.shouldBeTrue()
                 val remaining = ActionMapper.buildProjectionFromSnapshot(1, GsmSnapshot.capture(game(), bridge, "test", 0), bridge)
                 remaining.offers.any { it.action.abilityGrpId == expectedIdentity } shouldBe false
+            }
+        }
+
+        session(
+            "crew added by a copy effect pays its tap cost",
+            fullControl = true,
+            puzzle =
+                """
+                [metadata]
+                Name:Copied crew
+                Goal:Crew the copy.
+                Turns:2
+                Difficulty:Easy
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Imposter Mech
+                humanbattlefield=Island;Island;Craw Wurm
+                humanlibrary=Island;Island;Island
+                aibattlefield=Grizzly Bears
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            castSpellByName("Imposter Mech").shouldBeTrue()
+            val copied =
+                passUntil(maxPasses = 6) {
+                    val prompt = pendingPrompt()
+                    when {
+                        prompt?.hasOptionalActionMessage() == true -> respondToOptionalAction(accept = true)
+                        prompt?.hasSelectNReq() == true -> respondToSelectN(listOf(ai.battlefield.iid("Grizzly Bears")))
+                    }
+                    human.getZone(ZoneType.Battlefield).cards.count { it.name == "Grizzly Bears" } == 1
+                }
+            copied.shouldBeTrue()
+            val copy = human.battlefield.card("Grizzly Bears")
+            val wurm = human.battlefield.card("Craw Wurm")
+            val crewOffer =
+                ActionMapper
+                    .buildProjectionFromSnapshot(1, GsmSnapshot.capture(game(), bridge, "test", 0), bridge)
+                    .offers
+                    .single { (it.command as? PlayerAction.ActivateAbility)?.ability?.isCrew == true }
+            val mechCrewRow =
+                bridge.cardRepository
+                    .findByGrpId(bridge.cardRepository.findGrpIdByName("Imposter Mech")!!)!!
+                    .abilityIds
+                    .map { it.first }
+                    .single { "crew" in bridge.cardRepository.catalogKeywords(it) }
+            crewOffer.action.abilityGrpId shouldBe mechCrewRow
+            val payment = after { submitAction(crewOffer.action) }.expectOnePayCostsReq()
+            payment.effectCostReq.costSelection.idsList shouldContain human.battlefield.iid(wurm)
+            respondToEffectCost(listOf(human.battlefield.iid(wurm)))
+            passUntil(maxPasses = 4) { copy.isCreature }.shouldBeTrue()
+            assertSoftly {
+                isGameOver() shouldBe false
+                wurm.isTapped.shouldBeTrue()
+                copy.isCreature.shouldBeTrue()
             }
         }
 

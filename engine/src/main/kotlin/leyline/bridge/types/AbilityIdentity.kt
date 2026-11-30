@@ -59,7 +59,7 @@ enum class AbilityIdentitySource(
     /** An ability a resolved effect added, matched to the donor's hidden row. */
     ResolutionGrant("resolution-grant"),
 
-    /** A keyword granted by a static, matched to the granting card's catalog row. */
+    /** A keyword granted by a static or a copy effect's exception, matched to the granting card's catalog row. */
     GrantedKeyword("granted-keyword"),
 
     /** The cleanup row recorded for a pending trigger. */

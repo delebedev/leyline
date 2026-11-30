@@ -209,7 +209,10 @@ class AbilityIdentities(
         return ledger.record(AbilityIdentityLedger.Site.Prompt, AbilityLookup.Resolved(identity, AbilityIdentitySource.ModalChoice))
     }
 
-    /** The granting card's row for a keyword a static granted to [ability]'s host, counted at [site]. */
+    /**
+     * The granting card's row for a keyword a static or a copy effect's exception granted to [ability]'s host,
+     * counted at [site].
+     */
     fun grantedKeywordAbilityGrpId(
         ability: SpellAbility,
         site: AbilityIdentityLedger.Site = AbilityIdentityLedger.Site.GrantedKeyword,
