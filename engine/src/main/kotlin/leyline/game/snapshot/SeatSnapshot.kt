@@ -1,6 +1,7 @@
 package leyline.game.snapshot
 
 import leyline.bridge.types.SeatId
+import leyline.game.annotations.SeatDesignation
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaSpecType
 
@@ -24,7 +25,8 @@ data class SeatSnapshot(
     val maxHandSize: Int,
     val speed: Int = 0,
     val dungeon: DungeonSnapshot? = null,
-    val hasBlessing: Boolean = false,
+    /** Lasting designations the player holds (city's blessing, enduring story). */
+    val designations: Set<SeatDesignation> = emptySet(),
     val manaPool: List<ManaPoolEntry> = emptyList(),
     val companion: CompanionSnapshot? = null,
     /** Seat making this player's decisions under a player-control effect (CR 723); null while self-controlled. */

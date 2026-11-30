@@ -108,6 +108,30 @@ class CardRepositoryTest :
             repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:U U") shouldBe 4100
         }
 
+        test("granted ward resolves the source's hidden ward row with the same cost") {
+            repo.registerData(
+                CardData(
+                    grpId = 3000,
+                    titleId = 0,
+                    power = "",
+                    toughness = "",
+                    colors = emptyList(),
+                    types = emptyList(),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = emptyList(),
+                    manaCost = emptyList(),
+                    hiddenAbilityIds = listOf(4200 to 0),
+                ),
+                "Grant source",
+            )
+            repo.registerAbilityInfo(4200, AbilityInfo(KeywordAbilityIds.WARD, listOf(ManaColor.Generic to 1), 8, 0))
+            assertSoftly {
+                repo.findGrantedKeywordAbilityGrpId(3000, "Ward:1") shouldBe 4200
+                repo.findGrantedKeywordAbilityGrpId(3000, "Ward:2").shouldBeNull()
+            }
+        }
+
         // --- parseTokenGrpIds ---
 
         test("parse token grp ids single entry") {
