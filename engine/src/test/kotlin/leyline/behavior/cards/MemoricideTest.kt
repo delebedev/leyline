@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.tooling.headless.MatchFlowHarness
@@ -109,6 +110,10 @@ class MemoricideTest :
         ) {
             val search = castNamingDivination()
             withClue("Memoricide resolves through one search") { search shouldNotBe null }
+            // The search shows the hand itself; a later single choice must not route through a stale hand reveal.
+            withClue("hand reveal still active while the search is pending") {
+                bridge.promptBridge(SeatId(1)).journal.activeRevealEntry() shouldBe null
+            }
 
             respondToSearch(search!!.itemsSoughtList.toList())
             passUntilResolved()

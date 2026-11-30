@@ -285,22 +285,6 @@ class TargetingCoordinator(
         sa: SpellAbility?,
     ): List<T> {
         if (optionList.isEmpty()) return emptyList()
-        val reveal = bridge.journal.activeRevealEntry()
-        // A multi-zone search stays one search even when every named copy is in the revealed hand.
-        if (reveal != null && optionList.isCoveredBy(reveal) && !SpellAbilityShapes.isMultiZoneLibrarySearch(sa)) {
-            val message = revealChoiceMessage(sa, title)
-            val chosen =
-                chooseCardsViaBridgeForReveal(
-                    filteredCards = CardCollection(optionList.filterIsInstance<Card>()),
-                    min = min,
-                    max = max,
-                    sa = sa,
-                    reveal = reveal,
-                    message = message,
-                    recordExiledUnderSource = isExileUnderSourceRevealChoice(sa, message),
-                )
-            return optionList.filter { option -> chosen.any { it === option } }
-        }
         val labels = optionList.map { it.entityLabel() }
         val candidateRefs = buildCandidateRefs(optionList)
         val plan =
@@ -314,6 +298,25 @@ class TargetingCoordinator(
                     allCandidatesProjectable = allCandidatesProjectable(optionList),
                 ),
             )
+        val reveal = bridge.journal.activeRevealEntry()
+        val multiZoneSearch = plan.semantic == PromptSemantic.Search && SpellAbilityShapes.isMultiZoneLibrarySearch(sa)
+        // A multi-zone search shows the revealed hand itself, so the reveal ends here
+        // and a later choice in the same resolution cannot route through it.
+        if (reveal != null && multiZoneSearch) bridge.journal.clearActiveReveal(reveal)
+        if (reveal != null && optionList.isCoveredBy(reveal) && !multiZoneSearch) {
+            val message = revealChoiceMessage(sa, title)
+            val chosen =
+                chooseCardsViaBridgeForReveal(
+                    filteredCards = CardCollection(optionList.filterIsInstance<Card>()),
+                    min = min,
+                    max = max,
+                    sa = sa,
+                    reveal = reveal,
+                    message = message,
+                    recordExiledUnderSource = isExileUnderSourceRevealChoice(sa, message),
+                )
+            return optionList.filter { option -> chosen.any { it === option } }
+        }
         if (plan.autoReturnPolicy.shouldReturnAll) {
             recordAutomaticChoice(takesAllRule(optionList.size), title ?: "Choose cards", optionList, sa, takeAll = true)
             return optionList.toList()
