@@ -36,9 +36,12 @@ data class SearchWindowValue(
     val source: SearchSourceValue?,
     val groups: List<SearchGroupValue> = emptyList(),
     val graveyardCardIds: List<ForgeCardId> = emptyList(),
+    val handCardIds: List<ForgeCardId> = emptyList(),
 ) {
     init {
-        require(graveyardCardIds.isEmpty() || groups.isEmpty()) { "Grouped search requires library-only candidates" }
+        require((graveyardCardIds.isEmpty() && handCardIds.isEmpty()) || groups.isEmpty()) {
+            "Grouped search requires library-only candidates"
+        }
         require(groups.map { it.groupId }.distinct().size == groups.size) { "Search group ids must be unique" }
         val groupedOptions = groups.flatMap { it.candidateCardIdsByOption.keys }
         require(groupedOptions.distinct().size == groupedOptions.size) { "Search candidates must belong to one group" }

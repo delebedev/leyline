@@ -71,6 +71,17 @@ object ChooseEntitiesPlanner {
             sa?.alternativeCost == AlternativeCost.Escape -> PromptSemantic.SelectNCostExileFromGrave
             SpellAbilityShapes.isHandToLibraryReorder(sa) -> PromptSemantic.SelectNLibraryPutback
             SpellAbilityShapes.isLibrarySearch(sa) && resolutionInput.isCompleteLibraryCardChoice -> PromptSemantic.Search
+            isMultiZoneSearchChoice(sa, resolutionInput) -> PromptSemantic.Search
             else -> PromptSemantic.SelectNResolution
         }
+
+    private fun isMultiZoneSearchChoice(
+        sa: SpellAbility?,
+        resolutionInput: ResolutionRouteInput,
+    ): Boolean =
+        SpellAbilityShapes.isMultiZoneLibrarySearch(sa) &&
+            resolutionInput.isCompleteCardChoice &&
+            resolutionInput.candidateZones.all { it in MULTI_ZONE_SEARCH_CANDIDATE_ZONES }
+
+    private val MULTI_ZONE_SEARCH_CANDIDATE_ZONES = setOf("Library", "Graveyard", "Hand")
 }

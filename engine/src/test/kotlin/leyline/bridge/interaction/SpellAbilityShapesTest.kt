@@ -99,6 +99,21 @@ class SpellAbilityShapesTest :
             }
         }
 
+        test("one search across a player's graveyard, hand and library is a multi-zone library search") {
+            fun changeZone(origin: String) = AbilitySub(ApiType.ChangeZone, Card(7, null), null, mapOf("Origin" to origin))
+
+            assertSoftly {
+                SpellAbilityShapes.isMultiZoneLibrarySearch(changeZone("Graveyard,Hand,Library")) shouldBe true
+                SpellAbilityShapes.isMultiZoneLibrarySearch(changeZone("Library,Graveyard")) shouldBe true
+                // Split steps search one zone each.
+                SpellAbilityShapes.isMultiZoneLibrarySearch(changeZone("Library")) shouldBe false
+                SpellAbilityShapes.isMultiZoneLibrarySearch(changeZone("Hand")) shouldBe false
+                SpellAbilityShapes.isMultiZoneLibrarySearch(changeZone("Graveyard,Hand")) shouldBe false
+                SpellAbilityShapes.isMultiZoneLibrarySearch(changeZone("Library,Battlefield")) shouldBe false
+                SpellAbilityShapes.isMultiZoneLibrarySearch(null) shouldBe false
+            }
+        }
+
         test("ChooseFromDefined is read as the defined-cards selector of real scripts") {
             fun subAbility(
                 cardName: String,

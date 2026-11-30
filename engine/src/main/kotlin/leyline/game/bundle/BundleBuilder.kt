@@ -1701,7 +1701,7 @@ class BundleBuilder(
                         supplements,
                         privateCardPrompt =
                             if (isChooser(viewer)) {
-                                PrivateCardPromptProjection.of(window.libraryCardIds, null)
+                                PrivateCardPromptProjection.of(window.libraryCardIds + window.handCardIds, null)
                             } else {
                                 null
                             },
