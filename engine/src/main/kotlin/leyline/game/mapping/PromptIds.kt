@@ -164,6 +164,9 @@ object PromptIds {
     /** Ninjutsu activation cost — "Return an unblocked attacking creature you control to its owner's hand." */
     const val NINJUTSU_RETURN_UNBLOCKED_ATTACKER_COST = 8580
 
+    /** Beam me up cast cost — "Return a creature you control to its owner's hand." */
+    const val RETURN_CREATURE_YOU_CONTROL_COST = 1422
+
     /** sourceId on SelectNReq for legend rule. */
     const val SELECT_N_LEGEND_RULE_SOURCE = 15168
 

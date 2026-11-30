@@ -7,7 +7,10 @@ entity: mechanic/Harmonize
 Harmonize lets a player cast a card from their graveyard for its harmonize
 cost and tap up to one untapped creature they control to reduce the generic
 part of that cost by the creature's power. The spell is exiled when it leaves
-the stack. The protocol carries the cast as an alternative-cost
+the stack; a resolved harmonize spell moves Stack to Exile with `category`
+`Resolve`
+([ZoneTransfer.resolve-redirected](../annotations/ZoneTransfer.md#ZoneTransfer.resolve-redirected)).
+The protocol carries the cast as an alternative-cost
 [Cast](../actions/Cast.md) from the graveyard. The creature is picked through
 the `Selection` family of
 [CastingTimeOptionsReq](../prompts/CastingTimeOptionsReq.md), and the cast is
@@ -77,5 +80,4 @@ chosen with the cast, before the payment, and lowers the cost by its power.
 ## Open points
 
 - How is the tap of the chosen creature published, and in which GSM?
-- How is the move to exile published when the spell resolves or is
-  countered?
+- How is the move to exile published when the spell is countered?

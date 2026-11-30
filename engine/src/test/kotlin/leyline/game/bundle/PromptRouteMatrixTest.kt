@@ -102,6 +102,8 @@ class PromptRouteMatrixTest :
                             PayCostsRouteKind.SelectCostReturnAttacker,
                             "return-unblocked-attacker",
                         ),
+                    PromptSemantic.ReturnCreatureCost to
+                        payCosts(PromptSemantic.ReturnCreatureCost, PayCostsRouteKind.SelectCostReturnCreature, "return-creature"),
                     PromptSemantic.ConvokeCost to
                         payCosts(
                             PromptSemantic.ConvokeCost,

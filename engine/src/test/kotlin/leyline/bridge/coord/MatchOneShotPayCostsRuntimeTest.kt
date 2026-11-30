@@ -157,7 +157,7 @@ class MatchOneShotPayCostsRuntimeTest :
             }
         }
 
-        test("all seven routes publish one atomic state and PayCosts cut and resolve exact option") {
+        test("every one-shot route publishes one atomic state and PayCosts cut and resolve exact option") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
@@ -173,6 +173,7 @@ class MatchOneShotPayCostsRuntimeTest :
                     Triple(PayCostsRouteKind.Sacrifice, PromptIds.CHOOSE_OR_COST_PAY_SACRIFICE, null),
                     Triple(PayCostsRouteKind.SelectCostExileFromGrave, PromptIds.CHOOSE_OR_COST_PAY_EXILE_FROM_GRAVE, null),
                     Triple(PayCostsRouteKind.SelectCostReturnAttacker, PromptIds.NINJUTSU_RETURN_UNBLOCKED_ATTACKER_COST, null),
+                    Triple(PayCostsRouteKind.SelectCostReturnCreature, PromptIds.RETURN_CREATURE_YOU_CONTROL_COST, null),
                     Triple(PayCostsRouteKind.CollectEvidence, PromptIds.COLLECT_EVIDENCE_COST, null),
                     Triple(PayCostsRouteKind.StationTapCost, PromptIds.STATION_TAP_COST, null),
                     Triple(PayCostsRouteKind.EnlistCost, PromptIds.ENLIST_TAP_COST, null),
@@ -251,6 +252,7 @@ class MatchOneShotPayCostsRuntimeTest :
                         }
                     PayCostsRouteKind.Sacrifice,
                     PayCostsRouteKind.SelectCostReturnAttacker,
+                    PayCostsRouteKind.SelectCostReturnCreature,
                     PayCostsRouteKind.StationTapCost,
                     PayCostsRouteKind.EnlistCost,
                     ->

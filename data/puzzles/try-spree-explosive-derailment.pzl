@@ -4,7 +4,7 @@ Goal:Destroy Specified Creatures
 Turns:3
 Difficulty:Easy
 Description:Cast Explosive Derailment with only the creature-damage Spree mode legal.
-Targets:Grizzly Bears
+Targets:Card.namedGrizzly Bears
 
 [state]
 ActivePlayer=Human

@@ -16,7 +16,7 @@
 [metadata]
 Name:Chained Paid Mana Filter
 Goal:Play the Specified Permanent
-Targets:Manalith
+Targets:Card.namedManalith
 Turns:1
 Difficulty:Easy
 Description:Chain two Signets from one Mountain to cast Manalith.

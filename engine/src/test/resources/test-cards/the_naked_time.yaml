@@ -1,0 +1,17 @@
+name: "The Naked Time"
+grpId: 106736
+titleId: 1133496
+abilities:
+  - id: 208658
+    textId: 1133497
+    baseId: 166
+    category: 2
+  - id: 208659
+    textId: 1133498
+    baseId: 166
+    category: 2
+  - id: 208660
+    textId: 1133499
+    baseId: 166
+    category: 2
+expansionCode: "TRK"

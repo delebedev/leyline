@@ -109,6 +109,7 @@ class AbilityIdentities(
             grantedAbilityIds.computeIfAbsent(card.id) { GrantedAbilityIds() },
             ledger,
             cardRepository::catalogKeywords,
+            { row -> cardRepository.findAbilityInfo(row)?.baseId ?: 0 },
         )
 
     // --- Lookups ---

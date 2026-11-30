@@ -165,7 +165,7 @@ Rows are grouped by family and sorted by entity name.
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
-| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer` | `partial` |
+| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer` | `partial` |
 
 Annotation types without a page have no Contract to check. This table records
 only whether Leyline emits each one and which builder owns it. A type moves to
@@ -236,9 +236,10 @@ Leyline cannot play at all is `absent`.
 | Entity | Owner | Status |
 |---|---|---|
 | [Afterlife](mechanics/Afterlife.md) | `AnnotationPipeline`, `TriggeringObjectProjection`, `AnnotationBuilder.tokenCreated` | `implemented` |
-| [Ascend](mechanics/Ascend.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `AnnotationBuilder.citysBlessingDesignation` | `implemented` |
+| [Ascend](mechanics/Ascend.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `SeatDesignation`, `AnnotationBuilder.seatDesignation` | `implemented` |
 | [Backup](mechanics/Backup.md) | `TargetingWindowCapture`, `ProjectionCardReferences` | `implemented` |
 | [BattleCry](mechanics/BattleCry.md) | `MechanicAnnotations`, `AnnotationPipeline` | `partial` |
+| [BeamMeUp](mechanics/BeamMeUp.md) | `CastRails`, `PlayerController.chooseCardsForCost`, `OneShotPayCostsMaterializer` | `implemented` |
 | [Behold](mechanics/Behold.md) | `AnnotationBuilder.castingTimeOption` | `partial` |
 | Blight | `DeferredCastCostPlanMaterializer`, `DeferredCastCostPlan` | `implemented` |
 | Blitz | `CastRails`, `BoundCard` | `implemented` |
@@ -293,7 +294,7 @@ Leyline cannot play at all is `absent`.
 | [OpeningHand](mechanics/OpeningHand.md) | `PlayerController.chooseSaToActivateFromOpeningHand`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
 | Opus | `OpusAbilityWordFeedBuilder`, `CastAbilityWordScanner` | `implemented` |
 | [Overload](mechanics/Overload.md) | `CastRails`, `GameEventCollector` | `partial` |
-| [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `implemented` |
+| [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `partial` |
 | PlayerControl | `PriorityLoopCoordinator`, `ActionMapper`, `SnapshotCapture`, `ZoneMapper` | `partial` |
 | [PowerUp](mechanics/PowerUp.md) | `AbilityExhaustionFactsCapture` | `implemented` |
 | Proliferate | `ChooseEntitiesPlanner` | `implemented` |
@@ -307,7 +308,7 @@ Leyline cannot play at all is `absent`.
 | [Spectacle](mechanics/Spectacle.md) | `CastRails`, `GameEventCollector` | `partial` |
 | [Spree](mechanics/Spree.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
 | [Station](mechanics/Station.md) | `OneShotPayCostsMaterializer`, `AbilityWordScanner` | `partial` |
-| Storied | `PersistentAbilityWordFeedBuilder` | `absent` |
+| [Storied](mechanics/Storied.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `SeatDesignation`, `AnnotationBuilder.seatDesignation` | `implemented` |
 | Surge | `CastRails` | `implemented` |
 | [Teamwork](mechanics/Teamwork.md) | `DeferredCastCostPlanMaterializer`, `TapPaymentDescriptor`, `GameEventCollector` | `partial` |
 | [Tiered](mechanics/Tiered.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
@@ -1598,6 +1599,16 @@ grouped by family, then by entity.
   - Leyline: also sets `castAbilityGrpId` on the row.
   - Owner: `GameEventCollector`
 
+#### Paradigm
+
+- **`diverges`** — [Paradigm.self-exile](mechanics/Paradigm.md#Paradigm.self-exile)
+  - Contract: a resolving Paradigm spell moves Stack to Exile with `category`
+    `Exile` after its `ResolutionComplete` in the same GSM.
+  - Leyline: moves it with `category` `Exile` but publishes no
+    `ResolutionStart` or `ResolutionComplete` for the spell, because those
+    rows follow the `Resolve` category.
+  - Owner: `TransferAnnotations.annotationsForTransfer`, `ZoneTransferDetector`
+
 #### Prowess
 
 - **`diverges`** — [Prowess.no-resolution-start](mechanics/Prowess.md#Prowess.no-resolution-start)
@@ -1706,7 +1717,7 @@ The text is a label. It is not a recomputed total cost, and the row identity,
 
 A type choice, such as choosing a creature type, is a restricted
 `StaticList_SubTypes` or `StaticList_CardTypes` list when every offered type
-has an enum value. When at least one does not, such as `Tribble`, the two
+has an enum value. When at least one does not, such as `Dalek`, the two
 modes differ:
 
 - `ForgeText` sends every offered type as a [named label

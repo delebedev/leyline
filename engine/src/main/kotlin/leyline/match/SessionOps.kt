@@ -86,8 +86,8 @@ internal fun drainCoordinatorBarrier(
     fun recordReleasedStop(
         actionId: String,
         stackSize: Int,
+        now: Long,
     ) {
-        val now = nowNanos()
         if (shrinks(stackSize)) progressNanos += now - lastReleasedNanos else stalledStops++
         lastReleasedNanos = now
         lastReleasedStackSize = stackSize
@@ -149,8 +149,11 @@ internal fun drainCoordinatorBarrier(
                 synchronizationActionId = synchronization?.actionId,
                 drainCommitted = { bridge.cutCoordinator.drain(seatId) },
                 completeSynchronization = { actionId ->
+                    // The release instant is read before the engine resumes, so time the engine
+                    // spends after the release counts toward the next stop.
+                    val releasedNanos = nowNanos()
                     bridge.actionBridge(seatId).completeSyncPass(actionId).also { released ->
-                        if (released) recordReleasedStop(actionId, checkNotNull(synchronization).state.stackSize)
+                        if (released) recordReleasedStop(actionId, checkNotNull(synchronization).state.stackSize, releasedNanos)
                     }
                 },
                 awaitNext = {

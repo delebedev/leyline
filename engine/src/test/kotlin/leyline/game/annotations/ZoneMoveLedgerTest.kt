@@ -261,15 +261,39 @@ class ZoneMoveLedgerTest :
         }
 
         test("preserves same-frame Paradigm cast and exile moves") {
+            val ownEffect = ZoneMoveCause(cardId, 159, 158, "ChangeZone", false)
             val moves =
                 listOf(
                     move(cardId, Zone.Hand, Zone.Stack, order = 0),
-                    move(cardId, Zone.Stack, Zone.Exile, order = 1),
+                    ZoneMove(1, cardId, Zone.Stack, Zone.Exile, ownEffect),
                 )
-            val events = listOf(GameEvent.SpellCast(cardId, seat), GameEvent.SpellResolved(cardId, false))
+            val events =
+                listOf(
+                    GameEvent.SpellCast(cardId, seat),
+                    GameEvent.SpellResolved(cardId, false, rootAbilityForgeId = 158),
+                )
 
             ZoneMoveLedger.fold(moves, events).map { it.category } shouldContainExactly
                 listOf(TransferCategory.CastSpell, TransferCategory.Exile)
+        }
+
+        test("classifies a resolved spell a replacement exiles as its resolution") {
+            val replacement = ZoneMoveCause(cardId, 48, 48, "ChangeZone", false)
+            val moves = listOf(ZoneMove(0, cardId, Zone.Stack, Zone.Exile, replacement))
+            val resolved = GameEvent.SpellResolved(cardId, false, rootAbilityForgeId = 44)
+            val fizzled = GameEvent.SpellResolved(cardId, true, rootAbilityForgeId = 44)
+
+            assertSoftly {
+                ZoneMoveLedger.fold(moves, listOf(resolved)).single().category shouldBe TransferCategory.Resolve
+                ZoneMoveLedger.fold(moves, listOf(fizzled)).single().category shouldBe TransferCategory.Countered
+                ZoneMoveLedger.fold(moves, emptyList()).single().category shouldBe TransferCategory.Exile
+                ZoneMoveLedger.fold(moves, listOf(GameEvent.SpellResolved(cardId, false))).single().category shouldBe
+                    TransferCategory.Exile
+                ZoneMoveLedger
+                    .fold(listOf(ZoneMove(0, cardId, Zone.Stack, Zone.Exile, null)), listOf(resolved))
+                    .single()
+                    .category shouldBe TransferCategory.Exile
+            }
         }
 
         test("matches Warp exile to its frozen cause identity") {

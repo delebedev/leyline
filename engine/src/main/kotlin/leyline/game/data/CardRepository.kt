@@ -31,7 +31,7 @@ interface CardRepository {
         keyword: String,
     ): Int? {
         val parts = keyword.split(":")
-        val baseId = KeywordAbilityIds.fromForgeAltCostName(parts.first()) ?: return null
+        val baseId = KeywordAbilityIds.fromForgeCostedKeywordName(parts.first()) ?: return null
         val cost = parts.getOrNull(1) ?: return null
 
         fun List<Pair<ManaColor, Int>>.totals() = groupBy { it.first }.mapValues { (_, symbols) -> symbols.sumOf { it.second } }
@@ -242,6 +242,9 @@ object KeywordAbilityIds {
     const val DELVE = 67
     const val HASTE = 9
     const val WARD_TWO = 141939
+
+    /** BaseId shared by every Ward row; each printing's row carries its own cost. */
+    const val WARD = 211
     const val PROWESS = 137
     const val IMPROVISE = 157
     const val TRAINING = 220
@@ -293,6 +296,7 @@ object KeywordAbilityIds {
     const val WARP = 371
     const val SNEAK = 394
     const val PARADIGM = 405
+    const val BEAM_ME_UP = 421
     const val RECONFIGURE = 237
     const val AIRBEND = 8100006
 
@@ -340,9 +344,17 @@ object KeywordAbilityIds {
             "MOBILIZE" to MOBILIZE,
             "DISGUISE" to DISGUISE,
             "PARADIGM" to PARADIGM,
+            "BEAMMEUP" to BEAM_ME_UP,
+            "BEAM ME UP" to BEAM_ME_UP,
         )
 
     fun fromForgeAltCostName(name: String): Int? = FORGE_ALT_COST_KEYWORD_IDS[name.uppercase()]
+
+    /** Keywords whose Forge parameter is a cost but which are not alternative costs, such as `Ward:1`. */
+    private val FORGE_COSTED_KEYWORD_IDS = mapOf("WARD" to WARD)
+
+    /** BaseId for a Forge keyword whose parameter is a mana cost: an alternative cost or a costed keyword. */
+    fun fromForgeCostedKeywordName(name: String): Int? = fromForgeAltCostName(name) ?: FORGE_COSTED_KEYWORD_IDS[name.uppercase()]
 }
 
 /** Use the granted keyword definition retained by Forge across casting and resolution. */

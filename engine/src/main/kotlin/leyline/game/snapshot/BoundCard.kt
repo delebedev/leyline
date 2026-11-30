@@ -18,7 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
  *    card's grpId — `EFFECT` engine pieces (grpId=0) and unbound tokens.
  *  - [altCosts] enumerates the alt-cost ability rows the card carries
  *    (Plot, Foretell, Disturb, Escape, Jump-start, Mutate, Impending,
- *    Cleave, Overload, Spectacle, Harmonize, Warp, Sneak, Madness, Flashback, Mobilize). Drives
+ *    Cleave, Overload, Spectacle, Harmonize, Warp, Sneak, Madness, Flashback, Beam me up, Mobilize). Drives
  *    [leyline.game.mapping.ActionMapper]'s
  *    cast-from-non-hand-zone and hand-alt-cost rails.
  *  - [mobilizeCleanup] is the per-card hidden triggered-ability grpId — the
@@ -74,11 +74,12 @@ data class BoundCard(
          * BaseId chain roots that identify keyword alt-cost rows on a card.
          * Each appears as the `BaseId` of at most one ability row per printing
          * (Warp/Sneak/Plot/Foretell/Disturb/Escape/Jump-start/Mutate/
-         * Impending/Cleave/Evoke/Blitz/Dash/Overload/Emerge/Spectacle/Surge/Harmonize/Madness/Flashback/Retrace/Mobilize).
+         * Impending/Cleave/Evoke/Blitz/Dash/Overload/Emerge/Spectacle/Surge/Harmonize/Madness/Flashback/Beam me up/Retrace/Mobilize).
          */
         private val ALT_COST_BASE_IDS: Set<Int> =
             setOf(
                 KeywordAbilityIds.FLASHBACK,
+                KeywordAbilityIds.BEAM_ME_UP,
                 KeywordAbilityIds.RETRACE,
                 KeywordAbilityIds.MADNESS,
                 KeywordAbilityIds.ESCAPE,

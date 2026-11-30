@@ -22,6 +22,7 @@ object CounterTypes {
         map["+1/+1"] = CounterType.P1P1.number
         map["-1/-1"] = CounterType.M1M1.number
         map["LOYAL"] = CounterType.Loyalty_a40e.number
+        map["PROM"] = CounterType.Promotion.number
         map
     }
 

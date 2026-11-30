@@ -6,10 +6,13 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
+import leyline.testkit.RESOLVED_SPELL_DEPARTURE
 import leyline.testkit.SessionTest
 import leyline.testkit.detailInt
 import leyline.testkit.persistentAnnotationsOfType
+import leyline.testkit.stackDepartureRows
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
@@ -70,6 +73,8 @@ class JumpStartLifecycleTest :
 
             assertSoftly {
                 cto.detailInt("type") shouldBe CastingTimeOptionType.CastThroughAbility.number
+                // protocol: ZoneTransfer.resolve-redirected
+                messagesSince(snap).stackDepartureRows(ZoneIds.EXILE) shouldBe RESOLVED_SPELL_DEPARTURE
                 human
                     .getZone(ZoneType.Exile)
                     .cards
