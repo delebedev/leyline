@@ -25,7 +25,16 @@ interface CardRepository {
 
     fun findGrpIdByName(name: String): Int?
 
-    /** Catalog identity for a dynamically granted keyword definition, when supported. */
+    /**
+     * Catalog identity for a dynamically granted keyword definition, such as `Ward:1` granted by
+     * [sourceGrpId], when supported.
+     *
+     * The answer is one of the source's hidden ability rows with the keyword's base id. Rows that
+     * carry a mana cost are matched against the granted cost. Some keywords keep their cost only in
+     * the row's text and carry no mana cost (every Ward row does); when no candidate carries a cost,
+     * the source's single candidate row is the answer, and several candidates resolve to null
+     * rather than a guess.
+     */
     fun findGrantedKeywordAbilityGrpId(
         sourceGrpId: Int,
         keyword: String,
@@ -36,10 +45,14 @@ interface CardRepository {
 
         fun List<Pair<ManaColor, Int>>.totals() = groupBy { it.first }.mapValues { (_, symbols) -> symbols.sumOf { it.second } }
         val mana = cost.split(Regex("\\s+")).map { manaTokenToPair(it) ?: return null }.totals()
-        return findByGrpId(sourceGrpId)?.hiddenAbilityIds?.map { it.first }?.singleOrNull { id ->
-            val info = findAbilityInfo(id)
-            info?.baseId == baseId && info.manaCost.totals() == mana
-        }
+        val candidates =
+            findByGrpId(sourceGrpId)
+                ?.hiddenAbilityIds
+                ?.mapNotNull { (id, _) -> findAbilityInfo(id)?.takeIf { it.baseId == baseId }?.let { id to it } }
+                .orEmpty()
+        val costed = candidates.filter { (_, info) -> info.manaCost.isNotEmpty() }
+        if (costed.isEmpty()) return candidates.singleOrNull()?.first
+        return costed.singleOrNull { (_, info) -> info.manaCost.totals() == mana }?.first
     }
 
     /** Deck-entry lookup. Repositories may accept exact catalog aliases while returning the deck-legal parent. */

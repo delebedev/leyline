@@ -40,6 +40,8 @@ object TestCardFixtures {
         val expansionCode: String,
         val abilities: List<Ability>,
         val hiddenAbilities: List<Pair<Int, Int>> = emptyList(),
+        /** Hidden rows that declare a `baseId`, registered as ability metadata like [abilities]. */
+        val hiddenAbilityRows: List<Ability> = emptyList(),
         val tokens: Map<Int, Int>,
         val linkedFaceType: Int,
         val linkedFaces: List<Int>,
@@ -150,6 +152,12 @@ object TestCardFixtures {
                     parseAbility(i, entry as Map<String, Any?>)
                 },
             hiddenAbilities = parseAbilityPairs(raw["hiddenAbilities"] as? List<*>),
+            hiddenAbilityRows =
+                (raw["hiddenAbilities"] as? List<*>).orEmpty().mapIndexedNotNull { i, entry ->
+                    val m = entry as Map<String, Any?>
+                    if (m["baseId"] == null) return@mapIndexedNotNull null
+                    parseAbility(i, m + ("category" to (m["category"] ?: 0)))
+                },
             tokens = parseTokens(raw["tokens"] as? Map<*, *>),
             linkedFaceType = (raw["linkedFaceType"] as? Number)?.toInt() ?: 0,
             linkedFaces = (raw["linkedFaces"] as? List<*>).orEmpty().map { (it as Number).toInt() },
