@@ -273,6 +273,7 @@ scenarios:
           action: { type: cast, card: Lightning Bolt }
       - cast: Lightning Bolt
       - target: { side: opponent, zone: battlefield, card: "Vren, the Relentless" }
+      - optional_action: { accept: true }
       - resolve_stack: {}
       - expect:
           all:
