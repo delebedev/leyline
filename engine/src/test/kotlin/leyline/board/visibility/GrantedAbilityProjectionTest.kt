@@ -22,6 +22,7 @@ import leyline.game.state.AbilityExhaustionFacts
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.StateMapperShell
+import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
@@ -228,7 +229,62 @@ class GrantedAbilityProjectionTest :
             board.bridge.grantedAbilityIdentityCardIds() shouldBe emptySet()
             board.bridge.cachedAbilityRegistryCardIds() shouldBe emptySet()
         }
+
+        test("a granted ward on cost-less client ward rows is published as the source's hidden ward row") {
+            val board = startPuzzleAtMain1(THORIN_WARD_PUZZLE)
+            val thorinIid =
+                board.instanceId(
+                    board.human.battlefield
+                        .card("Thorin Oakenshield")
+                        .id,
+                )
+            val bannerIid =
+                board.instanceId(
+                    board.human.battlefield
+                        .card("Heraldic Banner")
+                        .id,
+                )
+            val urborg = board.human.hand.card("Urborg, Tomb of Yawgmoth")
+            val gsm = board.snapshotDiff(checkSba = true) { board.game.action.moveToPlay(urborg, null, null) }
+            val wardGrants =
+                gsm.persistentAnnotationsList
+                    .filter { AnnotationType.AddAbility_af5a in it.typeList && it.affectorId == thorinIid }
+            assertSoftly {
+                board.human.hasEnduringStory() shouldBe true
+                gsm.annotationsList.count { AnnotationType.GainDesignation in it.typeList } shouldBe 1
+                wardGrants.flatMap { it.affectedIdsList }.toSet() shouldBe setOf(thorinIid, bannerIid)
+                wardGrants.map { it.detailInt("grpid") }.toSet() shouldBe setOf(THORIN_WARD_ROW)
+            }
+        }
     })
+
+/** Thorin Oakenshield's hidden ward {1} row, whose cost is only in its text (see thorin_oakenshield.yaml). */
+private const val THORIN_WARD_ROW = 143868
+
+/**
+ * Urborg entering is Thorin's third qualifying permanent. As a land it gets no ward, so the
+ * recipients are only permanents whose identity does not change in the frame.
+ */
+private val THORIN_WARD_PUZZLE =
+    """
+    [metadata]
+    Name:Thorin ward on client card rows
+    Goal:Demo
+    Turns:3
+    Difficulty:Easy
+    Description:Urborg is the third qualifying permanent; Thorin then grants ward 1 to himself and the Banner.
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanbattlefield=Thorin Oakenshield;Heraldic Banner
+    humanhand=Urborg, Tomb of Yawgmoth
+    humanlibrary=Mountain;Mountain;Mountain
+    ailibrary=Mountain;Mountain;Mountain
+    """.trimIndent()
 
 private fun BoardTest.grantedBoard(): Triple<Board, List<Card>, List<Card>> {
     val cards = mutableListOf<Card>()

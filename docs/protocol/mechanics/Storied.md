@@ -48,10 +48,10 @@ as you have an enduring story" or "if you have an enduring story"
 2. The same GSM creates a persistent `Designation` row on the seat with
    `DesignationType` `25` and `PromptMessage` `186`, and adds the integer
    `Enduring Story` `1` to the count row.
-3. Later GSMs keep the `Designation` row when `value` falls below `3` and when
-   the Storied permanents leave the battlefield, and the count row keeps the
-   `Enduring Story` detail while it is present. No `LoseDesignation` row is
-   published.
+3. Later GSMs keep the `Designation` row when `value` falls below `3` and
+   after the last Storied permanent leaves the battlefield. While the count row
+   is present it keeps the `Enduring Story` detail, also below `3`. No
+   `LoseDesignation` row is published.
 
 Continuous effects that depend on the enduring story, such as a granted ward,
 apply in the same GSM and are published on their own layered-effect rows.
@@ -74,9 +74,10 @@ seat designation, with `threshold` `10`, every permanent counted,
   `25`, the persistent row with `PromptMessage` `186`, and `MUST` add
   `Enduring Story` `1` to the Storied row.
 - <a id="Storied.enduring-story-stays"></a>**Storied.enduring-story-stays.**
-  *(provisional)* Once given, the `Designation` row and the `Enduring Story`
-  detail `MUST` stay when `value` falls below `3` or the Storied permanents
-  leave the battlefield.
+  *(provisional)* Once given, the `Designation` row `MUST` stay when `value`
+  falls below `3` and after the Storied permanents leave the battlefield, and
+  the Storied row `MUST` keep the `Enduring Story` detail while it is
+  present.
 
 ## Open points
 

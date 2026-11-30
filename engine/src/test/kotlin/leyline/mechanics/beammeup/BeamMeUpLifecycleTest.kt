@@ -214,7 +214,7 @@ class BeamMeUpLifecycleTest :
             }.shouldBeTrue()
 
             assertSoftly {
-                offer.alternativeGrpId shouldNotBe 0
+                offer.alternativeGrpId shouldBe scottyBeamMeUpAbilityGrpId()
                 castingTimeOptionsSince(castStart).map { it.detailInt("alternateCostGrpId") }.toSet() shouldBe setOf(offer.alternativeGrpId)
                 acceptedCastSince(castStart)?.detailInt("alternativeGrpId") shouldBe offer.alternativeGrpId
                 human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Grizzly Bears"
@@ -222,35 +222,65 @@ class BeamMeUpLifecycleTest :
             }
         }
 
-        session("with Scotty out, a card with its own beam me up names its own row throughout", puzzle = SCOTTY_OWN_ROW_PUZZLE) {
-            assertOwnRowThroughout("Open Communications", targetIid = null)
+        session("with Scotty out, a card with its own beam me up is offered through both", puzzle = SCOTTY_OWN_ROW_TARGETED_PUZZLE) {
+            val offers = castOffers(human.graveyard.iid("Energize"))
+            assertSoftly {
+                offers.size shouldBe 2
+                offers.associate { it.alternativeGrpId to it.manaCostList.sumOf { cost -> cost.count } } shouldBe
+                    mapOf(beamMeUpAbilityGrpId("Energize") to 4, scottyBeamMeUpAbilityGrpId() to 2)
+            }
+        }
+
+        session("with Scotty out, the card's own beam me up names its own row throughout", puzzle = SCOTTY_OWN_ROW_PUZZLE) {
+            assertCastThroughout("Open Communications", targetIid = null, throughOwnKeyword = true)
         }
 
         session(
-            "with Scotty out, a targeted card with its own beam me up names its own row throughout",
+            "with Scotty out, Scotty's beam me up on a card with its own names Scotty's row throughout",
+            puzzle = SCOTTY_OWN_ROW_PUZZLE,
+        ) {
+            assertCastThroughout("Open Communications", targetIid = null, throughOwnKeyword = false)
+        }
+
+        session(
+            "with Scotty out, a targeted card's own beam me up names its own row throughout",
             puzzle = SCOTTY_OWN_ROW_TARGETED_PUZZLE,
         ) {
-            assertOwnRowThroughout("Energize", targetIid = ai.battlefield.iid("Colossal Dreadmaw"))
+            assertCastThroughout("Energize", targetIid = ai.battlefield.iid("Colossal Dreadmaw"), throughOwnKeyword = true)
+        }
+
+        session(
+            "with Scotty out, Scotty's beam me up on a targeted card with its own names Scotty's row throughout",
+            puzzle = SCOTTY_OWN_ROW_TARGETED_PUZZLE,
+        ) {
+            assertCastThroughout("Energize", targetIid = ai.battlefield.iid("Colossal Dreadmaw"), throughOwnKeyword = false)
         }
     })
 
 /**
- * Casts [cardName] from the graveyard with Scotty also granting beam me up, and checks that the
- * offer, every `CastingTimeOption` seen from the targeting and payment windows to the stack, and
- * the accepted cast all name the card's own beam me up row. Scotty's own restriction applies only
- * to the beam me up it grants, so Scotty being returnable shows the cast used the card's own.
+ * Casts [cardName] from the graveyard through its own beam me up or through the one Scotty grants,
+ * and checks that the offer, every `CastingTimeOption` from the targeting and payment windows to
+ * the stack, and the accepted cast all name the offer's row. Scotty can't be returned for the
+ * beam me up it grants, but can for the card's own.
  */
-private fun MatchFlowHarness.assertOwnRowThroughout(
+private fun MatchFlowHarness.assertCastThroughout(
     cardName: String,
     targetIid: Int?,
+    throughOwnKeyword: Boolean,
 ) {
-    val beamGrpId = beamMeUpAbilityGrpId(cardName)
+    val ownGrpId = beamMeUpAbilityGrpId(cardName)
+    val expectedRow = if (throughOwnKeyword) ownGrpId else scottyBeamMeUpAbilityGrpId()
     val bearsIid = human.battlefield.iid("Grizzly Bears")
     val scottyIid = human.battlefield.iid("Scotty, Miracle Worker")
-    val offer = checkNotNull(latestCastOffer(human.graveyard.iid(cardName))) { "missing beam me up offer" }
+    val offers = castOffers(human.graveyard.iid(cardName))
+    val offer =
+        checkNotNull(offers.firstOrNull { it.alternativeGrpId == expectedRow }) {
+            "missing ${if (throughOwnKeyword) "own" else "granted"} beam me up offer among ${offers.map { it.alternativeGrpId }}"
+        }
+    val rowId = offer.alternativeGrpId
 
     val castStart = messageSnapshot()
-    castSpellByName(cardName, zone = ZoneType.Graveyard, alternativeGrpId = offer.alternativeGrpId).shouldBeTrue()
+    castSpellByName(cardName, zone = ZoneType.Graveyard, alternativeGrpId = rowId).shouldBeTrue()
     if (targetIid != null) {
         passUntil(maxPasses = 5) { messagesSince(castStart).any { it.hasSelectTargetsReq() } }.shouldBeTrue()
         selectTargets(listOf(targetIid))
@@ -261,14 +291,28 @@ private fun MatchFlowHarness.assertOwnRowThroughout(
     passUntil(maxPasses = 10) { human.getZone(ZoneType.Exile).cards.any { it.name == cardName } }.shouldBeTrue()
 
     assertSoftly {
-        offer.alternativeGrpId shouldBe beamGrpId
-        payCosts.payCostsReq.effectCostReq.costSelection.idsList shouldContainExactlyInAnyOrder listOf(bearsIid, scottyIid)
+        rowId shouldNotBe 0
+        offer.manaCostList.map { it.abilityGrpId }.toSet() shouldBe setOf(rowId)
+        payCosts.payCostsReq.effectCostReq.costSelection.idsList shouldContainExactlyInAnyOrder
+            if (throughOwnKeyword) listOf(bearsIid, scottyIid) else listOf(bearsIid)
         // An untargeted spell publishes its marker with the accepted cast; a targeted one already in the targeting window.
         if (targetIid != null) windowOptions.shouldNotBeEmpty()
-        windowOptions.all { it == beamGrpId }.shouldBeTrue()
-        castingTimeOptionsSince(castStart).map { it.detailInt("alternateCostGrpId") }.toSet() shouldBe setOf(beamGrpId)
-        acceptedCastSince(castStart)?.detailInt("alternativeGrpId") shouldBe beamGrpId
+        windowOptions.all { it == rowId }.shouldBeTrue()
+        castingTimeOptionsSince(castStart).map { it.detailInt("alternateCostGrpId") }.toSet() shouldBe setOf(rowId)
+        acceptedCastSince(castStart)?.detailInt("alternativeGrpId") shouldBe rowId
+        human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Grizzly Bears"
     }
+}
+
+/** Scotty, Miracle Worker's `AddKeyword` definition, which keys the row of the beam me up it grants. */
+private const val SCOTTY_GRANTED_KEYWORD = "Beam me up"
+
+/** The row of the beam me up Scotty grants; never the keyword's base ability. */
+private fun MatchFlowHarness.scottyBeamMeUpAbilityGrpId(): Int {
+    val repo = bridge.cardRepository
+    val scotty = checkNotNull(repo.findGrpIdByName("Scotty, Miracle Worker"))
+    return checkNotNull(repo.findGrantedKeywordAbilityGrpId(scotty, SCOTTY_GRANTED_KEYWORD)) { "Scotty has no granted beam me up row" }
+        .also { check(it != KeywordAbilityIds.BEAM_ME_UP) }
 }
 
 private fun MatchFlowHarness.beamMeUpAbilityGrpId(cardName: String): Int {
@@ -284,13 +328,17 @@ private fun MatchFlowHarness.returnPromptSince(start: Int): GREToClientMessage {
     return request
 }
 
-private fun MatchFlowHarness.latestCastOffer(instanceId: Int): Action? =
+private fun MatchFlowHarness.latestCastOffer(instanceId: Int): Action? = castOffers(instanceId).firstOrNull()
+
+/** Every cast offered for [instanceId] in the latest action list. */
+private fun MatchFlowHarness.castOffers(instanceId: Int): List<Action> =
     allMessages
         .asReversed()
         .firstOrNull(GREToClientMessage::hasActionsAvailableReq)
         ?.actionsAvailableReq
         ?.actionsList
-        ?.firstOrNull { it.actionType == ActionType.Cast && it.instanceId == instanceId }
+        .orEmpty()
+        .filter { it.actionType == ActionType.Cast && it.instanceId == instanceId }
 
 private fun MatchFlowHarness.transfersSince(start: Int): List<AnnotationInfo> =
     messagesSince(start).gameStateMessages().flatMap { it.annotationsList }

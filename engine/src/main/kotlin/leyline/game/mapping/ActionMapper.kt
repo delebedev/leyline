@@ -936,7 +936,9 @@ object ActionMapper {
      * SA win, otherwise the fallback path emits a printed-cost, granted
      * alternative-cost, or best-effort shape. Options that project to the
      * same action identity (`grpId`, `alternativeGrpId`, `abilityGrpId`)
-     * collapse to the first one Forge lists. Unpayable zone casts stay visible
+     * collapse to the first one Forge lists. A command-zone Adventure face and
+     * a modal double-faced back face take their face-selection
+     * action instead of that identity. Unpayable zone casts stay visible
      * as inactive actions so automation does not repeatedly submit a cast that
      * Forge will bounce back to the source zone.
      */
@@ -947,7 +949,7 @@ object ActionMapper {
         bridge: GameBridge,
         candidates: PriorityActionCandidates?,
         accounting: OfferAccounting,
-        addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
+        addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
         autoTapSolution: (Player, ManaCost) -> AutoTapSolution?,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
@@ -958,8 +960,20 @@ object ActionMapper {
                 val castable = candidates?.forCard(forgeCard)?.casts ?: emptyList()
                 val emitted = mutableMapOf<Triple<Int, Int, Int>, SpellAbility>()
                 var backFace: SpellAbility? = null
+                var adventure: SpellAbility? = null
                 for ((abilityIndex, sa) in castable.withIndex()) {
                     val executable = canExecute(sa, player)
+                    if (zoneId == ZoneIds.COMMAND && sa.isAdventure) {
+                        val kept = adventure
+                        if (kept != null) {
+                            accountSameAction(accounting, kept, sa)
+                        } else if (
+                            addCommandAdventureCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, accounting, addOffer)
+                        ) {
+                            adventure = sa
+                        }
+                        continue
+                    }
                     if (isMdfcBackSpell(sa)) {
                         val emittedBackFace = backFace
                         if (emittedBackFace == null) {
@@ -1002,6 +1016,7 @@ object ActionMapper {
                             PlayerAction.CastSpell(fid, abilityIndex, ability = sa),
                             null,
                             null,
+                            null,
                         )
                     } else {
                         builder.addInactiveActions(actionBuilder)
@@ -1031,15 +1046,57 @@ object ActionMapper {
         bridge: GameBridge,
         player: Player,
         accounting: OfferAccounting,
-        addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
+        addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
     ): Boolean {
         val instanceId = bridge.getOrAllocInstanceId(fid).value
         val parentGrpId = snap.objects[fid]?.grpId ?: bridge.resolveGrpId(sa.hostCard, instanceId)
         val action = buildMdfcSpellAction(sa, player, instanceId, parentGrpId, bridge.cardRepository) ?: return false
         when {
-            executable -> addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = sa), null, null)
+            executable -> addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = sa), null, null, null)
             canPlay(sa) -> {
                 builder.addInactiveActions(action)
+                accounting.inactive(sa)
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /**
+     * An Adventure cast from the command zone is the same `CastAdventure` the
+     * hand offers: the commander is the parent card and the Adventure's own
+     * cost carries any commander tax. Routing it through the `Cast` identity
+     * would collapse it into the creature's offer. Returns whether an action
+     * was emitted.
+     */
+    @Suppress("LongParameterList") // source identity, legality inputs, and offer binding stay coupled.
+    private fun addCommandAdventureCast(
+        fid: ForgeCardId,
+        sa: SpellAbility,
+        abilityIndex: Int,
+        executable: Boolean,
+        snap: GsmSnapshot,
+        builder: ActionsAvailableReq.Builder,
+        bridge: GameBridge,
+        player: Player,
+        accounting: OfferAccounting,
+        addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
+    ): Boolean {
+        val instanceId = bridge.getOrAllocInstanceId(fid).value
+        val parentGrpId = snap.objects[fid]?.grpId ?: bridge.resolveGrpId(sa.hostCard, instanceId)
+        sa.setActivatingPlayer(player)
+        val action = buildAdventureAction(sa, player, instanceId, parentGrpId, checkLegality = false) ?: return false
+        when {
+            executable ->
+                addOffer(
+                    action,
+                    PlayerAction.CastSpell(fid, abilityIndex, ability = sa),
+                    null,
+                    null,
+                    linkedFaceGrpId(snap.boundCards[fid], action.actionType),
+                )
+            canPlay(sa) -> {
+                builder.addInactiveActions(action.toBuilder().clearShouldStop())
                 accounting.inactive(sa)
             }
             else -> return false
@@ -1123,8 +1180,8 @@ object ActionMapper {
                     CastRails
                         .lookupGrantableKeywordRow(
                             rail.kind.keywordBaseId,
+                            grantedLookup = { bridge.abilityIdentities.grantedKeywordAbility(sa) },
                             ownRow = { bound?.altCost(rail.kind.keywordBaseId)?.abilityGrpId },
-                            grantedRow = { bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) },
                         )?.also { bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, it) }
                         ?.valueOrNull()
                 else -> null

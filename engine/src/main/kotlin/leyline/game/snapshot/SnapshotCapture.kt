@@ -13,7 +13,7 @@ import leyline.bridge.types.StaticChoiceIds
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.annotations.AbilityWordScanner
 import leyline.game.annotations.CastAbilityWordScanner
-import leyline.game.annotations.SeatDesignation
+import leyline.game.annotations.SeatDesignationRules
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
@@ -61,7 +61,7 @@ object SnapshotCapture {
                     maxHandSize = player.maxHandSize,
                     speed = player.speed,
                     dungeon = DungeonSnapshot.capture(player, bridge),
-                    designations = SeatDesignation.heldBy(player),
+                    designations = SeatDesignationRules.designationsOf(player),
                     manaPool = ManaSnapshotCapture.capturePool(player, bridge),
                     controllingSeat = player.controllingPlayer?.takeIf { player.isControlled }?.let(bridge::seatOf),
                     companion =

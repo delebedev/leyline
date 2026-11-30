@@ -121,8 +121,8 @@ private fun expectedCastVariant(
                 ?.let {
                     CastRails.lookupGrantableKeywordRow(
                         it.kind.keywordBaseId,
+                        grantedLookup = { cardRepository.lookupGrantedKeywordAbility(sa) },
                         ownRow = { altCosts.firstOrNull { row -> row.keywordBaseId == it.kind.keywordBaseId }?.abilityGrpId },
-                        grantedRow = { cardRepository.lookupGrantedKeywordAbility(sa)?.valueOrNull() },
                     )
                 }?.counted()
                 ?.valueOrNull()
