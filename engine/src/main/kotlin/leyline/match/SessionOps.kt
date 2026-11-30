@@ -49,6 +49,10 @@ internal data class DrainOutcome(
  * resolving one by one, therefore runs to completion however slow each resolution is.
  * Stack size is a non-negative integer, so consecutive shrinking stops are bounded by the stack
  * at the first of them: an endless stream keeps producing stalled stops and still terminalizes.
+ * Progress credit has no bound of its own: a stream that pushes many objects per cycle and
+ * resolves them one by one earns credit for each. [drainAbsoluteCeilingMs] therefore bounds
+ * the drain's wall-clock time whatever its progress, so no drain holds the session lock
+ * indefinitely. It sits well above the longest finite chain a slow host is expected to resolve.
  * A drain whose engine publishes nothing more returns without failure when one priority wait
  * expires.
  */
@@ -61,11 +65,13 @@ internal fun drainCoordinatorBarrier(
     drainTimeoutMs: Long = 180_000L,
     drainStopLimit: Int = 200,
     drainCeilingMs: Long = 600_000L,
+    drainAbsoluteCeilingMs: Long = 1_800_000L,
     nowNanos: () -> Long = System::nanoTime,
 ): DrainOutcome {
     val startedNanos = nowNanos()
     val totalDeadlineNanos = startedNanos + drainTimeoutMs * 1_000_000
     val ceilingDeadlineNanos = startedNanos + drainCeilingMs * 1_000_000
+    val absoluteDeadlineNanos = startedNanos + drainAbsoluteCeilingMs * 1_000_000
     var stalledStops = 0
     var progressNanos = 0L
     var lastReleasedNanos = startedNanos
@@ -84,11 +90,14 @@ internal fun drainCoordinatorBarrier(
         val stopLimitReached = stalledStops >= drainStopLimit
         val totalNanos = totalDeadlineNanos + progressNanos
         val ceilingNanos = ceilingDeadlineNanos + progressNanos
-        val deadlineNanos = if (stopLimitReached) minOf(totalNanos, ceilingNanos) else ceilingNanos
+        val stalledDeadlineNanos = if (stopLimitReached) minOf(totalNanos, ceilingNanos) else ceilingNanos
+        val deadlineNanos = minOf(stalledDeadlineNanos, absoluteDeadlineNanos)
         val remaining = deadlineNanos - nowNanos()
         if (remaining <= 0) {
             val limit =
-                if (deadlineNanos == ceilingNanos) {
+                if (deadlineNanos == absoluteDeadlineNanos) {
+                    "$drainAbsoluteCeilingMs ms absolute ceiling"
+                } else if (deadlineNanos == ceilingNanos) {
                     "$drainCeilingMs ms ceiling"
                 } else {
                     "$drainTimeoutMs ms limit after $stalledStops synchronization stops without stack progress"

@@ -203,6 +203,13 @@ the stack at its first stop. An endless stream therefore keeps releasing
 stalled stops, including one that refills the stack between resolutions, and
 still reaches a limit.
 
+Progress credit has no bound of its own. A stream that pushes many objects per
+cycle and resolves them one by one earns credit for each, so the stalled limits
+alone would let it hold the session lock for a multiple of them. An **absolute
+ceiling** of thirty minutes of wall-clock time therefore applies to every drain
+whatever its progress. A landfall chain of over a hundred triggers at about
+1.4 s per resolution takes three minutes, so the ceiling leaves a wide margin.
+
 Exhaustion fails the existing cut coordinator and wakes its action and prompt
 waiters, so an automatic stream cannot retain the session lock indefinitely.
 A visible player-choice window ends the drain and keeps its own interaction

@@ -6,6 +6,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.PendingActionKind
@@ -253,6 +254,58 @@ class CoordinatorDrainBudgetTest :
                     (receiverFailure.get() is PlaybackTerminalFailure) shouldBe true
                     receiverFailure.get()?.cause?.message shouldBe
                         "Synchronization drain exceeded its 50000 ms limit after 5 synchronization stops without stack progress"
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
+        test("an endless stream that keeps refilling a tall stack terminalizes at the absolute ceiling") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 10_000
+            val clock = AtomicLong()
+            // Each cycle refills the stack to 50 and resolves it one object per stop: one stalled
+            // stop per 49 shrinking ones, so the stalled limits alone would allow 8000 s here.
+            val engine =
+                Thread {
+                    runCatching {
+                        while (true) {
+                            for (stackSize in 50 downTo 1) {
+                                bridge.actionBridge(SeatId(1)).awaitAction(syncState(stackSize))
+                                clock.addAndGet(TimeUnit.SECONDS.toNanos(1))
+                            }
+                        }
+                    }
+                }.also { it.start() }
+            val receiverFailure = AtomicReference<Throwable>()
+            val receiverDone = CountDownLatch(1)
+            val sink = DrainBudgetSink()
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                Thread {
+                    runCatching {
+                        drainCoordinatorBarrier(
+                            sink,
+                            bridge,
+                            SeatId(1),
+                            drainTimeoutMs = 50_000,
+                            drainStopLimit = 1_000,
+                            drainCeilingMs = 160_000,
+                            drainAbsoluteCeilingMs = 400_000,
+                            nowNanos = clock::get,
+                        )
+                    }.onFailure(receiverFailure::set)
+                    receiverDone.countDown()
+                }.start()
+                assertSoftly {
+                    receiverDone.await(10_000, TimeUnit.MILLISECONDS) shouldBe true
+                    (receiverFailure.get() is PlaybackTerminalFailure) shouldBe true
+                    receiverFailure.get()?.cause?.message shouldBe "Synchronization drain exceeded its 400000 ms absolute ceiling"
+                    clock.get() shouldBeGreaterThanOrEqual TimeUnit.SECONDS.toNanos(400)
+                    clock.get() shouldBeLessThan TimeUnit.SECONDS.toNanos(410)
                 }
             } finally {
                 runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
