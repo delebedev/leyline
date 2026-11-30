@@ -96,6 +96,11 @@ class PrioritySynchronizationFlowTest :
                 updateSettings(settingsMessage { autoPassOption = AutoPassOption.FullControl })
                 castSpellByName("Runeclaw Bear").shouldBeTrue()
                 game().stack.isEmpty.shouldBeFalse()
+                bridge
+                    .actionBridge(SeatId(1))
+                    .getPending()
+                    ?.state
+                    ?.stackSize shouldBe game().stack.size()
                 bridge.priorityPolicy.isFullControl().shouldBeTrue()
                 updateSettings(settingsMessage { autoPassOption = AutoPassOption.Clear_a465 })
                 passPriority()

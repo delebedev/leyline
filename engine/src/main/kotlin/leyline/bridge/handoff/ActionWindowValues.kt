@@ -50,6 +50,8 @@ data class PendingActionState(
     /** Frozen engine policy for the priority point following this synchronization barrier. */
     val synchronizationContinuation: SynchronizationContinuation = SynchronizationContinuation.Reevaluate,
     val synchronizationPresentation: SynchronizationPresentation = SynchronizationPresentation.StateOnly,
+    /** Objects on the stack when the engine opened this window; drain budgets read it as their progress signal. */
+    val stackSize: Int = 0,
 )
 
 enum class SynchronizationContinuation { Reevaluate, RequireVisible, AllowSyncOnly }

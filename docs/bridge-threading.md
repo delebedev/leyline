@@ -181,18 +181,35 @@ for another horizon.
 Each engine horizon retains the configured priority-wait timeout. A drain whose
 engine publishes nothing more returns without failure when that wait expires,
 and the delivery observer handles any later horizon. A drain that keeps
-releasing synchronization stops has two limits:
+releasing synchronization stops has two stalled limits and one absolute
+ceiling. The stalled limits count only stalled stops. A stop is stalled unless
+its stack is smaller than at the previously released stop. A stop that shrinks
+the stack, and the time the engine spent publishing it, are progress and are
+not charged. The stalled limits judge a stop once it is published, so a slow
+resolution is credited before its time can exhaust them. One land drop under a
+large landfall board can put over a hundred triggers on the stack. Each
+resolution is its own stop and shrinks the stack, so that chain completes
+however long each resolution takes.
 
-- **Stop-count limit.** Once the drain has released 200 stops, it fails three
-  minutes after it started. Each automatic resolution or priority pass can be
-  its own stop. A 17-copy storm chain releases about 40 and a combat plus an
-  opponent's whole turn about 70, so 200 leaves headroom for long legitimate
-  chains while ending a fast endless stream within three minutes.
-- **Ceiling.** At any stop count, the drain fails ten minutes after it started.
-  A finite chain whose AI decisions are slow on the host stays below the stop
-  count and may run past three minutes. A 17-copy storm chain at about 15 s per
-  copy takes four to five minutes. An endless slow stream holds the session
-  lock for at most ten minutes.
+- **Stop-count limit.** Once the drain has released 200 stalled stops, it fails
+  after three minutes of stalled time. A combat plus an opponent's whole turn
+  releases about 70, so 200 leaves headroom for long legitimate sequences while
+  ending a fast endless stream within three minutes.
+- **Ceiling.** At any count, the drain fails after ten minutes of stalled time.
+  A finite sequence whose AI decisions are slow on the host stays below the stop
+  count and may run past three minutes.
+- **Absolute ceiling.** Every drain fails thirty minutes after it started,
+  whatever its progress, and no wait extends past that point. Progress credit
+  has no bound of its own: a stream that pushes many objects per cycle and
+  resolves them one by one earns credit for each. This ceiling is the bound on
+  how long any drain holds the session lock. A landfall chain of over a hundred
+  triggers at about 1.4 s per resolution takes three minutes, so it leaves a
+  wide margin.
+
+Stack size cannot fall forever, so a run of shrinking stops is no longer than
+the stack at its first stop. An endless stream therefore keeps releasing
+stalled stops, including one that refills the stack between resolutions, and
+reaches a stalled limit or the absolute ceiling.
 
 Exhaustion fails the existing cut coordinator and wakes its action and prompt
 waiters, so an automatic stream cannot retain the session lock indefinitely.
