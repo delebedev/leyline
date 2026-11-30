@@ -273,10 +273,33 @@ scenarios:
           action: { type: cast, card: Lightning Bolt }
       - cast: Lightning Bolt
       - target: { side: opponent, zone: battlefield, card: "Vren, the Relentless" }
+      - optional_action: { accept: true }
       - resolve_stack: {}
       - expect:
           all:
+            - annotation_seen:
+                type: ZoneTransfer
+                details: { category: Resolve }
             - zone_contains: { side: ours, zone: graveyard, card: Lightning Bolt }
+            - stack_empty: true
+  - id: ward-tax-decline
+    puzzle: try-ward-vren
+    run: cast Lightning Bolt targeting Vren and decline to pay Ward 2
+    expect: ward counters Lightning Bolt and Vren takes no damage
+    steps:
+      - expect:
+          action: { type: cast, card: Lightning Bolt }
+      - cast: Lightning Bolt
+      - target: { side: opponent, zone: battlefield, card: "Vren, the Relentless" }
+      - optional_action: { accept: false }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - annotation_seen:
+                type: ZoneTransfer
+                details: { category: Countered }
+            - zone_contains: { side: ours, zone: graveyard, card: Lightning Bolt }
+            - zone_contains: { side: opponent, zone: battlefield, card: "Vren, the Relentless" }
             - stack_empty: true
   - id: suspected-frantic-scapegoat
     puzzle: suspected-frantic-scapegoat
