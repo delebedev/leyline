@@ -220,6 +220,8 @@ class CoordinatorDrainBudgetTest :
             val clock = AtomicLong()
             // 90 s of the 100 s stalled ceiling go to a stop that does not shrink the stack. The
             // next resolution takes 60 s and shrinks it, crossing the ceiling before it is released.
+            // The drain reads the clock only while the engine is parked at a stop or finished, so a
+            // read after a release always sees the engine's advance for the next stop.
             val engine =
                 Thread {
                     runCatching {
@@ -242,7 +244,10 @@ class CoordinatorDrainBudgetTest :
                         drainTimeoutMs = 50_000,
                         drainStopLimit = 1_000,
                         drainCeilingMs = 100_000,
-                        nowNanos = clock::get,
+                        nowNanos = {
+                            awaitEngineParked(bridge, engine)
+                            clock.get()
+                        },
                     ).sent shouldBe true
                     clock.get() shouldBe TimeUnit.SECONDS.toNanos(150)
                     bridge.cutCoordinator.failure() shouldBe null
@@ -658,4 +663,21 @@ private class DrainBudgetSink : GreMessageSink {
     ) = Unit
 
     override fun sendGameOver() = Unit
+}
+
+/**
+ * Waits until the engine thread is parked at a pending stop or has finished, so the caller
+ * observes every clock advance the engine makes between stops.
+ */
+private fun awaitEngineParked(
+    bridge: GameBridge,
+    engine: Thread,
+) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+
+    fun parked() = bridge.actionBridge(SeatId(1)).getPending() != null || !engine.isAlive
+    while (!parked() && System.nanoTime() < deadline) {
+        Thread.onSpinWait()
+    }
+    check(parked()) { "engine did not park at a stop or finish within 5 s" }
 }
