@@ -14,6 +14,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.testkit.FixturePinned
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.allGameObjects
@@ -27,11 +28,13 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.SubType
 
 /**
  * Empower Jace (CR 701.71): the Jace planeswalker token, its creation lineage, its loyalty
  * counters, and its two loyalty abilities.
  */
+@FixturePinned
 class EmpowerJaceTest :
     SessionTest({
         session(
@@ -70,10 +73,15 @@ class EmpowerJaceTest :
                 created.single().affectorId shouldBe spellIid
                 // A spell's empower names no stack object of its own as the token's parent.
                 listOf(0, spellIid) shouldContain jaceObject.parentId
+                // protocol: EmpowerJace.token-identity
                 jaceObject.type shouldBe GameObjectType.Token
+                jaceObject.grpId shouldBe JACE_TOKEN_GRP_ID
+                jaceObject.overlayGrpId shouldBe JACE_TOKEN_GRP_ID
                 jaceObject.cardTypesList shouldContainExactly listOf(CardType.Planeswalker)
+                jaceObject.subtypesList shouldContainExactly listOf(SubType.Jace)
                 jaceObject.colorList shouldContainExactly listOf(CardColor.Blue_a3b0)
-                jaceObject.uniqueAbilitiesList.map { it.grpId } shouldContainExactly loyaltyAbilityGrpIds(jaceObject.grpId)
+                // protocol: EmpowerJace.token-abilities
+                jaceObject.uniqueAbilitiesList.map { it.grpId } shouldContainExactly listOf(JACE_MINUS_ONE, JACE_MINUS_THREE)
                 jaceObject.loyalty.value shouldBe 2
                 jace.getCounters(CounterEnumType.LOYALTY) shouldBe 2
                 firstEmpower.lastObject(bearsIid).colorList shouldContainExactly listOf(CardColor.Green_a3b0)
@@ -93,7 +101,8 @@ class EmpowerJaceTest :
                 jace.getCounters(CounterEnumType.LOYALTY) shouldBe 4
             }
 
-            val (minusOne, minusThree) = loyaltyAbilityGrpIds(jaceObject.grpId)
+            val minusOne = JACE_MINUS_ONE
+            val minusThree = JACE_MINUS_THREE
             offeredActivations(jaceIid).map { it.abilityGrpId } shouldContainExactlyInAnyOrder listOf(minusOne, minusThree)
             val minusOneStart = messageSnapshot()
             submitAction(offeredActivations(jaceIid).single { it.abilityGrpId == minusOne })
@@ -286,19 +295,15 @@ class EmpowerJaceTest :
     })
 
 private const val JACE_TOKEN = "Jace Token"
+private const val JACE_TOKEN_GRP_ID = 106555
+private const val JACE_MINUS_ONE = 208424
+private const val JACE_MINUS_THREE = 208425
 private const val SOLDIER_TOKEN = "Human Soldier Token"
 
 private fun jaceTokens(cards: Iterable<Card>): List<Card> = cards.filter { it.isToken && it.type.hasSubtype("Jace") }
 
 private fun List<GREToClientMessage>.lastObject(iid: Int): GameObjectInfo =
     allGameObjects().lastOrNull { it.instanceId == iid }.shouldNotBeNull()
-
-private fun MatchFlowHarness.loyaltyAbilityGrpIds(tokenGrpId: Int): List<Int> =
-    bridge.cardRepository
-        .findByGrpId(tokenGrpId)
-        .shouldNotBeNull()
-        .abilityIds
-        .map { it.first }
 
 private fun MatchFlowHarness.latestMessage(predicate: (GREToClientMessage) -> Boolean): GREToClientMessage? {
     val index = allMessages.indexOfLast(predicate)

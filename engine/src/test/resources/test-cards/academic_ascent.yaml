@@ -1,0 +1,13 @@
+name: "Academic Ascent"
+grpId: 106226
+titleId: 1131801
+abilities:
+  - id: 1235
+    textId: 2432
+    category: 4
+  - id: 208084
+    textId: 1131803
+    category: 4
+expansionCode: "FRA"
+tokens:
+  "208084": 106555
