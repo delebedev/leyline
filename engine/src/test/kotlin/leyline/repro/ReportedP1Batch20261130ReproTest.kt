@@ -191,6 +191,27 @@ class ReportedP1Batch20261130ReproTest :
         )
         for (case in listOf(
             Reduction("8tq0p sculptor + signet (replay shape)", "Etherium Sculptor;Island;Island;Azorius Signet", "Thran Dynamo"),
+            Reduction(
+                "8tq0p sculptor + replay mana sources",
+                "Etherium Sculptor;Raffine's Tower;Talisman of Hierarchy;Azorius Signet;Mox Amber",
+                "Thran Dynamo",
+            ),
+            Reduction(
+                "8tq0p sculptor + tower + talisman + signet without mox",
+                "Etherium Sculptor;Raffine's Tower;Talisman of Hierarchy;Azorius Signet",
+                "Thran Dynamo",
+            ),
+            Reduction(
+                "8tq0p sculptor + raffine's tower + signet",
+                "Etherium Sculptor;Raffine's Tower;Island;Azorius Signet",
+                "Thran Dynamo",
+            ),
+            Reduction(
+                "8tq0p sculptor + talisman + signet",
+                "Etherium Sculptor;Island;Talisman of Hierarchy;Azorius Signet",
+                "Thran Dynamo",
+            ),
+            Reduction("8tq0p no reducer + talisman + signet", "Island;Talisman of Hierarchy;Azorius Signet", "Chromatic Lantern"),
             Reduction("8tq0p sculptor + three islands", "Etherium Sculptor;Island;Island;Island", "Thran Dynamo"),
             Reduction("8tq0p no reducer + signet", "Island;Island;Azorius Signet", "Chromatic Lantern"),
             Reduction("w8b19 ruby medallion + three mountains", "Ruby Medallion;Mountain;Mountain;Mountain", "Hill Giant"),
