@@ -426,22 +426,23 @@ object CastRails {
      * The alternative-cost row a cast through [keywordBaseId] names when a rail binds granted
      * keywords for it, for the offer, the targeting window, the cast event and the copilot alike.
      * A card that has the keyword and is also granted it gets one cast per instance, so the row
-     * follows the instance: the card's own row for its own keyword ([throughOwnKeyword], Forge's
-     * intrinsic flag), the granting object's row for a granted one, else the keyword's base
-     * ability. Null when no rail binds granted keywords for [keywordBaseId]; those keywords keep
-     * their callers' own lookups.
+     * follows the instance. [grantedLookup] is `lookupGrantedKeywordAbility` for the cast: it
+     * answers for an instance a static grants (gated on the keyword instance's intrinsic flag) or
+     * a copy effect adds as an exception, and that instance names its granting row, else the
+     * keyword's base ability, never the card's own row. Otherwise the instance is the card's own
+     * and names [ownRow], else the base ability. Null when no rail binds granted keywords for
+     * [keywordBaseId]; those keywords keep their callers' own lookups.
      */
     fun lookupGrantableKeywordRow(
         keywordBaseId: Int,
-        throughOwnKeyword: Boolean,
+        grantedLookup: () -> AbilityLookup<Int>?,
         ownRow: () -> Int?,
-        grantedRow: () -> Int?,
     ): AbilityLookup<Int>? {
         if (all.none { it is ZoneCastRail && it.kind.keywordBaseId == keywordBaseId && it.bindsGrantedKeyword }) return null
-        val row = if (throughOwnKeyword) ownRow() else grantedRow()
-        val source = if (throughOwnKeyword) AbilityIdentitySource.RailCatalog else AbilityIdentitySource.GrantedKeyword
-        row?.takeIf { it > 0 }?.let { return AbilityLookup.Resolved(it, source) }
-        return AbilityLookup.Resolved(keywordBaseId, AbilityIdentitySource.RailFixed)
+        val base = AbilityLookup.Resolved(keywordBaseId, AbilityIdentitySource.RailFixed)
+        val granted = grantedLookup()
+        if (granted != null) return granted.takeIf { (it.valueOrNull() ?: 0) > 0 } ?: base
+        return ownRow()?.takeIf { it > 0 }?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.RailCatalog) } ?: base
     }
 }
 

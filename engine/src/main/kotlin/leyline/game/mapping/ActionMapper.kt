@@ -1123,9 +1123,8 @@ object ActionMapper {
                     CastRails
                         .lookupGrantableKeywordRow(
                             rail.kind.keywordBaseId,
-                            throughOwnKeyword = sa.isIntrinsic,
+                            grantedLookup = { bridge.abilityIdentities.grantedKeywordAbility(sa) },
                             ownRow = { bound?.altCost(rail.kind.keywordBaseId)?.abilityGrpId },
-                            grantedRow = { bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) },
                         )?.also { bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, it) }
                         ?.valueOrNull()
                 else -> null

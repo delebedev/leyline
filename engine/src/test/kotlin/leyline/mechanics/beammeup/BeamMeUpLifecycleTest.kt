@@ -214,7 +214,7 @@ class BeamMeUpLifecycleTest :
             }.shouldBeTrue()
 
             assertSoftly {
-                offer.alternativeGrpId shouldNotBe 0
+                offer.alternativeGrpId shouldBe scottyBeamMeUpAbilityGrpId()
                 castingTimeOptionsSince(castStart).map { it.detailInt("alternateCostGrpId") }.toSet() shouldBe setOf(offer.alternativeGrpId)
                 acceptedCastSince(castStart)?.detailInt("alternativeGrpId") shouldBe offer.alternativeGrpId
                 human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Grizzly Bears"
@@ -226,9 +226,8 @@ class BeamMeUpLifecycleTest :
             val offers = castOffers(human.graveyard.iid("Energize"))
             assertSoftly {
                 offers.size shouldBe 2
-                offers.map { it.alternativeGrpId }.toSet().size shouldBe 2
-                offers.map { it.manaCostList.sumOf { cost -> cost.count } }.toSet() shouldBe setOf(4, 2)
-                offers.map { it.alternativeGrpId } shouldContain beamMeUpAbilityGrpId("Energize")
+                offers.associate { it.alternativeGrpId to it.manaCostList.sumOf { cost -> cost.count } } shouldBe
+                    mapOf(beamMeUpAbilityGrpId("Energize") to 4, scottyBeamMeUpAbilityGrpId() to 2)
             }
         }
 
@@ -270,11 +269,12 @@ private fun MatchFlowHarness.assertCastThroughout(
     throughOwnKeyword: Boolean,
 ) {
     val ownGrpId = beamMeUpAbilityGrpId(cardName)
+    val expectedRow = if (throughOwnKeyword) ownGrpId else scottyBeamMeUpAbilityGrpId()
     val bearsIid = human.battlefield.iid("Grizzly Bears")
     val scottyIid = human.battlefield.iid("Scotty, Miracle Worker")
     val offers = castOffers(human.graveyard.iid(cardName))
     val offer =
-        checkNotNull(offers.firstOrNull { (it.alternativeGrpId == ownGrpId) == throughOwnKeyword }) {
+        checkNotNull(offers.firstOrNull { it.alternativeGrpId == expectedRow }) {
             "missing ${if (throughOwnKeyword) "own" else "granted"} beam me up offer among ${offers.map { it.alternativeGrpId }}"
         }
     val rowId = offer.alternativeGrpId
@@ -302,6 +302,17 @@ private fun MatchFlowHarness.assertCastThroughout(
         acceptedCastSince(castStart)?.detailInt("alternativeGrpId") shouldBe rowId
         human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Grizzly Bears"
     }
+}
+
+/** Scotty, Miracle Worker's `AddKeyword` definition, which keys the row of the beam me up it grants. */
+private const val SCOTTY_GRANTED_KEYWORD = "Beam me up"
+
+/** The row of the beam me up Scotty grants; never the keyword's base ability. */
+private fun MatchFlowHarness.scottyBeamMeUpAbilityGrpId(): Int {
+    val repo = bridge.cardRepository
+    val scotty = checkNotNull(repo.findGrpIdByName("Scotty, Miracle Worker"))
+    return checkNotNull(repo.findGrantedKeywordAbilityGrpId(scotty, SCOTTY_GRANTED_KEYWORD)) { "Scotty has no granted beam me up row" }
+        .also { check(it != KeywordAbilityIds.BEAM_ME_UP) }
 }
 
 private fun MatchFlowHarness.beamMeUpAbilityGrpId(cardName: String): Int {
