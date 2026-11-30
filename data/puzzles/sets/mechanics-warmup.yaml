@@ -31,6 +31,30 @@ scenarios:
             - zone_contains: { side: ours, zone: battlefield, card: Ratcatcher Trainee }
             - zone_not_contains: { side: ours, zone: exile, card: Ratcatcher Trainee }
             - stack_empty: true
+  - id: commander-adventure-lifecycle
+    puzzle: commander-adventure-bofur
+    run: cast Concerted Care from the command zone, keep Bofur on an adventure, then cast Bofur from exile
+    expect: the commander's Adventure resolves, Bofur stays in exile on an adventure, and the creature reaches the battlefield
+    steps:
+      - expect:
+          all:
+            - action: { type: cast, card: "Bofur, Reliable Guardian" }
+            - action: { type: cast_adventure, card: "Bofur, Reliable Guardian" }
+      - cast_adventure: "Bofur, Reliable Guardian"
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - optional_action: { accept: false }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: "Bofur, Reliable Guardian" }
+            - stack_empty: true
+      - cast: { card: "Bofur, Reliable Guardian", zone: exile }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: "Bofur, Reliable Guardian" }
+            - zone_not_contains: { side: ours, zone: exile, card: "Bofur, Reliable Guardian" }
+            - stack_empty: true
   - id: kicker-burst
     puzzle: mechanic-kicker-burst
     run: cast Burst Lightning, choose kicker, target opponent
