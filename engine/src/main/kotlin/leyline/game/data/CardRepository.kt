@@ -1,5 +1,7 @@
 package leyline.game.data
 
+import forge.game.card.Card
+import forge.game.card.CardState
 import forge.game.keyword.KeywordInterface
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.AbilityIdentitySource
@@ -352,8 +354,8 @@ internal fun CardRepository.grantedKeywordAbilityGrpId(sa: SpellAbility): Int? =
  */
 internal fun CardRepository.lookupGrantedKeywordAbility(sa: SpellAbility): AbilityLookup<Int>? {
     val keyword = sa.keyword ?: sa.trigger?.keyword ?: return null
-    lookupCopyExceptionKeyword(keyword)?.let { return it }
-    if (keyword.isIntrinsic || keyword.static == null) return null
+    if (keyword.static == null) return lookupCopyExceptionKeyword(keyword)
+    if (keyword.isIntrinsic) return null
     val sourceGrpId = findGrpIdByName(keyword.static.hostCard.name) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
     return findGrantedKeywordAbilityGrpId(sourceGrpId, grantedKeywordDefinition(keyword))
         ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
@@ -361,16 +363,36 @@ internal fun CardRepository.lookupGrantedKeywordAbility(sa: SpellAbility): Abili
 }
 
 /**
- * The copying card's row for a keyword that the current copy effect lists in `AddKeywords`, such as the crew an
- * Imposter Mech keeps as a copy. The copied card's catalog has no row for it, so the identity is the copying
- * card's only row naming the same keyword. Null when [keyword] is not a copy exception.
+ * The copying card's row for a keyword a copy effect added as an exception, such as the crew an Imposter Mech keeps
+ * as a copy. The copied card's catalog has no row for it, so the identity is the copying card's only row naming the
+ * same keyword. Null when [keyword] is not a copy exception or that card has no single such row, so other lookups
+ * still answer.
  */
 private fun CardRepository.lookupCopyExceptionKeyword(keyword: KeywordInterface): AbilityLookup<Int>? {
-    val copy =
-        keyword.hostCard
-            ?.cloneStates
-            ?.maxByOrNull { it.key }
-            ?.value ?: return null
+    val copier = copyExceptionSource(keyword.hostCard ?: return null, keyword.original) ?: return null
+    val name = normalizedKeyword(keyword.keyword.toString())
+    return findGrpIdByName(copier.name)
+        ?.let(::findByGrpId)
+        ?.abilityIds
+        ?.map { it.first }
+        ?.singleOrNull { name in catalogKeywords(it) }
+        ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
+}
+
+/**
+ * The state whose copy effect added [keywordText] to [card] as an exception. The latest copy effect on [card]
+ * answers when [card] itself hosts it, lists the keyword in `AddKeywords`, and copied a card that does not already
+ * carry it. A copy effect that does not list the keyword passes the question to the card it copied, whose
+ * exception is a copiable value.
+ */
+private fun copyExceptionSource(
+    card: Card,
+    keywordText: String,
+    visited: MutableSet<Int> = mutableSetOf(),
+): CardState? {
+    if (!visited.add(card.id)) return null
+    val copy = card.cloneStates.maxByOrNull { it.key }?.value ?: return null
+    val origin: Card? = copy.origin
     val cause = copy.source ?: return null
     val added =
         cause
@@ -378,18 +400,15 @@ private fun CardRepository.lookupCopyExceptionKeyword(keyword: KeywordInterface)
             ?.removePrefix("IfNew ")
             ?.split(" & ")
             .orEmpty()
-    if (keyword.original !in added) return null
-    val copier = cause.cardState ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
-    val rows =
-        findGrpIdByName(copier.name)
-            ?.let(::findByGrpId)
-            ?.abilityIds
-            ?.map { it.first } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
-    val name = normalizedKeyword(keyword.keyword.toString())
-    return rows
-        .singleOrNull { name in catalogKeywords(it) }
-        ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
-        ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+    if (keywordText !in added) return origin?.let { copyExceptionSource(it, keywordText, visited) }
+    if (cause.hostCard?.id != card.id) return null
+    val originCarries =
+        origin
+            ?.currentState
+            ?.intrinsicKeywords
+            .orEmpty()
+            .any { it.original == keywordText }
+    return cause.cardState.takeUnless { originCarries }
 }
 
 /**

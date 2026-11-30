@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TapPaymentKind
+import leyline.game.data.catalogKeywords
 import leyline.game.data.grantedKeywordAbilityGrpId
 import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.GsmSnapshot
@@ -137,12 +138,13 @@ class VehicleCrewPuzzleTest :
                     .buildProjectionFromSnapshot(1, GsmSnapshot.capture(game(), bridge, "test", 0), bridge)
                     .offers
                     .single { (it.command as? PlayerAction.ActivateAbility)?.ability?.isCrew == true }
-            val mechRows =
+            val mechCrewRow =
                 bridge.cardRepository
                     .findByGrpId(bridge.cardRepository.findGrpIdByName("Imposter Mech")!!)!!
                     .abilityIds
                     .map { it.first }
-            mechRows shouldContain crewOffer.action.abilityGrpId
+                    .single { "crew" in bridge.cardRepository.catalogKeywords(it) }
+            crewOffer.action.abilityGrpId shouldBe mechCrewRow
             val payment = after { submitAction(crewOffer.action) }.expectOnePayCostsReq()
             payment.effectCostReq.costSelection.idsList shouldContain human.battlefield.iid(wurm)
             respondToEffectCost(listOf(human.battlefield.iid(wurm)))
