@@ -81,6 +81,9 @@ object ZoneMoveLedger {
             move.from == Zone.Battlefield &&
                 move.to == Zone.Exile &&
                 warpResolution -> TransferCategory.Warp
+            move.from == Zone.Stack &&
+                move.to == Zone.Exile &&
+                resolutions.any { it.isSpellResolutionOf(cardId) && !it.exiledByOwnEffect(move) } -> TransferCategory.Resolve
             move.to == Zone.Exile -> TransferCategory.Exile
             move.from == Zone.Stack && resolved != null -> TransferCategory.Resolve
             events.any { it is GameEvent.LegendRuleDeath && it.cardId == cardId } &&
@@ -120,6 +123,19 @@ object ZoneMoveLedger {
             else -> TransferCategoryResolver.categoryFromZonePair(move.from, move.to)
         }
     }
+
+    private fun GameEvent.SpellResolved.isSpellResolutionOf(cardId: ForgeCardId): Boolean =
+        this.cardId == cardId && !hasFizzled && !isTrigger && !isAbility
+
+    /**
+     * A resolved spell leaves the stack under its own effect only when that effect's
+     * ability tree moved it, as "then exile this spell" text does. A replacement that
+     * exiles it instead of its ordinary destination, such as flashback or an Adventure,
+     * moves it through an ability outside that tree, and the move is the resolution
+     * itself (protocol: Flashback.resolve-exile, Paradigm.self-exile).
+     */
+    private fun GameEvent.SpellResolved.exiledByOwnEffect(move: ZoneMove): Boolean =
+        rootAbilityForgeId != 0 && move.cause?.rootAbilityForgeId == rootAbilityForgeId
 
     private fun GameEvent.SpellResolved.matches(cause: ZoneMoveCause): Boolean {
         val resolutionIds = setOf(abilityForgeId, rootAbilityForgeId, stackAbilityForgeId) - 0

@@ -80,7 +80,12 @@ Typical sequences:
 3. **Resolve.** `ResolutionStart` and `ResolutionComplete` bracket the
    resolution. A permanent spell moves from `27` to `28` with `Resolve` under
    its stack ID; any other spell is renamed and moves to its destination, such
-   as its owner's graveyard, with `Resolve`.
+   as its owner's graveyard, with `Resolve`. A replacement that sends the
+   resolved spell elsewhere changes only the destination: a flashback,
+   jump-start, harmonize or Adventure spell moves from `27` to `29` with
+   `Resolve`. A spell whose own effect moves it, such as a
+   [Paradigm](../mechanics/Paradigm.md) spell exiling itself, carries that
+   effect's category instead.
 4. **State-based death.** A creature with lethal damage moves from `28` to its
    owner's graveyard with `SBA_Damage`.
 
@@ -113,6 +118,9 @@ transfer. Phasing in or out carries no `ZoneTransfer`.
 - <a id="ZoneTransfer.sba-no-affector"></a>**ZoneTransfer.sba-no-affector.**
   A `ZoneTransfer` whose `category` starts with `SBA_` `MUST NOT` carry an
   `affectorId`.
+- <a id="ZoneTransfer.resolve-redirected"></a>**ZoneTransfer.resolve-redirected.**
+  When a flashback, jump-start, harmonize or Adventure spell resolves, its
+  move from `27` to `29` `MUST` carry `category` `Resolve`.
 - <a id="ZoneTransfer.resolve-affector"></a>**ZoneTransfer.resolve-affector.**
   *(provisional)* For a spell resolving from the stack whose controller owns
   it, a `ZoneTransfer` with `category` `Resolve` `MUST` carry `affectorId`
@@ -124,7 +132,7 @@ transfer. Phasing in or out carries no `ZoneTransfer`.
 - What selects an `affectorId` on a `CastSpell` or `Draw` transfer?
 - Which source does `affectorId` name for moves caused by a triggered ability
   versus the spell that created it?
-- Which moves of a resolving spell use `Resolve` and which use the cause
-  category of its effect?
+- Do other replacements that exile a resolving spell, such as rebound and
+  aftermath, also move it with `Resolve`?
 - Which seat does `Resolve` name for a spell whose controller does not own
   it?
