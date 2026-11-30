@@ -23,7 +23,6 @@ import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.resolutionGrantedAbilityVariables
-import leyline.game.mapping.ZoneMapper
 
 /**
  * Maps stable Forge definition IDs (SpellAbility, Trigger, StaticAbility) to client
@@ -339,6 +338,7 @@ class AbilityRegistry private constructor(
             grantedIds: GrantedAbilityIds = GrantedAbilityIds(),
             ledger: AbilityIdentityLedger? = null,
             rowKeywords: (Int) -> Set<String> = { emptySet() },
+            rowBaseId: (Int) -> Int = { 0 },
         ): AbilityRegistry {
             val abilityIds = cardData.abilityIds
             val builtSpellAbilityDefinitions = card.spellAbilities.mapTo(mutableSetOf()) { it.definitionId }
@@ -376,7 +376,7 @@ class AbilityRegistry private constructor(
                 } else {
                     mapKeywords(card, cardData, rowKeywords, saMap, staticMap, triggerMap, keywordFamilies, keywordSlotIndices)
                 }
-            mapChapterTriggers(card, cardData, triggerMap)
+            mapChapterTriggers(card, cardData, rowBaseId, triggerMap)
             repeat(keywordRows.unbound.size) {
                 ledger?.record(AbilityIdentityLedger.Site.KeywordSlot, AbilityLookup.Missing(AbilityLookupMiss.NoRow))
             }
@@ -689,23 +689,14 @@ class AbilityRegistry private constructor(
                             cardData.abilityKinds[idx] == SlotKind.Intrinsic
                         }
                 }
-            if (intrinsicSlots.size == triggers.size) {
-                for ((trig, slotIdx) in triggers.zip(intrinsicSlots)) {
-                    triggerMap[trig.definitionId] = abilityIds[slotIdx].first
-                }
-                return
-            }
             // A trigger printed for two events ("enters or dies") is scripted as a primary trigger plus a
-            // `Secondary` trigger repeating its description, and has one catalog row for both.
+            // `Secondary` trigger repeating its description, and has one catalog row for both. A Secondary trigger
+            // without a description pairs with nothing.
             val primaryOf =
                 triggers.associateWith { trig ->
-                    if (!trig.isSecondary) {
-                        trig
-                    } else {
-                        triggers.singleOrNull {
-                            !it.isSecondary && it.getParam("TriggerDescription") == trig.getParam("TriggerDescription")
-                        } ?: trig
-                    }
+                    trig.getParam("TriggerDescription")?.takeIf { trig.isSecondary }?.let { description ->
+                        triggers.singleOrNull { !it.isSecondary && it.getParam("TriggerDescription") == description }
+                    } ?: trig
                 }
             val primaries = triggers.filter { primaryOf[it] == it }
             if (intrinsicSlots.size != primaries.size) return
@@ -717,17 +708,25 @@ class AbilityRegistry private constructor(
 
         /**
          * Map each Saga chapter trigger to its own chapter row. The Chapter keyword binds every chapter trigger to
-         * one row.
+         * one row. Chapter rows are the trigger rows whose catalog base is the Chapter keyword, one per chapter in
+         * chapter order; a catalog with another shape keeps the keyword's row.
          */
         private fun mapChapterTriggers(
             card: Card,
             cardData: CardData,
+            rowBaseId: (Int) -> Int,
             triggerMap: MutableMap<Int, Int>,
         ) {
-            if (cardData.abilityCategories.size != cardData.abilityIds.size) return
-            for (trig in card.triggers.orEmpty()) {
-                val chapter = trig.chapter?.takeIf { it >= 1 } ?: continue
-                ZoneMapper.chapterGrpIdFromCardData(cardData, chapter)?.let { triggerMap[trig.definitionId] = it }
+            val chapterTriggers = card.triggers.orEmpty().filter { (it.chapter ?: 0) >= 1 }
+            if (chapterTriggers.isEmpty() || cardData.abilityCategories.size != cardData.abilityIds.size) return
+            val chapterRows =
+                cardData.abilityIds
+                    .zip(cardData.abilityCategories)
+                    .filter { (row, category) -> category == TRIGGER_CATEGORY && rowBaseId(row.first) == CHAPTER_BASE_ID }
+                    .map { (row, _) -> row.first }
+            if (chapterRows.size != chapterTriggers.mapTo(mutableSetOf()) { it.chapter }.size) return
+            for (trig in chapterTriggers) {
+                chapterRows.getOrNull(trig.chapter - 1)?.let { triggerMap[trig.definitionId] = it }
             }
         }
 
@@ -828,6 +827,9 @@ class AbilityRegistry private constructor(
 
         private const val STATION_THRESHOLD_ABILITY_ID_FLOOR = 60_000
         internal const val TRIGGER_CATEGORY = 2
+
+        /** Catalog base of a Saga chapter row. */
+        private const val CHAPTER_BASE_ID = 166
         internal const val STATIC_CATEGORY_FLOOR = 3
 
         private val KEYWORD_FAMILIES =

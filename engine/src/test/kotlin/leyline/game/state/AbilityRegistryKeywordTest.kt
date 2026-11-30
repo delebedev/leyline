@@ -330,7 +330,8 @@ class AbilityRegistryKeywordTest :
         test("a keyword the catalog does not name skips a printed trigger row in its declaration position") {
             val (bridge, _, _) = startWithBoard { _, _, _ -> }
             val sojourners = TestCardInjector.inject(bridge, 1, "Grixis Sojourners", ZoneType.Hand).card
-            val rows = listOf(TRIGGER_ROW to 2, SECOND_TRIGGER_ROW to 2, CYCLING_ROW to 1)
+            // One row for the printed "cycle or dies" trigger, whose two events Forge scripts as two triggers.
+            val rows = listOf(TRIGGER_ROW to 2, CYCLING_ROW to 1)
             val data = catalogCard(SOJOURNERS_GRP_ID, rows)
             val cycling =
                 sojourners
@@ -344,9 +345,9 @@ class AbilityRegistryKeywordTest :
 
             assertSoftly {
                 sojourners.triggers.filter { it.isIntrinsic }.map { registry.forTrigger(it.definitionId) } shouldBe
-                    listOf(TRIGGER_ROW, SECOND_TRIGGER_ROW)
+                    listOf(TRIGGER_ROW, TRIGGER_ROW)
                 identity.abilityGrpId shouldBe CYCLING_ROW
-                identity.uniqueAbilityId shouldBe 52
+                identity.uniqueAbilityId shouldBe 51
                 ledger.missedByReason() shouldBe mapOf("keyword-slot/no-row" to 1)
             }
         }
@@ -392,7 +393,6 @@ class AbilityRegistryKeywordTest :
         const val ANNIHILATOR_SIX_ROW = 15700
         const val SOJOURNERS_GRP_ID = 9100
         const val TRIGGER_ROW = 9101
-        const val SECOND_TRIGGER_ROW = 9102
         const val CYCLING_ROW = 9103
         const val PROWLER_GRP_ID = 9200
         const val ACTIVATED_ROW = 9201
