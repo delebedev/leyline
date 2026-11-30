@@ -8,7 +8,7 @@ import io.kotest.matchers.shouldBe
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.SessionTest
 
-/** Which permanents automatic payment taps for a spell's generic cost. */
+/** Which permanents automatic payment taps for a spell's generic cost, and when floated mana pays it instead. */
 class AutomaticManaPaymentTest :
     SessionTest({
         val requiredTomb = PuzzleSource.definitionFromResource("data/puzzles/required-multi-mana-generic-payment.pzl").content
@@ -44,6 +44,42 @@ class AutomaticManaPaymentTest :
                     .cards
                     .filter { it.isTapped }
                     .map { it.name } shouldContainExactlyInAnyOrder listOf("Terrain Generator", "Ancient Tomb")
+                human.manaPool.totalMana() shouldBe 0
+            }
+        }
+
+        // Foundry Inspector makes Hedron Archive cost {3}; Azorius Signet needs {1} from another source before it can add {W}{U}.
+        val inertMox = PuzzleSource.definitionFromResource("data/puzzles/inert-reflected-mana-signet-payment.pzl").content
+
+        session(
+            "mana the player floated first pays a cost beside a source that can produce nothing",
+            puzzle = inertMox,
+            fullControl = true,
+        ) {
+            check(activateMana("Raffine's Tower")) { "Raffine's Tower has no mana activation offered" }
+            check(activateMana("Azorius Signet")) { "Azorius Signet has no mana activation offered" }
+            check(activateMana("Talisman of Hierarchy")) { "Talisman of Hierarchy has no mana activation offered" }
+            check(castSpellByName("Hedron Archive")) { "Hedron Archive is not in hand" }
+            passUntilResolved()
+
+            assertSoftly {
+                human.battlefield.card("Hedron Archive")
+                human.battlefield.card("Mox Amber").isTapped shouldBe false
+                human.manaPool.totalMana() shouldBe 0
+            }
+        }
+
+        session(
+            "a mana source that can produce nothing does not stop automatic payment",
+            puzzle = inertMox,
+            fullControl = true,
+        ) {
+            castSpellByName("Hedron Archive").shouldBeTrue()
+            passUntilResolved()
+
+            assertSoftly {
+                human.battlefield.card("Hedron Archive")
+                human.battlefield.card("Mox Amber").isTapped shouldBe false
                 human.manaPool.totalMana() shouldBe 0
             }
         }
