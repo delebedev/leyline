@@ -25,7 +25,8 @@ internal class SearchWindowMaterializer(
         context: SettledPromptMaterializationContext,
         window: SearchWindowValue,
     ): SettledPromptMaterialization {
-        val searchIds = (window.libraryCardIds + window.graveyardCardIds).map { context.requiredInstanceId(it, "Search card") }
+        val searchedCards = window.libraryCardIds + window.graveyardCardIds + window.handCardIds
+        val searchIds = searchedCards.map { context.requiredInstanceId(it, "Search card") }
         val validIds = window.candidateCardIdsByOption.values.map { context.requiredInstanceId(it, "Search card") }
         val hostId = window.source?.hostCardId?.let { context.requiredInstanceId(it, "Search card") } ?: 0
         val sourceId =
@@ -85,6 +86,7 @@ internal class SearchWindowMaterializer(
                             ).toBuilder()
                             .apply {
                                 if (window.graveyardCardIds.isNotEmpty()) addZonesToSearch(ZoneIds.graveyardOf(window.searchedSeatId))
+                                if (window.handCardIds.isNotEmpty()) addZonesToSearch(ZoneIds.handOf(window.searchedSeatId))
                             }.build()
                     it.allowCancel = AllowCancel.No_a526
                     it.prompt =

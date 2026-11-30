@@ -907,6 +907,14 @@ grouped by family, then by entity.
   - Leyline: uses `1065` for every search except typecycling, which uses
     `11626`.
   - Owner: `SearchWindowMaterializer`
+- **`compat`** — [Request](prompts/SearchReq.md#request)
+  - Contract: how a search of several zones is offered is an
+    [open point](prompts/SearchReq.md#open-points).
+  - Leyline: a library search that also searches the same player's graveyard
+    or hand (Memoricide) is one SearchReq. `zonesToSearch` names the library
+    and each other zone holding a legal card; `itemsToSearch` lists every card
+    in those zones.
+  - Owner: `SearchWindowCapture`, `SearchWindowMaterializer`
 
 #### SelectNReq
 

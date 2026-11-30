@@ -55,6 +55,18 @@ object SpellAbilityShapes {
     fun isLibrarySearch(sa: SpellAbility?): Boolean = sa?.api == ApiType.ChangeZone && !isLibraryChoiceWithoutSearch(sa)
 
     /**
+     * A library search whose one choice also covers the same player's hand or graveyard (Memoricide).
+     * Forge offers every origin's candidates together, so they form a single search, not separate steps.
+     */
+    fun isMultiZoneLibrarySearch(sa: SpellAbility?): Boolean {
+        if (sa == null || !isLibrarySearch(sa)) return false
+        val origins = sa.paramTokens("Origin").map { it.lowercase() }.toSet()
+        return "library" in origins && origins.size > 1 && origins.all { it in MULTI_ZONE_SEARCH_ORIGINS }
+    }
+
+    private val MULTI_ZONE_SEARCH_ORIGINS = setOf("library", "graveyard", "hand")
+
+    /**
      * A zone change from a library that Forge resolves without searching (NoLooking) over cards an
      * earlier step identified: Elemental Teachings' opponent picking two of the revealed lands, or
      * Cultivate splitting its revealed lands. Every origin, from Origin and OriginAlternative as Forge

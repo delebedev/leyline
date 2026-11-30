@@ -383,7 +383,6 @@ SagaChapter.lore-counter
 SearchFromGroupsReq.disjoint-groups
 SearchFromGroupsReq.no-cancel
 SearchReq.no-cancel
-SearchReq.sought-subset
 SearchReq.source-card
 SelectNReq.cleanup-discard
 SelectNReq.enum-complete

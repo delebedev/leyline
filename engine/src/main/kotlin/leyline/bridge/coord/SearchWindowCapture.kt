@@ -13,6 +13,7 @@ internal class SearchWindowCapture(
 ) {
     private companion object {
         const val FIRST_GROUP_ID = 5003
+        val SEARCHED_ZONES = setOf(ZoneType.Library, ZoneType.Graveyard, ZoneType.Hand)
     }
 
     fun capture(request: PromptRequest): SearchWindowValue {
@@ -21,15 +22,17 @@ internal class SearchWindowCapture(
                 .filter { it.kind == PromptCandidateKind.Card }
                 .associate { it.index to ForgeCardId(it.entityId) }
         var includesGraveyard = false
+        var includesHand = false
         val candidateSeats =
             candidateIds.values
                 .map { id ->
                     val card = owner.bridge.findCard(id) ?: error("Search candidate unavailable")
                     val zone = card.zone ?: error("Search candidate zone unavailable")
-                    require(zone.zoneType == ZoneType.Library || zone.zoneType == ZoneType.Graveyard) {
-                        "Search candidates must be in a library or public graveyard"
+                    require(zone.zoneType in SEARCHED_ZONES) {
+                        "Search candidates must be in a library, graveyard or hand"
                     }
                     if (zone.zoneType == ZoneType.Graveyard) includesGraveyard = true
+                    if (zone.zoneType == ZoneType.Hand) includesHand = true
                     owner.bridge.seatOf(zone.player) ?: error("Search owner unavailable")
                 }.distinct()
         val searchedSeat =
@@ -43,6 +46,7 @@ internal class SearchWindowCapture(
             candidateCardIdsByOption = candidateIds,
             graveyardCardIds =
                 if (includesGraveyard) player.getZone(ZoneType.Graveyard).cards.map { ForgeCardId(it.id) } else emptyList(),
+            handCardIds = if (includesHand) player.getZone(ZoneType.Hand).cards.map { ForgeCardId(it.id) } else emptyList(),
             optionCount = request.options.size,
             minFind = request.min,
             maxFind = request.max,

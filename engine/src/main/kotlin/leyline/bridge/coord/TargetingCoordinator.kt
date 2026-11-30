@@ -286,7 +286,8 @@ class TargetingCoordinator(
     ): List<T> {
         if (optionList.isEmpty()) return emptyList()
         val reveal = bridge.journal.activeRevealEntry()
-        if (reveal != null && optionList.isCoveredBy(reveal)) {
+        // A multi-zone search stays one search even when every named copy is in the revealed hand.
+        if (reveal != null && optionList.isCoveredBy(reveal) && !SpellAbilityShapes.isMultiZoneLibrarySearch(sa)) {
             val message = revealChoiceMessage(sa, title)
             val chosen =
                 chooseCardsViaBridgeForReveal(
