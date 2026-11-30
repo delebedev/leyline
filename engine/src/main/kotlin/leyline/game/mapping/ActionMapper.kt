@@ -1123,6 +1123,7 @@ object ActionMapper {
                     CastRails
                         .lookupGrantableKeywordRow(
                             rail.kind.keywordBaseId,
+                            throughOwnKeyword = sa.isIntrinsic,
                             ownRow = { bound?.altCost(rail.kind.keywordBaseId)?.abilityGrpId },
                             grantedRow = { bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) },
                         )?.also { bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, it) }

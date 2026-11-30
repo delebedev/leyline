@@ -324,6 +324,7 @@ class GameEventCollector(
                 CastRails
                     .lookupGrantableKeywordRow(
                         keywordId,
+                        throughOwnKeyword = eventSa?.isIntrinsic ?: true,
                         ownRow = { bridge.cardRepository.findKeywordAbilityGrpId(grpId, keywordId) },
                         grantedRow = grantedRow,
                     )?.valueOrNull()

@@ -146,18 +146,20 @@ class CastRailsTest :
             }
         }
 
-        test("Beam me up names the card's own row, then the granting row, then the keyword's base ability") {
+        test("Beam me up names the row of the keyword instance cast, else the keyword's base ability") {
             val beam = KeywordAbilityIds.BEAM_ME_UP
 
             fun lookup(
+                throughOwnKeyword: Boolean,
                 own: Int?,
                 granted: Int?,
-            ) = CastRails.lookupGrantableKeywordRow(beam, ownRow = { own }, grantedRow = { granted })?.valueOrNull()
+            ) = CastRails.lookupGrantableKeywordRow(beam, throughOwnKeyword, ownRow = { own }, grantedRow = { granted })?.valueOrNull()
             assertSoftly {
                 CastRails.fromGraveyard.single { it.kind == AltCostKind.BEAM_ME_UP }.bindsGrantedKeyword shouldBe true
-                lookup(own = 7401, granted = 7501) shouldBe 7401
-                lookup(own = null, granted = 7501) shouldBe 7501
-                lookup(own = null, granted = null) shouldBe beam
+                lookup(throughOwnKeyword = true, own = 7401, granted = 7501) shouldBe 7401
+                lookup(throughOwnKeyword = false, own = 7401, granted = 7501) shouldBe 7501
+                lookup(throughOwnKeyword = false, own = 7401, granted = null) shouldBe beam
+                lookup(throughOwnKeyword = true, own = null, granted = 7501) shouldBe beam
             }
         }
 
@@ -169,7 +171,7 @@ class CastRailsTest :
                     .map { it.kind }
             assertSoftly {
                 bindingKinds shouldContainExactly listOf(AltCostKind.BEAM_ME_UP)
-                CastRails.lookupGrantableKeywordRow(KeywordAbilityIds.FLASHBACK, { 7101 }, { 7201 }) shouldBe null
+                CastRails.lookupGrantableKeywordRow(KeywordAbilityIds.FLASHBACK, true, { 7101 }, { 7201 }) shouldBe null
             }
         }
 

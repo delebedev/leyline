@@ -269,6 +269,9 @@ object CastRails {
             // Beam me up takes Flashback's offer shape; the creature it returns is a
             // cost Forge asks for after the cast is chosen. Scotty, Miracle Worker
             // grants the keyword to graveyard cards, with or without their own row.
+            // bindsGrantedKeyword hands the identity to lookupGrantableKeywordRow, which
+            // always names a row, so ActionMapper never reads this entry's lookup mode,
+            // abilityGrpIdMode or echoAlternativeOnMana; they mirror the offer it builds.
             FromGraveyard(
                 kind = AltCostKind.BEAM_ME_UP,
                 saPredicate = { it.alternativeCost == AlternativeCost.BeamMeUp },
@@ -421,19 +424,23 @@ object CastRails {
 
     /**
      * The alternative-cost row a cast through [keywordBaseId] names when a rail binds granted
-     * keywords for it, in one order for the offer, the targeting window, the cast event and the
-     * copilot: the card's own row, then the granting object's row, then the keyword's base
+     * keywords for it, for the offer, the targeting window, the cast event and the copilot alike.
+     * A card that has the keyword and is also granted it gets one cast per instance, so the row
+     * follows the instance: the card's own row for its own keyword ([throughOwnKeyword], Forge's
+     * intrinsic flag), the granting object's row for a granted one, else the keyword's base
      * ability. Null when no rail binds granted keywords for [keywordBaseId]; those keywords keep
      * their callers' own lookups.
      */
     fun lookupGrantableKeywordRow(
         keywordBaseId: Int,
+        throughOwnKeyword: Boolean,
         ownRow: () -> Int?,
         grantedRow: () -> Int?,
     ): AbilityLookup<Int>? {
         if (all.none { it is ZoneCastRail && it.kind.keywordBaseId == keywordBaseId && it.bindsGrantedKeyword }) return null
-        ownRow()?.takeIf { it > 0 }?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.RailCatalog) }
-        grantedRow()?.takeIf { it > 0 }?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
+        val row = if (throughOwnKeyword) ownRow() else grantedRow()
+        val source = if (throughOwnKeyword) AbilityIdentitySource.RailCatalog else AbilityIdentitySource.GrantedKeyword
+        row?.takeIf { it > 0 }?.let { return AbilityLookup.Resolved(it, source) }
         return AbilityLookup.Resolved(keywordBaseId, AbilityIdentitySource.RailFixed)
     }
 }

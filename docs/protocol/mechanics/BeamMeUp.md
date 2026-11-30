@@ -36,7 +36,8 @@ so the cast is not offered.
 
 Each card's beam me up cost is its own ability, with the keyword's base
 ability `421` as its base. A card given beam me up by another object has no
-such ability of its own.
+such ability of its own. A card that has beam me up and is also given it can
+be cast through either instance, each at its own cost.
 
 ## Cast lifecycle
 
@@ -78,10 +79,10 @@ such ability of its own.
 ## Contract
 
 - <a id="BeamMeUp.offer"></a>**BeamMeUp.offer.** *(provisional)* For a card
-  with its own beam me up ability, the graveyard offer `MUST` be a `Cast`
-  whose `alternativeGrpId` names that ability.
+  with its own beam me up ability, the graveyard offer through that ability
+  `MUST` be a `Cast` whose `alternativeGrpId` names that ability.
 - <a id="BeamMeUp.cast-marker"></a>**BeamMeUp.cast-marker.** *(provisional)*
-  For a card with its own beam me up ability, the stack spell's
+  For a spell cast through its card's own beam me up ability, the stack spell's
   `CastingTimeOption` row `MUST` have `type` `13` with that ability in
   `alternateCostGrpId`.
 - <a id="BeamMeUp.return-prompt"></a>**BeamMeUp.return-prompt.**
