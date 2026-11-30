@@ -142,8 +142,13 @@ class RepositoryMatchCoordinator(
 
     private fun missingCourseState(message: String): Nothing = throw IllegalArgumentException(message)
 
+    /** Records the result on the selected event's course. Events without a course, such as bot matches, record nothing. */
     override fun reportMatchResult(won: Boolean) {
         val event = selectedEventName ?: return
+        if (courseService.getCourse(playerId, event) == null) {
+            log.debug("Match result not recorded: event={} has no course", event)
+            return
+        }
         courseService.recordMatchResult(playerId, event, won)
         log.info("Match result recorded: event={} won={}", event, won)
     }

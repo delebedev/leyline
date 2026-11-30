@@ -339,4 +339,28 @@ class RepositoryMatchCoordinatorTest :
 
             seat1Cards shouldNotBe seat2Cards
         }
+
+        test("reportMatchResult records nothing for an event without a course") {
+            val courseRepo = FakeCourseRepo()
+            val coord = coordinator(courseRepo = courseRepo)
+            coord.selectEvent("AIBotMatch")
+
+            coord.reportMatchResult(won = true)
+
+            courseRepo.findByPlayer(playerId) shouldBe emptyList()
+        }
+
+        test("reportMatchResult records wins and losses on a course-backed event") {
+            val courseRepo = FakeCourseRepo()
+            courseRepo.save(Course(id = CourseId("c1"), playerId = playerId, eventName = event, module = CourseModule.CreateMatch))
+            val coord = coordinator(courseRepo = courseRepo)
+            coord.selectEvent(event)
+
+            coord.reportMatchResult(won = true)
+            coord.reportMatchResult(won = false)
+
+            val course = courseRepo.findByPlayerAndEvent(playerId, event).shouldNotBeNull()
+            course.wins shouldBe 1
+            course.losses shouldBe 1
+        }
     })
