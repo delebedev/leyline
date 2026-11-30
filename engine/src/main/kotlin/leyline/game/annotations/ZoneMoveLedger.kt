@@ -132,7 +132,7 @@ object ZoneMoveLedger {
      * ability tree moved it, as "then exile this spell" text does. A replacement that
      * exiles it instead of its ordinary destination, such as flashback or an Adventure,
      * moves it through an ability outside that tree, and the move is the resolution
-     * itself (protocol: Flashback.resolve-exile, Paradigm.self-exile).
+     * itself (protocol: ZoneTransfer.resolve-redirected, Paradigm.self-exile).
      */
     private fun GameEvent.SpellResolved.exiledByOwnEffect(move: ZoneMove): Boolean =
         rootAbilityForgeId != 0 && move.cause?.rootAbilityForgeId == rootAbilityForgeId
