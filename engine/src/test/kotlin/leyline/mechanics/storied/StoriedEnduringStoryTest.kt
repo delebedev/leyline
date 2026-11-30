@@ -110,9 +110,7 @@ class StoriedEnduringStoryTest :
             val count = gainGsm.persistentAnnotationsList.single { it.isStoriedCount() }
             val ornithopterIid = human.battlefield.iid("Ornithopter")
             val wardGrants =
-                bridge
-                    .projectionStateSnapshot()
-                    .persistentAnnotations.activeAnnotations.values
+                gainGsm.persistentAnnotationsList
                     .filter { AnnotationType.AddAbility_af5a in it.typeList && it.affectorId == thorinIid }
             // protocol: Storied.count, Storied.enduring-story
             assertSoftly {

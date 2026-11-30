@@ -285,7 +285,7 @@ object AbilityWordScanner {
 
         for (designation in SeatDesignation.entries) {
             battlefieldCards
-                .filter { !it.isPhasedOut && it.hasKeyword(designation.keyword) }
+                .filter { !it.isPhasedOut && it.hasKeyword(SeatDesignationRules.keyword(designation)) }
                 .groupBy { it.controller }
                 .forEach { (controller, sources) ->
                     val seat = controller.game.registeredPlayers.indexOf(controller) + 1
@@ -293,11 +293,11 @@ object AbilityWordScanner {
                         AbilityWordEntry(
                             instanceId = seat,
                             abilityWordName = designation.abilityWordName,
-                            value = designation.countFor(controller, battlefieldCards),
+                            value = SeatDesignationRules.countFor(designation, controller, battlefieldCards),
                             threshold = designation.threshold,
                             affectorId = seat,
                             affectedForgeCardIds = sources.map { ForgeCardId(it.id) },
-                            heldDesignation = designation.takeIf { it.isHeldBy(controller) },
+                            heldDesignation = designation.takeIf { SeatDesignationRules.isHeldBy(it, controller) },
                         ),
                     )
                 }
