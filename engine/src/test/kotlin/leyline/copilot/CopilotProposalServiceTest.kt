@@ -355,7 +355,8 @@ class CopilotProposalServiceTest :
             val cases =
                 mapOf(
                     SuppliedDecision(intent = "assign_damage") to
-                        "assign_damage needs per-recipient damage assignments with their bounds, which the decision vocabulary does not carry",
+                        "assign_damage needs per-recipient damage assignments with their bounds, " +
+                        "which the decision vocabulary does not carry",
                     SuppliedDecision(intent = "cast") to "cast needs card",
                     SuppliedDecision(intent = "cast", card = 999_999) to "prompt offers no cast action for card 999999",
                     SuppliedDecision(intent = "target", targets = listOf(1)) to
