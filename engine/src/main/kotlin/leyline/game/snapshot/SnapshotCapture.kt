@@ -570,7 +570,8 @@ object SnapshotCapture {
             } ?: 0
         val tokenParentAbilityInstanceId =
             tokenAbility
-                ?.takeIf { card.isToken && it.isAbility && it.id != 0 }
+                // A spell's sub-ability never has a stack object of its own.
+                ?.takeIf { card.isToken && it.isAbility && !it.rootAbility.isSpell && it.id != 0 }
                 ?.takeIf { isEngineToken }
                 ?.let { bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(it.id)).value }
                 ?: 0
@@ -664,6 +665,8 @@ object SnapshotCapture {
                     card.castSA?.isEvoke == true,
             isToken = card.isToken,
             isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || (card.isToken && card.copiedPermanent != null),
+            tokenColorNumbers =
+                if (card.isToken) WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt()) else emptyList(),
             tokenSourceCardGrpId = tokenSourceCardGrpId,
             tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
             attachedToInstanceId = attachedToInstanceId,

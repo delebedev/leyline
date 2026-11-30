@@ -384,7 +384,7 @@ sealed interface GameEvent {
     ) : GameEvent
 
     /** A token was created.
-     *  Wired from GameEventTokenCreated (enriched with List<Card> tokens).
+     *  Wired from the token's GameEventCardChangeZone from no zone onto the battlefield.
      *  [sourceCardId] is the host card of the spell or ability that created it.
      *  [sourceAbilityForgeId] is non-zero when the source is a stack ability. */
     data class TokenCreated(

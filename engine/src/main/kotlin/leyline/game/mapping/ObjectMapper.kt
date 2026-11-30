@@ -463,7 +463,7 @@ object ObjectMapper {
     /**
      * Apply live game state from [cardSnap] onto a [GameObjectInfo.Builder].
      *
-     * Overlays: live card types, P/T, tapped, sickness, damage, loyalty, combat, attachment.
+     * Overlays: live card types, token colors, P/T, tapped, sickness, damage, loyalty, combat, attachment.
      */
     private fun GameObjectInfo.Builder.applyFieldsFromSnapshot(
         cardSnap: CardSnapshot,
@@ -490,6 +490,12 @@ object ObjectMapper {
             if (isPlaneswalker) {
                 setLoyalty(UInt32Value.newBuilder().setValue(cardSnap.currentLoyalty))
             }
+        }
+
+        // A token's catalog row carries no colors; its colors are engine state.
+        if (cardSnap.isToken) {
+            clearColor()
+            cardSnap.tokenColorNumbers.forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
         }
 
         // Copy token identity
