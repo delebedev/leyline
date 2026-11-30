@@ -217,11 +217,16 @@ class AbilityIdentities(
     fun grantedKeywordAbilityGrpId(
         ability: SpellAbility,
         site: AbilityIdentityLedger.Site = AbilityIdentityLedger.Site.GrantedKeyword,
-    ): Int? =
+    ): Int? = grantedKeywordAbility(ability, site)?.valueOrNull()
+
+    /** [grantedKeywordAbilityGrpId] as a lookup: null when [ability]'s keyword is the card's own, missing when no row names it. */
+    fun grantedKeywordAbility(
+        ability: SpellAbility,
+        site: AbilityIdentityLedger.Site = AbilityIdentityLedger.Site.GrantedKeyword,
+    ): AbilityLookup<Int>? =
         cardRepository
             .lookupGrantedKeywordAbility(ability)
             ?.let { ledger.record(site, it) }
-            ?.valueOrNull()
 
     // --- Stack identities ---
 

@@ -62,8 +62,8 @@ internal class TargetingWindowCapture(
                     CastRails
                         .lookupGrantableKeywordRow(
                             keywordId,
+                            grantedLookup = { owner.bridge.abilityIdentities.grantedKeywordAbility(castRoot) },
                             ownRow = ownRow,
-                            grantedRow = { owner.bridge.abilityIdentities.grantedKeywordAbilityGrpId(castRoot) },
                         )?.valueOrNull() ?: ownRow()
                 } ?: 0
         return TargetingWindowValue(
