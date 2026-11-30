@@ -376,7 +376,7 @@ class AbilityRegistry private constructor(
                 } else {
                     mapKeywords(card, cardData, rowKeywords, saMap, staticMap, triggerMap, keywordFamilies, keywordSlotIndices)
                 }
-            mapChapterTriggers(card, cardData, rowBaseId, triggerMap)
+            triggerMap.putAll(TriggerRows.chapters(card.triggers.orEmpty(), cardData, rowBaseId))
             repeat(keywordRows.unbound.size) {
                 ledger?.record(AbilityIdentityLedger.Site.KeywordSlot, AbilityLookup.Missing(AbilityLookupMiss.NoRow))
             }
@@ -416,7 +416,9 @@ class AbilityRegistry private constructor(
             mapUnclaimedIntrinsicTriggers(card, cardData, abilityIds, keywordRows, triggerMap)
             mapUnclaimedIntrinsicStatics(card, cardData, abilityIds, keywordRows, staticMap)
             mapUnclaimedLegacyStatics(card, cardData, abilityIds, keywordRows, staticMap)
-            mapUnclaimedIntrinsics(card, fallbackGrpId, staticMap, triggerMap)
+            // A trigger no layout claimed takes no activated row: it is left unmapped rather than shown as that ability.
+            val triggerFallbackGrpId = fallbackGrpId.takeIf { cardData.abilityCategories.firstOrNull() != ACTIVATED_CATEGORY }
+            mapUnclaimedIntrinsics(card, fallbackGrpId, triggerFallbackGrpId, staticMap, triggerMap)
             saMap.putAll(grantedKeywordIds)
 
             // Derive SlotLayout from the same data — single source of truth.
@@ -662,8 +664,8 @@ class AbilityRegistry private constructor(
         }
 
         /** Map card-specific intrinsic triggers when Arena's remaining
-         *  intrinsic slots line up exactly with Forge's unclaimed triggers,
-         *  counting a two-event trigger once.
+         *  intrinsic slots line up with Forge's unclaimed triggers
+         *  ([TriggerRows.printed]).
          *  Mixed static+trigger layouts keep the legacy fallback until CardData
          *  carries trigger/static categories separately. */
         private fun mapUnclaimedIntrinsicTriggers(
@@ -689,44 +691,8 @@ class AbilityRegistry private constructor(
                             cardData.abilityKinds[idx] == SlotKind.Intrinsic
                         }
                 }
-            // A trigger printed for two events ("enters or dies") is scripted as a primary trigger plus a
-            // `Secondary` trigger repeating its description, and has one catalog row for both. A Secondary trigger
-            // without a description pairs with nothing.
-            val primaryOf =
-                triggers.associateWith { trig ->
-                    trig.getParam("TriggerDescription")?.takeIf { trig.isSecondary }?.let { description ->
-                        triggers.singleOrNull { !it.isSecondary && it.getParam("TriggerDescription") == description }
-                    } ?: trig
-                }
-            val primaries = triggers.filter { primaryOf[it] == it }
-            if (intrinsicSlots.size != primaries.size) return
-            val rows = primaries.zip(intrinsicSlots).associate { (trig, slotIdx) -> trig to abilityIds[slotIdx].first }
-            for (trig in triggers) {
-                triggerMap[trig.definitionId] = rows.getValue(primaryOf.getValue(trig))
-            }
-        }
-
-        /**
-         * Map each Saga chapter trigger to its own chapter row. The Chapter keyword binds every chapter trigger to
-         * one row. Chapter rows are the trigger rows whose catalog base is the Chapter keyword, one per chapter in
-         * chapter order; a catalog with another shape keeps the keyword's row.
-         */
-        private fun mapChapterTriggers(
-            card: Card,
-            cardData: CardData,
-            rowBaseId: (Int) -> Int,
-            triggerMap: MutableMap<Int, Int>,
-        ) {
-            val chapterTriggers = card.triggers.orEmpty().filter { (it.chapter ?: 0) >= 1 }
-            if (chapterTriggers.isEmpty() || cardData.abilityCategories.size != cardData.abilityIds.size) return
-            val chapterRows =
-                cardData.abilityIds
-                    .zip(cardData.abilityCategories)
-                    .filter { (row, category) -> category == TRIGGER_CATEGORY && rowBaseId(row.first) == CHAPTER_BASE_ID }
-                    .map { (row, _) -> row.first }
-            if (chapterRows.size != chapterTriggers.mapTo(mutableSetOf()) { it.chapter }.size) return
-            for (trig in chapterTriggers) {
-                chapterRows.getOrNull(trig.chapter - 1)?.let { triggerMap[trig.definitionId] = it }
+            for ((definitionId, slotIdx) in TriggerRows.printed(triggers, intrinsicSlots)) {
+                triggerMap[definitionId] = abilityIds[slotIdx].first
             }
         }
 
@@ -787,10 +753,11 @@ class AbilityRegistry private constructor(
             }
         }
 
-        /** Phase 4: Unclaimed intrinsic statics and triggers fall back to slot 0. */
+        /** Phase 4: Unclaimed intrinsic statics and triggers fall back to slot 0; triggers only when given a fallback. */
         private fun mapUnclaimedIntrinsics(
             card: Card,
             fallbackGrpId: Int,
+            triggerFallbackGrpId: Int?,
             staticMap: MutableMap<Int, Int>,
             triggerMap: MutableMap<Int, Int>,
         ) {
@@ -798,9 +765,10 @@ class AbilityRegistry private constructor(
                 if (!st.isIntrinsic) continue
                 staticMap.putIfAbsent(st.definitionId, fallbackGrpId)
             }
+            if (triggerFallbackGrpId == null) return
             for (trig in card.triggers ?: emptyList()) {
                 if (!trig.isIntrinsic) continue
-                triggerMap.putIfAbsent(trig.definitionId, fallbackGrpId)
+                triggerMap.putIfAbsent(trig.definitionId, triggerFallbackGrpId)
             }
         }
 
@@ -827,9 +795,7 @@ class AbilityRegistry private constructor(
 
         private const val STATION_THRESHOLD_ABILITY_ID_FLOOR = 60_000
         internal const val TRIGGER_CATEGORY = 2
-
-        /** Catalog base of a Saga chapter row. */
-        private const val CHAPTER_BASE_ID = 166
+        private const val ACTIVATED_CATEGORY = 1
         internal const val STATIC_CATEGORY_FLOOR = 3
 
         private val KEYWORD_FAMILIES =

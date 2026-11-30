@@ -459,35 +459,64 @@ class AbilityRegistryTest :
             val card =
                 scriptedCard(
                     human,
+                    "A:AB$ GainLife | Cost$ 1 | LifeAmount$ 1 | SpellDescription$ You gain 1 life.",
                     "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigGain",
                     "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigDraw | Secondary$ True",
                 )
             val cardData =
-                catalogCard(SCRIPTED_GRP_ID, listOf(FIRST_TRIGGER_ROW, SECOND_TRIGGER_ROW).map { it to AbilityRegistry.TRIGGER_CATEGORY })
+                catalogCard(
+                    SCRIPTED_GRP_ID,
+                    listOf(
+                        ACTIVATED_ROW to ACTIVATED_CATEGORY,
+                        FIRST_TRIGGER_ROW to AbilityRegistry.TRIGGER_CATEGORY,
+                    ),
+                )
 
             val registry = AbilityRegistry.build(card, cardData)
 
-            card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe listOf(FIRST_TRIGGER_ROW, SECOND_TRIGGER_ROW)
+            // Two unpaired triggers do not line up with one trigger row, and neither takes the activated row.
+            card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe listOf(null, null)
         }
 
-        test("a two-event trigger keeps one row when an extra trigger row makes the counts equal") {
-            val human = startWithBoard { _, _, _ -> }.human
-            val description = "TriggerDescription$ Whenever CARDNAME enters or attacks, you gain 1 life."
-            val card =
-                scriptedCard(
-                    human,
-                    "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigGain | " +
-                        description,
-                    "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigGain | Secondary$ True | $description",
-                )
-            val cardData =
-                catalogCard(SCRIPTED_GRP_ID, listOf(FIRST_TRIGGER_ROW, SECOND_TRIGGER_ROW).map { it to AbilityRegistry.TRIGGER_CATEGORY })
+        test("a two-event trigger maps to one row per trigger on the Forge catalog") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Carrot Cake", ZoneType.Battlefield).card
+            val repository = ForgeCardRepository.open()
+            val cardData = checkNotNull(repository.findByGrpId(checkNotNull(repository.findGrpIdByName(card.name))))
+            val triggerRows =
+                cardData.abilityIds
+                    .zip(cardData.abilityCategories)
+                    .filter { it.second == AbilityRegistry.TRIGGER_CATEGORY }
+                    .map { it.first.first }
+            val sacrifice = card.spellAbilities.single { it.isActivatedAbility && it.isIntrinsic }
 
             val registry = AbilityRegistry.build(card, cardData)
 
-            // The rows do not line up with the one printed trigger, so both events keep the card's first row
-            // rather than the attack event taking the unrelated second row.
-            card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe listOf(FIRST_TRIGGER_ROW, FIRST_TRIGGER_ROW)
+            assertSoftly {
+                triggerRows.size shouldBe 2
+                card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe triggerRows
+                registry.forSpellAbility(sacrifice) shouldNotBe null
+                registry.forSpellAbility(sacrifice) shouldNotBe triggerRows.first()
+            }
+        }
+
+        test("a two-event trigger maps both events to its one row on a one-row-per-ability catalog") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Carrot Cake", ZoneType.Battlefield).card
+            val cardData =
+                catalogCard(
+                    CARROT_CAKE_GRP_ID,
+                    listOf(CARROT_CAKE_ENTERS_OR_SACRIFICED to AbilityRegistry.TRIGGER_CATEGORY, FOOD_SACRIFICE to ACTIVATED_CATEGORY),
+                )
+            val sacrifice = card.spellAbilities.single { it.isActivatedAbility && it.isIntrinsic }
+
+            val registry = AbilityRegistry.build(card, cardData)
+
+            assertSoftly {
+                card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe
+                    listOf(CARROT_CAKE_ENTERS_OR_SACRIFICED, CARROT_CAKE_ENTERS_OR_SACRIFICED)
+                registry.forSpellAbility(sacrifice) shouldBe FOOD_SACRIFICE
+            }
         }
 
         test("Saga chapters that share one printed ability map to their own chapter rows") {
@@ -646,9 +675,12 @@ class AbilityRegistryTest :
         const val BELZENLOK_CHAPTER_I = 119276
         const val BELZENLOK_CHAPTER_II = 119277
         const val BELZENLOK_CHAPTER_III = 118827
+        const val CARROT_CAKE_GRP_ID = 91543
+        const val CARROT_CAKE_ENTERS_OR_SACRIFICED = 173829
+        const val FOOD_SACRIFICE = 197
         const val SCRIPTED_GRP_ID = 9300
+        const val ACTIVATED_ROW = 9303
         const val FIRST_TRIGGER_ROW = 9301
-        const val SECOND_TRIGGER_ROW = 9302
 
         fun scriptedCard(
             owner: Player,
