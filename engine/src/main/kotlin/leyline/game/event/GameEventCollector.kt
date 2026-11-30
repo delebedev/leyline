@@ -154,6 +154,13 @@ class GameEventCollector(
     private val pendingEnlistedByAttacker = ConcurrentHashMap<ForgeCardId, ForgeCardId>()
     private val pendingEnlistedIidsByAttacker = ConcurrentHashMap<ForgeCardId, InstanceId>()
 
+    // Forge numbers a trigger's stack object apart from the effect that creates the token, and the stack
+    // object is gone by the time the token is snapshotted, so the id TokenCreated names is kept per token.
+    private val tokenParentAbilityIds = ConcurrentHashMap<ForgeCardId, Int>()
+
+    /** Forge ability id of the stack object a token's [GameEvent.TokenCreated] names, when an ability made it. */
+    fun tokenParentAbilityId(cardId: ForgeCardId): Int? = tokenParentAbilityIds[cardId]
+
     /** Non-consuming check: is this SpellAbility a triggered ability currently on the stack?
      *  Used by [leyline.game.GamePlayback] to decide whether to insert a per-step diff
      *  for trigger resolutions on the local player's turn. */
@@ -1396,6 +1403,7 @@ class GameEventCollector(
                 ?.takeIf { it.isAbility && !it.isSpell }
                 ?.id
                 ?: 0
+        if (sourceId != null && sourceAbilityId != 0) tokenParentAbilityIds[ForgeCardId(card.id)] = sourceAbilityId
         frame.add(
             GameEvent.TokenCreated(
                 ForgeCardId(card.id),

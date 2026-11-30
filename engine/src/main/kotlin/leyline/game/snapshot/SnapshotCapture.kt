@@ -572,7 +572,7 @@ object SnapshotCapture {
             } ?: 0
         val tokenParentAbilityInstanceId =
             if (isEngineToken) {
-                bridge.tokenParentInstanceId(ForgeCardId(card.id)) ?: tokenAbility?.let { tokenParentInstanceId(it, bridge) } ?: 0
+                bridge.tokenParentInstanceId(ForgeCardId(card.id)) ?: tokenParentInstanceId(card, tokenAbility, bridge) ?: 0
             } else {
                 0
             }
@@ -725,14 +725,18 @@ object SnapshotCapture {
 
     /**
      * The stack object that resolves while a token is created: a spell, including through its sub-ability,
-     * or the creating ability. A spell's ID is read before its move off the stack reallocates it, and
-     * projection state keeps that ID for the token's lifetime.
+     * or the creating ability. An ability's ID is the one its TokenCreated row names. A spell's ID is read
+     * before its move off the stack reallocates it, and projection state keeps that ID for the token's lifetime.
      */
     private fun tokenParentInstanceId(
-        spawningAbility: SpellAbility,
+        token: Card,
+        spawningAbility: SpellAbility?,
         bridge: GameBridge,
     ): Int? {
-        val root = spawningAbility.rootAbility
+        bridge.eventCollector?.tokenParentAbilityId(ForgeCardId(token.id))?.let { abilityId ->
+            return bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(abilityId)).value
+        }
+        val root = spawningAbility?.rootAbility ?: return null
         return when {
             root.isSpell -> root.hostCard?.let { bridge.instanceId(it) }
             root.isAbility && root.id != 0 ->
