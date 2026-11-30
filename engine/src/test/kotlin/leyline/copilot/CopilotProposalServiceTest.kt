@@ -1,6 +1,8 @@
 package leyline.copilot
 
+import forge.game.zone.ZoneType
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -9,9 +11,13 @@ import leyline.SimClientTag
 import leyline.bridge.types.SeatId
 import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.Attacker
+import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.ChooseStartingPlayerReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
+import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.DistributionReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -20,7 +26,11 @@ import wotc.mtgo.gre.external.messaging.Messages.NumericInputReq
 import wotc.mtgo.gre.external.messaging.Messages.OrderReq
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
 import wotc.mtgo.gre.external.messaging.Messages.SearchReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectReplacementReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
+import wotc.mtgo.gre.external.messaging.Messages.Target
+import wotc.mtgo.gre.external.messaging.Messages.TargetSelection
 import wotc.mtgo.gre.external.messaging.Messages.TeamType
 
 /**
@@ -290,4 +300,232 @@ class CopilotProposalServiceTest :
             response.gameStateId shouldBe 1
             response.respId shouldBe 5
         }
+
+        test("supplied cast and target realize the same responses as the equivalent decision") {
+            val harness = MatchFlowHarness()
+            harness.connectAndKeepPuzzleText(SUPPLIED_CAST_TARGET_PUZZLE)
+            val game = harness.bridge.getGame()!!
+
+            fun iid(name: String) =
+                harness.bridge.instanceId(
+                    (game.getCardsIn(ZoneType.Hand) + game.getCardsIn(ZoneType.Battlefield)).first { it.name == name },
+                )
+            val shock = iid("Shock")
+            val goblin = iid("Raging Goblin")
+
+            val aar = harness.pendingPrompt().shouldNotBeNull()
+            aar.type shouldBe GREMessageType.ActionsAvailableReq_695e
+            val offeredCast = aar.actionsAvailableReq.actionsList.single { it.instanceId == shock && it.actionType == ActionType.Cast }
+            val cast = harness.matchSession().copilotRealize(SuppliedDecision(intent = "cast", card = shock))
+            val castExpected =
+                CopilotProposalRealizer.realize(
+                    SimDecision.PerformAction(offeredCast),
+                    aar.type,
+                    1,
+                    gsId = aar.gameStateId,
+                    respId = aar.msgId,
+                )
+            cast.intent shouldBe "cast"
+            cast.card.shouldNotBeNull().name shouldBe "Shock"
+            cast.responses shouldBe castExpected.responses
+            cast.promptKey shouldBe "${aar.gameStateId}:${aar.msgId}"
+
+            harness.castSpellByName("Shock").shouldBeTrue()
+            val targets = harness.pendingPrompt().shouldNotBeNull()
+            targets.type shouldBe GREMessageType.SelectTargetsReq_695e
+            val targetIdx =
+                targets.selectTargetsReq.targetsList
+                    .single()
+                    .targetIdx
+            val target = harness.matchSession().copilotRealize(SuppliedDecision(intent = "target", targets = listOf(goblin)))
+            val targetExpected =
+                CopilotProposalRealizer.realize(
+                    SimDecision.SelectTargets(mapOf(targetIdx to listOf(goblin))),
+                    targets.type,
+                    1,
+                    gsId = targets.gameStateId,
+                    respId = targets.msgId,
+                )
+            target.intent shouldBe "target"
+            target.targets.single().name shouldBe "Raging Goblin"
+            target.responses shouldBe targetExpected.responses
+            target.promptKey shouldBe "${targets.gameStateId}:${targets.msgId}"
+            target.gameStateId shouldBe targets.gameStateId
+            target.respId shouldBe targets.msgId
+        }
+
+        test("inexpressible supplied decisions are unrealizable with the missing piece and no responses") {
+            val harness = MatchFlowHarness()
+            harness.connectAndKeepPuzzleText(SUPPLIED_CAST_TARGET_PUZZLE)
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            val aar = harness.pendingPrompt().shouldNotBeNull()
+            val cases =
+                mapOf(
+                    SuppliedDecision(intent = "assign_damage") to
+                        "assign_damage needs per-recipient damage assignments with their bounds, " +
+                        "which the decision vocabulary does not carry",
+                    SuppliedDecision(intent = "cast") to "cast needs card",
+                    SuppliedDecision(intent = "cast", card = 999_999) to "prompt offers no cast action for card 999999",
+                    SuppliedDecision(intent = "target", targets = listOf(1)) to
+                        "target answers SelectTargetsReq_695e, not ActionsAvailableReq_695e",
+                    SuppliedDecision(intent = "dance") to "intent 'dance' has no supplied-decision mapping",
+                )
+
+            cases.forEach { (supplied, reason) ->
+                val proposal = service.realize(aar, supplied)
+                proposal.intent shouldBe "unrealizable"
+                proposal.reason shouldBe reason
+                proposal.responses shouldBe emptyList()
+                proposal.promptKey shouldBe "${aar.gameStateId}:${aar.msgId}"
+            }
+            service.realize(null, SuppliedDecision(intent = "pass")).reason shouldBe "no pending prompt for seat 1"
+        }
+
+        test("supplied intents answer only their own prompt types") {
+            val harness = MatchFlowHarness(seed = 7L, deckList = "60 Forest")
+            harness.connectAndKeep()
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            val aar = prompt(GREMessageType.ActionsAvailableReq_695e)
+            val expected =
+                mapOf(
+                    "keep_hand" to "MulliganReq_aa0d",
+                    "select_n" to "SelectNreq",
+                    "pay_cost" to "PayCostsReq_695e",
+                    "auto_tap" to "PayCostsReq_695e",
+                    "order" to "OrderReq_695e",
+                    "search" to "SearchReq_695e or SearchFromGroupsReq_695e",
+                    "modal" to "CastingTimeOptionsReq_695e",
+                    "mana_type" to "CastingTimeOptionsReq_695e",
+                    "optional_cost" to "CastingTimeOptionsReq_695e",
+                    "numeric" to "NumericInputReq_695e or CastingTimeOptionsReq_695e",
+                    "optional_action" to "OptionalActionMessage_695e",
+                    "distribute" to "DistributionReq_695e",
+                )
+
+            expected.forEach { (intent, accepted) ->
+                val proposal = service.realize(aar, SuppliedDecision(intent = intent))
+                proposal.intent shouldBe "unrealizable"
+                proposal.reason shouldBe "$intent answers $accepted, not ActionsAvailableReq_695e"
+                proposal.responses shouldBe emptyList()
+            }
+        }
+
+        test("supplied target and combat ids the prompt does not offer are refused") {
+            val harness = MatchFlowHarness(seed = 7L, deckList = "60 Forest")
+            harness.connectAndKeep()
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            val targets =
+                prompt(GREMessageType.SelectTargetsReq_695e) {
+                    setSelectTargetsReq(
+                        SelectTargetsReq.newBuilder().addTargets(
+                            TargetSelection
+                                .newBuilder()
+                                .setTargetIdx(1)
+                                .setMinTargets(1)
+                                .setMaxTargets(1)
+                                .addTargets(Target.newBuilder().setTargetInstanceId(300).setLegalAction(SelectAction.Select_a1ad)),
+                        ),
+                    )
+                }
+            val attackers =
+                prompt(GREMessageType.DeclareAttackersReq_695e) {
+                    setDeclareAttackersReq(
+                        DeclareAttackersReq.newBuilder().addQualifiedAttackers(Attacker.newBuilder().setAttackerInstanceId(100)),
+                    )
+                }
+
+            fun blockers(committed: Boolean) =
+                prompt(GREMessageType.DeclareBlockersReq_695e) {
+                    setDeclareBlockersReq(
+                        DeclareBlockersReq.newBuilder().addBlockers(
+                            Blocker
+                                .newBuilder()
+                                .setBlockerInstanceId(200)
+                                .addAttackerInstanceIds(100)
+                                .apply { if (committed) addSelectedAttackerInstanceIds(100) },
+                        ),
+                    )
+                }
+
+            val cases =
+                listOf(
+                    Triple(
+                        targets,
+                        SuppliedDecision(intent = "target", targetGroups = mapOf("2" to listOf(300))),
+                        "prompt has no target group [2]",
+                    ),
+                    Triple(
+                        targets,
+                        SuppliedDecision(intent = "target", targets = listOf(999)),
+                        "supplied targets are not legal for this prompt's target groups",
+                    ),
+                    Triple(
+                        targets,
+                        SuppliedDecision(intent = "target", targets = listOf(300), targetGroups = mapOf("1" to listOf(300))),
+                        "target takes targets or targetGroups, not both",
+                    ),
+                    Triple(
+                        attackers,
+                        SuppliedDecision(intent = "attack", targets = listOf(100, 999)),
+                        "prompt does not qualify attackers [999]",
+                    ),
+                    Triple(
+                        blockers(committed = false),
+                        SuppliedDecision(intent = "block", blocks = listOf(SuppliedBlock(200, 101))),
+                        "prompt does not offer blocks {200=101}",
+                    ),
+                    Triple(
+                        blockers(committed = true),
+                        SuppliedDecision(intent = "block"),
+                        "supplied no blocks but the prompt has committed blocks {200=100}",
+                    ),
+                )
+            cases.forEach { (request, supplied, reason) ->
+                val proposal = service.realize(request, supplied)
+                proposal.intent shouldBe "unrealizable"
+                proposal.reason shouldBe reason
+                proposal.responses shouldBe emptyList()
+            }
+
+            service.realize(targets, SuppliedDecision(intent = "target", targets = listOf(300))).intent shouldBe "target"
+            service.realize(attackers, SuppliedDecision(intent = "attack", targets = listOf(100))).intent shouldBe "attack"
+            val repeated = listOf(SuppliedBlock(200, 100), SuppliedBlock(200, 100))
+            service.realize(blockers(committed = false), SuppliedDecision(intent = "block", blocks = repeated)).intent shouldBe "block"
+            service.realize(blockers(committed = true), SuppliedDecision(intent = "block", blocks = repeated)).intent shouldBe
+                "submit_blockers"
+        }
+
+        test("supplied distribution refuses a repeated instance") {
+            val harness = MatchFlowHarness(seed = 7L, deckList = "60 Forest")
+            harness.connectAndKeep()
+            val request = prompt(GREMessageType.DistributionReq_695e) { setDistributionReq(DistributionReq.newBuilder().addTargetIds(812)) }
+            val supplied =
+                SuppliedDecision(intent = "distribute", distribution = listOf(DistributionAmount(812, 1), DistributionAmount(812, 2)))
+
+            val proposal = CopilotProposalService(harness.bridge, SeatId(1)).realize(request, supplied)
+
+            proposal.reason shouldBe "distribute lists instance 812 more than once"
+            proposal.responses shouldBe emptyList()
+        }
     })
+
+private val SUPPLIED_CAST_TARGET_PUZZLE =
+    """
+    [metadata]
+    Name:Supplied Cast And Target
+    Goal:Win
+    Turns:5
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Shock
+    humanbattlefield=Mountain
+    humanlibrary=Mountain
+    aibattlefield=Raging Goblin
+    ailibrary=Mountain
+    """.trimIndent()

@@ -39,6 +39,8 @@ class DebugServerTest :
                     request(port, "GET", "/api/copilot-consult") shouldBe 405
                     // POST without a configured card repository → 503, not 404.
                     request(port, "POST", "/api/copilot-consult") shouldBe 503
+                    request(port, "GET", "/api/copilot-realize") shouldBe 405
+                    request(port, "POST", "/api/copilot-realize") shouldBe 200
 
                     listOf(
                         "/",
@@ -109,6 +111,41 @@ class DebugServerTest :
                     accepted["prompt"].toString() shouldBe "null"
                     response["ordinal"]!!.jsonPrimitive.content shouldBe "1"
                     response["respId"]!!.jsonPrimitive.content shouldBe "17"
+                }
+            } finally {
+                server.stop()
+                session.close()
+            }
+        }
+
+        test("refuses to realize a supplied decision for a prompt that is not outstanding") {
+            val port = ServerSocket(0).use { it.localPort }
+            val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(GameBootstrap.createGame()) }
+            val session =
+                MatchSession(
+                    ConnectionState(SeatId(1), "test-match", ListMessageSink(), MatchRegistry()),
+                    bridge,
+                    paceDelayMs = 0,
+                )
+            val server = DebugServer(port = port, sessionProvider = { session })
+            server.start()
+            try {
+                val prompt =
+                    GREToClientMessage
+                        .newBuilder()
+                        .setMsgId(17)
+                        .setGameStateId(42)
+                        .setType(GREMessageType.ActionsAvailableReq_695e)
+                        .build()
+                session.sendBundledGRE(listOf(prompt))
+
+                val stale = Json.parseToJsonElement(requestBody(port, "/api/copilot-realize", """{"intent":"pass"}""").body).jsonObject
+                assertSoftly {
+                    stale["intent"]!!.jsonPrimitive.content shouldBe "unrealizable"
+                    stale["reason"]!!.jsonPrimitive.content shouldBe "stale prompt: pending prompt is no longer outstanding"
+                    stale["promptKey"]!!.jsonPrimitive.content shouldBe "42:17"
+                    stale["responses"]!!.jsonArray.size shouldBe 0
+                    request(port, "POST", "/api/copilot-realize") shouldBe 400
                 }
             } finally {
                 server.stop()

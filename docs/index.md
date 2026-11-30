@@ -36,6 +36,8 @@ read_when:
 - [`simclient-iteration.md`](simclient-iteration.md) — fixed-seed failure
   classification and reproduction loop
 - [`local-client-setup.md`](local-client-setup.md) — local native-client setup
+- [`copilot-endpoints.md`](copilot-endpoints.md) — local control endpoints that
+  propose, consult on, or realize a pending prompt's response
 
 ## Principles
 
