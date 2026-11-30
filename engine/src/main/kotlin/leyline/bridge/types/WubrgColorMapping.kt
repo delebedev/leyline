@@ -27,6 +27,12 @@ object WubrgColorMapping {
             if (mask and entry.mask.toInt() != 0) entry.manaColor.number else null
         }
 
+    /** `CardColor` numbers share the static color ids: White 1 through Green 5. */
+    fun cardColorNumbersFromMagicMask(mask: Int): List<Int> =
+        entries.mapNotNull { entry ->
+            if (mask and entry.mask.toInt() != 0) entry.staticId else null
+        }
+
     fun staticIdForMagicMask(mask: Byte): Int? = entries.firstOrNull { it.mask == mask }?.staticId
 
     fun staticIdForName(name: String): Int? = entries.firstOrNull { name.lowercase() in it.names }?.staticId

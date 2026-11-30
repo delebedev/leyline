@@ -86,6 +86,11 @@ data class CardSnapshot(
     val isToken: Boolean = false,
     /** True when this is a copy token or copied spell (Forge copy identity). */
     val isCopyToken: Boolean = false,
+    /**
+     * Live colors of a token as `CardColor` numbers. A token's catalog row does not carry its
+     * colors, so the token's colors come from engine state. Empty for colorless tokens and nontokens.
+     */
+    val tokenColorNumbers: List<Int> = emptyList(),
     /** Source-card grpId for tokens created by a stack ability. */
     val tokenSourceCardGrpId: Int = 0,
     /** Stack ability iid that created this token. */

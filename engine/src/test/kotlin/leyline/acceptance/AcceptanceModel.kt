@@ -106,6 +106,7 @@ data class OptionalActionStep(
     override val label: String = if (accept) "optional_action accept" else "optional_action decline"
 }
 
+/** Keep every card a scry or surveil shows on top of the library. */
 data object GroupKeepStep : AcceptanceStep {
     override val label: String = "group_keep"
 }

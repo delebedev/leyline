@@ -154,6 +154,13 @@ class GameEventCollector(
     private val pendingEnlistedByAttacker = ConcurrentHashMap<ForgeCardId, ForgeCardId>()
     private val pendingEnlistedIidsByAttacker = ConcurrentHashMap<ForgeCardId, InstanceId>()
 
+    // Forge numbers a trigger's stack object apart from the effect that creates the token, and the stack
+    // object is gone by the time the token is snapshotted, so the id TokenCreated names is kept per token.
+    private val tokenParentAbilityIds = ConcurrentHashMap<ForgeCardId, Int>()
+
+    /** Forge ability id of the stack object a token's [GameEvent.TokenCreated] names, when an ability made it. */
+    fun tokenParentAbilityId(cardId: ForgeCardId): Int? = tokenParentAbilityIds[cardId]
+
     /** Non-consuming check: is this SpellAbility a triggered ability currently on the stack?
      *  Used by [leyline.game.GamePlayback] to decide whether to insert a per-step diff
      *  for trigger resolutions on the local player's turn. */
@@ -996,6 +1003,10 @@ class GameEventCollector(
         frame.add(event)
         log.debug("event: {} card={} {} → {}", event::class.simpleName, card.name, from, to)
 
+        if (card.isToken && from == null && to == ZoneType.Battlefield && seat != null) {
+            bridge.findCard(ForgeCardId(card.id))?.let { addTokenCreated(it, seat) }
+        }
+
         // Emit TokenDestroyed when a token leaves the battlefield
         if (card.isToken && from == ZoneType.Battlefield && seat != null) {
             frame.add(GameEvent.TokenDestroyed(ForgeCardId(card.id), seat))
@@ -1367,43 +1378,49 @@ class GameEventCollector(
         log.debug("event: CardSurveiled card={} seat={} source={}", ev.card().name, seat, sourceId?.let { ForgeCardId(it) })
     }
 
-    override fun visit(ev: GameEventTokenCreated) {
-        for (card in ev.tokens()) {
-            val seat = seatOf(card.controller) ?: continue
-            val spawningAbility = card.tokenSpawningAbility?.rootAbility
-            val resolvingAbility =
-                bridge
-                    .getGame()
-                    ?.stack
-                    ?.peek()
-                    ?.spellAbility
-                    ?.takeIf { pendingStackAbilities.contextFor(it.id) != null }
-            val sourceAbility =
-                resolvingAbility
-                    ?.takeIf { spawningAbility == null || it.hostCard?.id == spawningAbility.hostCard?.id }
-                    ?: spawningAbility
-            val sourceId = sourceAbility?.hostCard?.id
-            val sourceAbilityId =
-                sourceAbility
-                    ?.takeIf { it.isAbility && !it.isSpell }
-                    ?.id
-                    ?: 0
-            frame.add(
-                GameEvent.TokenCreated(
-                    ForgeCardId(card.id),
-                    seat,
-                    sourceId?.let { ForgeCardId(it) },
-                    sourceAbilityId,
-                ),
-            )
-            log.debug(
-                "event: TokenCreated card={} seat={} source={} sourceAbilityId={}",
-                card.name,
+    /**
+     * Token creation is announced from the token's zone change from no zone onto the battlefield, not from
+     * Forge's token-created event: effects such as empower, recruit and token copies create tokens without
+     * naming them in that event, and each token enters through exactly one zone change.
+     */
+    private fun addTokenCreated(
+        card: Card,
+        seat: SeatId,
+    ) {
+        val spawningAbility = card.tokenSpawningAbility?.rootAbility
+        val resolvingAbility =
+            bridge
+                .getGame()
+                ?.stack
+                ?.peek()
+                ?.spellAbility
+                ?.takeIf { pendingStackAbilities.contextFor(it.id) != null }
+        val sourceAbility =
+            resolvingAbility
+                ?.takeIf { spawningAbility == null || it.hostCard?.id == spawningAbility.hostCard?.id }
+                ?: spawningAbility
+        val sourceId = sourceAbility?.hostCard?.id
+        val sourceAbilityId =
+            sourceAbility
+                ?.takeIf { it.isAbility && !it.isSpell }
+                ?.id
+                ?: 0
+        if (sourceId != null && sourceAbilityId != 0) tokenParentAbilityIds[ForgeCardId(card.id)] = sourceAbilityId
+        frame.add(
+            GameEvent.TokenCreated(
+                ForgeCardId(card.id),
                 seat,
                 sourceId?.let { ForgeCardId(it) },
                 sourceAbilityId,
-            )
-        }
+            ),
+        )
+        log.debug(
+            "event: TokenCreated card={} seat={} source={} sourceAbilityId={}",
+            card.name,
+            seat,
+            sourceId?.let { ForgeCardId(it) },
+            sourceAbilityId,
+        )
     }
 
     override fun visit(ev: GameEventControllerChanged) {

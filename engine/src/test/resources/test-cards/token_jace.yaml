@@ -1,0 +1,23 @@
+name: "Jace"
+grpId: 106555
+titleId: 2535
+abilities:
+  - id: 208424
+    textId: 1132785
+    category: 1
+    subCategory: 11
+  - id: 208425
+    textId: 1132786
+    category: 1
+expansionCode: "FRA"
+isToken: true
+isPrimaryCard: false
+power: ""
+toughness: ""
+colors: []
+types:
+  - 8
+subtypes:
+  - 44
+supertypes: []
+manaCost: ""

@@ -183,6 +183,7 @@ object StateMapper {
         val snap = rawSnap
         snap.objects.forEach { (cardId, card) ->
             card.emblem?.let { editor.emblemLineage.putIfAbsent(cardId, it) }
+            if (card.tokenParentAbilityInstanceId != 0) editor.tokenParentInstanceIds.putIfAbsent(cardId, card.tokenParentAbilityInstanceId)
         }
         val earthbendProjection: (ForgeCardId) -> EarthbendProjection? = { forgeCardId ->
             effectPlanner.earthbend.projectionFor(
@@ -388,15 +389,18 @@ object StateMapper {
                 editor.identities,
                 FrameIdResolver.postReallocIids(transferResult),
             )
-        val tokenParents =
+        // An ability-made token's parent is the stack object TokenCreated names. It is stored so later GSMs,
+        // which rebuild the token from its snapshot, name the same object.
+        val abilityTokenParents =
             eventsMutable
                 .filterIsInstance<GameEvent.TokenCreated>()
                 .mapNotNull { event ->
                     val sourceCardId = event.sourceCardId ?: return@mapNotNull null
                     if (event.sourceAbilityForgeId == 0) return@mapNotNull null
-                    frameIds.cardIid(event.cardId).value to
-                        AnnotationContext.stackAbilityIid(event.sourceAbilityForgeId, sourceCardId, frameIds)
-                }.toMap()
+                    event.cardId to AnnotationContext.stackAbilityIid(event.sourceAbilityForgeId, sourceCardId, frameIds)
+                }
+        abilityTokenParents.forEach { (cardId, parentIid) -> editor.tokenParentInstanceIds[cardId] = parentIid }
+        val tokenParents = abilityTokenParents.associate { (cardId, parentIid) -> frameIds.cardIid(cardId).value to parentIid }
         if (tokenParents.isNotEmpty()) {
             transferResult =
                 transferResult.copy(

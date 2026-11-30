@@ -3,6 +3,7 @@ package leyline.game.snapshot
 import forge.game.Game
 import forge.game.card.Card
 import forge.game.player.Player
+import forge.game.spellability.SpellAbility
 import leyline.bridge.CompanionAction
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.interaction.TargetGroupShapes
@@ -570,11 +571,11 @@ object SnapshotCapture {
                 bridge.resolveGrpId(source, sourceIid)
             } ?: 0
         val tokenParentAbilityInstanceId =
-            tokenAbility
-                ?.takeIf { card.isToken && it.isAbility && it.id != 0 }
-                ?.takeIf { isEngineToken }
-                ?.let { bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(it.id)).value }
-                ?: 0
+            if (isEngineToken) {
+                bridge.tokenParentInstanceId(ForgeCardId(card.id)) ?: tokenParentInstanceId(card, tokenAbility, bridge) ?: 0
+            } else {
+                0
+            }
 
         val ownerSeat = bridge.seatOf(card.owner) ?: SeatId(1)
         val controllerSeat = bridge.seatOf(card.controller) ?: ownerSeat
@@ -665,6 +666,8 @@ object SnapshotCapture {
                     card.castSA?.isEvoke == true,
             isToken = card.isToken,
             isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || (card.isToken && card.copiedPermanent != null),
+            tokenColorNumbers =
+                if (card.isToken) WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt()) else emptyList(),
             tokenSourceCardGrpId = tokenSourceCardGrpId,
             tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
             attachedToInstanceId = attachedToInstanceId,
@@ -718,6 +721,28 @@ object SnapshotCapture {
     private fun commanderTax(card: Card): Int {
         if (!card.isCommander) return 0
         return card.owner.getCommanderCast(card.realCommander ?: card) * 2
+    }
+
+    /**
+     * The stack object that resolves while a token is created: a spell, including through its sub-ability,
+     * or the creating ability. An ability's ID is the one its TokenCreated row names. A spell's ID is read
+     * before its move off the stack reallocates it, and projection state keeps that ID for the token's lifetime.
+     */
+    private fun tokenParentInstanceId(
+        token: Card,
+        spawningAbility: SpellAbility?,
+        bridge: GameBridge,
+    ): Int? {
+        bridge.eventCollector?.tokenParentAbilityId(ForgeCardId(token.id))?.let { abilityId ->
+            return bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(abilityId)).value
+        }
+        val root = spawningAbility?.rootAbility ?: return null
+        return when {
+            root.isSpell -> root.hostCard?.let { bridge.instanceId(it) }
+            root.isAbility && root.id != 0 ->
+                bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(root.id)).value
+            else -> null
+        }
     }
 
     private fun commanderColorIdentity(card: Card): List<Int> {

@@ -648,6 +648,9 @@ class GameBridge(
     internal fun emblemLineage(cardId: ForgeCardId): EmblemSnapshot? =
         activeProjectionEditor.get()?.emblemLineage?.get(cardId) ?: projectionStateSnapshot().emblemLineage[cardId]
 
+    internal fun tokenParentInstanceId(cardId: ForgeCardId): Int? =
+        activeProjectionEditor.get()?.tokenParentInstanceIds?.get(cardId) ?: projectionStateSnapshot().tokenParentInstanceIds[cardId]
+
     /** Records callback data; synthetic ids and lifecycle changes belong to projection compilation. */
     fun recordEarthbendResolution(
         sourceCardId: ForgeCardId,
