@@ -40,6 +40,7 @@ class BannerStaticChoiceTest :
                 ids shouldContain StaticChoiceIds.subtypeIdFor("Berserker")!!
                 ids shouldContain StaticChoiceIds.subtypeIdFor("Human")!!
                 ids shouldContain StaticChoiceIds.subtypeIdFor("Kithkin")!!
+                ids shouldContain StaticChoiceIds.subtypeIdFor("Borg")!!
             }
         }
 
@@ -50,20 +51,20 @@ class BannerStaticChoiceTest :
         ) {
             val req = castSpellUntilSelectNReq("Patchwork Banner")
             val labels = req.prompt.parametersList.map { it.stringValue }
-            val tribble = labels.indexOf("Tribble") + 1
+            val dalek = labels.indexOf("Dalek") + 1
 
             assertSoftly {
                 req.listType shouldBe SelectionListType.Dynamic
                 req.idType shouldBe IdType.PromptParameterIndex
                 req.staticList shouldBe StaticList.None_a56d
                 labels shouldContain "Goblin"
-                labels shouldContain "Tribble"
+                labels shouldContain "Dalek"
                 req.idsList shouldBe labels.indices.map { it + 1 }
             }
-            respondToSelectN(listOf(tribble))
+            respondToSelectN(listOf(dalek))
             passUntilResolved()
             assertSoftly {
-                human.battlefield.card("Patchwork Banner").chosenType shouldBe "Tribble"
+                human.battlefield.card("Patchwork Banner").chosenType shouldBe "Dalek"
                 allMessages.lastGsmMatching { gsm -> gsm.annotationsList.any { AnnotationType.ChoiceResult in it.typeList } } shouldBe null
             }
         }

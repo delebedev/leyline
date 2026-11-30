@@ -26,6 +26,10 @@ class StaticChoiceIdsTest :
                 StaticChoiceIds.subtypeIdFor("Human") shouldBe 39
                 StaticChoiceIds.subtypeIdFor("Assembly-Worker") shouldBe 102
                 StaticChoiceIds.subtypeIdFor("Kithkin") shouldBe 176
+                StaticChoiceIds.subtypeIdFor("Borg") shouldBe 496
+                StaticChoiceIds.subtypeIdFor("Officer") shouldBe 514
+                StaticChoiceIds.subtypeIdFor("Jem'Hadar") shouldBe 507
+                StaticChoiceIds.subtypeIdFor("Dalek") shouldBe null
             }
         }
 
