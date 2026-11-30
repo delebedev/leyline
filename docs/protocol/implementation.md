@@ -1673,7 +1673,7 @@ The text is a label. It is not a recomputed total cost, and the row identity,
 
 A type choice, such as choosing a creature type, is a restricted
 `StaticList_SubTypes` or `StaticList_CardTypes` list when every offered type
-has an enum value. When at least one does not, such as `Tribble`, the two
+has an enum value. When at least one does not, such as `Dalek`, the two
 modes differ:
 
 - `ForgeText` sends every offered type as a [named label

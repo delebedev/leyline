@@ -780,6 +780,9 @@ class AnnotationBuilderTest :
                 CounterTypes.counterTypeId("DEFENSE") shouldBe 174
                 CounterTypes.counterTypeId("POISON") shouldBe 3
                 CounterTypes.counterTypeId("LORE") shouldBe 108
+                CounterTypes.counterTypeId("PEACE") shouldBe 213
+                // Forge display name differs from the proto name
+                CounterTypes.counterTypeId("PROM") shouldBe 214
                 // Unknown falls back to 0
                 CounterTypes.counterTypeId("NONEXISTENT") shouldBe 0
             }
