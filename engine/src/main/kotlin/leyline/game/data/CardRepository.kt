@@ -346,12 +346,48 @@ object KeywordAbilityIds {
 /** Use the granted keyword definition retained by Forge across casting and resolution. */
 internal fun CardRepository.grantedKeywordAbilityGrpId(sa: SpellAbility): Int? = lookupGrantedKeywordAbility(sa)?.valueOrNull()
 
-/** The granting card's row for a keyword a static granted to [sa]'s host; null when [sa] carries no granted keyword. */
+/**
+ * The granting card's row for a keyword a static or a copy effect's exception granted to [sa]'s host; null when
+ * [sa] carries no granted keyword.
+ */
 internal fun CardRepository.lookupGrantedKeywordAbility(sa: SpellAbility): AbilityLookup<Int>? {
     val keyword = sa.keyword ?: sa.trigger?.keyword ?: return null
+    lookupCopyExceptionKeyword(keyword)?.let { return it }
     if (keyword.isIntrinsic || keyword.static == null) return null
     val sourceGrpId = findGrpIdByName(keyword.static.hostCard.name) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
     return findGrantedKeywordAbilityGrpId(sourceGrpId, grantedKeywordDefinition(keyword))
+        ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
+        ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+}
+
+/**
+ * The copying card's row for a keyword that the current copy effect lists in `AddKeywords`, such as the crew an
+ * Imposter Mech keeps as a copy. The copied card's catalog has no row for it, so the identity is the copying
+ * card's only row naming the same keyword. Null when [keyword] is not a copy exception.
+ */
+private fun CardRepository.lookupCopyExceptionKeyword(keyword: KeywordInterface): AbilityLookup<Int>? {
+    val copy =
+        keyword.hostCard
+            ?.cloneStates
+            ?.maxByOrNull { it.key }
+            ?.value ?: return null
+    val cause = copy.source ?: return null
+    val added =
+        cause
+            .getParam("AddKeywords")
+            ?.removePrefix("IfNew ")
+            ?.split(" & ")
+            .orEmpty()
+    if (keyword.original !in added) return null
+    val copier = cause.cardState ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
+    val rows =
+        findGrpIdByName(copier.name)
+            ?.let(::findByGrpId)
+            ?.abilityIds
+            ?.map { it.first } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
+    val name = normalizedKeyword(keyword.keyword.toString())
+    return rows
+        .singleOrNull { name in catalogKeywords(it) }
         ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
         ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
 }
