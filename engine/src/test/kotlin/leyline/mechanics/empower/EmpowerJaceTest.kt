@@ -177,6 +177,43 @@ class EmpowerJaceTest :
         }
 
         session(
+            "a triggered empower names the trigger as the token's parent in every GSM",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Keeper of the Quiet Hour;Academic Ascent
+                humanbattlefield=Plains;Plains;Plains;Plains;Plains;Grizzly Bears
+                humanlibrary=Island;Island;Island;Island
+                ailibrary=Forest;Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            val start = messageSnapshot()
+            castSpellByName("Keeper of the Quiet Hour").shouldBeTrue()
+            passUntil(maxPasses = 10) {
+                game().stack.isEmpty && human.getZone(ZoneType.Battlefield).cards.any { it.name == JACE_TOKEN }
+            }.shouldBeTrue()
+            val jaceIid = human.battlefield.iid(JACE_TOKEN)
+            val creation = messagesSince(start)
+            val created = creation.annotationsOfType(AnnotationType.TokenCreated).single()
+
+            val laterStart = messageSnapshot()
+            castSpellByName("Academic Ascent").shouldBeTrue()
+            selectTargets(listOf(human.battlefield.iid("Grizzly Bears")))
+            passUntilResolved()
+            assertSoftly {
+                created.affectedIdsList shouldContainExactly listOf(jaceIid)
+                creation.annotationsOfType(AnnotationType.ResolutionStart).map { it.affectorId } shouldContain created.affectorId
+                // protocol: EmpowerJace.parent
+                creation.lastObject(jaceIid).parentId shouldBe created.affectorId
+                messagesSince(laterStart).lastObject(jaceIid).parentId shouldBe created.affectorId
+            }
+        }
+
+        session(
             "with two Jace tokens the player chooses which one gets the loyalty counters",
             puzzle =
                 """
