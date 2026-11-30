@@ -400,7 +400,6 @@ object StateMapper {
                     event.cardId to AnnotationContext.stackAbilityIid(event.sourceAbilityForgeId, sourceCardId, frameIds)
                 }
         abilityTokenParents.forEach { (cardId, parentIid) -> editor.tokenParentInstanceIds[cardId] = parentIid }
-        eventsMutable.filterIsInstance<GameEvent.TokenDestroyed>().forEach { editor.tokenParentInstanceIds.remove(it.cardId) }
         val tokenParents = abilityTokenParents.associate { (cardId, parentIid) -> frameIds.cardIid(cardId).value to parentIid }
         if (tokenParents.isNotEmpty()) {
             transferResult =
