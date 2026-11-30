@@ -121,14 +121,19 @@ class CourseService(
         return course
     }
 
+    /**
+     * Records a win or loss on the player's course for [eventName] while it
+     * takes matches ([CourseModule.CreateMatch]). Returns the saved course, or
+     * null when there is no course or it is dropped, finished or not yet built.
+     */
     fun recordMatchResult(
         playerId: PlayerId,
         eventName: String,
         won: Boolean,
-    ): Course {
+    ): Course? {
         val course =
-            repo.findByPlayerAndEvent(playerId, eventName)
-                ?: throw IllegalArgumentException("No course for $eventName")
+            repo.findByPlayerAndEvent(playerId, eventName)?.takeIf { it.module == CourseModule.CreateMatch }
+                ?: return null
         val event = EventRegistry.findEvent(eventName)
         val updated =
             if (won) {

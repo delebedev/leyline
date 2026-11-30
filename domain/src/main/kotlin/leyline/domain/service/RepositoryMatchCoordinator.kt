@@ -142,9 +142,22 @@ class RepositoryMatchCoordinator(
 
     private fun missingCourseState(message: String): Nothing = throw IllegalArgumentException(message)
 
+    /**
+     * Records the result on the selected event's open course. Events without
+     * one, such as bot matches, record nothing. A win/loss-gated event without
+     * an open course is a state fault and logs a warning.
+     */
     override fun reportMatchResult(won: Boolean) {
         val event = selectedEventName ?: return
-        courseService.recordMatchResult(playerId, event, won)
+        if (courseService.recordMatchResult(playerId, event, won) == null) {
+            val def = EventRegistry.findEvent(event)
+            if (def?.maxWins != null || def?.maxLosses != null) {
+                log.warn("Match result not recorded: event={} has no open course", event)
+            } else {
+                log.debug("Match result not recorded: event={} has no open course", event)
+            }
+            return
+        }
         log.info("Match result recorded: event={} won={}", event, won)
     }
 }
