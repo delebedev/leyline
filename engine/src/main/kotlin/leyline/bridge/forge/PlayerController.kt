@@ -1387,14 +1387,7 @@ class PlayerController(
         val semantic =
             when (cpl) {
                 is CostDiscard -> PromptSemantic.SelectNDiscard
-                is CostReturn ->
-                    when {
-                        cpl.type.contains("attacking+unblocked") ||
-                            cpl.descriptiveType.contains("unblocked attacker", ignoreCase = true) ->
-                            PromptSemantic.ReturnUnblockedAttackerCost
-                        sa.isBeamMeUp -> PromptSemantic.ReturnCreatureCost
-                        else -> PromptSemantic.Generic
-                    }
+                is CostReturn -> cpl.returnSemantic()
                 is CostSacrifice -> PromptSemantic.SelectNCostSacrifice
                 is CostEnlist -> PromptSemantic.EnlistCost
                 // Fixed-count Station taps (tapXType<1/...>) pay through the
@@ -1425,9 +1418,14 @@ class PlayerController(
                 sourceEntityId = sa.hostCard.id.takeIf { it > 0 },
                 tapPayment = tapPayment?.descriptor,
                 payCostsPromptSource = tapPayment?.promptSource,
-                // Grounded tap rows retain their PayCosts envelope even when
-                // Forge offers exactly one eligible permanent.
-                forcePrompt = isOptional || tapPayment != null || cpl is CostBlight,
+                // Grounded tap rows and the beam me up return retain their PayCosts
+                // envelope even when Forge offers exactly one eligible permanent: the
+                // player may still decline the cost and cancel the cast.
+                forcePrompt =
+                    isOptional ||
+                        tapPayment != null ||
+                        cpl is CostBlight ||
+                        semantic == PromptSemantic.ReturnCreatureCost,
             )
         if (cpl is CostEnlist && selected.isNotEmpty()) {
             bridge.journal.record(
@@ -2113,3 +2111,16 @@ private fun SpellAbility.isOpeningHandBattlefieldPut(): Boolean =
         hostCard?.zone?.zoneType == ZoneType.Hand &&
         getParam("Origin") == "Hand" &&
         getParam("Destination") == "Battlefield"
+
+/**
+ * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own
+ * creature-you-control return, which Forge marks with the `canBeBeamedUp` property. Any other return,
+ * including an additional cost on a beam me up spell, stays generic.
+ */
+private fun CostReturn.returnSemantic(): PromptSemantic =
+    when {
+        type.contains("attacking+unblocked") || descriptiveType.contains("unblocked attacker", ignoreCase = true) ->
+            PromptSemantic.ReturnUnblockedAttackerCost
+        type.contains("canBeBeamedUp") -> PromptSemantic.ReturnCreatureCost
+        else -> PromptSemantic.Generic
+    }

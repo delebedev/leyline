@@ -146,21 +146,30 @@ class CastRailsTest :
             }
         }
 
-        test("Beam me up graveyard rail binds the card's row, else the keyword's base row") {
-            val beamMeUp = CastRails.fromGraveyard.first { it.kind == AltCostKind.BEAM_ME_UP }
-            val beamRow =
-                AltCostBinding(
-                    keywordBaseId = KeywordAbilityIds.BEAM_ME_UP,
-                    abilityGrpId = 7401,
-                    manaCost = listOf(ManaColor.Generic to 2, ManaColor.Blue_afc9 to 1),
-                )
+        test("Beam me up names the card's own row, then the granting row, then the keyword's base ability") {
+            val beam = KeywordAbilityIds.BEAM_ME_UP
+
+            fun lookup(
+                own: Int?,
+                granted: Int?,
+            ) = CastRails.lookupGrantableKeywordRow(beam, ownRow = { own }, grantedRow = { granted })?.valueOrNull()
             assertSoftly {
-                resolveAltGrpId(beamMeUp, listOf(beamRow), payCostPairs = emptyList()) shouldBe beamRow.abilityGrpId
-                resolveAltGrpId(beamMeUp, emptyList(), payCostPairs = emptyList()) shouldBe KeywordAbilityIds.BEAM_ME_UP
-                beamMeUp.namesGrantedKeywordRow(listOf(beamRow)) shouldBe false
-                beamMeUp.namesGrantedKeywordRow(emptyList()) shouldBe true
-                CastRails.unboundKeywordRow(KeywordAbilityIds.BEAM_ME_UP) shouldBe KeywordAbilityIds.BEAM_ME_UP
-                CastRails.unboundKeywordRow(KeywordAbilityIds.FLASHBACK) shouldBe null
+                CastRails.fromGraveyard.single { it.kind == AltCostKind.BEAM_ME_UP }.bindsGrantedKeyword shouldBe true
+                lookup(own = 7401, granted = 7501) shouldBe 7401
+                lookup(own = null, granted = 7501) shouldBe 7501
+                lookup(own = null, granted = null) shouldBe beam
+            }
+        }
+
+        test("Only beam me up takes the granted-keyword lookup order") {
+            val bindingKinds =
+                CastRails.all
+                    .filterIsInstance<ZoneCastRail>()
+                    .filter { it.bindsGrantedKeyword }
+                    .map { it.kind }
+            assertSoftly {
+                bindingKinds shouldContainExactly listOf(AltCostKind.BEAM_ME_UP)
+                CastRails.lookupGrantableKeywordRow(KeywordAbilityIds.FLASHBACK, { 7101 }, { 7201 }) shouldBe null
             }
         }
 

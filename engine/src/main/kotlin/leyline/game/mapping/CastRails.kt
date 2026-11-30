@@ -97,9 +97,9 @@ sealed interface AltGrpIdSource {
 
     /**
      * Per-card row from [AltCostBinding] list, keyed by [AltCostKind]. With
-     * [bindsGrantedKeyword], a card that has the keyword without a row of its
-     * own, because another object granted it, names the granting object's row,
-     * or the keyword's base row when the catalog has no granting row.
+     * [bindsGrantedKeyword], the rail's identity comes from
+     * [CastRails.lookupGrantableKeywordRow] instead, because another object can
+     * grant the keyword to a card with or without a row of its own.
      */
     data class FromBoundCard(
         val lookupMode: LookupMode = LookupMode.CostAware,
@@ -267,8 +267,8 @@ object CastRails {
                 omitGrpIdAndFacetId = false,
             ),
             // Beam me up takes Flashback's offer shape; the creature it returns is a
-            // cost Forge asks for after the cast is chosen. The keyword can be granted
-            // to cards that carry no beam me up row.
+            // cost Forge asks for after the cast is chosen. Scotty, Miracle Worker
+            // grants the keyword to graveyard cards, with or without their own row.
             FromGraveyard(
                 kind = AltCostKind.BEAM_ME_UP,
                 saPredicate = { it.alternativeCost == AlternativeCost.BeamMeUp },
@@ -420,19 +420,27 @@ object CastRails {
     val all: List<CastRail> = fromExile + fromGraveyard + handWithAltCost
 
     /**
-     * The row a cast through [keywordBaseId] names when neither the card nor a
-     * granting object carries a row for it: the keyword's base row for rails
-     * that bind granted keywords, otherwise null.
+     * The alternative-cost row a cast through [keywordBaseId] names when a rail binds granted
+     * keywords for it, in one order for the offer, the targeting window, the cast event and the
+     * copilot: the card's own row, then the granting object's row, then the keyword's base
+     * ability. Null when no rail binds granted keywords for [keywordBaseId]; those keywords keep
+     * their callers' own lookups.
      */
-    fun unboundKeywordRow(keywordBaseId: Int): Int? =
-        all
-            .filterIsInstance<ZoneCastRail>()
-            .firstOrNull { rail ->
-                rail.kind.keywordBaseId == keywordBaseId &&
-                    (rail.altGrpIdSource as? AltGrpIdSource.FromBoundCard)?.bindsGrantedKeyword == true
-            }?.kind
-            ?.keywordBaseId
+    fun lookupGrantableKeywordRow(
+        keywordBaseId: Int,
+        ownRow: () -> Int?,
+        grantedRow: () -> Int?,
+    ): AbilityLookup<Int>? {
+        if (all.none { it is ZoneCastRail && it.kind.keywordBaseId == keywordBaseId && it.bindsGrantedKeyword }) return null
+        ownRow()?.takeIf { it > 0 }?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.RailCatalog) }
+        grantedRow()?.takeIf { it > 0 }?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
+        return AbilityLookup.Resolved(keywordBaseId, AbilityIdentitySource.RailFixed)
+    }
 }
+
+/** Whether this rail's identity comes from [CastRails.lookupGrantableKeywordRow]. */
+val ZoneCastRail.bindsGrantedKeyword: Boolean
+    get() = (altGrpIdSource as? AltGrpIdSource.FromBoundCard)?.bindsGrantedKeyword == true
 
 /**
  * Resolve the per-card alt-cost ability grpId for a given rail. Returns 0
@@ -472,22 +480,10 @@ internal fun lookupAltGrpId(
         is ZoneCastRail ->
             when (val src = rail.altGrpIdSource) {
                 AltGrpIdSource.Universal149 -> AbilityLookup.Resolved(149, AbilityIdentitySource.RailFixed)
-                is AltGrpIdSource.FromBoundCard ->
-                    lookupByMode(altCosts, rail.kind, src.lookupMode, payCostPairs).let { lookup ->
-                        if (lookup is AbilityLookup.Missing && src.bindsGrantedKeyword) {
-                            AbilityLookup.Resolved(rail.kind.keywordBaseId, AbilityIdentitySource.RailFixed)
-                        } else {
-                            lookup
-                        }
-                    }
+                is AltGrpIdSource.FromBoundCard -> lookupByMode(altCosts, rail.kind, src.lookupMode, payCostPairs)
                 is AltGrpIdSource.Fixed -> AbilityLookup.Resolved(src.abilityGrpId, AbilityIdentitySource.RailFixed)
             }
     }
-
-/** Whether [rail] names a granted keyword's row because the card carries no row of its own for the keyword. */
-internal fun ZoneCastRail.namesGrantedKeywordRow(altCosts: List<AltCostBinding>): Boolean =
-    (altGrpIdSource as? AltGrpIdSource.FromBoundCard)?.bindsGrantedKeyword == true &&
-        altCosts.none { it.keywordBaseId == kind.keywordBaseId }
 
 private fun lookupByMode(
     altCosts: List<AltCostBinding>,

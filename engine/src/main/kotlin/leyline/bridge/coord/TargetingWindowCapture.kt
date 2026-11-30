@@ -58,9 +58,13 @@ internal class TargetingWindowCapture(
                 ?.name
                 ?.let(KeywordAbilityIds::fromForgeAltCostName)
                 ?.let { keywordId ->
-                    owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, keywordId)
-                        ?: owner.bridge.abilityIdentities.grantedKeywordAbilityGrpId(castRoot)
-                        ?: CastRails.unboundKeywordRow(keywordId)
+                    val ownRow = { owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, keywordId) }
+                    CastRails
+                        .lookupGrantableKeywordRow(
+                            keywordId,
+                            ownRow = ownRow,
+                            grantedRow = { owner.bridge.abilityIdentities.grantedKeywordAbilityGrpId(castRoot) },
+                        )?.valueOrNull() ?: ownRow()
                 } ?: 0
         return TargetingWindowValue(
             sourceForgeCardId = sourceId,

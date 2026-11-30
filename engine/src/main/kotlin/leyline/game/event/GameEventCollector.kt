@@ -313,9 +313,22 @@ class GameEventCollector(
             } else if (grpId != 0 && eventSa?.isOptionalCostPaid(OptionalCost.AltCost) == true) {
                 bridge.cardRepository.findGenericAlternativeCostAbilityGrpId(grpId) ?: 0
             } else if (grpId != 0 && keywordId != null) {
-                eventSa?.let { bridge.abilityIdentities.grantedKeywordAbilityGrpId(it, AbilityIdentityLedger.Site.Event) }
+                val grantedRow = {
+                    eventSa?.let {
+                        bridge.abilityIdentities.grantedKeywordAbilityGrpId(
+                            it,
+                            AbilityIdentityLedger.Site.Event,
+                        )
+                    }
+                }
+                CastRails
+                    .lookupGrantableKeywordRow(
+                        keywordId,
+                        ownRow = { bridge.cardRepository.findKeywordAbilityGrpId(grpId, keywordId) },
+                        grantedRow = grantedRow,
+                    )?.valueOrNull()
+                    ?: grantedRow()
                     ?: bridge.cardRepository.findKeywordAbilityGrpId(grpId, keywordId)
-                    ?: CastRails.unboundKeywordRow(keywordId)
                     ?: 0
             } else {
                 eventSa

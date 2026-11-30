@@ -1111,16 +1111,22 @@ object ActionMapper {
         }
 
         // A cost granted by another object (an AlternativeCost static, or a
-        // keyword such as Blitz added by a static) has no row on the card
-        // itself; the granting object's row identifies the offer. Rails that
-        // bind granted keywords fall back to the keyword's base row.
+        // keyword such as Blitz added by a static) has no rail and no row on
+        // the card itself; the granting object's row identifies the offer.
+        // A rail that binds granted keywords takes the shared lookup order.
         val grantedAlternativeGrpId =
             when {
                 rail == null ->
                     GrantedAlternativeCosts.abilityGrpId(sa, player, bridge)
                         ?: bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa)?.takeIf { it > 0 }
-                rail.namesGrantedKeywordRow(bound?.altCosts.orEmpty()) ->
-                    bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa)?.takeIf { it > 0 }
+                rail.bindsGrantedKeyword ->
+                    CastRails
+                        .lookupGrantableKeywordRow(
+                            rail.kind.keywordBaseId,
+                            ownRow = { bound?.altCost(rail.kind.keywordBaseId)?.abilityGrpId },
+                            grantedRow = { bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) },
+                        )?.also { bridge.abilityIdentities.ledger.record(AbilityIdentityLedger.Site.CastRail, it) }
+                        ?.valueOrNull()
                 else -> null
             }
         when {

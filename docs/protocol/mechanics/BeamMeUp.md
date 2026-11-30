@@ -53,7 +53,9 @@ such ability of its own.
 4. A `PayCostsReq` with prompt `1422` and a `CardId` parameter naming the
    stack spell asks for the creature to return. It is an
    `EffectCostType_Select` request over the creatures the caster controls
-   that can be beamed up, with `minSel` and `maxSel` both `1`.
+   that can be beamed up, with `minSel` and `maxSel` both `1`. It is sent
+   even when only one creature can be returned, since the player may still
+   cancel the cast.
 5. The GSM after the answer moves the chosen creature Battlefield to Hand
    with `category` `Return` and the stack spell as `affectorId`, and carries
    `UserActionTaken` with `actionType` `1` and the beam me up cost ability in
@@ -85,7 +87,8 @@ such ability of its own.
 - <a id="BeamMeUp.return-prompt"></a>**BeamMeUp.return-prompt.**
   *(provisional)* The creature to return `MUST` be requested as an
   exact-count object-selection `PayCostsReq` with prompt `1422` and the
-  stack spell's instance ID as its `CardId` parameter.
+  stack spell's instance ID as its `CardId` parameter, including when only
+  one creature can be returned.
 - <a id="BeamMeUp.return-transfer"></a>**BeamMeUp.return-transfer.**
   *(provisional)* The returned creature `MUST` move Battlefield to Hand with
   `category` `Return` and the stack spell as `affectorId`.
@@ -104,6 +107,8 @@ such ability of its own.
 - What do the offer and `CastingTimeOption` name for a card given beam me up
   by another object, such as Scotty, Miracle Worker: the granting ability,
   the keyword's base ability `421`, or something else?
+- When a card has its own beam me up and another object also grants it, is
+  it offered once or twice, and through which ability?
 - What `category` does the move to exile carry when the spell resolves, and
   when it is countered?
 - Do the offer and the accepted `UserActionTaken` also carry the beam me up
