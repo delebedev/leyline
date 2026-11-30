@@ -101,6 +101,7 @@ class CopilotProposalService(
      * offer are refused instead of filtered. A block plan is sent once; on the
      * re-prompt only the committed plan itself can be submitted.
      */
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only target and combat decisions differ from plain realization.
     private fun suppliedStep(
         decision: SimDecision,
         prompt: GREToClientMessage,

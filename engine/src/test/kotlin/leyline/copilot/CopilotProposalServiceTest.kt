@@ -304,7 +304,6 @@ class CopilotProposalServiceTest :
         test("supplied cast and target realize the same responses as the equivalent decision") {
             val harness = MatchFlowHarness()
             harness.connectAndKeepPuzzleText(SUPPLIED_CAST_TARGET_PUZZLE)
-            val service = CopilotProposalService(harness.bridge, SeatId(1))
             val game = harness.bridge.getGame()!!
 
             fun iid(name: String) =
