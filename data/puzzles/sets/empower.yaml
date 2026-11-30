@@ -1,0 +1,30 @@
+name: empower
+description: Empower Jace creates a Jace planeswalker token and its loyalty abilities activate once per turn.
+scenarios:
+  - id: academic-ascent-creates-jace-and-surveils
+    puzzle: empower-jace-academic-ascent
+    run: cast Academic Ascent on Grizzly Bears, then activate the Jace token's -1 and keep the surveilled card on top
+    expect: a Jace token enters with two loyalty counters, its -1 resolves, and no further loyalty activation is offered this turn
+    steps:
+      - expect:
+          action: { type: cast, card: Academic Ascent }
+      - cast: Academic Ascent
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears, count: 1 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Jace Token }
+            - annotation_seen: TokenCreated
+            - annotation_seen:
+                type: CounterAdded
+                details: { counter_type: "7", transaction_amount: "2" }
+            - action: { type: activate, card: Jace Token }
+      - activate: { card: Jace Token, ability_index: 0 }
+      - group_keep: {}
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Jace Token }
+            - annotation_seen: Scry
+            - action_not_available: { type: activate, card: Jace Token }
+            - stack_empty: true

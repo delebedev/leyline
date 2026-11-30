@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: Empower Jace from a spell creates a blue Jace planeswalker token with the empowered loyalty, then the token's -1 loyalty ability resolves once.
+# Forcing: Academic Ascent is the only spell and Grizzly Bears its only target; two Plains pay exactly {1}{W}. No Jace token exists, so the empower creates one.
+# AI behavior: The opponent has no permanents and no choices during the human's Main1.
+# Failure modes:
+#   WIN   = the token enters with 2 loyalty, -1 surveils, and no second loyalty activation is offered that turn.
+#   LOSE  = the token is missing, dies, or its loyalty ability is not offered or not limited to once per turn.
+#   TIMEOUT = the spell or the loyalty ability never reaches stable priority.
+# Card roles:
+#   Academic Ascent — empowering spell.
+#   Grizzly Bears — sole creature target.
+#   Plains — exact mana.
+#   Island in hand — keeps a Main1 priority window open after the loyalty ability resolves.
+# Protocol path: cast, target, resolution with token creation and loyalty counters, loyalty activation, surveil grouping, resolution.
+
+[metadata]
+Name:Empower Jace - Academic Ascent
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Cast Academic Ascent to create a Jace token, then activate its -1.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Academic Ascent;Island
+humanbattlefield=Plains;Plains;Grizzly Bears
+humanlibrary=Island;Island;Island;Island
+ailibrary=Forest;Forest;Forest;Forest

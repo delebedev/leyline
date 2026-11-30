@@ -260,6 +260,7 @@ Leyline cannot play at all is `absent`.
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject` | `implemented` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
 | [Emerge](mechanics/Emerge.md) | `CastRails`, `TargetingCoordinator.choosePermanentsToSacrifice` | `implemented` |
+| [EmpowerJace](mechanics/EmpowerJace.md) | `GameEventCollector`, `SnapshotCapture`, `ObjectMapper.buildFromSnapshot` | `partial` |
 | [Enchant](mechanics/Enchant.md) | `TargetingWindowMaterializer`, `AnnotationBuilder.attachment` | `implemented` |
 | [Endure](mechanics/Endure.md) | `ConfirmActionPlanner`, `OptionalActionGate` | `implemented` |
 | [Enlist](mechanics/Enlist.md) | `PromptJournal`, `GameEventCollector`, `OneShotPayCostsWindowCapture` | `implemented` |
@@ -1402,6 +1403,44 @@ grouped by family, then by entity.
     neither `TurnPermanent` nor the accepted `UserActionTaken`, as recorded
     under `Special_TurnFaceUp`.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
+
+#### EmpowerJace
+
+- **`absent`** — [EmpowerJace.parent](mechanics/EmpowerJace.md#EmpowerJace.parent), a spell that empowers
+  - Contract: the token's `parentId` is the object its `TokenCreated` row
+    names, including a resolving spell.
+  - Leyline: sets `parentId` only when an ability empowers. A token a spell
+    creates has no `parentId`.
+  - Owner: `SnapshotCapture`
+- **`diverges`** — [EmpowerJace.empty-loyalty](mechanics/EmpowerJace.md#EmpowerJace.empty-loyalty),
+  [EmpowerJace.counters-next-gsm](mechanics/EmpowerJace.md#EmpowerJace.counters-next-gsm)
+  - Contract: the token is created with empty `loyalty`, and its loyalty
+    counters arrive in the next GSM.
+  - Leyline: publishes the token, its `TokenCreated` row, its `CounterAdded`
+    row and its final `loyalty` in one GSM.
+  - Owner: `StateMapper`
+- **`diverges`** — [EmpowerJace.counter-affector](mechanics/EmpowerJace.md#EmpowerJace.counter-affector)
+  - Contract: `CounterAdded` names the resolving spell or ability.
+  - Leyline: publishes `CounterAdded` for the empowered loyalty with no
+    `affectorId`.
+  - Owner: `MechanicAnnotations`
+- **`diverges`** — [EmpowerJace.counters-before-complete](mechanics/EmpowerJace.md#EmpowerJace.counters-before-complete)
+  - Contract: `CounterAdded` precedes `ResolutionComplete`.
+  - Leyline: places `CounterAdded` after `ResolutionComplete`, and after
+    `AbilityInstanceDeleted` when an ability empowers.
+  - Owner: `AnnotationPipeline`
+- **`absent`** — the token's `LoyaltyActivationsRemaining` row
+  - Contract: the token gets a `LoyaltyActivationsRemaining` row like any
+    planeswalker.
+  - Leyline: publishes none for any planeswalker; see the
+    [LoyaltyActivationsRemaining](#loyaltyactivationsremaining) exception.
+  - Owner: `MechanicAnnotations`
+- **`compat`** — [Open points](mechanics/EmpowerJace.md#open-points), the choice among two or more Jace tokens
+  - Contract: the client's prompt for this choice is unknown.
+  - Leyline: asks a `SelectNReq` with `Resolution` contexts, `idType`
+    `InstanceId` and the Jace tokens' instance IDs as `ids`; the response
+    selects the token that gets the counters.
+  - Owner: `ClientGuiGame.chooseSingleEntityForEffect`
 
 #### Escape
 

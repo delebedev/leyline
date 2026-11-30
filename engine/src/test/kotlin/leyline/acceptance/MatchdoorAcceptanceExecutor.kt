@@ -187,8 +187,13 @@ private class ScenarioRun(
             }
             GroupKeepStep -> {
                 val req = checkNotNull(latestPromptMessage()?.takeIf { it.hasGroupReq() }?.groupReq)
-                require(req.context == wotc.mtgo.gre.external.messaging.Messages.GroupingContext.Scry_a0f6)
-                harness.respondToScry(emptyList(), req.instanceIdsList)
+                when (req.context) {
+                    wotc.mtgo.gre.external.messaging.Messages.GroupingContext.Scry_a0f6 ->
+                        harness.respondToScry(emptyList(), req.instanceIdsList)
+                    wotc.mtgo.gre.external.messaging.Messages.GroupingContext.Surveil ->
+                        harness.respondToGroupReq(emptyList(), req.instanceIdsList)
+                    else -> error("$context keeps only scry or surveil cards, not ${req.context}")
+                }
             }
             is StaticChoiceStep -> staticChoice(step)
             is OptionalActionStep -> respondToOptionalAction(step)

@@ -150,6 +150,12 @@ Earthbend.haste
 Earthbend.keeps-instance
 Earthbend.layers
 Earthbend.refresh
+EmpowerJace.counter-affector
+EmpowerJace.counters-before-complete
+EmpowerJace.counters-next-gsm
+EmpowerJace.empty-loyalty
+EmpowerJace.token-abilities
+EmpowerJace.token-identity
 Enchant.cast-targets
 Endure.choice-card
 Enlist.cost-prompt
