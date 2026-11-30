@@ -4,7 +4,7 @@ Goal:Destroy Specified Creature
 Turns:3
 Difficulty:Easy
 Description:Cast Thunder Magic and choose the middle Tiered option to deal 4 damage to Grizzly Bears.
-Targets:Grizzly Bears
+Targets:Card.namedGrizzly Bears
 
 [state]
 ActivePlayer=Human

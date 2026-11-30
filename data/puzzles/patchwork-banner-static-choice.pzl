@@ -18,7 +18,7 @@ Goal:Play the Specified Permanent
 Turns:3
 Difficulty:Easy
 Description:Cast Patchwork Banner, choose Goblin, and verify the chosen-type buff applies.
-Targets:Patchwork Banner
+Targets:Card.namedPatchwork Banner
 
 [state]
 ActivePlayer=Human

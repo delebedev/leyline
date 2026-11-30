@@ -4,7 +4,7 @@ Goal:Return Specified Creature
 Turns:3
 Difficulty:Easy
 Description:Cast Ice Magic and choose the first Tiered option to return your Grizzly Bears.
-Targets:Grizzly Bears
+Targets:Card.namedGrizzly Bears
 
 [state]
 ActivePlayer=Human

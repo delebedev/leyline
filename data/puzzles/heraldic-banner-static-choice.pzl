@@ -18,7 +18,7 @@ Goal:Play the Specified Permanent
 Turns:3
 Difficulty:Easy
 Description:Cast Heraldic Banner, choose Red, and verify the chosen-color buff applies.
-Targets:Heraldic Banner
+Targets:Card.namedHeraldic Banner
 
 [state]
 ActivePlayer=Human
