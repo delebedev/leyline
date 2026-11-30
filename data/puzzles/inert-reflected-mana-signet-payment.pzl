@@ -1,0 +1,16 @@
+[metadata]
+Name:Inert Reflected Mana Signet Payment
+Goal:Survive
+Turns:5
+Difficulty:Easy
+Description:Cast Thran Dynamo with automatic payment. Etherium Sculptor makes it cost {3}; Mox Amber has no legendary creature or planeswalker to copy and adds nothing, so Raffine's Tower, Talisman of Hierarchy and Azorius Signet pay it.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Thran Dynamo
+humanbattlefield=Etherium Sculptor;Raffine's Tower;Talisman of Hierarchy;Azorius Signet;Mox Amber
+humanlibrary=Island;Island;Island
+ailibrary=Forest;Forest;Forest
