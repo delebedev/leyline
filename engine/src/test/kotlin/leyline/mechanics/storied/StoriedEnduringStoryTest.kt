@@ -2,6 +2,7 @@ package leyline.mechanics.storied
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
@@ -109,9 +110,7 @@ class StoriedEnduringStoryTest :
             val count = gainGsm.persistentAnnotationsList.single { it.isStoriedCount() }
             val ornithopterIid = human.battlefield.iid("Ornithopter")
             val wardGrants =
-                bridge
-                    .projectionStateSnapshot()
-                    .persistentAnnotations.activeAnnotations.values
+                gainGsm.persistentAnnotationsList
                     .filter { AnnotationType.AddAbility_af5a in it.typeList && it.affectorId == thorinIid }
             // protocol: Storied.count, Storied.enduring-story
             assertSoftly {
@@ -164,6 +163,9 @@ class StoriedEnduringStoryTest :
             assertSoftly {
                 checkNotNull(bridge.getPlayer(SeatId(SEAT))).hasEnduringStory() shouldBe true
                 active.single { it.isEnduringStory(AnnotationType.Designation) }.id shouldBe designation.id
+                active.filter { it.isStoriedCount() }.shouldBeEmpty()
+                noStoriedPermanent.messages.gsms().flatMap { it.diffDeletedPersistentAnnotationIdsList } shouldContain
+                    before.id
                 (belowThreshold.messages + noStoriedPermanent.messages)
                     .gsms()
                     .flatMap { it.annotationsList }

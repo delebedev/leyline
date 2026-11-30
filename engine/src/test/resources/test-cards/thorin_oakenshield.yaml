@@ -1,0 +1,19 @@
+name: "Thorin Oakenshield"
+grpId: 103545
+titleId: 1113849
+abilities:
+  - id: 14
+    textId: 28
+    category: 3
+  - id: 408
+    textId: 1113282
+    category: 3
+  - id: 205246
+    textId: 1113850
+    category: 3
+hiddenAbilities:
+  - id: 143868
+    textId: 499086
+    baseId: 211
+    category: 2
+expansionCode: "HOB"
