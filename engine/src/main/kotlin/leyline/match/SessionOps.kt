@@ -41,20 +41,22 @@ internal data class DrainOutcome(
 /**
  * Deliver committed batches, then release each exact synchronization stop observed at the boundary.
  *
- * The limits count only stalled stops: a released stop whose stack is not smaller than at the
+ * The stalled limits count only stalled stops: a stop whose stack is not smaller than at the
  * previously released stop. A stop that shrinks the stack is progress, and neither it nor the
- * time the engine took to reach it is charged. Once the drain has released [drainStopLimit]
+ * time the engine took to publish it is charged. Once the drain has released [drainStopLimit]
  * stalled stops, it fails after [drainTimeoutMs] of stalled time. At any count it fails after
- * [drainCeilingMs] of stalled time. A long finite chain, such as one trigger per creature
- * resolving one by one, therefore runs to completion however slow each resolution is.
- * Stack size is a non-negative integer, so consecutive shrinking stops are bounded by the stack
- * at the first of them: an endless stream keeps producing stalled stops and still terminalizes.
+ * [drainCeilingMs] of stalled time. These limits judge a stop once it is published, so a long
+ * finite chain, such as one trigger per creature resolving one by one, runs to completion
+ * however slow each resolution is. Stack size is a non-negative integer, so consecutive
+ * shrinking stops are bounded by the stack at the first of them: an endless stream keeps
+ * producing stalled stops and still terminalizes.
+ *
  * Progress credit has no bound of its own: a stream that pushes many objects per cycle and
- * resolves them one by one earns credit for each. [drainAbsoluteCeilingMs] therefore bounds
- * the drain's wall-clock time whatever its progress, so no drain holds the session lock
- * indefinitely. It sits well above the longest finite chain a slow host is expected to resolve.
- * A drain whose engine publishes nothing more returns without failure when one priority wait
- * expires.
+ * resolves them one by one earns credit for each. [drainAbsoluteCeilingMs] therefore bounds the
+ * drain's wall-clock time whatever its progress, and every wait is capped by it, so no drain
+ * holds the session lock longer than [drainAbsoluteCeilingMs]. It sits well above the longest
+ * finite chain a slow host is expected to resolve. A drain whose engine publishes nothing more
+ * returns without failure when one priority wait expires.
  */
 internal fun drainCoordinatorBarrier(
     sink: GreMessageSink,
@@ -76,24 +78,48 @@ internal fun drainCoordinatorBarrier(
     var progressNanos = 0L
     var lastReleasedNanos = startedNanos
     var lastReleasedStackSize: Int? = null
+    var lastReleasedActionId: String? = null
     var outcome = DrainOutcome(sent = false)
 
-    fun recordReleasedStop(stackSize: Int) {
+    fun shrinks(stackSize: Int) = lastReleasedStackSize?.let { stackSize < it } ?: false
+
+    fun recordReleasedStop(
+        actionId: String,
+        stackSize: Int,
+    ) {
         val now = nowNanos()
-        val shrank = lastReleasedStackSize?.let { stackSize < it } ?: false
-        if (shrank) progressNanos += now - lastReleasedNanos else stalledStops++
+        if (shrinks(stackSize)) progressNanos += now - lastReleasedNanos else stalledStops++
         lastReleasedNanos = now
         lastReleasedStackSize = stackSize
+        lastReleasedActionId = actionId
     }
 
+    // The stalled limits judge only a published stop that is not yet released. The interval
+    // before a stop that shrinks the stack is credited as soon as the stop is observed, so a
+    // slow resolution cannot exhaust the stalled budget before it publishes its stop. Without
+    // such a stop only the absolute ceiling applies.
     fun remainingMs(): Long {
+        val now = nowNanos()
+        val observedStackSize =
+            bridge
+                .actionBridge(seatId)
+                .getPending()
+                ?.takeIf { it.state.kind == leyline.bridge.handoff.PendingActionKind.SYNC_ONLY && it.actionId != lastReleasedActionId }
+                ?.state
+                ?.stackSize
+        val creditNanos =
+            progressNanos + if (observedStackSize != null && shrinks(observedStackSize)) now - lastReleasedNanos else 0L
         val stopLimitReached = stalledStops >= drainStopLimit
-        val totalNanos = totalDeadlineNanos + progressNanos
-        val ceilingNanos = ceilingDeadlineNanos + progressNanos
-        val stalledDeadlineNanos = if (stopLimitReached) minOf(totalNanos, ceilingNanos) else ceilingNanos
+        val totalNanos = totalDeadlineNanos + creditNanos
+        val ceilingNanos = ceilingDeadlineNanos + creditNanos
+        val stalledDeadlineNanos =
+            when {
+                observedStackSize == null -> Long.MAX_VALUE
+                stopLimitReached -> minOf(totalNanos, ceilingNanos)
+                else -> ceilingNanos
+            }
         val deadlineNanos = minOf(stalledDeadlineNanos, absoluteDeadlineNanos)
-        val remaining = deadlineNanos - nowNanos()
-        if (remaining <= 0) {
+        if (deadlineNanos - now <= 0) {
             val limit =
                 if (deadlineNanos == absoluteDeadlineNanos) {
                     "$drainAbsoluteCeilingMs ms absolute ceiling"
@@ -107,7 +133,7 @@ internal fun drainCoordinatorBarrier(
                 TimeoutException("Synchronization drain exceeded its $limit"),
             )
         }
-        return (remaining / 1_000_000).coerceAtLeast(1)
+        return ((absoluteDeadlineNanos - now) / 1_000_000).coerceAtLeast(1)
     }
     while (true) {
         remainingMs()
@@ -124,7 +150,7 @@ internal fun drainCoordinatorBarrier(
                 drainCommitted = { bridge.cutCoordinator.drain(seatId) },
                 completeSynchronization = { actionId ->
                     bridge.actionBridge(seatId).completeSyncPass(actionId).also { released ->
-                        if (released) recordReleasedStop(checkNotNull(synchronization).state.stackSize)
+                        if (released) recordReleasedStop(actionId, checkNotNull(synchronization).state.stackSize)
                     }
                 },
                 awaitNext = {

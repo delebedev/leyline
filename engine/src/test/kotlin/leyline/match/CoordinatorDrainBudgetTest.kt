@@ -212,6 +212,52 @@ class CoordinatorDrainBudgetTest :
             }
         }
 
+        test("a slow resolution that shrinks the stack does not exhaust a nearly spent stalled budget") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 10_000
+            val clock = AtomicLong()
+            // 90 s of the 100 s stalled ceiling go to a stop that does not shrink the stack. The
+            // next resolution takes 60 s and shrinks it, crossing the ceiling before it is released.
+            val engine =
+                Thread {
+                    runCatching {
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState(5))
+                        clock.addAndGet(TimeUnit.SECONDS.toNanos(90))
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState(5))
+                        clock.addAndGet(TimeUnit.SECONDS.toNanos(60))
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState(4))
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
+                    }
+                }.also { it.start() }
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                val sink = DrainBudgetSink()
+                assertSoftly {
+                    drainCoordinatorBarrier(
+                        sink,
+                        bridge,
+                        SeatId(1),
+                        drainTimeoutMs = 50_000,
+                        drainStopLimit = 1_000,
+                        drainCeilingMs = 100_000,
+                        nowNanos = clock::get,
+                    ).sent shouldBe true
+                    clock.get() shouldBe TimeUnit.SECONDS.toNanos(150)
+                    bridge.cutCoordinator.failure() shouldBe null
+                    bridge
+                        .actionBridge(SeatId(1))
+                        .getPending()
+                        ?.state
+                        ?.kind shouldBe PendingActionKind.PRIORITY
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
         test("an endless stream that refills its stack between stops terminalizes at the stalled-stop limit") {
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
