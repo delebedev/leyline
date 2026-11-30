@@ -2,6 +2,7 @@ package leyline.mechanics.storied
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
@@ -164,6 +165,9 @@ class StoriedEnduringStoryTest :
             assertSoftly {
                 checkNotNull(bridge.getPlayer(SeatId(SEAT))).hasEnduringStory() shouldBe true
                 active.single { it.isEnduringStory(AnnotationType.Designation) }.id shouldBe designation.id
+                active.filter { it.isStoriedCount() }.shouldBeEmpty()
+                noStoriedPermanent.messages.gsms().flatMap { it.diffDeletedPersistentAnnotationIdsList } shouldContain
+                    before.id
                 (belowThreshold.messages + noStoriedPermanent.messages)
                     .gsms()
                     .flatMap { it.annotationsList }

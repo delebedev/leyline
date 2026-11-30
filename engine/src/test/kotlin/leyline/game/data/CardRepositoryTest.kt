@@ -132,6 +132,36 @@ class CardRepositoryTest :
             }
         }
 
+        test("granted ward resolves the source's only ward row when ward rows carry no mana cost") {
+            fun wardSource(
+                grpId: Int,
+                hidden: List<Int>,
+            ) = repo.registerData(
+                CardData(
+                    grpId = grpId,
+                    titleId = 0,
+                    power = "",
+                    toughness = "",
+                    colors = emptyList(),
+                    types = emptyList(),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = emptyList(),
+                    manaCost = emptyList(),
+                    hiddenAbilityIds = hidden.map { it to 0 },
+                ),
+                "Ward source $grpId",
+            )
+            repo.registerAbilityInfo(4300, AbilityInfo(KeywordAbilityIds.WARD, emptyList(), 2, 0))
+            repo.registerAbilityInfo(4301, AbilityInfo(KeywordAbilityIds.WARD, emptyList(), 2, 0))
+            wardSource(3100, listOf(4300))
+            wardSource(3101, listOf(4300, 4301))
+            assertSoftly {
+                repo.findGrantedKeywordAbilityGrpId(3100, "Ward:1") shouldBe 4300
+                repo.findGrantedKeywordAbilityGrpId(3101, "Ward:1").shouldBeNull()
+            }
+        }
+
         // --- parseTokenGrpIds ---
 
         test("parse token grp ids single entry") {
