@@ -6,7 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import leyline.game.state.CitysBlessingDesignationKind
+import leyline.game.state.SeatDesignationKind
 import leyline.testkit.BoardTest
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
@@ -21,7 +21,7 @@ class CitysBlessingProjectionTest :
                     repeat(8) { addCard("Forest", human, ZoneType.Battlefield) }
                 }
             val initial = board.stateOnlyDiff()
-            initial.persistentAnnotationsList.filter(CitysBlessingDesignationKind::matches).shouldBeEmpty()
+            initial.persistentAnnotationsList.filter(SeatDesignationKind::matches).shouldBeEmpty()
             val initialBadge =
                 board.bridge.projectionStateSnapshot().persistentAnnotations.activeAnnotations.values.single {
                     AnnotationType.AbilityWordActive in it.typeList &&
@@ -32,7 +32,7 @@ class CitysBlessingProjectionTest :
             initialBadge.detailsList.any { it.key == "City's Blessing" } shouldBe false
 
             val gained = board.snapshotDiff { board.human.setBlessing(true, null) }
-            val designation = gained.persistentAnnotationsList.single(CitysBlessingDesignationKind::matches)
+            val designation = gained.persistentAnnotationsList.single(SeatDesignationKind::matches)
             val gain = gained.annotationsList.single { AnnotationType.GainDesignation in it.typeList }
             val badge =
                 gained.persistentAnnotationsList.single {
@@ -68,7 +68,7 @@ class CitysBlessingProjectionTest :
                     .projectionStateSnapshot()
                     .persistentAnnotations.activeAnnotations.values
                     .single(
-                        CitysBlessingDesignationKind::matches,
+                        SeatDesignationKind::matches,
                     ).id shouldBe
                     designation.id
             }
@@ -131,7 +131,7 @@ class CitysBlessingProjectionTest :
             val gsm = board.stateOnlyDiff()
             assertSoftly {
                 board.human.hasBlessing() shouldBe false
-                gsm.persistentAnnotationsList.filter(CitysBlessingDesignationKind::matches).shouldBeEmpty()
+                gsm.persistentAnnotationsList.filter(SeatDesignationKind::matches).shouldBeEmpty()
                 gsm.persistentAnnotationsList
                     .filter {
                         AnnotationType.AbilityWordActive in it.typeList &&

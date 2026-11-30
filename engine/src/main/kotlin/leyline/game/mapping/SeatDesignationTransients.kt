@@ -1,25 +1,25 @@
 package leyline.game.mapping
 
 import leyline.game.annotations.AnnotationBuilder
-import leyline.game.annotations.AnnotationConstants
 import leyline.game.snapshot.SeatSnapshot
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
-/** Emits the acquisition edge of a lasting player designation. */
-internal fun insertCitysBlessingDesignationTransients(
+/** Emits the acquisition edge of each lasting player designation. */
+internal fun insertSeatDesignationTransients(
     annotations: MutableList<AnnotationInfo>,
     prev: List<SeatSnapshot>,
     cur: List<SeatSnapshot>,
 ) {
-    cur
-        .filter { it.hasBlessing && prev.none { old -> old.seatId == it.seatId && old.hasBlessing } }
-        .forEach { seat ->
+    for (seat in cur) {
+        val held = prev.firstOrNull { it.seatId == seat.seatId }?.designations.orEmpty()
+        for (designation in seat.designations - held) {
             annotations.add(
                 AnnotationBuilder
-                    .gainDesignation(seat.seatId, AnnotationConstants.DESIGNATION_TYPE_CITYS_BLESSING)
+                    .gainDesignation(seat.seatId, designation.designationType)
                     .toBuilder()
                     .setAffectorId(seat.seatId.value)
                     .build(),
             )
         }
+    }
 }

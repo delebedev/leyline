@@ -236,7 +236,7 @@ Leyline cannot play at all is `absent`.
 | Entity | Owner | Status |
 |---|---|---|
 | [Afterlife](mechanics/Afterlife.md) | `AnnotationPipeline`, `TriggeringObjectProjection`, `AnnotationBuilder.tokenCreated` | `implemented` |
-| [Ascend](mechanics/Ascend.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `AnnotationBuilder.citysBlessingDesignation` | `implemented` |
+| [Ascend](mechanics/Ascend.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `SeatDesignation`, `AnnotationBuilder.seatDesignation` | `implemented` |
 | [Backup](mechanics/Backup.md) | `TargetingWindowCapture`, `ProjectionCardReferences` | `implemented` |
 | [BattleCry](mechanics/BattleCry.md) | `MechanicAnnotations`, `AnnotationPipeline` | `partial` |
 | [Behold](mechanics/Behold.md) | `AnnotationBuilder.castingTimeOption` | `partial` |
@@ -306,7 +306,7 @@ Leyline cannot play at all is `absent`.
 | [Spectacle](mechanics/Spectacle.md) | `CastRails`, `GameEventCollector` | `partial` |
 | [Spree](mechanics/Spree.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
 | [Station](mechanics/Station.md) | `OneShotPayCostsMaterializer`, `AbilityWordScanner` | `partial` |
-| Storied | `PersistentAbilityWordFeedBuilder` | `absent` |
+| [Storied](mechanics/Storied.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `SeatDesignation`, `AnnotationBuilder.seatDesignation` | `implemented` |
 | Surge | `CastRails` | `implemented` |
 | [Teamwork](mechanics/Teamwork.md) | `DeferredCastCostPlanMaterializer`, `TapPaymentDescriptor`, `GameEventCollector` | `partial` |
 | [Tiered](mechanics/Tiered.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |

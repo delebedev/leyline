@@ -20,6 +20,9 @@ object AnnotationConstants {
 
     const val DESIGNATION_TYPE_CITYS_BLESSING: Int = 6
 
+    /** `DesignationType` enum value for a player's enduring story (Storied). */
+    const val DESIGNATION_TYPE_ENDURING_STORY: Int = 25
+
     /** Battle source links to its protecting player. */
     const val DESIGNATION_TYPE_BATTLE_PROTECTOR: Int = 13
 
