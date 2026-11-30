@@ -1,14 +1,18 @@
 package leyline.game.state
 
+import forge.card.CardRarity
+import forge.card.CardRules
 import forge.game.Game
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardTraitChanges
 import forge.game.cost.Cost
 import forge.game.keyword.Keyword
+import forge.game.player.Player
 import forge.game.spellability.AbilityActivated
 import forge.game.staticability.StaticAbilityMode
 import forge.game.zone.ZoneType
+import forge.item.PaperCard
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
@@ -430,6 +434,123 @@ class AbilityRegistryTest :
             }
         }
 
+        test("both events of a two-event trigger map to its one row when an activated row leads") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Inferno Titan", ZoneType.Battlefield).card
+            val cardData =
+                catalogCard(
+                    INFERNO_TITAN_GRP_ID,
+                    listOf(INFERNO_TITAN_PUMP to ACTIVATED_CATEGORY, INFERNO_TITAN_ENTERS_OR_ATTACKS to AbilityRegistry.TRIGGER_CATEGORY),
+                )
+            val pump = card.spellAbilities.single { it.isActivatedAbility && it.isIntrinsic }
+
+            val registry = AbilityRegistry.build(card, cardData)
+
+            assertSoftly {
+                card.triggers.map { it.isSecondary } shouldBe listOf(false, true)
+                card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe
+                    listOf(INFERNO_TITAN_ENTERS_OR_ATTACKS, INFERNO_TITAN_ENTERS_OR_ATTACKS)
+                registry.forSpellAbility(pump) shouldBe INFERNO_TITAN_PUMP
+            }
+        }
+
+        test("a Secondary trigger without a description pairs with no other trigger") {
+            val human = startWithBoard { _, _, _ -> }.human
+            val card =
+                scriptedCard(
+                    human,
+                    "A:AB$ GainLife | Cost$ 1 | LifeAmount$ 1 | SpellDescription$ You gain 1 life.",
+                    "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigGain",
+                    "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigDraw | Secondary$ True",
+                )
+            val cardData =
+                catalogCard(
+                    SCRIPTED_GRP_ID,
+                    listOf(
+                        ACTIVATED_ROW to ACTIVATED_CATEGORY,
+                        FIRST_TRIGGER_ROW to AbilityRegistry.TRIGGER_CATEGORY,
+                    ),
+                )
+
+            val registry = AbilityRegistry.build(card, cardData)
+
+            // Two unpaired triggers do not line up with one trigger row, and neither takes the activated row.
+            card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe listOf(null, null)
+        }
+
+        test("a two-event trigger maps to one row per trigger on the Forge catalog") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Carrot Cake", ZoneType.Battlefield).card
+            val repository = ForgeCardRepository.open()
+            val cardData = checkNotNull(repository.findByGrpId(checkNotNull(repository.findGrpIdByName(card.name))))
+            val triggerRows =
+                cardData.abilityIds
+                    .zip(cardData.abilityCategories)
+                    .filter { it.second == AbilityRegistry.TRIGGER_CATEGORY }
+                    .map { it.first.first }
+            val sacrifice = card.spellAbilities.single { it.isActivatedAbility && it.isIntrinsic }
+
+            val registry = AbilityRegistry.build(card, cardData)
+
+            assertSoftly {
+                triggerRows.size shouldBe 2
+                card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe triggerRows
+                registry.forSpellAbility(sacrifice) shouldNotBe null
+                registry.forSpellAbility(sacrifice) shouldNotBe triggerRows.first()
+            }
+        }
+
+        test("a two-event trigger maps both events to its one row on a one-row-per-ability catalog") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Carrot Cake", ZoneType.Battlefield).card
+            val cardData =
+                catalogCard(
+                    CARROT_CAKE_GRP_ID,
+                    listOf(CARROT_CAKE_ENTERS_OR_SACRIFICED to AbilityRegistry.TRIGGER_CATEGORY, FOOD_SACRIFICE to ACTIVATED_CATEGORY),
+                )
+            val sacrifice = card.spellAbilities.single { it.isActivatedAbility && it.isIntrinsic }
+
+            val registry = AbilityRegistry.build(card, cardData)
+
+            assertSoftly {
+                card.triggers.map { registry.forTrigger(it.definitionId) } shouldBe
+                    listOf(CARROT_CAKE_ENTERS_OR_SACRIFICED, CARROT_CAKE_ENTERS_OR_SACRIFICED)
+                registry.forSpellAbility(sacrifice) shouldBe FOOD_SACRIFICE
+            }
+        }
+
+        test("Saga chapters that share one printed ability map to their own chapter rows") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Rite of Belzenlok", ZoneType.Battlefield).card
+            val chapterRows = listOf(BELZENLOK_CHAPTER_I, BELZENLOK_CHAPTER_II, BELZENLOK_CHAPTER_III)
+            // A non-chapter trigger row ahead of the chapters must not shift them.
+            val cardData =
+                catalogCard(
+                    BELZENLOK_GRP_ID,
+                    (listOf(FIRST_TRIGGER_ROW) + chapterRows).map { it to AbilityRegistry.TRIGGER_CATEGORY },
+                )
+
+            val registry = AbilityRegistry.build(card, cardData, rowBaseId = { if (it in chapterRows) CHAPTER_BASE_ID else 0 })
+
+            card.triggers.sortedBy { it.chapter }.map { registry.forTrigger(it.definitionId) } shouldBe chapterRows
+        }
+
+        test("Saga chapters keep the keyword's row when chapter rows do not match the chapters one to one") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "Rite of Belzenlok", ZoneType.Battlefield).card
+            // One row for chapters I and II, one for III.
+            val chapterRows = listOf(BELZENLOK_CHAPTER_I, BELZENLOK_CHAPTER_III)
+            val cardData = catalogCard(BELZENLOK_GRP_ID, chapterRows.map { it to AbilityRegistry.TRIGGER_CATEGORY })
+
+            val registry = AbilityRegistry.build(card, cardData, rowBaseId = { if (it in chapterRows) CHAPTER_BASE_ID else 0 })
+
+            card.triggers
+                .sortedBy { it.chapter }
+                .map { registry.forTrigger(it.definitionId) }
+                .toSet() shouldBe
+                setOf(BELZENLOK_CHAPTER_I)
+        }
+
         test("mana slot interleaved before activated land ability does not shift mapping") {
             val cardName = "Racers' Ring"
             val (b, _, _) = startWithBoard { _, _, _ -> }
@@ -543,4 +664,53 @@ class AbilityRegistryTest :
                 registry.forSpellAbility(secondCopy) shouldBe 9002
             }
         }
-    })
+    }) {
+    private companion object {
+        const val ACTIVATED_CATEGORY = 1
+        const val CHAPTER_BASE_ID = 166
+        const val INFERNO_TITAN_GRP_ID = 37428
+        const val INFERNO_TITAN_PUMP = 1097
+        const val INFERNO_TITAN_ENTERS_OR_ATTACKS = 92958
+        const val BELZENLOK_GRP_ID = 67308
+        const val BELZENLOK_CHAPTER_I = 119276
+        const val BELZENLOK_CHAPTER_II = 119277
+        const val BELZENLOK_CHAPTER_III = 118827
+        const val CARROT_CAKE_GRP_ID = 91543
+        const val CARROT_CAKE_ENTERS_OR_SACRIFICED = 173829
+        const val FOOD_SACRIFICE = 197
+        const val SCRIPTED_GRP_ID = 9300
+        const val ACTIVATED_ROW = 9303
+        const val FIRST_TRIGGER_ROW = 9301
+
+        fun scriptedCard(
+            owner: Player,
+            vararg triggers: String,
+        ): Card {
+            val rules =
+                CardRules.Reader().readCard(
+                    listOf("Name:Scripted Sentry", "ManaCost:1", "Types:Creature Human", "PT:1/1") +
+                        triggers +
+                        listOf("SVar:TrigGain:DB$ GainLife | LifeAmount$ 1", "SVar:TrigDraw:DB$ Draw"),
+                )
+            return Card.fromPaperCard(PaperCard(rules, "TST", CardRarity.Common), owner)
+        }
+
+        fun catalogCard(
+            grpId: Int,
+            rows: List<Pair<Int, Int>>,
+        ) = CardData(
+            grpId = grpId,
+            titleId = 0,
+            power = "",
+            toughness = "",
+            colors = emptyList(),
+            types = emptyList(),
+            subtypes = emptyList(),
+            supertypes = emptyList(),
+            manaCost = emptyList(),
+            abilityIds = rows.map { it.first to 0 },
+            abilityKinds = rows.map { SlotKind.fromCategory(it.second) },
+            abilityCategories = rows.map { it.second },
+        )
+    }
+}

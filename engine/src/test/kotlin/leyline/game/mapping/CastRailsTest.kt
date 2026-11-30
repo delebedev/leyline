@@ -5,6 +5,9 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.bridge.types.AbilityIdentitySource
+import leyline.bridge.types.AbilityLookup
+import leyline.bridge.types.AbilityLookupMiss
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.snapshot.AltCostBinding
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -146,6 +149,43 @@ class CastRailsTest :
             }
         }
 
+        test("Beam me up names the row of the keyword instance cast, else the keyword's base ability") {
+            val beam = KeywordAbilityIds.BEAM_ME_UP
+
+            fun lookup(
+                granted: AbilityLookup<Int>?,
+                own: Int?,
+            ) = CastRails.lookupGrantableKeywordRow(beam, grantedLookup = { granted }, ownRow = { own })?.valueOrNull()
+            val grantingRow = AbilityLookup.Resolved(7501, AbilityIdentitySource.GrantedKeyword)
+            val noGrantingRow = AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+            assertSoftly {
+                CastRails.fromGraveyard.single { it.kind == AltCostKind.BEAM_ME_UP }.bindsGrantedKeyword shouldBe true
+                // The card's own instance: the granted lookup does not answer.
+                lookup(granted = null, own = 7401) shouldBe 7401
+                lookup(granted = null, own = null) shouldBe beam
+                // A granted instance, or one a copy effect adds as an exception, names its granting
+                // row even when the card has its own row, and never falls back to that own row.
+                lookup(granted = grantingRow, own = 7401) shouldBe 7501
+                lookup(granted = grantingRow, own = null) shouldBe 7501
+                lookup(granted = noGrantingRow, own = 7401) shouldBe beam
+            }
+        }
+
+        test("Only beam me up takes the granted-keyword lookup order") {
+            val bindingKinds =
+                CastRails.all
+                    .filterIsInstance<ZoneCastRail>()
+                    .filter { it.bindsGrantedKeyword }
+                    .map { it.kind }
+            assertSoftly {
+                bindingKinds shouldContainExactly listOf(AltCostKind.BEAM_ME_UP)
+                CastRails.lookupGrantableKeywordRow(KeywordAbilityIds.FLASHBACK, {
+                    AbilityLookup.Resolved(7201, AbilityIdentitySource.GrantedKeyword)
+                }, { 7101 }) shouldBe
+                    null
+            }
+        }
+
         test("graveyard rails declare client-visible source projection") {
             val flashback = CastRails.fromGraveyard.first { it.kind == AltCostKind.FLASHBACK }
             val disturb = CastRails.fromGraveyard.first { it.kind == AltCostKind.DISTURB }
@@ -241,6 +281,7 @@ class CastRailsTest :
                 CastRails.fromGraveyard.map { it.kind } shouldContainExactly
                     listOf(
                         AltCostKind.FLASHBACK,
+                        AltCostKind.BEAM_ME_UP,
                         AltCostKind.DISTURB,
                         AltCostKind.ESCAPE,
                         AltCostKind.JUMP_START,

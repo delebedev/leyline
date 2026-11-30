@@ -1,0 +1,22 @@
+# Design Narrative
+# Mechanic: Storied gives a lasting enduring story at three artifacts, legendaries and/or Sagas.
+# Forcing: Ornithopter makes the third qualifying permanent. Two Shocks then remove Thorin and one Ornithopter, leaving one qualifying permanent and no storied permanent. Balin enters as the second.
+# AI behavior: Empty hand and no creatures eliminate opposing decisions.
+# Failure modes: Opponent life above 18 after Balin's trigger exposes a lost or never-gained enduring story.
+# Card roles: Thorin owns Storied and starts the count. Ornithopters are artifacts. Shocks remove Thorin and one Ornithopter. Balin's enter trigger is the enduring-story payoff. Hand Mountains are the discarded cards. Mountains pay every spell.
+# Protocol path: Storied count row, enduring-story designation gain and persistence below the threshold.
+[metadata]
+Name:Storied enduring story
+Goal:Win
+Turns:3
+Difficulty:Tutorial
+Description:Cast Ornithopter for the enduring story, remove Thorin and an Ornithopter, then cast Balin and discard two cards to deal 2 damage.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Thorin Oakenshield;Ornithopter;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humanhand=Ornithopter;Shock;Shock;Balin, Loremaster;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+ailibrary=Forest;Forest;Forest;Forest;Forest

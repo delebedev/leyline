@@ -13,6 +13,7 @@ import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.CastRails
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.SnapshotCapture
@@ -50,13 +51,21 @@ internal class TargetingWindowCapture(
                     ?.first
                 ?: 0
         val shape = targetShape(targetingAbility, abilityIdentity, sourceGrpId, defaultTargetingGrpId, request.isTriggeredAbility)
+        val castRoot = targetingAbility?.rootAbility
         val castAlternateCostGrpId =
-            targetingAbility
-                ?.rootAbility
+            castRoot
                 ?.alternativeCost
                 ?.name
                 ?.let(KeywordAbilityIds::fromForgeAltCostName)
-                ?.let { owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, it) } ?: 0
+                ?.let { keywordId ->
+                    val ownRow = { owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, keywordId) }
+                    CastRails
+                        .lookupGrantableKeywordRow(
+                            keywordId,
+                            grantedLookup = { owner.bridge.abilityIdentities.grantedKeywordAbility(castRoot) },
+                            ownRow = ownRow,
+                        )?.valueOrNull() ?: ownRow()
+                } ?: 0
         return TargetingWindowValue(
             sourceForgeCardId = sourceId,
             sourceGrpId = sourceGrpId,

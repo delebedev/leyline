@@ -11,8 +11,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
+import leyline.testkit.RESOLVED_SPELL_DEPARTURE
 import leyline.testkit.SessionTest
 import leyline.testkit.performAction
+import leyline.testkit.stackDepartureRows
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
@@ -133,6 +135,8 @@ class AdventurePuzzleTest :
                     .subList(stackMessageIndex, exileMessageIndex)
                     .count { it.hasActionsAvailableReq() } shouldBe 0
                 exileGsm.annotationsList.count { AnnotationType.TokenCreated in it.typeList } shouldBe 2
+                // protocol: ZoneTransfer.resolve-redirected
+                castFlow.stackDepartureRows(ZoneIds.EXILE) shouldBe RESOLVED_SPELL_DEPARTURE
                 stackGsm.gameStateId shouldBeLessThan exileGsm.gameStateId
                 exileGsm.gameStateId shouldBeLessThan castFlow[visibleActionIndex].gameStateId
                 adventureStackCompanion.instanceId shouldNotBe handCompanion.instanceId

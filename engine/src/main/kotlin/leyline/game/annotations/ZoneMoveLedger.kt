@@ -81,6 +81,9 @@ object ZoneMoveLedger {
             move.from == Zone.Battlefield &&
                 move.to == Zone.Exile &&
                 warpResolution -> TransferCategory.Warp
+            move.from == Zone.Stack &&
+                move.to == Zone.Exile &&
+                resolutions.any { it.isSpellResolutionOf(cardId) && it.redirectsToExile(move) } -> TransferCategory.Resolve
             move.to == Zone.Exile -> TransferCategory.Exile
             move.from == Zone.Stack && resolved != null -> TransferCategory.Resolve
             events.any { it is GameEvent.LegendRuleDeath && it.cardId == cardId } &&
@@ -119,6 +122,23 @@ object ZoneMoveLedger {
                 move.to == Zone.Hand -> TransferCategory.Put
             else -> TransferCategoryResolver.categoryFromZonePair(move.from, move.to)
         }
+    }
+
+    private fun GameEvent.SpellResolved.isSpellResolutionOf(cardId: ForgeCardId): Boolean =
+        this.cardId == cardId && !hasFizzled && !isTrigger && !isAbility
+
+    /**
+     * A replacement that exiles a resolved spell instead of its ordinary destination,
+     * such as flashback or an Adventure, moves it through an ability outside the spell's
+     * own ability tree, and that move is the resolution itself. "Then exile this spell"
+     * text runs inside the tree and keeps its effect's category. Without both identities
+     * the move is not known to be a redirect (protocol: ZoneTransfer.resolve-redirected,
+     * Paradigm.self-exile).
+     */
+    private fun GameEvent.SpellResolved.redirectsToExile(move: ZoneMove): Boolean {
+        val cause = move.cause ?: return false
+        val resolutionIds = setOf(abilityForgeId, rootAbilityForgeId, stackAbilityForgeId) - 0
+        return resolutionIds.isNotEmpty() && !matches(cause)
     }
 
     private fun GameEvent.SpellResolved.matches(cause: ZoneMoveCause): Boolean {

@@ -60,6 +60,7 @@ key carries none, and the state is read from the row's type alone.
 | 21 | [PlayerSpeed](PlayerSpeed.md) | seat | A player's current speed, from 1 to 4. |
 | 23 | [AnimatedLand](AnimatedLand.md) | card | A land currently animated as a creature. |
 | 24 | [Prepared](Prepared.md) | card | A prepared permanent, linked to a prepare-spell copy in exile. |
+| 25 | `EnduringStory` | seat | A player has an enduring story for the rest of the game; the count and the gain are in [Storied](../mechanics/Storied.md). |
 | 26 | `Unearthed` | card | A permanent created on the battlefield by an effect rather than cast, carrying its source card and the kind of creation. |
 
 A type with no established meaning is not listed until its meaning is grounded.

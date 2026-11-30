@@ -9,6 +9,8 @@ import leyline.game.data.lookupGrantedKeywordAbility
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.CastDisplayCost
 import leyline.game.mapping.CastRails
+import leyline.game.mapping.ZoneCastRail
+import leyline.game.mapping.bindsGrantedKeyword
 import leyline.game.mapping.lookupAltGrpId
 import leyline.game.snapshot.BoundCard
 import leyline.game.state.AbilityIdentityLedger
@@ -113,7 +115,18 @@ private fun expectedCastVariant(
 
     fun <T> AbilityLookup<T>.counted() = also { ledger?.record(AbilityIdentityLedger.Site.CopilotCast, it) }
     val alternativeGrpId =
-        cardRepository.lookupGrantedKeywordAbility(sa)?.counted()?.valueOrNull()
+        rails.firstNotNullOfOrNull { rail ->
+            (rail as? ZoneCastRail)
+                ?.takeIf { it.bindsGrantedKeyword }
+                ?.let {
+                    CastRails.lookupGrantableKeywordRow(
+                        it.kind.keywordBaseId,
+                        grantedLookup = { cardRepository.lookupGrantedKeywordAbility(sa) },
+                        ownRow = { altCosts.firstOrNull { row -> row.keywordBaseId == it.kind.keywordBaseId }?.abilityGrpId },
+                    )
+                }?.counted()
+                ?.valueOrNull()
+        } ?: cardRepository.lookupGrantedKeywordAbility(sa)?.counted()?.valueOrNull()
             ?: rails.firstNotNullOfOrNull { rail ->
                 lookupAltGrpId(rail, altCosts, lookupPairs).counted().valueOrNull()?.takeIf { it > 0 }
             }

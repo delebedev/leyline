@@ -1,0 +1,22 @@
+# Design Narrative
+# Mechanic: Storied gives a lasting enduring story at three artifacts, legendaries and/or Sagas.
+# Forcing: Thorin and Balin are only two qualifying permanents, below the threshold.
+# AI behavior: Empty hand and no creatures eliminate opposing decisions.
+# Failure modes: Opponent life below 20 after Balin's trigger exposes an incorrectly granted enduring story.
+# Card roles: Thorin owns Storied and starts the count. Balin is the second qualifying permanent and its enter trigger is the enduring-story payoff. Hand Mountains are the discarded cards. Mountains pay Balin.
+# Protocol path: Storied count row at two, no enduring-story designation.
+[metadata]
+Name:Storied control without an enduring story
+Goal:Win
+Turns:3
+Difficulty:Tutorial
+Description:Cast Balin with only Thorin on the battlefield and discard two cards; no damage is dealt.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Thorin Oakenshield;Mountain;Mountain;Mountain;Mountain;Mountain
+humanhand=Balin, Loremaster;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+ailibrary=Forest;Forest;Forest;Forest;Forest

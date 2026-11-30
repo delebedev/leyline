@@ -19,42 +19,6 @@ import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
-private val HERALDIC_BANNER_PUZZLE =
-    """
-    # Design Narrative
-    # Mechanic: Heraldic Banner's static color choice prompt and chosen-color power buff.
-    # Forcing: Heraldic Banner is the only hand card; choosing Red makes the existing Raging Goblin visibly stronger.
-    # AI behavior: Opponent has no board or hand decisions; the scripted player casts the artifact and answers the static prompt.
-    # Failure modes:
-    #   WIN = Heraldic Banner resolved; the acceptance suite checks Raging Goblin's buffed stats.
-    #   LOSE = the artifact could not be cast or did not resolve within the turn budget.
-    #   TIMEOUT = the static SelectN prompt was not emitted or the response did not unblock resolution.
-    # Card roles:
-    #   Heraldic Banner - source of the color static choice and chosen-color anthem.
-    #   Raging Goblin - red creature whose power buff proves the chosen color was stored and applied.
-    #   Mountains - pay the three generic mana cost.
-    # Protocol path: Cast action -> priority pass -> SelectNReq static color -> SelectNResp id 4 -> ChoiceResult and persistent LinkInfo.
-
-    [metadata]
-    Name:Heraldic Banner Static Choice
-    Goal:Play the Specified Permanent
-    Turns:3
-    Difficulty:Easy
-    Description:Cast Heraldic Banner, choose Red, and verify the chosen-color buff applies.
-    Targets:Heraldic Banner
-
-    [state]
-    ActivePlayer=Human
-    ActivePhase=Main1
-    HumanLife=20
-    AILife=20
-
-    humanbattlefield=Mountain;Mountain;Mountain;Raging Goblin
-    humanhand=Heraldic Banner
-    humanlibrary=Mountain
-    ailibrary=Forest
-    """.trimIndent()
-
 @FixturePinned
 class BannerStaticChoiceTest :
     SessionTest({
@@ -76,6 +40,7 @@ class BannerStaticChoiceTest :
                 ids shouldContain StaticChoiceIds.subtypeIdFor("Berserker")!!
                 ids shouldContain StaticChoiceIds.subtypeIdFor("Human")!!
                 ids shouldContain StaticChoiceIds.subtypeIdFor("Kithkin")!!
+                ids shouldContain StaticChoiceIds.subtypeIdFor("Borg")!!
             }
         }
 
@@ -86,20 +51,20 @@ class BannerStaticChoiceTest :
         ) {
             val req = castSpellUntilSelectNReq("Patchwork Banner")
             val labels = req.prompt.parametersList.map { it.stringValue }
-            val tribble = labels.indexOf("Tribble") + 1
+            val dalek = labels.indexOf("Dalek") + 1
 
             assertSoftly {
                 req.listType shouldBe SelectionListType.Dynamic
                 req.idType shouldBe IdType.PromptParameterIndex
                 req.staticList shouldBe StaticList.None_a56d
                 labels shouldContain "Goblin"
-                labels shouldContain "Tribble"
+                labels shouldContain "Dalek"
                 req.idsList shouldBe labels.indices.map { it + 1 }
             }
-            respondToSelectN(listOf(tribble))
+            respondToSelectN(listOf(dalek))
             passUntilResolved()
             assertSoftly {
-                human.battlefield.card("Patchwork Banner").chosenType shouldBe "Tribble"
+                human.battlefield.card("Patchwork Banner").chosenType shouldBe "Dalek"
                 allMessages.lastGsmMatching { gsm -> gsm.annotationsList.any { AnnotationType.ChoiceResult in it.typeList } } shouldBe null
             }
         }
@@ -171,7 +136,7 @@ class BannerStaticChoiceTest :
 
         session(
             "Heraldic Banner static color choice emits ChoiceResult and LinkInfo",
-            puzzle = HERALDIC_BANNER_PUZZLE,
+            puzzleFile = "data/puzzles/heraldic-banner-static-choice.pzl",
         ) {
             castSpellUntilSelectNReq("Heraldic Banner")
             val redId = StaticChoiceIds.colorIdForName("Red")!!

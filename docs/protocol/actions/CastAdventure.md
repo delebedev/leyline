@@ -16,7 +16,7 @@ carries its own `actionType`.
 | Private zone | Parent `Card` with an `Adventure` companion beside it. |
 | Offer | `instanceId` is the parent card. |
 | Stack | A new `Card` instance carrying the Adventure face `grpId`. |
-| After resolution | The card follows the Adventure spell's own destination. |
+| After resolution | A new `Card` instance in Exile, on an adventure. |
 
 A normal [`Cast`](Cast.md) offer for the permanent face can coexist on the same
 parent card.
@@ -46,6 +46,10 @@ companion's own instance ID is never offered.
    follow the ordinary spell path.
 4. `UserActionTaken` records `actionType` `16`, affecting the stack instance.
    A cast from the hand carries `abilityGrpId` `0`.
+5. The Adventure spell resolves between `ResolutionStart` and
+   `ResolutionComplete`, then the card gets a new instance ID and moves Stack
+   to Exile with `category` `Resolve`
+   ([ZoneTransfer.resolve-redirected](../annotations/ZoneTransfer.md#ZoneTransfer.resolve-redirected)).
 
 The accepted row does not echo the Adventure ability. By accept time the
 affected object is the stack instance produced by the cast.

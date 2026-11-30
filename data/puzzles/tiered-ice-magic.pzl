@@ -1,10 +1,9 @@
 [metadata]
 Name:Tiered Ice Magic
-Goal:Return Specified Creature
+Goal:Win
 Turns:3
 Difficulty:Easy
 Description:Cast Ice Magic and choose the first Tiered option to return your Grizzly Bears.
-Targets:Grizzly Bears
 
 [state]
 ActivePlayer=Human

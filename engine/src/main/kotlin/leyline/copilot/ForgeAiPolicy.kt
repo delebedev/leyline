@@ -107,7 +107,9 @@ private fun costPartsForRoute(
         when (kind) {
             PayCostsRouteKind.Sacrifice -> CostSacrifice::class.java
             PayCostsRouteKind.StationTapCost -> CostTapType::class.java
-            PayCostsRouteKind.SelectCostReturnAttacker -> CostReturn::class.java
+            PayCostsRouteKind.SelectCostReturnAttacker,
+            PayCostsRouteKind.SelectCostReturnCreature,
+            -> CostReturn::class.java
             PayCostsRouteKind.SelectCostExileFromGrave -> CostExile::class.java
             PayCostsRouteKind.CollectEvidence,
             PayCostsRouteKind.EnlistCost,

@@ -17,7 +17,7 @@
 [metadata]
 Name:Paid Mana Filter
 Goal:Play the Specified Permanent
-Targets:Ruby Medallion
+Targets:Card.namedRuby Medallion
 Turns:1
 Difficulty:Easy
 Description:Use Path of Ancestry to activate Mossfire Valley and cast Ruby Medallion.

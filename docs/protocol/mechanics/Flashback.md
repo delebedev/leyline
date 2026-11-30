@@ -42,10 +42,12 @@ else any time it would leave the stack (CR 702.34a).
 
 ## Resolution lifecycle
 
-1. The spell's effect resolves.
+1. The spell's effect resolves between `ResolutionStart` and
+   `ResolutionComplete`.
 2. The spell gets a new instance ID and moves Stack to Exile with `category`
-   `Resolve`. The destination, not the category, carries the flashback
-   replacement.
+   `Resolve`
+   ([ZoneTransfer.resolve-redirected](../annotations/ZoneTransfer.md#ZoneTransfer.resolve-redirected)).
+   The destination, not the category, carries the flashback replacement.
 
 The card thus passes through three instance IDs: graveyard, stack and exile.
 

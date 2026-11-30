@@ -1,0 +1,43 @@
+name: storied
+description: Storied gives a lasting enduring story that switches on an enduring-story payoff.
+scenarios:
+  - id: enduring-story-retention
+    puzzle: storied-enduring-story
+    run: cast Ornithopter for the third qualifying permanent, Shock Thorin and one Ornithopter, then cast Balin and discard two cards
+    expect: the enduring story survives the storied permanent leaving and Balin deals 2 damage
+    steps:
+      - cast: Ornithopter
+      - resolve_stack: {}
+      - expect:
+          annotation_seen: { type: GainDesignation, details: { DesignationType: 25 } }
+      - cast: Shock
+      - target: { side: ours, zone: battlefield, card: Thorin Oakenshield }
+      - resolve_stack: {}
+      - cast: Shock
+      - target: { side: ours, zone: battlefield, card: Ornithopter }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Thorin Oakenshield }
+            - zone_contains: { side: ours, zone: graveyard, card: Ornithopter }
+      - cast: Balin, Loremaster
+      - resolve_stack: {}
+      - optional_action: { accept: true }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 18
+            - stack_empty: true
+  - id: no-story-control
+    puzzle: storied-no-story-control
+    run: cast Balin with only Thorin on the battlefield and discard two cards
+    expect: two qualifying permanents give no enduring story and Balin deals no damage
+    steps:
+      - cast: Balin, Loremaster
+      - resolve_stack: {}
+      - optional_action: { accept: true }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 20
+            - stack_empty: true

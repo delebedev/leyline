@@ -108,6 +108,64 @@ class CardRepositoryTest :
             repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:U U") shouldBe 4100
         }
 
+        test("granted ward resolves the source's hidden ward row with the same cost") {
+            repo.registerData(
+                CardData(
+                    grpId = 3000,
+                    titleId = 0,
+                    power = "",
+                    toughness = "",
+                    colors = emptyList(),
+                    types = emptyList(),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = emptyList(),
+                    manaCost = emptyList(),
+                    hiddenAbilityIds = listOf(4200 to 0),
+                ),
+                "Grant source",
+            )
+            repo.registerAbilityInfo(4200, AbilityInfo(KeywordAbilityIds.WARD, listOf(ManaColor.Generic to 1), 8, 0))
+            assertSoftly {
+                repo.findGrantedKeywordAbilityGrpId(3000, "Ward:1") shouldBe 4200
+                repo.findGrantedKeywordAbilityGrpId(3000, "Ward:2").shouldBeNull()
+            }
+        }
+
+        test("granted ward resolves the source's only ward row when ward rows carry no cost; other keywords do not") {
+            fun wardSource(
+                grpId: Int,
+                hidden: List<Int>,
+            ) = repo.registerData(
+                CardData(
+                    grpId = grpId,
+                    titleId = 0,
+                    power = "",
+                    toughness = "",
+                    colors = emptyList(),
+                    types = emptyList(),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = emptyList(),
+                    manaCost = emptyList(),
+                    hiddenAbilityIds = hidden.map { it to 0 },
+                ),
+                "Ward source $grpId",
+            )
+            repo.registerAbilityInfo(4300, AbilityInfo(KeywordAbilityIds.WARD, emptyList(), 2, 0))
+            repo.registerAbilityInfo(4301, AbilityInfo(KeywordAbilityIds.WARD, emptyList(), 2, 0))
+            repo.registerAbilityInfo(4302, AbilityInfo(KeywordAbilityIds.EVOKE, emptyList(), 8, 0))
+            wardSource(3100, listOf(4300))
+            wardSource(3101, listOf(4300, 4301))
+            wardSource(3102, listOf(4302))
+            assertSoftly {
+                repo.findGrantedKeywordAbilityGrpId(3100, "Ward:1") shouldBe 4300
+                repo.findGrantedKeywordAbilityGrpId(3100, "Ward:PayLife<2>") shouldBe 4300
+                repo.findGrantedKeywordAbilityGrpId(3101, "Ward:1").shouldBeNull()
+                repo.findGrantedKeywordAbilityGrpId(3102, "Evoke:5").shouldBeNull()
+            }
+        }
+
         // --- parseTokenGrpIds ---
 
         test("parse token grp ids single entry") {

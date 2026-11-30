@@ -15,6 +15,7 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.event.ZoneMove
+import leyline.game.event.ZoneMoveCause
 import leyline.game.mapping.ZoneIds
 import leyline.game.sid
 import leyline.game.state.InstanceIdRegistry
@@ -192,7 +193,7 @@ class OmenZoneTransferDetectorTest :
             val events =
                 listOf(
                     GameEvent.SpellCast(cardId = ForgeCardId(42), seatId = SeatId(1)),
-                    GameEvent.SpellResolved(cardId = ForgeCardId(42), hasFizzled = false),
+                    GameEvent.SpellResolved(cardId = ForgeCardId(42), hasFizzled = false, rootAbilityForgeId = 158),
                 )
             val previousZones = mapOf(100 to ZoneIds.P1_HAND)
             var currentId = 100
@@ -218,7 +219,13 @@ class OmenZoneTransferDetectorTest :
                             zoneMoves =
                                 listOf(
                                     ZoneMove(0, ForgeCardId(42), Zone.Hand, Zone.Stack, null),
-                                    ZoneMove(1, ForgeCardId(42), Zone.Stack, Zone.Exile, null),
+                                    ZoneMove(
+                                        1,
+                                        ForgeCardId(42),
+                                        Zone.Stack,
+                                        Zone.Exile,
+                                        ZoneMoveCause(ForgeCardId(42), 159, 158, "ChangeZone", false),
+                                    ),
                                 ),
                         ),
                 )

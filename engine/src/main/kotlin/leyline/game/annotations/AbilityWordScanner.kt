@@ -35,7 +35,8 @@ object AbilityWordScanner {
         val abilityGrpId: Int? = null,
         /** Actual W/U/B/R/G mana-color ordinals spent for cast-payment state. */
         val colors: List<Int>? = null,
-        val hasBlessing: Boolean = false,
+        /** Seat designation the counted player already holds; adds its detail to the count row. */
+        val heldDesignation: SeatDesignation? = null,
         /** Card-backed entry whose iid must follow this frame's zone reallocation. */
         val forgeCardId: ForgeCardId? = null,
         /** Override affectorId (default = instanceId). */
@@ -282,23 +283,25 @@ object AbilityWordScanner {
             ),
         )
 
-        battlefieldCards
-            .filter { !it.isPhasedOut && it.hasKeyword(Keyword.ASCEND) }
-            .groupBy { it.controller }
-            .forEach { (controller, sources) ->
-                val seat = controller.game.registeredPlayers.indexOf(controller) + 1
-                results.add(
-                    AbilityWordEntry(
-                        instanceId = seat,
-                        abilityWordName = "Ascend",
-                        value = battlefieldCards.count { it.controller == controller && !it.isPhasedOut },
-                        threshold = 10,
-                        affectorId = seat,
-                        affectedForgeCardIds = sources.map { ForgeCardId(it.id) },
-                        hasBlessing = controller.hasBlessing(),
-                    ),
-                )
-            }
+        for (designation in SeatDesignation.entries) {
+            battlefieldCards
+                .filter { !it.isPhasedOut && it.hasKeyword(SeatDesignationRules.keyword(designation)) }
+                .groupBy { it.controller }
+                .forEach { (controller, sources) ->
+                    val seat = controller.game.registeredPlayers.indexOf(controller) + 1
+                    results.add(
+                        AbilityWordEntry(
+                            instanceId = seat,
+                            abilityWordName = designation.abilityWordName,
+                            value = SeatDesignationRules.countFor(designation, controller, battlefieldCards),
+                            threshold = designation.threshold,
+                            affectorId = seat,
+                            affectedForgeCardIds = sources.map { ForgeCardId(it.id) },
+                            heldDesignation = designation.takeIf { SeatDesignationRules.isHeldBy(it, controller) },
+                        ),
+                    )
+                }
+        }
         return results
     }
 

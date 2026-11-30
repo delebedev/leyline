@@ -1,0 +1,21 @@
+name: beam-me-up
+description: Beam me up graveyard cast, return payment, and exile on resolution.
+scenarios:
+  - id: energize-beamed-up
+    puzzle: beam-me-up-energize
+    run: cast Energize from the graveyard for its beam me up cost, targeting Colossal Dreadmaw and returning Grizzly Bears
+    expect: Grizzly Bears and Colossal Dreadmaw return to their owners' hands and Energize is exiled
+    steps:
+      - wait:
+          action: { type: cast, card: Energize }
+      - cast: { card: Energize, zone: graveyard }
+      - target: { side: opponent, zone: battlefield, card: Colossal Dreadmaw }
+      - select_cost: { zone: battlefield, cards: [Grizzly Bears] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: Grizzly Bears }
+            - zone_contains: { side: opponent, zone: hand, card: Colossal Dreadmaw }
+            - zone_contains: { side: ours, zone: exile, card: Energize }
+            - zone_not_contains: { side: ours, zone: graveyard, card: Energize }
+            - stack_empty: true

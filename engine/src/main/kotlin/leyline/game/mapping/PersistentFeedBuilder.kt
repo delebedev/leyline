@@ -15,7 +15,6 @@ import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.PreparedRole
 import leyline.game.state.AbilityWordActiveKind
 import leyline.game.state.BattleProtectorDesignationKind
-import leyline.game.state.CitysBlessingDesignationKind
 import leyline.game.state.ColorProductionKind
 import leyline.game.state.CommanderDesignationKind
 import leyline.game.state.CompanionDesignationKind
@@ -36,6 +35,7 @@ import leyline.game.state.PlayerSpeedDesignationKind
 import leyline.game.state.PreparedDesignationKind
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.QualificationKind
+import leyline.game.state.SeatDesignationKind
 import leyline.game.state.TemporaryPermanentKind
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
@@ -315,10 +315,10 @@ internal object PersistentFeedBuilder {
                 CompanionDesignationKind to companions,
                 BattleProtectorDesignationKind to battleProtectors,
                 PlayerSpeedDesignationKind to playerSpeed,
-                CitysBlessingDesignationKind to
-                    snap.seats
-                        .filter { it.hasBlessing }
-                        .map { AnnotationBuilder.citysBlessingDesignation(it.seatId) },
+                SeatDesignationKind to
+                    snap.seats.flatMap { seat ->
+                        seat.designations.map { AnnotationBuilder.seatDesignation(seat.seatId, it) }
+                    },
             )
     }
 
