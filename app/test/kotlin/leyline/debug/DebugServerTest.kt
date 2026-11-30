@@ -118,7 +118,7 @@ class DebugServerTest :
             }
         }
 
-        test("realizes a supplied decision for the pending prompt") {
+        test("refuses to realize a supplied decision for a prompt that is not outstanding") {
             val port = ServerSocket(0).use { it.localPort }
             val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(GameBootstrap.createGame()) }
             val session =
@@ -139,16 +139,12 @@ class DebugServerTest :
                         .build()
                 session.sendBundledGRE(listOf(prompt))
 
-                val pass = Json.parseToJsonElement(requestBody(port, "/api/copilot-realize", """{"intent":"pass"}""").body).jsonObject
-                val gap = Json.parseToJsonElement(requestBody(port, "/api/copilot-realize", """{"intent":"group"}""").body).jsonObject
+                val stale = Json.parseToJsonElement(requestBody(port, "/api/copilot-realize", """{"intent":"pass"}""").body).jsonObject
                 assertSoftly {
-                    pass["intent"]!!.jsonPrimitive.content shouldBe "pass"
-                    pass["promptKey"]!!.jsonPrimitive.content shouldBe "42:17"
-                    pass["respId"]!!.jsonPrimitive.content shouldBe "17"
-                    pass["responses"]!!.jsonArray.size shouldBe 1
-                    gap["intent"]!!.jsonPrimitive.content shouldBe "unrealizable"
-                    gap["promptKey"]!!.jsonPrimitive.content shouldBe "42:17"
-                    gap["responses"]!!.jsonArray.size shouldBe 0
+                    stale["intent"]!!.jsonPrimitive.content shouldBe "unrealizable"
+                    stale["reason"]!!.jsonPrimitive.content shouldBe "stale prompt: pending prompt is no longer outstanding"
+                    stale["promptKey"]!!.jsonPrimitive.content shouldBe "42:17"
+                    stale["responses"]!!.jsonArray.size shouldBe 0
                     request(port, "POST", "/api/copilot-realize") shouldBe 400
                 }
             } finally {

@@ -11,9 +11,10 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
  * the decision type [CopilotProposalRealizer] already encodes, so a supplied
  * decision and the equivalent Forge-AI decision produce the same responses.
  *
- * [intent] takes the proposal's verbs. Ids are instance ids unless named
- * otherwise. `auto_tap` reads the solution index from [ctoId], as the
- * proposal reports it.
+ * [intent] takes the proposal's verbs. Every id is a bare instance id
+ * unless named otherwise, where the proposal reports an `EntityRef`; fields
+ * outside this class are rejected. `auto_tap` reads the solution index from
+ * [ctoId], as the proposal reports it.
  */
 @Serializable
 data class SuppliedDecision(
@@ -72,18 +73,31 @@ internal object SuppliedDecisionMapper {
             "mulligan" to "a mulligan decision other than keep_hand",
         )
 
-    private val promptFor =
+    /** Prompt types each intent answers. `cancel` answers several prompts and is not listed. */
+    private val promptFor: Map<String, Set<GREMessageType>> =
         buildMap {
-            actionIntents.forEach { put(it, GREMessageType.ActionsAvailableReq_695e) }
-            put("pass", GREMessageType.ActionsAvailableReq_695e)
-            put("target", GREMessageType.SelectTargetsReq_695e)
-            put("submit_targets", GREMessageType.SelectTargetsReq_695e)
-            put("attack", GREMessageType.DeclareAttackersReq_695e)
-            put("submit_attackers", GREMessageType.DeclareAttackersReq_695e)
-            put("block", GREMessageType.DeclareBlockersReq_695e)
-            put("submit_blockers", GREMessageType.DeclareBlockersReq_695e)
-            put("select_replacement", GREMessageType.SelectReplacementReq_695e)
-            put("choose_starting_player", GREMessageType.ChooseStartingPlayerReq_695e)
+            actionIntents.forEach { put(it, setOf(GREMessageType.ActionsAvailableReq_695e)) }
+            put("pass", setOf(GREMessageType.ActionsAvailableReq_695e))
+            put("keep_hand", setOf(GREMessageType.MulliganReq_aa0d))
+            put("choose_starting_player", setOf(GREMessageType.ChooseStartingPlayerReq_695e))
+            put("target", setOf(GREMessageType.SelectTargetsReq_695e))
+            put("submit_targets", setOf(GREMessageType.SelectTargetsReq_695e))
+            put("attack", setOf(GREMessageType.DeclareAttackersReq_695e))
+            put("submit_attackers", setOf(GREMessageType.DeclareAttackersReq_695e))
+            put("block", setOf(GREMessageType.DeclareBlockersReq_695e))
+            put("submit_blockers", setOf(GREMessageType.DeclareBlockersReq_695e))
+            put("select_n", setOf(GREMessageType.SelectNreq))
+            put("pay_cost", setOf(GREMessageType.PayCostsReq_695e))
+            put("auto_tap", setOf(GREMessageType.PayCostsReq_695e))
+            put("order", setOf(GREMessageType.OrderReq_695e))
+            put("search", setOf(GREMessageType.SearchReq_695e, GREMessageType.SearchFromGroupsReq_695e))
+            put("modal", setOf(GREMessageType.CastingTimeOptionsReq_695e))
+            put("mana_type", setOf(GREMessageType.CastingTimeOptionsReq_695e))
+            put("optional_cost", setOf(GREMessageType.CastingTimeOptionsReq_695e))
+            put("numeric", setOf(GREMessageType.NumericInputReq_695e, GREMessageType.CastingTimeOptionsReq_695e))
+            put("optional_action", setOf(GREMessageType.OptionalActionMessage_695e))
+            put("distribute", setOf(GREMessageType.DistributionReq_695e))
+            put("select_replacement", setOf(GREMessageType.SelectReplacementReq_695e))
         }
 
     @Suppress("CyclomaticComplexMethod")
@@ -94,7 +108,7 @@ internal object SuppliedDecisionMapper {
         val intent = supplied.intent
         inexpressibleIntents[intent]?.let { return inexpressible("$intent needs $it, which the decision vocabulary does not carry") }
         promptFor[intent]?.let { expected ->
-            if (prompt.type != expected) return inexpressible("$intent answers $expected, not ${prompt.type}")
+            if (prompt.type !in expected) return inexpressible("$intent answers ${expected.joinToString(" or ")}, not ${prompt.type}")
         }
         return when (intent) {
             in actionIntents -> offeredAction(supplied, prompt)
@@ -114,7 +128,7 @@ internal object SuppliedDecisionMapper {
             "search" -> search(supplied, prompt)
             "modal" -> modal(supplied)
             "mana_type" -> manaTypes(supplied)
-            "numeric" -> numeric(supplied)
+            "numeric" -> numeric(supplied, prompt)
             "optional_cost" -> supplied.ctoId?.let { decision(SimDecision.OptionalCost(it)) } ?: missing(intent, "ctoId")
             "optional_action" -> supplied.accept?.let { decision(SimDecision.OptionalAction(it)) } ?: missing(intent, "accept")
             "auto_tap" -> supplied.ctoId?.let { decision(SimDecision.AutoTapPayment(it)) } ?: missing(intent, "ctoId")
@@ -151,6 +165,9 @@ internal object SuppliedDecisionMapper {
         supplied: SuppliedDecision,
         prompt: GREToClientMessage,
     ): SuppliedMapping {
+        if (supplied.targetGroups.isNotEmpty() && supplied.targets.isNotEmpty()) {
+            return inexpressible("target takes targets or targetGroups, not both")
+        }
         if (supplied.targetGroups.isNotEmpty()) {
             val groups =
                 supplied.targetGroups.entries.associate { (key, ids) ->
@@ -167,11 +184,12 @@ internal object SuppliedDecisionMapper {
 
     private fun blocks(supplied: SuppliedDecision): SuppliedMapping {
         if (supplied.blocks.isEmpty()) return decision(SimDecision.DeclareNoBlockers)
-        val byBlocker = supplied.blocks.groupBy { it.blocker }
+        val blocks = supplied.blocks.distinct()
+        val byBlocker = blocks.groupBy { it.blocker }
         byBlocker.entries.firstOrNull { it.value.size > 1 }?.let {
             return inexpressible("block assigns blocker ${it.key} to several attackers, which the decision vocabulary does not carry")
         }
-        return decision(SimDecision.DeclareBlockers(supplied.blocks.associate { it.blocker to it.attacker }))
+        return decision(SimDecision.DeclareBlockers(blocks.associate { it.blocker to it.attacker }))
     }
 
     private fun search(
@@ -202,14 +220,23 @@ internal object SuppliedDecisionMapper {
         return decision(SimDecision.ManaTypeChoices(choices))
     }
 
-    private fun numeric(supplied: SuppliedDecision): SuppliedMapping {
+    private fun numeric(
+        supplied: SuppliedDecision,
+        prompt: GREToClientMessage,
+    ): SuppliedMapping {
         val value = supplied.numericValue ?: return missing("numeric", "numericValue")
-        val ctoId = supplied.ctoId
-        return decision(if (ctoId != null) SimDecision.CastingTimeX(ctoId, value) else SimDecision.NumericInput(value))
+        if (prompt.type == GREMessageType.NumericInputReq_695e) return decision(SimDecision.NumericInput(value))
+        val ctoId = supplied.ctoId ?: return missing("numeric on ${prompt.type}", "ctoId")
+        return decision(SimDecision.CastingTimeX(ctoId, value))
     }
 
     private fun distribute(supplied: SuppliedDecision): SuppliedMapping {
         if (supplied.distribution.isEmpty()) return missing("distribute", "distribution")
+        supplied.distribution
+            .groupBy { it.instanceId }
+            .entries
+            .firstOrNull { it.value.size > 1 }
+            ?.let { return inexpressible("distribute lists instance ${it.key} more than once") }
         return decision(SimDecision.Distribution(supplied.distribution.associate { it.instanceId to it.amount }))
     }
 

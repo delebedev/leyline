@@ -4,6 +4,7 @@ import leyline.bridge.coord.SettledPromptAdmission
 import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposal
 import leyline.copilot.CopilotProposalService
+import leyline.copilot.SuppliedDecision
 import leyline.game.bundle.PROMPT_GRE_TYPES
 import leyline.game.state.GameBridge
 import leyline.infra.MessageSink
@@ -110,7 +111,13 @@ class MatchSession(
     // --- Public entry points (called by MatchHandler) ---
 
     /** Consult the advisor for this session's exact pending prompt without submitting a response. */
-    fun copilotProposal(): CopilotProposal =
+    fun copilotProposal(): CopilotProposal = onOutstandingPrompt { prompt -> copilotProposalService.propose(prompt) }
+
+    /** Realize [supplied] for this session's exact pending prompt without submitting a response. */
+    fun copilotRealize(supplied: SuppliedDecision): CopilotProposal =
+        onOutstandingPrompt { prompt -> copilotProposalService.realize(prompt, supplied) }
+
+    private fun onOutstandingPrompt(consult: (GREToClientMessage) -> CopilotProposal): CopilotProposal =
         synchronized(sessionLock) {
             val prompt =
                 lastPrompt
@@ -122,7 +129,7 @@ class MatchSession(
                     seatId.value,
                 )
             }
-            val proposal = copilotProposalService.propose(prompt)
+            val proposal = consult(prompt)
             if (!isOutstandingCopilotPrompt(prompt)) {
                 unavailableCopilotProposal(
                     "stale prompt: pending prompt changed during copilot consultation",

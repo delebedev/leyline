@@ -84,7 +84,7 @@ class CopilotProposalService(
             val proposal =
                 runCatching {
                     when (val mapping = SuppliedDecisionMapper.map(supplied, prompt)) {
-                        is SuppliedMapping.Decision -> stepFor(mapping.decision, prompt, SUPPLIED_PLAN)
+                        is SuppliedMapping.Decision -> suppliedStep(mapping.decision, prompt)
                         SuppliedMapping.StartingPlayer -> startingPlayerProposal(prompt)
                         is SuppliedMapping.Inexpressible -> CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, mapping.reason)
                     }
@@ -95,21 +95,59 @@ class CopilotProposalService(
             stampPrompt(proposal, prompt)
         }
 
-    /** Next deliverable step toward [decision] on [prompt]; iterative declarations diff against committed picks. */
-    private fun stepFor(
+    /**
+     * Next deliverable step toward a supplied [decision] on [prompt]. Target and
+     * combat declarations use the advisor's steps, but ids the prompt does not
+     * offer are refused instead of filtered. A block plan is sent once; on the
+     * re-prompt only the committed plan itself can be submitted.
+     */
+    private fun suppliedStep(
         decision: SimDecision,
         prompt: GREToClientMessage,
-        plan: String,
-    ): CopilotProposal =
-        when {
-            decision is SimDecision.SelectTargets && prompt.type == GREMessageType.SelectTargetsReq_695e ->
-                targetStep(prompt, decision, plan)
-            decision is SimDecision.DeclareAttackers && prompt.type == GREMessageType.DeclareAttackersReq_695e ->
-                attackerStep(prompt, decision)
-            decision is SimDecision.DeclareBlockers && prompt.type == GREMessageType.DeclareBlockersReq_695e ->
-                blockerStep(prompt, decision)
+    ): CopilotProposal {
+        fun refuse(reason: String) = CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, reason)
+        return when (decision) {
+            is SimDecision.SelectTargets -> {
+                val req = prompt.selectTargetsReq
+                val offered = req.targetsList.map { it.targetIdx }.toSet()
+                val unknown = decision.targetGroups.keys - offered
+                when {
+                    unknown.isNotEmpty() -> refuse("prompt has no target group $unknown")
+                    !TargetSelectionDiff.isValid(req, decision.targetGroups) ->
+                        refuse("supplied targets are not legal for this prompt's target groups")
+                    else -> targetStep(prompt, decision, SUPPLIED_PLAN)
+                }
+            }
+            is SimDecision.DeclareAttackers -> {
+                val req = prompt.declareAttackersReq
+                val desired = decision.attackerInstanceIds.toSet()
+                val unqualified = desired - CombatDeclarationDiff.qualifiedDesiredAttackers(req, desired)
+                if (unqualified.isNotEmpty()) refuse("prompt does not qualify attackers $unqualified") else attackerStep(prompt, decision)
+            }
+            is SimDecision.DeclareBlockers -> {
+                val req = prompt.declareBlockersReq
+                val unqualified = decision.assignments - CombatDeclarationDiff.qualifiedDesiredBlocks(req, decision.assignments).keys
+                val committed = CombatDeclarationDiff.committedBlocks(req)
+                when {
+                    unqualified.isNotEmpty() -> refuse("prompt does not offer blocks $unqualified")
+                    committed.isNotEmpty() && committed != decision.assignments ->
+                        refuse("supplied blocks differ from the committed blocks $committed")
+                    else -> blockerStep(prompt, decision)
+                }
+            }
+            SimDecision.DeclareNoBlockers -> {
+                val committed = CombatDeclarationDiff.committedBlocks(prompt.declareBlockersReq)
+                if (committed.isNotEmpty()) {
+                    refuse(
+                        "supplied no blocks but the prompt has committed blocks $committed",
+                    )
+                } else {
+                    proposalFor(decision, prompt)
+                }
+            }
             else -> proposalFor(decision, prompt)
         }
+    }
 
     // The advisor owns ordinary prompt support; only Copilot host strategy and
     // incremental delivery differ here.

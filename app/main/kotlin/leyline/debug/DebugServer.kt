@@ -332,7 +332,8 @@ class DebugServer(
     /**
      * `POST /api/copilot-realize` realizes a [SuppliedDecision] body for the
      * session seat's pending prompt and returns the [leyline.copilot.CopilotProposal]
-     * stamped with that prompt's identity. Read-only: nothing is submitted.
+     * stamped with that prompt's identity. A prompt that is no longer
+     * outstanding yields `unrealizable`. Read-only: nothing is submitted.
      */
     private fun serveCopilotRealize(ex: HttpExchange) {
         val session = sessionProvider?.invoke()
@@ -347,8 +348,7 @@ class DebugServer(
                     respond(ex, 400, "application/json; charset=utf-8", error)
                     return
                 }
-        val proposal = CopilotProposalService(session.gameBridge, session.seatId).realize(session.lastPromptMessage(), supplied)
-        respondJson(ex, json.encodeToString(proposal))
+        respondJson(ex, json.encodeToString(session.copilotRealize(supplied)))
     }
 
     /**
