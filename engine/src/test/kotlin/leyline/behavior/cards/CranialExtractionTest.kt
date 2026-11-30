@@ -23,12 +23,16 @@ class CranialExtractionTest :
             """.trimIndent()
 
         session("A name answered after the action timeout names the card and the game continues", puzzle = puzzle, fullControl = true) {
-            bridge.actionBridge(SeatId(1)).setTimeoutMs(ACTION_TIMEOUT_MS)
+            val actions = bridge.actionBridge(SeatId(1))
+            val configuredTimeout = actions.getTimeoutMs()
+            actions.setTimeoutMs(ACTION_TIMEOUT_MS)
             castSpellUntilSelectTargetsReq("Cranial Extraction")
             selectTargets(listOf(SeatId(2).value))
             passUntil(maxPasses = 4) { pendingPrompt()?.hasStringInputReq() == true } shouldBe true
             delay(3 * ACTION_TIMEOUT_MS)
             respondToCardName("Grizzly Bears")
+            // Only the name wait outlives the short timeout; later priority windows keep the configured one.
+            actions.setTimeoutMs(configuredTimeout)
             val hand = checkNotNull(pendingPrompt()?.takeIf { it.hasSelectNReq() }) { "Expected the hand selection" }.selectNReq
             respondToSelectN(hand.idsList.take(hand.maxSel))
             val library = checkNotNull(pendingPrompt()?.takeIf { it.hasSearchReq() }) { "Expected the library search" }.searchReq

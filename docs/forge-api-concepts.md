@@ -41,7 +41,7 @@ Use this decision rule:
 - Numeric prompts use `NumericInputGate`.
 - Unrestricted card-name callbacks use `CardNameInputGate`. The source-bound mandatory
   string interaction resolves only the submitted face through the lazy catalog.
-  Unknown or predicate-disallowed names re-prompt with validation feedback.
+  Unknown, predicate-disallowed and Forge-invalid names re-prompt with validation feedback.
   A name has no neutral default, so the interaction has no deadline: it waits for
   the player until an answer arrives or the match closes.
   Forge retains its final card-validity check and exact face semantics. The list
