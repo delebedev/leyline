@@ -3,6 +3,7 @@ package leyline.domain.service
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.domain.CollationPool
@@ -27,6 +28,16 @@ class CourseServiceTest :
         }
         val service = CourseService(repo, poolGen)
         val playerId = PlayerId("p1")
+
+        fun joinReadyDraft(player: PlayerId) {
+            service.join(player, "QuickDraft_FDN_20260223")
+            service.setDeck(
+                player,
+                "QuickDraft_FDN_20260223",
+                CourseDeck(deckId = DeckId("draft-deck"), mainDeck = listOf(DeckCard(1, 40)), sideboard = emptyList()),
+                CourseDeckSummary(deckId = DeckId("draft-deck"), name = "Draft Deck", tileId = 1, format = "Limited"),
+            )
+        }
 
         test("join sealed event creates course with DeckSelect module and card pool") {
             val course = service.join(playerId, "Sealed_FDN_20260307")
@@ -68,7 +79,7 @@ class CourseServiceTest :
         }
 
         test("recordMatchResult updates wins") {
-            val course = service.recordMatchResult(playerId, "Sealed_FDN_20260307", won = true)
+            val course = service.recordMatchResult(playerId, "Sealed_FDN_20260307", won = true).shouldNotBeNull()
             assertSoftly {
                 course.wins shouldBe 1
                 course.losses shouldBe 0
@@ -77,16 +88,16 @@ class CourseServiceTest :
         }
 
         test("recordMatchResult updates losses") {
-            val course = service.recordMatchResult(playerId, "Sealed_FDN_20260307", won = false)
+            val course = service.recordMatchResult(playerId, "Sealed_FDN_20260307", won = false).shouldNotBeNull()
             course.losses shouldBe 1
         }
 
         test("recordMatchResult lands on ClaimPrize at maxLosses (QuickDraft maxLosses=3)") {
             val freshPlayer = PlayerId("claim-player-A")
-            service.join(freshPlayer, "QuickDraft_FDN_20260223")
+            joinReadyDraft(freshPlayer)
             service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false)
             service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false)
-            val third = service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false)
+            val third = service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false).shouldNotBeNull()
             assertSoftly {
                 third.losses shouldBe 3
                 third.module shouldBe CourseModule.ClaimPrize
@@ -95,11 +106,11 @@ class CourseServiceTest :
 
         test("recordMatchResult lands on ClaimPrize at maxWins (QuickDraft maxWins=7)") {
             val freshPlayer = PlayerId("claim-player-wins")
-            service.join(freshPlayer, "QuickDraft_FDN_20260223")
+            joinReadyDraft(freshPlayer)
             repeat(6) {
                 service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = true)
             }
-            val seventh = service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = true)
+            val seventh = service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = true).shouldNotBeNull()
             assertSoftly {
                 seventh.wins shouldBe 7
                 seventh.module shouldBe CourseModule.ClaimPrize
@@ -108,7 +119,7 @@ class CourseServiceTest :
 
         test("claimPrize flips ClaimPrize to Complete (wins/losses preserved)") {
             val freshPlayer = PlayerId("claim-player-B")
-            service.join(freshPlayer, "QuickDraft_FDN_20260223")
+            joinReadyDraft(freshPlayer)
             service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false)
             service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false)
             service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = false)
@@ -190,10 +201,16 @@ class CourseServiceTest :
             }
         }
 
-        test("recordMatchResult on nonexistent course throws") {
-            shouldThrow<IllegalArgumentException> {
-                service.recordMatchResult(playerId, "NonExistent_Event", won = true)
-            }
+        test("recordMatchResult without a course records nothing") {
+            service.recordMatchResult(playerId, "NonExistent_Event", won = true) shouldBe null
+        }
+
+        test("recordMatchResult on a course that is not taking matches records nothing") {
+            val freshPlayer = PlayerId("not-ready-player")
+            service.join(freshPlayer, "QuickDraft_FDN_20260223")
+
+            service.recordMatchResult(freshPlayer, "QuickDraft_FDN_20260223", won = true) shouldBe null
+            service.getCourse(freshPlayer, "QuickDraft_FDN_20260223")!!.wins shouldBe 0
         }
 
         test("drop on nonexistent course throws") {

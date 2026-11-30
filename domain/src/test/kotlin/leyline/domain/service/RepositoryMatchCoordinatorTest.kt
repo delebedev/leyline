@@ -363,4 +363,17 @@ class RepositoryMatchCoordinatorTest :
             course.wins shouldBe 1
             course.losses shouldBe 1
         }
+
+        test("reportMatchResult records nothing on a completed course") {
+            val courseRepo = FakeCourseRepo()
+            courseRepo.save(Course(id = CourseId("c1"), playerId = playerId, eventName = event, module = CourseModule.Complete, wins = 2))
+            val coord = coordinator(courseRepo = courseRepo)
+            coord.selectEvent(event)
+
+            coord.reportMatchResult(won = true)
+
+            val course = courseRepo.findByPlayerAndEvent(playerId, event).shouldNotBeNull()
+            course.wins shouldBe 2
+            course.module shouldBe CourseModule.Complete
+        }
     })
