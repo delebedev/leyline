@@ -329,6 +329,7 @@ private val promptRouteFamilies =
                     PromptSemantic.EnlistCost,
                     PromptSemantic.StationTapCost,
                     PromptSemantic.ReturnUnblockedAttackerCost,
+                    PromptSemantic.ReturnCreatureCost,
                 ),
         ),
         PromptRouteFamily(

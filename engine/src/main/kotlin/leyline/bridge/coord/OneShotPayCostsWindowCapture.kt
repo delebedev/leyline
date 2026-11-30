@@ -11,7 +11,7 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TapPaymentKind
 import leyline.bridge.types.ForgeCardId
 
-/** Engine-thread freezing for the seven non-iterative PayCosts routes. */
+/** Engine-thread freezing for the non-iterative PayCosts routes. */
 internal class OneShotPayCostsWindowCapture(
     private val owner: MatchCutCoordinator,
 ) {
@@ -96,6 +96,7 @@ internal class OneShotPayCostsWindowCapture(
             PayCostsRouteKind.Sacrifice,
             PayCostsRouteKind.SelectCostExileFromGrave,
             PayCostsRouteKind.SelectCostReturnAttacker,
+            PayCostsRouteKind.SelectCostReturnCreature,
             PayCostsRouteKind.StationTapCost,
             PayCostsRouteKind.EnlistCost,
             PayCostsRouteKind.ConvokeCost,
@@ -122,6 +123,7 @@ internal class OneShotPayCostsWindowCapture(
                 }
             PayCostsRouteKind.Sacrifice,
             PayCostsRouteKind.SelectCostReturnAttacker,
+            PayCostsRouteKind.SelectCostReturnCreature,
             PayCostsRouteKind.StationTapCost,
             PayCostsRouteKind.EnlistCost,
             PayCostsRouteKind.ConvokeCost,

@@ -146,6 +146,33 @@ class CastRailsTest :
             }
         }
 
+        test("Beam me up names the card's own row, then the granting row, then the keyword's base ability") {
+            val beam = KeywordAbilityIds.BEAM_ME_UP
+
+            fun lookup(
+                own: Int?,
+                granted: Int?,
+            ) = CastRails.lookupGrantableKeywordRow(beam, ownRow = { own }, grantedRow = { granted })?.valueOrNull()
+            assertSoftly {
+                CastRails.fromGraveyard.single { it.kind == AltCostKind.BEAM_ME_UP }.bindsGrantedKeyword shouldBe true
+                lookup(own = 7401, granted = 7501) shouldBe 7401
+                lookup(own = null, granted = 7501) shouldBe 7501
+                lookup(own = null, granted = null) shouldBe beam
+            }
+        }
+
+        test("Only beam me up takes the granted-keyword lookup order") {
+            val bindingKinds =
+                CastRails.all
+                    .filterIsInstance<ZoneCastRail>()
+                    .filter { it.bindsGrantedKeyword }
+                    .map { it.kind }
+            assertSoftly {
+                bindingKinds shouldContainExactly listOf(AltCostKind.BEAM_ME_UP)
+                CastRails.lookupGrantableKeywordRow(KeywordAbilityIds.FLASHBACK, { 7101 }, { 7201 }) shouldBe null
+            }
+        }
+
         test("graveyard rails declare client-visible source projection") {
             val flashback = CastRails.fromGraveyard.first { it.kind == AltCostKind.FLASHBACK }
             val disturb = CastRails.fromGraveyard.first { it.kind == AltCostKind.DISTURB }
@@ -241,6 +268,7 @@ class CastRailsTest :
                 CastRails.fromGraveyard.map { it.kind } shouldContainExactly
                     listOf(
                         AltCostKind.FLASHBACK,
+                        AltCostKind.BEAM_ME_UP,
                         AltCostKind.DISTURB,
                         AltCostKind.ESCAPE,
                         AltCostKind.JUMP_START,

@@ -219,6 +219,7 @@ enum class PayCostsRouteKind {
     Sacrifice,
     SelectCostExileFromGrave,
     SelectCostReturnAttacker,
+    SelectCostReturnCreature,
     CollectEvidence,
     StationTapCost,
     EnlistCost,
@@ -368,6 +369,8 @@ object PromptRouteResolver {
             PromptSemantic.StationTapCost -> payCosts(semantic, PayCostsRouteKind.StationTapCost, "station")
             PromptSemantic.ReturnUnblockedAttackerCost ->
                 payCosts(semantic, PayCostsRouteKind.SelectCostReturnAttacker, "return-unblocked-attacker")
+            PromptSemantic.ReturnCreatureCost ->
+                payCosts(semantic, PayCostsRouteKind.SelectCostReturnCreature, "return-creature")
             PromptSemantic.ConvokeCost ->
                 payCosts(semantic, PayCostsRouteKind.ConvokeCost, "convoke", ManaSourcePaymentKind.Convoke)
             PromptSemantic.ImproviseCost ->

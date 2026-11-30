@@ -293,6 +293,7 @@ object KeywordAbilityIds {
     const val WARP = 371
     const val SNEAK = 394
     const val PARADIGM = 405
+    const val BEAM_ME_UP = 421
     const val RECONFIGURE = 237
     const val AIRBEND = 8100006
 
@@ -340,6 +341,8 @@ object KeywordAbilityIds {
             "MOBILIZE" to MOBILIZE,
             "DISGUISE" to DISGUISE,
             "PARADIGM" to PARADIGM,
+            "BEAMMEUP" to BEAM_ME_UP,
+            "BEAM ME UP" to BEAM_ME_UP,
         )
 
     fun fromForgeAltCostName(name: String): Int? = FORGE_ALT_COST_KEYWORD_IDS[name.uppercase()]
