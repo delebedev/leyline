@@ -287,6 +287,12 @@ class ZoneMoveLedgerTest :
                 ZoneMoveLedger.fold(moves, listOf(resolved)).single().category shouldBe TransferCategory.Resolve
                 ZoneMoveLedger.fold(moves, listOf(fizzled)).single().category shouldBe TransferCategory.Countered
                 ZoneMoveLedger.fold(moves, emptyList()).single().category shouldBe TransferCategory.Exile
+                ZoneMoveLedger.fold(moves, listOf(GameEvent.SpellResolved(cardId, false))).single().category shouldBe
+                    TransferCategory.Exile
+                ZoneMoveLedger
+                    .fold(listOf(ZoneMove(0, cardId, Zone.Stack, Zone.Exile, null)), listOf(resolved))
+                    .single()
+                    .category shouldBe TransferCategory.Exile
             }
         }
 
