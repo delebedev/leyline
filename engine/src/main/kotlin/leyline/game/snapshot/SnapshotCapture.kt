@@ -3,6 +3,7 @@ package leyline.game.snapshot
 import forge.game.Game
 import forge.game.card.Card
 import forge.game.player.Player
+import forge.game.spellability.SpellAbility
 import leyline.bridge.CompanionAction
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.interaction.TargetGroupShapes
@@ -569,12 +570,11 @@ object SnapshotCapture {
                 bridge.resolveGrpId(source, sourceIid)
             } ?: 0
         val tokenParentAbilityInstanceId =
-            tokenAbility
-                // A spell's sub-ability never has a stack object of its own.
-                ?.takeIf { card.isToken && it.isAbility && !it.rootAbility.isSpell && it.id != 0 }
-                ?.takeIf { isEngineToken }
-                ?.let { bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(it.id)).value }
-                ?: 0
+            if (isEngineToken) {
+                bridge.tokenParentInstanceId(ForgeCardId(card.id)) ?: tokenAbility?.let { tokenParentInstanceId(it, bridge) } ?: 0
+            } else {
+                0
+            }
 
         val ownerSeat = bridge.seatOf(card.owner) ?: SeatId(1)
         val controllerSeat = bridge.seatOf(card.controller) ?: ownerSeat
@@ -720,6 +720,24 @@ object SnapshotCapture {
     private fun commanderTax(card: Card): Int {
         if (!card.isCommander) return 0
         return card.owner.getCommanderCast(card.realCommander ?: card) * 2
+    }
+
+    /**
+     * The stack object that resolves while a token is created: a spell, including through its sub-ability,
+     * or the creating ability. A spell's ID is read before its move off the stack reallocates it, and
+     * projection state keeps that ID for the token's lifetime.
+     */
+    private fun tokenParentInstanceId(
+        spawningAbility: SpellAbility,
+        bridge: GameBridge,
+    ): Int? {
+        val root = spawningAbility.rootAbility
+        return when {
+            root.isSpell -> root.hostCard?.let { bridge.instanceId(it) }
+            root.isAbility && root.id != 0 ->
+                bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(root.id)).value
+            else -> null
+        }
     }
 
     private fun commanderColorIdentity(card: Card): List<Int> {

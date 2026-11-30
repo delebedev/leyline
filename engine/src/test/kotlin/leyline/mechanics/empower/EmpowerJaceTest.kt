@@ -71,8 +71,9 @@ class EmpowerJaceTest :
                 created.map { it.affectedIdsList } shouldContainExactly listOf(listOf(jaceIid))
                 // protocol: EmpowerJace.creation-affector
                 created.single().affectorId shouldBe spellIid
-                // A spell's empower names no stack object of its own as the token's parent.
-                listOf(0, spellIid) shouldContain jaceObject.parentId
+                firstEmpower.annotationsOfType(AnnotationType.ResolutionStart).map { it.affectorId } shouldContain spellIid
+                // protocol: EmpowerJace.parent
+                jaceObject.parentId shouldBe created.single().affectorId
                 // protocol: EmpowerJace.token-identity
                 jaceObject.type shouldBe GameObjectType.Token
                 jaceObject.grpId shouldBe JACE_TOKEN_GRP_ID
@@ -96,6 +97,7 @@ class EmpowerJaceTest :
                 // protocol: EmpowerJace.existing-token
                 secondEmpower.annotationsOfType(AnnotationType.TokenCreated).shouldBeEmpty()
                 secondEmpower.annotationsOfType(AnnotationType.CounterAdded).map { it.affectedIdsList } shouldContain listOf(jaceIid)
+                secondEmpower.lastObject(jaceIid).parentId shouldBe spellIid
                 jaceTokens(human.getZone(ZoneType.Battlefield).cards) shouldHaveSize 1
                 human.battlefield.iid(JACE_TOKEN) shouldBe jaceIid
                 jace.getCounters(CounterEnumType.LOYALTY) shouldBe 4
@@ -290,6 +292,9 @@ class EmpowerJaceTest :
                     soldierIids + treasureIid
                 soldierIids.forEach { messages.lastObject(it).colorList shouldContainExactly listOf(CardColor.White_a3b0) }
                 messages.lastObject(treasureIid).colorList.shouldBeEmpty()
+                messages.annotationsOfType(AnnotationType.TokenCreated).forEach { created ->
+                    messages.lastObject(created.affectedIdsList.single()).parentId shouldBe created.affectorId
+                }
             }
         }
     })

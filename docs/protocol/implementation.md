@@ -1406,12 +1406,6 @@ grouped by family, then by entity.
 
 #### EmpowerJace
 
-- **`absent`** — [EmpowerJace.parent](mechanics/EmpowerJace.md#EmpowerJace.parent), a spell that empowers
-  - Contract: the token's `parentId` is the object its `TokenCreated` row
-    names, including a resolving spell.
-  - Leyline: sets `parentId` only when an ability empowers. A token a spell
-    creates has no `parentId`.
-  - Owner: `SnapshotCapture`
 - **`diverges`** — [EmpowerJace.empty-loyalty](mechanics/EmpowerJace.md#EmpowerJace.empty-loyalty),
   [EmpowerJace.counters-next-gsm](mechanics/EmpowerJace.md#EmpowerJace.counters-next-gsm)
   - Contract: the token is created with empty `loyalty`, and its loyalty

@@ -41,9 +41,9 @@ With no Jace token on the battlefield:
    the Battlefield with `grpId` and `overlayGrpId` `106555`, `cardTypes`
    Planeswalker, `subtypes` Jace, `color` Blue, `uniqueAbilities` naming the
    loyalty abilities `208424` (−1) and `208425` (−3) followed by `114`,
-   `objectSourceGrpId` the
-   source card and `parentId` the resolving object. Its `loyalty` field is
-   present but empty. The token joins `EnteredZoneThisTurn` and gets its
+   `objectSourceGrpId` the source card, and `parentId` the instance ID the
+   resolving spell or ability has in `ResolutionStart`. Its `loyalty` field
+   is present but empty. The token joins `EnteredZoneThisTurn` and gets its
    `LoyaltyActivationsRemaining` row.
 3. The next GSM carries `CounterAdded` on the token with `counter_type` `7`
    (loyalty), the resolving object as `affectorId` and N as
@@ -86,7 +86,9 @@ GSM and gets its loyalty from `CounterAdded` in the next.
   The `TokenCreated` row for that token `MUST` name the resolving spell or
   ability as `affectorId`.
 - <a id="EmpowerJace.parent"></a>**EmpowerJace.parent.** The token's
-  `parentId` `MUST` equal the `affectorId` of its `TokenCreated` row.
+  `parentId` `MUST` equal the `affectorId` of its `TokenCreated` row: the
+  instance ID the resolving spell or ability has in its `ResolutionStart`,
+  even after a spell leaves the stack under a new ID.
 - <a id="EmpowerJace.empty-loyalty"></a>**EmpowerJace.empty-loyalty.** In the
   GSM that creates the token, its `loyalty` field `MUST` be present without a
   value.

@@ -183,6 +183,7 @@ object StateMapper {
         val snap = rawSnap
         snap.objects.forEach { (cardId, card) ->
             card.emblem?.let { editor.emblemLineage.putIfAbsent(cardId, it) }
+            if (card.tokenParentAbilityInstanceId != 0) editor.tokenParentInstanceIds.putIfAbsent(cardId, card.tokenParentAbilityInstanceId)
         }
         val earthbendProjection: (ForgeCardId) -> EarthbendProjection? = { forgeCardId ->
             effectPlanner.earthbend.projectionFor(

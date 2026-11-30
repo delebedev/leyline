@@ -30,6 +30,8 @@ data class ProjectionState(
     val transientLinkedFaceFamilyIds: Set<InstanceId> = emptySet(),
     val tokenGrpIds: Map<Int, Int> = emptyMap(),
     val emblemLineage: Map<ForgeCardId, EmblemSnapshot> = emptyMap(),
+    /** Instance ID of the spell or ability each token was created by, fixed when the token first appears. */
+    val tokenParentInstanceIds: Map<ForgeCardId, Int> = emptyMap(),
     val viewerCursors: Map<SeatId, ViewerProjectionCursor> = emptyMap(),
     val sequence: LogicalSequenceState = LogicalSequenceState(),
 ) {
@@ -51,6 +53,7 @@ data class ProjectionState(
         var transientLinkedFaceFamilyIds = prior.transientLinkedFaceFamilyIds
         val tokenGrpIds = prior.tokenGrpIds.toMutableMap()
         val emblemLineage = prior.emblemLineage.toMutableMap()
+        val tokenParentInstanceIds = prior.tokenParentInstanceIds.toMutableMap()
         val viewerCursors = prior.viewerCursors.toMutableMap()
         private val sequence = LogicalSequencePlanner(prior.sequence)
 
@@ -74,6 +77,7 @@ data class ProjectionState(
                 transientLinkedFaceFamilyIds = transientLinkedFaceFamilyIds.toSet(),
                 tokenGrpIds = tokenGrpIds.toMap(),
                 emblemLineage = emblemLineage.toMap(),
+                tokenParentInstanceIds = tokenParentInstanceIds.toMap(),
                 viewerCursors = viewerCursors.toMap(),
                 sequence = sequence.snapshot(),
             )
