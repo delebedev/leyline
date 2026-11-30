@@ -13,29 +13,6 @@ import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
-private val TIERED_THUNDER_MAGIC_PUZZLE =
-    """
-    [metadata]
-    Name:Tiered Thunder Magic
-    Goal:Destroy Specified Creature
-    Turns:3
-    Difficulty:Easy
-    Description:Cast Thunder Magic and choose the middle Tiered option to deal 4 damage to Grizzly Bears.
-    Targets:Grizzly Bears
-
-    [state]
-    ActivePlayer=Human
-    ActivePhase=Main1
-    HumanLife=20
-    AILife=20
-
-    humanbattlefield=Mountain;Mountain;Mountain;Mountain
-    humanhand=Thunder Magic
-    humanlibrary=Mountain
-    aibattlefield=Grizzly Bears
-    ailibrary=Forest
-    """.trimIndent()
-
 @FixturePinned
 class TieredModalCostTest :
     SessionTest({
@@ -91,7 +68,7 @@ class TieredModalCostTest :
 
         session(
             "Thunder Magic selected middle tier pays the tier cost and resolves",
-            puzzle = TIERED_THUNDER_MAGIC_PUZZLE,
+            puzzleFile = "data/puzzles/tiered-thunder-magic.pzl",
             forgeCatalog = true,
         ) {
             val cto = castSpellUntilCastingTimeOptionsReq("Thunder Magic")

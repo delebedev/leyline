@@ -16,7 +16,7 @@
 [metadata]
 Name:Llanowar Elves Mana
 Goal:Play the Specified Permanent
-Targets:Grizzly Bears
+Targets:Card.namedGrizzly Bears
 Turns:1
 Difficulty:Easy
 Description:Tap Llanowar Elves for the mana needed to cast Grizzly Bears.
