@@ -271,10 +271,7 @@ internal class MatchCutCoordinator(
         defaultOnTimeout: Boolean,
     ): Boolean = interactions.awaitOptional(interaction, sourceCard, timeoutMs, defaultOnTimeout)
 
-    override fun awaitCardName(
-        interaction: BlockingInteraction.CardName,
-        timeoutMs: Long,
-    ): String = interactions.awaitCardName(interaction, timeoutMs)
+    override fun awaitCardName(interaction: BlockingInteraction.CardName): String = interactions.awaitCardName(interaction)
 
     fun submitCardNameAnswer(
         interactionId: String,

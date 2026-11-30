@@ -6,10 +6,8 @@ import forge.game.card.CardCollectionView
 
 /** Shell runtime; live handles remain engine-side and never cross the session boundary. */
 interface BlockingInteractionRuntime {
-    fun awaitCardName(
-        interaction: BlockingInteraction.CardName,
-        timeoutMs: Long,
-    ): String = error("Card-name input requires an interactive runtime")
+    /** Waits for the player's name until it arrives or the match closes; there is no deadline. */
+    fun awaitCardName(interaction: BlockingInteraction.CardName): String = error("Card-name input requires an interactive runtime")
 
     fun awaitOptional(
         interaction: BlockingInteraction.Optional,

@@ -124,16 +124,13 @@ internal class MatchBlockingInteractionRuntime(
         }
     }
 
-    override fun awaitCardName(
-        interaction: BlockingInteraction.CardName,
-        timeoutMs: Long,
-    ): String {
-        if (timeoutMs <= 0) owner.fail(IllegalStateException("Card-name input timed out"))
+    /** Only an answer or match termination completes the window; reconnect re-serves it meanwhile. */
+    override fun awaitCardName(interaction: BlockingInteraction.CardName): String {
         val pending = publish(interaction) { feed, _, planner -> feed.builder.cardNameInteractionBundle(planner, interaction) }
         return try {
-            (await(pending, timeoutMs) as Answer.CardName).value
-        } catch (timeout: TimeoutException) {
-            owner.fail(IllegalStateException("Card-name input timed out", timeout))
+            (pending.future.get() as Answer.CardName).value
+        } catch (ex: ExecutionException) {
+            throw ex.cause ?: ex
         } finally {
             clear(pending)
         }

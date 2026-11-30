@@ -58,7 +58,6 @@ class PlayerControllerStructureTest :
                 "choosePlayerToAssistPayment",
                 "chooseSingleEntityForEffect",
                 "chooseSingleCardFace",
-                "chooseCardName",
                 "chooseSingleSpellForEffect",
                 "chooseSingleStaticAbility",
                 "chooseSomeType",

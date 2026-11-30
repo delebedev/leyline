@@ -45,7 +45,7 @@ class MatchCardNameInputTest :
             val failure = AtomicReference<Throwable>()
             val thread =
                 Thread {
-                    runCatching { owner.awaitCardName(BlockingInteraction.CardName(source, "Choose a card name."), 3_000) }
+                    runCatching { owner.awaitCardName(BlockingInteraction.CardName(source, "Choose a card name.")) }
                         .onSuccess(result::set)
                         .onFailure(failure::set)
                 }.also { it.start() }
@@ -67,42 +67,37 @@ class MatchCardNameInputTest :
             }
         }
 
-        for (close in listOf(false, true)) {
-            test("card-name ${if (close) "shutdown" else "timeout"} wakes the engine without a fallback name") {
-                val board = startPuzzleAtMain1(puzzle)
-                val owner = board.bridge.cutCoordinator
-                owner.drain(SeatId(1))
-                val source =
-                    ForgeCardId(
-                        board.human
-                            .getZone(forge.game.zone.ZoneType.Battlefield)
-                            .cards
-                            .first()
-                            .id,
-                    )
-                val result = AtomicReference<String>()
-                val failure = AtomicReference<Throwable>()
-                val thread =
-                    Thread {
-                        runCatching {
-                            owner.awaitCardName(
-                                BlockingInteraction.CardName(source, "Choose a card name."),
-                                if (close) 3_000 else 200,
-                            )
-                        }.onSuccess(result::set)
-                            .onFailure(failure::set)
-                    }.also { it.start() }
-                val pending = awaitCardNameWindow(owner, failure)
-                if (close) owner.shutdown()
-                thread.join(3_000)
-                assertSoftly {
-                    thread.isAlive shouldBe false
-                    result.get() shouldBe null
-                    failure.get() shouldNotBe null
-                    owner.failure() shouldNotBe null
-                    owner.currentBlockingInteraction() shouldBe null
-                    owner.submitCardNameAnswer(pending.interactionId, pending.gameStateId, "Island") shouldBe false
-                }
+        test("card-name shutdown wakes the engine without a fallback name") {
+            val board = startPuzzleAtMain1(puzzle)
+            val owner = board.bridge.cutCoordinator
+            owner.drain(SeatId(1))
+            val source =
+                ForgeCardId(
+                    board.human
+                        .getZone(forge.game.zone.ZoneType.Battlefield)
+                        .cards
+                        .first()
+                        .id,
+                )
+            val result = AtomicReference<String>()
+            val failure = AtomicReference<Throwable>()
+            val thread =
+                Thread {
+                    runCatching {
+                        owner.awaitCardName(BlockingInteraction.CardName(source, "Choose a card name."))
+                    }.onSuccess(result::set)
+                        .onFailure(failure::set)
+                }.also { it.start() }
+            val pending = awaitCardNameWindow(owner, failure)
+            owner.shutdown()
+            thread.join(3_000)
+            assertSoftly {
+                thread.isAlive shouldBe false
+                result.get() shouldBe null
+                failure.get() shouldNotBe null
+                owner.failure() shouldNotBe null
+                owner.currentBlockingInteraction() shouldBe null
+                owner.submitCardNameAnswer(pending.interactionId, pending.gameStateId, "Island") shouldBe false
             }
         }
     })
