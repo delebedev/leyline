@@ -936,9 +936,9 @@ object ActionMapper {
      * SA win, otherwise the fallback path emits a printed-cost, granted
      * alternative-cost, or best-effort shape. Options that project to the
      * same action identity (`grpId`, `alternativeGrpId`, `abilityGrpId`)
-     * collapse to the first one Forge lists. A command-zone Adventure face and
-     * a modal double-faced back face take their face-selection
-     * action instead of that identity. Unpayable zone casts stay visible
+     * collapse to the first one Forge lists. An Adventure face and a modal
+     * double-faced back face take their face-selection action instead of
+     * that identity. Unpayable zone casts stay visible
      * as inactive actions so automation does not repeatedly submit a cast that
      * Forge will bounce back to the source zone.
      */
@@ -963,12 +963,12 @@ object ActionMapper {
                 var adventure: SpellAbility? = null
                 for ((abilityIndex, sa) in castable.withIndex()) {
                     val executable = canExecute(sa, player)
-                    if (zoneId == ZoneIds.COMMAND && sa.isAdventure) {
+                    if (sa.isAdventure) {
                         val kept = adventure
                         if (kept != null) {
                             accountSameAction(accounting, kept, sa)
                         } else if (
-                            addCommandAdventureCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, accounting, addOffer)
+                            addZoneAdventureCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, accounting, addOffer)
                         ) {
                             adventure = sa
                         }
@@ -1063,14 +1063,15 @@ object ActionMapper {
     }
 
     /**
-     * An Adventure cast from the command zone is the same `CastAdventure` the
-     * hand offers: the commander is the parent card and the Adventure's own
-     * cost carries any commander tax. Routing it through the `Cast` identity
-     * would collapse it into the creature's offer. Returns whether an action
-     * was emitted.
+     * An Adventure cast from a non-hand zone (the command zone, or exile, a
+     * graveyard or the library under a permission) is the same
+     * `CastAdventure` the hand offers: the card is the parent and the
+     * Adventure's own cost carries any tax or permission cost. Routing it
+     * through the `Cast` identity would collapse it into the creature's
+     * offer. Returns whether an action was emitted.
      */
     @Suppress("LongParameterList") // source identity, legality inputs, and offer binding stay coupled.
-    private fun addCommandAdventureCast(
+    private fun addZoneAdventureCast(
         fid: ForgeCardId,
         sa: SpellAbility,
         abilityIndex: Int,
