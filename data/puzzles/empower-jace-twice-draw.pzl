@@ -1,0 +1,33 @@
+# Design Narrative
+# Mechanic: A second empower adds its loyalty to the Jace token the first one created, and the token's -3 loyalty ability draws a card.
+# Forcing: Two Academic Ascents are the only spells and Grizzly Bears their only target; four Plains pay exactly {1}{W} twice. The first empower creates the token with 2 loyalty, the second raises it to 4, which is the least that pays -3.
+# AI behavior: The opponent has no permanents and no choices during the human's Main1.
+# Failure modes:
+#   WIN   = one Jace token holds 4 loyalty, -3 draws Shock, and no second loyalty activation is offered that turn.
+#   LOSE  = a second token appears, the loyalty does not add up, or -3 is not offered or does not draw.
+#   TIMEOUT = a spell or the loyalty ability never reaches stable priority.
+# Card roles:
+#   Academic Ascent — empowering spell, cast twice.
+#   Grizzly Bears — sole creature target.
+#   Plains — exact mana.
+#   Shock — top of the library, the card -3 draws.
+#   Island in hand — keeps a Main1 priority window open after the loyalty ability resolves.
+# Protocol path: cast, target, resolution with token creation and loyalty counters, a second cast adding counters to the same token, loyalty activation, resolution with a draw.
+
+[metadata]
+Name:Empower Jace - Twice Then Draw
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Cast Academic Ascent twice to bring one Jace token to 4 loyalty, then activate its -3.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Academic Ascent;Academic Ascent;Island
+humanbattlefield=Plains;Plains;Plains;Plains;Grizzly Bears
+humanlibrary=Shock;Island;Island;Island
+ailibrary=Forest;Forest;Forest;Forest

@@ -28,3 +28,28 @@ scenarios:
             - annotation_seen: Scry
             - action_not_available: { type: activate, card: Jace Token }
             - stack_empty: true
+  - id: two-empowers-then-draw
+    puzzle: empower-jace-twice-draw
+    run: cast Academic Ascent on Grizzly Bears twice, then activate the Jace token's -3
+    expect: the second empower adds its loyalty to the same Jace token, its -3 draws Shock, and no further loyalty activation is offered this turn
+    steps:
+      - cast: Academic Ascent
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears, count: 1 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Jace Token }
+            - annotation_seen: TokenCreated
+      - cast: Academic Ascent
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears, count: 1 }
+      - resolve_stack: {}
+      - expect:
+          action: { type: activate, card: Jace Token }
+      - activate: { card: Jace Token, ability_index: 1 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Jace Token }
+            - zone_contains: { side: ours, zone: hand, card: Shock }
+            - action_not_available: { type: activate, card: Jace Token }
+            - stack_empty: true
