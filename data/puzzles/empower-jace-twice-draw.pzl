@@ -6,6 +6,7 @@
 #   WIN   = one Jace token holds 4 loyalty, -3 draws Shock, and no second loyalty activation is offered that turn.
 #   LOSE  = a second token appears, the loyalty does not add up, or -3 is not offered or does not draw.
 #   TIMEOUT = a spell or the loyalty ability never reaches stable priority.
+# Assumption: the scenario picks -3 as the second activate row offered for the token, so it relies on -1 being listed first and on one Jace token. The loyalty count of 1 checked right after the activation fails the scenario at that step if the other row was taken.
 # Card roles:
 #   Academic Ascent — empowering spell, cast twice.
 #   Grizzly Bears — sole creature target.

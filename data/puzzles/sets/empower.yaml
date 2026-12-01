@@ -44,12 +44,19 @@ scenarios:
       - target: { side: ours, zone: battlefield, card: Grizzly Bears, count: 1 }
       - resolve_stack: {}
       - expect:
-          action: { type: activate, card: Jace Token }
+          all:
+            - action: { type: activate, card: Jace Token }
+            - annotation_seen:
+                type: Counter
+                details: { counter_type: "7", count: "4" }
       - activate: { card: Jace Token, ability_index: 1 }
       - resolve_stack: {}
       - expect:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Jace Token }
+            - annotation_seen:
+                type: Counter
+                details: { counter_type: "7", count: "1" }
             - zone_contains: { side: ours, zone: hand, card: Shock }
             - action_not_available: { type: activate, card: Jace Token }
             - stack_empty: true
