@@ -14,10 +14,12 @@ import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCostInterface
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
+import leyline.bridge.AdditionalCostChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.ManaRequirementSpec
 import leyline.bridge.handoff.PlayerAction
+import leyline.bridge.hasAdditionalCostChoice
 import leyline.bridge.types.ManaColorMapping
 import leyline.game.data.CardData
 import leyline.game.mapping.ActionMapper
@@ -104,12 +106,16 @@ internal object DeferredCastCostPlanMaterializer {
             }
 
         val childSelections = linkedMapOf<Long, RuntimeActionSelection>()
+        // Only the submitted way's options: another permission or alternative cost is another offer.
+        val promptOptions =
+            if (hasAdditionalCostChoice(card)) AdditionalCostChoices.promptOptions(ability, offer.castCandidates) else emptyList()
         val alternateChoices =
-            if (card.keywords.any { it.original.startsWith("AlternateAdditionalCost") } && offer.castCandidates.size > 1) {
+            if (promptOptions.size > 1) {
                 offer.castCandidates
                     .mapIndexed { index, alternateAbility -> index to alternateAbility }
-                    .filter { (_, alternateAbility) -> hasUsableAlternateCost(alternateAbility) }
-                    .map { (index, alternateAbility) ->
+                    .filter { (_, alternateAbility) ->
+                        promptOptions.any { it === alternateAbility } && hasUsableAlternateCost(alternateAbility)
+                    }.map { (index, alternateAbility) ->
                         val token = nextToken()
                         childSelections[token] =
                             RuntimeActionSelection(

@@ -76,6 +76,9 @@ val Player.exile: PlayerZone get() = PlayerZone(this, ForgeZoneType.Exile)
 /** Library zone of this player as a probe handle. */
 val Player.library: PlayerZone get() = PlayerZone(this, ForgeZoneType.Library)
 
+/** Command zone of this player as a probe handle. */
+val Player.command: PlayerZone get() = PlayerZone(this, ForgeZoneType.Command)
+
 // ----- Zone card access -----
 
 /** Find a card in the zone by name. */

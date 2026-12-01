@@ -42,7 +42,6 @@ Cascade.no-resolution-start
 Cascade.residue
 Cascade.reveal-affector
 Cascade.triggering-object
-Cast.choose-or-cost
 Cast.rails-agree
 CastAdventure.accepted
 CastAdventure.minimal-fields
