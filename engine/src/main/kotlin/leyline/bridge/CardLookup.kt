@@ -90,22 +90,15 @@ fun getAllCastableAbilities(
     val withAddCosts = mutableListOf<SpellAbility>()
     for (sa in baseAbilities) {
         sa.setActivatingPlayer(player)
-        withAddCosts.addAll(GameActionUtil.getAdditionalCostSpell(sa))
+        if (sa.isSpell && hasAdditionalCostChoice(card)) {
+            expanded.addAll(additionalCostOptions(sa, player))
+        } else {
+            withAddCosts.addAll(GameActionUtil.getAdditionalCostSpell(sa))
+        }
     }
     for (sa in withAddCosts) {
         sa.setActivatingPlayer(player)
-        val altCosts = GameActionUtil.getAlternativeCosts(sa, player, false)
-        val (priority, other) =
-            altCosts.partition { altSa ->
-                sa.payCosts != null &&
-                    sa.payCosts.isOnlyManaCost &&
-                    altSa.payCosts != null &&
-                    altSa.payCosts.isOnlyManaCost &&
-                    sa.payCosts.totalMana.compareTo(altSa.payCosts.totalMana) == 1
-            }
-        expanded.addAll(priority)
-        expanded.add(sa)
-        expanded.addAll(other)
+        expanded.addAll(withAlternativeCosts(sa, player))
 
         for (optional in GameActionUtil.getOptionalCostValues(sa)) {
             if (optional.type != OptionalCost.Jumpstart && optional.type != OptionalCost.Retrace) continue
@@ -144,6 +137,51 @@ fun getAllCastableAbilities(
     if (!checkTiming) return expanded
     return expanded.filter { it.canPlay() && it.canCastTiming(player) && permitsFixedCostSpell(it) }
 }
+
+/** A card whose additional cost is a choice of options, such as "discard a card or pay {2}". */
+internal fun hasAdditionalCostChoice(card: Card): Boolean = card.keywords.any { it.original.startsWith("AlternateAdditionalCost") }
+
+/** [sa] followed by its alternative costs and cast permissions; one strictly cheaper in mana alone comes first. */
+private fun withAlternativeCosts(
+    sa: SpellAbility,
+    player: Player,
+): List<SpellAbility> {
+    val (priority, other) =
+        GameActionUtil.getAlternativeCosts(sa, player, false).partition { altSa ->
+            sa.payCosts != null &&
+                sa.payCosts.isOnlyManaCost &&
+                altSa.payCosts != null &&
+                altSa.payCosts.isOnlyManaCost &&
+                sa.payCosts.totalMana.compareTo(altSa.payCosts.totalMana) == 1
+        }
+    return priority + sa + other
+}
+
+/**
+ * One ability per additional-cost option of each way to cast [sa]. Forge applies the
+ * option to the ability being cast, after its alternative cost or cast permission,
+ * and keeps an option only where that ability is castable. Options are therefore
+ * built on each alternative cost and permission: a commander in the command zone
+ * is castable only through its permission, so options built on its printed
+ * ability alone would all be dropped.
+ */
+private fun additionalCostOptions(
+    sa: SpellAbility,
+    player: Player,
+): List<SpellAbility> =
+    withAlternativeCosts(sa, player).flatMap { cast ->
+        cast.setActivatingPlayer(player)
+        val options = GameActionUtil.getAdditionalCostSpell(cast)
+        options.forEach { it.setActivatingPlayer(player) }
+        if (cast !== sa) return@flatMap options
+        options +
+            options.flatMap { option ->
+                GameActionUtil
+                    .getOptionalCostValues(option)
+                    .filter { it.type == OptionalCost.Jumpstart || it.type == OptionalCost.Retrace }
+                    .map { optional -> GameActionUtil.addOptionalCosts(option, listOf(optional)).also { it.setActivatingPlayer(player) } }
+            }
+    }
 
 internal fun permitsFixedCostSpell(ability: SpellAbility): Boolean {
     if (!ability.hasParam("ValidAfterStack")) return true

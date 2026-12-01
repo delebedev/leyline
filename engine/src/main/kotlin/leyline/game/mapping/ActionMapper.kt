@@ -21,6 +21,7 @@ import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.disambiguateActionCatalog
 import leyline.bridge.handoff.forgeAbility
+import leyline.bridge.hasAdditionalCostChoice
 import leyline.bridge.isSuspendHandAction
 import leyline.bridge.offerShape
 import leyline.bridge.types.AbilityLookup
@@ -898,7 +899,7 @@ object ActionMapper {
         // Hand special actions (suspend) are not casts of the card.
         val castable = allCastable.filterNot(::isSuspendHandAction)
         castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
-        if (card.keywords.none { it.original.startsWith("AlternateAdditionalCost") }) {
+        if (!hasAdditionalCostChoice(card)) {
             return castable.firstOrNull()
         }
         return castable
@@ -923,7 +924,7 @@ object ActionMapper {
         player: Player,
         cardData: CardData?,
     ): List<ManaRequirement> =
-        if (card.keywords.any { it.original.startsWith("AlternateAdditionalCost") }) {
+        if (hasAdditionalCostChoice(card)) {
             CastDisplayCost.requirements(null, player, cardData)
         } else {
             CastDisplayCost.requirements(sa, player, cardData)
@@ -961,7 +962,8 @@ object ActionMapper {
                 val emitted = mutableMapOf<Triple<Int, Int, Int>, SpellAbility>()
                 var backFace: SpellAbility? = null
                 var adventure: SpellAbility? = null
-                for ((abilityIndex, sa) in castable.withIndex()) {
+                val choiceVariants = suppressZoneAdditionalCostVariants(forgeCard, castable, accounting)
+                for ((abilityIndex, sa) in castable.withIndex().filterNot { (_, sa) -> sa in choiceVariants }) {
                     val executable = canExecute(sa, player)
                     if (zoneId == ZoneIds.COMMAND && sa.isAdventure) {
                         val kept = adventure
@@ -1980,7 +1982,8 @@ object ActionMapper {
 
     /**
      * Another of [primary]'s additional-cost options. Forge lists one castable ability per option of an
-     * `AlternateAdditionalCost` card; the hand offers one Cast and asks for the option after it is submitted.
+     * `AlternateAdditionalCost` card and per way to cast it; each way is offered as one Cast and asks for the
+     * option after it is submitted.
      */
     private fun isAdditionalCostVariant(
         card: Card,
@@ -1990,11 +1993,36 @@ object ActionMapper {
         primary != null &&
             sa !== primary &&
             sa.isSpell &&
-            sa.alternativeCost == null &&
+            sa.alternativeCost == primary.alternativeCost &&
+            sa.mayPlay == primary.mayPlay &&
             !sa.isCastFaceDown &&
             sa.cardStateName == primary.cardStateName &&
             sa.definitionId == primary.definitionId &&
-            card.keywords.any { it.original.startsWith("AlternateAdditionalCost") }
+            hasAdditionalCostChoice(card)
+
+    /**
+     * Suppresses and returns the additional-cost options a non-hand zone does not offer. Each way to cast an
+     * `AlternateAdditionalCost` card is offered once, through the option with the least mana as in
+     * [choosePrimaryHandCastAbility]; the others are its [isAdditionalCostVariant]s.
+     */
+    private fun suppressZoneAdditionalCostVariants(
+        card: Card,
+        castable: List<SpellAbility>,
+        accounting: OfferAccounting,
+    ): Set<SpellAbility> {
+        if (!hasAdditionalCostChoice(card)) return emptySet()
+        val primaries =
+            castable
+                .filter { it.isSpell && !it.isCastFaceDown }
+                .groupBy { listOf(it.cardStateName, it.definitionId, it.alternativeCost, it.mayPlay) }
+                .values
+                .map { options -> options.minBy { it.payCosts?.totalMana?.cmc ?: Int.MAX_VALUE } }
+        val variants = castable.filter { sa -> primaries.any { isAdditionalCostVariant(card, sa, it) } }
+        variants.forEach { accounting.suppress(it, OfferSuppression.AdditionalCostChoice) }
+        return java.util.Collections
+            .newSetFromMap(java.util.IdentityHashMap<SpellAbility, Boolean>())
+            .apply { addAll(variants) }
+    }
 
     private fun suppressAdditionalCostVariants(
         card: Card,
