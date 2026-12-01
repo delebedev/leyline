@@ -561,6 +561,16 @@ grouped by family, then by entity.
     Adventure face and `facetId` naming the parent.
   - Leyline: sets `grpId` to the permanent face and sends no `facetId`.
   - Owner: `ActionMapper.buildAdventureAction`
+- **`absent`** — [Offer](actions/CastAdventure.md#offer), cast through another card's permission
+  - Contract: an offer to cast the Adventure from exile through another
+    card's permission adds `sourceId` and `abilityGrpId`; what they name is
+    an open point.
+  - Leyline: offers `CastAdventure` from exile, a graveyard, the library and
+    the command zone with the hand's fields only; no offer carries
+    `sourceId` or `abilityGrpId`. An Adventure cast under a granted or
+    keyword alternative cost, such as Airbend, shows that cost but carries
+    no `alternativeGrpId`, while the creature's `Cast` beside it does.
+  - Owner: `ActionMapper.addZoneAdventureCast`
 
 #### CastOmen
 

@@ -165,6 +165,7 @@ object ObjectMapper {
      * Only base card fields are included — P/T, tapped, sickness from [CardSnapshot].
      * Ability rows follow normal projection: [keywordGrants] and [grantedAbilities]
      * that survive the card's ability removals are kept, and removed printed rows are omitted.
+     * A face-down creature keeps the same face-down shape as in [buildFromSnapshot].
      * The client uses the DeclareAttackersReq/DeclareBlockersReq re-prompt
      * (not object state) to track provisional selections.
      */
@@ -188,6 +189,18 @@ object ObjectMapper {
                 GameObjectType.Card
             }
         val extrinsicKws = cardSnap.survivingKeywordGrants(keywordGrants).mapNotNull { it.resolvedAbilityGrpId }
+        if (isProjectedFaceDown(cardSnap, zoneId)) {
+            return buildFaceDownObject(
+                cardSnap,
+                instanceId,
+                zoneId,
+                ownerSeatId,
+                cardProto,
+                extrinsicKws,
+                cardSnap.survivingGrantedAbilities(grantedAbilities),
+                withCombat = false,
+            )
+        }
         return cardProto
             .buildObjectInfo(cardSnap.grpId, extrinsicKeywordGrpIds = extrinsicKws + cardSnap.mergedComponentAbilityGrpIds)
             .setInstanceId(instanceId)
@@ -201,6 +214,55 @@ object ObjectMapper {
             .apply {
                 applyGrantedAbilities(cardSnap.survivingGrantedAbilities(grantedAbilities))
                 applyComponentOriginsAndRemovals(cardSnap, cardProto, extrinsicKws.size, hasEarthbend = false)
+            }.build()
+    }
+
+    /** Whether [cardSnap] projects as a face-down object in [zoneId]; face-down exile has its own projection. */
+    private fun isProjectedFaceDown(
+        cardSnap: CardSnapshot,
+        zoneId: Int,
+    ): Boolean = cardSnap.faceDownKind != null || cardSnap.isFaceDown && (cardSnap.isOnBattlefield || zoneId == ZoneIds.STACK)
+
+    /**
+     * The one face-down object shape for every projection path: it conceals printed identity,
+     * is private to its controller, and keeps mechanic-specific intrinsic abilities and
+     * established keyword and ability grants (protocol: FaceDown.self-envelope).
+     * [withCombat] applies the committed combat role; provisional combat rows add their own.
+     */
+    @Suppress("LongParameterList")
+    private fun buildFaceDownObject(
+        cardSnap: CardSnapshot,
+        instanceId: Int,
+        zoneId: Int,
+        ownerSeatId: Int,
+        cardProto: CardProtoBuilder,
+        extrinsicKeywordGrpIds: List<Int>,
+        grantedAbilities: List<EffectTracker.TrackedGrantedAbility>,
+        withCombat: Boolean,
+    ): GameObjectInfo {
+        val hasIntrinsicWard =
+            when (cardSnap.faceDownKind) {
+                leyline.game.snapshot.FaceDownKind.Cloak, leyline.game.snapshot.FaceDownKind.Disguise -> true
+                leyline.game.snapshot.FaceDownKind.ManifestDread, leyline.game.snapshot.FaceDownKind.Morph, null -> false
+            }
+        return cardProto
+            .buildFaceDownObjectInfo(cardSnap.grpId, hasIntrinsicWard, extrinsicKeywordGrpIds)
+            .setInstanceId(instanceId)
+            .setType(GameObjectType.Card)
+            .setZoneId(zoneId)
+            .setVisibility(Visibility.Private)
+            .setOwnerSeatId(ownerSeatId)
+            .setControllerSeatId(cardSnap.controller.value)
+            .addViewers(cardSnap.controller.value)
+            .apply {
+                applyFaceDownCharacteristics(cardSnap)
+                if (withCombat) cardSnap.combatRole?.let { applyCombatFromSnapshot(it) }
+                applyGrantedAbilities(grantedAbilities)
+                if (cardSnap.isOnBattlefield) {
+                    setIsTapped(cardSnap.tapped)
+                    setHasSummoningSickness(cardSnap.hasSickness)
+                    if (cardSnap.damage > 0) setDamage(cardSnap.damage)
+                }
             }.build()
     }
 
@@ -280,33 +342,17 @@ object ObjectMapper {
                 ).build()
         }
         val extrinsicKws = cardSnap.survivingKeywordGrants(keywordSnapshot[instanceId].orEmpty()).mapNotNull { it.resolvedAbilityGrpId }
-        // Face-down objects conceal printed identity while retaining
-        // mechanic-specific intrinsic abilities and established keyword grants.
-        if (cardSnap.faceDownKind != null || cardSnap.isFaceDown && (cardSnap.isOnBattlefield || zoneId == ZoneIds.STACK)) {
-            val hasIntrinsicWard =
-                when (cardSnap.faceDownKind) {
-                    leyline.game.snapshot.FaceDownKind.Cloak, leyline.game.snapshot.FaceDownKind.Disguise -> true
-                    leyline.game.snapshot.FaceDownKind.ManifestDread, leyline.game.snapshot.FaceDownKind.Morph, null -> false
-                }
-            return cardProto
-                .buildFaceDownObjectInfo(cardSnap.grpId, hasIntrinsicWard, extrinsicKws)
-                .setInstanceId(instanceId)
-                .setType(GameObjectType.Card)
-                .setZoneId(zoneId)
-                .setVisibility(Visibility.Private)
-                .setOwnerSeatId(ownerSeatId)
-                .setControllerSeatId(cardSnap.controller.value)
-                .addViewers(cardSnap.controller.value)
-                .apply {
-                    applyFaceDownCharacteristics(cardSnap)
-                    cardSnap.combatRole?.let { applyCombatFromSnapshot(it) }
-                    applyGrantedAbilities(grantedAbilitySnapshot[instanceId].orEmpty())
-                    if (cardSnap.isOnBattlefield) {
-                        setIsTapped(cardSnap.tapped)
-                        setHasSummoningSickness(cardSnap.hasSickness)
-                        if (cardSnap.damage > 0) setDamage(cardSnap.damage)
-                    }
-                }.build()
+        if (isProjectedFaceDown(cardSnap, zoneId)) {
+            return buildFaceDownObject(
+                cardSnap,
+                instanceId,
+                zoneId,
+                ownerSeatId,
+                cardProto,
+                extrinsicKws,
+                grantedAbilitySnapshot[instanceId].orEmpty(),
+                withCombat = true,
+            )
         }
 
         val isStackCopySpell = zoneId == ZoneIds.STACK && cardSnap.isCopyToken
