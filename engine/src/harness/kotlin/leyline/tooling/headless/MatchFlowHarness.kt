@@ -1799,6 +1799,9 @@ class MatchFlowHarness(
     /** Library zone of [this] player as a probe handle. */
     val Player.library: PlayerZone get() = PlayerZone(this, ZoneType.Library)
 
+    /** Command zone of [this] player as a probe handle. */
+    val Player.command: PlayerZone get() = PlayerZone(this, ZoneType.Command)
+
     /**
      * Resolve a card by name within this (player, zone) handle to its
      * instanceId, so call sites read like a path:
