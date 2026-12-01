@@ -960,20 +960,16 @@ object ActionMapper {
                 val castable = candidates?.forCard(forgeCard)?.casts ?: emptyList()
                 val emitted = mutableMapOf<Triple<Int, Int, Int>, SpellAbility>()
                 var backFace: SpellAbility? = null
-                var adventure: SpellAbility? = null
+                var adventuresDone = false
                 for ((abilityIndex, sa) in castable.withIndex()) {
-                    val executable = canExecute(sa, player)
                     if (sa.isAdventure) {
-                        val kept = adventure
-                        if (kept != null) {
-                            accountSameAction(accounting, kept, sa)
-                        } else if (
-                            addZoneAdventureCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, accounting, addOffer)
-                        ) {
-                            adventure = sa
+                        if (!adventuresDone) {
+                            adventuresDone = true
+                            addZoneAdventureOptions(fid, castable, snap, builder, bridge, player, accounting, addOffer)
                         }
                         continue
                     }
+                    val executable = canExecute(sa, player)
                     if (isMdfcBackSpell(sa)) {
                         val emittedBackFace = backFace
                         if (emittedBackFace == null) {
@@ -1060,6 +1056,39 @@ object ActionMapper {
             else -> return false
         }
         return true
+    }
+
+    /**
+     * Every Adventure option of a card projects to one `CastAdventure`. Several
+     * permissions can each list one; a payable option wins over an unpayable
+     * one, otherwise the first Forge lists. The others are the same action.
+     */
+    @Suppress("LongParameterList") // source identity, legality inputs, and offer binding stay coupled.
+    private fun addZoneAdventureOptions(
+        fid: ForgeCardId,
+        castable: List<SpellAbility>,
+        snap: GsmSnapshot,
+        builder: ActionsAvailableReq.Builder,
+        bridge: GameBridge,
+        player: Player,
+        accounting: OfferAccounting,
+        addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
+    ) {
+        val options =
+            castable
+                .withIndex()
+                .filter { it.value.isAdventure }
+                .map { Triple(it.index, it.value, canExecute(it.value, player)) }
+                .sortedByDescending { it.third }
+        var kept: SpellAbility? = null
+        for ((abilityIndex, sa, executable) in options) {
+            val emitted = kept
+            if (emitted != null) {
+                accountSameAction(accounting, emitted, sa)
+            } else if (addZoneAdventureCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, accounting, addOffer)) {
+                kept = sa
+            }
+        }
     }
 
     /**

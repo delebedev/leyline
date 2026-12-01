@@ -567,7 +567,9 @@ grouped by family, then by entity.
     an open point.
   - Leyline: offers `CastAdventure` from exile, a graveyard, the library and
     the command zone with the hand's fields only; no offer carries
-    `sourceId` or `abilityGrpId`.
+    `sourceId` or `abilityGrpId`. An Adventure cast under a granted or
+    keyword alternative cost, such as Airbend, shows that cost but carries
+    no `alternativeGrpId`, while the creature's `Cast` beside it does.
   - Owner: `ActionMapper.addZoneAdventureCast`
 
 #### CastOmen

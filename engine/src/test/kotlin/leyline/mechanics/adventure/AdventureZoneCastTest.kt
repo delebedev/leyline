@@ -79,6 +79,10 @@ class AdventureZoneCastTest :
                     creature.cost(ManaColor.Red_afc9) shouldBe 1
                     adventure.cost(ManaColor.Generic) shouldBe 1
                     adventure.cost(ManaColor.Red_afc9) shouldBe 1
+                } else {
+                    // A life-paid cast shows no mana cost on either face.
+                    creature.manaCostList.sumOf { it.count } shouldBe 0
+                    adventure.manaCostList.sumOf { it.count } shouldBe 0
                 }
             }
         }
