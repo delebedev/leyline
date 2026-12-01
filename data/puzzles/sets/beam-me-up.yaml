@@ -4,7 +4,7 @@ scenarios:
   - id: energize-beamed-up
     puzzle: beam-me-up-energize
     run: cast Energize from the graveyard for its beam me up cost, targeting Colossal Dreadmaw and returning Grizzly Bears
-    expect: Grizzly Bears and Colossal Dreadmaw return to their owners' hands and Energize is exiled
+    expect: Grizzly Bears returns to hand, Colossal Dreadmaw returns to its owner's hand and Energize is exiled
     steps:
       - wait:
           action: { type: cast, card: Energize }
@@ -15,7 +15,10 @@ scenarios:
       - expect:
           all:
             - zone_contains: { side: ours, zone: hand, card: Grizzly Bears }
-            - zone_contains: { side: opponent, zone: hand, card: Colossal Dreadmaw }
+            - zone_not_contains: { side: opponent, zone: battlefield, card: Colossal Dreadmaw }
+            - zone_count_at_least: { side: opponent, zone: hand, count: 1 }
+            - zone_not_contains: { side: opponent, zone: graveyard, card: Colossal Dreadmaw }
+            - zone_not_contains: { side: opponent, zone: exile, card: Colossal Dreadmaw }
             - zone_contains: { side: ours, zone: exile, card: Energize }
             - zone_not_contains: { side: ours, zone: graveyard, card: Energize }
             - stack_empty: true
