@@ -1450,7 +1450,7 @@ class BundleBuilder(
                     val iid = bridge.getOrAllocInstanceId(fid).value
                     if (iid !in includedInstanceIds) continue
                     val cardSnap = snap.objects[fid] ?: continue
-                    // A provisional row is public and carries the printed identity; another player's face-down creature keeps no echo row.
+                    // A face-down row is private to its controller, so another player's face-down creature keeps no echo row.
                     if (cardSnap.isFaceDown && cardSnap.controller.value != seatId) continue
 
                     objects.add(
