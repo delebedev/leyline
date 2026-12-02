@@ -70,6 +70,10 @@ private val PRINTING_SUFFIX_REGEX = Regex("""\s*\(([A-Za-z0-9]+)\)\s*([^\s()|]+)
 private val TRAILING_TAG_REGEX = Regex("""\s*\[([^\[\]]*)\]\s*$""")
 private val LEADING_TAG_REGEX = Regex("""^\[([^\[\]]*)\]\s+(\S.*)$""")
 private val TRAILING_LABEL_REGEX = Regex("""\s*\^[^^]*\^\s*$""")
+private val COMMENT_COMMANDER_REGEX = Regex("""!\s*Commander\b""", RegexOption.IGNORE_CASE)
+private val SPACE_RUN_REGEX = Regex("""[\p{Zs}\t]+""")
+private val INVISIBLE_REGEX = Regex("""[\uFEFF\u200B\u200C\u200D\u2060]""")
+private val LEADING_SET_REGEX = Regex("""^([A-Z0-9]{2,6})(?:[#:-]\S*)?$""")
 private val TAG_MODIFIER_REGEX = Regex("""\{[^}]*\}""")
 private val HEADER_COUNT_REGEX = Regex("""\s*\(\d+\)$""")
 private val METADATA_ENTRY_REGEX = Regex("""^[^=]+=.*$""")
@@ -98,7 +102,7 @@ private class DecklistReader {
     private var csvColumns: CsvColumns? = null
 
     fun read(rawLine: String) {
-        val line = rawLine.trim()
+        val line = rawLine.replace(INVISIBLE_REGEX, "").replace(SPACE_RUN_REGEX, " ").trim()
         if (line.isBlank()) {
             leaveCommandBlock()
             return
@@ -184,13 +188,19 @@ private fun DecklistSection.isCommandBlock() = this == DecklistSection.Commander
  *   `1492★`, `1p`) with or without space after the set code, and foil/etched
  *   markers (`*F*`, `*E*`);
  * - category tags written before or after the card, `[Land]`, `[Ramp,Removal]`,
- *   `[Commander{top}]`, and trailing `^label^` groups. A `Commander`,
+ *   `[Commander{top}]`, and trailing `^label^` groups. Between quantity and
+ *   name an upper-case bracket such as `1 [C21] Name` is the set code instead. A `Commander`,
  *   `Companion`, `Sideboard` or `Maybeboard` tag moves that card to that
  *   section; other tags are dropped. `*CMDR*` marks a commander;
+ * - a trailing ` # comment`, dropped whole, where `!Commander` marks a
+ *   commander unless a section tag on the card says otherwise;
  * - straight or curly double quotes around the name;
  * - an `SB:` prefix for a sideboard card;
  * - CSV rows `N,Name` or `N,"Name, With Comma"`, and a header row naming the
  *   `Count`/`Quantity` and `Name` columns when the columns are in another order.
+ *
+ * Tabs and Unicode spaces count as single spaces; byte-order marks and
+ * zero-width characters are ignored.
  *
  * Section headers are bare or bracketed `Deck`, `Main`, `Mainboard`, `Side`,
  * `Sideboard`, `Commander(s)`, `Companion(s)` or `Maybeboard`, with an optional
@@ -220,6 +230,7 @@ private data class ParsedLine(
     val quantity: Int,
     val text: String,
     val sideboardPrefix: Boolean = false,
+    val leadingSetCode: String? = null,
 )
 
 private data class SectionTag(
@@ -229,7 +240,9 @@ private data class SectionTag(
 
 /** Strip tags, markers and printing details from the name text; report the section a tag selects. */
 private fun ParsedLine.withTags(): Pair<DecklistEntry, SectionTag> {
-    var raw = text
+    // A comment is free text: only `!Commander` in it selects a section.
+    val commentStart = commentStart(text)
+    var raw = if (commentStart < 0) text else text.substring(0, commentStart)
     val tags = mutableListOf<String>()
     // Exports append tags, labels and markers in no fixed order; peel them off the end one at a time.
     while (true) {
@@ -240,10 +253,31 @@ private fun ParsedLine.withTags(): Pair<DecklistEntry, SectionTag> {
         if (cut === commander) tags += "Commander"
         raw = raw.substring(0, cut.range.first)
     }
-    val (name, setCode) = splitPrinting(raw)
+    // Listed last: a section tag written on the card, `[Maybeboard]` included, outranks the comment.
+    if (commentStart >= 0 && COMMENT_COMMANDER_REGEX.containsMatchIn(text.substring(commentStart))) tags += "Commander"
+    val (name, printedSetCode) = splitPrinting(raw)
+    val setCode = printedSetCode ?: leadingSetCode
     val sectionTag = tags.flatMap { it.split(',') }.map { it.replace(TAG_MODIFIER_REGEX, "").trim() }.sectionTag()
     val tag = if (sideboardPrefix && sectionTag == SectionTag()) SectionTag(DecklistSection.Sideboard) else sectionTag
     return DecklistEntry(DecklistSection.Main, quantity, name, setCode) to tag
+}
+
+/**
+ * Index of the space before a ` #` comment, or -1. A `#` inside a `^label^`
+ * group or a `[tag]` (such as an Archidekt colour `^Have,#37d67a^`) is not one.
+ */
+private fun commentStart(text: String): Int {
+    var inLabel = false
+    var bracketDepth = 0
+    text.forEachIndexed { i, c ->
+        when {
+            c == '^' -> inLabel = !inLabel
+            c == '[' -> bracketDepth++
+            c == ']' && bracketDepth > 0 -> bracketDepth--
+            c == '#' && !inLabel && bracketDepth == 0 && i > 0 && text[i - 1].isWhitespace() -> return i - 1
+        }
+    }
+    return -1
 }
 
 private fun List<String>.sectionTag(): SectionTag {
@@ -288,7 +322,21 @@ private fun parseCardLine(
         errors += "Invalid quantity on line: $rawLine"
         return null
     }
-    return ParsedLine(quantity, match.groupValues[2], sideboard).checkedName(rawLine, errors)
+    // `1 [SET] Name`: a bracket after the quantity is a section or category tag, carried after the name,
+    // or else an upper-case set code with an optional collector number (`[C21]`, `[M21#123]`).
+    val leading = LEADING_TAG_REGEX.matchEntire(match.groupValues[2])
+    val label = leading?.groupValues?.get(1)?.trim()
+    val setCode =
+        label
+            ?.takeUnless { SECTION_LABEL_REGEX.matches(it) || CATEGORY_LABEL_REGEX.matches(it) }
+            ?.let { LEADING_SET_REGEX.matchEntire(it)?.groupValues?.get(1) }
+    val text =
+        when {
+            leading == null -> match.groupValues[2]
+            setCode != null -> leading.groupValues[2]
+            else -> "${leading.groupValues[2]} [$label]"
+        }
+    return ParsedLine(quantity, text, sideboard, setCode).checkedName(rawLine, errors)
 }
 
 private fun ParsedLine.checkedName(

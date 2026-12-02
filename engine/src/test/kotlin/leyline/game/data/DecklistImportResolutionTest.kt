@@ -99,6 +99,44 @@ class DecklistImportResolutionTest :
             }
         }
 
+        test("names typed without accents, punctuation or matching dashes and spaces resolve to their cards") {
+            val repo = ForgeCardRepository.open()
+            val cards =
+                repo.resolveDecklistText(
+                    """
+                    1 Lim-Dul the Necromancer
+                    1 Ifh-Biff Efreet
+                    1 Atraxa Praetors Voice
+                    1 Kongming, "Sleeping Dragon"
+                    1 Curse–Marred Demon
+                    1 Freyalise`s Charm
+                    1 Lightning Bolt.
+                    1 Ratonhnhake${"\uA789"}ton
+                    1 Gloin the Mighty // Easy Pickings
+                    """.trimIndent(),
+                )
+
+            repo.namesOf(cards.mainDeck) shouldContainExactly
+                listOf(
+                    "Lim-Dûl the Necromancer",
+                    "Ifh-Bíff Efreet",
+                    "Atraxa, Praetors' Voice",
+                    "Kongming, \"Sleeping Dragon\"",
+                    "Curse-Marred Demon",
+                    "Freyalise's Charm",
+                    "Lightning Bolt",
+                    "Ratonhnhaké:ton",
+                    "Glóin the Mighty",
+                )
+        }
+
+        test("a name that writes a comma or dash the card lacks stays unresolved") {
+            val repo = ForgeCardRepository.open()
+            val ex = shouldThrow<DecklistException> { repo.resolveDecklistText("1 Glimpse, the Unthinkable\n1 Lava-Axe") }
+
+            ex.errors shouldContainExactly listOf("Card not found: Glimpse, the Unthinkable", "Card not found: Lava-Axe")
+        }
+
         test("a near-miss name stays a named resolution error") {
             val repo = ForgeCardRepository.open()
             val ex = shouldThrow<DecklistException> { repo.resolveDecklistText("1 Wulfgar of Icewind") }

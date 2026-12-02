@@ -117,14 +117,14 @@ class ForgeCardRepositoryTest :
             }
         }
 
-        test("deck entry resolves typographic apostrophes without discarding punctuation") {
+        test("deck entry resolves typographic or missing apostrophes") {
             val repo = ForgeCardRepository.open()
             assertSoftly {
                 listOf("Commander's Plate", "Arcum's Astrolabe", "Urza's Saga").forEach { name ->
                     val canonical = requireNotNull(repo.findGrpIdByName(name))
                     repo.findDeckGrpIdByName(name.replace('\'', '\u2019')) shouldBe canonical
                     repo.findDeckGrpIdByNameAndSet(name.lowercase().replace('\'', '\u2019'), "") shouldBe canonical
-                    repo.findDeckGrpIdByName(name.replace("'", "")) shouldBe null
+                    repo.findDeckGrpIdByName(name.replace("'", "")) shouldBe canonical
                 }
                 val galleon = requireNotNull(repo.findGrpIdByName("Conqueror's Galleon"))
                 repo.findDeckGrpIdByName("Conqueror\u2019s Foothold") shouldBe galleon

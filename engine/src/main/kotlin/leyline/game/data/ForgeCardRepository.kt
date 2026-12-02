@@ -68,6 +68,20 @@ class ForgeCardRepository private constructor(
             .flatMap { (parentName, names) -> names.map { it.name to (parentName to it) } }
             .toMap()
     private val flavorParentsByLookup = flavorsByName.entries.associate { (name, flavor) -> lookupKey(name) to flavor.first }
+
+    private val looseDeckNames: LooseDeckNames by lazy {
+        LooseDeckNames(
+            listOf(
+                cardIndexByName.keys.map { it to it },
+                buildList {
+                    faceAliases.values.flatten().forEach { add(it.name to it.parentName) }
+                    combinedNamesByParent.forEach { (parentName, combinedName) -> combinedName?.let { add(it to parentName) } }
+                    flavorsByName.forEach { (name, flavor) -> add(name to flavor.first) }
+                },
+            ),
+        )
+    }
+
     private val faceAliasById =
         faceAliases.values.flatten().associateBy { alias -> catalogIdentityIds.getValue(alias.identityKey) }
     internal val identityKeys = primaryNameById.mapValuesTo(linkedMapOf()) { (_, name) -> "card:$name" }
@@ -444,10 +458,16 @@ class ForgeCardRepository private constructor(
         return if (alias.canonicalizeToParent) parentId else catalogIdentityIds[alias.identityKey]
     }
 
+    /**
+     * A name as written, then with exporter multi-face separators, then compared
+     * by letters and digits: typed or pasted names drop accents, apostrophes,
+     * commas and inner quotes, or swap in other dashes and spaces.
+     */
     @Synchronized
     override fun findDeckGrpIdByName(name: String): Int? =
         deckParentName(name)?.let { findGrpIdByName(it) }
             ?: canonicalMultiFaceName(name)?.let { deckParentName(it) }?.let { findGrpIdByName(it) }
+            ?: looseDeckNames.parentName(name)?.let { findGrpIdByName(it) }
 
     /**
      * The catalog name a deck entry's name identifies. Faces, combined

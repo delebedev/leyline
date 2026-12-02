@@ -218,6 +218,90 @@ class DecklistTest :
                 )
         }
 
+        test("reads deck comments, bracketed printings and Unicode spaces around a name") {
+            val entries =
+                parseDecklist(
+                    listOf(
+                        "1 Sol Ring # !Commander",
+                        "1 [C21] Arcane Signet",
+                        "1\u00a0Mind\u00a0Stone\t# ramp",
+                        "4\tLightning Bolt",
+                        "1 Sungrass Prairie ^Have,#37d67a^",
+                    ).joinToString("\n"),
+                ).entries
+
+            entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Commander, 1, "Sol Ring"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet", "C21"),
+                    DecklistEntry(DecklistSection.Main, 1, "Mind Stone"),
+                    DecklistEntry(DecklistSection.Main, 4, "Lightning Bolt"),
+                    DecklistEntry(DecklistSection.Main, 1, "Sungrass Prairie"),
+                )
+        }
+
+        test("a comment is dropped whole and only its !Commander marker selects a section") {
+            val entries =
+                parseDecklist(
+                    """
+                    1 Sol Ring # keep [draft] for later
+                    1 Arcane Signet # note [Sideboard]
+                    1 Mind Stone [Ramp] # !Commander [Sideboard]
+                    1 Negate [Sideboard] # answers ^blue^
+                    """.trimIndent(),
+                ).entries
+
+            entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
+                    DecklistEntry(DecklistSection.Commander, 1, "Mind Stone"),
+                    DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                )
+        }
+
+        test("a bracket after the quantity is a set hint unless it names a section or category") {
+            parseDecklist(
+                """
+                1 [M21#123] Sol Ring [Ramp]
+                1 [Sideboard] Negate
+                1 [Creatures] Llanowar Elves
+                1 [Card Draw] Brainstorm
+                1 [Ramp] Arcane Signet
+                """.trimIndent(),
+            ).entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring", "M21"),
+                    DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                    DecklistEntry(DecklistSection.Main, 1, "Llanowar Elves"),
+                    DecklistEntry(DecklistSection.Main, 1, "Brainstorm"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
+                )
+        }
+
+        test("a section tag on the card outranks a !Commander comment") {
+            parseDecklist(
+                """
+                1 Sol Ring [Maybeboard] # !Commander
+                1 Negate [Sideboard] # !Commander
+                1 Mind Stone # !Commander
+                """.trimIndent(),
+            ).entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                    DecklistEntry(DecklistSection.Commander, 1, "Mind Stone"),
+                )
+        }
+
+        test("byte-order marks and zero-width characters are ignored") {
+            parseDecklist("\uFEFF1 Sol Ring\n2 Light\u200Bning Bolt\u200B\n\u200B\n1 Mind\u2060 Stone").entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring"),
+                    DecklistEntry(DecklistSection.Main, 2, "Lightning Bolt"),
+                    DecklistEntry(DecklistSection.Main, 1, "Mind Stone"),
+                )
+        }
+
         test("a CSV header with padded column names sets the columns") {
             parseDecklist("Name , Quantity\nSol Ring,2\n\"Grenzo, Dungeon Warden\" , 1").entries shouldBe
                 listOf(
