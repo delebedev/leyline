@@ -25,7 +25,7 @@ object because it combines several layers:
 - Zone orchestration: walk hand, battlefield, graveyard, exile, command, and room-door sources.
 - Legality and cost support: can-pay checks, effective-cost computation, hybrid/two-generic fallback, snow handling, and auto-tap solutions.
 - Wire construction: exact `Action` field envelopes, active vs inactive placement, mana requirements, and GSM stripping.
-- Mechanic rails: alt-cost casts, room doors, Adventure/Omen, disguise face-up, and graveyard activations.
+- Mechanic rails: alt-cost casts, room doors, Adventure/Omen, disguise face-up, and activations from non-hand source zones (graveyard, exile, command, library).
 
 Recent action work has mostly touched cost and action-rail seams: mana color
 mapping, two-generic hybrid costs, Convoke/Improvise display, room action
@@ -144,7 +144,7 @@ It may own:
 - `buildActivateManaAction`.
 - `emitPlayableNonManaActivatedAbilities`.
 - `emitActivatedAbilityAction`.
-- Per-card graveyard activation emission if the context boundary is ready.
+- Per-card activation emission for non-hand source zones if the context boundary is ready.
 - Ability id and unique ability id resolution helpers.
 - Produced-mana color collection if it did not move with the cost helper.
 - The existing `ActivatedActionEnvelope` distinction between permanent-source
@@ -153,15 +153,15 @@ It may own:
 It must preserve explicit field-shape differences:
 
 - Battlefield activations include source identity and may set `shouldStop`.
-- Hand-zone and graveyard activations omit source identity fields.
-- Graveyard activations intentionally omit `grpId`, `facetId`, and `shouldStop`.
+- Hand-zone and non-hand source-zone activations omit source identity fields.
+- Activations from non-hand source zones omit `grpId`, `facetId`, and `shouldStop`. Arena's hand and graveyard `Activate` offers carry them; see #1030.
 - `ActivateMana` carries predictive mana payment options, snow specs, ability ids, and unique ability ids.
-- Graveyard activations keep their current direct Forge can-pay check unless a
-  separate behavior-changing fix intentionally broadens it.
+- Activations from non-hand source zones run through `emitPlayableNonManaActivatedAbilities`,
+  with the same can-pay check and auto-tap solution as hand activations.
 
-Keep graveyard zone iteration in `ActionMapper` unless moving it clearly reduces
+Keep non-hand source-zone iteration in `ActionMapper` unless moving it clearly reduces
 coupling. The safer first extraction is for the emitter to build/emit the action
-for one already-selected graveyard ability.
+for one already-selected zone ability.
 
 ### Cast-Family Extraction
 
@@ -212,13 +212,13 @@ undone after cost adjustment.
 
 Existing direct can-pay checks remain direct unless the branch explicitly files
 and tests a behavior change. This is especially relevant for room, Omen,
-disguise face-up, and graveyard activated action paths.
+disguise face-up, and non-hand source-zone activated action paths.
 
 Activation envelopes must remain distinct:
 
 - Battlefield activations include `grpId` and `facetId`, and may set `shouldStop`.
 - Hand-zone activations omit source identity fields, and mana requirements echo `abilityGrpId`.
-- Graveyard activations omit `grpId`, `facetId`, and `shouldStop`.
+- Activations from non-hand source zones omit `grpId`, `facetId`, and `shouldStop` (#1030).
 
 `ActivateMana` keeps predictive mana ids starting at 10, snow spec propagation,
 ability grp id behavior, and unique ability id behavior.
@@ -282,10 +282,10 @@ Activated-action changes:
 
 - `ActionMapperPureTest` activation cases.
 - `ActionMapperSnapshotTest` activation/uniqueAbilityId/snow cases.
-- Board tests for Channel/Ninjutsu/graveyard activations if touched.
+- Board tests for Channel/Ninjutsu/graveyard and exile activations if touched.
 - Focused shape tests that hand-zone activations omit `grpId`/`facetId` and echo
   `abilityGrpId` on mana costs.
-- Focused shape tests that graveyard activations omit `grpId`/`facetId`/`shouldStop`.
+- Focused shape tests that non-hand source-zone activations omit `grpId`/`facetId`/`shouldStop`.
 
 If any cast-adjacent helper moves, also run relevant mechanic tests for Plot,
 Foretell, Flashback, Disturb, Escape, Room, Omen, and Adventure action shapes.
