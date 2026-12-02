@@ -72,7 +72,6 @@ ChoiceResult.chooser-seat
 ChoiceResult.domain-sentiment
 ChooseStartingPlayerReq.candidates
 ChooseStartingPlayerReq.resp-candidate
-Cleave.offer
 Cleave.text-effect
 CoinFlip.prompt
 CoinFlip.result-code

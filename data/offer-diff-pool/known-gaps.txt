@@ -1,5 +1,4 @@
 # Offer gaps the strict card-pool gate (just offer-diff-gate) accepts. One sorted line per gap, ending in its issue.
 # Fixing a gap fails the gate until its line is deleted; a new gap fails it until fixed or listed with an issue.
-Alchemist's Gambit | Hand | ProjectionDrop | AddTurn | Spell {4}{U}{U}{R} #935
 Chrome Mox | Battlefield | ProjectionDrop | ManaReflected | Mana {T} #904
 Pit of Offerings | Battlefield | ProjectionDrop | ManaReflected | Mana {T} #904

@@ -8,6 +8,8 @@ import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.manaTokenToPair
+import leyline.bridge.types.manaTokensToPairs
+import leyline.bridge.types.summedByColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import kotlin.collections.iterator
 
@@ -52,9 +54,10 @@ interface CardRepository {
             return candidates.singleOrNull()?.first?.takeIf { KeywordAbilityIds.keepsCostInTextOnly(baseId) }
         }
 
-        fun List<Pair<ManaColor, Int>>.totals() = groupBy { it.first }.mapValues { (_, symbols) -> symbols.sumOf { it.second } }
-        val mana = cost.split(Regex("\\s+")).map { manaTokenToPair(it) ?: return null }.totals()
-        return costed.singleOrNull { (_, info) -> info.manaCost.totals() == mana }?.first
+        val tokens = cost.split(Regex("\\s+"))
+        if (tokens.any { manaTokenToPair(it) == null }) return null
+        val mana = manaTokensToPairs(tokens).toMap()
+        return costed.singleOrNull { (_, info) -> info.manaCost.summedByColor().toMap() == mana }?.first
     }
 
     /** Deck-entry lookup. Repositories may accept exact catalog aliases while returning the deck-legal parent. */

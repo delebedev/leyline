@@ -49,4 +49,9 @@ class ManaTokensTest :
                 manaTokenToPair("WU").shouldBeNull()
             }
         }
+
+        test("repeated symbols sum into one pair per color") {
+            manaTokensToPairs("4 U U R".split(" ")) shouldBe
+                listOf(ManaColor.Generic to 4, ManaColor.Blue_afc9 to 2, ManaColor.Red_afc9 to 1)
+        }
     })

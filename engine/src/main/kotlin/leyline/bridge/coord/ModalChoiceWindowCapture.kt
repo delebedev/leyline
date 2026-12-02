@@ -11,7 +11,7 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
-import leyline.bridge.types.manaTokenToPair
+import leyline.bridge.types.manaTokensToPairs
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Engine-thread capture for one immutable modal choice window. */
@@ -134,14 +134,9 @@ internal class ModalChoiceWindowCapture(
 
     private fun parseModeCost(text: String?): List<Pair<ManaColor, Int>> {
         if (text.isNullOrBlank()) return emptyList()
-        val counts = mutableMapOf<ManaColor, Int>()
-        text.trim().split(Regex("\\s+")).forEach { token ->
-            if (token == "0") {
-                counts[ManaColor.Generic] = 0
-            } else {
-                manaTokenToPair(token)?.let { counts.merge(it.first, it.second, Int::plus) }
-            }
-        }
-        return counts.toList()
+        val tokens = text.trim().split(Regex("\\s+"))
+        val pairs = manaTokensToPairs(tokens)
+        // A free mode states its cost as "0"; keep it as an explicit zero generic requirement.
+        return if ("0" in tokens && pairs.none { it.first == ManaColor.Generic }) listOf(ManaColor.Generic to 0) + pairs else pairs
     }
 }
