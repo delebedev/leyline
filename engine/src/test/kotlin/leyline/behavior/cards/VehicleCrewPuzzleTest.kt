@@ -157,6 +157,51 @@ class VehicleCrewPuzzleTest :
         }
 
         session(
+            "crew on a vehicle token pays its tap cost",
+            fullControl = true,
+            puzzle =
+                """
+                [metadata]
+                Name:Token crew
+                Goal:Crew The Blackjack.
+                Turns:2
+                Difficulty:Easy
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Setzer, Wandering Gambler
+                humanbattlefield=Swamp;Mountain;Mountain;Craw Wurm
+                humanlibrary=Island;Island;Island
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            castSpellByName("Setzer, Wandering Gambler").shouldBeTrue()
+            passUntil(maxPasses = 6) {
+                human.getZone(ZoneType.Battlefield).cards.any { it.name == "The Blackjack" }
+            }.shouldBeTrue()
+            val vehicle = human.battlefield.card("The Blackjack")
+            vehicle.isToken.shouldBeTrue()
+            val wurm = human.battlefield.card("Craw Wurm")
+            val crewOffer =
+                ActionMapper
+                    .buildProjectionFromSnapshot(1, GsmSnapshot.capture(game(), bridge, "test", 0), bridge)
+                    .offers
+                    .single { (it.command as? PlayerAction.ActivateAbility)?.ability?.isCrew == true }
+            val payment = after { submitAction(crewOffer.action) }.expectOnePayCostsReq()
+            payment.effectCostReq.costSelection.idsList shouldContain human.battlefield.iid(wurm)
+            respondToEffectCost(listOf(human.battlefield.iid(wurm)))
+            passUntil(maxPasses = 4) { vehicle.isCreature }.shouldBeTrue()
+            assertSoftly {
+                isGameOver() shouldBe false
+                wurm.isTapped.shouldBeTrue()
+                vehicle.isCreature.shouldBeTrue()
+            }
+        }
+
+        session(
             "crew vehicle and attack for lethal",
             puzzle =
                 """
