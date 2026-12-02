@@ -16,6 +16,8 @@ import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
@@ -32,6 +34,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
+import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
@@ -426,6 +430,77 @@ class SnapshotConsultTest :
 
             result.proposal.responseIds.toSet() shouldBe
                 setOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.WHITE), StaticChoiceIds.colorIdForMask(MagicColor.GREEN))
+        }
+
+        for (seat in 1..2) {
+            test("seat $seat target consult asks Forge AI about its trigger waiting on the stack") {
+                // protocol: object_type/Ability. The prompt's source is the ability object, whose parent is the
+                // permanent the trigger belongs to. Listing order puts the weaker creature first, so a pick that
+                // ignores the ability lands on it; the trigger's own Forge AI destroys the stronger one.
+                val prompt =
+                    GREToClientMessage
+                        .newBuilder()
+                        .setType(GREMessageType.SelectTargetsReq_695e)
+                        .setMsgId(91)
+                        .setGameStateId(88)
+                        .addSystemSeatIds(seat)
+                        .setSelectTargetsReq(
+                            SelectTargetsReq
+                                .newBuilder()
+                                .setSourceId(PENDING_TRIGGER_ID)
+                                .addTargets(
+                                    TargetSelection
+                                        .newBuilder()
+                                        .setTargetIdx(1)
+                                        .setMinTargets(1)
+                                        .setMaxTargets(1)
+                                        .apply {
+                                            listOf(WEAKER_CREATURE_ID, STRONGER_CREATURE_ID).forEach {
+                                                addTargets(
+                                                    Target.newBuilder().setTargetInstanceId(it).setLegalAction(SelectAction.Select_a1ad),
+                                                )
+                                            }
+                                        },
+                                ),
+                        ).build()
+
+                val result = SnapshotConsult.consult(pendingTriggerGsm(seat), prompt, seat, TestCardRegistry.repo)
+
+                result.proposal.intent shouldBe "target"
+                result.proposal.responseIds shouldBe listOf(STRONGER_CREATURE_ID)
+                result.fidelity.features
+                    .single { it.feature == "stack" }
+                    .status shouldBe "carried"
+            }
+        }
+
+        test("a stack ability keeps the targets its TargetSpec names") {
+            // protocol: annotation/TargetSpec. The opponent's trigger is imported for the other seat's consult too.
+            val targetSpec =
+                AnnotationInfo
+                    .newBuilder()
+                    .setId(9)
+                    .addType(AnnotationType.TargetSpec)
+                    .setAffectorId(PENDING_TRIGGER_ID)
+                    .addAffectedIds(WEAKER_CREATURE_ID)
+                    .addDetails(
+                        KeyValuePairInfo
+                            .newBuilder()
+                            .setKey("index")
+                            .setType(KeyValuePairValueType.Int32)
+                            .addValueInt32(1),
+                    ).build()
+            val gsm = pendingTriggerGsm(seat = 1).toBuilder().addPersistentAnnotations(targetSpec).build()
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, consultSeat = 2, cardRepository = TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val entry = SnapshotStackImport.importedAbility(game, PENDING_TRIGGER_ID).shouldNotBeNull()
+                entry.activatingPlayer shouldBe hydrated.bridge.getPlayer(leyline.bridge.types.SeatId(1))
+                entry.targets
+                    .map { hydrated.bridge.instanceId(it as forge.game.card.Card) } shouldBe listOf(WEAKER_CREATURE_ID)
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
         }
 
         test("fully committed blocker snapshot submits without reinterpreting the accepted declaration") {
@@ -952,6 +1027,81 @@ private fun colourPrompt(
                 .setListType(SelectionListType.Static)
                 .setStaticList(StaticList.Colors),
         ).build()
+
+private const val PENDING_TRIGGER_SOURCE_ID = 500
+private const val PENDING_TRIGGER_ID = 700
+private const val WEAKER_CREATURE_ID = 601
+private const val STRONGER_CREATURE_ID = 602
+
+/** Main phase: [seat]'s destroy trigger waits on the stack, the opponent controls a weaker and a stronger creature. */
+private fun pendingTriggerGsm(seat: Int): GameStateMessage {
+    val opponent = 3 - seat
+    val sourceGrpId = TestCardRegistry.ensureCardRegistered("Ravenous Chupacabra")
+    val triggerGrpId =
+        TestCardRegistry.repo
+            .findByGrpId(sourceGrpId)
+            .shouldNotBeNull()
+            .abilityIds
+            .single()
+            .first
+
+    fun card(
+        instanceId: Int,
+        name: String,
+        controller: Int,
+    ) = GameObjectInfo
+        .newBuilder()
+        .setInstanceId(instanceId)
+        .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+        .setType(GameObjectType.Card)
+        .setZoneId(ZoneIds.BATTLEFIELD)
+        .setVisibility(Visibility.Public)
+        .setOwnerSeatId(controller)
+        .setControllerSeatId(controller)
+    return GameStateMessage
+        .newBuilder()
+        .setGameStateId(88)
+        .setTurnInfo(
+            TurnInfo
+                .newBuilder()
+                .setPhase(Phase.Main1_a549)
+                .setTurnNumber(5)
+                .setActivePlayer(seat)
+                .setPriorityPlayer(seat)
+                .setDecisionPlayer(seat),
+        ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+        .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+        .addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.BATTLEFIELD)
+                .setType(ZoneType.Battlefield)
+                .setVisibility(Visibility.Public)
+                .addAllObjectInstanceIds(listOf(PENDING_TRIGGER_SOURCE_ID, WEAKER_CREATURE_ID, STRONGER_CREATURE_ID)),
+        ).addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.STACK)
+                .setType(ZoneType.Stack)
+                .setVisibility(Visibility.Public)
+                .addObjectInstanceIds(PENDING_TRIGGER_ID),
+        ).addGameObjects(card(PENDING_TRIGGER_SOURCE_ID, "Ravenous Chupacabra", seat))
+        .addGameObjects(card(WEAKER_CREATURE_ID, "Grizzly Bears", opponent))
+        .addGameObjects(card(STRONGER_CREATURE_ID, "Serra Angel", opponent))
+        .addGameObjects(
+            GameObjectInfo
+                .newBuilder()
+                .setInstanceId(PENDING_TRIGGER_ID)
+                .setGrpId(triggerGrpId)
+                .setType(GameObjectType.Ability)
+                .setZoneId(ZoneIds.STACK)
+                .setVisibility(Visibility.Public)
+                .setOwnerSeatId(seat)
+                .setControllerSeatId(seat)
+                .setParentId(PENDING_TRIGGER_SOURCE_ID)
+                .setObjectSourceGrpId(sourceGrpId),
+        ).build()
+}
 
 private fun copiedRoomGsm(): GameStateMessage =
     GameStateMessage

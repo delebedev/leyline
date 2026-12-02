@@ -42,11 +42,12 @@ import forge.game.card.CounterType as ForgeCounterType
  * Fidelity notes (sorcery-speed consults):
  * - carried: zone contents (battlefield/hand/graveyard/exile), tapped,
  *   summoning sickness, counters, marked damage, attachments, life totals,
- *   combat assignments, turn number, active player, and phase; the consult seat's own
- *   in-flight stack cards ride the hand line so target consults can rebuild
- *   their ability
- * - not yet carried: resolved stack objects/triggers, opponent stack cards,
- *   mana pools and delayed triggers
+ *   combat assignments, turn number, active player, and phase; stack abilities
+ *   of either seat as Forge stack entries ([SnapshotStackImport]); the consult
+ *   seat's own in-flight stack cards ride the hand line so target consults can
+ *   rebuild their ability
+ * - not yet carried: opponent stack cards, triggering objects of stack
+ *   abilities, mana pools and delayed triggers
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
  *   provenance and duration remain approximate
@@ -143,6 +144,7 @@ object SnapshotHydration {
             reconcilePowerAndToughness(gsm, puzzle)
             enforceTapState(gsm, puzzle)
             restoreMarkedDamage(gsm, puzzle)
+            projection.importedStackAbilityIds += SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
             restoreCombatState(gsm, puzzle, bridge, consultSeat)
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
@@ -494,6 +496,7 @@ object SnapshotHydration {
             dynamicEffectCount = dynamicEffectCount,
             manaPoolCount = manaPoolCount,
             stackCount = stackCount,
+            stackAbilityIds = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.instanceId },
             combat = combat,
             exactPhase = exactPhase,
         )
@@ -571,12 +574,7 @@ object SnapshotHydration {
                     projection.manaPoolCount,
                     projection.manaPoolCount.takeIf { it > 0 }?.let { "floating mana is not projected" },
                 ),
-                SnapshotFidelityFeature(
-                    "stack",
-                    if (projection.stackCount == 0) "carried" else "approximated",
-                    projection.stackCount,
-                    projection.stackCount.takeIf { it > 0 }?.let { "consult-seat stack cards are reconstructed as in-flight hand cards" },
-                ),
+                SnapshotStackImport.fidelity(projection.stackCount, projection.stackAbilityIds, projection.importedStackAbilityIds),
                 SnapshotFidelityFeature(
                     "combat_state",
                     "carried",
@@ -611,6 +609,8 @@ object SnapshotHydration {
         val dynamicEffectCount: Int,
         val manaPoolCount: Int,
         val stackCount: Int,
+        val stackAbilityIds: Set<Int>,
+        val importedStackAbilityIds: MutableSet<Int> = mutableSetOf(),
         val combat: Boolean,
         val exactPhase: Boolean,
     )

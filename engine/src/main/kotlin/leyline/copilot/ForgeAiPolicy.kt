@@ -517,13 +517,16 @@ class ForgeAiPolicy(
         if (!canChooseStaticColorSelectN(msg)) return null
         val req = msg.selectNReq
         // A consult against a hydrated game hosts no pending ability, and Forge's colour
-        // choice dereferences the one it is given. Stand the prompt's source card in for it.
+        // choice dereferences the one it is given. Use the stack entry imported under the
+        // prompt's source ID, else stand the prompt's source card in for it.
+        val sourceId = promptCardId(msg)
         val sa =
-            game()
-                .stack
-                .firstOrNull()
-                ?.spellAbility
-                ?: promptSourceAbility(promptCardId(msg))
+            sourceId?.let(::stackAbilityFor)
+                ?: game()
+                    .stack
+                    .firstOrNull()
+                    ?.spellAbility
+                ?: promptSourceAbility(sourceId)
         val allowedIds = allowedStaticColorIds(req, emptyList())
         val allowedColors = colorSetFromStaticIds(allowedIds)
         if (allowedColors.isColorless) return null
@@ -567,6 +570,9 @@ class ForgeAiPolicy(
                 ?: return null
         return ability.copy(card, seatPlayer, false, true)
     }
+
+    /** The stack entry a hydrated snapshot imported under [instanceId], when there is one. */
+    private fun stackAbilityFor(instanceId: Int): SpellAbility? = SnapshotStackImport.importedAbility(game(), instanceId)
 
     fun canChooseSacrificeCostPayment(msg: GREToClientMessage): Boolean = effectCostContexts(msg).any { it.second is CostSacrifice }
 
@@ -640,14 +646,16 @@ class ForgeAiPolicy(
         val costTargets = chooseTapCostTargets(msg)
 
         // Preferred path: let Forge's AI pick the target for the bound spell/
-        // ability. When no prompt-bound ability exists (a consult against a
-        // hydrated game hosts no pending prompt), rebuild the ability from the
-        // prompt's source card — the same card-not-stack pattern optional-cost
-        // decisions use — so the AI's considered pick survives hydration.
+        // ability. A consult against a hydrated game hosts no pending prompt:
+        // there the source is a stack ability imported under the prompt's
+        // source ID, or a card whose ability is rebuilt — the same
+        // card-not-stack pattern optional-cost decisions use — so the AI's
+        // considered pick survives hydration.
         val sa =
             bridge.currentTargetingAbility()
-                ?: game().stack.firstOrNull()?.spellAbility
+                ?: stackAbilityFor(msg.selectTargetsReq.sourceId)
                 ?: rebuiltTargetingSa(msg.selectTargetsReq.sourceId)
+                ?: game().stack.firstOrNull()?.spellAbility
         val preferredIds =
             costTargets
                 ?: if (sa != null) {
