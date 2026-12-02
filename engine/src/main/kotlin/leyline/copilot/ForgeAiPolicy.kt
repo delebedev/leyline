@@ -29,6 +29,7 @@ import forge.game.spellability.LandAbility
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
 import forge.game.spellability.TargetChoices
+import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
@@ -76,7 +77,9 @@ private fun effectCostContexts(
             ?: return emptyList()
     val forgeId = bridge.getForgeCardId(InstanceId(sourceId)) ?: return emptyList()
     val source = bridge.findCard(forgeId) ?: return emptyList()
-    val abilities = getAllCastableAbilities(source, seatPlayer) + getNonManaActivatedAbilities(source, seatPlayer)
+    // A hydrated game's stack can hold imported abilities, so a sorcery-speed spell is rebuilt without a timing check.
+    val abilities =
+        getAllCastableAbilities(source, seatPlayer, checkTiming = false) + getNonManaActivatedAbilities(source, seatPlayer)
     return abilities
         .distinctBy { it.id }
         .flatMap { sa ->
@@ -523,7 +526,7 @@ class ForgeAiPolicy(
         val sa =
             pendingAbility(
                 hydrated = SnapshotStackImport.isHydrated(game()),
-                imported = { sourceId?.let(::stackAbilityFor) },
+                imported = { sourceId?.let(::stackAbilityFor)?.let(::colourChoiceStep) },
                 stackTop = { game().stack.firstOrNull()?.spellAbility },
                 rebuilt = { promptSourceAbility(sourceId) },
             )
@@ -562,14 +565,18 @@ class ForgeAiPolicy(
                 card.triggers.mapNotNull { it.ensureAbility() } +
                 card.replacementEffects.mapNotNull { it.overridingAbility }
         val ability =
-            roots
-                .asSequence()
-                .flatMap { root -> generateSequence(root) { it.subAbility } }
-                .firstOrNull { it.api == ApiType.ChooseColor }
+            roots.firstNotNullOfOrNull(::chooseColorStepOrNull)
                 ?: card.spellAbilities.firstOrNull()
                 ?: return null
         return ability.copy(card, seatPlayer, false, true)
     }
+
+    /** The `ChooseColor` step of [root]'s chain, where its colour logic lives, else [root] itself. */
+    private fun colourChoiceStep(root: SpellAbility): SpellAbility = chooseColorStepOrNull(root) ?: root
+
+    private fun chooseColorStepOrNull(root: SpellAbility): SpellAbility? =
+        generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }
+            .firstOrNull { it.api == ApiType.ChooseColor }
 
     /** The stack entry a hydrated snapshot imported under [instanceId], when there is one. */
     private fun stackAbilityFor(instanceId: Int): SpellAbility? = SnapshotStackImport.importedAbility(game(), instanceId)
@@ -685,7 +692,7 @@ class ForgeAiPolicy(
         val group = req.targetsList.singleOrNull() ?: return null
         val source = cardForInstance(req.sourceId) ?: return null
         val abilities =
-            getAllCastableAbilities(source, seatPlayer) +
+            getAllCastableAbilities(source, seatPlayer, checkTiming = false) +
                 getNonManaActivatedAbilities(source, seatPlayer) +
                 source.spellAbilities
         val legalIds = group.targetsList.map { it.targetInstanceId }.toSet()
@@ -837,7 +844,7 @@ class ForgeAiPolicy(
         if (!isSingleOptionalCostCto(options)) return null
         val costOption = options.first { !it.isRequired }
         val card = cardForInstance(costOption.affectedId) ?: return null
-        val sa = getAllCastableAbilities(card, seatPlayer).firstOrNull() ?: return null
+        val sa = getAllCastableAbilities(card, seatPlayer, checkTiming = false).firstOrNull() ?: return null
         sa.activatingPlayer = seatPlayer
         val optionalCosts = GameActionUtil.getOptionalCostValues(sa)
         if (optionalCosts.size != 1) return null
@@ -851,7 +858,7 @@ class ForgeAiPolicy(
         val option = options.single()
         val card = cardForInstance(option.affectedId) ?: return null
         val sa =
-            getAllCastableAbilities(card, seatPlayer)
+            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
                 .firstOrNull { it.payCosts?.hasXInAnyCostPart() == true && it.getSVar("X") == "Count\$xPaid" }
                 ?: return null
         sa.activatingPlayer = seatPlayer

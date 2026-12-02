@@ -21,6 +21,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.Deque
 import java.util.WeakHashMap
@@ -31,9 +32,9 @@ import java.util.WeakHashMap
  *
  * Each entry is the parent card's trigger or activated ability whose catalog row equals the
  * object's `grpId`, controlled by the object's controller, with its `TargetSpec` targets when the
- * state carries them. The stack instance takes the object's instance ID, and [importedAbility]
- * finds it by that ID, so a prompt naming the ability as its source consults it. Only IDs this
- * import recorded for a game resolve, so Forge's own stack IDs in a hosted game never match.
+ * state carries them. The stack instance takes the object's instance ID. [importedAbility] maps
+ * that ID to the instance this import pushed, by reference, so a prompt naming the ability as its
+ * source consults it, and a Forge stack entry that happens to share the ID never answers.
  *
  * Entries are imported as state, not cast: no costs, no cast triggers, and no target legality
  * check, because a pending target prompt is still choosing the targets the entry needs. Triggering
@@ -43,9 +44,10 @@ import java.util.WeakHashMap
 internal object SnapshotStackImport {
     private val log = LoggerFactory.getLogger(SnapshotStackImport::class.java)
 
-    // Every hydrated game is recorded, with or without imports. Values hold no reference to their
-    // game, so a torn-down hydrated game stays collectable.
-    private val importedIdsByGame = Collections.synchronizedMap(WeakHashMap<Game, Set<Int>>())
+    // Every hydrated game is recorded, with or without imports. Values hold their stack instances
+    // weakly, so they keep no path to the game and a torn-down hydrated game stays collectable.
+    private val importedByGame =
+        Collections.synchronizedMap(WeakHashMap<Game, Map<Int, WeakReference<SpellAbilityStackInstance>>>())
 
     /** Outcome of one import: the entries pushed, and those whose `TargetSpec` targets were only partly restored. */
     data class Result(
@@ -54,15 +56,15 @@ internal object SnapshotStackImport {
     )
 
     /** True when [game] was hydrated from a snapshot, rather than hosted. */
-    fun isHydrated(game: Game): Boolean = importedIdsByGame.containsKey(game)
+    fun isHydrated(game: Game): Boolean = importedByGame.containsKey(game)
 
-    /** The stack ability imported into [game] for the snapshot object [instanceId]. */
+    /** The stack ability imported into [game] for the snapshot object [instanceId], while it is still on the stack. */
     fun importedAbility(
         game: Game,
         instanceId: Int,
     ): SpellAbility? {
-        if (importedIdsByGame[game]?.contains(instanceId) != true) return null
-        return game.stack.firstOrNull { it.id == instanceId }?.spellAbility
+        val entry = importedByGame[game]?.get(instanceId)?.get() ?: return null
+        return entry.spellAbility.takeIf { game.stack.any { it === entry } }
     }
 
     /** Ability objects on the snapshot's Stack, bottom first. */
@@ -83,8 +85,13 @@ internal object SnapshotStackImport {
         cards: Map<Int, Card>,
     ): Result {
         val game = bridge.getGame() ?: return Result()
-        val imported = linkedSetOf<Int>()
+        val imported = linkedMapOf<Int, WeakReference<SpellAbilityStackInstance>>()
         val partlyTargeted = mutableSetOf<Int>()
+        val stackObjectIds =
+            gsm.zonesList
+                .filter { it.type == ZoneType.Stack }
+                .flatMap { it.objectInstanceIdsList }
+                .toSet()
         for (obj in stackAbilities(gsm)) {
             runCatching {
                 val ability = abilityFor(obj, bridge, cards)
@@ -92,15 +99,16 @@ internal object SnapshotStackImport {
                     log.debug("Stack ability iid={} grpId={} has no resolvable definition", obj.instanceId, obj.grpId)
                     return@runCatching
                 }
-                val complete = restoreTargets(gsm, obj.instanceId, ability, bridge, cards)
-                stackDeque(game.stack).addFirst(SpellAbilityStackInstance(ability, obj.instanceId))
-                imported += obj.instanceId
+                val complete = restoreTargets(gsm, obj.instanceId, ability, bridge, cards, stackObjectIds)
+                val entry = SpellAbilityStackInstance(ability, obj.instanceId)
+                stackDeque(game.stack).addFirst(entry)
+                imported[obj.instanceId] = WeakReference(entry)
                 if (!complete) partlyTargeted += obj.instanceId
             }.onFailure { log.warn("Stack ability iid={} grpId={} could not be imported", obj.instanceId, obj.grpId, it) }
         }
-        importedIdsByGame[game] = imported
+        importedByGame[game] = imported
         if (imported.isNotEmpty()) game.updateStackForView()
-        return Result(imported, partlyTargeted)
+        return Result(imported.keys, partlyTargeted)
     }
 
     /**
@@ -112,16 +120,20 @@ internal object SnapshotStackImport {
         stackAbilityIds: Set<Int>,
         result: Result,
     ): SnapshotFidelityFeature {
-        val skipped = (stackAbilityIds - result.imported) + result.partlyTargeted
+        val dropped = stackAbilityIds - result.imported
+        val skipped = dropped + result.partlyTargeted
         val approximated = stackCardCount + skipped.size
+        val notes =
+            listOfNotNull(
+                "consult-seat stack cards ride the hand line; opponent stack cards are dropped".takeIf { stackCardCount > 0 },
+                "unresolvable stack abilities are dropped".takeIf { dropped.isNotEmpty() },
+                "some stack abilities lack targets".takeIf { result.partlyTargeted.isNotEmpty() },
+            )
         return SnapshotFidelityFeature(
             "stack",
             if (approximated == 0) "carried" else "approximated",
             approximated,
-            approximated.takeIf { it > 0 }?.let {
-                "consult-seat stack cards ride the hand line; opponent stack cards and unresolvable stack abilities are dropped; " +
-                    "some stack abilities lack targets"
-            },
+            notes.takeIf { it.isNotEmpty() }?.joinToString("; "),
             instanceIds = skipped.sorted(),
         )
     }
@@ -168,7 +180,8 @@ internal object SnapshotStackImport {
 
     /**
      * Re-add each `TargetSpec` group's targets to the matching targeting ability in the chain.
-     * Returns false when a group or a target could not be placed.
+     * Returns false when a group or a target could not be placed. A target that is itself on the
+     * stack is not placed: the projection holds no stack object to point at.
      */
     private fun restoreTargets(
         gsm: GameStateMessage,
@@ -176,6 +189,7 @@ internal object SnapshotStackImport {
         ability: SpellAbility,
         bridge: GameBridge,
         cards: Map<Int, Card>,
+        stackObjectIds: Set<Int>,
     ): Boolean {
         var complete = true
         val targeting =
@@ -197,7 +211,7 @@ internal object SnapshotStackImport {
                 continue
             }
             for (id in group.affectedIdsList) {
-                val target: GameEntity? = cards[id] ?: bridge.getPlayer(SeatId(id))
+                val target: GameEntity? = if (id in stackObjectIds) null else cards[id] ?: bridge.getPlayer(SeatId(id))
                 if (target == null) complete = false else sa.targets.add(target)
             }
         }
@@ -205,7 +219,7 @@ internal object SnapshotStackImport {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun stackDeque(stack: MagicStack): Deque<SpellAbilityStackInstance> {
+    internal fun stackDeque(stack: MagicStack): Deque<SpellAbilityStackInstance> {
         val field = MagicStack::class.java.getDeclaredField("stack")
         field.isAccessible = true
         return field.get(stack) as Deque<SpellAbilityStackInstance>
