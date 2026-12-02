@@ -821,8 +821,17 @@ object ActionMapper {
         // --- Zone mana abilities (graveyard, exile, command, library) ---
         addZoneManaActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
 
-        // --- Graveyard: activated abilities (Unearth, Embalm, Eternalize) ---
-        addGraveyardActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, accounting, ::bindOffer)
+        // --- Zone activated abilities (Unearth from a graveyard, a suspended card's ability in exile) ---
+        addZoneActivatedActionsFromSnap(
+            seatId,
+            snap,
+            builder,
+            bridge,
+            candidates,
+            activationOccurrences,
+            accounting,
+            ::bindOffer,
+        ) { player, cost -> autoTapForCost(player, cost) }
 
         val companion = snap.seats.firstOrNull { it.seatId.value == seatId }?.companion
         if (player != null && companion?.available == true) {
@@ -1256,7 +1265,8 @@ object ActionMapper {
 
     /**
      * Zones outside hand and battlefield whose cards may hold a priority action, in
-     * emission order. Zone casts and zone mana abilities both walk this list.
+     * emission order. Zone casts, zone mana abilities and zone activated abilities all walk
+     * this list.
      */
     private val nonHandSourceZones: List<Int> =
         listOf(
@@ -1344,17 +1354,20 @@ object ActionMapper {
     }
 
     /**
-     * Graveyard-zone activated abilities (Unearth, Embalm, Eternalize, …).
+     * Activated non-mana abilities of [nonHandSourceZones] cards: Unearth, Embalm and
+     * Eternalize from a graveyard, or a suspended card's ability in exile.
      *
-     * Walks each own-graveyard card's `forgeCard.spellAbilities`, accepts
-     * activated non-mana abilities whose `canPlay()` passes (Forge enforces
-     * `ActivationZone$ Graveyard` and `SorcerySpeed$` checks). Emits
-     * `Activate_add3` with the minimal envelope: `instanceId + abilityGrpId +
-     * manaCost` (each mana slot echoes `abilityGrpId`). NO `grpId` /
-     * `facetId` / `shouldStop` — graveyard activations omit all three.
+     * Runs the same emitter as hand activations: each candidate whose `canPlay()` passes
+     * (Forge enforces `ActivationZone$`, `SorcerySpeed$` and `IsPresent$` checks) becomes an
+     * `Activate_add3` with `instanceId`, `abilityGrpId`, `uniqueAbilityId` and `manaCost`, plus an
+     * `autoTapSolution` when the cost is payable. An unpayable activation stays inactive. The
+     * companion's command-zone action has its own emitter, so its card is skipped here.
+     *
+     * The offer omits `grpId`, `facetId` and `shouldStop`. Arena's hand and graveyard
+     * `Activate` offers carry all three; the omission and the same shape for exile, command
+     * and library sources are tracked in #1030.
      */
-    @Suppress("CyclomaticComplexMethod") // mirrors the hand-zone activated-ability emit path; same shape, same complexity
-    private fun addGraveyardActivatedActionsFromSnap(
+    private fun addZoneActivatedActionsFromSnap(
         seatId: Int,
         snap: GsmSnapshot,
         builder: ActionsAvailableReq.Builder,
@@ -1363,53 +1376,37 @@ object ActionMapper {
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
         accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
+        autoTapForCost: (Player, ManaCost) -> AutoTapSolution?,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
-        val graveyardZoneId =
-            when (seatId) {
-                1 -> ZoneIds.P1_GRAVEYARD
-                2 -> ZoneIds.P2_GRAVEYARD
-                else -> return
-            }
-        val zone = snap.zones[graveyardZoneId] ?: return
-        for (fid in zone.contents) {
+        for (fid in nonHandSourceZones.flatMap { snap.zones[it]?.contents.orEmpty() }) {
             val cardSnap = snap.objects[fid] ?: continue
             if (!cardSnap.hasNonManaActivatedAbilities) continue
             val forgeCard = bridge.findCard(fid) ?: continue
-            val cardData = snap.boundCards[fid]?.data
-            for ((abilityIndex, ability) in (candidates?.forCard(forgeCard)?.activations ?: emptyList()).withIndex()) {
-                if (!ability.canPlay()) continue
-                val canPay = canExecute(ability, player)
-                val instanceId = bridge.getOrAllocInstanceId(fid).value
-                val occurrence = activationOccurrences[fid]?.get(SeatId(seatId))?.getOrNull(abilityIndex)
-                val identity =
-                    AbilityRegistry.resolveActivated(
-                        forgeCard,
-                        ability,
-                        { if (it === forgeCard) cardData else bridge.cardRepository.findByGrpId(bridge.resolveGrpId(it)) },
-                        bridge::abilityRegistryFor,
+            val activations = candidates?.forCard(forgeCard)?.activations.orEmpty()
+            if (activations.isEmpty() || activations.any(CompanionAction::matches)) continue
+            ActivatedActionEmitter.emitPlayableNonManaActivatedAbilities(
+                builder = builder,
+                card = forgeCard,
+                player = player,
+                instanceId = { bridge.getOrAllocInstanceId(fid).value },
+                grpId = { c -> if (c === forgeCard) cardSnap.grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
+                cardData = { id -> bridge.cardRepository.findByGrpId(id) },
+                envelope = ActivatedActionEmitter.Envelope.ABILITY_ONLY,
+                abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
+                autoTapSolution = { cost -> autoTapForCost(player, cost) },
+                abilities = activations,
+                occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
+                onInactive = accounting::inactive,
+                onActive = { action, abilityIndex, ability, abilityGrpId ->
+                    addOffer(
+                        action,
+                        PlayerAction.ActivateAbility(fid, abilityIndex, ability = ability),
+                        abilityGrpId.takeIf { it != 0 },
+                        ability.id,
                     )
-                val abilityGrpId = occurrence?.abilityGrpId ?: identity.abilityGrpId
-                ActivatedActionEmitter.emitActivatedAbilityAction(
-                    builder = builder,
-                    instanceId = instanceId,
-                    grpId = cardSnap.grpId,
-                    abilityGrpId = abilityGrpId,
-                    uniqueAbilityId = occurrence?.uniqueAbilityId ?: identity.uniqueAbilityId,
-                    abilityCost = CastDisplayCost.of(ability, player) ?: ability.payCosts?.totalMana,
-                    canPay = canPay,
-                    envelope = ActivatedActionEmitter.Envelope.ABILITY_ONLY,
-                    onActive = { action ->
-                        addOffer(
-                            action,
-                            PlayerAction.ActivateAbility(fid, abilityIndex, ability = ability),
-                            abilityGrpId.takeIf { it != 0 },
-                            ability.id,
-                        )
-                    },
-                    onInactive = { accounting.inactive(ability) },
-                )
-            }
+                },
+            )
         }
     }
 
