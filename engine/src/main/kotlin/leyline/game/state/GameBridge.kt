@@ -321,9 +321,15 @@ class GameBridge(
 
     internal fun cardGrpId(cardId: ForgeCardId): Int? = findCard(cardId)?.let(::cardGrpId)
 
-    /** Client grpId of a live card through [GrpIdResolver], so tokens and face-down cards resolve like their projected objects. */
+    /**
+     * Client grpId of a live card through [GrpIdResolver.peek], so tokens and face-down cards
+     * resolve like their projected objects. Read-only: never registers a token identity,
+     * and a miss is null rather than a logged or failed resolution.
+     */
     internal fun cardGrpId(card: Card): Int? =
-        resolveGrpId(card, peekInstanceId(ForgeCardId(card.id))?.value ?: 0).takeIf { it != FALLBACK_GRPID }
+        GrpIdResolver
+            .peek(card, cardRepository, peekInstanceId(ForgeCardId(card.id))?.value ?: 0, tokenRegistry)
+            .takeIf { it != FALLBACK_GRPID }
 
     fun recordSelectedModalAbilityGrpId(
         rootAbilityId: Int,

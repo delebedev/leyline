@@ -1,5 +1,6 @@
 package leyline.behavior.cards
 
+import forge.game.card.Card
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -10,6 +11,7 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TapPaymentKind
+import leyline.bridge.types.ForgeCardId
 import leyline.game.data.catalogKeywords
 import leyline.game.data.grantedKeywordAbilityGrpId
 import leyline.game.mapping.ActionMapper
@@ -20,6 +22,8 @@ import leyline.testkit.allAnnotations
 import leyline.testkit.allGameObjects
 import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.annotationsOfType
+import leyline.testkit.beOnBattlefieldOf
+import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -159,31 +163,9 @@ class VehicleCrewPuzzleTest :
         session(
             "crew on a vehicle token pays its tap cost",
             fullControl = true,
-            puzzle =
-                """
-                [metadata]
-                Name:Token crew
-                Goal:Crew The Blackjack.
-                Turns:2
-                Difficulty:Easy
-
-                [state]
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-                humanhand=Setzer, Wandering Gambler
-                humanbattlefield=Swamp;Mountain;Mountain;Craw Wurm
-                humanlibrary=Island;Island;Island
-                ailibrary=Forest;Forest;Forest
-                """.trimIndent(),
+            puzzle = TOKEN_VEHICLE_PUZZLE,
         ) {
-            castSpellByName("Setzer, Wandering Gambler").shouldBeTrue()
-            passUntil(maxPasses = 6) {
-                human.getZone(ZoneType.Battlefield).cards.any { it.name == "The Blackjack" }
-            }.shouldBeTrue()
-            val vehicle = human.battlefield.card("The Blackjack")
-            vehicle.isToken.shouldBeTrue()
+            val vehicle = castSetzerForBlackjack()
             val wurm = human.battlefield.card("Craw Wurm")
             val crewOffer =
                 ActionMapper
@@ -198,6 +180,23 @@ class VehicleCrewPuzzleTest :
                 isGameOver() shouldBe false
                 wurm.isTapped.shouldBeTrue()
                 vehicle.isCreature.shouldBeTrue()
+            }
+        }
+
+        session(
+            "token source identity lookup leaves the projection unchanged",
+            fullControl = true,
+            puzzle = TOKEN_VEHICLE_PUZZLE,
+        ) {
+            val vehicle = castSetzerForBlackjack()
+            val vehicleIid = human.battlefield.iid(vehicle)
+            val vehicleGrpId = bridge.tokenRegistry.resolve(vehicleIid).shouldNotBeNull()
+            bridge.tokenRegistry.retire(vehicleIid)
+            val revision = bridge.projectionStateSnapshot().revision
+            assertSoftly {
+                bridge.cardGrpId(ForgeCardId(vehicle.id)) shouldBe vehicleGrpId
+                bridge.projectionStateSnapshot().revision shouldBe revision
+                bridge.tokenRegistry.resolve(vehicleIid) shouldBe null
             }
         }
 
@@ -351,3 +350,29 @@ class VehicleCrewPuzzleTest :
             }
         }
     })
+
+private val TOKEN_VEHICLE_PUZZLE =
+    """
+    [metadata]
+    Name:Token crew
+    Goal:Crew The Blackjack.
+    Turns:2
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanhand=Setzer, Wandering Gambler
+    humanbattlefield=Swamp;Mountain;Mountain;Craw Wurm
+    humanlibrary=Island;Island;Island
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
+/** Cast Setzer and return The Blackjack token his enter trigger creates. */
+private fun MatchFlowHarness.castSetzerForBlackjack(): Card {
+    castSpellByName("Setzer, Wandering Gambler").shouldBeTrue()
+    passUntil(maxPasses = 6) { beOnBattlefieldOf(human).test("The Blackjack").passed() }.shouldBeTrue()
+    return human.battlefield.card("The Blackjack").also { it.isToken.shouldBeTrue() }
+}
