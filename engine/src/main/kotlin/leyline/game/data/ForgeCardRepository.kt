@@ -19,6 +19,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.util.HexFormat
 
 /** Forge-backed card metadata with catalog-scoped GRE identities. */
@@ -68,6 +69,33 @@ class ForgeCardRepository private constructor(
             .flatMap { (parentName, names) -> names.map { it.name to (parentName to it) } }
             .toMap()
     private val flavorParentsByLookup = flavorsByName.entries.associate { (name, flavor) -> lookupKey(name) to flavor.first }
+
+    /**
+     * Deck parents for names compared by letters and digits only: card names
+     * first, then face, combined and flavor names. A key that two parents share
+     * within a tier is left out, so the fallback never picks between cards.
+     */
+    private val deckParentsByLooseKey: List<Map<String, Pair<String, List<String>>>> by lazy {
+        val secondary =
+            buildList {
+                faceAliases.values.flatten().forEach { add(it.name to it.parentName) }
+                combinedNamesByParent.forEach { (parentName, combinedName) -> combinedName?.let { add(it to parentName) } }
+                flavorsByName.forEach { (name, flavor) -> add(name to flavor.first) }
+            }
+        listOf(cardIndexByName.keys.map { it to it }, secondary).map { names ->
+            names
+                .groupBy { looseKey(it.first) }
+                .filterKeys(String::isNotEmpty)
+                .mapNotNull { (key, named) ->
+                    named
+                        .map { it.second }
+                        .distinct()
+                        .singleOrNull()
+                        ?.let { key to (it to named.map { n -> n.first }) }
+                }.toMap()
+        }
+    }
+
     private val faceAliasById =
         faceAliases.values.flatten().associateBy { alias -> catalogIdentityIds.getValue(alias.identityKey) }
     internal val identityKeys = primaryNameById.mapValuesTo(linkedMapOf()) { (_, name) -> "card:$name" }
@@ -444,10 +472,31 @@ class ForgeCardRepository private constructor(
         return if (alias.canonicalizeToParent) parentId else catalogIdentityIds[alias.identityKey]
     }
 
+    /**
+     * A name as written, then with exporter multi-face separators, then compared
+     * by letters and digits: typed or pasted names drop accents, apostrophes,
+     * commas and inner quotes, or swap in other dashes and spaces.
+     */
     @Synchronized
     override fun findDeckGrpIdByName(name: String): Int? =
         deckParentName(name)?.let { findGrpIdByName(it) }
             ?: canonicalMultiFaceName(name)?.let { deckParentName(it) }?.let { findGrpIdByName(it) }
+            ?: looseDeckParentName(name)?.let { findGrpIdByName(it) }
+
+    /**
+     * The deck parent a name matches by letters and digits. Commas and dashes the
+     * name does write must appear in the card's name: `Ransack, the Lab` is not
+     * `Ransack the Lab`.
+     */
+    private fun looseDeckParentName(name: String): String? {
+        val key = looseKey(name)
+        val (parentName, names) = deckParentsByLooseKey.firstNotNullOfOrNull { it[key] } ?: return null
+        val commas = name.count { it == ',' }
+        val dashes = name.count(::isDash)
+        return parentName.takeIf { names.any { it.count { c -> c == ',' } >= commas && it.count(::isDash) >= dashes } }
+    }
+
+    private fun isDash(c: Char): Boolean = c == '-' || Character.getType(c) == Character.DASH_PUNCTUATION.toInt()
 
     /**
      * The catalog name a deck entry's name identifies. Faces, combined
@@ -848,6 +897,13 @@ class ForgeCardRepository private constructor(
             .replace('\u2019', '\'')
             .replace("\u2026", "...")
             .replace(ELLIPSIS_REGEX, "...")
+
+    /** Letters and digits only, lower case, with accents removed and `Æ` written `ae`. */
+    private fun looseKey(name: String): String =
+        Normalizer
+            .normalize(name.replace("Æ", "Ae").replace("æ", "ae"), Normalizer.Form.NFD)
+            .lowercase()
+            .filter(Char::isLetterOrDigit)
 
     @Synchronized
     override fun lookupModalOptions(cardGrpId: Int): ModalAbilityInfo? = rows.lookupModalOptions(cardGrpId)

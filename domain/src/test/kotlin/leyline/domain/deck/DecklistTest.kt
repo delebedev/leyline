@@ -218,6 +218,28 @@ class DecklistTest :
                 )
         }
 
+        test("reads deck comments, bracketed printings and Unicode spaces around a name") {
+            val entries =
+                parseDecklist(
+                    listOf(
+                        "1 Sol Ring # !Commander",
+                        "1 [C21] Arcane Signet",
+                        "1\u00a0Mind\u00a0Stone\t# ramp",
+                        "4\tLightning Bolt",
+                        "1 Sungrass Prairie ^Have,#37d67a^",
+                    ).joinToString("\n"),
+                ).entries
+
+            entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Commander, 1, "Sol Ring"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
+                    DecklistEntry(DecklistSection.Main, 1, "Mind Stone"),
+                    DecklistEntry(DecklistSection.Main, 4, "Lightning Bolt"),
+                    DecklistEntry(DecklistSection.Main, 1, "Sungrass Prairie"),
+                )
+        }
+
         test("a CSV header with padded column names sets the columns") {
             parseDecklist("Name , Quantity\nSol Ring,2\n\"Grenzo, Dungeon Warden\" , 1").entries shouldBe
                 listOf(
