@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import forge.StaticData
+import forge.card.CardSplitType
 import forge.game.Game
 import forge.game.combat.Combat
 import forge.game.keyword.Keyword
@@ -380,7 +381,11 @@ object SnapshotHydration {
                     tokenEntry(obj, FACE_DOWN_CARD_NAME)
                 } else {
                     cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
-                        if (obj.type == GameObjectType.Token) tokenEntry(obj, name) else name
+                        when {
+                            obj.type == GameObjectType.Token -> tokenEntry(obj, name)
+                            obj.instanceId in battlefieldIds -> permanentFaceEntry(name)
+                            else -> name
+                        }
                     }
                 }
             if (entry == null) {
@@ -754,5 +759,21 @@ object SnapshotHydration {
 
         @Suppress("UNCHECKED_CAST")
         return field.get(puzzle) as Map<Int, forge.game.card.Card>
+    }
+}
+
+/**
+ * Forge builds a two-faced card from either face's name in its front state. A permanent named by
+ * its back face, such as a disturb Aura or a transformed creature, keeps that face only when the
+ * puzzle entry names the back state explicitly.
+ */
+private fun permanentFaceEntry(name: String): String {
+    val rules = StaticData.instance().commonCards.getRules(name, true) ?: return name
+    val backFace = rules.otherPart ?: return name
+    if (!backFace.name.equals(name, ignoreCase = true) || rules.mainPart.name.equals(name, ignoreCase = true)) return name
+    return when (rules.splitType) {
+        CardSplitType.Transform -> "${rules.mainPart.name}|Transformed"
+        CardSplitType.Modal -> "${rules.mainPart.name}|Modal"
+        else -> name
     }
 }

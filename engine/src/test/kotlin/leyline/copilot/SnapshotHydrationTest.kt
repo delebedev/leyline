@@ -163,6 +163,60 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("back-face Aura hydrates in its back state attached to its creature") {
+            val targetIid = 201
+            val auraIid = 202
+            val targetGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val auraGrpId = 990_004
+            TestCardRegistry.repo.register(auraGrpId, "Lanterns' Lift")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(creatureObject(targetIid, targetGrpId, seat = 2))
+                    .addGameObjects(auraObject(auraIid, auraGrpId, seat = 1))
+                    .addPersistentAnnotations(attachmentAnnotation(auraIid, targetIid))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val target = cardIn(game.players[1], ForgeZoneType.Battlefield, "Grizzly Bears")
+                val aura = cardIn(game.players[0], ForgeZoneType.Battlefield, "Lanterns' Lift")
+
+                aura.isBackSide shouldBe true
+                aura.entityAttachedTo shouldBe target
+                hydrated.fidelity.features
+                    .single { it.feature == "attachments" }
+                    .status shouldBe "carried"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("back-face Curse hydrates in its back state attached to its player") {
+            val auraIid = 202
+            val auraGrpId = 990_005
+            TestCardRegistry.repo.register(auraGrpId, "Radiant Restraints")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(auraObject(auraIid, auraGrpId, seat = 1).addSubtypes(SubType.Curse))
+                    .addPersistentAnnotations(attachmentAnnotation(auraIid, 2))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val aura = cardIn(game.players[0], ForgeZoneType.Battlefield, "Radiant Restraints")
+
+                aura.isBackSide shouldBe true
+                aura.entityAttachedTo shouldBe game.players[1]
+                hydrated.fidelity.features
+                    .single { it.feature == "attachments" }
+                    .status shouldBe "carried"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("token attachment source hydrates as a Forge attachment") {
             val tokenGrpId = 990_002
             val tokenIid = 201
@@ -1082,6 +1136,50 @@ private val roundTripBoards =
             },
         ),
     )
+
+private fun creatureObject(
+    iid: Int,
+    grpId: Int,
+    seat: Int,
+): GameObjectInfo.Builder =
+    GameObjectInfo
+        .newBuilder()
+        .setInstanceId(iid)
+        .setGrpId(grpId)
+        .setType(GameObjectType.Card)
+        .setZoneId(7)
+        .setOwnerSeatId(seat)
+        .setControllerSeatId(seat)
+        .addCardTypes(CardType.Creature)
+        .setPower(Int32Value.newBuilder().setValue(2))
+        .setToughness(Int32Value.newBuilder().setValue(2))
+
+private fun auraObject(
+    iid: Int,
+    grpId: Int,
+    seat: Int,
+): GameObjectInfo.Builder =
+    GameObjectInfo
+        .newBuilder()
+        .setInstanceId(iid)
+        .setGrpId(grpId)
+        .setType(GameObjectType.Card)
+        .setZoneId(7)
+        .setOwnerSeatId(seat)
+        .setControllerSeatId(seat)
+        .addCardTypes(CardType.Enchantment)
+        .addSubtypes(SubType.Aura)
+
+private fun attachmentAnnotation(
+    sourceIid: Int,
+    targetId: Int,
+): AnnotationInfo.Builder =
+    AnnotationInfo
+        .newBuilder()
+        .setId(300)
+        .addType(AnnotationType.Attachment)
+        .setAffectorId(sourceIid)
+        .addAffectedIds(targetId)
 
 private fun battlefieldGsm(zoneId: Int = 7): GameStateMessage.Builder =
     GameStateMessage
