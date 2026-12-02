@@ -456,10 +456,12 @@ internal object ActionManaCosts {
         val result = mutableListOf<ManaRequirement>()
         for (shard in manaCost) {
             val hybridColor = ManaColorMapping.fromOrTwoGenericShard(shard)
-            val color = hybridColor ?: ManaColorMapping.fromShard(shard) ?: continue
-            val req = ManaRequirement.newBuilder().setCount(1)
-            if (hybridColor != null) req.addColor(ManaColor.TwoGeneric)
-            req.addColor(color)
+            val colors =
+                hybridColor?.let { listOf(ManaColor.TwoGeneric, it) }
+                    ?: ManaColorMapping.fromTwoColorHybridShard(shard)
+                    ?: ManaColorMapping.fromShard(shard)?.let(::listOf)
+                    ?: continue
+            val req = ManaRequirement.newBuilder().setCount(1).addAllColor(colors)
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
             result.add(req.build())
         }
@@ -479,6 +481,13 @@ internal object ActionManaCosts {
         val result = mutableListOf<ManaRequirement>()
         for ((color, count) in ManaColorMapping.colorCounts(manaCost)) {
             val req = ManaRequirement.newBuilder().addColor(color).setCount(count)
+            if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
+            result.add(req.build())
+        }
+        // One requirement per two-colour hybrid symbol kind, carrying both colours.
+        val hybrids = manaCost.mapNotNull(ManaColorMapping::fromTwoColorHybridShard).groupingBy { it }.eachCount()
+        for ((colors, count) in hybrids) {
+            val req = ManaRequirement.newBuilder().addAllColor(colors).setCount(count)
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
             result.add(req.build())
         }

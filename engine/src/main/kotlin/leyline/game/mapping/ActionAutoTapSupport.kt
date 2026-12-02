@@ -18,7 +18,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
  *
  * Preserve the client-visible mana details here: predictive ids start at 10,
  * snow sources carry `FromSnow`, mana ability ids match the tapped source, and
- * two-generic hybrid costs may be paid either by color or by two generic mana.
+ * two-generic hybrid costs may be paid either by color or by two generic mana,
+ * and two-colour hybrid costs by either of their colours.
  */
 internal object ActionAutoTapSupport {
     private const val INITIAL_MANA_ID = 10
@@ -34,8 +35,8 @@ internal object ActionAutoTapSupport {
         manaCost: ManaCost,
         context: ActionBuildContext,
     ): AutoTapSolution? =
-        if (manaCost.any { ManaColorMapping.fromOrTwoGenericShard(it) != null }) {
-            buildOrTwoGenericAutoTapSolution(manaCost, context)
+        if (manaCost.any { ManaColorMapping.fromOrTwoGenericShard(it) != null || ManaColorMapping.fromTwoColorHybridShard(it) != null }) {
+            buildHybridAutoTapSolution(manaCost, context)
         } else {
             build(ActionManaCosts.forgeManaCostToPairs(manaCost), context)
         }
@@ -83,21 +84,23 @@ internal object ActionAutoTapSupport {
     }
 
     @Suppress("CyclomaticComplexMethod")
-    private fun buildOrTwoGenericAutoTapSolution(
+    private fun buildHybridAutoTapSolution(
         manaCost: ManaCost,
         context: ActionBuildContext,
     ): AutoTapSolution? {
         val sources = collectManaSources(context)
         if (sources.isEmpty()) return null
 
-        val coloredRequirements = mutableListOf<ManaColor>()
+        // Each coloured requirement lists the colours that may pay it: one, or two for a two-colour hybrid.
+        val coloredRequirements = mutableListOf<List<ManaColor>>()
         val hybridRequirements = mutableListOf<ManaColor>()
         for (shard in manaCost) {
             val hybridColor = ManaColorMapping.fromOrTwoGenericShard(shard)
             if (hybridColor != null) {
                 hybridRequirements.add(hybridColor)
             } else {
-                ManaColorMapping.fromShard(shard)?.let(coloredRequirements::add)
+                (ManaColorMapping.fromTwoColorHybridShard(shard) ?: ManaColorMapping.fromShard(shard)?.let(::listOf))
+                    ?.let(coloredRequirements::add)
             }
         }
 
@@ -105,11 +108,11 @@ internal object ActionAutoTapSupport {
         val matched = mutableListOf<Pair<ManaSource, ManaColor>>()
 
         fun payColor(
-            color: ManaColor,
+            colors: List<ManaColor>,
             then: () -> Boolean,
         ): Boolean {
             for (src in sources) {
-                if (src.instanceId in used || !canPayRequirement(src, color)) continue
+                if (src.instanceId in used || colors.none { canPayRequirement(src, it) }) continue
                 used.add(src.instanceId)
                 matched.add(src to src.color)
                 if (then()) return true
@@ -140,7 +143,7 @@ internal object ActionAutoTapSupport {
                 return payGeneric(manaCost.genericCost) { true }
             }
             val color = hybridRequirements[index]
-            return payColor(color) { payHybrids(index + 1) } ||
+            return payColor(listOf(color)) { payHybrids(index + 1) } ||
                 payGeneric(2) { payHybrids(index + 1) }
         }
 
