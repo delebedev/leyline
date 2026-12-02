@@ -13,13 +13,14 @@ class LooseDeckNamesTest :
         val names =
             LooseDeckNames(
                 listOf(
-                    listOf("Waste Land", "Wasteland", "Lightning Bolt", "Lim-Dûl the Necromancer").map { it to it },
+                    listOf("Waste Land", "Wasteland", "Lightning Bolt", "Lim-Dûl the Necromancer", "Fireborn Again").map { it to it },
                     listOf(
                         "Waste-Land" to "Desert Survey",
                         "Lightning Bolt" to "Emeritus of Conflict",
                         "Easy Pickings" to "Glóin the Mighty",
                         "Twin Face" to "First Card",
                         "Twin-Face" to "Second Card",
+                        "Fire-Born, Again" to "Phoenix Card",
                     ),
                 ),
             )
@@ -44,6 +45,13 @@ class LooseDeckNamesTest :
             assertSoftly {
                 names.parentName("Lim Dul the Necromancer") shouldBe "Lim-Dûl the Necromancer"
                 names.parentName("Lim-Dul, the Necromancer").shouldBeNull()
+            }
+        }
+
+        test("a card name lacking the entry's comma or dash defers to a face name that has it") {
+            assertSoftly {
+                names.parentName("Fire-Born, Again") shouldBe "Phoenix Card"
+                names.parentName("Fireborn again") shouldBe "Fireborn Again"
             }
         }
     })

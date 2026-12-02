@@ -233,7 +233,7 @@ class DecklistTest :
             entries shouldBe
                 listOf(
                     DecklistEntry(DecklistSection.Commander, 1, "Sol Ring"),
-                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet", "C21"),
                     DecklistEntry(DecklistSection.Main, 1, "Mind Stone"),
                     DecklistEntry(DecklistSection.Main, 4, "Lightning Bolt"),
                     DecklistEntry(DecklistSection.Main, 1, "Sungrass Prairie"),
@@ -257,6 +257,48 @@ class DecklistTest :
                     DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
                     DecklistEntry(DecklistSection.Commander, 1, "Mind Stone"),
                     DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                )
+        }
+
+        test("a bracket after the quantity is a set hint unless it names a section or category") {
+            parseDecklist(
+                """
+                1 [M21#123] Sol Ring [Ramp]
+                1 [Sideboard] Negate
+                1 [Creatures] Llanowar Elves
+                1 [Card Draw] Brainstorm
+                1 [Ramp] Arcane Signet
+                """.trimIndent(),
+            ).entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring", "M21"),
+                    DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                    DecklistEntry(DecklistSection.Main, 1, "Llanowar Elves"),
+                    DecklistEntry(DecklistSection.Main, 1, "Brainstorm"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
+                )
+        }
+
+        test("a section tag on the card outranks a !Commander comment") {
+            parseDecklist(
+                """
+                1 Sol Ring [Maybeboard] # !Commander
+                1 Negate [Sideboard] # !Commander
+                1 Mind Stone # !Commander
+                """.trimIndent(),
+            ).entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                    DecklistEntry(DecklistSection.Commander, 1, "Mind Stone"),
+                )
+        }
+
+        test("byte-order marks and zero-width characters are ignored") {
+            parseDecklist("\uFEFF1 Sol Ring\n2 Light\u200Bning Bolt\u200B\n\u200B\n1 Mind\u2060 Stone").entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring"),
+                    DecklistEntry(DecklistSection.Main, 2, "Lightning Bolt"),
+                    DecklistEntry(DecklistSection.Main, 1, "Mind Stone"),
                 )
         }
 
