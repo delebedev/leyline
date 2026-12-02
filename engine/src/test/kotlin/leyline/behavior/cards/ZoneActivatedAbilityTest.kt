@@ -10,6 +10,7 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.beOnBattlefieldOf
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 class ZoneActivatedAbilityTest :
     SessionTest({
@@ -76,7 +77,13 @@ class ZoneActivatedAbilityTest :
                     .single { it.actionType == ActionType.Activate_add3 && it.instanceId == bridge.instanceId(elemental) }
             assertSoftly {
                 offer.abilityGrpId.shouldNotBeZero()
+                offer.manaCostList.map { it.colorList to it.count }.toSet() shouldBe
+                    setOf(
+                        listOf(ManaColor.Black_afc9, ManaColor.Green_afc9) to 2,
+                        listOf(ManaColor.Generic) to 3,
+                    )
                 offer.hasAutoTapSolution() shouldBe true
+                offer.autoTapSolution.autoTapActionsList.size shouldBe 5
                 offer.autoTapSolution.autoTapActionsList.all { cardByIid(it.instanceId)?.name == "Forest" } shouldBe true
             }
 

@@ -50,8 +50,26 @@ object ManaColorMapping {
             else -> null
         }
 
+    /** Two-colour hybrid shard → its two colours, in the symbol's printed order. */
+    private val TWO_COLOR_HYBRID_MAP: Map<ManaCostShard, List<ManaColor>> =
+        mapOf(
+            ManaCostShard.WU to listOf(ManaColor.White_afc9, ManaColor.Blue_afc9),
+            ManaCostShard.WB to listOf(ManaColor.White_afc9, ManaColor.Black_afc9),
+            ManaCostShard.UB to listOf(ManaColor.Blue_afc9, ManaColor.Black_afc9),
+            ManaCostShard.UR to listOf(ManaColor.Blue_afc9, ManaColor.Red_afc9),
+            ManaCostShard.BR to listOf(ManaColor.Black_afc9, ManaColor.Red_afc9),
+            ManaCostShard.BG to listOf(ManaColor.Black_afc9, ManaColor.Green_afc9),
+            ManaCostShard.RW to listOf(ManaColor.Red_afc9, ManaColor.White_afc9),
+            ManaCostShard.RG to listOf(ManaColor.Red_afc9, ManaColor.Green_afc9),
+            ManaCostShard.GW to listOf(ManaColor.Green_afc9, ManaColor.White_afc9),
+            ManaCostShard.GU to listOf(ManaColor.Green_afc9, ManaColor.Blue_afc9),
+        )
+
     /** Map a [ManaCostShard] to proto ManaColor, or null if unmapped (hybrid, etc.). */
     fun fromShard(shard: ManaCostShard): ManaColor? = SHARD_MAP[shard]
+
+    /** The two colours of a two-colour hybrid shard such as `{B/G}`, or null for any other shard. */
+    fun fromTwoColorHybridShard(shard: ManaCostShard): List<ManaColor>? = TWO_COLOR_HYBRID_MAP[shard]
 
     fun fromOrTwoGenericShard(shard: ManaCostShard): ManaColor? {
         if (!shard.isOr2Generic() || !shard.isMonoColor) return null

@@ -30,7 +30,11 @@ fields; see Sibling shapes.
 `manaCost` entries are `{color[], count}`, aggregated per color, normally
 with the generic requirement first. A hybrid "two generic or one colored" symbol is a
 single requirement carrying both `ManaColor_TwoGeneric` and the colored
-value.
+value. A two-color hybrid symbol such as `{B/G}` is a requirement carrying
+both colors, in the symbol's printed order, aggregated per symbol: `{3}{B/G}{B/G}`
+is `{Generic, 3}` then `{[Black, Green], 2}`. The same shape applies to an
+`Activate` offer's `manaCost` and to an alternative-cost `Cast`, where each
+requirement also carries the `abilityGrpId` of the alternative cost.
 
 ### Displayed cost
 
@@ -109,6 +113,10 @@ in the state where the card moves to the stack.
   paying mana `MUST` be offered as exactly one `Cast` whose `manaCost` does
   not include that optional mana, with the choice sent as a
   `CastingTimeOptionsReq` of type `ChooseOrCost` after submission.
+- <a id="Cast.two-color-hybrid"></a>**Cast.two-color-hybrid.** Each
+  two-color hybrid symbol in an offer's displayed cost `MUST` appear in
+  `manaCost` as a requirement carrying both of its colors, with identical
+  symbols aggregated into one requirement's `count`.
 - <a id="Cast.accepted"></a>**Cast.accepted.** An accepted `Cast`,
   including an alternative-cost `Cast`, `MUST` be recorded by
   `UserActionTaken` with `actionType` `1`.
