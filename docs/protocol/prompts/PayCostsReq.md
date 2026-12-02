@@ -101,8 +101,10 @@ Every response carries `gameStateId` and `respId` naming the request.
 
 With `allowCancel=Abort` the client can instead send `CancelActionReq` with
 the request's `gameStateId` and no `respId`. The server abandons the spell or
-ability and returns to priority. An empty or short payment is never a
-cancellation.
+ability and returns to priority. A `CancelActionReq` that carries a `respId` is
+answered with `IllegalRequest`, reason `UnexpectedMessageId`, and the request
+is sent again under the next `gameStateId`. An empty or short payment is never
+a cancellation.
 
 ## Lifecycle
 
@@ -185,7 +187,7 @@ The response rule shared by every request applies here:
   paid for?
 - Does counter gathering name the counter type when the sources hold more
   than one kind?
-- When does the server reject a `CancelActionReq` against a payment with
-  `IllegalRequest`?
+- Apart from a `respId`, what makes the server reject a `CancelActionReq`
+  against a payment with `IllegalRequest`?
 - What does a request with neither `manaCost` nor `effectCostReq`, such as
   prompt `94` with no parameters, ask the player to do?

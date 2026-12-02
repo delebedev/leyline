@@ -5,6 +5,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AssignDamageResp
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
+import wotc.mtgo.gre.external.messaging.Messages.CancelActionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionResp
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsResp
@@ -620,7 +621,7 @@ internal object CopilotProposalRealizer {
             SimDecision.CancelAction ->
                 withResponses(
                     base("cancel", promptType, seat),
-                    listOf(message(ClientMessageType.CancelActionReq_097b, gsId, seat, respId)),
+                    listOf(cancelMessage(gsId)),
                 )
         }
 
@@ -712,3 +713,15 @@ private fun List<ClientToGREMessage>.combatDamageAssignments(): List<CombatDamag
                     },
             )
         }
+
+/**
+ * A cancel names the game state only. Arena answers a `CancelActionReq` that carries a
+ * `respId` with `IllegalRequest` and sends the request again (protocol: PayCostsReq).
+ */
+private fun cancelMessage(gsId: Int): ClientToGREMessage =
+    ClientToGREMessage
+        .newBuilder()
+        .setType(ClientMessageType.CancelActionReq_097b)
+        .setGameStateId(gsId)
+        .setCancelActionReq(CancelActionReq.getDefaultInstance())
+        .build()
