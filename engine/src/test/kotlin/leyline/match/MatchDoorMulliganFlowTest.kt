@@ -642,6 +642,33 @@ class MatchDoorMulliganFlowTest :
             verifyFinalRedrawTuck() shouldBe 7
         }
 
+        test("an opponent's-turn-only spell in the opening hand reaches the mulligan without a cast offer") {
+            val registry = MatchRegistry()
+            val matchId = "opening-hand-opponent-turn-spell"
+            val (local, familiar) =
+                connectPair(registry, matchId, deckList = "60 Illusionist's Gambit", drainInitial = false)
+
+            try {
+                val messages = greOutbound(local)
+                val dealHand =
+                    messages.single { message ->
+                        message.hasGameStateMessage() &&
+                            message.gameStateMessage.playersList.any {
+                                it.pendingMessageType == ClientMessageType.MulliganResp_097b
+                            }
+                    }
+                assertSoftly {
+                    messages.count { it.hasMulliganReq() } shouldBe 1
+                    dealHand.gameStateMessage.actionsList
+                        .filter { it.action.actionType == ActionType.Cast }
+                        .shouldBeEmpty()
+                }
+            } finally {
+                local.close()
+                familiar.close()
+            }
+        }
+
         test("Commander redraw requests report total redraws through reconnect and keep") {
             val registry = MatchRegistry()
             val matchId = "commander-mulligan-count"
