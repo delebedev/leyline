@@ -818,6 +818,31 @@ object ActionMapper {
             { player, cost -> autoTapForCost(player, cost) },
         )
 
+        // --- Zone mana abilities (graveyard, exile, command, library) ---
+        // Candidates hold only abilities Forge lets this player activate from the card's zone.
+        for ((zoneId, _) in zoneRailBuckets) {
+            for (fid in snap.zones[zoneId]?.contents.orEmpty()) {
+                val cardSnap = snap.objects[fid] ?: continue
+                val forgeCard = bridge.findCard(fid) ?: continue
+                val manaAbilities = candidates?.forCard(forgeCard)?.manaAbilities.orEmpty()
+                if (manaAbilities.isEmpty()) continue
+                for (
+                manaAction in
+                ActivatedActionEmitter.buildActivateManaActions(
+                    forgeCard,
+                    bridge.getOrAllocInstanceId(fid).value,
+                    cardSnap.grpId,
+                    { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
+                    { c, d -> bridge.abilityRegistryFor(c, d) },
+                    manaAbilities,
+                    accounting,
+                )
+                ) {
+                    addOffer(manaAction.action, PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability))
+                }
+            }
+        }
+
         // --- Graveyard: activated abilities (Unearth, Embalm, Eternalize) ---
         addGraveyardActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, accounting, ::bindOffer)
 
