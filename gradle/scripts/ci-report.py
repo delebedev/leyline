@@ -3,7 +3,7 @@
 
 Usage: ci-report.py [--jacoco-xml FILE ...] [--test-xml-dir DIR ...]
 
-Outputs markdown to stdout suitable for posting as a PR comment.
+Outputs markdown to stdout for the CI job step summary.
 """
 
 import argparse

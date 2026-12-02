@@ -13,7 +13,7 @@ concurrency:
 permissions:
   actions: read
   contents: read
-  pull-requests: write
+  pull-requests: read
   checks: write
 
 jobs:
@@ -376,11 +376,11 @@ jobs:
         with:
           files: 'ci-selected/**/TEST-*.xml'
           check_name: 'Test Results'
-          comment_title: 'Test Results'
+          comment_mode: 'off'
           deduplicate_classes_by_file_name: true
 
       - name: Generate CI report
-        if: github.event_name == 'pull_request'
+        if: always()
         run: |
           jacoco_args=""
           for f in $(find ci-selected -name 'jacocoTestReport.xml' 2>/dev/null); do
@@ -390,12 +390,4 @@ jobs:
           for d in $(find ci-selected -type d -name 'test-results-*' 2>/dev/null); do
             test_dir_args="$test_dir_args --test-xml-dir $d"
           done
-          python3 gradle/scripts/ci-report.py $jacoco_args $test_dir_args > ci-comment.md
-          cat ci-comment.md
-
-      - name: Post PR comment
-        if: github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@v2
-        with:
-          path: ci-comment.md
-          header: ci-report
+          python3 gradle/scripts/ci-report.py $jacoco_args $test_dir_args >> "$GITHUB_STEP_SUMMARY"
