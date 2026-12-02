@@ -14,6 +14,7 @@ import leyline.testkit.hand
 import leyline.tooling.headless.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 class ForgeCatalogAlternativeCostProbeTest :
     FunSpec({
@@ -91,6 +92,43 @@ class ForgeCatalogAlternativeCostProbeTest :
                     castAction.detailInt("alternativeGrpId") shouldBe alternativeGrpId
                     castingTimeOption.detailInt("alternateCostGrpId") shouldBe alternativeGrpId
                     castingTimeOption.detailInt("castAbilityGrpId") shouldBe alternativeGrpId
+                }
+            }
+        }
+
+        // protocol: Cleave.offer
+        test("cleave cost with a repeated color is offered and resolves without the bracketed words") {
+            forgeCatalogProbe(
+                "cleave-repeated-color",
+                "humanhand=Alchemist's Gambit\n" +
+                    "humanbattlefield=Island;Island;Mountain;Mountain;Mountain;Mountain;Mountain",
+            ) { repo ->
+                val gambitGrpId = requireNotNull(repo.findGrpIdByName("Alchemist's Gambit"))
+                val cleaveGrpId = requireNotNull(repo.findKeywordAbilityGrpId(gambitGrpId, KeywordAbilityIds.CLEAVE))
+
+                passUntil(maxPasses = 2) { allMessages.any { it.hasActionsAvailableReq() } }.shouldBeTrue()
+                val offer =
+                    allMessages
+                        .last { it.hasActionsAvailableReq() }
+                        .actionsAvailableReq.actionsList
+                        .single { it.actionType == ActionType.Cast && it.alternativeGrpId == cleaveGrpId }
+                assertSoftly {
+                    offer.grpId shouldBe gambitGrpId
+                    offer.manaCostList.associate { it.colorList.single() to it.count } shouldBe
+                        mapOf(ManaColor.Generic to 4, ManaColor.Blue_afc9 to 2, ManaColor.Red_afc9 to 1)
+                }
+
+                castSpellByName("Alchemist's Gambit", alternativeGrpId = cleaveGrpId).shouldBeTrue()
+                passUntilResolved()
+                human.exile.cards.count { it.name == "Alchemist's Gambit" } shouldBe 1
+
+                // The cleaved text drops "At the beginning of that turn's end step, you lose the game."
+                passUntilTurn(2)
+                game().phaseHandler.playerTurn shouldBe human
+                passUntilTurn(3)
+                assertSoftly {
+                    isGameOver() shouldBe false
+                    human.hasLost() shouldBe false
                 }
             }
         }

@@ -7,7 +7,7 @@ import forge.game.keyword.Keyword
 import forge.localinstance.properties.ForgeConstants
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.ManaColorMapping
-import leyline.bridge.types.manaTokenToPair
+import leyline.bridge.types.manaTokensToPairs
 import leyline.game.InMemoryCardRepository
 import leyline.game.codes.SlotKind
 import wotc.mtgo.gre.external.messaging.Messages.CardType
@@ -634,7 +634,7 @@ class ForgeCardRepository private constructor(
         ): Int {
             val keySlot = semanticSlot++
             val id = identityId("$identityPrefix:ability:$keySlot:$raw")
-            val mana = cost.split(Regex("\\s+")).mapNotNull(::manaTokenToPair)
+            val mana = manaTokensToPairs(cost.split(Regex("\\s+")))
             abilities += id to id
             kinds += kind
             categories += category

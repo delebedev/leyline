@@ -1,6 +1,7 @@
 package leyline.game.data
 
 import leyline.bridge.types.manaTokenToPair
+import leyline.bridge.types.manaTokensToPairs
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Parse "5" or "27,23" → list of ints. */
@@ -34,12 +35,7 @@ internal fun parseAbilityIds(s: String?): List<Pair<Int, Int>> {
  */
 internal fun parseManaCost(s: String?): List<Pair<ManaColor, Int>> {
     if (s.isNullOrBlank()) return emptyList()
-    val counts = mutableMapOf<ManaColor, Int>()
-    for (part in s.split("o").filter { it.isNotEmpty() }) {
-        val pair = manaTokenToPair(part) ?: continue
-        counts.merge(pair.first, pair.second, Int::plus)
-    }
-    return counts.toList()
+    return manaTokensToPairs(s.split("o"))
 }
 
 /** Parse "99866:94161,175756:94156" → mapOf(99866 to 94161, 175756 to 94156). */

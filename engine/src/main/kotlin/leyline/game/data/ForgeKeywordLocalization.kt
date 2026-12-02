@@ -5,17 +5,12 @@ import forge.game.keyword.Equip
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCost
-import leyline.bridge.types.manaTokenToPair
+import leyline.bridge.types.manaTokensToPairs
 
 /** Catalog definitions have no recipient; only live Forge keywords resolve recipient costs and amounts. */
 internal fun localizeGrantedKeyword(keyword: String): AbilityLocalization? {
     val definition = keywordDefinition(keyword) ?: return null
-    val mana =
-        keyword
-            .substringAfter(':', "")
-            .substringBefore(':')
-            .split(Regex("\\s+"))
-            .mapNotNull(::manaTokenToPair)
+    val mana = manaTokensToPairs(keyword.substringAfter(':', "").substringBefore(':').split(Regex("\\s+")))
     // A `ManaCost` detail, or a granted keyword that states no cost at all, is
     // paid with the host card's mana cost. Forge reads the live host card for
     // that cost, and a catalog definition has none, so the definition's reminder
