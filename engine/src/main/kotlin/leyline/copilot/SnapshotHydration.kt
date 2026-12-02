@@ -383,7 +383,7 @@ object SnapshotHydration {
                     cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
                         when {
                             obj.type == GameObjectType.Token -> tokenEntry(obj, name)
-                            obj.instanceId in battlefieldIds -> permanentFaceEntry(name)
+                            obj.instanceId in battlefieldIds && !obj.isCopy -> permanentFaceEntry(name)
                             else -> name
                         }
                     }
@@ -764,16 +764,21 @@ object SnapshotHydration {
 
 /**
  * Forge builds a two-faced card from either face's name in its front state. A permanent named by
- * its back face, such as a disturb Aura or a transformed creature, keeps that face only when the
- * puzzle entry names the back state explicitly.
+ * its other face (a transformed or disturbed permanent, a modal card's back, a flipped card or a
+ * melded pair) keeps that face only when the puzzle entry names the state explicitly. A copy is
+ * not a two-faced card, so callers leave copies on the plain name.
  */
 private fun permanentFaceEntry(name: String): String {
     val rules = StaticData.instance().commonCards.getRules(name, true) ?: return name
-    val backFace = rules.otherPart ?: return name
-    if (!backFace.name.equals(name, ignoreCase = true) || rules.mainPart.name.equals(name, ignoreCase = true)) return name
+    val otherFace = rules.otherPart ?: return name
+    if (!otherFace.name.equals(name, ignoreCase = true) || rules.mainPart.name.equals(name, ignoreCase = true)) return name
+    val front = rules.mainPart.name
     return when (rules.splitType) {
-        CardSplitType.Transform -> "${rules.mainPart.name}|Transformed"
-        CardSplitType.Modal -> "${rules.mainPart.name}|Modal"
+        CardSplitType.Transform -> "$front|Transformed"
+        CardSplitType.Modal -> "$front|Modal"
+        CardSplitType.Flip -> "$front|Flipped"
+        // The puzzle format reads '^' as a comma inside the partner's name.
+        CardSplitType.Meld -> rules.meldWith.takeIf { it.isNotEmpty() }?.let { "$front|Meld:${it.replace(',', '^')}" } ?: name
         else -> name
     }
 }
