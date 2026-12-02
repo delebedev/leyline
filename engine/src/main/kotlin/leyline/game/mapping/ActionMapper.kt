@@ -821,8 +821,8 @@ object ActionMapper {
         // --- Zone mana abilities (graveyard, exile, command, library) ---
         addZoneManaActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
 
-        // --- Graveyard: activated abilities (Unearth, Embalm, Eternalize) ---
-        addGraveyardActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, accounting, ::bindOffer)
+        // --- Zone activated abilities (Unearth from a graveyard, a suspended card's ability in exile) ---
+        addZoneActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, accounting, ::bindOffer)
 
         val companion = snap.seats.firstOrNull { it.seatId.value == seatId }?.companion
         if (player != null && companion?.available == true) {
@@ -1344,17 +1344,18 @@ object ActionMapper {
     }
 
     /**
-     * Graveyard-zone activated abilities (Unearth, Embalm, Eternalize, …).
+     * Activated non-mana abilities of [nonHandSourceZones] cards: Unearth, Embalm and
+     * Eternalize from a graveyard, or a suspended card's ability in exile.
      *
-     * Walks each own-graveyard card's `forgeCard.spellAbilities`, accepts
-     * activated non-mana abilities whose `canPlay()` passes (Forge enforces
-     * `ActivationZone$ Graveyard` and `SorcerySpeed$` checks). Emits
+     * Accepts each candidate activation whose `canPlay()` passes (Forge enforces
+     * `ActivationZone$`, `SorcerySpeed$` and `IsPresent$` checks). Emits
      * `Activate_add3` with the minimal envelope: `instanceId + abilityGrpId +
-     * manaCost` (each mana slot echoes `abilityGrpId`). NO `grpId` /
-     * `facetId` / `shouldStop` — graveyard activations omit all three.
+     * manaCost` (each mana slot echoes `abilityGrpId`), without `grpId`, `facetId`
+     * or `shouldStop`. An unpayable activation stays inactive. The companion's
+     * command-zone action has its own emitter and is skipped here.
      */
     @Suppress("CyclomaticComplexMethod") // mirrors the hand-zone activated-ability emit path; same shape, same complexity
-    private fun addGraveyardActivatedActionsFromSnap(
+    private fun addZoneActivatedActionsFromSnap(
         seatId: Int,
         snap: GsmSnapshot,
         builder: ActionsAvailableReq.Builder,
@@ -1365,20 +1366,13 @@ object ActionMapper {
         addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
-        val graveyardZoneId =
-            when (seatId) {
-                1 -> ZoneIds.P1_GRAVEYARD
-                2 -> ZoneIds.P2_GRAVEYARD
-                else -> return
-            }
-        val zone = snap.zones[graveyardZoneId] ?: return
-        for (fid in zone.contents) {
+        for (fid in nonHandSourceZones.flatMap { snap.zones[it]?.contents.orEmpty() }) {
             val cardSnap = snap.objects[fid] ?: continue
             if (!cardSnap.hasNonManaActivatedAbilities) continue
             val forgeCard = bridge.findCard(fid) ?: continue
             val cardData = snap.boundCards[fid]?.data
             for ((abilityIndex, ability) in (candidates?.forCard(forgeCard)?.activations ?: emptyList()).withIndex()) {
-                if (!ability.canPlay()) continue
+                if (CompanionAction.matches(ability) || !ability.canPlay()) continue
                 val canPay = canExecute(ability, player)
                 val instanceId = bridge.getOrAllocInstanceId(fid).value
                 val occurrence = activationOccurrences[fid]?.get(SeatId(seatId))?.getOrNull(abilityIndex)
