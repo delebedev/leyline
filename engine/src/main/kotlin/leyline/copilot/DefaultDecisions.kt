@@ -42,11 +42,11 @@ internal object DefaultDecisions {
         return SimDecision.Search(req.itemsSoughtList.take(count))
     }
 
-    /** Select the first permitted entries from the first grouped-search row. */
+    /** Select the first permitted entries from the first grouped-search row, or find nothing when no row is offered. */
     fun groupedSearch(msg: GREToClientMessage): SimDecision {
         val group =
             msg.searchFromGroupsReq.groupsList.firstOrNull()
-                ?: return SimDecision.GroupedSearch(0, emptyList(), 0)
+                ?: return SimDecision.GroupedSearchFindNothing
         val count = group.maxSelect.coerceAtLeast(1)
         return SimDecision.GroupedSearch(group.groupId, group.idsList.take(count), group.maxSelect)
     }

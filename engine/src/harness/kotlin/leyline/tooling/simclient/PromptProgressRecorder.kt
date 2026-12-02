@@ -153,6 +153,7 @@ internal fun SimDecision.targetIds(): List<Int> =
         SimDecision.SubmitTargets,
         is SimDecision.AutoTapPayment,
         SimDecision.KeepHand,
+        SimDecision.GroupedSearchFindNothing,
         is SimDecision.OptionalAction,
         is SimDecision.OptionalCost,
         is SimDecision.CastingTimeX,

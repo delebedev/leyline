@@ -61,6 +61,7 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
         is SimDecision.Order -> "order:${orderedInstanceIds.joinToString("+")}"
         is SimDecision.Search -> "search:${itemsFound.sorted().joinToString("+")}"
         is SimDecision.GroupedSearch -> "grouped-search:$groupId:${itemsFound.sorted().joinToString("+")}"
+        SimDecision.GroupedSearchFindNothing -> "grouped-search-find-nothing"
         is SimDecision.SelectReplacement ->
             "select-replacement:${replacement.affectedObject}:${replacement.abilityGrpId}:${replacement.replacementEffectId}"
         is SimDecision.EffectCost -> "effect-cost:${selectedInstanceIds.sorted().joinToString("+")}"
@@ -172,6 +173,7 @@ internal class SimDecisionSubmitter(
                         decision.maxSelect,
                     )
                 }
+            SimDecision.GroupedSearchFindNothing -> submitted { harness.respondToGroupedSearchFail() }
             is SimDecision.SelectReplacement -> submitted { harness.respondToSelectReplacement(decision.replacement) }
             is SimDecision.EffectCost -> submitted { harness.respondToEffectCost(decision.selectedInstanceIds) }
             // Consult/live-client path only; leyline's own server auto-resolves mana.

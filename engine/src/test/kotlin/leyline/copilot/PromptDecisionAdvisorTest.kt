@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
@@ -16,6 +17,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupSpecification
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -143,6 +145,51 @@ class PromptDecisionAdvisorTest :
                 )
             advisor.decide(incompleteWeights).shouldBeInstanceOf<PromptDecisionResult.Unavailable>().reason shouldBe
                 PromptUnavailableReason.NoForgeChoice
+        }
+
+        test("grouped search that offers no groups finds nothing when failing to find is allowed") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
+
+            fun noGroups(allowFailToFind: AllowFailToFind) =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SearchFromGroupsReq_695e)
+                    .setSearchFromGroupsReq(
+                        SearchFromGroupsReq
+                            .newBuilder()
+                            .addZonesToSearch(32)
+                            .setGroupingStyle(GroupingStyle.SingleGroup)
+                            .setAllowFailToFind(allowFailToFind),
+                    ).build()
+
+            advisor.decide(noGroups(AllowFailToFind.Any)).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe
+                SimDecision.GroupedSearchFindNothing
+            advisor.decide(noGroups(AllowFailToFind.None_a8f7)).shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
+        }
+
+        test("grouped search that offers a group picks from it rather than finding nothing") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
+            val offered =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SearchFromGroupsReq_695e)
+                    .setSearchFromGroupsReq(
+                        SearchFromGroupsReq
+                            .newBuilder()
+                            .setMaxFind(1)
+                            .setAllowFailToFind(AllowFailToFind.Any)
+                            .addGroups(
+                                Group
+                                    .newBuilder()
+                                    .setGroupId(7)
+                                    .setMaxSelect(1)
+                                    .addIds(101),
+                            ),
+                    ).build()
+
+            advisor.decide(offered).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe
+                SimDecision.GroupedSearch(7, listOf(101), 1)
+            PromptDecisionValidator.isValid(offered, SimDecision.GroupedSearchFindNothing) shouldBe false
         }
 
         test("prompt-derived decisions reject incomplete or constrained legal domains") {

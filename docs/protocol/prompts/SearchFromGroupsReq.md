@@ -46,7 +46,7 @@ in [the message stream](../stream/messages.md#Messages.resp-correlates).
 
 | Field | Role |
 |---|---|
-| `searchFromGroupsResp.groups` | The group searched, echoed with its `groupId` and `maxSelect`, and `ids` narrowed to the cards found. |
+| `searchFromGroupsResp.groups` | The group searched, echoed with its `groupId` and `maxSelect`, and `ids` narrowed to the cards found. Empty when the searcher finds nothing in a request that offers no groups. |
 
 ## Lifecycle
 
@@ -66,11 +66,14 @@ in [the message stream](../stream/messages.md#Messages.resp-correlates).
   Under `SingleGroup`, the server `MUST NOT` apply a response that names more
   than one group, a `groupId` the request did not offer, a card outside that
   group's `ids`, or more cards than the group's `maxSelect` or `maxFind`.
+- <a id="SearchFromGroupsReq.resp-find-nothing"></a>**SearchFromGroupsReq.resp-find-nothing.**
+  *(provisional)* For a `SingleGroup` request that carries no `groups` and
+  `allowFailToFind=Any`, the server `MUST` accept a `SearchFromGroupsResp`
+  with no `groups` as finding nothing, without asking again. This is grounded
+  for that branch only; a group row with no `ids` is not covered.
 
 ## Open points
 
-- How does the client find nothing: an empty `groups`, or a group row with no
-  `ids`?
 - When one group has no legal card, is the request a `SearchFromGroupsReq`
   with that row empty, one without that row, or a plain `SearchReq`?
 - Which other `groupingStyle` values are sent, and what do they allow?

@@ -80,6 +80,11 @@ internal sealed interface SimDecision {
         override val kind: String = "grouped-search:$groupId"
     }
 
+    /** Find nothing in a grouped search that offers no groups: a response carrying no groups. */
+    data object GroupedSearchFindNothing : SimDecision {
+        override val kind: String = "grouped-search-find-nothing"
+    }
+
     /** Echo one complete published replacement row for a SelectReplacementReq. */
     data class SelectReplacement(
         val replacement: ReplacementEffect,
