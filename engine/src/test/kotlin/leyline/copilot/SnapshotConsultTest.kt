@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
@@ -40,6 +41,8 @@ import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import wotc.mtgo.gre.external.messaging.Messages.Target
 import wotc.mtgo.gre.external.messaging.Messages.TargetSelection
@@ -356,6 +359,41 @@ class SnapshotConsultTest :
                 .distributionResp.distributionsList
                 .map { it.instanceId to it.amount } shouldBe
                 listOf(300 to 1, 361 to 1)
+        }
+
+        test("a colour choice with nothing on the stack names one allowed colour") {
+            // protocol: SelectNReq. A complete enum list carries no ids; the answer is the selected enum value.
+            val gsm =
+                GameStateMessage
+                    .newBuilder()
+                    .setGameStateId(142)
+                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+                    .build()
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SelectNreq)
+                    .setGameStateId(142)
+                    .setMsgId(186)
+                    .addSystemSeatIds(1)
+                    .setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setMinSel(1)
+                            .setMaxSel(1)
+                            .setListType(SelectionListType.Static)
+                            .setStaticList(StaticList.Colors),
+                    ).build()
+
+            val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_n"
+                promptKey shouldBe "142:186"
+                responseIds shouldHaveSize 1
+            }
+            decodeSingle(result.proposal.responses.single()).selectNResp.idsList shouldBe result.proposal.responseIds
         }
 
         test("fully committed blocker snapshot submits without reinterpreting the accepted declaration") {
