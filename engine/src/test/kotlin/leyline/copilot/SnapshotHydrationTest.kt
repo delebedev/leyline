@@ -1,8 +1,10 @@
 package leyline.copilot
 
 import forge.ai.simulation.GameStateEvaluator
+import forge.card.CardStateName
 import forge.game.ability.ApiType
 import forge.game.card.CounterEnumType
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.maps.shouldContainKey
@@ -158,6 +160,120 @@ class SnapshotHydrationTest :
                 hydrated.fidelity.features
                     .first { it.feature == "attachments" }
                     .status shouldBe "carried"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("back-face Aura hydrates in its back state attached to its creature") {
+            val targetIid = 201
+            val auraIid = 202
+            val targetGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(creatureObject(targetIid, targetGrpId, seat = 2))
+                    .addGameObjects(auraObject(auraIid, faceGrpId("Lanterns' Lift"), seat = 1))
+                    .addPersistentAnnotations(attachmentAnnotation(auraIid, targetIid))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val target = cardIn(game.players[1], ForgeZoneType.Battlefield, "Grizzly Bears")
+                val aura = cardIn(game.players[0], ForgeZoneType.Battlefield, "Lanterns' Lift")
+
+                assertSoftly {
+                    aura.isBackSide shouldBe true
+                    aura.entityAttachedTo shouldBe target
+                    hydrated.fidelity.features
+                        .single { it.feature == "attachments" }
+                        .status shouldBe "carried"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("back-face Curse hydrates in its back state attached to its player") {
+            val auraIid = 202
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(auraObject(auraIid, faceGrpId("Radiant Restraints"), seat = 1).addSubtypes(SubType.Curse))
+                    .addPersistentAnnotations(attachmentAnnotation(auraIid, 2))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val aura = cardIn(game.players[0], ForgeZoneType.Battlefield, "Radiant Restraints")
+
+                assertSoftly {
+                    aura.isBackSide shouldBe true
+                    aura.entityAttachedTo shouldBe game.players[1]
+                    hydrated.fidelity.features
+                        .single { it.feature == "attachments" }
+                        .status shouldBe "carried"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        for (
+        (faceName, state) in
+        listOf(
+            "Emeria, Shattered Skyclave" to CardStateName.Backside,
+            "Nighteyes the Desecrator" to CardStateName.Flipped,
+            "Brisela, Voice of Nightmares" to CardStateName.Meld,
+        )
+        ) {
+            test("permanent shown as $faceName hydrates in its $state state") {
+                val gsm =
+                    battlefieldGsm()
+                        .addGameObjects(
+                            GameObjectInfo
+                                .newBuilder()
+                                .setInstanceId(201)
+                                .setGrpId(faceGrpId(faceName))
+                                .setType(GameObjectType.Card)
+                                .setZoneId(7)
+                                .setOwnerSeatId(1)
+                                .setControllerSeatId(1),
+                        ).build()
+
+                val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    cardIn(game.players[0], ForgeZoneType.Battlefield, faceName).currentStateName shouldBe state
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        test("copy shown as a back face is not built as a two-faced card in its back state") {
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(faceGrpId("Insectile Aberration"))
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .setIsCopy(true),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                game.players[0]
+                    .getZone(ForgeZoneType.Battlefield)
+                    .cards
+                    .single()
+                    .isBackSide shouldBe false
             } finally {
                 hydrated.bridge.teardownResources()
             }
@@ -1082,6 +1198,56 @@ private val roundTripBoards =
             },
         ),
     )
+
+/** The catalog grpId the snapshot shows for one face of a multi-face card. */
+private fun faceGrpId(faceName: String): Int =
+    TestCardRegistry.repo.findGrpIdByNameAnyFace(faceName).shouldNotBeNull().also {
+        TestCardRegistry.repo.findNameByGrpId(it) shouldBe faceName
+    }
+
+private fun creatureObject(
+    iid: Int,
+    grpId: Int,
+    seat: Int,
+): GameObjectInfo.Builder =
+    GameObjectInfo
+        .newBuilder()
+        .setInstanceId(iid)
+        .setGrpId(grpId)
+        .setType(GameObjectType.Card)
+        .setZoneId(7)
+        .setOwnerSeatId(seat)
+        .setControllerSeatId(seat)
+        .addCardTypes(CardType.Creature)
+        .setPower(Int32Value.newBuilder().setValue(2))
+        .setToughness(Int32Value.newBuilder().setValue(2))
+
+private fun auraObject(
+    iid: Int,
+    grpId: Int,
+    seat: Int,
+): GameObjectInfo.Builder =
+    GameObjectInfo
+        .newBuilder()
+        .setInstanceId(iid)
+        .setGrpId(grpId)
+        .setType(GameObjectType.Card)
+        .setZoneId(7)
+        .setOwnerSeatId(seat)
+        .setControllerSeatId(seat)
+        .addCardTypes(CardType.Enchantment)
+        .addSubtypes(SubType.Aura)
+
+private fun attachmentAnnotation(
+    sourceIid: Int,
+    targetId: Int,
+): AnnotationInfo.Builder =
+    AnnotationInfo
+        .newBuilder()
+        .setId(300)
+        .addType(AnnotationType.Attachment)
+        .setAffectorId(sourceIid)
+        .addAffectedIds(targetId)
 
 private fun battlefieldGsm(zoneId: Int = 7): GameStateMessage.Builder =
     GameStateMessage

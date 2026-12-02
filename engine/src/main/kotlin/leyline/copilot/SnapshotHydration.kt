@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import forge.StaticData
+import forge.card.CardSplitType
 import forge.game.Game
 import forge.game.combat.Combat
 import forge.game.keyword.Keyword
@@ -380,7 +381,11 @@ object SnapshotHydration {
                     tokenEntry(obj, FACE_DOWN_CARD_NAME)
                 } else {
                     cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
-                        if (obj.type == GameObjectType.Token) tokenEntry(obj, name) else name
+                        when {
+                            obj.type == GameObjectType.Token -> tokenEntry(obj, name)
+                            obj.instanceId in battlefieldIds && !obj.isCopy -> permanentFaceEntry(name)
+                            else -> name
+                        }
                     }
                 }
             if (entry == null) {
@@ -754,5 +759,26 @@ object SnapshotHydration {
 
         @Suppress("UNCHECKED_CAST")
         return field.get(puzzle) as Map<Int, forge.game.card.Card>
+    }
+}
+
+/**
+ * Forge builds a two-faced card from either face's name in its front state. A permanent named by
+ * its other face (a transformed or disturbed permanent, a modal card's back, a flipped card or a
+ * melded pair) keeps that face only when the puzzle entry names the state explicitly. A copy is
+ * not a two-faced card, so callers leave copies on the plain name.
+ */
+private fun permanentFaceEntry(name: String): String {
+    val rules = StaticData.instance().commonCards.getRules(name, true) ?: return name
+    val otherFace = rules.otherPart ?: return name
+    if (!otherFace.name.equals(name, ignoreCase = true) || rules.mainPart.name.equals(name, ignoreCase = true)) return name
+    val front = rules.mainPart.name
+    return when (rules.splitType) {
+        CardSplitType.Transform -> "$front|Transformed"
+        CardSplitType.Modal -> "$front|Modal"
+        CardSplitType.Flip -> "$front|Flipped"
+        // The puzzle format reads '^' as a comma inside the partner's name.
+        CardSplitType.Meld -> rules.meldWith.takeIf { it.isNotEmpty() }?.let { "$front|Meld:${it.replace(',', '^')}" } ?: name
+        else -> name
     }
 }
