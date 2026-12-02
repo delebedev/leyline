@@ -1996,7 +1996,7 @@ object ActionMapper {
         accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
-        val emitted = mutableMapOf<Pair<Int, List<Pair<ManaColor, Int>>>, SpellAbility>()
+        val emitted = mutableMapOf<Pair<Int, List<ManaRequirement>>, SpellAbility>()
         // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
         val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
         for ((abilityIndex, sa, canPay) in ordered) {
@@ -2006,12 +2006,12 @@ object ActionMapper {
             // A cost granted by another object's static has no hand rail.
             val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
             if (rail == null && grantedAlternativeGrpId == null && !isUnrailedAlternativeCast(sa, primary)) continue
-            val (payCostPairs, railAlternativeGrpId) =
+            val (payCost, railAlternativeGrpId) =
                 when {
                     rail != null -> computeEffectiveCostForOffer(rail, sa, player, altCosts, bridge.abilityIdentities.ledger)
-                    grantedAlternativeGrpId != null -> effectiveCostPairs(sa, player) to 0
+                    grantedAlternativeGrpId != null -> effectiveCostRequirements(sa, player) to 0
                     else ->
-                        effectiveCostPairs(sa, player) to
+                        effectiveCostRequirements(sa, player) to
                             (bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) ?: keywordRowFallback(sa, bridge))
                 }
             val alternativeGrpId =
@@ -2023,7 +2023,7 @@ object ActionMapper {
                 accounting?.unaccounted(sa, "no catalog row identifies the alternative cast")
                 continue
             }
-            val kept = emitted.putIfAbsent(alternativeGrpId to payCostPairs, sa)
+            val kept = emitted.putIfAbsent(alternativeGrpId to payCost, sa)
             if (kept != null) {
                 accounting?.let { accountSameAction(it, kept, sa) }
                 continue
@@ -2039,15 +2039,7 @@ object ActionMapper {
                     .setAlternativeGrpId(alternativeGrpId)
             if (canPay) actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
 
-            payCostPairs.forEach { (color, count) ->
-                actionBuilder.addManaCost(
-                    ManaRequirement
-                        .newBuilder()
-                        .addColor(color)
-                        .setCount(count)
-                        .setAbilityGrpId(alternativeGrpId),
-                )
-            }
+            payCost.forEach { actionBuilder.addManaCost(it.toBuilder().setAbilityGrpId(alternativeGrpId)) }
             if (canPay) {
                 val action = actionBuilder.build()
                 builder.addActions(action)
@@ -2119,20 +2111,27 @@ object ActionMapper {
         player: Player,
         altCosts: List<AltCostBinding>,
         ledger: AbilityIdentityLedger,
-    ): Pair<List<Pair<ManaColor, Int>>, Int> {
+    ): Pair<List<ManaRequirement>, Int> {
         if (rail.kind == AltCostKind.EMERGE) {
             val alternativeGrpId = resolveAltGrpId(rail, altCosts, emptyList(), ledger)
-            val payCostPairs = altCosts.firstOrNull { it.abilityGrpId == alternativeGrpId }?.manaCost.orEmpty()
-            return payCostPairs to alternativeGrpId
+            val payCost =
+                altCosts.firstOrNull { it.abilityGrpId == alternativeGrpId }?.manaCost.orEmpty().map { (color, count) ->
+                    ManaRequirement
+                        .newBuilder()
+                        .addColor(color)
+                        .setCount(count)
+                        .build()
+                }
+            return payCost to alternativeGrpId
         }
-        return effectiveCostPairs(sa, player) to resolveAltGrpId(rail, altCosts, altCostLookupPairs(sa), ledger)
+        return effectiveCostRequirements(sa, player) to resolveAltGrpId(rail, altCosts, altCostLookupPairs(sa), ledger)
     }
 
-    private fun effectiveCostPairs(
+    private fun effectiveCostRequirements(
         sa: SpellAbility,
         player: Player,
-    ): List<Pair<ManaColor, Int>> =
-        computeEffectiveCost(sa, player)?.takeIf { !it.isNoCost }?.let { forgeManaCostToPairs(it) } ?: emptyList()
+    ): List<ManaRequirement> =
+        computeEffectiveCost(sa, player)?.takeIf { !it.isNoCost }?.let { forgeManaCostToRequirements(it) } ?: emptyList()
 
     internal fun passOnlyActions(): ActionsAvailableReq =
         ActionsAvailableReq

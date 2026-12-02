@@ -24,7 +24,7 @@ import forge.game.zone.ZoneType as ForgeZoneType
 internal object ActionAutoTapSupport {
     private const val INITIAL_MANA_ID = 10
 
-    private data class ManaSource(
+    internal data class ManaSource(
         val instanceId: Int,
         val color: ManaColor,
         val abilityGrpId: Int,
@@ -83,76 +83,112 @@ internal object ActionAutoTapSupport {
         return buildAutoTapSolution(matched)
     }
 
-    @Suppress("CyclomaticComplexMethod")
     private fun buildHybridAutoTapSolution(
         manaCost: ManaCost,
         context: ActionBuildContext,
-    ): AutoTapSolution? {
-        val sources = collectManaSources(context)
-        if (sources.isEmpty()) return null
+    ): AutoTapSolution? = planHybridPayment(manaCost, collectManaSources(context))?.let(::buildAutoTapSolution)
 
-        // Each coloured requirement lists the colours that may pay it: one, or two for a two-colour hybrid.
-        val coloredRequirements = mutableListOf<List<ManaColor>>()
-        val hybridRequirements = mutableListOf<ManaColor>()
+    /** One coloured or hybrid symbol: the colours that may pay it, and whether two generic mana may instead. */
+    private data class SymbolRequirement(
+        val colors: List<ManaColor>,
+        val orTwoGeneric: Boolean,
+    )
+
+    private fun symbolRequirements(manaCost: ManaCost): List<SymbolRequirement> {
+        val colored = mutableListOf<SymbolRequirement>()
+        val orTwoGeneric = mutableListOf<SymbolRequirement>()
         for (shard in manaCost) {
-            val hybridColor = ManaColorMapping.fromOrTwoGenericShard(shard)
-            if (hybridColor != null) {
-                hybridRequirements.add(hybridColor)
-            } else {
-                (ManaColorMapping.fromTwoColorHybridShard(shard) ?: ManaColorMapping.fromShard(shard)?.let(::listOf))
-                    ?.let(coloredRequirements::add)
+            val orTwoGenericColor = ManaColorMapping.fromOrTwoGenericShard(shard)
+            if (orTwoGenericColor != null) {
+                orTwoGeneric.add(SymbolRequirement(listOf(orTwoGenericColor), orTwoGeneric = true))
+                continue
             }
+            // An X still in the cost is chosen during payment; zero needs no source.
+            val colors =
+                ManaColorMapping.fromTwoColorHybridShard(shard)
+                    ?: ManaColorMapping.fromShard(shard)?.takeIf { it != ManaColor.X }?.let(::listOf)
+                    ?: continue
+            colored.add(SymbolRequirement(colors, orTwoGeneric = false))
         }
+        return colored + orTwoGeneric
+    }
 
-        val used = mutableSetOf<Int>()
-        val matched = mutableListOf<Pair<ManaSource, ManaColor>>()
+    /**
+     * Assigns whole source cards to a cost with hybrid symbols, or returns null when they cannot pay it.
+     *
+     * Each card pays one symbol. Only coloured and hybrid symbols are searched; generic mana is then taken
+     * from any unused cards. The search runs over distinct cards, never over a card's per-colour entries,
+     * takes cards in increasing order for identical consecutive symbols, and gives up at once when too few
+     * cards remain for the symbols still unpaid.
+     */
+    internal fun planHybridPayment(
+        manaCost: ManaCost,
+        sources: List<ManaSource>,
+    ): List<Pair<ManaSource, ManaColor>>? {
+        val requirements = symbolRequirements(manaCost)
+        val cards = sources.groupBy { it.instanceId }.values.toList()
+        if (cards.size < requirements.size + manaCost.genericCost) return null
+        return HybridPaymentSearch(requirements, cards, manaCost.genericCost).run()
+    }
 
-        fun payColor(
-            colors: List<ManaColor>,
-            then: () -> Boolean,
+    private class HybridPaymentSearch(
+        private val requirements: List<SymbolRequirement>,
+        private val cards: List<List<ManaSource>>,
+        private val generic: Int,
+    ) {
+        private val used = BooleanArray(cards.size)
+        private val chosen = IntArray(requirements.size) { -1 }
+        private val matched = mutableListOf<Pair<ManaSource, ManaColor>>()
+        private var unusedCount = cards.size
+
+        fun run(): List<Pair<ManaSource, ManaColor>>? = if (assign(0, 0)) matched else null
+
+        private fun assign(
+            index: Int,
+            extraGeneric: Int,
         ): Boolean {
-            for (src in sources) {
-                if (src.instanceId in used || colors.none { canPayRequirement(src, it) }) continue
-                used.add(src.instanceId)
-                matched.add(src to src.color)
-                if (then()) return true
-                matched.removeAt(matched.lastIndex)
-                used.remove(src.instanceId)
+            if (unusedCount < requirements.size - index + generic + extraGeneric) return false
+            if (index == requirements.size) return payGeneric(generic + extraGeneric)
+            val requirement = requirements[index]
+            val firstCard = if (index > 0 && requirements[index - 1] == requirement) chosen[index - 1] + 1 else 0
+            for (i in firstCard until cards.size) {
+                if (used[i]) continue
+                val entry = cards[i].firstOrNull { src -> requirement.colors.any { canPayRequirement(src, it) } } ?: continue
+                take(i, entry)
+                chosen[index] = i
+                if (assign(index + 1, extraGeneric)) return true
+                release(i)
             }
-            return false
+            chosen[index] = -1
+            // A two-generic hybrid may instead be paid with two generic mana.
+            return requirement.orTwoGeneric && assign(index + 1, extraGeneric + 2)
         }
 
-        fun payGeneric(
-            needed: Int,
-            then: () -> Boolean,
-        ): Boolean {
-            if (needed == 0) return then()
-            for (src in sources) {
-                if (src.instanceId in used) continue
-                used.add(src.instanceId)
-                matched.add(src to src.color)
-                if (payGeneric(needed - 1, then)) return true
-                matched.removeAt(matched.lastIndex)
-                used.remove(src.instanceId)
+        private fun payGeneric(needed: Int): Boolean {
+            var remaining = needed
+            for (i in cards.indices) {
+                if (remaining == 0) break
+                if (used[i]) continue
+                cards[i].first().let { take(i, it) }
+                remaining--
             }
-            return false
+            return true
         }
 
-        fun payHybrids(index: Int): Boolean {
-            if (index == hybridRequirements.size) {
-                return payGeneric(manaCost.genericCost) { true }
-            }
-            val color = hybridRequirements[index]
-            return payColor(listOf(color)) { payHybrids(index + 1) } ||
-                payGeneric(2) { payHybrids(index + 1) }
+        private fun take(
+            card: Int,
+            entry: ManaSource,
+        ) {
+            used[card] = true
+            unusedCount--
+            matched.add(entry to entry.color)
         }
 
-        fun payColored(index: Int): Boolean {
-            if (index == coloredRequirements.size) return payHybrids(0)
-            return payColor(coloredRequirements[index]) { payColored(index + 1) }
+        private fun release(card: Int) {
+            matched.removeAt(matched.lastIndex)
+            unusedCount++
+            used[card] = false
         }
-
-        return if (payColored(0)) buildAutoTapSolution(matched) else null
     }
 
     private fun canPayRequirement(

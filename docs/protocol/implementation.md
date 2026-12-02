@@ -555,6 +555,12 @@ grouped by family, then by entity.
     resolves, the cast is not offered. Prototype is offered this way, not as
     a separate action type.
   - Owner: `ActionMapper.addHandAltCostCastActions`, `ActionMapper.configureZoneCastFallback`
+- **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
+  - Contract: `manaCost` normally lists the generic requirement first;
+    `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
+  - Leyline: lists single colors, then two-color hybrids, then generic, so
+    `{3}{B/G}{B/G}` is `{[Black, Green], 2}` then `{Generic, 3}`.
+  - Owner: `ActionManaCosts.forgeManaCostToRequirements`
 
 #### CastAdventure
 

@@ -49,13 +49,13 @@ class ActionManaCostsTest :
                 )
         }
 
-        test("a two-colour hybrid symbol beside a two-generic hybrid keeps both colours") {
-            val requirements = ActionManaCosts.forgeManaCostToRequirements(ManaCost(ManaCostParser("2/W R/W")))
+        test("identical two-colour hybrid symbols beside a two-generic hybrid share one requirement") {
+            val requirements = ActionManaCosts.forgeManaCostToRequirements(ManaCost(ManaCostParser("2/W R/W R/W")))
 
-            requirements.map { it.colorList }.toSet() shouldBe
-                setOf(
-                    listOf(ManaColor.TwoGeneric, ManaColor.White_afc9),
-                    listOf(ManaColor.Red_afc9, ManaColor.White_afc9),
+            requirements.map { it.colorList to it.count } shouldBe
+                listOf(
+                    listOf(ManaColor.TwoGeneric, ManaColor.White_afc9) to 1,
+                    listOf(ManaColor.Red_afc9, ManaColor.White_afc9) to 2,
                 )
         }
     })

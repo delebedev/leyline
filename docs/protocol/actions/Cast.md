@@ -32,8 +32,9 @@ with the generic requirement first. A hybrid "two generic or one colored" symbol
 single requirement carrying both `ManaColor_TwoGeneric` and the colored
 value. A two-color hybrid symbol such as `{B/G}` is a requirement carrying
 both colors, in the symbol's printed order, aggregated per symbol: `{3}{B/G}{B/G}`
-is `{Generic, 3}` and `{[Black, Green], 2}`. The same shape applies to an
-`Activate` offer's `manaCost`.
+is `{Generic, 3}` then `{[Black, Green], 2}`. The same shape applies to an
+`Activate` offer's `manaCost` and to an alternative-cost `Cast`, where each
+requirement also carries the `abilityGrpId` of the alternative cost.
 
 ### Displayed cost
 
