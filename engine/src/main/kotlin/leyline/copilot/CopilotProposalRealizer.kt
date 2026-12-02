@@ -586,23 +586,17 @@ internal object CopilotProposalRealizer {
                     ),
                 )
 
-            is SimDecision.GroupedSearch ->
+            is SimDecision.GroupedSearch, SimDecision.GroupedSearchFindNothing -> {
+                val found = decision as? SimDecision.GroupedSearch
                 withResponses(
-                    base("search", promptType, seat).copy(responseIds = decision.itemsFound),
+                    base("search", promptType, seat).copy(responseIds = found?.itemsFound.orEmpty()),
                     listOf(
                         message(ClientMessageType.SearchFromGroupsResp_097b, gsId, seat, respId) {
-                            setSearchFromGroupsResp(
-                                SearchFromGroupsResp.newBuilder().addGroups(
-                                    Group
-                                        .newBuilder()
-                                        .setGroupId(decision.groupId)
-                                        .setMaxSelect(decision.maxSelect)
-                                        .addAllIds(decision.itemsFound),
-                                ),
-                            )
+                            setSearchFromGroupsResp(searchFromGroupsResp(found))
                         },
                     ),
                 )
+            }
 
             is SimDecision.SelectReplacement ->
                 withResponses(
@@ -725,3 +719,17 @@ private fun cancelMessage(gsId: Int): ClientToGREMessage =
         .setGameStateId(gsId)
         .setCancelActionReq(CancelActionReq.getDefaultInstance())
         .build()
+
+/** One group row naming the cards found, or no rows when [found] is null: finding nothing. */
+private fun searchFromGroupsResp(found: SimDecision.GroupedSearch?): SearchFromGroupsResp.Builder =
+    SearchFromGroupsResp.newBuilder().apply {
+        found?.let {
+            addGroups(
+                Group
+                    .newBuilder()
+                    .setGroupId(it.groupId)
+                    .setMaxSelect(it.maxSelect)
+                    .addAllIds(it.itemsFound),
+            )
+        }
+    }

@@ -20,6 +20,7 @@ import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
@@ -33,6 +34,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
@@ -653,6 +655,37 @@ class SimClientDriverPolicyTest :
                 sourceBefore = recorder.sourceSnapshot(groupedPrompt),
             )
             recorder.snapshot().last().targetIds shouldBe listOf(105)
+
+            val emptyGroupedMsg =
+                GREToClientMessage
+                    .newBuilder()
+                    .setMsgId(11)
+                    .setGameStateId(21)
+                    .setType(GREMessageType.SearchFromGroupsReq_695e)
+                    .setSearchFromGroupsReq(
+                        SearchFromGroupsReq
+                            .newBuilder()
+                            .setGroupingStyle(GroupingStyle.SingleGroup)
+                            .setAllowFailToFind(AllowFailToFind.Any),
+                    ).build()
+            harness.allMessages += emptyGroupedMsg
+            val emptyGroupedPrompt = SimPromptLedger(harness).activePrompt()!!
+            val emptyGroupedDecision =
+                GreedyPromptPolicy(harness)
+                    .respondToPrompt(emptyGroupedPrompt, ActionAttemptLedger { 1 })
+                    .value
+                    .let { (it as SimPromptResponseValue.Decision).decision }
+            emptyGroupedDecision shouldBe SimDecision.GroupedSearchFindNothing
+            recorder.record(
+                prompt = emptyGroupedPrompt,
+                decision = emptyGroupedDecision,
+                submitResult = SimSubmitResult.Submitted,
+                beforeMessages = 3,
+                beforeLast = emptyGroupedMsg,
+                sourceBefore = recorder.sourceSnapshot(emptyGroupedPrompt),
+            )
+            recorder.snapshot().last().decisionKind shouldBe "grouped-search-find-nothing"
+            recorder.snapshot().last().targetIds shouldBe emptyList()
 
             val replacement =
                 ReplacementEffect

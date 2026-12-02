@@ -350,6 +350,8 @@ internal object PromptDecisionValidator {
                                     decision.itemsFound.all { it in group.idsList }
                             }
                     }
+            SimDecision.GroupedSearchFindNothing ->
+                prompt.hasSearchFromGroupsReq() && DefaultDecisions.findsNothing(prompt.searchFromGroupsReq)
             is SimDecision.SelectReplacement ->
                 prompt.hasSelectReplacementReq() && decision.replacement in prompt.selectReplacementReq.replacementsList
             is SimDecision.Distribution ->

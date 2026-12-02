@@ -384,6 +384,7 @@ SagaChapter.chapter-ability
 SagaChapter.lore-counter
 SearchFromGroupsReq.disjoint-groups
 SearchFromGroupsReq.no-cancel
+SearchFromGroupsReq.resp-find-nothing
 SearchReq.no-cancel
 SearchReq.source-card
 SelectNReq.cleanup-discard

@@ -225,6 +225,16 @@ class CopilotProposalRealizerResponseTest :
             group.idsList shouldBe listOf(105)
         }
 
+        test("grouped search finding nothing sends a response with no groups") {
+            assertSoftly(bytesOf(SimDecision.GroupedSearchFindNothing, respId = 77).single()) {
+                type shouldBe ClientMessageType.SearchFromGroupsResp_097b
+                respId shouldBe 77
+                gameStateId shouldBe 42
+                hasSearchFromGroupsResp() shouldBe true
+                searchFromGroupsResp.groupsCount shouldBe 0
+            }
+        }
+
         test("replacement preserves the selected row and request-local identity") {
             val row =
                 ReplacementEffect
