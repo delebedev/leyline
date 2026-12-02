@@ -106,6 +106,27 @@ object GrpIdResolver {
      * @param instanceId client instanceId for [TokenIdentityRegistry] cache lookups.
      *   `0` skips the cache (use when no instance has been allocated yet).
      */
+    fun resolve(
+        card: Card,
+        cards: CardRepository,
+        instanceId: Int = 0,
+        tokenRegistry: TokenIdentityRegistry = TokenIdentityRegistry(),
+    ): Int = resolveChain(card, cards, instanceId, tokenRegistry, quiet = false)
+
+    /**
+     * Resolve grpId for [card] without side effects: reads a registered token identity for
+     * [instanceId] but never registers one, and a miss returns [GameBridge.FALLBACK_GRPID]
+     * without logging or failing a dev check. For lookups whose miss has a working fallback.
+     */
+    fun peek(
+        card: Card,
+        cards: CardRepository,
+        instanceId: Int,
+        tokenRegistry: TokenIdentityRegistry,
+    ): Int =
+        instanceId.takeIf { card.isToken && it != 0 }?.let(tokenRegistry::resolve)
+            ?: resolveChain(card, cards, instanceId = 0, tokenRegistry = tokenRegistry, quiet = true)
+
     @Suppress(
         // Each branch is a distinct case in the chain (EFFECT, token cache, prepared
         // copy, copy permanent, standard token, foretold, regular) — collapsing
@@ -114,11 +135,12 @@ object GrpIdResolver {
         "ReturnCount",
         "CyclomaticComplexMethod",
     )
-    fun resolve(
+    private fun resolveChain(
         card: Card,
         cards: CardRepository,
-        instanceId: Int = 0,
-        tokenRegistry: TokenIdentityRegistry = TokenIdentityRegistry(),
+        instanceId: Int,
+        tokenRegistry: TokenIdentityRegistry,
+        quiet: Boolean,
     ): Int {
         if (card.type.isDungeon) return DungeonSnapshot.grpId(card.name, cards)
         if (card.isEmblem) return EmblemSnapshot.GRP_ID
@@ -148,7 +170,7 @@ object GrpIdResolver {
                 val sourceGrpId =
                     resolveCopiedPermanentGrpId(copiedPermanent, cards)
                         ?: run {
-                            reportMissingOnce("copy token", copiedPermanent.name, card.id)
+                            if (!quiet) reportMissingOnce("copy token", copiedPermanent.name, card.id)
                             return GameBridge.FALLBACK_GRPID
                         }
                 if (instanceId != 0) tokenRegistry.register(instanceId, sourceGrpId)
@@ -166,6 +188,7 @@ object GrpIdResolver {
                 if (instanceId != 0) tokenRegistry.register(instanceId, nameGrpId)
                 return nameGrpId
             }
+            if (quiet) return GameBridge.FALLBACK_GRPID
             reportMissingOnce("token", card.name, card.id)
             DevCheck.fail { "token grpId=0 for '${card.name}' (forgeId=${card.id})" }
             return GameBridge.FALLBACK_GRPID
@@ -218,8 +241,9 @@ object GrpIdResolver {
         // the Arena DB under a non-primary flag; findGrpIdByName misses it).
         return resolveCloneSourceGrpId(card, cards)
             ?: resolveByCardName(card, cards)
-            ?: unsupportedNonDbFallback(card)
+            ?: unsupportedNonDbFallback(card, quiet)
             ?: run {
+                if (quiet) return GameBridge.FALLBACK_GRPID
                 reportMissingOnce("standard", card.name, card.id)
                 DevCheck.fail { "grpId=0 for '${card.name}' (forgeId=${card.id}): not in client card DB" }
                 GameBridge.FALLBACK_GRPID
@@ -279,14 +303,17 @@ object GrpIdResolver {
             resolveByCardName(copiedPermanent, cards)
         }
 
-    private fun unsupportedNonDbFallback(card: Card): Int? {
+    private fun unsupportedNonDbFallback(
+        card: Card,
+        quiet: Boolean,
+    ): Int? {
         val originalName = card.getOriginalState(forge.card.CardStateName.Original)?.name.orEmpty()
         if (card.isCloned && card.cloneOrigin == null && !card.remembered.iterator().hasNext()) {
-            reportUnsupportedOnce("clone", card.name.ifEmpty { originalName }, card.id)
+            if (!quiet) reportUnsupportedOnce("clone", card.name.ifEmpty { originalName }, card.id)
             return GameBridge.FALLBACK_GRPID
         }
         if (card.currentStateName == forge.card.CardStateName.FaceDown && card.name.isEmpty() && originalName.isNotEmpty()) {
-            reportUnsupportedOnce("face-down", originalName, card.id)
+            if (!quiet) reportUnsupportedOnce("face-down", originalName, card.id)
             return GameBridge.FALLBACK_GRPID
         }
         return null

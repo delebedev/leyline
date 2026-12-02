@@ -319,7 +319,17 @@ class GameBridge(
     fun pendingSpellResolution(cardId: ForgeCardId): GameEvent.SpellResolved? =
         projectionStateSnapshot().annotations.pendingSpellResolutions.find(cardId, cardGrpId(cardId))
 
-    internal fun cardGrpId(cardId: ForgeCardId): Int? = findCard(cardId)?.name?.let { cardRepository.findGrpIdByName(it) }
+    internal fun cardGrpId(cardId: ForgeCardId): Int? = findCard(cardId)?.let(::cardGrpId)
+
+    /**
+     * Client grpId of a live card through [GrpIdResolver.peek], so tokens and face-down cards
+     * resolve like their projected objects. Read-only: never registers a token identity,
+     * and a miss is null rather than a logged or failed resolution.
+     */
+    internal fun cardGrpId(card: Card): Int? =
+        GrpIdResolver
+            .peek(card, cardRepository, peekInstanceId(ForgeCardId(card.id))?.value ?: 0, tokenRegistry)
+            .takeIf { it != FALLBACK_GRPID }
 
     fun recordSelectedModalAbilityGrpId(
         rootAbilityId: Int,

@@ -6,6 +6,7 @@ import forge.game.card.Card
 import forge.game.card.CardCloneStates
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import leyline.DevCheck
 import leyline.UnitTag
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardData
@@ -131,6 +132,41 @@ class GrpIdResolverTest :
 
             // The cache is per-instance: a fresh instance re-resolves and falls back.
             GrpIdResolver.resolve(token, repo, instanceId = 8, tokenRegistry = registry) shouldBe GameBridge.FALLBACK_GRPID
+        }
+
+        test("peek reads a registered token identity without registering one") {
+            val repo = InMemoryCardRepository()
+            repo.register(87484, "Map")
+            val registry = TokenIdentityRegistry()
+            val token = Card(1, null, null)
+            token.name = "Map Token"
+            token.setGamePieceType(GamePieceType.TOKEN)
+
+            GrpIdResolver.peek(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 87484
+            registry.resolve(7) shouldBe null
+
+            registry.register(7, 99999)
+            GrpIdResolver.peek(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 99999
+        }
+
+        test("peek returns the fallback for an unresolvable card even under strict checks") {
+            val repo = InMemoryCardRepository()
+            val token = Card(1, null, null)
+            token.name = "Unknown Token"
+            token.setGamePieceType(GamePieceType.TOKEN)
+            val card = Card(2, null, null)
+            card.name = "Unknown Card"
+            val strict = DevCheck.strict
+            val strictPass = DevCheck.strictPass
+            DevCheck.init(strict = true, strictPass = strictPass)
+            try {
+                GrpIdResolver.peek(token, repo, instanceId = 7, tokenRegistry = TokenIdentityRegistry()) shouldBe
+                    GameBridge.FALLBACK_GRPID
+                GrpIdResolver.peek(card, repo, instanceId = 8, tokenRegistry = TokenIdentityRegistry()) shouldBe
+                    GameBridge.FALLBACK_GRPID
+            } finally {
+                DevCheck.init(strict = strict, strictPass = strictPass)
+            }
         }
     })
 
