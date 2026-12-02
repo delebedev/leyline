@@ -25,11 +25,11 @@ internal fun manaTokenToPair(token: String): Pair<ManaColor, Int>? {
  * Map mana symbol tokens to one (ManaColor, count) pair per color, summing
  * repeated symbols, so `U U` reads as two blue. Unrecognized tokens are skipped.
  */
-internal fun manaTokensToPairs(tokens: Iterable<String>): List<Pair<ManaColor, Int>> {
+internal fun manaTokensToPairs(tokens: Iterable<String>): List<Pair<ManaColor, Int>> = tokens.mapNotNull(::manaTokenToPair).summedByColor()
+
+/** One pair per color in first-seen order, with the counts of repeated colors summed. */
+internal fun List<Pair<ManaColor, Int>>.summedByColor(): List<Pair<ManaColor, Int>> {
     val counts = linkedMapOf<ManaColor, Int>()
-    for (token in tokens) {
-        val (color, count) = manaTokenToPair(token) ?: continue
-        counts.merge(color, count, Int::plus)
-    }
+    for ((color, count) in this) counts.merge(color, count, Int::plus)
     return counts.toList()
 }
