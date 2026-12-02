@@ -517,16 +517,16 @@ class ForgeAiPolicy(
         if (!canChooseStaticColorSelectN(msg)) return null
         val req = msg.selectNReq
         // A consult against a hydrated game hosts no pending ability, and Forge's colour
-        // choice dereferences the one it is given. Use the stack entry imported under the
-        // prompt's source ID, else stand the prompt's source card in for it.
+        // choice dereferences the one it is given. There, use the stack entry imported under
+        // the prompt's source ID, else stand the prompt's source card in for it.
         val sourceId = promptCardId(msg)
         val sa =
-            sourceId?.let(::stackAbilityFor)
-                ?: game()
-                    .stack
-                    .firstOrNull()
-                    ?.spellAbility
-                ?: promptSourceAbility(sourceId)
+            pendingAbility(
+                hydrated = SnapshotStackImport.isHydrated(game()),
+                imported = { sourceId?.let(::stackAbilityFor) },
+                stackTop = { game().stack.firstOrNull()?.spellAbility },
+                rebuilt = { promptSourceAbility(sourceId) },
+            )
         val allowedIds = allowedStaticColorIds(req, emptyList())
         val allowedColors = colorSetFromStaticIds(allowedIds)
         if (allowedColors.isColorless) return null
@@ -651,11 +651,15 @@ class ForgeAiPolicy(
         // source ID, or a card whose ability is rebuilt — the same
         // card-not-stack pattern optional-cost decisions use — so the AI's
         // considered pick survives hydration.
+        val sourceId = msg.selectTargetsReq.sourceId
         val sa =
             bridge.currentTargetingAbility()
-                ?: stackAbilityFor(msg.selectTargetsReq.sourceId)
-                ?: rebuiltTargetingSa(msg.selectTargetsReq.sourceId)
-                ?: game().stack.firstOrNull()?.spellAbility
+                ?: pendingAbility(
+                    hydrated = SnapshotStackImport.isHydrated(game()),
+                    imported = { stackAbilityFor(sourceId) },
+                    stackTop = { game().stack.firstOrNull()?.spellAbility },
+                    rebuilt = { rebuiltTargetingSa(sourceId) },
+                )
         val preferredIds =
             costTargets
                 ?: if (sa != null) {
@@ -746,7 +750,8 @@ class ForgeAiPolicy(
      */
     private fun rebuiltTargetingSa(sourceId: Int): SpellAbility? {
         val card = cardForInstance(sourceId) ?: return null
-        val sa = getAllCastableAbilities(card, seatPlayer).firstOrNull { it.usesTargeting() } ?: return null
+        // The spell is already being cast, possibly during another ability's resolution: skip timing.
+        val sa = getAllCastableAbilities(card, seatPlayer, checkTiming = false).firstOrNull { it.usesTargeting() } ?: return null
         sa.activatingPlayer = seatPlayer
         return sa
     }
@@ -1125,3 +1130,16 @@ internal fun colorSetFromStaticIds(ids: List<Int>): ColorSet {
         }
     return ColorSet.fromMask(mask)
 }
+
+/**
+ * The ability a prompt belongs to when no prompt-bound ability exists. A hosted game's stack top is
+ * the live entry, so it leads. A hydrated game's stack holds imported entries that may belong to
+ * another source, so only the entry imported under the prompt's source counts there, before the
+ * card rebuild.
+ */
+internal fun <T : Any> pendingAbility(
+    hydrated: Boolean,
+    imported: () -> T?,
+    stackTop: () -> T?,
+    rebuilt: () -> T?,
+): T? = if (hydrated) imported() ?: rebuilt() else stackTop() ?: rebuilt()

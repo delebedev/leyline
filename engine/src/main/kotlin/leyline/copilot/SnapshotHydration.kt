@@ -144,7 +144,7 @@ object SnapshotHydration {
             reconcilePowerAndToughness(gsm, puzzle)
             enforceTapState(gsm, puzzle)
             restoreMarkedDamage(gsm, puzzle)
-            projection.importedStackAbilityIds += SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
+            projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
             restoreCombatState(gsm, puzzle, bridge, consultSeat)
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
@@ -574,7 +574,7 @@ object SnapshotHydration {
                     projection.manaPoolCount,
                     projection.manaPoolCount.takeIf { it > 0 }?.let { "floating mana is not projected" },
                 ),
-                SnapshotStackImport.fidelity(projection.stackCount, projection.stackAbilityIds, projection.importedStackAbilityIds),
+                SnapshotStackImport.fidelity(projection.stackCount, projection.stackAbilityIds, projection.stackImport),
                 SnapshotFidelityFeature(
                     "combat_state",
                     "carried",
@@ -610,7 +610,7 @@ object SnapshotHydration {
         val manaPoolCount: Int,
         val stackCount: Int,
         val stackAbilityIds: Set<Int>,
-        val importedStackAbilityIds: MutableSet<Int> = mutableSetOf(),
+        var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
         val combat: Boolean,
         val exactPhase: Boolean,
     )
