@@ -1,11 +1,14 @@
 package leyline.copilot
 
+import forge.card.MagicColor
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.StaticChoiceIds
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.SessionTest
@@ -40,6 +43,8 @@ import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import wotc.mtgo.gre.external.messaging.Messages.Target
 import wotc.mtgo.gre.external.messaging.Messages.TargetSelection
@@ -356,6 +361,71 @@ class SnapshotConsultTest :
                 .distributionResp.distributionsList
                 .map { it.instanceId to it.amount } shouldBe
                 listOf(300 to 1, 361 to 1)
+        }
+
+        test("a colour choice with nothing on the stack names one allowed colour") {
+            // protocol: SelectNReq. A complete enum list carries no ids; the answer is the selected enum value.
+            val gsm =
+                GameStateMessage
+                    .newBuilder()
+                    .setGameStateId(142)
+                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+                    .build()
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SelectNreq)
+                    .setGameStateId(142)
+                    .setMsgId(186)
+                    .addSystemSeatIds(1)
+                    .setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setMinSel(1)
+                            .setMaxSel(1)
+                            .setListType(SelectionListType.Static)
+                            .setStaticList(StaticList.Colors),
+                    ).build()
+
+            val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_n"
+                promptKey shouldBe "142:186"
+                responseIds shouldHaveSize 1
+            }
+            decodeSingle(result.proposal.responses.single()).selectNResp.idsList shouldBe result.proposal.responseIds
+        }
+
+        test("a colour choice named by its card asks that card's colour-choice ability") {
+            // protocol: SelectNReq. Story Circle's "as this enters, choose a color" picks the opponent's colour.
+            // The card's own spell has no colour logic, so asking it lands on the seat's own white.
+            val storyCircle = 400
+            val gsm =
+                colourGsm(
+                    ColourCard(storyCircle, "Story Circle", ZoneIds.P1_HAND, 1),
+                    ColourCard(401, "Serra Angel", ZoneIds.BATTLEFIELD, 1),
+                    ColourCard(402, "Raging Goblin", ZoneIds.BATTLEFIELD, 2),
+                    ColourCard(403, "Raging Goblin", ZoneIds.BATTLEFIELD, 2),
+                )
+            val result = SnapshotConsult.consult(gsm, colourPrompt(minSel = 1, cardId = storyCircle), 1, TestCardRegistry.repo)
+
+            result.proposal.responseIds shouldBe listOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.RED))
+        }
+
+        test("a two-colour choice with nothing to ask names the seat's two most common colours") {
+            // protocol: SelectNReq. minSel 2 needs two distinct colours, not one.
+            val gsm =
+                colourGsm(
+                    ColourCard(401, "Serra Angel", ZoneIds.BATTLEFIELD, 1),
+                    ColourCard(404, "Llanowar Elves", ZoneIds.BATTLEFIELD, 1),
+                    ColourCard(402, "Raging Goblin", ZoneIds.BATTLEFIELD, 2),
+                )
+            val result = SnapshotConsult.consult(gsm, colourPrompt(minSel = 2), 1, TestCardRegistry.repo)
+
+            result.proposal.responseIds.toSet() shouldBe
+                setOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.WHITE), StaticChoiceIds.colorIdForMask(MagicColor.GREEN))
         }
 
         test("fully committed blocker snapshot submits without reinterpreting the accepted declaration") {
@@ -806,6 +876,82 @@ class SnapshotConsultTest :
             result.proposal.responses.shouldNotBeEmpty()
         }
     })
+
+private data class ColourCard(
+    val instanceId: Int,
+    val name: String,
+    val zone: Int,
+    val seat: Int,
+)
+
+/** Main phase on seat 1's turn with [cards] in place. */
+private fun colourGsm(vararg cards: ColourCard): GameStateMessage {
+    val objects =
+        cards.map { card ->
+            GameObjectInfo
+                .newBuilder()
+                .setInstanceId(card.instanceId)
+                .setGrpId(TestCardRegistry.ensureCardRegistered(card.name))
+                .setType(GameObjectType.Card)
+                .setZoneId(card.zone)
+                .setVisibility(if (card.zone == ZoneIds.BATTLEFIELD) Visibility.Public else Visibility.Private)
+                .setOwnerSeatId(card.seat)
+                .setControllerSeatId(card.seat)
+                .build()
+        }
+    return GameStateMessage
+        .newBuilder()
+        .setGameStateId(142)
+        .setTurnInfo(
+            TurnInfo
+                .newBuilder()
+                .setPhase(Phase.Main1_a549)
+                .setTurnNumber(5)
+                .setActivePlayer(1)
+                .setPriorityPlayer(1)
+                .setDecisionPlayer(1),
+        ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+        .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+        .addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.BATTLEFIELD)
+                .setType(ZoneType.Battlefield)
+                .setVisibility(Visibility.Public)
+                .addAllObjectInstanceIds(objects.filter { it.zoneId == ZoneIds.BATTLEFIELD }.map { it.instanceId }),
+        ).addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.P1_HAND)
+                .setType(ZoneType.Hand)
+                .setVisibility(Visibility.Private)
+                .setOwnerSeatId(1)
+                .addViewers(1)
+                .addAllObjectInstanceIds(objects.filter { it.zoneId == ZoneIds.P1_HAND }.map { it.instanceId }),
+        ).addAllGameObjects(objects)
+        .build()
+}
+
+/** A static colour SelectNReq for seat 1, naming [cardId] as its source when given. */
+private fun colourPrompt(
+    minSel: Int,
+    cardId: Int? = null,
+): GREToClientMessage =
+    GREToClientMessage
+        .newBuilder()
+        .setType(GREMessageType.SelectNreq)
+        .setGameStateId(142)
+        .setMsgId(187)
+        .addSystemSeatIds(1)
+        .apply { cardId?.let { setPrompt(leyline.game.bundle.promptWithCardId(promptId = 1, cardId = it)) } }
+        .setSelectNReq(
+            SelectNReq
+                .newBuilder()
+                .setMinSel(minSel)
+                .setMaxSel(minSel)
+                .setListType(SelectionListType.Static)
+                .setStaticList(StaticList.Colors),
+        ).build()
 
 private fun copiedRoomGsm(): GameStateMessage =
     GameStateMessage

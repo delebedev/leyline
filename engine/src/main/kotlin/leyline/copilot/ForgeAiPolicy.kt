@@ -11,9 +11,11 @@ import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameObject
 import forge.game.IEntityMap
+import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
 import forge.game.card.Card
 import forge.game.card.CardCollection
+import forge.game.card.CardLists
 import forge.game.combat.Combat
 import forge.game.cost.CostExile
 import forge.game.cost.CostPart
@@ -514,26 +516,56 @@ class ForgeAiPolicy(
     fun chooseStaticColorSelectN(msg: GREToClientMessage): List<Int>? {
         if (!canChooseStaticColorSelectN(msg)) return null
         val req = msg.selectNReq
+        // A consult against a hydrated game hosts no pending ability, and Forge's colour
+        // choice dereferences the one it is given. Stand the prompt's source card in for it.
         val sa =
             game()
                 .stack
                 .firstOrNull()
                 ?.spellAbility
+                ?: promptSourceAbility(promptCardId(msg))
         val allowedIds = allowedStaticColorIds(req, emptyList())
         val allowedColors = colorSetFromStaticIds(allowedIds)
         if (allowedColors.isColorless) return null
-        val colors =
-            askAi("chooseColors") {
-                aiController.chooseColors(
-                    "Choose a color",
-                    sa,
-                    req.minSel.coerceAtLeast(1),
-                    (if (req.maxSel > 0) req.maxSel else req.minSel).coerceAtLeast(1),
-                    allowedColors,
-                )
-            } ?: return null
-        val selected = colors.toStaticColorIds().filter { it in allowedIds }.take(selectNCount(req))
-        return selected.takeIf { it.isNotEmpty() }
+        val count = selectNCount(req)
+        val min = req.minSel.coerceAtLeast(1)
+        val max = (if (req.maxSel > 0) req.maxSel else req.minSel).coerceAtLeast(1)
+        val aiColors =
+            sa?.let { ability ->
+                askAi("chooseColors") { aiController.chooseColors("Choose a color", ability, min, max, allowedColors) }
+            }
+        // An empty or short Forge AI answer falls back to the own-colour ranking; a short
+        // ranking leaves the prompt to the validated default.
+        return sequenceOf({ aiColors }, { prominentOwnColors(game().cardsInGame, seatPlayer, allowedColors, count) })
+            .mapNotNull { it() }
+            .map { colors -> colors.toStaticColorIds().filter { it in allowedIds }.take(count) }
+            .firstOrNull { it.size >= min }
+    }
+
+    private fun promptCardId(msg: GREToClientMessage): Int? =
+        msg.prompt.parametersList
+            .firstOrNull { it.parameterName == "CardId" }
+            ?.numberValue
+
+    /**
+     * The colour choice of the prompt's source card: its `ChooseColor` ability, in a spell, trigger,
+     * replacement or sub-ability, else its first ability. Forge AI reads that ability's colour logic.
+     * The consult uses a copy, so a hosted game's own ability keeps its activating player.
+     */
+    private fun promptSourceAbility(cardId: Int?): SpellAbility? {
+        val card = cardId?.let(::cardForInstance) ?: return null
+        val roots =
+            card.spellAbilities +
+                card.triggers.mapNotNull { it.ensureAbility() } +
+                card.replacementEffects.mapNotNull { it.overridingAbility }
+        val ability =
+            roots
+                .asSequence()
+                .flatMap { root -> generateSequence(root) { it.subAbility } }
+                .firstOrNull { it.api == ApiType.ChooseColor }
+                ?: card.spellAbilities.firstOrNull()
+                ?: return null
+        return ability.copy(card, seatPlayer, false, true)
     }
 
     fun canChooseSacrificeCostPayment(msg: GREToClientMessage): Boolean = effectCostContexts(msg).any { it.second is CostSacrifice }
@@ -1031,6 +1063,25 @@ internal fun sacrificeCostSelectionIds(
     chosenIds: List<Int>,
     selection: SelectNReq,
 ): List<Int>? = effectCostSelectionIds(chosenIds, selection)
+
+/**
+ * The [count] allowed colours most common among [player]'s own cards: the answer for a colour
+ * choice no ability can be consulted about. Ties, and colours no card has, keep WUBRG order.
+ */
+internal fun prominentOwnColors(
+    cardsInGame: Iterable<Card>,
+    player: Player,
+    allowed: ColorSet,
+    count: Int,
+): ColorSet? {
+    val own = CardLists.filterControlledBy(cardsInGame, player)
+    val names =
+        ComputerUtilCard
+            .getColorByProminence(own)
+            .filter { allowed.hasAnyColor(MagicColor.fromName(it).toInt()) }
+            .take(count)
+    return names.takeIf { it.isNotEmpty() }?.let { ColorSet.fromNames(it) }
+}
 
 internal fun allowedStaticColorIds(
     req: SelectNReq,
