@@ -70,7 +70,6 @@ private val PRINTING_SUFFIX_REGEX = Regex("""\s*\(([A-Za-z0-9]+)\)\s*([^\s()|]+)
 private val TRAILING_TAG_REGEX = Regex("""\s*\[([^\[\]]*)\]\s*$""")
 private val LEADING_TAG_REGEX = Regex("""^\[([^\[\]]*)\]\s+(\S.*)$""")
 private val TRAILING_LABEL_REGEX = Regex("""\s*\^[^^]*\^\s*$""")
-private val TRAILING_COMMENT_REGEX = Regex("""\s+#([^#^\[\]]*)$""")
 private val COMMENT_COMMANDER_REGEX = Regex("""!\s*Commander\b""", RegexOption.IGNORE_CASE)
 private val SPACE_RUN_REGEX = Regex("""[\p{Zs}\t]+""")
 private val TAG_MODIFIER_REGEX = Regex("""\{[^}]*\}""")
@@ -236,24 +235,42 @@ private data class SectionTag(
 
 /** Strip tags, markers and printing details from the name text; report the section a tag selects. */
 private fun ParsedLine.withTags(): Pair<DecklistEntry, SectionTag> {
-    var raw = text
+    // A comment is free text: only `!Commander` in it selects a section.
+    val commentStart = commentStart(text)
+    var raw = if (commentStart < 0) text else text.substring(0, commentStart)
     val tags = mutableListOf<String>()
+    if (commentStart >= 0 && COMMENT_COMMANDER_REGEX.containsMatchIn(text.substring(commentStart))) tags += "Commander"
     // Exports append tags, labels and markers in no fixed order; peel them off the end one at a time.
     while (true) {
         val tag = TRAILING_TAG_REGEX.find(raw)
         val commander = COMMANDER_MARKER_REGEX.find(raw)
-        val comment = TRAILING_COMMENT_REGEX.find(raw)
-        val cut = tag ?: commander ?: TRAILING_LABEL_REGEX.find(raw) ?: FOIL_MARKER_REGEX.find(raw) ?: comment ?: break
+        val cut = tag ?: commander ?: TRAILING_LABEL_REGEX.find(raw) ?: FOIL_MARKER_REGEX.find(raw) ?: break
         if (cut === tag) tags += tag.groupValues[1]
-        if (cut === commander || cut === comment && COMMENT_COMMANDER_REGEX.containsMatchIn(comment.groupValues[1])) {
-            tags += "Commander"
-        }
+        if (cut === commander) tags += "Commander"
         raw = raw.substring(0, cut.range.first)
     }
     val (name, setCode) = splitPrinting(raw)
     val sectionTag = tags.flatMap { it.split(',') }.map { it.replace(TAG_MODIFIER_REGEX, "").trim() }.sectionTag()
     val tag = if (sideboardPrefix && sectionTag == SectionTag()) SectionTag(DecklistSection.Sideboard) else sectionTag
     return DecklistEntry(DecklistSection.Main, quantity, name, setCode) to tag
+}
+
+/**
+ * Index of the space before a ` #` comment, or -1. A `#` inside a `^label^`
+ * group or a `[tag]` (such as an Archidekt colour `^Have,#37d67a^`) is not one.
+ */
+private fun commentStart(text: String): Int {
+    var inLabel = false
+    var bracketDepth = 0
+    text.forEachIndexed { i, c ->
+        when {
+            c == '^' -> inLabel = !inLabel
+            c == '[' -> bracketDepth++
+            c == ']' && bracketDepth > 0 -> bracketDepth--
+            c == '#' && !inLabel && bracketDepth == 0 && i > 0 && text[i - 1].isWhitespace() -> return i - 1
+        }
+    }
+    return -1
 }
 
 private fun List<String>.sectionTag(): SectionTag {

@@ -240,6 +240,26 @@ class DecklistTest :
                 )
         }
 
+        test("a comment is dropped whole and only its !Commander marker selects a section") {
+            val entries =
+                parseDecklist(
+                    """
+                    1 Sol Ring # keep [draft] for later
+                    1 Arcane Signet # note [Sideboard]
+                    1 Mind Stone [Ramp] # !Commander [Sideboard]
+                    1 Negate [Sideboard] # answers ^blue^
+                    """.trimIndent(),
+                ).entries
+
+            entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring"),
+                    DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
+                    DecklistEntry(DecklistSection.Commander, 1, "Mind Stone"),
+                    DecklistEntry(DecklistSection.Sideboard, 1, "Negate"),
+                )
+        }
+
         test("a CSV header with padded column names sets the columns") {
             parseDecklist("Name , Quantity\nSol Ring,2\n\"Grenzo, Dungeon Warden\" , 1").entries shouldBe
                 listOf(
