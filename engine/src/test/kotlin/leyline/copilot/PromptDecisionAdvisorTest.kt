@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
@@ -157,7 +158,7 @@ class PromptDecisionAdvisorTest :
                     .setSearchFromGroupsReq(
                         SearchFromGroupsReq
                             .newBuilder()
-                            .addZonesToSearch(32)
+                            .addZonesToSearch(ZoneIds.P1_LIBRARY)
                             .setGroupingStyle(GroupingStyle.SingleGroup)
                             .setAllowFailToFind(allowFailToFind),
                     ).build()
@@ -165,6 +166,9 @@ class PromptDecisionAdvisorTest :
             advisor.decide(noGroups(AllowFailToFind.Any)).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe
                 SimDecision.GroupedSearchFindNothing
             advisor.decide(noGroups(AllowFailToFind.None_a8f7)).shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
+            val mustFind =
+                noGroups(AllowFailToFind.Any).toBuilder().apply { searchFromGroupsReqBuilder.minFind = 1 }.build()
+            advisor.decide(mustFind).shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
         }
 
         test("grouped search that offers a group picks from it rather than finding nothing") {

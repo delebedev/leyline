@@ -2,7 +2,6 @@ package leyline.copilot
 
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
-import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -352,9 +351,7 @@ internal object PromptDecisionValidator {
                             }
                     }
             SimDecision.GroupedSearchFindNothing ->
-                prompt.hasSearchFromGroupsReq() &&
-                    prompt.searchFromGroupsReq.groupsCount == 0 &&
-                    prompt.searchFromGroupsReq.allowFailToFind == AllowFailToFind.Any
+                prompt.hasSearchFromGroupsReq() && DefaultDecisions.findsNothing(prompt.searchFromGroupsReq)
             is SimDecision.SelectReplacement ->
                 prompt.hasSelectReplacementReq() && decision.replacement in prompt.selectReplacementReq.replacementsList
             is SimDecision.Distribution ->

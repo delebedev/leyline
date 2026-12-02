@@ -1,8 +1,11 @@
 package leyline.copilot
 
+import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 
 /**
  * Pure prompt → [SimDecision] defaults shared by the two response pipelines: the
@@ -42,14 +45,26 @@ internal object DefaultDecisions {
         return SimDecision.Search(req.itemsSoughtList.take(count))
     }
 
-    /** Select the first permitted entries from the first grouped-search row, or find nothing when no row is offered. */
+    /**
+     * Select the first permitted entries from the first grouped-search row, or find nothing when
+     * the request is the branch [findsNothing] accepts. Other requests without rows have no legal
+     * answer; the placeholder returned for them fails validation.
+     */
     fun groupedSearch(msg: GREToClientMessage): SimDecision {
+        if (findsNothing(msg.searchFromGroupsReq)) return SimDecision.GroupedSearchFindNothing
         val group =
             msg.searchFromGroupsReq.groupsList.firstOrNull()
-                ?: return SimDecision.GroupedSearchFindNothing
+                ?: return SimDecision.GroupedSearch(0, emptyList(), 0)
         val count = group.maxSelect.coerceAtLeast(1)
         return SimDecision.GroupedSearch(group.groupId, group.idsList.take(count), group.maxSelect)
     }
+
+    /** A single-group search that offers no groups and may find nothing, answered by a response with no groups. */
+    fun findsNothing(req: SearchFromGroupsReq): Boolean =
+        req.groupsCount == 0 &&
+            req.groupingStyle == GroupingStyle.SingleGroup &&
+            req.minFind == 0 &&
+            req.allowFailToFind == AllowFailToFind.Any
 
     /** Echo the first complete replacement row as the documented default. */
     fun selectReplacement(msg: GREToClientMessage): SimDecision =
