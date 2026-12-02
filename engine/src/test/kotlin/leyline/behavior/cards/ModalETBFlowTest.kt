@@ -97,6 +97,7 @@ class ModalETBFlowTest :
         beforeSpec {
             GameBootstrap.initializeCardDatabase(quiet = true)
             TestCardRegistry.ensureRegistered()
+            TestCardRegistry.ensureCardRegistered("Electroduplicate")
             val repo = TestCardRegistry.repo
             val grpId = TestCardRegistry.ensureCardRegistered("Charming Prince")
             val data = repo.findByGrpId(grpId)!!
@@ -146,6 +147,49 @@ class ModalETBFlowTest :
             respondModalChoice(listOf(lifeModeGrpId))
 
             // Verify life gain
+            (human.life - startLife) shouldBe 4
+        }
+
+        session(
+            "modal ETB on a copy token offers the source card's modes",
+            puzzle =
+                """
+                [metadata]
+                Name:Token modal ETB
+                Goal:Win
+                Turns:5
+                Difficulty:Easy
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Electroduplicate
+                humanbattlefield=Trufflesnout;Mountain;Mountain;Mountain
+                humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                aibattlefield=Mountain
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val startLife = human.life
+            val req =
+                castSpellUntilCastingTimeOptionsReq("Electroduplicate") {
+                    selectTargets(listOf(human.battlefield.iid("Trufflesnout")))
+                    passUntil { pendingPrompt()?.hasCastingTimeOptionsReq() == true }.shouldBeTrue()
+                }
+            val token =
+                human
+                    .getZone(forge.game.zone.ZoneType.Battlefield)
+                    .cards
+                    .single { it.isToken }
+            val modalReq = req.getCastingTimeOptionReq(0).modalReq
+            assertSoftly {
+                token.name shouldBe "Trufflesnout"
+                modalReq.abilityGrpId shouldBe parentAbilityGrpId
+                modalReq.modalOptionsList.map { it.grpId } shouldBe listOf(counterModeGrpId, lifeModeGrpId)
+            }
+            respondModalChoice(listOf(lifeModeGrpId))
             (human.life - startLife) shouldBe 4
         }
 

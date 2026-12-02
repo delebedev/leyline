@@ -40,8 +40,8 @@ internal class ModalChoiceWindowCapture(
     ): Boolean {
         val repository = owner.bridge.cardRepository
         val childGrpIds =
-            repository
-                .findGrpIdByName(sourceCard.name)
+            owner.bridge
+                .cardGrpId(sourceCard)
                 ?.let(repository::lookupModalOptions)
                 ?.childGrpIds ?: return false
         val fullList = sourceAbility.getAdditionalAbilityList("Choices")
@@ -72,7 +72,7 @@ internal class ModalChoiceWindowCapture(
 
         val sourceForgeCardId = ForgeCardId(sourceCard.id)
         val sourceCardGrpId =
-            owner.bridge.cardRepository.findGrpIdByName(sourceCard.name)
+            owner.bridge.cardGrpId(sourceCard)
                 ?: error("ModalChoice source card '${sourceCard.name}' has no grpId")
         val modalInfo =
             owner.bridge.cardRepository.lookupModalOptions(sourceCardGrpId)

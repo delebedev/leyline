@@ -319,11 +319,11 @@ class GameBridge(
     fun pendingSpellResolution(cardId: ForgeCardId): GameEvent.SpellResolved? =
         projectionStateSnapshot().annotations.pendingSpellResolutions.find(cardId, cardGrpId(cardId))
 
+    internal fun cardGrpId(cardId: ForgeCardId): Int? = findCard(cardId)?.let(::cardGrpId)
+
     /** Client grpId of a live card through [GrpIdResolver], so tokens and face-down cards resolve like their projected objects. */
-    internal fun cardGrpId(cardId: ForgeCardId): Int? =
-        findCard(cardId)
-            ?.let { resolveGrpId(it, peekInstanceId(cardId)?.value ?: 0) }
-            ?.takeIf { it != 0 }
+    internal fun cardGrpId(card: Card): Int? =
+        resolveGrpId(card, peekInstanceId(ForgeCardId(card.id))?.value ?: 0).takeIf { it != FALLBACK_GRPID }
 
     fun recordSelectedModalAbilityGrpId(
         rootAbilityId: Int,
