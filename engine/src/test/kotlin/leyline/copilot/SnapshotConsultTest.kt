@@ -3,6 +3,7 @@ package leyline.copilot
 import forge.card.MagicColor
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -16,6 +17,8 @@ import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
@@ -32,11 +35,14 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
+import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.MulliganReq
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputReq
 import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
@@ -426,6 +432,297 @@ class SnapshotConsultTest :
 
             result.proposal.responseIds.toSet() shouldBe
                 setOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.WHITE), StaticChoiceIds.colorIdForMask(MagicColor.GREEN))
+        }
+
+        for (seat in 1..2) {
+            test("seat $seat target consult asks Forge AI about its trigger waiting on the stack") {
+                // protocol: object_type/Ability. The prompt's source is the ability object, whose parent is the
+                // permanent the trigger belongs to. Listing order puts the weaker creature first, so a pick that
+                // ignores the ability lands on it; the trigger's own Forge AI destroys the stronger one.
+                val prompt =
+                    GREToClientMessage
+                        .newBuilder()
+                        .setType(GREMessageType.SelectTargetsReq_695e)
+                        .setMsgId(91)
+                        .setGameStateId(88)
+                        .addSystemSeatIds(seat)
+                        .setSelectTargetsReq(
+                            SelectTargetsReq
+                                .newBuilder()
+                                .setSourceId(PENDING_TRIGGER_ID)
+                                .addTargets(
+                                    TargetSelection
+                                        .newBuilder()
+                                        .setTargetIdx(1)
+                                        .setMinTargets(1)
+                                        .setMaxTargets(1)
+                                        .apply {
+                                            listOf(WEAKER_CREATURE_ID, STRONGER_CREATURE_ID).forEach {
+                                                addTargets(
+                                                    Target.newBuilder().setTargetInstanceId(it).setLegalAction(SelectAction.Select_a1ad),
+                                                )
+                                            }
+                                        },
+                                ),
+                        ).build()
+
+                val result = SnapshotConsult.consult(pendingTriggerGsm(seat), prompt, seat, TestCardRegistry.repo)
+
+                result.proposal.intent shouldBe "target"
+                result.proposal.responseIds shouldBe listOf(STRONGER_CREATURE_ID)
+                result.fidelity.features
+                    .single { it.feature == "stack" }
+                    .status shouldBe "carried"
+            }
+        }
+
+        test("a stack ability keeps the targets its TargetSpec names") {
+            // protocol: annotation/TargetSpec. The opponent's trigger is imported for the other seat's consult too.
+            val targetSpec = targetSpec(listOf(WEAKER_CREATURE_ID))
+            val gsm = pendingTriggerGsm(seat = 1).toBuilder().addPersistentAnnotations(targetSpec).build()
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, consultSeat = 2, cardRepository = TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val entry = SnapshotStackImport.importedAbility(game, PENDING_TRIGGER_ID).shouldNotBeNull()
+                entry.activatingPlayer shouldBe hydrated.bridge.getPlayer(leyline.bridge.types.SeatId(1))
+                // Forge fires this trigger as mandatory: its effect has no cost and no optional decider.
+                entry.isMandatory shouldBe true
+                hydrated.fidelity.features
+                    .single { it.feature == "stack" }
+                    .status shouldBe "carried"
+                entry.targets
+                    .map { hydrated.bridge.instanceId(it as forge.game.card.Card) } shouldBe listOf(WEAKER_CREATURE_ID)
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("an imported optional trigger keeps its optional flag and decider") {
+            // Gravedigger's return trigger is a "you may" trigger: Forge fires it optional, decided by its controller.
+            val gsm = pendingTriggerGsm(seat = 1, source = "Gravedigger")
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, consultSeat = 1, cardRepository = TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val entry = SnapshotStackImport.importedAbility(game, PENDING_TRIGGER_ID).shouldNotBeNull()
+                val controller = hydrated.bridge.getPlayer(leyline.bridge.types.SeatId(1))
+                entry.isMandatory shouldBe false
+                (entry as forge.game.trigger.WrappedAbility).decider shouldBe controller
+                entry.activatingPlayer shouldBe controller
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a stack ability whose TargetSpec names a target the snapshot lacks counts as approximated") {
+            // protocol: annotation/TargetSpec. A target outside the projected state cannot be restored.
+            val unprojected = 999
+            val targetSpec = targetSpec(listOf(WEAKER_CREATURE_ID, unprojected))
+            val gsm = pendingTriggerGsm(seat = 1).toBuilder().addPersistentAnnotations(targetSpec).build()
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, consultSeat = 1, cardRepository = TestCardRegistry.repo)
+            try {
+                val stack = hydrated.fidelity.features.single { it.feature == "stack" }
+                stack.status shouldBe "approximated"
+                stack.instanceIds shouldBe listOf(PENDING_TRIGGER_ID)
+                stack.detail shouldBe "some stack abilities lack targets"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a stack ability targeting another stack object counts as approximated") {
+            // protocol: annotation/TargetSpec. The seat's spell on the stack rides the hand line, so its
+            // projected card is not the stack object the ability targets.
+            val spellId = 800
+            val gsm = withStackSpell(pendingTriggerGsm(seat = 2), spellId, "Murder", seat = 1)
+            val hydrated =
+                SnapshotHydration.hydrateWithReport(
+                    gsm.toBuilder().addPersistentAnnotations(targetSpec(listOf(spellId))).build(),
+                    consultSeat = 1,
+                    cardRepository = TestCardRegistry.repo,
+                )
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                SnapshotStackImport
+                    .importedAbility(game, PENDING_TRIGGER_ID)
+                    .shouldNotBeNull()
+                    .targets
+                    .shouldBeEmpty()
+                hydrated.fidelity.features
+                    .single { it.feature == "stack" }
+                    .instanceIds shouldBe listOf(PENDING_TRIGGER_ID)
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("an imported entry is found by reference, not by a stack ID Forge reuses") {
+            val hydrated =
+                SnapshotHydration.hydrateWithReport(
+                    pendingTriggerGsm(seat = 1),
+                    consultSeat = 1,
+                    cardRepository = TestCardRegistry.repo,
+                )
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val imported = SnapshotStackImport.importedAbility(game, PENDING_TRIGGER_ID).shouldNotBeNull()
+                val bears = game.cardsInGame.first { it.name == "Grizzly Bears" }
+                val later = bears.spellAbilities.first().copy(bears, bears.controller, false, true)
+                SnapshotStackImport
+                    .stackDeque(game.stack)
+                    .addFirst(forge.game.spellability.SpellAbilityStackInstance(later, PENDING_TRIGGER_ID))
+
+                SnapshotStackImport.importedAbility(game, PENDING_TRIGGER_ID) shouldBe imported
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("an imported ability's colour consult asks its choose-a-colour step") {
+            // protocol: SelectNReq. Chromatic Armor's activated ability puts a counter, then its ChooseColor
+            // step picks the opponent's colour. The root step has no colour logic and picks the seat's white.
+            val armor = 450
+            val armorAbility = 750
+            val board =
+                colourGsm(
+                    ColourCard(armor, "Chromatic Armor", ZoneIds.BATTLEFIELD, 1),
+                    ColourCard(451, "Serra Angel", ZoneIds.BATTLEFIELD, 1),
+                    ColourCard(452, "Raging Goblin", ZoneIds.BATTLEFIELD, 2),
+                    ColourCard(453, "Raging Goblin", ZoneIds.BATTLEFIELD, 2),
+                )
+            val abilityGrpId = activatedAbilityGrpId(board, armor)
+            val gsm =
+                board
+                    .toBuilder()
+                    .addZones(
+                        ZoneInfo
+                            .newBuilder()
+                            .setZoneId(ZoneIds.STACK)
+                            .setType(ZoneType.Stack)
+                            .setVisibility(Visibility.Public)
+                            .addObjectInstanceIds(armorAbility),
+                    ).addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(armorAbility)
+                            .setGrpId(abilityGrpId)
+                            .setType(GameObjectType.Ability)
+                            .setZoneId(ZoneIds.STACK)
+                            .setVisibility(Visibility.Public)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .setParentId(armor),
+                    ).build()
+
+            val result = SnapshotConsult.consult(gsm, colourPrompt(minSel = 1, cardId = armorAbility), 1, TestCardRegistry.repo)
+
+            result.fidelity.features
+                .single { it.feature == "stack" }
+                .status shouldBe "carried"
+            result.proposal.responseIds shouldBe listOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.RED))
+        }
+
+        val sorceryRebuilds =
+            listOf(
+                "an optional cost" to ("Kavu Titan" to ::kickerPrompt),
+                "a casting-time X" to ("Blaze" to ::castingTimeXPrompt),
+                "a sacrifice cost" to ("Bone Splinters" to ::sacrificeCostPrompt),
+            )
+        for ((label, case) in sorceryRebuilds) {
+            val (card, prompt) = case
+            test("$label for $card is asked of Forge AI while an imported trigger is on the stack") {
+                // A sorcery-speed spell fails Forge's timing check once the hydrated stack holds an import,
+                // so the rebuild that the decision reads skips the check.
+                val handId = 810
+                val gsm = withHandCard(pendingTriggerGsm(seat = 1), handId, card)
+
+                val consult = SnapshotConsult.decide(gsm, prompt(handId), 1, TestCardRegistry.repo)
+
+                (consult.result as PromptDecisionResult.Chosen).source shouldBe PromptDecisionSource.ForgeAi
+            }
+        }
+
+        for (spell in listOf("Murder", "Feed the Swarm")) {
+            test("a $spell target consult under an opponent's stack trigger asks about $spell") {
+                // protocol: object_type/Ability. The opponent's imported trigger tops the stack; the prompt's
+                // source is the seat's own spell, which rides the hand line and is rebuilt without a timing
+                // check. Asking about the trigger instead finds no legal pick and falls back to list order.
+                val spellId = 800
+                val base = pendingTriggerGsm(seat = 1)
+                val stackIndex = base.zonesList.indexOfFirst { it.type == ZoneType.Stack }
+                val gsm =
+                    base
+                        .toBuilder()
+                        .setZones(stackIndex, base.getZones(stackIndex).toBuilder().addObjectInstanceIds(spellId))
+                        .addGameObjects(
+                            GameObjectInfo
+                                .newBuilder()
+                                .setInstanceId(spellId)
+                                .setGrpId(TestCardRegistry.ensureCardRegistered(spell))
+                                .setType(GameObjectType.Card)
+                                .setZoneId(ZoneIds.STACK)
+                                .setVisibility(Visibility.Public)
+                                .setOwnerSeatId(2)
+                                .setControllerSeatId(2),
+                        ).build()
+                val prompt =
+                    GREToClientMessage
+                        .newBuilder()
+                        .setType(GREMessageType.SelectTargetsReq_695e)
+                        .setMsgId(92)
+                        .setGameStateId(88)
+                        .addSystemSeatIds(2)
+                        .setSelectTargetsReq(
+                            SelectTargetsReq
+                                .newBuilder()
+                                .setSourceId(spellId)
+                                .addTargets(
+                                    TargetSelection
+                                        .newBuilder()
+                                        .setTargetIdx(1)
+                                        .setMinTargets(1)
+                                        .setMaxTargets(1)
+                                        .apply {
+                                            listOf(WEAKER_CREATURE_ID, STRONGER_CREATURE_ID).forEach {
+                                                addTargets(
+                                                    Target.newBuilder().setTargetInstanceId(it).setLegalAction(SelectAction.Select_a1ad),
+                                                )
+                                            }
+                                        },
+                                ),
+                        ).build()
+                // Seat 1's creatures are the opponent's here; the seat-1 fixture places them on seat 2.
+                val mirrored =
+                    gsm
+                        .toBuilder()
+                        .clearGameObjects()
+                        .addAllGameObjects(
+                            gsm.gameObjectsList.map {
+                                if (it.instanceId == WEAKER_CREATURE_ID || it.instanceId == STRONGER_CREATURE_ID) {
+                                    it
+                                        .toBuilder()
+                                        .setOwnerSeatId(1)
+                                        .setControllerSeatId(1)
+                                        .build()
+                                } else {
+                                    it
+                                }
+                            },
+                        ).build()
+
+                val result = SnapshotConsult.consult(mirrored, prompt, 2, TestCardRegistry.repo)
+
+                result.proposal.responseIds shouldBe listOf(STRONGER_CREATURE_ID)
+            }
+        }
+
+        test("a hosted game's live stack top leads the card rebuild; a hydrated game's stack top never answers") {
+            pendingAbility(hydrated = false, imported = { "imported" }, stackTop = { "stack top" }, rebuilt = { "rebuilt" }) shouldBe
+                "stack top"
+            pendingAbility(hydrated = false, imported = { "imported" }, stackTop = { null }, rebuilt = { "rebuilt" }) shouldBe "rebuilt"
+            pendingAbility(hydrated = true, imported = { "imported" }, stackTop = { "stack top" }, rebuilt = { "rebuilt" }) shouldBe
+                "imported"
+            pendingAbility(hydrated = true, imported = { null }, stackTop = { "stack top" }, rebuilt = { "rebuilt" }) shouldBe "rebuilt"
+            pendingAbility<String>(hydrated = true, imported = { null }, stackTop = { "stack top" }, rebuilt = { null }) shouldBe null
         }
 
         test("fully committed blocker snapshot submits without reinterpreting the accepted declaration") {
@@ -951,6 +1248,234 @@ private fun colourPrompt(
                 .setMaxSel(minSel)
                 .setListType(SelectionListType.Static)
                 .setStaticList(StaticList.Colors),
+        ).build()
+
+private const val PENDING_TRIGGER_SOURCE_ID = 500
+private const val PENDING_TRIGGER_ID = 700
+private const val WEAKER_CREATURE_ID = 601
+private const val STRONGER_CREATURE_ID = 602
+
+/**
+ * Main phase: [seat]'s [source] trigger (by default a destroy trigger) waits on the stack, the
+ * opponent controls a weaker and a stronger creature.
+ */
+private fun pendingTriggerGsm(
+    seat: Int,
+    source: String = "Ravenous Chupacabra",
+): GameStateMessage {
+    val opponent = 3 - seat
+    val sourceGrpId = TestCardRegistry.ensureCardRegistered(source)
+    val triggerGrpId =
+        TestCardRegistry.repo
+            .findByGrpId(sourceGrpId)
+            .shouldNotBeNull()
+            .abilityIds
+            .single()
+            .first
+
+    fun card(
+        instanceId: Int,
+        name: String,
+        controller: Int,
+    ) = GameObjectInfo
+        .newBuilder()
+        .setInstanceId(instanceId)
+        .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+        .setType(GameObjectType.Card)
+        .setZoneId(ZoneIds.BATTLEFIELD)
+        .setVisibility(Visibility.Public)
+        .setOwnerSeatId(controller)
+        .setControllerSeatId(controller)
+    return GameStateMessage
+        .newBuilder()
+        .setGameStateId(88)
+        .setTurnInfo(
+            TurnInfo
+                .newBuilder()
+                .setPhase(Phase.Main1_a549)
+                .setTurnNumber(5)
+                .setActivePlayer(seat)
+                .setPriorityPlayer(seat)
+                .setDecisionPlayer(seat),
+        ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+        .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+        .addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.BATTLEFIELD)
+                .setType(ZoneType.Battlefield)
+                .setVisibility(Visibility.Public)
+                .addAllObjectInstanceIds(listOf(PENDING_TRIGGER_SOURCE_ID, WEAKER_CREATURE_ID, STRONGER_CREATURE_ID)),
+        ).addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.STACK)
+                .setType(ZoneType.Stack)
+                .setVisibility(Visibility.Public)
+                .addObjectInstanceIds(PENDING_TRIGGER_ID),
+        ).addGameObjects(card(PENDING_TRIGGER_SOURCE_ID, source, seat))
+        .addGameObjects(card(WEAKER_CREATURE_ID, "Grizzly Bears", opponent))
+        .addGameObjects(card(STRONGER_CREATURE_ID, "Serra Angel", opponent))
+        .addGameObjects(
+            GameObjectInfo
+                .newBuilder()
+                .setInstanceId(PENDING_TRIGGER_ID)
+                .setGrpId(triggerGrpId)
+                .setType(GameObjectType.Ability)
+                .setZoneId(ZoneIds.STACK)
+                .setVisibility(Visibility.Public)
+                .setOwnerSeatId(seat)
+                .setControllerSeatId(seat)
+                .setParentId(PENDING_TRIGGER_SOURCE_ID)
+                .setObjectSourceGrpId(sourceGrpId),
+        ).build()
+}
+
+/** One `TargetSpec` row: the pending trigger's first target group, naming [targets]. */
+private fun targetSpec(targets: List<Int>): AnnotationInfo =
+    AnnotationInfo
+        .newBuilder()
+        .setId(9)
+        .addType(AnnotationType.TargetSpec)
+        .setAffectorId(PENDING_TRIGGER_ID)
+        .addAllAffectedIds(targets)
+        .addDetails(
+            KeyValuePairInfo
+                .newBuilder()
+                .setKey("index")
+                .setType(KeyValuePairValueType.Int32)
+                .addValueInt32(1),
+        ).build()
+
+/** [gsm] with seat 1 holding [name] in hand as [instanceId]. */
+private fun withHandCard(
+    gsm: GameStateMessage,
+    instanceId: Int,
+    name: String,
+): GameStateMessage =
+    gsm
+        .toBuilder()
+        .addZones(
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.P1_HAND)
+                .setType(ZoneType.Hand)
+                .setVisibility(Visibility.Private)
+                .setOwnerSeatId(1)
+                .addViewers(1)
+                .addObjectInstanceIds(instanceId),
+        ).addGameObjects(
+            GameObjectInfo
+                .newBuilder()
+                .setInstanceId(instanceId)
+                .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+                .setType(GameObjectType.Card)
+                .setZoneId(ZoneIds.P1_HAND)
+                .setVisibility(Visibility.Private)
+                .setOwnerSeatId(1)
+                .setControllerSeatId(1),
+        ).build()
+
+/** [gsm] with [seat]'s spell [name] as [instanceId] below the stack's existing objects. */
+private fun withStackSpell(
+    gsm: GameStateMessage,
+    instanceId: Int,
+    name: String,
+    seat: Int,
+): GameStateMessage {
+    val stackIndex = gsm.zonesList.indexOfFirst { it.type == ZoneType.Stack }
+    return gsm
+        .toBuilder()
+        .setZones(stackIndex, gsm.getZones(stackIndex).toBuilder().addObjectInstanceIds(instanceId))
+        .addGameObjects(
+            GameObjectInfo
+                .newBuilder()
+                .setInstanceId(instanceId)
+                .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+                .setType(GameObjectType.Card)
+                .setZoneId(ZoneIds.STACK)
+                .setVisibility(Visibility.Public)
+                .setOwnerSeatId(seat)
+                .setControllerSeatId(seat),
+        ).build()
+}
+
+/** The catalog row of [cardId]'s activated ability, as a hydration of [gsm] resolves it. */
+private fun activatedAbilityGrpId(
+    gsm: GameStateMessage,
+    cardId: Int,
+): Int {
+    val hydrated = SnapshotHydration.hydrateWithReport(gsm, consultSeat = 1, cardRepository = TestCardRegistry.repo)
+    try {
+        val bridge = hydrated.bridge
+        val forgeId = bridge.getForgeCardId(leyline.bridge.types.InstanceId(cardId)).shouldNotBeNull()
+        val card = bridge.findCard(forgeId).shouldNotBeNull()
+        val ability = card.spellAbilities.first { it.isActivatedAbility }
+        return bridge.resolveAbilityIdentity(card, ability).shouldNotBeNull().abilityGrpId
+    } finally {
+        hydrated.bridge.teardownResources()
+    }
+}
+
+/** Seat 1's kicker choice for [cardId]: the optional cost, or done. */
+private fun kickerPrompt(cardId: Int): GREToClientMessage =
+    castingTimeOptions(
+        CastingTimeOptionReq
+            .newBuilder()
+            .setCtoId(2)
+            .setAffectedId(cardId)
+            .setCastingTimeOptionType(CastingTimeOptionType.Kicker),
+        CastingTimeOptionReq
+            .newBuilder()
+            .setCtoId(1)
+            .setIsRequired(true)
+            .setCastingTimeOptionType(CastingTimeOptionType.Done),
+    )
+
+/** Seat 1's X choice for [cardId]. */
+private fun castingTimeXPrompt(cardId: Int): GREToClientMessage =
+    castingTimeOptions(
+        CastingTimeOptionReq
+            .newBuilder()
+            .setCtoId(3)
+            .setAffectedId(cardId)
+            .setIsRequired(true)
+            .setCastingTimeOptionType(CastingTimeOptionType.ChooseX_a7b4)
+            .setNumericInputReq(NumericInputReq.newBuilder().setMinValue(0).setMaxValue(10)),
+    )
+
+private fun castingTimeOptions(vararg options: CastingTimeOptionReq.Builder): GREToClientMessage =
+    GREToClientMessage
+        .newBuilder()
+        .setType(GREMessageType.CastingTimeOptionsReq_695e)
+        .setGameStateId(88)
+        .setMsgId(93)
+        .addSystemSeatIds(1)
+        .setCastingTimeOptionsReq(CastingTimeOptionsReq.newBuilder().addAllCastingTimeOptionReq(options.map { it.build() }))
+        .build()
+
+/** Seat 1 sacrificing its pending trigger's source to pay for [cardId]. */
+private fun sacrificeCostPrompt(cardId: Int): GREToClientMessage =
+    GREToClientMessage
+        .newBuilder()
+        .setType(GREMessageType.PayCostsReq_695e)
+        .setGameStateId(88)
+        .setMsgId(94)
+        .addSystemSeatIds(1)
+        .setPrompt(leyline.game.bundle.promptWithCardId(promptId = 1499, cardId = cardId))
+        .setPayCostsReq(
+            PayCostsReq.newBuilder().setEffectCostReq(
+                EffectCostReq
+                    .newBuilder()
+                    .setEffectCostType(EffectCostType.Select_a59c)
+                    .setCostSelection(
+                        SelectNReq
+                            .newBuilder()
+                            .setMinSel(1)
+                            .setMaxSel(1)
+                            .addIds(PENDING_TRIGGER_SOURCE_ID),
+                    ),
+            ),
         ).build()
 
 private fun copiedRoomGsm(): GameStateMessage =
