@@ -61,7 +61,7 @@ class PriorityActionCandidates internal constructor(
         ): Boolean {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
             return candidateCards(game, player).any { card ->
-                val candidate = buildCandidate(card, player, handIds)
+                val candidate = buildCandidate(card, player, handIds, includeMana = false)
                 candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
                     candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
                     (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(card, false, it) } == true) ||
@@ -90,6 +90,7 @@ class PriorityActionCandidates internal constructor(
             card: Card,
             player: Player,
             handIds: Set<Int>,
+            includeMana: Boolean = true,
         ): CardCandidates {
             val landAbility =
                 if (card.isLand) {
@@ -109,7 +110,7 @@ class PriorityActionCandidates internal constructor(
                 activations = getNonManaActivatedAbilities(card, player),
                 // Forge's canPlay owns the activation zone, so a mana ability that works from
                 // a graveyard, exile, the command zone or a hand is listed wherever Forge allows it.
-                manaAbilities = getPlayableManaAbilities(card, player),
+                manaAbilities = if (includeMana) getPlayableManaAbilities(card, player) else emptyList(),
                 landAbility = landAbility,
                 mdfcLandAbility = mdfcLandAbility,
             )

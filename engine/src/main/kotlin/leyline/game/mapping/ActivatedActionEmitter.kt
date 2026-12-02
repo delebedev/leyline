@@ -9,6 +9,7 @@ import forge.game.card.CardUtil
 import forge.game.cost.CostTap
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
+import forge.game.zone.ZoneType
 import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.OfferAccounting
@@ -220,7 +221,7 @@ internal object ActivatedActionEmitter {
                     .setInstanceId(instanceId)
                     .setGrpId(grpId)
                     .setFacetId(instanceId)
-                    .setIsBatchable(!hasDeferredMana)
+                    .setIsBatchable(isBatchable(card, sa, hasDeferredMana))
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
             identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
 
@@ -314,32 +315,60 @@ internal object ActivatedActionEmitter {
         cardDataLookup: (Card) -> CardData?,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
         onInactive: (SpellAbility) -> Unit = {},
-    ): List<Action> {
-        return distinctManaAbilities(card, card.manaAbilities).mapNotNull { (_, sa) ->
-            sa.setActivatingPlayer(card.controller)
-            if (sa.canPlay()) return@mapNotNull null
-            val basicLandAbilityGrpId = basicLandAbilityGrpId(card, sa)
-            val identity = AbilityRegistry.resolveActivated(card, sa, cardDataLookup, abilityRegistryLookup, basicLandAbilityGrpId)
-            val abilityGrpId = identity.abilityGrpId
-            val actionBuilder =
-                Action
-                    .newBuilder()
-                    .setActionType(ActionType.ActivateMana)
-                    .setInstanceId(instanceId)
-                    .setGrpId(grpId)
-                    .setFacetId(instanceId)
-            actionBuilder
-                .apply {
-                    if (abilityGrpId != 0) setAbilityGrpId(abilityGrpId)
-                    identity.uniqueAbilityId?.let(::setUniqueAbilityId)
-                }
-            sa.payCosts
-                ?.totalMana
-                ?.takeIf { !it.isNoCost }
-                ?.let { ActionManaCosts.addManaCostFromForge(it, actionBuilder, abilityGrpId) }
-            onInactive(sa)
-            actionBuilder.build()
-        }
+    ): List<Action> =
+        distinctManaAbilities(card, card.manaAbilities)
+            .map { it.value }
+            .filterNot { sa ->
+                sa.setActivatingPlayer(card.controller)
+                sa.canPlay()
+            }.map { sa -> buildInactiveActivateManaAction(card, sa, instanceId, grpId, cardDataLookup, abilityRegistryLookup, onInactive) }
+
+    /** The same minimal inactive shape for one ability, such as a playable one whose cost cannot be paid. */
+    fun buildInactiveActivateManaAction(
+        card: Card,
+        sa: SpellAbility,
+        instanceId: Int,
+        grpId: Int,
+        cardDataLookup: (Card) -> CardData?,
+        abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
+        onInactive: (SpellAbility) -> Unit = {},
+    ): Action {
+        val basicLandAbilityGrpId = basicLandAbilityGrpId(card, sa)
+        val identity = AbilityRegistry.resolveActivated(card, sa, cardDataLookup, abilityRegistryLookup, basicLandAbilityGrpId)
+        val abilityGrpId = identity.abilityGrpId
+        val actionBuilder =
+            Action
+                .newBuilder()
+                .setActionType(ActionType.ActivateMana)
+                .setInstanceId(instanceId)
+                .setGrpId(grpId)
+                .setFacetId(instanceId)
+        actionBuilder
+            .apply {
+                if (abilityGrpId != 0) setAbilityGrpId(abilityGrpId)
+                identity.uniqueAbilityId?.let(::setUniqueAbilityId)
+            }
+        sa.payCosts
+            ?.totalMana
+            ?.takeIf { !it.isNoCost }
+            ?.let { ActionManaCosts.addManaCostFromForge(it, actionBuilder, abilityGrpId) }
+        onInactive(sa)
+        return actionBuilder.build()
+    }
+
+    /**
+     * A mana ability is batchable unless its mana is decided later, its cost includes mana
+     * (protocol: Activate_Mana, Offer), or its source is not on the battlefield, such as a card
+     * that exiles itself from a hand or graveyard. Tap, sacrifice and life costs stay batchable.
+     */
+    private fun isBatchable(
+        card: Card,
+        sa: SpellAbility,
+        hasDeferredMana: Boolean,
+    ): Boolean {
+        val manaCost = sa.payCosts?.totalMana
+        val costsMana = manaCost != null && !manaCost.isNoCost && !manaCost.isZero
+        return !hasDeferredMana && !costsMana && card.isInZone(ZoneType.Battlefield)
     }
 
     /** A granted mana ability is never the recipient's basic-land ability, whatever subtypes the recipient has. */

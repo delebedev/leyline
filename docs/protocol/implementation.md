@@ -533,11 +533,13 @@ grouped by family, then by entity.
 #### Activate_Mana
 
 - **`compat`** — [Open points](actions/Activate_Mana.md#open-points), `isBatchable` and single-color `manaSelections`
-  - Contract: when `isBatchable` is false, and whether a fixed-color ability
-    carries `manaSelections`, is not yet known.
-  - Leyline: sets `isBatchable` false only for abilities whose mana is
-    decided later, such as special mana; sends `manaSelections` for every
-    ability that names its colors, including single-color ones.
+  - Contract: whether an offer from a source outside the battlefield is
+    batchable, and whether a fixed-color ability carries `manaSelections`, is
+    not yet known.
+  - Leyline: sets `isBatchable` false for abilities whose mana is decided
+    later, such as special mana, and for every source outside the
+    battlefield; sends `manaSelections` for every ability that names its
+    colors, including single-color ones.
   - Owner: `ActivatedActionEmitter`
 
 #### Cast
