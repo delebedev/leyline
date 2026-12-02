@@ -818,6 +818,9 @@ object ActionMapper {
             { player, cost -> autoTapForCost(player, cost) },
         )
 
+        // --- Zone mana abilities (graveyard, exile, command, library) ---
+        addZoneManaActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
+
         // --- Graveyard: activated abilities (Unearth, Embalm, Eternalize) ---
         addGraveyardActivatedActionsFromSnap(seatId, snap, builder, bridge, candidates, activationOccurrences, accounting, ::bindOffer)
 
@@ -1251,18 +1254,94 @@ object ActionMapper {
         return build(player, cost)
     }
 
-    /** Per-source-zone rail buckets for [addZoneCastActionsFromSnap]. Empty
-     *  buckets (e.g. COMMAND) participate in iteration so cards there hit the
+    /**
+     * Zones outside hand and battlefield whose cards may hold a priority action, in
+     * emission order. Zone casts and zone mana abilities both walk this list.
+     */
+    private val nonHandSourceZones: List<Int> =
+        listOf(
+            ZoneIds.EXILE,
+            ZoneIds.P1_GRAVEYARD,
+            ZoneIds.P2_GRAVEYARD,
+            ZoneIds.COMMAND,
+            ZoneIds.P1_LIBRARY,
+            ZoneIds.P2_LIBRARY,
+        )
+
+    /** Cast rail buckets for [addZoneCastActionsFromSnap], one per [nonHandSourceZones] entry.
+     *  Zones without rails (command, library) still iterate, so their cards hit the
      *  fallback path — historically commander-cast shape. */
     private val zoneRailBuckets: List<Pair<Int, List<ZoneCastRail>>> =
-        listOf(
-            ZoneIds.EXILE to CastRails.fromExile,
-            ZoneIds.P1_GRAVEYARD to CastRails.fromGraveyard,
-            ZoneIds.P2_GRAVEYARD to CastRails.fromGraveyard,
-            ZoneIds.COMMAND to emptyList(),
-            ZoneIds.P1_LIBRARY to emptyList(),
-            ZoneIds.P2_LIBRARY to emptyList(),
-        )
+        nonHandSourceZones.map { zoneId ->
+            zoneId to
+                when (zoneId) {
+                    ZoneIds.EXILE -> CastRails.fromExile
+                    ZoneIds.P1_GRAVEYARD, ZoneIds.P2_GRAVEYARD -> CastRails.fromGraveyard
+                    else -> emptyList()
+                }
+        }
+
+    /**
+     * Mana abilities of [nonHandSourceZones] cards, such as one that exiles its source from a
+     * graveyard. Candidates hold only abilities Forge lets this player activate from the card's
+     * zone; one whose own cost cannot be paid stays inactive, as unpayable zone casts do.
+     */
+    private fun addZoneManaActionsFromSnap(
+        seatId: Int,
+        snap: GsmSnapshot,
+        builder: ActionsAvailableReq.Builder,
+        bridge: GameBridge,
+        candidates: PriorityActionCandidates?,
+        accounting: OfferAccounting,
+        addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
+    ) {
+        val player = bridge.getPlayer(SeatId(seatId)) ?: return
+        for (zoneId in nonHandSourceZones) {
+            for (fid in snap.zones[zoneId]?.contents.orEmpty()) {
+                val cardSnap = snap.objects[fid] ?: continue
+                val forgeCard = bridge.findCard(fid) ?: continue
+                val manaAbilities = candidates?.forCard(forgeCard)?.manaAbilities.orEmpty()
+                if (manaAbilities.isEmpty()) continue
+                val instanceId = bridge.getOrAllocInstanceId(fid).value
+                val cardData = { c: Card -> snap.boundCards[ForgeCardId(c.id)]?.data }
+                val registry = { c: Card, d: CardData? -> bridge.abilityRegistryFor(c, d) }
+                for (
+                manaAction in
+                ActivatedActionEmitter.buildActivateManaActions(
+                    forgeCard,
+                    instanceId,
+                    cardSnap.grpId,
+                    cardData,
+                    registry,
+                    manaAbilities,
+                    accounting,
+                )
+                ) {
+                    if (canExecute(manaAction.ability, player)) {
+                        addOffer(
+                            manaAction.action,
+                            PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability),
+                            null,
+                            null,
+                            null,
+                        )
+                    } else {
+                        builder.addInactiveActions(
+                            ActivatedActionEmitter.buildInactiveActivateManaAction(
+                                forgeCard,
+                                manaAction.ability,
+                                instanceId,
+                                cardSnap.grpId,
+                                cardData,
+                                registry,
+                                accounting::inactive,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Graveyard-zone activated abilities (Unearth, Embalm, Eternalize, …).

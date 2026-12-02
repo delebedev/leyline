@@ -30,7 +30,7 @@ row with a color choice.
 | `facetId` | Usually the source's `instanceId`. |
 | `uniqueAbilityId` | The matching row of the source's `uniqueAbilities`, when present. |
 | `manaCost` | The activation cost of a mana ability that costs mana. |
-| `isBatchable` | Whether the client may batch this activation with others. |
+| `isBatchable` | Whether the client may batch this activation with others. False when the ability's cost includes mana; tap, sacrifice, life and other non-mana costs leave it batchable. |
 | `manaPaymentOptions` | One option per mana the ability can make. |
 | `manaSelections` | The color menu for an ability that makes one of several colors. |
 
@@ -122,6 +122,9 @@ mana abilities; it is not how a multi-color ability is offered.
   activation has an `Ability` object waiting in Pending, the rows are split
   across GSMs, and `UserActionTaken` still comes before
   `AbilityInstanceDeleted`.
+- <a id="Activate_Mana.batchable-mana-cost"></a>**Activate_Mana.batchable-mana-cost.**
+  An `ActivateMana` offer for a mana ability whose cost includes mana
+  `MUST NOT` set `isBatchable`.
 - <a id="Activate_Mana.paid"></a>**Activate_Mana.paid.** When the mana pays
   for a spell being cast, a `ManaPaid` row with the source as `affectorId`
   and the spell as `affectedIds` `MUST` appear before the activation's
@@ -135,5 +138,7 @@ mana abilities; it is not how a multi-color ability is offered.
 - Is a Pending activation's ability instance always deleted, and in which
   GSM?
 - Does every `FloatMana` decision end in one of the `ActivateMana` rows?
-- When is `isBatchable` false?
+- Is an `ActivateMana` offer whose source is outside the battlefield, such as
+  a card in a hand or graveyard, batchable?
+- Is `isBatchable` false for any other mana ability with no mana in its cost?
 - Is `manaSelections` sent for an ability that makes one fixed color?

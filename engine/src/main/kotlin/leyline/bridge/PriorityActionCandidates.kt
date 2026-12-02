@@ -47,10 +47,9 @@ class PriorityActionCandidates internal constructor(
             player: Player,
         ): PriorityActionCandidates {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
-            val battlefieldIds = player.getZone(ZoneType.Battlefield).cards.mapTo(mutableSetOf()) { it.id }
             return PriorityActionCandidates(
                 candidateCards(game, player).associate { card ->
-                    card.id to buildCandidate(card, player, handIds, battlefieldIds)
+                    card.id to buildCandidate(card, player, handIds)
                 },
             )
         }
@@ -61,9 +60,8 @@ class PriorityActionCandidates internal constructor(
             isOwnTurn: Boolean = game.phaseHandler.playerTurn == player,
         ): Boolean {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
-            val battlefieldIds = player.getZone(ZoneType.Battlefield).cards.mapTo(mutableSetOf()) { it.id }
             return candidateCards(game, player).any { card ->
-                val candidate = buildCandidate(card, player, handIds, battlefieldIds)
+                val candidate = buildCandidate(card, player, handIds, includeMana = false)
                 candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
                     candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
                     (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(card, false, it) } == true) ||
@@ -92,7 +90,7 @@ class PriorityActionCandidates internal constructor(
             card: Card,
             player: Player,
             handIds: Set<Int>,
-            battlefieldIds: Set<Int>,
+            includeMana: Boolean = true,
         ): CardCandidates {
             val landAbility =
                 if (card.isLand) {
@@ -110,14 +108,9 @@ class PriorityActionCandidates internal constructor(
                 card = card,
                 casts = getAllCastableAbilities(card, player),
                 activations = getNonManaActivatedAbilities(card, player),
-                manaAbilities =
-                    if (card.id in battlefieldIds ||
-                        card.id in handIds
-                    ) {
-                        getPlayableManaAbilities(card, player)
-                    } else {
-                        emptyList()
-                    },
+                // Forge's canPlay owns the activation zone, so a mana ability that works from
+                // a graveyard, exile, the command zone or a hand is listed wherever Forge allows it.
+                manaAbilities = if (includeMana) getPlayableManaAbilities(card, player) else emptyList(),
                 landAbility = landAbility,
                 mdfcLandAbility = mdfcLandAbility,
             )

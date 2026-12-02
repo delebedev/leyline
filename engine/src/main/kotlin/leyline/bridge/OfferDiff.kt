@@ -92,7 +92,7 @@ object OfferDiff {
         val cards =
             (
                 ComputerUtilAbility.getAvailableCards(game, player) +
-                    game.getCardsIn(listOf(ZoneType.Graveyard, ZoneType.Command))
+                    game.getCardsIn(listOf(ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command))
             ).distinctBy { it.id }
         return cards.flatMap { it.getAllPossibleAbilities(player, true) }
     }
