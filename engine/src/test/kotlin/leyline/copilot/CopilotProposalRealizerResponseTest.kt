@@ -53,7 +53,7 @@ class CopilotProposalRealizerResponseTest :
                 .actionType shouldBe ActionType.Pass
         }
 
-        test("cancel action is a lone CancelActionReq tagged to the prompt") {
+        test("cancel action is a lone CancelActionReq naming only the game state") {
             // Backs out an in-flight action the copilot cannot complete (e.g. a
             // PayCostsReq it cannot realize) so the game-loop unwinds to priority
             // instead of parking.
@@ -61,7 +61,10 @@ class CopilotProposalRealizerResponseTest :
             msgs.size shouldBe 1
             msgs[0].type shouldBe ClientMessageType.CancelActionReq_097b
             msgs[0].gameStateId shouldBe 88
-            msgs[0].respId shouldBe 231
+            msgs[0].hasCancelActionReq() shouldBe true
+            // protocol: PayCostsReq. A cancel that carries a respId is answered with IllegalRequest.
+            msgs[0].respId shouldBe 0
+            msgs[0].systemSeatId shouldBe 0
         }
 
         test("declare attackers selection names the opponent as damage recipient") {
