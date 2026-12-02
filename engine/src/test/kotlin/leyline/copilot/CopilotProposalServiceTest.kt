@@ -27,8 +27,11 @@ import wotc.mtgo.gre.external.messaging.Messages.OrderReq
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
 import wotc.mtgo.gre.external.messaging.Messages.SearchReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
+import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectReplacementReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.Target
 import wotc.mtgo.gre.external.messaging.Messages.TargetSelection
 import wotc.mtgo.gre.external.messaging.Messages.TeamType
@@ -506,6 +509,34 @@ class CopilotProposalServiceTest :
 
             proposal.reason shouldBe "distribute lists instance 812 more than once"
             proposal.responses shouldBe emptyList()
+        }
+
+        test("a colour choice named by the other seat's card leaves that card's live ability unchanged") {
+            // protocol: SelectNReq. Brave the Elements' only spell is its colour choice, the ability the consult asks.
+            val harness = MatchFlowHarness(seed = 42L, deckList = "60 Forest", opponentDeckList = "60 Brave the Elements")
+            harness.connectAndKeep()
+            val opponent = harness.bridge.getPlayer(SeatId(2)).shouldNotBeNull()
+            val card = opponent.getCardsIn(ZoneType.Hand).first { it.name == "Brave the Elements" }
+            val liveAbility = card.spellAbilities.first()
+            liveAbility.activatingPlayer = opponent
+            val request =
+                prompt(GREMessageType.SelectNreq) {
+                    addSystemSeatIds(1)
+                    setPrompt(leyline.game.bundle.promptWithCardId(promptId = 1, cardId = harness.bridge.instanceId(card)))
+                    setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setMinSel(1)
+                            .setMaxSel(1)
+                            .setListType(SelectionListType.Static)
+                            .setStaticList(StaticList.Colors),
+                    )
+                }
+
+            val proposal = CopilotProposalService(harness.bridge, SeatId(1)).propose(request)
+
+            proposal.intent shouldBe "select_n"
+            liveAbility.activatingPlayer shouldBe opponent
         }
     })
 
