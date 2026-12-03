@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
+import leyline.testkit.after
 import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
@@ -22,8 +23,9 @@ class PileSplitPromptTest :
             puzzleFile = "data/puzzles/curator-of-destinies-face-down-pile.pzl",
         ) {
             val top = listOf("Lightning Bolt", "Counterspell", "Negate", "Brainstorm", "Ponder")
-            val req = castSpellUntilGroupReq("Curator of Destinies")
-            val message = allMessages.last { it.hasGroupReq() }
+            val slice = after { castSpellUntilGroupReq("Curator of Destinies") }
+            val req = slice.expectOneGroupReq()
+            val message = slice.messages.single { it.hasGroupReq() }
             val names =
                 req.instanceIdsList.associateWith { id ->
                     human
@@ -70,13 +72,18 @@ class PileSplitPromptTest :
             puzzleFile = "data/puzzles/liliana-of-the-veil-permanent-piles.pzl",
         ) {
             activateAbility("Liliana of the Veil", abilityIndex = 2).shouldBeTrue()
-            selectTargets(listOf(OPPONENT_SEAT))
-            passUntil { allMessages.any { it.hasGroupReq() } }.shouldBeTrue()
-            val message = allMessages.last { it.hasGroupReq() }
+            val slice =
+                after {
+                    selectTargets(listOf(OPPONENT_SEAT))
+                    passUntil { allMessages.any { it.hasGroupReq() } }.shouldBeTrue()
+                }
+            slice.expectOneGroupReq()
+            val message = slice.messages.single { it.hasGroupReq() }
 
             assertSoftly {
                 message.prompt.promptId shouldBe PromptIds.GROUP_PILES_PERMANENTS
                 message.groupReq.instanceIdsList shouldHaveSize 3
+                message.groupReq.groupSpecsList shouldHaveSize 2
                 message.groupReq.groupSpecsList.none { it.isFacedown } shouldBe true
             }
         }
