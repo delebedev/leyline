@@ -7,7 +7,12 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -129,6 +134,38 @@ class SnapshotLibraryTest :
                     .map { it.name } shouldBe List(3) { "Grizzly Bears" }
             } finally {
                 hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("an opponent's Favored Enemy notes a creature type from our rebuilt library") {
+            // Placing it notes the most prevalent creature type in our library; filler holds none.
+            val favoredEnemy = TestCardRegistry.ensureCardRegistered("Favored Enemy")
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(301)
+                            .setGrpId(favoredEnemy)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(2)
+                            .setControllerSeatId(2)
+                            .addCardTypes(CardType.Enchantment),
+                    ).build()
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.ActionsAvailableReq_695e)
+                    .addSystemSeatIds(1)
+                    .setActionsAvailableReq(
+                        ActionsAvailableReq.newBuilder().addActions(Action.newBuilder().setActionType(ActionType.Pass)),
+                    ).build()
+
+            assertSoftly {
+                SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo).fidelity.delivery shouldBe "unavailable"
+                SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo, deckCards = deck).fidelity.delivery shouldBe "valid"
             }
         }
 
