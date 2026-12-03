@@ -116,6 +116,8 @@ DeclareAttackersReq.selected-single-row
 DeclareAttackersReq.submit-commits
 DeclareBlockersReq.empty-mana-cost
 DeclareBlockersReq.max-attackers
+DeclareBlockersReq.must-block-echo
+DeclareBlockersReq.must-block-submit
 DeclareBlockersReq.prompt
 DeclareBlockersReq.resp-legal
 DeclareBlockersReq.row-shape

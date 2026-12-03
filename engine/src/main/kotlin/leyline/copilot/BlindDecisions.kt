@@ -12,7 +12,9 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
  * - attackers: the request's `mustAttack` creatures, one per step, at the opponent, then submit
  *   once the request allows it; nothing when the request reports requirements without naming a
  *   creature, a required creature cannot attack the opponent, or attacking costs mana;
- * - blockers: no blocks, unless the request has block requirements or committed blocks;
+ * - blockers: the blocks the request marks `mustBlock`, one per step, then submit once none is
+ *   left; no blocks when the request has no requirements; nothing when it reports requirements
+ *   without marking a blocker, blocking costs mana, or it holds a block it does not require;
  * - mulligan: keep;
  * - an order, a damage assignment the engine prefilled in full, a scry or surveil that keeps every card on
  *   top: the request's own arrangement;
@@ -31,10 +33,7 @@ internal object BlindDecisions {
         when (prompt.type) {
             GREMessageType.ActionsAvailableReq_695e -> SimDecision.PassPriority
             GREMessageType.DeclareAttackersReq_695e -> requiredAttackersStep(prompt)
-            GREMessageType.DeclareBlockersReq_695e ->
-                SimDecision.DeclareNoBlockers.takeIf {
-                    CombatDeclarationDiff.committedBlocks(prompt.declareBlockersReq).isEmpty()
-                }
+            GREMessageType.DeclareBlockersReq_695e -> requiredBlocksStep(prompt)
             GREMessageType.MulliganReq_aa0d -> SimDecision.KeepHand
             GREMessageType.OrderReq_695e -> DefaultDecisions.order(prompt)
             GREMessageType.AssignDamageReq_695e -> DefaultDecisions.assignDamage(prompt).takeIf { isPrefilled(prompt) }
@@ -60,6 +59,18 @@ internal object BlindDecisions {
         // Every request carries an empty entry; only a filled one is a cost.
         if (required.isNotEmpty() && req.manaCostList.any { it != ManaRequirement.getDefaultInstance() }) return null
         return CombatDeclarationDiff.attackerStep(CombatDeclarationDiff.committedAttackers(req), required)
+    }
+
+    private fun requiredBlocksStep(prompt: GREToClientMessage): SimDecision? {
+        val req = prompt.declareBlockersReq
+        val committed = CombatDeclarationDiff.committedBlocks(req)
+        // A committed block the request does not require came from a plan the request alone cannot judge.
+        if (!CombatDeclarationDiff.committedRequiredBlockers(req).containsAll(committed.keys)) return null
+        val required = CombatDeclarationDiff.requiredBlocks(req)
+        if (required.isEmpty() && committed.isEmpty()) return SimDecision.DeclareNoBlockers
+        // A declaration that costs mana to block spends more than the decision itself.
+        if (req.manaCostList.any { it != ManaRequirement.getDefaultInstance() }) return null
+        return CombatDeclarationDiff.blockerStep(committed, emptyMap(), required)
     }
 
     /** Whether every assigner's damage is already assigned in full, within each assignment's bounds. */

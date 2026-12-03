@@ -5,6 +5,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarning
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
@@ -166,6 +168,64 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.blockerStep(committed = mapOf(10 to 20), desired = mapOf(10 to 20)) shouldBe
                 SimDecision.SubmitBlockers
             CombatDeclarationDiff.blockerStep(committed = emptyMap(), desired = emptyMap()) shouldBe SimDecision.SubmitBlockers
+        }
+
+        fun mustBlock(
+            iid: Int,
+            vararg attackers: Int,
+        ): Blocker =
+            Blocker
+                .newBuilder()
+                .setBlockerInstanceId(iid)
+                .setMustBlock(true)
+                .addAllAttackerInstanceIds(attackers.toList())
+                .build()
+
+        val mustBeBlocked =
+            BlockWarning
+                .newBuilder()
+                .setInstanceId(21)
+                .setType(BlockWarningType.MustBeBlocked)
+                .build()
+
+        test("required blocks block the attacker the prompt warns must be blocked unless the plan names another offered one") {
+            val req =
+                DeclareBlockersReq
+                    .newBuilder()
+                    .addBlockers(mustBlock(10, 20, 21))
+                    .addBlockers(blocker(11))
+                    .addBlockers(blocker(12, blocking = 21).toBuilder().setMustBlock(true))
+                    .addBlockWarnings(mustBeBlocked)
+                    .build()
+
+            CombatDeclarationDiff.requiredBlocks(req) shouldBe mapOf(10 to 21)
+            CombatDeclarationDiff.requiredBlocks(req, mapOf(10 to 20)) shouldBe mapOf(10 to 20)
+            CombatDeclarationDiff.requiredBlocks(req, mapOf(10 to 99)) shouldBe mapOf(10 to 21)
+            CombatDeclarationDiff.committedRequiredBlockers(req) shouldBe setOf(12)
+        }
+
+        test("blocker step declares a required block when the plan has none, one at a time, then submits") {
+            CombatDeclarationDiff
+                .blockerStep(committed = emptyMap(), desired = emptyMap(), required = linkedMapOf(10 to 21, 11 to 21))
+                .shouldBeInstanceOf<SimDecision.DeclareBlockers>()
+                .assignments shouldBe mapOf(10 to 21)
+            CombatDeclarationDiff
+                .blockerStep(committed = mapOf(10 to 21), desired = emptyMap(), required = mapOf(11 to 21))
+                .shouldBeInstanceOf<SimDecision.DeclareBlockers>()
+                .assignments shouldBe mapOf(11 to 21)
+            CombatDeclarationDiff.blockerStep(committed = mapOf(10 to 21), desired = emptyMap(), required = emptyMap()) shouldBe
+                SimDecision.SubmitBlockers
+        }
+
+        test("blocker step sends the plan first and adds a block still required on its echo") {
+            CombatDeclarationDiff
+                .blockerStep(committed = emptyMap(), desired = mapOf(11 to 20), required = mapOf(10 to 21))
+                .shouldBeInstanceOf<SimDecision.DeclareBlockers>()
+                .assignments shouldBe mapOf(11 to 20)
+            CombatDeclarationDiff
+                .blockerStep(committed = mapOf(11 to 20), desired = mapOf(11 to 20), required = mapOf(10 to 21))
+                .shouldBeInstanceOf<SimDecision.DeclareBlockers>()
+                .assignments shouldBe mapOf(10 to 21)
         }
 
         test("blocker selection keeps only blocker-specific offered or selected attackers") {

@@ -799,11 +799,19 @@ grouped by family, then by entity.
 
 #### DeclareBlockersReq
 
-- **`absent`** — [Blocker row `mustBlock`](prompts/DeclareBlockersReq.md#request)
-  - Contract: a blocker row carries `mustBlock` when the creature is
-    required to block.
-  - Leyline: never sets `mustBlock`.
+- **`diverges`** — [DeclareBlockersReq.must-block-rows](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-rows)
+  - Contract: while an attacker that must be blocked is unblocked, every row
+    that can block it carries `mustBlock`, `hasRequirements` is set, and
+    `blockWarnings` names the attacker as `MustBeBlocked`.
+  - Leyline: never sets `mustBlock` or `hasRequirements`, and raises only
+    `InsufficientBlockers` warnings.
   - Owner: `RequestBuilder.buildDeclareBlockersReq`
+- **`diverges`** — [DeclareBlockersReq.must-block-submit](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-submit)
+  - Contract: a submit that leaves a block requirement unmet is refused with
+    `IllegalRequest` and a fresh request.
+  - Leyline: never answers `SubmitBlockersReq` with `IllegalRequest`; it
+    hands the declaration to the engine.
+  - Owner: `CombatHandler.onDeclareBlockers`
 
 #### DistributionReq
 

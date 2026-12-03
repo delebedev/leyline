@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 
@@ -7,8 +8,9 @@ import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
  * One step of iterative combat declaration: compare the committed set the
  * prompt reflects against the AI's desired set and emit the next client
  * message. Attackers are added one at a time and never removed; blockers send
- * the complete desired map once. Both rules exist because a fresh AI consult
- * against the intermediate combat can reinterpret its own accepted selection.
+ * the complete desired map once, then add the blocks the request still
+ * requires one at a time. Both rules exist because a fresh AI consult against
+ * the intermediate combat can reinterpret its own accepted selection.
  *
  * The committed state is read from the prompt itself (stateless): a committed
  * attacker carries `selectedDamageRecipient`; a committed blocker carries
@@ -78,12 +80,51 @@ internal object CombatDeclarationDiff {
         desired: Set<Int>,
     ): SimDecision = (desired - committed).firstOrNull()?.let { SimDecision.DeclareAttackers(listOf(it)) } ?: SimDecision.SubmitAttackers
 
-    /** Send the complete blocker plan once, then submit its accepted echo. */
+    /**
+     * Blocks the prompt still requires: one per unassigned row marked
+     * `mustBlock`, blocking the attacker [desired] names for it when the row
+     * offers that attacker, otherwise an attacker the prompt warns must be
+     * blocked, otherwise the row's first attacker. The consult game can lack
+     * the effect behind the requirement, and the server refuses to submit
+     * while one can still be met. Once a block satisfies a requirement, the
+     * echo clears `mustBlock` from the rows it no longer binds, so this map
+     * shrinks as blocks are declared.
+     */
+    fun requiredBlocks(
+        req: DeclareBlockersReq,
+        desired: Map<Int, Int> = emptyMap(),
+    ): Map<Int, Int> {
+        val mustBeBlocked =
+            req.blockWarningsList.filter { it.type == BlockWarningType.MustBeBlocked }.mapTo(mutableSetOf()) { it.instanceId }
+        return req.blockersList
+            .filter { it.mustBlock && it.selectedAttackerInstanceIdsCount == 0 && it.attackerInstanceIdsCount > 0 }
+            .associateTo(linkedMapOf()) { row ->
+                val offered = row.attackerInstanceIdsList
+                row.blockerInstanceId to
+                    (
+                        desired[row.blockerInstanceId]?.takeIf { it in offered } ?: offered.firstOrNull { it in mustBeBlocked }
+                            ?: offered.first()
+                    )
+            }
+    }
+
+    /** Blockers whose committed block the prompt marks `mustBlock`. */
+    fun committedRequiredBlockers(req: DeclareBlockersReq): Set<Int> =
+        req.blockersList
+            .filter { it.mustBlock && it.selectedAttackerInstanceIdsCount > 0 }
+            .mapTo(mutableSetOf()) { it.blockerInstanceId }
+
+    /**
+     * Next blocker-declaration step: send the complete desired plan once, then
+     * declare one [required] block at a time, then submit. A committed block is
+     * never reconsidered, so the walk only grows and always reaches Submit.
+     */
     fun blockerStep(
         committed: Map<Int, Int>,
         desired: Map<Int, Int>,
+        required: Map<Int, Int> = emptyMap(),
     ): SimDecision {
-        if (committed.isNotEmpty()) return SimDecision.SubmitBlockers
-        return desired.takeIf { it.isNotEmpty() }?.let(SimDecision::DeclareBlockers) ?: SimDecision.SubmitBlockers
+        if (committed.isEmpty() && desired.isNotEmpty()) return SimDecision.DeclareBlockers(desired)
+        return required.entries.firstOrNull()?.let { SimDecision.DeclareBlockers(mapOf(it.key to it.value)) } ?: SimDecision.SubmitBlockers
     }
 }

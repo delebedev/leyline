@@ -1,5 +1,5 @@
 ---
-summary: "DeclareBlockersReq: iterative block declaration; blocker rows, block warnings, delta responses merged into the accumulated declaration, echo and submission."
+summary: "DeclareBlockersReq: iterative block declaration; blocker rows, block warnings and requirements, delta responses merged into the accumulated declaration, echo and submission."
 entity: prompt/DeclareBlockersReq
 ---
 # DeclareBlockersReq
@@ -24,8 +24,9 @@ blocker-to-attacker map as the accumulated state.
 | `declareBlockersReq` field | Role |
 |---|---|
 | `blockers` | One row per creature that can block. |
-| `hasRestrictions`, `hasRequirements` | Present when blocking restrictions or requirements apply, such as an attacker that can't be blocked except by two or more creatures. |
-| `blockWarnings` | Problems with the current declaration, each naming an attacker (`instanceId`), a `type` such as `BlockWarningType_InsufficientBlockers`, and a `warningPromptId` such as `117`. |
+| `hasRestrictions` | Present when blocking restrictions apply, such as an attacker that can't be blocked except by two or more creatures. |
+| `hasRequirements` | Present when blocking requirements apply, such as an attacker that must be blocked if able. |
+| `blockWarnings` | Problems with the current declaration, each naming an attacker (`instanceId`), a `type` such as `BlockWarningType_InsufficientBlockers` or `BlockWarningType_MustBeBlocked`, and a `warningPromptId` such as `117` or `121`. |
 | `manaCost` | The cost of the declared blocks. With no blocking cost it holds one empty entry. |
 
 | Blocker row field | Role |
@@ -34,7 +35,22 @@ blocker-to-attacker map as the accumulated state.
 | `attackerInstanceIds` | On an unassigned row: the attackers it can legally block. |
 | `selectedAttackerInstanceIds` | On an assigned row: the attacker it blocks. An assigned row carries no `attackerInstanceIds`. |
 | `maxAttackers` | How many attackers it may block; `1` for ordinary creatures. |
-| `mustBlock` | Present when the creature is required to block. |
+| `mustBlock` | Present when the creature is required to block (CR 509.1c). |
+
+## Block requirements
+
+This section covers an attacker that must be blocked if able, whether the
+requirement comes from the attacker or from an effect that makes one
+creature block it, with no blocking cost. While no creature blocks that
+attacker, `hasRequirements` is set, every row that can block it carries
+`mustBlock`, and `blockWarnings` holds a `BlockWarningType_MustBeBlocked`
+entry with `warningPromptId=121` naming the attacker. The client declares
+one of those creatures against it. The echo keeps `mustBlock` on the
+declared row, clears it from the other rows, and carries no warning for the
+attacker. A `SubmitBlockersReq` sent while the requirement can still be met
+is refused with an `IllegalRequest` whose reason is
+`FailureReason_UnexpectedMessage`, and the server sends the same request
+again with a new `gameStateId`.
 
 ## Candidate identity
 
@@ -100,6 +116,18 @@ block, so a blocking requirement does not always rule it out.
   applying a `DeclareBlockersResp`, the server `MUST` publish a new GSM and
   then a new `DeclareBlockersReq` with that GSM's `gameStateId`, in which
   every assigned blocker's row carries its `selectedAttackerInstanceIds`.
+- <a id="DeclareBlockersReq.must-block-rows"></a>**DeclareBlockersReq.must-block-rows.**
+  *(provisional)* Grounded for an attacker that must be blocked if able, with
+  no blocking cost: while no creature blocks it, every unassigned row that
+  offers that attacker `MUST` carry `mustBlock=true`.
+- <a id="DeclareBlockersReq.must-block-echo"></a>**DeclareBlockersReq.must-block-echo.**
+  *(provisional)* Same scope: once a creature blocks that attacker, the echo
+  `MUST NOT` carry `mustBlock` on the unassigned rows the requirement no
+  longer binds.
+- <a id="DeclareBlockersReq.must-block-submit"></a>**DeclareBlockersReq.must-block-submit.**
+  *(provisional)* Same scope: the server `MUST` refuse a `SubmitBlockersReq`
+  while the requirement can still be met, answering `IllegalRequest` with
+  `FailureReason_UnexpectedMessage` and a fresh `DeclareBlockersReq`.
 - <a id="DeclareBlockersReq.submit-commits"></a>**DeclareBlockersReq.submit-commits.**
   The server `MUST NOT` commit blocks before it accepts a `SubmitBlockersReq`
   for the newest request. When declaring no blockers is legal under the
@@ -114,5 +142,9 @@ block, so a blocking requirement does not always rule it out.
   `SubmitBlockersReq` from being accepted?
 - How is a creature that can block several attackers offered, and what does
   `maxAttackers` above `1` look like in a response?
-- When is `mustBlock` set, and does it change which responses are accepted?
+- Does a creature that must block any attacker if able, or an attacker that
+  every able creature must block, show as `mustBlock` rows, and which
+  `BlockWarningType` does each raise?
+- Is `BlockWarningType_MustBeBlocked` raised when a creature that could
+  block the attacker is already blocking another one?
 - How are blocking costs carried in `manaCost`?

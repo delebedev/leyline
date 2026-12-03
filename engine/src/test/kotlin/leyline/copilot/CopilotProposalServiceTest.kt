@@ -12,6 +12,8 @@ import leyline.bridge.types.SeatId
 import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarning
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.ChooseStartingPlayerReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -535,6 +537,68 @@ class CopilotProposalServiceTest :
             service.realize(request, SuppliedDecision(intent = "attack", targets = listOf(511))).declared() shouldBe listOf(510)
             // No Forge player sits in seat 3, so the advisor has no choice to offer.
             CopilotProposalService(harness.bridge, SeatId(3)).propose(request).declared() shouldBe listOf(510)
+        }
+
+        test("block proposals declare a block the prompt requires whatever the plan leaves out") {
+            // protocol: DeclareBlockersReq.must-block-rows. The consult game holds no creature, so the AI's own plan is empty.
+            val harness = MatchFlowHarness(seed = 42L, deckList = "60 Forest")
+            harness.connectAndKeep()
+
+            fun request(committed: Boolean) =
+                prompt(GREMessageType.DeclareBlockersReq_695e) {
+                    addSystemSeatIds(1)
+                    setDeclareBlockersReq(
+                        DeclareBlockersReq
+                            .newBuilder()
+                            .addBlockers(
+                                Blocker
+                                    .newBuilder()
+                                    .setBlockerInstanceId(381)
+                                    .setMaxAttackers(1)
+                                    .setMustBlock(true)
+                                    .apply { if (committed) addSelectedAttackerInstanceIds(397) else addAttackerInstanceIds(397) },
+                            ).addBlockers(
+                                Blocker
+                                    .newBuilder()
+                                    .setBlockerInstanceId(382)
+                                    .setMaxAttackers(1)
+                                    .addAttackerInstanceIds(397),
+                            ).setHasRequirements(true)
+                            .apply {
+                                if (!committed) {
+                                    addBlockWarnings(
+                                        BlockWarning
+                                            .newBuilder()
+                                            .setInstanceId(
+                                                397,
+                                            ).setType(BlockWarningType.MustBeBlocked)
+                                            .setWarningPromptId(121),
+                                    )
+                                }
+                            },
+                    )
+                }
+
+            fun CopilotProposal.declared(): Map<Int, Int> {
+                intent shouldBe "block"
+                val response = decodedResponses().single()
+                response.type shouldBe ClientMessageType.DeclareBlockersResp_097b
+                return response.declareBlockersResp.selectedBlockersList.associate {
+                    it.blockerInstanceId to it.selectedAttackerInstanceIdsList.single()
+                }
+            }
+
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            service.propose(request(committed = false)).declared() shouldBe mapOf(381 to 397)
+            service.realize(request(committed = false), SuppliedDecision(intent = "block")).declared() shouldBe mapOf(381 to 397)
+            // No Forge player sits in seat 3, so the advisor has no choice to offer.
+            CopilotProposalService(harness.bridge, SeatId(3)).propose(request(committed = false)).declared() shouldBe mapOf(381 to 397)
+
+            service.propose(request(committed = true)).intent shouldBe "submit_blockers"
+            service.realize(request(committed = true), SuppliedDecision(intent = "block")).intent shouldBe "block"
+            service
+                .realize(request(committed = true), SuppliedDecision(intent = "block", blocks = listOf(SuppliedBlock(381, 397))))
+                .intent shouldBe "submit_blockers"
         }
 
         test("supplied distribution refuses a repeated instance") {
