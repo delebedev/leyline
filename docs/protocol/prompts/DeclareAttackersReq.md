@@ -31,6 +31,8 @@ Enum values below are written without their type prefix: `Player` is
 | `qualifiedAttackers` | The same rows without selections: what may legally attack. |
 | `canSubmitAttackers` | Whether the current declaration may be submitted. |
 | `hasRestrictions` | Present when attack restrictions apply. |
+| `hasRequirements` | Present when attack requirements apply, such as a creature that attacks each combat if able. |
+| `AttackWarnings` | One entry per unmet requirement: `instanceId` names the creature, `type` is `MustAttack`, and `warningPromptId` names the warning text. |
 | `manaCost` | The cost of the declared attack. With no attack cost it holds one empty entry. |
 
 | Attacker row field | Role |
@@ -39,6 +41,20 @@ Enum values below are written without their type prefix: `Player` is
 | `legalDamageRecipients` | What it may attack: a player (`Player`, `playerSystemSeatId`) or a planeswalker (`PlanesWalker`, `planeswalkerInstanceId`). |
 | `selectedDamageRecipient` | Present when the creature is declared, naming what it attacks. |
 | `alternativeGrpId` | The attack alternative this row offers, such as `261` for Enlist. Absent on the ordinary attack row. |
+| `mustAttack` | Present on the row of a creature that is required to attack (CR 508.1d). |
+
+## Attack requirements
+
+When a creature must attack and nothing is declared yet, `attackers` holds
+only the rows of the creatures that must attack, each with `mustAttack`;
+`qualifiedAttackers` still lists every creature that may attack, and
+`canSubmitAttackers` is absent. The client declares a required creature, or
+uses `autoDeclare`, before anything else. The echo then lists a row for every
+qualified creature, keeps `mustAttack` on the required ones and carries
+`canSubmitAttackers=true`. A `SubmitAttackersReq` sent while a requirement
+can still be met is refused with an `IllegalRequest` whose reason is
+`FailureReason_UnexpectedMessage`, and the server sends the same request
+again with a new `gameStateId`.
 
 ## Attack alternatives
 
@@ -109,6 +125,16 @@ The response rule shared by every request applies here:
   *(provisional)* Grounded for Enlist: an undeclared creature that can attack
   with an alternative `MUST` have one row without `alternativeGrpId` and one
   row with `alternativeGrpId=261`.
+- <a id="DeclareAttackersReq.must-attack-rows"></a>**DeclareAttackersReq.must-attack-rows.**
+  *(provisional)* Grounded for creatures that attack each combat if able,
+  with no attack cost: before any creature is declared, `attackers` `MUST`
+  hold exactly the rows of the creatures that must attack, each with
+  `mustAttack=true`.
+- <a id="DeclareAttackersReq.must-attack-submit"></a>**DeclareAttackersReq.must-attack-submit.**
+  *(provisional)* Same scope: the server `MUST` refuse a `SubmitAttackersReq`
+  whose declaration leaves out a creature that must attack, answering
+  `IllegalRequest` with `FailureReason_UnexpectedMessage` and a fresh
+  `DeclareAttackersReq`.
 - <a id="DeclareAttackersReq.empty-mana-cost"></a>**DeclareAttackersReq.empty-mana-cost.**
   *(provisional)* With no attack cost, `manaCost` `MUST` hold exactly one
   empty entry.
@@ -136,7 +162,10 @@ The response rule shared by every request applies here:
   for Exert, and do they share Enlist's row layout?
 - When is `canSubmitAttackers` false, and what does the client do then?
 - How are attack costs, such as a tax per attacker, carried in `manaCost`?
-- When does `qualifiedAttackers` list a creature that `attackers` does not?
+- Besides the attack-requirement case above, when does `qualifiedAttackers`
+  list a creature that `attackers` does not?
+- How do requirements that name a player or planeswalker to attack, and
+  requirements with an optional attack cost, show in the request?
 - Can a battle be a damage recipient, and with which `DamageRecType`?
 - When another player controls the active player's turn (CR 723), is the
   request sent to that player's seat?

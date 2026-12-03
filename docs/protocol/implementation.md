@@ -782,6 +782,14 @@ grouped by family, then by entity.
     Exert's keyword ability ID, in the Enlist row layout.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
 
+- **`diverges`** — [DeclareAttackersReq.must-attack-rows](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-rows)
+  - Contract: before any declaration, `attackers` holds only the creatures
+    that must attack, each with `mustAttack`, and `AttackWarnings` names them.
+  - Leyline: lists every creature that can attack, never sets `mustAttack`
+    or `AttackWarnings`, and reports the requirement through
+    `hasRequirements` and `canSubmitAttackers`.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`
+
 #### DeclareBlockersReq
 
 - **`absent`** — [Blocker row `mustBlock`](prompts/DeclareBlockersReq.md#request)

@@ -245,7 +245,7 @@ class CopilotProposalService(
         val step =
             CombatDeclarationDiff.attackerStep(
                 committed = CombatDeclarationDiff.committedAttackers(req),
-                desired = CombatDeclarationDiff.qualifiedDesiredAttackers(req, decision.attackerInstanceIds.toSet()),
+                desired = CombatDeclarationDiff.plannedAttackers(req, decision.attackerInstanceIds.toSet()),
             )
         return proposalFor(step, prompt)
     }

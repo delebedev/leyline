@@ -25,6 +25,22 @@ internal object CombatDeclarationDiff {
         return desired.filterTo(linkedSetOf()) { it in qualified }
     }
 
+    /**
+     * The declaration to converge on: every creature the prompt marks
+     * `mustAttack` (CR 508.1d), then the AI's qualified choices. The consult
+     * game can lack the effect behind the requirement, so the AI may leave such
+     * a creature out; the server refuses to submit without it. Required
+     * creatures come first because the first request offers rows only for them.
+     */
+    fun plannedAttackers(
+        req: DeclareAttackersReq,
+        desired: Set<Int>,
+    ): Set<Int> = requiredAttackers(req) + qualifiedDesiredAttackers(req, desired)
+
+    /** Creatures the prompt requires to attack. */
+    fun requiredAttackers(req: DeclareAttackersReq): Set<Int> =
+        req.attackersList.filter { it.mustAttack }.mapTo(linkedSetOf()) { it.attackerInstanceId }
+
     /** Committed attacker instanceIds as reflected by the (re-)prompt. */
     fun committedAttackers(req: DeclareAttackersReq): Set<Int> =
         req.attackersList

@@ -111,6 +111,42 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.attackerStep(committed = emptySet(), desired = desired) shouldBe SimDecision.SubmitAttackers
         }
 
+        test("attacker plan declares a creature that must attack first even when the AI leaves it out") {
+            val req =
+                DeclareAttackersReq
+                    .newBuilder()
+                    .addAttackers(attacker(510, committed = false).toBuilder().setMustAttack(true))
+                    .addQualifiedAttackers(attacker(511, committed = false))
+                    .addQualifiedAttackers(attacker(510, committed = false))
+                    .build()
+
+            CombatDeclarationDiff.plannedAttackers(req, emptySet()) shouldBe setOf(510)
+            val desired = CombatDeclarationDiff.plannedAttackers(req, linkedSetOf(511))
+            CombatDeclarationDiff
+                .attackerStep(committed = emptySet(), desired = desired)
+                .shouldBeInstanceOf<SimDecision.DeclareAttackers>()
+                .attackerInstanceIds shouldBe listOf(510)
+            CombatDeclarationDiff
+                .attackerStep(committed = setOf(510), desired = desired)
+                .shouldBeInstanceOf<SimDecision.DeclareAttackers>()
+                .attackerInstanceIds shouldBe listOf(511)
+        }
+
+        test("attacker plan keeps a committed creature that must attack") {
+            val req =
+                DeclareAttackersReq
+                    .newBuilder()
+                    .addAttackers(attacker(511, committed = false))
+                    .addAttackers(attacker(510, committed = true).toBuilder().setMustAttack(true))
+                    .addQualifiedAttackers(attacker(511, committed = false))
+                    .addQualifiedAttackers(attacker(510, committed = false))
+                    .build()
+
+            val desired = CombatDeclarationDiff.plannedAttackers(req, emptySet())
+            CombatDeclarationDiff.attackerStep(CombatDeclarationDiff.committedAttackers(req), desired) shouldBe
+                SimDecision.SubmitAttackers
+        }
+
         test("blocker step assigns the complete desired declaration in one response") {
             val assign = CombatDeclarationDiff.blockerStep(committed = emptyMap(), desired = mapOf(10 to 20, 11 to 21))
             assign.shouldBeInstanceOf<SimDecision.DeclareBlockers>().assignments shouldBe mapOf(10 to 20, 11 to 21)

@@ -16,6 +16,8 @@ import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.ChooseStartingPlayerReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.DistributionReq
@@ -496,6 +498,37 @@ class CopilotProposalServiceTest :
             service.realize(blockers(committed = false), SuppliedDecision(intent = "block", blocks = repeated)).intent shouldBe "block"
             service.realize(blockers(committed = true), SuppliedDecision(intent = "block", blocks = repeated)).intent shouldBe
                 "submit_blockers"
+        }
+
+        test("advised attack declares a creature the prompt says must attack when the AI declares none") {
+            // protocol: DeclareAttackersReq. The consult game holds no creature, so the AI's own plan is empty.
+            val harness = MatchFlowHarness(seed = 42L, deckList = "60 Forest")
+            harness.connectAndKeep()
+            val opponent = DamageRecipient.newBuilder().setType(DamageRecType.Player_a0e5).setPlayerSystemSeatId(2)
+            val request =
+                prompt(GREMessageType.DeclareAttackersReq_695e) {
+                    addSystemSeatIds(1)
+                    setDeclareAttackersReq(
+                        DeclareAttackersReq
+                            .newBuilder()
+                            .addAttackers(
+                                Attacker
+                                    .newBuilder()
+                                    .setAttackerInstanceId(510)
+                                    .addLegalDamageRecipients(opponent)
+                                    .setMustAttack(true),
+                            ).setHasRequirements(true)
+                            .addQualifiedAttackers(Attacker.newBuilder().setAttackerInstanceId(511).addLegalDamageRecipients(opponent))
+                            .addQualifiedAttackers(Attacker.newBuilder().setAttackerInstanceId(510).addLegalDamageRecipients(opponent)),
+                    )
+                }
+
+            val proposal = CopilotProposalService(harness.bridge, SeatId(1)).propose(request)
+
+            proposal.intent shouldBe "attack"
+            val response = proposal.decodedResponses().single()
+            response.type shouldBe ClientMessageType.DeclareAttackersResp_097b
+            response.declareAttackersResp.selectedAttackersList.map { it.attackerInstanceId } shouldBe listOf(510)
         }
 
         test("supplied distribution refuses a repeated instance") {

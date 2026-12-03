@@ -108,6 +108,8 @@ Decayed.trigger
 DeclareAttackersReq.alternative-rows
 DeclareAttackersReq.empty-mana-cost
 DeclareAttackersReq.follows-state
+DeclareAttackersReq.must-attack-rows
+DeclareAttackersReq.must-attack-submit
 DeclareAttackersReq.prompt
 DeclareAttackersReq.recipients
 DeclareAttackersReq.selected-single-row
