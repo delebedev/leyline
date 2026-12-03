@@ -6,6 +6,7 @@ import forge.game.ability.ApiType
 import forge.game.card.CounterEnumType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -92,6 +93,7 @@ class SnapshotHydrationTest :
                 val token = cardIn(game.players[1], ForgeZoneType.Battlefield, "Blood Token")
                 token.isToken shouldBe true
                 token.isSplitCard shouldBe false
+                TestCardRegistry.repo.grpIdOf(token) shouldBe tokenGrpId
                 token.spellAbilities.any { it.api == ApiType.Draw } shouldBe true
                 game.copyLastState()
             } finally {
@@ -880,6 +882,188 @@ class SnapshotHydrationTest :
                 GameStateEvaluator().getScoreForGameState(game, game.players[0]).shouldNotBeNull()
             } finally {
                 unblocked.bridge.teardownResources()
+            }
+        }
+
+        test("combat keeps only the active player's attackers and blocks of those attackers") {
+            val creatureGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val attackerId = 101
+            val idleBlockerId = 102
+            val idleId = 201
+            val idleAttackerId = 202
+            val gsm =
+                battlefieldGsm()
+                    .setTurnInfo(
+                        TurnInfo
+                            .newBuilder()
+                            .setPhase(Phase.Combat_a549)
+                            .setStep(Step.DeclareAttack_a2cb)
+                            .setTurnNumber(9)
+                            .setActivePlayer(1)
+                            .setPriorityPlayer(2)
+                            .setDecisionPlayer(2),
+                    ).addGameObjects(
+                        creatureObject(attackerId, creatureGrpId, 1)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(2)),
+                    ).addGameObjects(
+                        creatureObject(idleBlockerId, creatureGrpId, 1)
+                            .setBlockState(BlockState.Blocking)
+                            .setBlockInfo(BlockInfo.newBuilder().addAttackerIds(idleId)),
+                    ).addGameObjects(creatureObject(idleId, creatureGrpId, 2))
+                    .addGameObjects(
+                        creatureObject(idleAttackerId, creatureGrpId, 2)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(1)),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 2, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val combat = game.combat.shouldNotBeNull()
+                combat.attackers.map { it.controller } shouldBe listOf(game.players[0])
+                combat.allBlockers.shouldBeEmpty()
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("combat without an active player in the turn info keeps the attacking seat's attackers") {
+            val creatureGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            // The defender decides blocks; its own creature still shows an attack from its last turn.
+            val gsm =
+                battlefieldGsm()
+                    .setTurnInfo(
+                        TurnInfo
+                            .newBuilder()
+                            .setPhase(Phase.Combat_a549)
+                            .setStep(Step.DeclareBlock_a2cb)
+                            .setTurnNumber(9)
+                            .setDecisionPlayer(2),
+                    ).addGameObjects(
+                        creatureObject(101, creatureGrpId, 1)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(2)),
+                    ).addGameObjects(
+                        creatureObject(201, creatureGrpId, 2)
+                            .setBlockState(BlockState.Blocking)
+                            .setBlockInfo(BlockInfo.newBuilder().addAttackerIds(101)),
+                    ).addGameObjects(
+                        creatureObject(202, creatureGrpId, 2)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(1)),
+                    ).build()
+
+            for (attackerOnly in listOf(true, false)) {
+                val board =
+                    if (attackerOnly) {
+                        gsm
+                            .toBuilder()
+                            .clearGameObjects()
+                            .addAllGameObjects(gsm.gameObjectsList.filter { it.instanceId != 202 })
+                            .build()
+                    } else {
+                        gsm
+                    }
+                val hydrated = SnapshotHydration.hydrateWithReport(board, 2, TestCardRegistry.repo)
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    val combat = game.combat.shouldNotBeNull()
+                    combat.attackers.map { it.controller } shouldBe listOf(game.players[0])
+                    combat.allBlockers.map { it.controller } shouldBe listOf(game.players[1])
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        test("life totals survive a life-loss replacement already on the battlefield") {
+            val bloodletterGrpId = TestCardRegistry.ensureCardRegistered("Bloodletter of Aclazotz")
+            val gsm =
+                GameStateMessage
+                    .newBuilder()
+                    .setTurnInfo(
+                        TurnInfo
+                            .newBuilder()
+                            .setPhase(Phase.Main1_a549)
+                            .setActivePlayer(1)
+                            .setTurnNumber(7),
+                    ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(18))
+                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(9))
+                    .addZones(ZoneInfo.newBuilder().setZoneId(7).setType(ZoneType.Battlefield))
+                    .addGameObjects(creatureObject(101, bloodletterGrpId, 1))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                game.players.map { it.life } shouldBe listOf(18, 9)
+                game.isGameOver shouldBe false
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a permanent that names a card as it enters hydrates without a named card") {
+            val chariotGrpId = TestCardRegistry.ensureCardRegistered("Skyseer's Chariot")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(101)
+                            .setGrpId(chariotGrpId)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Artifact_a80b)
+                            .addSubtypes(SubType.Vehicle),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                cardIn(game.players[0], ForgeZoneType.Battlefield, "Skyseer's Chariot").hasNamedCard() shouldBe false
+                val namedCard = hydrated.fidelity.features.single { it.feature == "named_card" }
+                namedCard.status shouldBe "approximated"
+                namedCard.instanceIds shouldBe listOf(101)
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a token without a unique token script survives the settled state copy") {
+            val illusionGrpId = 990_004
+            TestCardRegistry.repo.register(illusionGrpId, "Illusion")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(illusionGrpId)
+                            .setType(GameObjectType.Token)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Creature)
+                            .addSubtypes(SubType.Illusion)
+                            .addColor(CardColor.Blue_a3b0)
+                            .setPower(Int32Value.newBuilder().setValue(1))
+                            .setToughness(Int32Value.newBuilder().setValue(1))
+                            .setHasSummoningSickness(true),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val token = cardIn(game.players[0], ForgeZoneType.Battlefield, "Illusion Token")
+                token.isToken shouldBe true
+                token.isSplitCard shouldBe false
+                TestCardRegistry.repo.grpIdOf(token) shouldBe illusionGrpId
+            } finally {
+                hydrated.bridge.teardownResources()
             }
         }
 

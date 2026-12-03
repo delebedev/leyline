@@ -146,6 +146,18 @@ class GameBridge(
     /** Puzzle application uses inert choices before journal/feed ownership starts. */
     private val setupBlockingInteractionRuntime =
         object : BlockingInteractionRuntime {
+            /**
+             * A permanent placed with an "as this enters, choose a card name" replacement names
+             * itself; a puzzle's `NamedCard:` entry replaces that name once every card is placed.
+             * An effect that rejects its own source's name has no inert answer.
+             */
+            override fun awaitCardName(interaction: BlockingInteraction.CardName): String {
+                check(interaction.validationMessage == null) { "Puzzle setup has no card name the effect accepts" }
+                return checkNotNull(
+                    this@GameBridge.getGame()?.findById(interaction.sourceId.value),
+                ) { "Puzzle setup lost the card naming a card" }.name
+            }
+
             override fun awaitOptional(
                 interaction: BlockingInteraction.Optional,
                 timeoutMs: Long?,

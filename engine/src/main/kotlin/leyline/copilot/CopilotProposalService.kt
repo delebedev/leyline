@@ -335,7 +335,7 @@ class CopilotProposalService(
             instanceId = instanceId,
             kind = "card",
             name = card.name,
-            grpId = bridge.cardRepository.findGrpIdByName(card.name),
+            grpId = bridge.cardRepository.grpIdOf(card),
             zone = card.zone?.zoneType?.name,
             ownerSeat = ownerSeatOf(card),
         )
