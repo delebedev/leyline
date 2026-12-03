@@ -1,6 +1,7 @@
 package leyline.game.mapping
 
 import forge.card.mana.ManaCost
+import forge.game.spellability.SpellAbility
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.getPlayableManaAbilities
 import leyline.bridge.types.ManaColorMapping
@@ -19,7 +20,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
  * Preserve the client-visible mana details here: predictive ids start at 10,
  * snow sources carry `FromSnow`, mana ability ids match the tapped source, and
  * two-generic hybrid costs may be paid either by color or by two generic mana,
- * and two-colour hybrid costs by either of their colours.
+ * and two-colour hybrid costs by either of their colours. An unchosen X is left
+ * out, so a plan pays the rest of the cost and the smallest legal X.
  */
 internal object ActionAutoTapSupport {
     private const val INITIAL_MANA_ID = 10
@@ -31,6 +33,19 @@ internal object ActionAutoTapSupport {
         val fromSnow: Boolean,
     )
 
+    /**
+     * The cost a plan for [ability] must cover: [cost] with each X at its smallest legal value.
+     * An X that may be 0 adds nothing; "X can't be 0" adds one generic mana per X.
+     */
+    fun planningCost(
+        cost: ManaCost,
+        ability: SpellAbility,
+    ): ManaCost {
+        val xMin = ability.payCosts?.costMana?.xMin ?: 0
+        val xCount = cost.countX()
+        return if (xMin > 0 && xCount > 0) ManaCost.combine(cost, ManaCost.get(xMin * xCount)) else cost
+    }
+
     fun build(
         manaCost: ManaCost,
         context: ActionBuildContext,
@@ -38,7 +53,8 @@ internal object ActionAutoTapSupport {
         if (manaCost.any { ManaColorMapping.fromOrTwoGenericShard(it) != null || ManaColorMapping.fromTwoColorHybridShard(it) != null }) {
             buildHybridAutoTapSolution(manaCost, context)
         } else {
-            build(ActionManaCosts.forgeManaCostToPairs(manaCost), context)
+            // An X still in the cost is chosen during payment; planningCost adds any minimum X.
+            build(ActionManaCosts.forgeManaCostToPairs(manaCost).filter { it.first != ManaColor.X }, context)
         }
 
     @Suppress("CyclomaticComplexMethod")

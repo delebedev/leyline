@@ -695,7 +695,8 @@ object ActionMapper {
             actionBuilder.addAllManaCost(displayedManaCost)
             val displayCost = CastDisplayCost.of(submitted, player)
             if (displayCost != null && !displayCost.isNoCost) {
-                autoTapForCost(player, displayCost)?.let(actionBuilder::setAutoTapSolution)
+                autoTapForCost(player, ActionAutoTapSupport.planningCost(displayCost, submitted))
+                    ?.let(actionBuilder::setAutoTapSolution)
             }
             addOffer(actionBuilder.build(), PlayerAction.CastSpell(fid, abilityIndex, ability = submitted))
 
@@ -1260,7 +1261,7 @@ object ActionMapper {
         if (!executable) return null
         val cost = CastDisplayCost.of(ability, player) ?: return null
         if (cost.isNoCost) return null
-        return build(player, cost)
+        return build(player, ActionAutoTapSupport.planningCost(cost, ability))
     }
 
     /**

@@ -286,8 +286,8 @@ class ForgeAiPolicy(
     /**
      * Last priority-window safeguard for a cast the normal AI declines at the
      * end of its own turn. The AAR supplies legality and affordability: only
-     * an active Cast with a non-zero cost and a concrete auto-tap solution is
-     * eligible. Forge supplies card identity and filters out instants, Flash,
+     * an active Cast with a non-zero cost without X and a concrete auto-tap
+     * solution is eligible. Forge supplies card identity and filters out instants, Flash,
      * and non-permanents.
      *
      * Forge's card evaluator ranks eligible permanents. If that evaluator
@@ -316,7 +316,8 @@ class ForgeAiPolicy(
 
     private fun main2ProactiveCandidate(action: Action): ProactiveCandidate? {
         if (action.actionType != ActionType.Cast) return null
-        if (action.manaCostList.sumOf { it.count } <= 0) return null
+        // The auto-tap solution plans only the smallest legal X, so it does not show what X is affordable.
+        if (action.manaCostList.sumOf { it.count } <= 0 || action.manaCostList.any { ManaColor.X in it.colorList }) return null
         if (!action.hasAutoTapSolution() || action.autoTapSolution.autoTapActionsCount == 0) return null
 
         val card = cardForInstance(action.instanceId) ?: return null
