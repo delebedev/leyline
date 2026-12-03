@@ -8,7 +8,11 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
+import leyline.copilot.DefaultDecisions
 import leyline.testkit.SessionTest
+import leyline.tooling.simclient.SimDecisionSubmitter
+import leyline.tooling.simclient.SimPromptResponseValue
+import leyline.tooling.simclient.SimSubmitResult
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
@@ -178,6 +182,30 @@ class FactOrFictionTest :
                 listOf(pile1 to pile2, pile2 to pile1).any { (gone, back) ->
                     gone.sorted() == exiled.sorted() && back.sorted() == returned.sorted()
                 } shouldBe true
+            }
+        }
+
+        session(
+            "Death or Glory: a simclient piles answer separates the piles and retires the request",
+            puzzleFile = "data/puzzles/death-or-glory-self-separation.pzl",
+        ) {
+            val req = castSpellUntilGroupReq("Death or Glory")
+            val groupRequests = allMessages.count { it.hasGroupReq() }
+            val bears = human.graveyard.iid("Grizzly Bears")
+            val decision = DefaultDecisions.pileRows(req, listOf(bears))
+
+            SimDecisionSubmitter(this).submit(SimPromptResponseValue.Decision(decision)) shouldBe SimSubmitResult.Submitted
+            passUntil { game().stackZone.isEmpty }.shouldBeTrue()
+
+            // The opponent picks the pile to exile; the probes name each zone's contents on a miss.
+            val bearsExiled = human.getZone(ForgeZoneType.Exile).cards.any { it.name == "Grizzly Bears" }
+            val gone = if (bearsExiled) human.exile else human.battlefield
+            val back = if (bearsExiled) human.battlefield else human.exile
+            assertSoftly {
+                allMessages.count { it.hasGroupReq() } shouldBe groupRequests
+                gone.card("Grizzly Bears")
+                back.card("Savannah Lions")
+                back.card("Hill Giant")
             }
         }
     })

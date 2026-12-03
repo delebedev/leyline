@@ -853,6 +853,11 @@ grouped by family, then by entity.
   - Contract: the prompt ID of a piles request is specific to the effect.
   - Leyline: uses `11320` for every piles request.
   - Owner: `GroupingWindowMaterializer`
+- **`diverges`** — [Piles](prompts/GroupReq.md#uses), face-down pile
+  - Contract: in a face-down and face-up split, the face-down pile's
+    specification carries `isFacedown=true`.
+  - Leyline: sends two identical specifications and never sets `isFacedown`.
+  - Owner: `GroupingWindowMaterializer`
 
 #### IntermissionReq
 

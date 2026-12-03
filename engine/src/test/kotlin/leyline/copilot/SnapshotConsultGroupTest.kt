@@ -6,6 +6,8 @@ import io.kotest.matchers.shouldBe
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.londonMulligan
+import leyline.testkit.piles
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -20,7 +22,6 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 /** GroupReq consults that ask Forge AI: the London mulligan's bottom cards and a piles split. */
-@Suppress("MissingAssertSoftly")
 class SnapshotConsultGroupTest :
     SessionTest({
 
@@ -40,14 +41,15 @@ class SnapshotConsultGroupTest :
             val prompt = piles(permanents.map { it.instanceId }, cardId = LILIANA_ID, promptId = 11283, faceDownFirst = false)
             val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
 
-            assertSoftly(result.proposal) {
-                intent shouldBe "group"
-                reason shouldBe null
-            }
             val resp = decodeGroup(result.proposal.responses.single()).groupResp
-            resp.groupType shouldBe GroupType.Arbitrary
-            resp.groupsList.map { it.idsList.toSet() } shouldBe listOf(setOf(302, 305), setOf(301, 303, 304))
-            resp.groupsList.map { it.zoneType } shouldBe listOf(ZoneType.None_a5ce, ZoneType.None_a5ce)
+            assertSoftly {
+                result.proposal.intent shouldBe "group"
+                result.proposal.reason shouldBe null
+                result.proposal.responseIds.toSet() shouldBe setOf(302, 305)
+                resp.groupType shouldBe GroupType.Arbitrary
+                resp.groupsList.map { it.idsList.toSet() } shouldBe listOf(setOf(302, 305), setOf(301, 303, 304))
+                resp.groupsList.map { it.zoneType } shouldBe listOf(ZoneType.None_a5ce, ZoneType.None_a5ce)
+            }
         }
 
         test("a piles split for an opponent's card takes the marked default") {
@@ -81,16 +83,18 @@ class SnapshotConsultGroupTest :
             val ids = hand.map { it.instanceId }
             val result = SnapshotConsult.consult(groupGsm(hand), londonMulligan(ids, bottom = 1), 1, TestCardRegistry.repo)
 
-            result.proposal.reason shouldBe null
-            val forests = listOf(281, 282, 283, 286)
             val resp = decodeGroup(result.proposal.responses.single()).groupResp
-            resp.groupType shouldBe GroupType.Ordered
-            resp.groupsList.map { it.zoneType to it.subZoneType } shouldBe
-                listOf(ZoneType.Hand to SubZoneType.Top, ZoneType.Library to SubZoneType.Bottom)
-            val bottom = resp.groupsList[1].idsList.single()
-            forests shouldContain bottom
-            result.proposal.responseIds shouldBe listOf(bottom)
-            resp.groupsList[0].idsList shouldBe ids - bottom
+            val bottom = resp.groupsList[1].idsList
+            assertSoftly {
+                result.proposal.reason shouldBe null
+                resp.groupType shouldBe GroupType.Ordered
+                resp.groupsList.map { it.zoneType to it.subZoneType } shouldBe
+                    listOf(ZoneType.Hand to SubZoneType.Top, ZoneType.Library to SubZoneType.Bottom)
+                bottom.size shouldBe 1
+                listOf(281, 282, 283, 286) shouldContain bottom.first()
+                result.proposal.responseIds shouldBe bottom
+                resp.groupsList[0].idsList shouldBe ids - bottom.toSet()
+            }
         }
     })
 

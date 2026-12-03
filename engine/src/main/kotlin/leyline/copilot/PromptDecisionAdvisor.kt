@@ -280,12 +280,13 @@ internal class PromptDecisionAdvisor(
      */
     private fun groupRowsDecision(prompt: GREToClientMessage): PromptDecisionResult? {
         val req = prompt.groupReq
+        val bottomCount = DefaultDecisions.mulliganBottomCount(req)
         val (forgeRows, defaultRows, note) =
             when {
-                DefaultDecisions.mulliganBottomCount(req) != null ->
+                bottomCount != null ->
                     Triple(
                         forgeAi.chooseMulliganBottom(prompt)?.let { DefaultDecisions.twoRows(req, it) },
-                        DefaultDecisions.mulliganBottom(req)?.let { DefaultDecisions.twoRows(req, it) },
+                        DefaultDecisions.twoRows(req, req.instanceIdsList.takeLast(bottomCount)),
                         "unconsidered: the last cards of the hand go to the bottom; no choice was weighed",
                     )
                 DefaultDecisions.isPiles(req) ->
@@ -295,7 +296,7 @@ internal class PromptDecisionAdvisor(
                             .chooseFirstPile(prompt)
                             ?.takeIf { pile -> pile.all { it in req.instanceIdsList } }
                             ?.let { DefaultDecisions.pileRows(req, it) },
-                        DefaultDecisions.twoRows(req, emptyList()),
+                        DefaultDecisions.pileRows(req, req.instanceIdsList),
                         "unconsidered: every card in the first pile; no choice was weighed",
                     )
                 else -> return null
@@ -303,15 +304,7 @@ internal class PromptDecisionAdvisor(
         return forgeRows
             ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
             ?.let(::forgeChosen)
-            ?: defaultRows?.let {
-                PromptDecisionResult.Chosen(
-                    it,
-                    PromptDecisionSource.Default,
-                    forgeAiAttempted = true,
-                    note = note,
-                )
-            }
-            ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no grouping", forgeAiAttempted = true)
+            ?: PromptDecisionResult.Chosen(defaultRows, PromptDecisionSource.Default, forgeAiAttempted = true, note = note)
     }
 
     private fun selectCountersDecision(prompt: GREToClientMessage): PromptDecisionResult {

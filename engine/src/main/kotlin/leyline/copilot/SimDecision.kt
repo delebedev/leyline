@@ -91,6 +91,8 @@ internal sealed interface SimDecision {
     data class GroupRows(
         val rows: List<GroupRow>,
         val groupType: GroupType,
+        /** The row that shows the choice: the cards put on the bottom, or the pile chosen. */
+        val choiceRow: Int = 1,
     ) : SimDecision {
         override val kind: String = "group-rows:${rows.size}"
     }

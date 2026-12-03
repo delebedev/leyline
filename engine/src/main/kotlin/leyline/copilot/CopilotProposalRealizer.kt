@@ -504,8 +504,13 @@ internal object CopilotProposalRealizer {
 
             is SimDecision.GroupRows ->
                 withResponses(
-                    // The second row's cards show the split: those bottomed, or the second pile.
-                    base("group", promptType, seat).copy(responseIds = decision.rows.drop(1).flatMap { it.instanceIds }),
+                    base("group", promptType, seat).copy(
+                        responseIds =
+                            decision.rows
+                                .getOrNull(decision.choiceRow)
+                                ?.instanceIds
+                                .orEmpty(),
+                    ),
                     listOf(
                         message(ClientMessageType.GroupResp_097b, gsId, seat, respId) {
                             setGroupResp(groupRowsResp(decision))

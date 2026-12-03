@@ -206,9 +206,6 @@ internal object DefaultDecisions {
     fun mulliganBottomCount(req: GroupReq): Int? =
         req.takeIf { it.context == GroupingContext.LondonMulligan && it.groupSpecsCount == 2 }?.getGroupSpecs(1)?.lowerBound
 
-    /** London mulligan without a weighed choice: the last cards of the hand go to the bottom. */
-    fun mulliganBottom(req: GroupReq): List<Int>? = mulliganBottomCount(req)?.let { req.instanceIdsList.takeLast(it) }
-
     /**
      * The request's rows for a two-specification split: the offered cards of [second] in the
      * second row in [second]'s order, every other card in the first in request order, labelled
@@ -234,7 +231,8 @@ internal object DefaultDecisions {
         pile: List<Int>,
     ): SimDecision.GroupRows {
         val pileRow = req.groupSpecsList.indexOfFirst { it.isFacedown }.coerceAtLeast(0)
-        return if (pileRow == 1) twoRows(req, pile) else twoRows(req, req.instanceIdsList.filter { it !in pile })
+        val rows = if (pileRow == 1) twoRows(req, pile) else twoRows(req, req.instanceIdsList.filter { it !in pile })
+        return rows.copy(choiceRow = pileRow)
     }
 
     /** Scry/surveil: keep everything on top (moves nothing). */
