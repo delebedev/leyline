@@ -251,6 +251,8 @@ internal class PromptDecisionAdvisor(
             GREMessageType.DeclareBlockersReq_695e,
             -> true
             GREMessageType.PayCostsReq_695e -> prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0
+            GREMessageType.GroupReq_695e ->
+                DefaultDecisions.mulliganBottomCount(prompt.groupReq) != null || DefaultDecisions.isPiles(prompt.groupReq)
             else -> false
         }
 
@@ -278,29 +280,32 @@ internal class PromptDecisionAdvisor(
      */
     private fun groupRowsDecision(prompt: GREToClientMessage): PromptDecisionResult? {
         val req = prompt.groupReq
-        val (forgeSecond, defaultSecond, note) =
+        val (forgeRows, defaultRows, note) =
             when {
                 DefaultDecisions.mulliganBottomCount(req) != null ->
                     Triple(
-                        forgeAi.chooseMulliganBottom(prompt),
-                        DefaultDecisions.mulliganBottom(req),
+                        forgeAi.chooseMulliganBottom(prompt)?.let { DefaultDecisions.twoRows(req, it) },
+                        DefaultDecisions.mulliganBottom(req)?.let { DefaultDecisions.twoRows(req, it) },
                         "unconsidered: the last cards of the hand go to the bottom; no choice was weighed",
                     )
                 DefaultDecisions.isPiles(req) ->
                     Triple(
-                        forgeAi.chooseFirstPile(prompt)?.let { pile -> req.instanceIdsList.filter { it !in pile } },
-                        emptyList(),
+                        // Forge AI's pile must name only offered cards; the complement would hide a stray id.
+                        forgeAi
+                            .chooseFirstPile(prompt)
+                            ?.takeIf { pile -> pile.all { it in req.instanceIdsList } }
+                            ?.let { DefaultDecisions.pileRows(req, it) },
+                        DefaultDecisions.twoRows(req, emptyList()),
                         "unconsidered: every card in the first pile; no choice was weighed",
                     )
                 else -> return null
             }
-        return forgeSecond
-            ?.let { DefaultDecisions.twoRows(req, it) }
+        return forgeRows
             ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
             ?.let(::forgeChosen)
-            ?: defaultSecond?.let {
+            ?: defaultRows?.let {
                 PromptDecisionResult.Chosen(
-                    DefaultDecisions.twoRows(req, it),
+                    it,
                     PromptDecisionSource.Default,
                     forgeAiAttempted = true,
                     note = note,

@@ -391,6 +391,22 @@ class PromptDecisionAdvisorTest :
             chosen.note shouldBe "unconsidered: every card in the first pile; no choice was weighed"
         }
 
+        test("a chosen pile goes in the face-down specification's row") {
+            val faceDownFirst = piles(listOf(172, 175, 176))
+            DefaultDecisions.pileRows(faceDownFirst.groupReq, listOf(175)).rows.map { it.instanceIds } shouldBe
+                listOf(listOf(175), listOf(172, 176))
+
+            val faceDownSecond =
+                faceDownFirst
+                    .toBuilder()
+                    .apply {
+                        groupReqBuilder.getGroupSpecsBuilder(0).isFacedown = false
+                        groupReqBuilder.getGroupSpecsBuilder(1).isFacedown = true
+                    }.build()
+            DefaultDecisions.pileRows(faceDownSecond.groupReq, listOf(175)).rows.map { it.instanceIds } shouldBe
+                listOf(listOf(172, 176), listOf(175))
+        }
+
         test("group rows must partition the cards under each specification's labels and bounds") {
             val prompt = londonMulligan((101..107).toList(), bottom = 1)
             val valid = DefaultDecisions.twoRows(prompt.groupReq, listOf(103))

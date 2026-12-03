@@ -608,7 +608,12 @@ class ForgeAiPolicy(
             runCatching {
                 pendingAbility(
                     hydrated = SnapshotStackImport.isHydrated(game()),
-                    imported = { sourceId?.let(::stackAbilityFor)?.let { choiceStepOrNull(it, ApiType.TwoPiles) } },
+                    // The stack entry is imported under the ability's own id, which the request's sourceId names.
+                    imported = {
+                        listOfNotNull(msg.groupReq.sourceId.takeIf { it != 0 }, sourceId)
+                            .firstNotNullOfOrNull(::stackAbilityFor)
+                            ?.let { choiceStepOrNull(it, ApiType.TwoPiles) }
+                    },
                     stackTop = {
                         game()
                             .stack

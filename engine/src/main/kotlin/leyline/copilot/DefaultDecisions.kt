@@ -224,6 +224,18 @@ internal object DefaultDecisions {
         )
     }
 
+    /**
+     * A piles split with [pile] in the face-down pile's row when a specification is face-down,
+     * else in the first row; every other card goes in the other row.
+     */
+    fun pileRows(
+        req: GroupReq,
+        pile: List<Int>,
+    ): SimDecision.GroupRows {
+        val pileRow = req.groupSpecsList.indexOfFirst { it.isFacedown }.coerceAtLeast(0)
+        return if (pileRow == 1) twoRows(req, pile) else twoRows(req, req.instanceIdsList.filter { it !in pile })
+    }
+
     /** Scry/surveil: keep everything on top (moves nothing). */
     fun group(msg: GREToClientMessage): SimDecision = SimDecision.GroupTop(msg.groupReq.instanceIdsList.toList())
 
