@@ -89,3 +89,19 @@ scenarios:
           all:
             - our_life: 18
             - zone_contains: { side: ours, zone: battlefield, card: Phyrexian Mite Token }
+  - id: granted-black-life-payment-without-mana
+    puzzle: phyrexian-mana-granted-black-no-mana
+    run: with no lands, activate Drudge Skeletons and pay its black symbol with life
+    expect: the regeneration ability resolves and the player has eighteen life
+    steps:
+      - activate: Drudge Skeletons
+      - expect:
+          prompt: CastingTimeOptionsReq
+      - mana_type_choices: [phyrexian]
+      - pass_until:
+          all:
+            - our_life: 18
+            - stack_empty: true
+          max_passes: 8
+      - expect:
+          our_life: 18
