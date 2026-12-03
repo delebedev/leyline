@@ -79,8 +79,9 @@ internal class GroupingWindowMaterializer {
     ): Int? = hostSourceId.takeIf { context == GroupingContext.None_a0f6 && it != 0 }
 
     /**
-     * Two piles: no destination, unbounded sizes, and only membership matters. In a face-down
-     * and face-up split the first pile is the face-down one (protocol: GroupReq Uses, Piles).
+     * Two piles: no destination, unbounded sizes, and only membership matters. A face-down and
+     * face-up split marks its face-down pile (protocol: GroupReq Uses, Piles); that is the first
+     * group because the first group answers Forge's pile 1, which `FaceDown$ One` hides.
      */
     private fun pilesRequest(
         candidateIds: List<Int>,

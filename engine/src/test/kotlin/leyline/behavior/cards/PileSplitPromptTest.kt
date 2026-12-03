@@ -11,7 +11,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
  * A pile request carries the prompt of its effect, and a face-down and face-up split marks
- * the face-down pile, which is the first group (protocol: GroupReq Uses, Piles).
+ * the face-down pile (protocol: GroupReq Uses, Piles). The first group answers Forge's pile 1,
+ * which `FaceDown$ One` hides.
  */
 class PileSplitPromptTest :
     SessionTest({
@@ -40,9 +41,10 @@ class PileSplitPromptTest :
                 names.values shouldContainExactlyInAnyOrder top
             }
 
-            val faceDown = req.instanceIdsList.take(2).map(names::getValue)
-            val faceUp = req.instanceIdsList.drop(2).map(names::getValue)
-            respondToGroupReq(awayInstanceIds = req.instanceIdsList.drop(2), allInstanceIds = req.instanceIdsList)
+            // The AI chooser takes pile 1 only when it is not smaller, so the face-up pile goes to hand.
+            val faceDown = req.instanceIdsList.take(1).map(names::getValue)
+            val faceUp = req.instanceIdsList.drop(1).map(names::getValue)
+            respondToGroupReq(awayInstanceIds = req.instanceIdsList.drop(1), allInstanceIds = req.instanceIdsList)
             passUntil { game().stackZone.isEmpty }.shouldBeTrue()
 
             val hand =
@@ -57,9 +59,10 @@ class PileSplitPromptTest :
                     .cards
                     .map { it.name }
                     .filter { it in top }
-            listOf(faceDown to faceUp, faceUp to faceDown).any { (kept, lost) ->
-                kept.sorted() == hand.sorted() && lost.sorted() == graveyard.sorted()
-            } shouldBe true
+            assertSoftly {
+                hand shouldContainExactlyInAnyOrder faceUp
+                graveyard shouldContainExactlyInAnyOrder faceDown
+            }
         }
 
         session(
