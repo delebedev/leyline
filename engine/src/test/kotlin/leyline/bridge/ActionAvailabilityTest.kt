@@ -61,6 +61,32 @@ class ActionAvailabilityTest :
             }
         }
 
+        for (
+        case in
+        listOf(
+            ModeCostCase("Three Steps Ahead", "Island", 1, false),
+            ModeCostCase("Three Steps Ahead", "Island", 3, true),
+            ModeCostCase("Fire Magic", "Mountain", 1, true),
+            ModeCostCase("Fire Magic", "Mountain", 0, false),
+        )
+        ) {
+            test("${case.spell} with ${case.lands} ${case.land} is offered when one mode with its cost is payable: ${case.offered}") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard(case.spell, player, ZoneType.Hand)
+                        repeat(case.lands) { addCard(case.land, player, ZoneType.Battlefield) }
+                    }
+                val ability =
+                    board.human.hand
+                        .card(case.spell)
+                        .firstSpellAbility
+                assertSoftly {
+                    ActionAvailability.canExecute(ability, board.human) shouldBe case.offered
+                    ability.subAbility shouldBe null
+                }
+            }
+        }
+
         for ((opponentPair, legal) in listOf(true to true, false to false)) {
             test("dependent targets ignore a sub-ability target left by an earlier activation with opponent pair: $opponentPair") {
                 val board =
@@ -110,4 +136,11 @@ private data class XTargetCase(
     val target: String,
     val offered: Boolean,
     val reducer: String? = null,
+)
+
+private data class ModeCostCase(
+    val spell: String,
+    val land: String,
+    val lands: Int,
+    val offered: Boolean,
 )

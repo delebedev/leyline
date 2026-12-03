@@ -1,16 +1,19 @@
 package leyline.session.targeting
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
+import leyline.testkit.after
 import leyline.testkit.annotationsOfType
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
 import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 @FixturePinned
@@ -106,6 +109,34 @@ class TieredModalCostTest :
                 "Grizzly Bears" should beInGraveyardOf(ai)
                 "Thunder Magic" should beInGraveyardOf(human)
                 tappedLandsDuringPayment shouldBe 4
+            }
+        }
+
+        session(
+            "Three Steps Ahead spree spell casts with its one payable mode",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Three Steps Ahead
+                humanbattlefield=Island;Island;Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Forest;Forest
+                """.trimIndent(),
+        ) {
+            val cto = castSpellUntilCastingTimeOptionsReq("Three Steps Ahead")
+            val draw =
+                cto
+                    .getCastingTimeOptionReq(0)
+                    .modalReq.modalOptionsList
+                    .single()
+            val slice = after { respondModalChoice(listOf(draw.grpId)) }
+
+            assertSoftly {
+                slice.messages.filter { it.type == GREMessageType.IllegalRequest }.shouldBeEmpty()
+                game().stack.map { it.spellAbility.hostCard.name } shouldContainExactly listOf("Three Steps Ahead")
             }
         }
     })

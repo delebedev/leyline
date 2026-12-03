@@ -1,10 +1,12 @@
 package leyline.bridge
 
 import forge.ai.ComputerUtilAbility
+import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
 import forge.game.keyword.Keyword
 import forge.game.player.Player
+import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.StrictPromptRefusalException
 
@@ -126,7 +128,62 @@ internal object ActionAvailability {
         }
     }
 
+    /**
+     * Spree and tiered spells choose at least one mode, and each chosen mode adds its own cost
+     * (CR 702.172a, 702.183a). Mode costs only add mana, so when exactly one mode is required the
+     * spell is affordable when one possible mode is affordable on its own. Modes are probed in
+     * order until one is affordable; a probe that throws counts as unsure for that mode only.
+     */
     private fun manaAffordability(
+        sa: SpellAbility,
+        player: Player,
+    ): Affordability {
+        val modes = requiredCostedModes(sa) ?: return baseManaAffordability(sa, player)
+        var best = Affordability.Unaffordable
+        for (mode in modes) {
+            val verdict =
+                try {
+                    baseManaAffordability(withChosenMode(sa, mode, player), player)
+                } catch (refusal: StrictPromptRefusalException) {
+                    throw refusal
+                } catch (_: Exception) {
+                    Affordability.Unsure
+                }
+            when (verdict) {
+                Affordability.Affordable -> return Affordability.Affordable
+                Affordability.Unsure -> best = Affordability.Unsure
+                Affordability.Unaffordable -> Unit
+            }
+        }
+        return best
+    }
+
+    /**
+     * The possible modes when exactly one mode is required and some mode carries its own cost;
+     * null otherwise. Other minimums keep the base cost check.
+     */
+    private fun requiredCostedModes(sa: SpellAbility): List<AbilitySub>? {
+        if (sa.api != ApiType.Charm || sa.isCopied) return null
+        val modes = CharmEffect.makePossibleOptions(sa)
+        if (modes.none { it.hasParam("ModeCost") }) return null
+        val minimum = AbilityUtils.calculateAmount(sa.hostCard, sa.getParam("MinCharmNum") ?: sa.getParamOrDefault("CharmNum", "1"), sa)
+        return modes.takeIf { minimum == 1 }
+    }
+
+    /** An untracked copy of [sa] with [mode] chained as its only choice, as casting chains it. */
+    private fun withChosenMode(
+        sa: SpellAbility,
+        mode: AbilitySub,
+        player: Player,
+    ): SpellAbility {
+        val probe = sa.copy(sa.hostCard, player, true)
+        probe.activatingPlayer = player
+        probe.setSubAbility(null)
+        CharmEffect.chainAbilities(probe, mutableListOf(mode))
+        return probe
+    }
+
+    private fun baseManaAffordability(
         sa: SpellAbility,
         player: Player,
     ): Affordability =
