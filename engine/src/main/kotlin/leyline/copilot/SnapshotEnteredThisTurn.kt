@@ -4,16 +4,17 @@ import com.google.common.collect.Multimap
 import forge.game.Game
 import forge.game.card.Card
 import forge.game.zone.Zone
-import forge.game.zone.ZoneType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
+import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
  * Puzzle placement records every placed card as having entered its zone this turn.
- * [restore] keeps only the entries the GSM marks with EnteredZoneThisTurn, so
- * conditions that count this turn's arrivals see the source game's history.
- * Forge keeps that history in private zone fields; this reads them reflectively,
- * as the hydration does for the puzzle's id map.
+ * [restore] keeps only the arrivals the GSM marks with EnteredZoneThisTurn, each in
+ * the zone that annotation names, so conditions that count this turn's arrivals see
+ * the source game's history. Forge keeps that history in private zone fields; this
+ * reads them reflectively, as the hydration does for the puzzle's id map.
  */
 internal object SnapshotEnteredThisTurn {
     private val addedField = Zone::class.java.getDeclaredField("cardsAddedThisTurn").apply { isAccessible = true }
@@ -24,23 +25,34 @@ internal object SnapshotEnteredThisTurn {
         cardsBySourceId: Map<Int, Card>,
         game: Game,
     ) {
-        val enteredSourceIds =
+        val zoneTypesById = gsm.zonesList.associate { it.zoneId to forgeZoneType(it.type) }
+        val enteredZoneBySourceId =
             gsm.persistentAnnotationsList
                 .filter { AnnotationType.EnteredZoneThisTurn in it.typeList }
-                .flatMapTo(mutableSetOf()) { it.affectedIdsList }
-        val enteredCardIds =
-            cardsBySourceId
-                .filterKeys { it in enteredSourceIds }
-                .values
-                .mapTo(mutableSetOf()) { it.id }
+                .flatMap { ann -> ann.affectedIdsList.map { it to zoneTypesById[ann.affectorId] } }
+                .toMap()
+        val enteredZoneByCardId =
+            cardsBySourceId.entries
+                .mapNotNull { (sourceId, card) -> enteredZoneBySourceId[sourceId]?.let { card.id to it } }
+                .toMap()
+        for (card in cardsBySourceId.values) {
+            if (card.id !in enteredZoneByCardId) card.turnInZone = 0
+        }
         for (player in game.players) {
-            for (zoneType in ZoneType.entries) {
+            for (zoneType in ForgeZoneType.entries) {
                 val zone = player.getZone(zoneType) ?: continue
+                val keep = { card: Card -> enteredZoneByCardId[card.id] == zoneType }
                 @Suppress("UNCHECKED_CAST")
-                (addedField.get(zone) as Multimap<*, Card>).values().removeIf { it.id !in enteredCardIds }
+                (addedField.get(zone) as Multimap<*, Card>).values().removeIf { !keep(it) }
                 @Suppress("UNCHECKED_CAST")
-                (enteredFromField.get(zone) as MutableMap<Card, *>).keys.removeIf { it.id !in enteredCardIds }
+                (enteredFromField.get(zone) as MutableMap<Card, *>).keys.removeIf { !keep(it) }
             }
         }
     }
+
+    private fun forgeZoneType(type: ZoneType): ForgeZoneType? =
+        ForgeZoneType.entries.firstOrNull {
+            it.name ==
+                type.name.substringBefore('_')
+        }
 }

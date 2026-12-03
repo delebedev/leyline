@@ -141,6 +141,8 @@ object SnapshotHydration {
             SnapshotPlacementCorrections.restoreLifeTotals(gsm, bridge)
             projection.clearedNamedCardIds = SnapshotPlacementCorrections.clearSetupNamedCards(idToCardOf(puzzle))
             SnapshotEnteredThisTurn.restore(gsm, idToCardOf(puzzle), game)
+            // Drop grants that only held while every placed card counted as entered this turn.
+            game.action.checkStaticAbilities(false)
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
@@ -215,9 +217,10 @@ object SnapshotHydration {
         puzzle: Puzzle,
     ) {
         val idToCard = idToCardOf(puzzle)
+        val battlefieldZoneIds = battlefieldZoneIds(gsm)
         for (source in gsm.gameObjectsList) {
             val card = idToCard[source.instanceId] ?: continue
-            if (!isCreature(source) || card.isInPlay != (source.zoneId in battlefieldZoneIds(gsm))) continue
+            if (!isCreature(source) || card.isInPlay != (source.zoneId in battlefieldZoneIds)) continue
             val powerDelta = if (source.hasPower()) source.power.value - card.netPower else 0
             val toughnessDelta = if (source.hasToughness()) source.toughness.value - card.netToughness else 0
             if (powerDelta != 0 || toughnessDelta != 0) {
@@ -475,8 +478,11 @@ object SnapshotHydration {
                     objects
                         .filter { zoneTypeOf(it) == zoneType && zoneOwnerOf(it) == seat }
                         // A face-down exiled card is hidden, and a token there is about to cease to exist.
-                        .filterNot { zoneType == ZoneType.Exile && (it.isFacedown || it.type == GameObjectType.Token) }
-                        .mapNotNull(::cardEntry)
+                        // An exiled card without a known name is left out rather than reported unresolved.
+                        .filterNot {
+                            zoneType == ZoneType.Exile &&
+                                (it.isFacedown || it.type == GameObjectType.Token || cardRepository.findNameByGrpId(it.grpId) == null)
+                        }.mapNotNull(::cardEntry)
                 zoneLine("${prefix(seat)}$key", cards)?.let { lines += it }
             }
         }
@@ -542,11 +548,12 @@ object SnapshotHydration {
                         }.keys,
                 )
             }.distinct()
+        val battlefieldZoneIds = battlefieldZoneIds(gsm)
         val characteristicMismatchIds =
             gsm.gameObjectsList
                 .filter { source ->
                     val card = idToCard[source.instanceId] ?: return@filter false
-                    hasCharacteristicMismatch(source, card, battlefieldZoneIds(gsm))
+                    hasCharacteristicMismatch(source, card, battlefieldZoneIds)
                 }.map { it.instanceId }
 
         fun verifiedFeature(
@@ -604,16 +611,6 @@ object SnapshotHydration {
         return SnapshotFidelityReport(grade = "ungraded", features = features)
     }
 
-    private fun hasCharacteristicMismatch(
-        source: GameObjectInfo,
-        card: forge.game.card.Card,
-        battlefieldZoneIds: Set<Int>,
-    ): Boolean =
-        (card.isInPlay != (source.zoneId in battlefieldZoneIds) && !awaitsZeroToughnessDeath(source)) ||
-            visibleTypeOf(source)?.matches(card.type) == false ||
-            (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
-            (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
-
     private data class SnapshotProjection(
         val lines: List<String>,
         val projectedIds: Set<Int>,
@@ -629,22 +626,6 @@ object SnapshotHydration {
         val combat: Boolean,
         val exactPhase: Boolean,
     )
-
-    private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? {
-        val names =
-            (source.superTypesList + source.cardTypesList + source.subtypesList)
-                .map { it.name.substringBefore('_') }
-                .filterNot { it.startsWith("None") }
-        return names.takeIf { it.isNotEmpty() }?.let { ForgeCardType(it, false) }
-    }
-
-    private fun isCreature(source: GameObjectInfo): Boolean =
-        wotc.mtgo.gre.external.messaging.Messages.CardType.Creature in source.cardTypesList
-
-    private fun ForgeCardType.matches(other: forge.card.CardTypeView): Boolean =
-        coreTypes.toSet() == other.coreTypes.toSet() &&
-            supertypes.toSet() == other.supertypes.toSet() &&
-            subtypes.toSet() == other.subtypes.toSet()
 
     /**
      * Counter state rides Counter annotations (state tier), one annotation per
@@ -868,9 +849,7 @@ private fun heldDamage(
 
 /** A 0-toughness creature mid-resolution (an Army awaiting its counters) is removed by the next state check either way. */
 private fun awaitsZeroToughnessDeath(source: GameObjectInfo): Boolean =
-    wotc.mtgo.gre.external.messaging.Messages.CardType.Creature in source.cardTypesList &&
-        source.hasToughness() &&
-        source.toughness.value <= 0
+    isCreature(source) && source.hasToughness() && source.toughness.value <= 0
 
 private fun battlefieldZoneIds(gsm: GameStateMessage): Set<Int> =
     gsm.zonesList.filter { it.type == ZoneType.Battlefield }.mapTo(mutableSetOf()) { it.zoneId }
@@ -906,3 +885,29 @@ private fun markedDamageFeature(
         instanceIds = mismatchIds.ifEmpty { heldIds },
     )
 }
+
+private fun hasCharacteristicMismatch(
+    source: GameObjectInfo,
+    card: forge.game.card.Card,
+    battlefieldZoneIds: Set<Int>,
+): Boolean =
+    (isCreature(source) && card.isInPlay != (source.zoneId in battlefieldZoneIds) && !awaitsZeroToughnessDeath(source)) ||
+        visibleTypeOf(source)?.matches(card.type) == false ||
+        (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
+        (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
+
+private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? {
+    val names =
+        (source.superTypesList + source.cardTypesList + source.subtypesList)
+            .map { it.name.substringBefore('_') }
+            .filterNot { it.startsWith("None") }
+    return names.takeIf { it.isNotEmpty() }?.let { ForgeCardType(it, false) }
+}
+
+private fun isCreature(source: GameObjectInfo): Boolean =
+    wotc.mtgo.gre.external.messaging.Messages.CardType.Creature in source.cardTypesList
+
+private fun ForgeCardType.matches(other: forge.card.CardTypeView): Boolean =
+    coreTypes.toSet() == other.coreTypes.toSet() &&
+        supertypes.toSet() == other.supertypes.toSet() &&
+        subtypes.toSet() == other.subtypes.toSet()
