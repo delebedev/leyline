@@ -415,6 +415,22 @@ class PromptDecisionAdvisorTest :
             val valid = DefaultDecisions.twoRows(prompt.groupReq, listOf(103))
             PromptDecisionValidator.isValid(prompt, valid) shouldBe true
             PromptDecisionValidator.isValid(prompt, DefaultDecisions.twoRows(prompt.groupReq, listOf(103, 104))) shouldBe false
+            // A repeated or stray pile id fails validation in either pile layout.
+            val faceDownFirstPiles = piles(listOf(201, 202, 203))
+            val faceDownSecondPiles =
+                piles(listOf(201, 202, 203), faceDownFirst = false)
+                    .toBuilder()
+                    .apply {
+                        groupReqBuilder.getGroupSpecsBuilder(1).isFacedown =
+                            true
+                    }.build()
+            for (req in listOf(faceDownFirstPiles, faceDownSecondPiles)) {
+                PromptDecisionValidator.isValid(req, DefaultDecisions.pileRows(req.groupReq, listOf(201, 201))) shouldBe false
+                PromptDecisionValidator.isValid(req, DefaultDecisions.pileRows(req.groupReq, listOf(201, 999))) shouldBe false
+                PromptDecisionValidator.isValid(req, DefaultDecisions.pileRows(req.groupReq, listOf(201))) shouldBe true
+            }
+            val split = DefaultDecisions.pileRows(faceDownFirstPiles.groupReq, listOf(201))
+            PromptDecisionValidator.isValid(faceDownFirstPiles, split.copy(choiceRow = 2)) shouldBe false
             // The bottom row keeps the chosen order; the kept row keeps hand order.
             DefaultDecisions
                 .twoRows(

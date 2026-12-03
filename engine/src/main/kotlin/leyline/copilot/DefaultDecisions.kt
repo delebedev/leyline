@@ -224,15 +224,21 @@ internal object DefaultDecisions {
 
     /**
      * A piles split with [pile] in the face-down pile's row when a specification is face-down,
-     * else in the first row; every other card goes in the other row.
+     * else in the first row; every other card goes in the other row. [pile] is kept as given in
+     * either row, so a stray or repeated id fails validation wherever the pile sits.
      */
     fun pileRows(
         req: GroupReq,
         pile: List<Int>,
     ): SimDecision.GroupRows {
         val pileRow = req.groupSpecsList.indexOfFirst { it.isFacedown }.coerceAtLeast(0)
-        val rows = if (pileRow == 1) twoRows(req, pile) else twoRows(req, req.instanceIdsList.filter { it !in pile })
-        return rows.copy(choiceRow = pileRow)
+        val rest = req.instanceIdsList.filter { it !in pile }
+        val rows = if (pileRow == 1) listOf(rest, pile) else listOf(pile, rest)
+        return SimDecision.GroupRows(
+            rows.zip(req.groupSpecsList) { ids, spec -> SimDecision.GroupRow(ids, spec.zoneType, spec.subZoneType) },
+            req.groupType,
+            choiceRow = pileRow,
+        )
     }
 
     /**

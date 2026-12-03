@@ -644,6 +644,7 @@ internal object PromptDecisionValidator {
         val named = decision.rows.flatMap { it.instanceIds }
         return decision.groupType == req.groupType &&
             decision.rows.size == req.groupSpecsCount &&
+            decision.choiceRow in decision.rows.indices &&
             named.size == req.instanceIdsCount &&
             named.toSet() == req.instanceIdsList.toSet() &&
             decision.rows.zip(req.groupSpecsList).all { (row, spec) ->
