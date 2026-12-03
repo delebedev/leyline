@@ -1574,6 +1574,41 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a token copy of one meld half hydrates as one token") {
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(TestCardRegistry.ensureCardRegistered("Bruna, the Fading Light"))
+                            .setType(GameObjectType.Token)
+                            .setIsCopy(true)
+                            .setZoneId(7)
+                            .setOwnerSeatId(2)
+                            .setControllerSeatId(2)
+                            .addSuperTypes(SuperType.Legendary)
+                            .addCardTypes(CardType.Creature)
+                            .power(5, 7),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val battlefield =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[1]
+                        .getCardsIn(ForgeZoneType.Battlefield)
+                assertSoftly {
+                    battlefield.size shouldBe 1
+                    battlefield.single().isToken shouldBe true
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("a card whose name begins with a puzzle option word is built as itself") {
             // "Meld" would switch Melded Moxite to a meld state it does not have; "Renowned" would make the smith renowned.
             val names = listOf("Melded Moxite", "Renowned Weaponsmith")

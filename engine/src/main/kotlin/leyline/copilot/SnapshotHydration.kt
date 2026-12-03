@@ -87,7 +87,7 @@ object SnapshotHydration {
     ): HydratedSnapshot {
         val projection = project(gsm, consultSeat, cardRepository)
         val library = SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository)
-        val lines = projection.lines + library.lines.map(::optionSafeLibraryLine)
+        val lines = projection.lines + puzzleLibraryLines(library)
         log.info("Hydrating snapshot from {} state lines", lines.size)
         GameBootstrap.initializeLocalization()
         val bridge =
@@ -326,7 +326,11 @@ object SnapshotHydration {
         cardRepository: CardRepository,
         deckCards: List<Int>? = null,
     ): List<String> =
-        project(gsm, consultSeat, cardRepository).lines + SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository).lines
+        project(gsm, consultSeat, cardRepository).lines +
+            puzzleLibraryLines(SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository))
+
+    /** The library lines as Forge reads them: card names start lower-case, see [optionSafeName]. */
+    private fun puzzleLibraryLines(library: SnapshotLibrary.Projection): List<String> = library.lines.map(::optionSafeLibraryLine)
 
     @Suppress("CyclomaticComplexMethod", "LongMethod") // One projection transaction keeps shared identity sets local.
     private fun project(
