@@ -135,6 +135,9 @@ The response rule shared by every request applies here:
 - <a id="SelectNReq.card-colors"></a>**SelectNReq.card-colors.**
   `StaticList_CardColors` values `MUST` be read as `0` colorless, `1` white,
   `2` blue, `3` black, `4` red and `5` green.
+- <a id="SelectNReq.parities"></a>**SelectNReq.parities.** *(provisional)*
+  For a single-pick odd-or-even choice at resolution, `StaticList_Parities`
+  values `MUST` be read as `0` even and `1` odd.
 - <a id="SelectNReq.filtered-reveal"></a>**SelectNReq.filtered-reveal.** When
   `unfilteredIds` is present it `MUST` contain every object shown for the
   choice, and `ids` `MUST` be the subset of it that may legally be selected.

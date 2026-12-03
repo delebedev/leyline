@@ -1,11 +1,14 @@
 package leyline.copilot
 
+import leyline.bridge.types.StaticChoiceIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
 /**
  * Pure prompt → [SimDecision] defaults shared by the two response pipelines: the
@@ -165,6 +168,22 @@ internal object DefaultDecisions {
         val min = req.minSel.coerceAtLeast(0)
         val max = if (req.maxSel > 0) req.maxSel else min
         return SimDecision.SelectN(req.idsList.take(min.coerceAtMost(max)))
+    }
+
+    /**
+     * Even, for a complete single-pick `Parities` prompt no mapping answered: a legal answer
+     * that weighs nothing about the game. Null for every other list, a restricted list or a
+     * multi-pick prompt. A complete `Colors` list may still offer only some colours, so no
+     * colour is fixed. Type, subtype, name, counter, keyword and coin lists are left out: which
+     * of their values a prompt accepts depends on the effect, or their values are not known.
+     */
+    fun staticListFallback(msg: GREToClientMessage): List<Int>? {
+        if (!msg.hasSelectNReq()) return null
+        val req = msg.selectNReq
+        val max = if (req.maxSel > 0) req.maxSel else req.minSel
+        if (req.listType != SelectionListType.Static || req.idsCount > 0 || req.minSel != 1 || max != 1) return null
+        if (req.staticList != StaticList.Parities) return null
+        return StaticChoiceIds.parityIdForName("even")?.let(::listOf)
     }
 
     /** Per-cto mana colours for a mana-type casting-time choice, or null if not one. */

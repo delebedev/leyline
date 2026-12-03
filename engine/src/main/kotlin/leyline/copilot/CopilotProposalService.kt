@@ -185,7 +185,11 @@ class CopilotProposalService(
 
     private fun advisedProposal(prompt: GREToClientMessage): CopilotProposal =
         when (val result = advisor.decide(prompt)) {
-            is PromptDecisionResult.Chosen -> proposalFor(result.decision, prompt)
+            is PromptDecisionResult.Chosen ->
+                proposalFor(result.decision, prompt).let { p ->
+                    // An unrealizable proposal keeps its own failure reason.
+                    result.note?.takeIf { p.intent != "unrealizable" }?.let { p.copy(reason = it) } ?: p
+                }
             is PromptDecisionResult.Unavailable -> unavailableProposal(prompt, result)
         }
 
