@@ -169,9 +169,9 @@ class CopilotProposalService(
             // Copilot supplies an allocation even when the prompt leaves a strategic choice.
             GREMessageType.DistributionReq_695e -> proposalFor(DefaultDecisions.distribution(prompt), prompt)
 
-            // Two-round-trip declaration: diff the prompt's committed set
-            // against the AI's desired set — one toggle per consult, Submit
-            // (stamped with this prompt's msgId) once they match.
+            // Two-round-trip declaration: declare one desired attacker the
+            // prompt has not committed per consult, Submit (stamped with this
+            // prompt's msgId) once none is missing.
             GREMessageType.DeclareAttackersReq_695e -> attackersProposal(prompt)
 
             // Send the complete blocker plan once. A re-prompt carrying any

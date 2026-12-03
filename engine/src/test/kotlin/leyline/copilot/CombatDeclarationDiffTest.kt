@@ -11,9 +11,9 @@ import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 
 /**
- * Pins the stateless one-toggle-per-round-trip declaration walk: the committed
- * set is read off the (re-)prompt, diffed against the AI's desired set, and
- * the step is a single toggle until they match — then Submit.
+ * Pins the stateless declaration walk: the committed set is read off the
+ * (re-)prompt, and each step declares one missing desired attacker until none
+ * is missing — then Submit.
  */
 @Suppress("MissingAssertSoftly")
 class CombatDeclarationDiffTest :
@@ -61,14 +61,13 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.committedBlocks(req) shouldBe mapOf(10 to 20)
         }
 
-        test("attacker step toggles one missing desired attacker at a time") {
+        test("attacker step declares one missing desired attacker at a time") {
             val step = CombatDeclarationDiff.attackerStep(committed = setOf(263), desired = setOf(263, 264))
             step.shouldBeInstanceOf<SimDecision.DeclareAttackers>().attackerInstanceIds shouldBe listOf(264)
         }
 
-        test("attacker step un-toggles a committed attacker no longer desired") {
-            val step = CombatDeclarationDiff.attackerStep(committed = setOf(263, 264), desired = setOf(263))
-            step.shouldBeInstanceOf<SimDecision.DeclareAttackers>().attackerInstanceIds shouldBe listOf(264)
+        test("attacker step submits an accepted attacker the AI no longer desires instead of declaring it again") {
+            CombatDeclarationDiff.attackerStep(committed = setOf(263, 264), desired = setOf(263)) shouldBe SimDecision.SubmitAttackers
         }
 
         test("attacker step submits when committed equals desired") {
@@ -79,7 +78,7 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.attackerStep(committed = emptySet(), desired = emptySet()) shouldBe SimDecision.SubmitAttackers
         }
 
-        test("attacker selection ignores unqualified desires and converges through qualified toggles") {
+        test("attacker selection ignores unqualified desires and converges through qualified declarations") {
             val req =
                 DeclareAttackersReq
                     .newBuilder()
