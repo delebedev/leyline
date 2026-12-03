@@ -36,6 +36,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import wotc.mtgo.gre.external.messaging.Messages.SubType
+import wotc.mtgo.gre.external.messaging.Messages.SuperType
 import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -687,6 +688,69 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a pending legend-rule choice stays answerable") {
+            val legendGrpId = TestCardRegistry.ensureCardRegistered("Isamaru, Hound of Konda")
+            val legend = { iid: Int ->
+                creatureObject(iid, legendGrpId, 1)
+                    .addSuperTypes(SuperType.Legendary)
+                    .addSubtypes(SubType.Dog)
+            }
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(legend(201))
+                    .addGameObjects(legend(202))
+                    .build()
+            val prompt =
+                wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+                    .newBuilder()
+                    .setType(wotc.mtgo.gre.external.messaging.Messages.GREMessageType.SelectNreq)
+                    .addSystemSeatIds(1)
+                    .setSelectNReq(
+                        wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+                            .newBuilder()
+                            .setMinSel(1)
+                            .setMaxSel(1)
+                            .addIds(201)
+                            .addIds(202),
+                    ).build()
+
+            val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly {
+                result.fidelity.shouldNotBeNull().delivery shouldBe "valid"
+                result.proposal.intent shouldBe "select_n"
+            }
+        }
+
+        test("power and toughness carried onto a graveyard creature stays in the graveyard") {
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .addZones(
+                        ZoneInfo
+                            .newBuilder()
+                            .setZoneId(33)
+                            .setType(ZoneType.Graveyard)
+                            .setOwnerSeatId(1),
+                    ).addGameObjects(creatureObject(201, bearGrpId, 1).setZoneId(33).power(4, 4))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val bear =
+                    game.players[0]
+                        .getZone(ForgeZoneType.Graveyard)
+                        .cards
+                        .single()
+                (bear.netPower to bear.netToughness) shouldBe (4 to 4)
+                val returned = game.action.moveToPlay(bear, null, null)
+                (returned.netPower to returned.netToughness) shouldBe (2 to 2)
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("shared exile hydrates each card into its owner's exile") {
             val shockGrpId = TestCardRegistry.ensureCardRegistered("Shock")
             val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
@@ -722,6 +786,10 @@ class SnapshotHydrationTest :
                     hydrated.fidelity.features
                         .single { it.feature == "unresolved_cards" }
                         .status shouldBe "carried"
+                    hydrated.fidelity.features.single { it.feature == "exile_unknown_cards" }.let {
+                        it.status shouldBe "approximated"
+                        it.instanceIds shouldBe listOf(203)
+                    }
                 }
             } finally {
                 hydrated.bridge.teardownResources()

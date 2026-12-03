@@ -12,9 +12,11 @@ import forge.game.zone.ZoneType as ForgeZoneType
 /**
  * Puzzle placement records every placed card as having entered its zone this turn.
  * [restore] keeps only the arrivals the GSM marks with EnteredZoneThisTurn, each in
- * the zone that annotation names, so conditions that count this turn's arrivals see
- * the source game's history. Forge keeps that history in private zone fields; this
- * reads them reflectively, as the hydration does for the puzzle's id map.
+ * the zone that annotation names, so counts of this turn's arrivals in a zone (such
+ * as Celebration's) match the source game. The origin zone of each kept arrival stays
+ * as placement wrote it, so checks keyed by origin ("a creature died this turn") are
+ * not restored. Forge keeps that history in private zone fields; this reads them
+ * reflectively, as the hydration does for the puzzle's id map.
  */
 internal object SnapshotEnteredThisTurn {
     private val addedField = Zone::class.java.getDeclaredField("cardsAddedThisTurn").apply { isAccessible = true }
@@ -36,7 +38,7 @@ internal object SnapshotEnteredThisTurn {
                 .mapNotNull { (sourceId, card) -> enteredZoneBySourceId[sourceId]?.let { card.id to it } }
                 .toMap()
         for (card in cardsBySourceId.values) {
-            if (card.id !in enteredZoneByCardId) card.turnInZone = 0
+            if (enteredZoneByCardId[card.id] != card.zone?.zoneType) card.turnInZone = 0
         }
         for (player in game.players) {
             for (zoneType in ForgeZoneType.entries) {

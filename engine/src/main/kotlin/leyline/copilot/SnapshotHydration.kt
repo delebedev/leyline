@@ -25,6 +25,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.SubType
+import wotc.mtgo.gre.external.messaging.Messages.SuperType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import forge.card.CardType as ForgeCardType
 import forge.game.card.CounterType as ForgeCounterType
@@ -42,7 +43,8 @@ import forge.game.card.CounterType as ForgeCounterType
  *
  * Fidelity notes (sorcery-speed consults):
  * - carried: zone contents (battlefield/hand/graveyard/exile), tapped,
- *   summoning sickness, counters, marked damage, attachments, life totals,
+ *   summoning sickness, counters, marked damage (lethal damage is approximated:
+ *   held one below toughness until state-based actions run), attachments, life totals,
  *   combat assignments, turn number, active player, and phase; stack abilities
  *   of either seat as Forge stack entries ([SnapshotStackImport]); the consult
  *   seat's own in-flight stack cards ride the hand line so target consults can
@@ -211,6 +213,7 @@ object SnapshotHydration {
      * Applies in every projected zone: effects that persist off the battlefield and
      * characteristic-defining abilities counting hidden or in-flight cards can
      * leave a hand or graveyard card's printed values different from the GSM.
+     * Off the battlefield the delta is bound to the card's current zone.
      */
     private fun reconcilePowerAndToughness(
         gsm: GameStateMessage,
@@ -218,13 +221,18 @@ object SnapshotHydration {
     ) {
         val idToCard = idToCardOf(puzzle)
         val battlefieldZoneIds = battlefieldZoneIds(gsm)
+        var zoneBound: ZoneBoundPowerToughness? = null
         for (source in gsm.gameObjectsList) {
             val card = idToCard[source.instanceId] ?: continue
             if (!isCreature(source) || card.isInPlay != (source.zoneId in battlefieldZoneIds)) continue
             val powerDelta = if (source.hasPower()) source.power.value - card.netPower else 0
             val toughnessDelta = if (source.hasToughness()) source.toughness.value - card.netToughness else 0
-            if (powerDelta != 0 || toughnessDelta != 0) {
+            if (powerDelta == 0 && toughnessDelta == 0) continue
+            if (card.isInPlay) {
                 card.addPTBoost(powerDelta, toughnessDelta, card.game.nextTimestamp, 0L)
+            } else {
+                (zoneBound ?: ZoneBoundPowerToughness.register(card.game).also { zoneBound = it })
+                    .add(card, powerDelta, toughnessDelta)
             }
         }
     }
@@ -478,7 +486,7 @@ object SnapshotHydration {
                     objects
                         .filter { zoneTypeOf(it) == zoneType && zoneOwnerOf(it) == seat }
                         // A face-down exiled card is hidden, and a token there is about to cease to exist.
-                        // An exiled card without a known name is left out rather than reported unresolved.
+                        // An exiled card without a known name is left out and reported as unprojected exile.
                         .filterNot {
                             zoneType == ZoneType.Exile &&
                                 (it.isFacedown || it.type == GameObjectType.Token || cardRepository.findNameByGrpId(it.grpId) == null)
@@ -549,11 +557,12 @@ object SnapshotHydration {
                 )
             }.distinct()
         val battlefieldZoneIds = battlefieldZoneIds(gsm)
+        val pendingLegendIds = pendingLegendRuleIds(gsm, battlefieldZoneIds, idToCard)
         val characteristicMismatchIds =
             gsm.gameObjectsList
                 .filter { source ->
                     val card = idToCard[source.instanceId] ?: return@filter false
-                    hasCharacteristicMismatch(source, card, battlefieldZoneIds)
+                    hasCharacteristicMismatch(source, card, battlefieldZoneIds, source.instanceId in pendingLegendIds)
                 }.map { it.instanceId }
 
         fun verifiedFeature(
@@ -572,6 +581,7 @@ object SnapshotHydration {
                 markedDamageFeature(gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds }, idToCard),
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
+                unnamedExileFeature(gsm, projection.projectedIds),
                 SnapshotFidelityFeature(
                     "unresolved_cards",
                     if (projection.unresolvedIds.isEmpty()) "carried" else "missing",
@@ -851,6 +861,24 @@ private fun heldDamage(
 private fun awaitsZeroToughnessDeath(source: GameObjectInfo): Boolean =
     isCreature(source) && source.hasToughness() && source.toughness.value <= 0
 
+/**
+ * Legendary permanents sharing a name under one controller on the snapshot's battlefield:
+ * the legend rule is pending (typically its choice is the prompt being asked), and the
+ * rebuilt game applies it when it settles.
+ */
+private fun pendingLegendRuleIds(
+    gsm: GameStateMessage,
+    battlefieldZoneIds: Set<Int>,
+    cards: Map<Int, forge.game.card.Card>,
+): Set<Int> =
+    gsm.gameObjectsList
+        .filter { it.zoneId in battlefieldZoneIds && SuperType.Legendary in it.superTypesList }
+        .groupBy { it.controllerSeatId to cards[it.instanceId]?.name }
+        .filter { (key, objects) -> key.second != null && objects.size > 1 }
+        .values
+        .flatten()
+        .mapTo(mutableSetOf()) { it.instanceId }
+
 private fun battlefieldZoneIds(gsm: GameStateMessage): Set<Int> =
     gsm.zonesList.filter { it.type == ZoneType.Battlefield }.mapTo(mutableSetOf()) { it.zoneId }
 
@@ -890,8 +918,14 @@ private fun hasCharacteristicMismatch(
     source: GameObjectInfo,
     card: forge.game.card.Card,
     battlefieldZoneIds: Set<Int>,
+    awaitsLegendRule: Boolean,
 ): Boolean =
-    (isCreature(source) && card.isInPlay != (source.zoneId in battlefieldZoneIds) && !awaitsZeroToughnessDeath(source)) ||
+    (
+        isCreature(source) &&
+            card.isInPlay != (source.zoneId in battlefieldZoneIds) &&
+            !awaitsZeroToughnessDeath(source) &&
+            !awaitsLegendRule
+    ) ||
         visibleTypeOf(source)?.matches(card.type) == false ||
         (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
         (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
@@ -911,3 +945,22 @@ private fun ForgeCardType.matches(other: forge.card.CardTypeView): Boolean =
     coreTypes.toSet() == other.coreTypes.toSet() &&
         supertypes.toSet() == other.supertypes.toSet() &&
         subtypes.toSet() == other.subtypes.toSet()
+
+/** Exiled cards whose names are unknown are left out of the rebuilt exile rather than failing the consult. */
+private fun unnamedExileFeature(
+    gsm: GameStateMessage,
+    projectedIds: Set<Int>,
+): SnapshotFidelityFeature {
+    val exileZoneIds = gsm.zonesList.filter { it.type == ZoneType.Exile }.mapTo(mutableSetOf()) { it.zoneId }
+    val ids =
+        gsm.gameObjectsList
+            .filter { it.zoneId in exileZoneIds && it.type == GameObjectType.Card && !it.isFacedown && it.instanceId !in projectedIds }
+            .map { it.instanceId }
+    return SnapshotFidelityFeature(
+        feature = "exile_unknown_cards",
+        status = if (ids.isEmpty()) "carried" else "approximated",
+        count = ids.size,
+        detail = ids.takeIf { it.isNotEmpty() }?.let { "${it.size} exiled cards without a known name are left out" },
+        instanceIds = ids,
+    )
+}
