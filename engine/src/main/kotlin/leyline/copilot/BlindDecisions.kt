@@ -2,17 +2,19 @@ package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
 
 /**
  * Answers built from the request alone, for a consult whose board cannot be trusted. Each answer
  * is legal from the request and commits nothing beyond the decision in front of the seat:
  *
  * - priority: pass;
- * - attackers: the request's `mustAttack` creatures, one per step, then submit; nothing when the
- *   request reports requirements without naming a creature;
+ * - attackers: the request's `mustAttack` creatures, one per step, at the opponent, then submit
+ *   once the request allows it; nothing when the request reports requirements without naming a
+ *   creature, a required creature cannot attack the opponent, or attacking costs mana;
  * - blockers: no blocks, unless the request has block requirements or committed blocks;
  * - mulligan: keep;
- * - an order, an engine-prefilled damage assignment, a scry or surveil that keeps every card on
+ * - an order, a damage assignment the engine prefilled in full, a scry or surveil that keeps every card on
  *   top: the request's own arrangement;
  * - a distribution, effect-cost payment, selection or search with exactly one legal answer: that
  *   answer.
@@ -35,7 +37,7 @@ internal object BlindDecisions {
                 }
             GREMessageType.MulliganReq_aa0d -> SimDecision.KeepHand
             GREMessageType.OrderReq_695e -> DefaultDecisions.order(prompt)
-            GREMessageType.AssignDamageReq_695e -> DefaultDecisions.assignDamage(prompt)
+            GREMessageType.AssignDamageReq_695e -> DefaultDecisions.assignDamage(prompt).takeIf { isPrefilled(prompt) }
             GREMessageType.GroupReq_695e -> DefaultDecisions.group(prompt)
             GREMessageType.DistributionReq_695e -> DefaultDecisions.forcedDistribution(prompt)
             GREMessageType.PayCostsReq_695e -> DefaultDecisions.forcedEffectCost(prompt)
@@ -55,7 +57,19 @@ internal object BlindDecisions {
         val required = CombatDeclarationDiff.requiredAttackers(req)
         if (req.hasRequirements && required.isEmpty()) return null
         // A declaration that costs mana to attack spends more than the decision itself.
-        if (required.isNotEmpty() && req.manaCostCount > 0) return null
+        // Every request carries an empty entry; only a filled one is a cost.
+        if (required.isNotEmpty() && req.manaCostList.any { it != ManaRequirement.getDefaultInstance() }) return null
         return CombatDeclarationDiff.attackerStep(CombatDeclarationDiff.committedAttackers(req), required)
     }
+
+    /** Whether every assigner's damage is already assigned in full, within each assignment's bounds. */
+    private fun isPrefilled(prompt: GREToClientMessage): Boolean =
+        prompt.assignDamageReq.damageAssignersCount > 0 &&
+            prompt.assignDamageReq.damageAssignersList.all { assigner ->
+                assigner.assignmentsList.sumOf { it.assignedDamage } == assigner.totalDamage &&
+                    assigner.assignmentsList.all { assignment ->
+                        val max = assignment.maxDamage.takeIf { it > 0 } ?: assigner.totalDamage
+                        assignment.assignedDamage in assignment.minDamage..max
+                    }
+            }
 }

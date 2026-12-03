@@ -4,6 +4,7 @@ import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
@@ -431,15 +432,23 @@ internal object PromptDecisionValidator {
                 prompt.hasDeclareAttackersReq() &&
                     decision.attackerInstanceIds.isNotEmpty() &&
                     decision.attackerInstanceIds.distinct().size == decision.attackerInstanceIds.size &&
+                    // The response names the opponent as recipient, so the row must offer a player.
                     decision.attackerInstanceIds.all { id ->
                         (prompt.declareAttackersReq.attackersList + prompt.declareAttackersReq.qualifiedAttackersList)
-                            .any { it.attackerInstanceId == id }
+                            .any { row ->
+                                row.attackerInstanceId == id &&
+                                    row.legalDamageRecipientsList.any { it.type == DamageRecType.Player_a0e5 }
+                            }
                     }
             SimDecision.SubmitAttackers ->
                 prompt.hasDeclareAttackersReq() &&
-                    CombatDeclarationDiff
-                        .committedAttackers(prompt.declareAttackersReq)
-                        .containsAll(CombatDeclarationDiff.requiredAttackers(prompt.declareAttackersReq))
+                    run {
+                        val req = prompt.declareAttackersReq
+                        val required = CombatDeclarationDiff.requiredAttackers(req)
+                        req.canSubmitAttackers &&
+                            !(req.hasRequirements && required.isEmpty()) &&
+                            CombatDeclarationDiff.committedAttackers(req).containsAll(required)
+                    }
             is SimDecision.PerformAction,
             is SimDecision.SelectTargets,
             is SimDecision.UnselectTargets,

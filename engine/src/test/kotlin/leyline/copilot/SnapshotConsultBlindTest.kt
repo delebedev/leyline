@@ -34,6 +34,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupSpecification
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
 import wotc.mtgo.gre.external.messaging.Messages.MulliganReq
 import wotc.mtgo.gre.external.messaging.Messages.OrderReq
 import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
@@ -126,6 +128,41 @@ class SnapshotConsultBlindTest :
                 .setType(DamageRecType.Player_a0e5)
                 .setPlayerSystemSeatId(2)
 
+        val creatureRecipient =
+            DamageRecipient
+                .newBuilder()
+                .setType(DamageRecType.PlanesWalker)
+                .setPlaneswalkerInstanceId(601)
+
+        fun attackRow(
+            iid: Int,
+            mustAttack: Boolean = false,
+            declared: Boolean = false,
+            recipient: DamageRecipient.Builder = playerRecipient,
+        ): Attacker.Builder =
+            Attacker
+                .newBuilder()
+                .setAttackerInstanceId(iid)
+                .setMustAttack(mustAttack)
+                .addLegalDamageRecipients(recipient)
+                .apply { if (declared) setSelectedDamageRecipient(recipient) }
+
+        // Shaped like a host request: every request carries one empty mana cost entry.
+        fun attackPrompt(
+            vararg rows: Attacker.Builder,
+            requirements: Boolean = rows.any { it.mustAttack },
+            canSubmit: Boolean = true,
+        ): GREToClientMessage =
+            prompt(GREMessageType.DeclareAttackersReq_695e)
+                .setDeclareAttackersReq(
+                    DeclareAttackersReq
+                        .newBuilder()
+                        .setHasRequirements(requirements)
+                        .setCanSubmitAttackers(canSubmit)
+                        .addManaCost(ManaRequirement.getDefaultInstance())
+                        .apply { rows.forEach { addAttackers(it) } },
+                ).build()
+
         data class Family(
             val name: String,
             val prompt: GREToClientMessage,
@@ -149,42 +186,20 @@ class SnapshotConsultBlindTest :
                 ),
                 Family(
                     "attackers declare a required attacker",
-                    prompt(GREMessageType.DeclareAttackersReq_695e)
-                        .setDeclareAttackersReq(
-                            DeclareAttackersReq
-                                .newBuilder()
-                                .setHasRequirements(true)
-                                .addAttackers(Attacker.newBuilder().setAttackerInstanceId(requiredAttacker).setMustAttack(true))
-                                .addAttackers(Attacker.newBuilder().setAttackerInstanceId(502)),
-                        ).build(),
+                    attackPrompt(attackRow(requiredAttacker, mustAttack = true), attackRow(502), canSubmit = false),
                     "attack",
                     ClientMessageType.DeclareAttackersResp_097b,
                     listOf(requiredAttacker),
                 ),
                 Family(
                     "attackers submit once the required attacker is declared",
-                    prompt(GREMessageType.DeclareAttackersReq_695e)
-                        .setDeclareAttackersReq(
-                            DeclareAttackersReq
-                                .newBuilder()
-                                .setHasRequirements(true)
-                                .addAttackers(
-                                    Attacker
-                                        .newBuilder()
-                                        .setAttackerInstanceId(requiredAttacker)
-                                        .setMustAttack(true)
-                                        .setSelectedDamageRecipient(playerRecipient),
-                                ).addAttackers(Attacker.newBuilder().setAttackerInstanceId(502)),
-                        ).build(),
+                    attackPrompt(attackRow(requiredAttacker, mustAttack = true, declared = true), attackRow(502)),
                     "submit_attackers",
                     ClientMessageType.SubmitAttackersReq,
                 ),
                 Family(
                     "attackers submit nothing when none is required",
-                    prompt(GREMessageType.DeclareAttackersReq_695e)
-                        .setDeclareAttackersReq(
-                            DeclareAttackersReq.newBuilder().addAttackers(Attacker.newBuilder().setAttackerInstanceId(502)),
-                        ).build(),
+                    attackPrompt(attackRow(502)),
                     "submit_attackers",
                     ClientMessageType.SubmitAttackersReq,
                 ),
@@ -385,17 +400,37 @@ class SnapshotConsultBlindTest :
                 SnapshotConsult.consult(board(), selection, 1, TestCardRegistry.repo).blind.shouldBeNull()
             }
 
-            test("$boardName: attack requirements the request does not name get no blind answer") {
-                val attackers =
-                    prompt(GREMessageType.DeclareAttackersReq_695e)
-                        .setDeclareAttackersReq(
-                            DeclareAttackersReq
-                                .newBuilder()
-                                .setHasRequirements(true)
-                                .addAttackers(Attacker.newBuilder().setAttackerInstanceId(502)),
+            for ((case, attackers) in listOf(
+                "attack requirements the request does not name" to attackPrompt(attackRow(502), requirements = true),
+                "a required attacker that cannot attack a player" to
+                    attackPrompt(attackRow(requiredAttacker, mustAttack = true, recipient = creatureRecipient)),
+                "a required attack that costs mana" to
+                    attackPrompt(attackRow(requiredAttacker, mustAttack = true))
+                        .toBuilder()
+                        .apply {
+                            declareAttackersReqBuilder.addManaCost(ManaRequirement.newBuilder().addColor(ManaColor.Generic).setCount(2))
+                        }.build(),
+                "a declaration the request does not let submit" to attackPrompt(attackRow(502, declared = true), canSubmit = false),
+            )) {
+                test("$boardName: $case gets no blind answer") {
+                    SnapshotConsult.consult(board(), attackers, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                }
+            }
+
+            test("$boardName: a damage assignment without a full prefill gets no blind answer") {
+                val unassigned =
+                    prompt(GREMessageType.AssignDamageReq_695e)
+                        .setAssignDamageReq(
+                            AssignDamageReq.newBuilder().addDamageAssigners(
+                                DamageAssigner
+                                    .newBuilder()
+                                    .setInstanceId(201)
+                                    .setTotalDamage(2)
+                                    .addAssignments(DamageAssignment.newBuilder().setInstanceId(101).setMinDamage(2)),
+                            ),
                         ).build()
 
-                SnapshotConsult.consult(board(), attackers, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                SnapshotConsult.consult(board(), unassigned, 1, TestCardRegistry.repo).blind.shouldBeNull()
             }
         }
     })

@@ -27,10 +27,10 @@ in front of the seat:
 | Prompt | Blind answer |
 | --- | --- |
 | priority | pass |
-| attackers | the prompt's `mustAttack` creatures one per step, then submit; none when requirements are reported without a named creature or attacking costs mana |
+| attackers | the prompt's `mustAttack` creatures one per step at the opponent, then submit once `canSubmitAttackers` allows it; none when requirements are reported without a named creature, a required creature cannot attack the opponent, or attacking costs mana |
 | blockers | no blocks, unless blocks are required or already declared |
 | mulligan | keep |
-| order, prefilled damage assignment, scry or surveil keeping every card on top | the prompt's own arrangement |
+| order, damage assignment the engine prefilled in full, scry or surveil keeping every card on top | the prompt's own arrangement |
 | distribution, effect-cost payment, selection or search with one legal answer | that answer |
 
 Targets, mana payments, modes, casting-time options, numbers, names, optional
