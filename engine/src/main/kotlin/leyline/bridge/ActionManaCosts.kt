@@ -51,25 +51,25 @@ internal object ActionManaCosts {
                     }
                 } ||
                     canPayOrTwoGenericManaCost(sa, player) ||
-                    canPayPhyrexianManaCost(sa, player)
+                    canPayManaCostWithLife(sa, player)
             },
-            fallback = { canPayOrTwoGenericManaCost(sa, player) || canPayPhyrexianManaCost(sa, player) },
+            fallback = { canPayOrTwoGenericManaCost(sa, player) || canPayManaCostWithLife(sa, player) },
         )
 
-    private fun canPayPhyrexianManaCost(
+    private fun canPayManaCostWithLife(
         sa: SpellAbility,
         player: Player,
     ): Boolean {
         // Mana-first probing can spend sources needed by generic costs before choosing life.
         val cost = computeEffectiveCost(sa, player) ?: return false
-        val phyrexian =
+        val lifePayable =
             cost
-                .filter { it.isPhyrexian }
+                .filter { isLifePayable(it, player) }
                 .groupingBy { it }
                 .eachCount()
                 .entries
                 .toList()
-        if (phyrexian.isEmpty()) return false
+        if (lifePayable.isEmpty()) return false
 
         fun payable(
             index: Int,
@@ -77,7 +77,7 @@ internal object ActionManaCosts {
             life: Int,
         ): Boolean {
             if (!player.canPayLife(life, false, sa)) return false
-            if (index == phyrexian.size) {
+            if (index == lifePayable.size) {
                 return preservingPaymentProbeState(sa, player) {
                     val priorPolicy = sa.getParam("AIPhyrexianPayment")
                     sa.putParam("AIPhyrexianPayment", "Never")
@@ -93,7 +93,7 @@ internal object ActionManaCosts {
                     }
                 }
             }
-            val (shard, count) = phyrexian[index]
+            val (shard, count) = lifePayable[index]
             return (0..count).any { paidWithLife ->
                 val candidate = ManaCostBeingPaid(remaining)
                 candidate.decreaseShard(shard, paidWithLife)
@@ -103,6 +103,15 @@ internal object ActionManaCosts {
 
         return payable(0, ManaCostBeingPaid(cost), 0)
     }
+
+    /**
+     * A symbol the player may pay with 2 life: Phyrexian mana (CR 107.4f), or {B} while a
+     * static grants `PayLifeInsteadOf:B` (K'rrik, Son of Yawgmoth).
+     */
+    fun isLifePayable(
+        shard: ManaCostShard,
+        player: Player,
+    ): Boolean = shard.isPhyrexian || shard == ManaCostShard.BLACK && player.hasKeyword("PayLifeInsteadOf:B")
 
     private fun canPayEquipForLegalTarget(
         sa: SpellAbility,

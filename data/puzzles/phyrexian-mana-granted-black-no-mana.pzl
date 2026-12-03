@@ -1,0 +1,22 @@
+# Mechanic: K'rrik grants life payment for ordinary black mana symbols when no mana is available.
+# Forcing: No lands, so every {B} can be paid only with 2 life.
+# AI behavior: One land in hand and no spells leave no intervening decision.
+# Failure modes: Duress or the Drudge Skeletons ability missing from the offered actions means life payment was not counted as affordable.
+# Card roles: K'rrik grants payment permission. Duress supplies a {B} spell, Drudge Skeletons a {B} activated ability. Vampire Nighthawk's generic {1} still needs mana, so it stays unoffered. Libraries prevent draw losses.
+# Protocol path: ActionsAvailableReq Cast and Activate, CastingTimeOptionsReq ManaType, life payment, resolution.
+[metadata]
+Name:Granted Black Life Payment Without Mana
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:With no lands, cast Duress and regenerate Drudge Skeletons by paying 2 life for each {B}.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Duress;Vampire Nighthawk
+humanbattlefield=K'rrik, Son of Yawgmoth;Drudge Skeletons
+humanlibrary=Swamp;Swamp
+ailibrary=Forest;Forest
+aihand=Forest

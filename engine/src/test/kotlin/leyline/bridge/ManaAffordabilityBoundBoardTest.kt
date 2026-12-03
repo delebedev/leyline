@@ -32,6 +32,9 @@ class ManaAffordabilityBoundBoardTest :
             BoundCase("Gifted Aetherborn", listOf("Fetid Heath", "Swamp"), true),
             BoundCase("Necropotence", listOf("Fetid Heath", "Swamp"), false),
             BoundCase("Grizzly Bears", listOf("Fetid Heath", "Forest"), true),
+            BoundCase("Duress", listOf("K'rrik, Son of Yawgmoth"), true),
+            BoundCase("Vampire Nighthawk", listOf("K'rrik, Son of Yawgmoth"), false),
+            BoundCase("Vampire Nighthawk", listOf("K'rrik, Son of Yawgmoth", "Swamp"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} passes the bound: ${case.allowed}") {
@@ -40,6 +43,7 @@ class ManaAffordabilityBoundBoardTest :
                         addCard(case.spell, player, ZoneType.Hand)
                         case.battlefield.forEach { addCard(it, player, ZoneType.Battlefield) }
                     }
+                board.game.action.checkStaticAbilities()
                 val spell =
                     board.human.hand
                         .card(case.spell)

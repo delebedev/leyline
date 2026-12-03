@@ -293,6 +293,8 @@ temporarily sets `AIPhyrexianPayment=Never` to preserve selected mana choices.
 Life is committed only after the remaining mana succeeds. The original policy
 is restored in `finally`; failed payment uses Forge's existing mana rollback.
 Commander tax remains generic mana in the effective cost.
+Offer affordability counts the same symbols as payable with 2 life
+(`ActionManaCosts.isLifePayable`), so a cost no mana can pay is still offered.
 
 For mana color translation, use `ManaColorMapping`. Forge's color bitmasks and the client mana ordinals are not the same domain.
 

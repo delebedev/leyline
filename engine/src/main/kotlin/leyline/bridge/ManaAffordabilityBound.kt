@@ -23,7 +23,8 @@ import forge.game.zone.ZoneType
  * a paid ability counts only when other sources can pay its activation. The
  * total requirement is compared with the net mana those sources add. An announced
  * X is counted before cost reductions, as in payment; an unannounced X counts as
- * zero. Phyrexian mana counts as payable when the player can pay 2 life.
+ * zero. Phyrexian mana, and {B} while the player may pay life for it, counts as
+ * payable when the player can pay 2 life.
  *
  * A failed bound proves the cost unaffordable; a passing bound proves nothing.
  */
@@ -48,7 +49,7 @@ internal object ManaAffordabilityBound {
         for (shard in cost) {
             when {
                 shard == ManaCostShard.X -> Unit
-                shard.isPhyrexian && player.canPayLife(2, false, sa) -> Unit
+                ActionManaCosts.isLifePayable(shard, player) && player.canPayLife(2, false, sa) -> Unit
                 shard.isGeneric -> required++
                 else -> {
                     required++

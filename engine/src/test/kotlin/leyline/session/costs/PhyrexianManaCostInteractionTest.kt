@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
@@ -416,6 +417,57 @@ class PhyrexianManaCostInteractionTest :
                 human.battlefield
                     .card("Drudge Skeletons")
                     .shieldCount shouldBe 1
+            }
+        }
+
+        session(
+            "granted black payment offers and pays black costs with life when no mana is available",
+            puzzleFile = "data/puzzles/phyrexian-mana-granted-black-no-mana.pzl",
+        ) {
+            val offered = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+            assertSoftly {
+                offered.any { it.actionType == ActionType.Cast && it.instanceId == human.hand.iid("Duress") } shouldBe true
+                offered.any {
+                    it.actionType == ActionType.Activate_add3 && it.instanceId == human.battlefield.iid("Drudge Skeletons")
+                } shouldBe true
+                offered.any { it.actionType == ActionType.Cast && it.instanceId == human.hand.iid("Vampire Nighthawk") } shouldBe false
+            }
+
+            val activation = after { activateAbility("Drudge Skeletons").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(activation.castingTimeOptionReqList.map { it.ctoId to ManaColor.Phyrexian_afc9 })
+            passUntilResolved()
+            val cast = after { castSpellByName("Duress").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(cast.castingTimeOptionReqList.map { it.ctoId to ManaColor.Phyrexian_afc9 })
+            selectTargets(listOf(OPPONENT_SEAT))
+            passUntilResolved()
+            // Duress reveals a hand with no noncreature, nonland card to choose.
+            respondToSelectN(emptyList())
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 16
+                human.battlefield
+                    .card("Drudge Skeletons")
+                    .shieldCount shouldBe 1
+                human.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContain "Duress"
+            }
+        }
+
+        session(
+            "granted black payment offers a mixed cost whose generic part only mana can pay",
+            puzzle = puzzle(hand = "Vampire Nighthawk", battlefield = "$krrik;Swamp"),
+        ) {
+            allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList.any {
+                it.actionType == ActionType.Cast && it.instanceId == human.hand.iid("Vampire Nighthawk")
+            } shouldBe true
+            val request = after { castSpellByName("Vampire Nighthawk").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(request.castingTimeOptionReqList.map { it.ctoId to ManaColor.Phyrexian_afc9 })
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 16
+                human.battlefield
+                    .card("Swamp")
+                    .isTapped shouldBe true
+                human.getZone(ZoneType.Battlefield).cards.map { it.name } shouldContain "Vampire Nighthawk"
             }
         }
 
