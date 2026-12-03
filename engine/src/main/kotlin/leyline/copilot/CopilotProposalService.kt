@@ -98,8 +98,9 @@ class CopilotProposalService(
     /**
      * Next deliverable step toward a supplied [decision] on [prompt]. Target and
      * combat declarations use the advisor's steps, but ids the prompt does not
-     * offer are refused instead of filtered. A block plan is sent once; on the
-     * re-prompt only the committed plan itself can be submitted.
+     * offer are refused instead of filtered. An attack plan gains the creatures
+     * the prompt requires to attack, as an advised plan does. A block plan is
+     * sent once; on the re-prompt only the committed plan itself can be submitted.
      */
     @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only target and combat decisions differ from plain realization.
     private fun suppliedStep(
@@ -169,9 +170,9 @@ class CopilotProposalService(
             // Copilot supplies an allocation even when the prompt leaves a strategic choice.
             GREMessageType.DistributionReq_695e -> proposalFor(DefaultDecisions.distribution(prompt), prompt)
 
-            // Two-round-trip declaration: diff the prompt's committed set
-            // against the AI's desired set — one toggle per consult, Submit
-            // (stamped with this prompt's msgId) once they match.
+            // Two-round-trip declaration: declare one desired attacker the
+            // prompt has not committed per consult, Submit (stamped with this
+            // prompt's msgId) once none is missing.
             GREMessageType.DeclareAttackersReq_695e -> attackersProposal(prompt)
 
             // Send the complete blocker plan once. A re-prompt carrying any
@@ -230,7 +231,11 @@ class CopilotProposalService(
 
     private fun attackersProposal(prompt: GREToClientMessage): CopilotProposal {
         val result = advisor.decide(prompt)
-        if (result is PromptDecisionResult.Unavailable) return unavailableProposal(prompt, result)
+        if (result is PromptDecisionResult.Unavailable) {
+            // The prompt's own requirements still name attackers when the AI has no choice.
+            if (CombatDeclarationDiff.requiredAttackers(prompt.declareAttackersReq).isEmpty()) return unavailableProposal(prompt, result)
+            return attackerStep(prompt, SimDecision.DeclareAttackers(emptyList()))
+        }
         val decision =
             (result as PromptDecisionResult.Chosen).decision as? SimDecision.DeclareAttackers
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-attacker decision")
@@ -245,7 +250,7 @@ class CopilotProposalService(
         val step =
             CombatDeclarationDiff.attackerStep(
                 committed = CombatDeclarationDiff.committedAttackers(req),
-                desired = CombatDeclarationDiff.qualifiedDesiredAttackers(req, decision.attackerInstanceIds.toSet()),
+                desired = CombatDeclarationDiff.plannedAttackers(req, decision.attackerInstanceIds.toSet()),
             )
         return proposalFor(step, prompt)
     }
