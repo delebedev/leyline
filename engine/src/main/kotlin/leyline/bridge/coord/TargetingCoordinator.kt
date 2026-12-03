@@ -20,6 +20,7 @@ import leyline.bridge.handoff.GroupingSourceValue
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.OrderMoveIntent
 import leyline.bridge.handoff.PayCostsPromptSourceInput
+import leyline.bridge.handoff.PileSplit
 import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
@@ -405,7 +406,7 @@ class TargetingCoordinator(
         max: Int,
         isOptional: Boolean,
     ): CardCollectionView {
-        if (isPileSeparation(sa, sourceList, min, max)) return separatePiles(sourceList, title)
+        if (sa != null && isPileSeparation(sa, sourceList, min, max)) return separatePiles(sourceList, title, pileSplit(sa))
         val reveal = bridge.journal.activeRevealEntry()
         val candidateRefs = buildCandidateRefs(sourceList)
         val plan =
@@ -1029,10 +1030,19 @@ class TargetingCoordinator(
         max: Int,
     ): Boolean = sa?.api == ApiType.TwoPiles && sourceList.isNotEmpty() && min == 0 && max == sourceList.size
 
+    /** Forge's `FaceDown$ One` hides pile 1, the separator's chosen cards. */
+    private fun pileSplit(sa: SpellAbility): PileSplit =
+        when {
+            sa.getParamOrDefault("FaceDown", "False") == "One" -> PileSplit.FaceDownAndFaceUp
+            sa.getParam("Zone") == "Battlefield" && sa.getParam("ValidCards") == "Permanent" -> PileSplit.PlayerPermanents
+            else -> PileSplit.Ordinary
+        }
+
     /** Returns pile 1: the cards the separator puts in the first group. */
     private fun separatePiles(
         pool: CardCollectionView,
         title: String?,
+        split: PileSplit,
     ): CardCollectionView {
         val request =
             PromptRequest(
@@ -1045,6 +1055,7 @@ class TargetingCoordinator(
                 candidateRefs = buildCandidateRefs(pool),
                 route = PromptRouteResolver.resolve(PromptSemantic.GroupingPiles),
                 groupingSource = groupingSource(),
+                pileSplit = split,
             )
         return CardCollection(bridge.requestGrouping(request, pool.toList()).topHandles)
     }

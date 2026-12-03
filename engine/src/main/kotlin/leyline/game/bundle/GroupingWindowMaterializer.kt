@@ -1,6 +1,7 @@
 package leyline.game.bundle
 
 import leyline.bridge.handoff.GroupingWindowValue
+import leyline.bridge.handoff.PileSplit
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
@@ -26,7 +27,7 @@ internal class GroupingWindowMaterializer {
                 ?.takeIf { it.abilityOnStack && it.forgeAbilityId != 0 }
                 ?.let { context.requiredInstanceId(FrameIdResolver.triggerStackAbilityForgeId(it.forgeAbilityId), "Grouping card") }
                 ?: hostSourceId
-        val request = buildRequest(window.context, candidateIds, sourceId)
+        val request = buildRequest(window, candidateIds, sourceId)
         val state =
             context.gameState
                 .toBuilder()
@@ -42,7 +43,7 @@ internal class GroupingWindowMaterializer {
                     it.prompt =
                         Prompt
                             .newBuilder()
-                            .setPromptId(promptId(window.context))
+                            .setPromptId(promptId(window))
                             .addParameters(cardIdPromptParameter(pileSourceCard(window.context, hostSourceId)))
                             .build()
                     it.allowCancel = AllowCancel.No_a526
@@ -52,11 +53,12 @@ internal class GroupingWindowMaterializer {
     }
 
     private fun buildRequest(
-        context: GroupingContext,
+        window: GroupingWindowValue,
         candidateIds: List<Int>,
         sourceId: Int,
     ): GroupReq {
-        if (context == GroupingContext.None_a0f6) return pilesRequest(candidateIds, sourceId)
+        val context = window.context
+        if (context == GroupingContext.None_a0f6) return pilesRequest(candidateIds, sourceId, window.pileSplit)
         val awayZone = if (context == GroupingContext.Surveil) ZoneType.Graveyard else ZoneType.Library
         val awaySubZone = if (context == GroupingContext.Surveil) SubZoneType.None_a455 else SubZoneType.Bottom
         return GroupReq
@@ -76,16 +78,21 @@ internal class GroupingWindowMaterializer {
         hostSourceId: Int,
     ): Int? = hostSourceId.takeIf { context == GroupingContext.None_a0f6 && it != 0 }
 
-    /** Two piles: no destination, unbounded sizes, and only membership matters. */
+    /**
+     * Two piles: no destination, unbounded sizes, and only membership matters. In a face-down
+     * and face-up split the first pile is the face-down one (protocol: GroupReq Uses, Piles).
+     */
     private fun pilesRequest(
         candidateIds: List<Int>,
         sourceId: Int,
+        split: PileSplit,
     ): GroupReq {
         val pile = GroupSpecification.newBuilder().setUpperBound(Int.MAX_VALUE).build()
+        val firstPile = if (split == PileSplit.FaceDownAndFaceUp) pile.toBuilder().setIsFacedown(true).build() else pile
         return GroupReq
             .newBuilder()
             .addAllInstanceIds(candidateIds)
-            .addGroupSpecs(pile)
+            .addGroupSpecs(firstPile)
             .addGroupSpecs(pile)
             .setGroupType(GroupType.Arbitrary)
             .setSourceId(sourceId)
@@ -105,11 +112,16 @@ internal class GroupingWindowMaterializer {
             .setSubZoneType(subZone)
             .build()
 
-    private fun promptId(context: GroupingContext): Int =
-        when (context) {
+    private fun promptId(window: GroupingWindowValue): Int =
+        when (val context = window.context) {
             GroupingContext.Scry_a0f6 -> PromptIds.GROUP_SCRY
             GroupingContext.Surveil -> PromptIds.GROUP_SURVEIL
-            GroupingContext.None_a0f6 -> PromptIds.GROUP_PILES
+            GroupingContext.None_a0f6 ->
+                when (window.pileSplit) {
+                    PileSplit.Ordinary -> PromptIds.GROUP_PILES
+                    PileSplit.PlayerPermanents -> PromptIds.GROUP_PILES_PERMANENTS
+                    PileSplit.FaceDownAndFaceUp -> PromptIds.GROUP_PILES_FACE_DOWN
+                }
             GroupingContext.LondonMulligan,
             GroupingContext.UNRECOGNIZED,
             -> error("Unsupported coordinator Grouping context $context")

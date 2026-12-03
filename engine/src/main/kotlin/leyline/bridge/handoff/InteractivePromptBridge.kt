@@ -1020,6 +1020,8 @@ data class PromptRequest(
     val searchGroupOptionIndices: List<List<Int>> = emptyList(),
     /** Frozen source identity for coordinator-owned Scry and Surveil grouping. */
     val groupingSource: GroupingSourceValue? = null,
+    /** Kind of a two-pile split; ignored by other prompts. */
+    val pileSplit: PileSplit = PileSplit.Ordinary,
 ) {
     /** Diagnostic identity derived from the immutable route. */
     val semantic: PromptSemantic get() = route.semantic

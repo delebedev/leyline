@@ -43,7 +43,7 @@ object PromptIds {
     const val GROUP_SCRY = 92
     const val GROUP_SURVEIL = 129
 
-    /** "Separate the top five cards of your library into two piles." Used for every pile split. */
+    /** "Separate the top five cards of your library into two piles." Used for pile splits without a more specific prompt. */
     const val GROUP_PILES = 11320
 
     /** "Separate all permanents a player controls into two piles." */

@@ -56,6 +56,7 @@ internal object GroupingWindowCapture {
                     source = request.groupingSource,
                     defaultOptionIndex = request.defaultIndex,
                     singleCardChoice = singleCardChoice,
+                    pileSplit = request.pileSplit,
                 ),
             handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
         )

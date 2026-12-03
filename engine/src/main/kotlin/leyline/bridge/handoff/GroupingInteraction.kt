@@ -15,13 +15,26 @@ data class GroupingSourceValue(
     val abilityOnStack: Boolean,
 )
 
-/** Immutable materialization input for one Scry or Surveil grouping window. */
+/** The kind of two-pile split, which selects the pile request's prompt and face-down marking. */
+enum class PileSplit {
+    /** Both piles face up, no more specific prompt. */
+    Ordinary,
+
+    /** All permanents a player controls. */
+    PlayerPermanents,
+
+    /** Pile 1 face down, pile 2 face up. */
+    FaceDownAndFaceUp,
+}
+
+/** Immutable materialization input for one Scry, Surveil or two-pile grouping window. */
 data class GroupingWindowValue(
     val context: GroupingContext,
     val candidates: List<GroupingCandidateValue>,
     val source: GroupingSourceValue?,
     val defaultOptionIndex: Int,
     val singleCardChoice: Boolean,
+    val pileSplit: PileSplit = PileSplit.Ordinary,
 )
 
 data class PublishedGroupingInteraction(
