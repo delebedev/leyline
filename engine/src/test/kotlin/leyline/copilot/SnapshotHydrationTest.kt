@@ -11,6 +11,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.SessionTest
@@ -550,6 +551,204 @@ class SnapshotHydrationTest :
                 hydrated.fidelity.features
                     .single { it.feature == "marked_damage" }
                     .status shouldBe "carried"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("creature cards off the battlefield keep their visible power and toughness") {
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .addZones(
+                        ZoneInfo
+                            .newBuilder()
+                            .setZoneId(31)
+                            .setType(ZoneType.Hand)
+                            .setOwnerSeatId(1),
+                    ).addZones(
+                        ZoneInfo
+                            .newBuilder()
+                            .setZoneId(33)
+                            .setType(ZoneType.Graveyard)
+                            .setOwnerSeatId(1),
+                    ).addGameObjects(creatureObject(201, bearGrpId, 1).setZoneId(31).power(3, 3))
+                    .addGameObjects(creatureObject(202, bearGrpId, 1).setZoneId(33).power(4, 4))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val player =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[0]
+                val inHand = player.getZone(ForgeZoneType.Hand).cards.single()
+                val inGraveyard = player.getZone(ForgeZoneType.Graveyard).cards.single()
+                assertSoftly {
+                    (inHand.netPower to inHand.netToughness) shouldBe (3 to 3)
+                    (inGraveyard.netPower to inGraveyard.netToughness) shouldBe (4 to 4)
+                    hydrated.fidelity.features
+                        .single { it.feature == "characteristics" }
+                        .status shouldBe "carried"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("battlefield creature that placement moves off the battlefield fails verification") {
+            val priestGrpId = TestCardRegistry.ensureCardRegistered("Containment Priest")
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(creatureObject(201, priestGrpId, 2))
+                    .addGameObjects(creatureObject(202, bearGrpId, 2))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                hydrated.bridge
+                    .getGame()
+                    .shouldNotBeNull()
+                    .players[1]
+                    .getZone(ForgeZoneType.Battlefield)
+                    .cards
+                    .none { it.name == "Grizzly Bears" } shouldBe true
+                hydrated.fidelity.features
+                    .single { it.feature == "characteristics" }
+                    .let {
+                        it.status shouldBe "mismatch"
+                        it.instanceIds shouldBe listOf(202)
+                    }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("shared exile hydrates each card into its owner's exile") {
+            val shockGrpId = TestCardRegistry.ensureCardRegistered("Shock")
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .addZones(ZoneInfo.newBuilder().setZoneId(29).setType(ZoneType.Exile))
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(shockGrpId)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(29)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Instant),
+                    ).addGameObjects(creatureObject(202, bearGrpId, 2).setZoneId(29))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                assertSoftly {
+                    game.players[0]
+                        .getZone(ForgeZoneType.Exile)
+                        .cards
+                        .map { it.name } shouldBe listOf("Shock")
+                    game.players[1]
+                        .getZone(ForgeZoneType.Exile)
+                        .cards
+                        .map { it.name } shouldBe listOf("Grizzly Bears")
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("only permanents the snapshot marks as entered this turn count as entered") {
+            val goddricGrpId = TestCardRegistry.ensureCardRegistered("Goddric, Cloaked Reveler")
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        creatureObject(201, goddricGrpId, 1)
+                            .addSuperTypes(wotc.mtgo.gre.external.messaging.Messages.SuperType.Legendary)
+                            .addSubtypes(SubType.Human)
+                            .addSubtypes(SubType.Noble)
+                            .power(3, 3),
+                    ).addGameObjects(creatureObject(202, bearGrpId, 1))
+                    .addGameObjects(creatureObject(203, bearGrpId, 1))
+                    .addGameObjects(creatureObject(204, bearGrpId, 1))
+                    .addPersistentAnnotations(
+                        AnnotationInfo
+                            .newBuilder()
+                            .setId(310)
+                            .addType(AnnotationType.EnteredZoneThisTurn)
+                            .setAffectorId(7)
+                            .addAffectedIds(204),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val battlefield =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[0]
+                        .getZone(ForgeZoneType.Battlefield)
+                val goddric = battlefield.cards.single { it.name == "Goddric, Cloaked Reveler" }
+                assertSoftly {
+                    goddric.type.hasSubtype("Dragon") shouldBe false
+                    goddric.hasKeyword("Flying") shouldBe false
+                    battlefield.getCardsAddedThisTurn(null).map { hydrated.bridge.peekInstanceId(ForgeCardId(it.id)) } shouldBe
+                        listOf(InstanceId(204))
+                    hydrated.fidelity.features
+                        .single { it.feature == "characteristics" }
+                        .status shouldBe "carried"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("creature holding lethal marked damage stays on the battlefield with its Equipment") {
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val swordGrpId = TestCardRegistry.ensureCardRegistered("Short Sword")
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(creatureObject(201, bearGrpId, 1).power(3, 3).setDamage(5))
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(202)
+                            .setGrpId(swordGrpId)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Artifact_a80b)
+                            .addSubtypes(SubType.Equipment),
+                    ).addPersistentAnnotations(attachmentAnnotation(202, 201))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val battlefield =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[0]
+                        .getZone(ForgeZoneType.Battlefield)
+                val bear = battlefield.cards.single { it.name == "Grizzly Bears" }
+                val sword = battlefield.cards.single { it.name == "Short Sword" }
+                assertSoftly {
+                    sword.entityAttachedTo shouldBe bear
+                    (bear.netPower to bear.netToughness) shouldBe (3 to 3)
+                    bear.damage shouldBe 2
+                    hydrated.fidelity.features.associate { it.feature to it.status }.let {
+                        it["marked_damage"] shouldBe "approximated"
+                        it["attachments"] shouldBe "carried"
+                        it["characteristics"] shouldBe "carried"
+                    }
+                }
             } finally {
                 hydrated.bridge.teardownResources()
             }
@@ -1440,3 +1639,10 @@ private fun battlefieldGsm(zoneId: Int = 7): GameStateMessage.Builder =
         .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
         .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
         .addZones(ZoneInfo.newBuilder().setZoneId(zoneId).setType(ZoneType.Battlefield))
+
+private fun GameObjectInfo.Builder.power(
+    power: Int,
+    toughness: Int,
+): GameObjectInfo.Builder =
+    setPower(Int32Value.newBuilder().setValue(power))
+        .setToughness(Int32Value.newBuilder().setValue(toughness))

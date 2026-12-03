@@ -140,6 +140,7 @@ object SnapshotHydration {
             rebindInstanceIds(puzzle, bridge)
             SnapshotPlacementCorrections.restoreLifeTotals(gsm, bridge)
             projection.clearedNamedCardIds = SnapshotPlacementCorrections.clearSetupNamedCards(idToCardOf(puzzle))
+            SnapshotEnteredThisTurn.restore(gsm, idToCardOf(puzzle), game)
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
@@ -203,6 +204,11 @@ object SnapshotHydration {
         }
     }
 
+    /**
+     * Applies in every projected zone: effects that persist off the battlefield and
+     * characteristic-defining abilities counting hidden or in-flight cards can
+     * leave a hand or graveyard card's printed values different from the GSM.
+     */
     private fun reconcilePowerAndToughness(
         gsm: GameStateMessage,
         puzzle: Puzzle,
@@ -210,7 +216,7 @@ object SnapshotHydration {
         val idToCard = idToCardOf(puzzle)
         for (source in gsm.gameObjectsList) {
             val card = idToCard[source.instanceId] ?: continue
-            if (!card.isInPlay || !isCreature(source)) continue
+            if (!isCreature(source) || card.isInPlay != (source.zoneId in battlefieldZoneIds(gsm))) continue
             val powerDelta = if (source.hasPower()) source.power.value - card.netPower else 0
             val toughnessDelta = if (source.hasToughness()) source.toughness.value - card.netToughness else 0
             if (powerDelta != 0 || toughnessDelta != 0) {
@@ -274,7 +280,9 @@ object SnapshotHydration {
     ) {
         val cards = idToCardOf(puzzle)
         for (source in gsm.gameObjectsList) {
-            if (source.damage > 0) cards[source.instanceId]?.damage = source.damage
+            if (source.damage <= 0) continue
+            val card = cards[source.instanceId] ?: continue
+            card.damage = heldDamage(source, card)
         }
     }
 
@@ -302,7 +310,8 @@ object SnapshotHydration {
 
         fun zoneTypeOf(obj: GameObjectInfo): ZoneType? = zonesById[obj.zoneId]?.type
 
-        fun zoneOwnerOf(obj: GameObjectInfo): Int = zonesById[obj.zoneId]?.ownerSeatId ?: 0
+        // Exile is one shared zone; its cards go to their owner's exile.
+        fun zoneOwnerOf(obj: GameObjectInfo): Int = zonesById[obj.zoneId]?.ownerSeatId?.takeIf { it > 0 } ?: obj.ownerSeatId
 
         fun prefix(seat: Int): String = "p${seat - 1}"
 
@@ -464,6 +473,8 @@ object SnapshotHydration {
                 val cards =
                     objects
                         .filter { zoneTypeOf(it) == zoneType && zoneOwnerOf(it) == seat }
+                        // A face-down exiled card is hidden, and a token there is about to cease to exist.
+                        .filterNot { zoneType == ZoneType.Exile && (it.isFacedown || it.type == GameObjectType.Token) }
                         .mapNotNull(::cardEntry)
                 zoneLine("${prefix(seat)}$key", cards)?.let { lines += it }
             }
@@ -513,11 +524,6 @@ object SnapshotHydration {
         bridge: GameBridge,
     ): SnapshotFidelityReport {
         val idToCard = idToCardOf(puzzle)
-        val damageSources = gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds && it.damage > 0 }
-        val damageMismatchIds =
-            damageSources
-                .filter { source -> idToCard[source.instanceId]?.damage != source.damage }
-                .map { it.instanceId }
         val attachmentMismatchIds =
             buildList {
                 addAll(projection.allAttachmentTargetsByIid.keys - projection.attachmentTargetsByIid.keys)
@@ -539,7 +545,7 @@ object SnapshotHydration {
             gsm.gameObjectsList
                 .filter { source ->
                     val card = idToCard[source.instanceId] ?: return@filter false
-                    hasCharacteristicMismatch(source, card)
+                    hasCharacteristicMismatch(source, card, battlefieldZoneIds(gsm))
                 }.map { it.instanceId }
 
         fun verifiedFeature(
@@ -555,7 +561,7 @@ object SnapshotHydration {
         )
         val features =
             listOf(
-                verifiedFeature("marked_damage", damageSources.size, damageMismatchIds),
+                markedDamageFeature(gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds }, idToCard),
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
                 SnapshotFidelityFeature(
@@ -600,8 +606,10 @@ object SnapshotHydration {
     private fun hasCharacteristicMismatch(
         source: GameObjectInfo,
         card: forge.game.card.Card,
+        battlefieldZoneIds: Set<Int>,
     ): Boolean =
-        visibleTypeOf(source)?.matches(card.type) == false ||
+        (card.isInPlay != (source.zoneId in battlefieldZoneIds) && !awaitsZeroToughnessDeath(source)) ||
+            visibleTypeOf(source)?.matches(card.type) == false ||
             (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
             (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
 
@@ -839,4 +847,61 @@ private fun permanentFaceEntry(name: String): String {
         CardSplitType.Meld -> rules.meldWith.takeIf { it.isNotEmpty() }?.let { "$front|Meld:${it.replace(',', '^')}" } ?: name
         else -> name
     }
+}
+
+/**
+ * A creature still on the battlefield with lethal damage is waiting for state-based
+ * actions, which the GSM shows have not run yet. Holding its damage one below
+ * toughness keeps it, and everything attached to it, on the board the pending
+ * prompt was asked about.
+ */
+private fun heldDamage(
+    source: GameObjectInfo,
+    card: forge.game.card.Card,
+): Int =
+    if (card.isInPlay && card.isCreature && !card.hasKeyword(Keyword.INDESTRUCTIBLE) && source.damage >= card.netToughness) {
+        (card.netToughness - 1).coerceAtLeast(0)
+    } else {
+        source.damage
+    }
+
+/** A 0-toughness creature mid-resolution (an Army awaiting its counters) is removed by the next state check either way. */
+private fun awaitsZeroToughnessDeath(source: GameObjectInfo): Boolean =
+    wotc.mtgo.gre.external.messaging.Messages.CardType.Creature in source.cardTypesList &&
+        source.hasToughness() &&
+        source.toughness.value <= 0
+
+private fun battlefieldZoneIds(gsm: GameStateMessage): Set<Int> =
+    gsm.zonesList.filter { it.type == ZoneType.Battlefield }.mapTo(mutableSetOf()) { it.zoneId }
+
+/** Marked damage matches the GSM, or is held below toughness by [heldDamage] (approximated). */
+private fun markedDamageFeature(
+    projected: List<GameObjectInfo>,
+    cards: Map<Int, forge.game.card.Card>,
+): SnapshotFidelityFeature {
+    val sources = projected.filter { it.damage > 0 }
+    val mismatchIds =
+        sources
+            .filter { source -> cards[source.instanceId].let { it == null || it.damage != heldDamage(source, it) } }
+            .map { it.instanceId }
+    val heldIds =
+        sources.filter { source -> cards[source.instanceId].let { it != null && it.damage < source.damage } }.map { it.instanceId } -
+            mismatchIds.toSet()
+    return SnapshotFidelityFeature(
+        feature = "marked_damage",
+        status =
+            when {
+                mismatchIds.isNotEmpty() -> "mismatch"
+                heldIds.isNotEmpty() -> "approximated"
+                else -> "carried"
+            },
+        count = sources.size,
+        detail =
+            when {
+                mismatchIds.isNotEmpty() -> "${mismatchIds.size} failed post-hydration verification"
+                heldIds.isNotEmpty() -> "${heldIds.size} lethal, held below toughness until state-based actions"
+                else -> null
+            },
+        instanceIds = mismatchIds.ifEmpty { heldIds },
+    )
 }
