@@ -144,12 +144,13 @@ object SnapshotHydration {
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
+            // Statics that read combat roles must apply before power and toughness are reconciled.
+            restoreCombatState(gsm, puzzle, bridge, consultSeat)
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
             enforceTapState(gsm, puzzle)
             restoreMarkedDamage(gsm, puzzle)
             projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
-            restoreCombatState(gsm, puzzle, bridge, consultSeat)
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
         }

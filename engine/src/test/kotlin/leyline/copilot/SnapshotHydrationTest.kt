@@ -626,6 +626,67 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("attacker keeps its visible power under a static that boosts attacking creatures") {
+            val battlementsGrpId = TestCardRegistry.ensureCardRegistered("Warded Battlements")
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .setTurnInfo(
+                        TurnInfo
+                            .newBuilder()
+                            .setPhase(Phase.Combat_a549)
+                            .setStep(Step.DeclareAttack_a2cb)
+                            .setTurnNumber(3)
+                            .setActivePlayer(1)
+                            .setDecisionPlayer(1),
+                    ).addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(battlementsGrpId)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Artifact_a80b)
+                            .addCardTypes(CardType.Creature)
+                            .addSubtypes(SubType.Wall)
+                            .power(0, 4),
+                    ).addGameObjects(
+                        creatureObject(202, bearGrpId, 1)
+                            .power(5, 2)
+                            .setIsTapped(true)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(2)),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val bear =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[0]
+                        .getZone(ForgeZoneType.Battlefield)
+                        .cards
+                        .single { it.name == "Grizzly Bears" }
+                assertSoftly {
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .combat
+                        .shouldNotBeNull()
+                        .isAttacking(bear) shouldBe true
+                    (bear.netPower to bear.netToughness) shouldBe (5 to 2)
+                    hydrated.fidelity.features
+                        .single { it.feature == "characteristics" }
+                        .status shouldBe "carried"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("shared exile hydrates each card into its owner's exile") {
             val shockGrpId = TestCardRegistry.ensureCardRegistered("Shock")
             val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
