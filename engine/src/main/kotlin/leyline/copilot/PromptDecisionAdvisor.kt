@@ -574,17 +574,21 @@ internal object PromptDecisionValidator {
     /**
      * Rows from several groups answer only a request no single group can satisfy. Each row names
      * an offered group once, echoes its `maxSelect` and stays within it. The total reaches
-     * `minFind`, or, under `AllowFailToFind_Zero`, names every offered card when they are fewer.
+     * `minFind`, may fall short under `AllowFailToFind_Any`, and under `AllowFailToFind_Zero`
+     * falls short only by naming every offered card.
      */
     private fun acrossGroupsIsValid(
         req: SearchFromGroupsReq,
         rows: List<SimDecision.GroupedSearch>,
     ): Boolean {
-        if (!DefaultDecisions.needsSeveralGroups(req) || rows.size < 2) return false
+        if (!DefaultDecisions.noGroupSuppliesMinFind(req) || rows.isEmpty()) return false
         val found = rows.flatMap { it.itemsFound }
         val offered = req.groupsList.sumOf(DefaultDecisions::groupCapacity)
         val max = if (req.maxFind > 0) req.maxFind else req.minFind
-        val enough = found.size >= req.minFind || (req.allowFailToFind == AllowFailToFind.Zero && found.size == offered)
+        val enough =
+            found.size >= req.minFind ||
+                req.allowFailToFind == AllowFailToFind.Any ||
+                (req.allowFailToFind == AllowFailToFind.Zero && found.size == offered)
         return enough &&
             found.size <= max &&
             found.distinct().size == found.size &&

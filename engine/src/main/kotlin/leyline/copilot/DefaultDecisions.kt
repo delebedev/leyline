@@ -57,7 +57,7 @@ internal object DefaultDecisions {
     fun groupedSearch(msg: GREToClientMessage): SimDecision {
         val req = msg.searchFromGroupsReq
         if (findsNothing(req)) return SimDecision.GroupedSearchFindNothing
-        if (needsSeveralGroups(req)) return acrossGroups(req)
+        if (noGroupSuppliesMinFind(req)) return acrossGroups(req)
         val group =
             req.groupsList.firstOrNull()
                 ?: return SimDecision.GroupedSearch(0, emptyList(), 0)
@@ -69,8 +69,8 @@ internal object DefaultDecisions {
     fun groupCapacity(group: Group): Int = group.idsCount.coerceAtMost(group.maxSelect)
 
     /** A request with groups none of which can supply `minFind` alone, such as one-card groups of different names. */
-    fun needsSeveralGroups(req: SearchFromGroupsReq): Boolean =
-        req.groupsCount > 1 && req.groupsList.all { groupCapacity(it) < req.minFind }
+    fun noGroupSuppliesMinFind(req: SearchFromGroupsReq): Boolean =
+        req.groupsCount > 0 && req.groupsList.all { groupCapacity(it) < req.minFind }
 
     /**
      * Fill groups in request order, each up to its capacity, until `maxFind` cards are found.

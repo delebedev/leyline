@@ -258,6 +258,20 @@ class PromptDecisionAdvisorTest :
             advisor
                 .decide(oneCardGroups(listOf(369, 351, 359), AllowFailToFind.None_a8f7))
                 .shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
+
+            val anyShort = oneCardGroups(listOf(369, 351, 359), AllowFailToFind.Any)
+            advisor.decide(anyShort).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe rows(listOf(369, 351, 359))
+            PromptDecisionValidator.isValid(anyShort, rows(listOf(369, 351))) shouldBe true
+
+            val single = oneCardGroups(listOf(369))
+            advisor.decide(single).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe rows(listOf(369))
+
+            val oneNonEmpty =
+                oneCardGroups(listOf(369, 351))
+                    .toBuilder()
+                    .apply { searchFromGroupsReqBuilder.getGroupsBuilder(1).clearIds() }
+                    .build()
+            advisor.decide(oneNonEmpty).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe rows(listOf(369))
         }
 
         test("grouped search across groups rejects rows a single group could answer or the request did not offer") {
