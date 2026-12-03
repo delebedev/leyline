@@ -26,10 +26,11 @@ object SnapshotConsult {
         seat: Int,
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
+        deckCards: List<Int>? = null,
     ): SnapshotDecisionConsult {
         val hydrated =
             try {
-                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
+                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings, deckCards)
             } catch (
                 @Suppress("TooGenericExceptionCaught") thrown: Throwable,
             ) {
@@ -68,7 +69,8 @@ object SnapshotConsult {
     }
 
     /**
-     * Consult the decision stack about [prompt] given [gsm]. Never throws for
+     * Consult the decision stack about [prompt] given [gsm]. [deckCards], one grpId per
+     * copy in the consulting seat's deck, rebuilds that seat's library. Never throws for
      * hydration or decision-layer failures — those surface as an `unrealizable`
      * proposal, with an `unsafe` fidelity grade when the board could not be
      * rebuilt; eval is null when the evaluator itself fails.
@@ -79,10 +81,11 @@ object SnapshotConsult {
         seat: Int,
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
+        deckCards: List<Int>? = null,
     ): ConsultResponse {
         val hydrated =
             try {
-                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
+                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings, deckCards)
             } catch (
                 @Suppress("TooGenericExceptionCaught") thrown: Throwable,
             ) {

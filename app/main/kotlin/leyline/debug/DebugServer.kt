@@ -354,6 +354,8 @@ class DebugServer(
     /**
      * `POST /api/copilot-consult` consults supplied state and returns `{proposal, eval, fidelity, blind}`;
      * `blind` is null unless the board was unusable and the request alone allows an answer.
+     * Body: `{seat, gameState, prompt?, deckCards?}`; `deckCards` lists the consulting
+     * seat's deck as one grpId per copy.
      */
     private fun serveCopilotConsult(ex: HttpExchange) {
         val repo = cardRepositoryProvider?.invoke()
@@ -399,7 +401,21 @@ class DebugServer(
                     .also { parser.merge(protoJson(promptJson, GREToClientMessage.getDescriptor()), it) }
                     .build()
             }
-        val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo)
+        // Optional: one grpId per copy in the consulting seat's deck.
+        val deckCardsJson = root["deckCards"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+        val deckCards =
+            (deckCardsJson as? kotlinx.serialization.json.JsonArray)?.map {
+                (it as? kotlinx.serialization.json.JsonPrimitive)?.takeUnless { p -> p.isString }?.content?.toIntOrNull()
+            }
+        if (deckCardsJson != null && (deckCards == null || null in deckCards)) {
+            respond(ex, 400, "application/json; charset=utf-8", """{"error":"deckCards must be an array of integer grpIds"}""")
+            return
+        }
+        if (deckCards != null && seat !in 1..2) {
+            respond(ex, 400, "application/json; charset=utf-8", """{"error":"deckCards needs seat 1 or 2"}""")
+            return
+        }
+        val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo, deckCards = deckCards?.filterNotNull())
         respondJson(ex, json.encodeToString(result))
     }
 

@@ -54,8 +54,10 @@ import forge.game.card.CounterType as ForgeCounterType
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
  *   provenance and duration remain approximate
- * - libraries are placeholder cards: contents are hidden information and no
- *   consult family implemented so far depends on library order
+ * - libraries ([SnapshotLibrary]): with the consulting seat's deck list, its
+ *   library is the deck minus the cards seen elsewhere, in a seeded order; the
+ *   opponent's library, and both without a deck list, are filler cards. No consult
+ *   family implemented so far depends on library order
  *
  * A lossy snapshot degrades one proposal, never a game: the next consult
  * re-hydrates from the then-current state.
@@ -63,8 +65,6 @@ import forge.game.card.CounterType as ForgeCounterType
 object SnapshotHydration {
     private val log = LoggerFactory.getLogger(SnapshotHydration::class.java)
 
-    private const val LIBRARY_FILLER_CARD = "Mountain"
-    private const val LIBRARY_FILLER_COUNT = 5
     private const val FACE_DOWN_CARD_NAME = "Face-down creature"
 
     /**
@@ -83,9 +83,11 @@ object SnapshotHydration {
         consultSeat: Int,
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
+        deckCards: List<Int>? = null,
     ): HydratedSnapshot {
         val projection = project(gsm, consultSeat, cardRepository)
-        val lines = projection.lines
+        val library = SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository)
+        val lines = projection.lines + library.lines
         log.info("Hydrating snapshot from {} state lines", lines.size)
         GameBootstrap.initializeLocalization()
         val bridge =
@@ -120,7 +122,7 @@ object SnapshotHydration {
             )
             return HydratedSnapshot(
                 bridge = bridge,
-                fidelity = verifyFidelity(gsm, puzzle, projection, bridge),
+                fidelity = verifyFidelity(gsm, puzzle, projection, bridge).withLibrary(library.features),
             )
         } catch (failure: Throwable) {
             bridge.teardownResources()
@@ -310,7 +312,9 @@ object SnapshotHydration {
         gsm: GameStateMessage,
         consultSeat: Int,
         cardRepository: CardRepository,
-    ): List<String> = project(gsm, consultSeat, cardRepository).lines
+        deckCards: List<Int>? = null,
+    ): List<String> =
+        project(gsm, consultSeat, cardRepository).lines + SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository).lines
 
     @Suppress("CyclomaticComplexMethod", "LongMethod") // One projection transaction keeps shared identity sets local.
     private fun project(
@@ -498,11 +502,6 @@ object SnapshotHydration {
                 zoneLine("${prefix(seat)}$key", cards)?.let { lines += it }
             }
         }
-
-        // Libraries: hidden information — placeholder cards keep draws legal.
-        val filler = List(LIBRARY_FILLER_COUNT) { LIBRARY_FILLER_CARD }.joinToString(";")
-        lines += "humanlibrary=$filler"
-        lines += "ailibrary=$filler"
 
         val dynamicEffectCount =
             gsm.persistentAnnotationsList.count { ann ->
@@ -972,3 +971,11 @@ private fun unnamedExileFeature(
         instanceIds = ids,
     )
 }
+
+/** With a deck list, [SnapshotLibrary] reports the library contents and order in place of the filler note. */
+private fun SnapshotFidelityReport.withLibrary(libraryFeatures: List<SnapshotFidelityFeature>?): SnapshotFidelityReport =
+    if (libraryFeatures == null) {
+        this
+    } else {
+        copy(features = features.flatMap { if (it.feature == "library_order") libraryFeatures else listOf(it) })
+    }
