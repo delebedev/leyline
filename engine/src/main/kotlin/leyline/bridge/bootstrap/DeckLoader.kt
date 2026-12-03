@@ -1,5 +1,7 @@
 package leyline.bridge.bootstrap
 
+import forge.card.ColorSet
+import forge.card.MagicColor
 import forge.deck.Deck
 import forge.deck.DeckRecognizer
 import forge.item.PaperCard
@@ -24,11 +26,44 @@ object DeckLoader {
     fun load(
         source: DeckSource,
         nameByGrpId: (Int) -> String? = { null },
-    ): Deck =
-        when (source) {
-            is DeckSource.Cards -> buildFromCards(source.cards, nameByGrpId)
-            is DeckSource.ForgeText -> buildFromForgeText(source.text)
+    ): Deck {
+        val deck =
+            when (source) {
+                is DeckSource.Cards -> buildFromCards(source.cards, nameByGrpId)
+                is DeckSource.ForgeText -> buildFromForgeText(source.text)
+            }
+        circleDeckConstructionColors(deck)
+        return deck
+    }
+
+    /**
+     * Fill the colors a card circles "as you create your deck" (Forge `SETCOLORID`,
+     * e.g. Cryptic Spires). Deck sources carry no such choice, and Forge chooses it
+     * in pregame only for an AI controller, so every seat gets the deck's most
+     * prominent colors: copies per color across main deck and command zone, ties in
+     * WUBRG order. Cards that already carry marked colors keep them.
+     */
+    private fun circleDeckConstructionColors(deck: Deck) {
+        val cards =
+            listOf(ForgeDeckSection.Main, ForgeDeckSection.Commander)
+                .mapNotNull { deck[it] }
+                .flatMap { it.toFlatList() }
+        val byProminence =
+            MagicColor.WUBRG.sortedByDescending { color ->
+                cards.count { it.rules.color.hasAnyColor(color.toInt()) }
+            }
+        for ((_, pool) in deck) {
+            val unmarked =
+                pool
+                    .filter { (card, _) -> card.rules.setColorID > 0 && card.markedColors == null }
+                    .map { it.key to it.value }
+            for ((card, count) in unmarked) {
+                val circled = ColorSet.fromMask(byProminence.take(card.rules.setColorID).fold(0) { mask, c -> mask or c.toInt() })
+                pool.remove(card, count)
+                pool.add(card.copyWithMarkedColors(circled), count)
+            }
         }
+    }
 
     private fun buildFromCards(
         cards: DeckCards,

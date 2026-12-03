@@ -287,6 +287,24 @@ class LandManaTest :
             }
         }
 
+        test("Cryptic Spires from the player's deck offers its two circled colors") {
+            val board = startGameAtMain1(deckList = "40 Cryptic Spires")
+            val spires = board.human.hand.card("Cryptic Spires")
+            moveToBattlefield(spires, board.game)
+            spires.setTapped(false)
+
+            val selection =
+                ActionMapper
+                    .buildFromSnapshot(1, GsmSnapshot.capture(board.game, board.bridge, "test", 0), board.bridge)
+                    .ofType(ActionType.ActivateMana)
+                    .single { it.instanceId == board.bridge.instanceId(spires.id) }
+                    .manaSelectionsList
+                    .single()
+
+            selection.optionsList.map { it.selectedColor } shouldContainExactlyInAnyOrder
+                listOf(ManaColor.White_afc9, ManaColor.Blue_afc9)
+        }
+
         // Orzhov Signet makes {W}{B} together; Sol Ring makes {C}{C}.
         for ((source, mana) in listOf(
             "Orzhov Signet" to listOf(ManaColor.White_afc9 to 1, ManaColor.Black_afc9 to 1),
