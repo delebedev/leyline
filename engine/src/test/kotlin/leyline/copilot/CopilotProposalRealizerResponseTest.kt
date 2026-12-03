@@ -225,6 +225,18 @@ class CopilotProposalRealizerResponseTest :
             group.idsList shouldBe listOf(105)
         }
 
+        test("grouped search across groups echoes one row per group in order") {
+            val decision =
+                SimDecision.GroupedSearchAcrossGroups(
+                    listOf(SimDecision.GroupedSearch(5005, listOf(369), 1), SimDecision.GroupedSearch(5006, listOf(351), 1)),
+                )
+            val response = bytesOf(decision, respId = 77).single()
+            response.type shouldBe ClientMessageType.SearchFromGroupsResp_097b
+            response.respId shouldBe 77
+            response.searchFromGroupsResp.groupsList.map { Triple(it.groupId, it.idsList, it.maxSelect) } shouldBe
+                listOf(Triple(5005, listOf(369), 1), Triple(5006, listOf(351), 1))
+        }
+
         test("grouped search finding nothing sends a response with no groups") {
             assertSoftly(bytesOf(SimDecision.GroupedSearchFindNothing, respId = 77).single()) {
                 type shouldBe ClientMessageType.SearchFromGroupsResp_097b

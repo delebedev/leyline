@@ -286,7 +286,7 @@ class MatchSearchInteractionRuntimeTest :
                 coordinator.acceptSettled(leyline.testkit.searchResp(listOf(req.groupsList[0].idsList[0])), published.gameStateId) shouldBe
                     false
                 coordinator.acceptSettled(
-                    // protocol: SearchFromGroupsReq.resp-group
+                    // protocol: SearchFromGroupsReq.resp-offered-rows
                     leyline.testkit.groupedSearchResp(9000, listOf(req.groupsList[0].idsList[0]), 1),
                     published.gameStateId,
                 ) shouldBe
@@ -296,6 +296,7 @@ class MatchSearchInteractionRuntimeTest :
                     published.gameStateId,
                 ) shouldBe false
                 coordinator.acceptSettled(
+                    // protocol: SearchFromGroupsReq.resp-one-group
                     groupedRows(req.groupsList[0], req.groupsList[1]),
                     published.gameStateId,
                 ) shouldBe false

@@ -203,6 +203,114 @@ class PromptDecisionAdvisorTest :
             PromptDecisionValidator.isValid(offered, SimDecision.GroupedSearchFindNothing) shouldBe false
         }
 
+        test("grouped search that needs more cards than any group holds finds one row per group") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
+
+            fun oneCardGroups(
+                ids: List<Int>,
+                allowFailToFind: AllowFailToFind = AllowFailToFind.Zero,
+            ) = GREToClientMessage
+                .newBuilder()
+                .setType(GREMessageType.SearchFromGroupsReq_695e)
+                .setSearchFromGroupsReq(
+                    SearchFromGroupsReq
+                        .newBuilder()
+                        .setMinFind(4)
+                        .setMaxFind(4)
+                        .setGroupingStyle(GroupingStyle.SingleGroup)
+                        .setAllowFailToFind(allowFailToFind)
+                        .addAllGroups(
+                            ids.mapIndexed { index, id ->
+                                Group
+                                    .newBuilder()
+                                    .setGroupId(5004 + index)
+                                    .setMaxSelect(1)
+                                    .addIds(id)
+                                    .build()
+                            },
+                        ),
+                ).build()
+
+            fun rows(ids: List<Int>) =
+                SimDecision.GroupedSearchAcrossGroups(
+                    ids.mapIndexed {
+                        index,
+                        id,
+                        ->
+                        SimDecision.GroupedSearch(5004 + index, listOf(id), 1)
+                    },
+                )
+
+            val exactlyFour = advisor.decide(oneCardGroups(listOf(428, 400, 423, 387))).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+            exactlyFour.decision shouldBe rows(listOf(428, 400, 423, 387))
+            exactlyFour.note shouldBe null
+
+            val five = advisor.decide(oneCardGroups(listOf(273, 248, 267, 278, 290))).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+            five.decision shouldBe rows(listOf(273, 248, 267, 278))
+            five.note shouldBe "unconsidered: the first offered groups in request order; no choice was weighed"
+
+            val three = oneCardGroups(listOf(369, 351, 359))
+            val allThree = advisor.decide(three).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+            allThree.decision shouldBe rows(listOf(369, 351, 359))
+            allThree.note shouldBe null
+            PromptDecisionValidator.isValid(three, rows(listOf(369, 351))) shouldBe false
+
+            advisor
+                .decide(oneCardGroups(listOf(369, 351, 359), AllowFailToFind.None_a8f7))
+                .shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
+        }
+
+        test("grouped search across groups rejects rows a single group could answer or the request did not offer") {
+            val wideGroup =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SearchFromGroupsReq_695e)
+                    .setSearchFromGroupsReq(
+                        SearchFromGroupsReq
+                            .newBuilder()
+                            .setMinFind(2)
+                            .setMaxFind(2)
+                            .setGroupingStyle(GroupingStyle.SingleGroup)
+                            .addGroups(
+                                Group
+                                    .newBuilder()
+                                    .setGroupId(7)
+                                    .setMaxSelect(2)
+                                    .addIds(101)
+                                    .addIds(102),
+                            ).addGroups(
+                                Group
+                                    .newBuilder()
+                                    .setGroupId(8)
+                                    .setMaxSelect(1)
+                                    .addIds(103),
+                            ),
+                    ).build()
+            val across =
+                SimDecision.GroupedSearchAcrossGroups(
+                    listOf(SimDecision.GroupedSearch(7, listOf(101), 2), SimDecision.GroupedSearch(8, listOf(103), 1)),
+                )
+            PromptDecisionValidator.isValid(wideGroup, across) shouldBe false
+
+            val narrow =
+                wideGroup
+                    .toBuilder()
+                    .apply {
+                        searchFromGroupsReqBuilder
+                            .getGroupsBuilder(0)
+                            .setMaxSelect(1)
+                            .clearIds()
+                            .addIds(101)
+                    }.build()
+            PromptDecisionValidator.isValid(narrow, across.copy(rows = across.rows.map { it.copy(maxSelect = 1) })) shouldBe true
+            PromptDecisionValidator.isValid(
+                narrow,
+                SimDecision.GroupedSearchAcrossGroups(
+                    listOf(SimDecision.GroupedSearch(7, listOf(101), 1), SimDecision.GroupedSearch(7, listOf(103), 1)),
+                ),
+            ) shouldBe false
+        }
+
         test("prompt-derived decisions reject incomplete or constrained legal domains") {
             val groupedSearch =
                 GREToClientMessage

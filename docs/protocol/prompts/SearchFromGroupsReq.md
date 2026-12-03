@@ -26,9 +26,11 @@ Enum values below are written without their type prefix: `SingleGroup` is
 |---|---|
 | `zonesToSearch` | The zone IDs searched. |
 | `groups` | One row per group: `groupId`, the legal `ids` in that group, and `maxSelect`, the most cards that may come from it. |
-| `groupingStyle` | How a selection may span groups. `SingleGroup`: every card found comes from one group. |
+| `groupingStyle` | How a selection may span groups. `SingleGroup`: every card found comes from one group, unless no group can supply `minFind` alone (see Response). |
+| `minFind` | The fewest cards found in total; absent when it is zero. |
 | `maxFind` | The most cards found in total. |
-| `allowFailToFind` | `Any` when the searcher may find nothing. |
+| `allowFailToFind` | `Any` when the searcher may find nothing. `Zero` is sent with searches for an exact number of cards. |
+| `additionalZones` | Further zones searched besides `zonesToSearch`, such as the cards outside the game. |
 | `sourceId` | The spell performing the search. |
 
 A `groupId` identifies a group within one request only. Two requests for the
@@ -48,6 +50,11 @@ in [the message stream](../stream/messages.md#Messages.resp-correlates).
 |---|---|
 | `searchFromGroupsResp.groups` | The group searched, echoed with its `groupId` and `maxSelect`, and `ids` narrowed to the cards found. An empty `groups` is accepted as finding nothing in a request that offers no groups. |
 
+A search for several cards that must differ, for example four cards with
+different names, offers one group per distinct card, each with `maxSelect=1`.
+No group can supply `minFind` alone there, so the answer names one row per
+group it finds a card in.
+
 ## Lifecycle
 
 1. The spell resolves and a GSM publishes the searched cards to the searcher.
@@ -62,10 +69,19 @@ in [the message stream](../stream/messages.md#Messages.resp-correlates).
   The request `MUST` carry `allowCancel=AllowCancel_No`.
 - <a id="SearchFromGroupsReq.disjoint-groups"></a>**SearchFromGroupsReq.disjoint-groups.**
   A card ID `MUST NOT` appear in more than one group of a request.
-- <a id="SearchFromGroupsReq.resp-group"></a>**SearchFromGroupsReq.resp-group.**
-  Under `SingleGroup`, the server `MUST NOT` apply a response that names more
-  than one group, a `groupId` the request did not offer, a card outside that
-  group's `ids`, or more cards than the group's `maxSelect` or `maxFind`.
+- <a id="SearchFromGroupsReq.resp-offered-rows"></a>**SearchFromGroupsReq.resp-offered-rows.**
+  The server `MUST NOT` apply a response with a row naming a `groupId` the
+  request did not offer, a card outside that group's `ids`, or more cards than
+  the group's `maxSelect`, or with more cards in total than `maxFind`.
+- <a id="SearchFromGroupsReq.resp-one-group"></a>**SearchFromGroupsReq.resp-one-group.**
+  Under `SingleGroup`, when some offered group can supply `minFind` alone, the
+  server `MUST NOT` apply a response that names more than one group.
+- <a id="SearchFromGroupsReq.resp-across-groups"></a>**SearchFromGroupsReq.resp-across-groups.**
+  *(provisional)* Under `SingleGroup`, when every offered group holds fewer
+  cards than `minFind`, the server `MUST` accept a response with one row per
+  group it finds cards in, each echoing its `groupId` and `maxSelect`, that
+  reaches `minFind` in total. This is grounded for requests of one-card groups
+  only.
 - <a id="SearchFromGroupsReq.resp-find-nothing"></a>**SearchFromGroupsReq.resp-find-nothing.**
   *(provisional)* For a `SingleGroup` request that carries no `groups`, with
   `allowFailToFind=Any` and `minFind=0`, the server `MUST` accept a
@@ -74,6 +90,11 @@ in [the message stream](../stream/messages.md#Messages.resp-correlates).
   not covered.
 
 ## Open points
+
+- Under `AllowFailToFind_Zero`, when the groups together hold fewer cards than
+  `minFind`, is a response naming every offered card accepted, or must the
+  searcher find nothing?
+- What exactly does `AllowFailToFind_Zero` allow, compared with `Any`?
 
 - What does the client itself send when the searcher finds nothing: no
   groups, or a group row with no `ids`?

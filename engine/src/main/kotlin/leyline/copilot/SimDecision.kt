@@ -81,6 +81,13 @@ internal sealed interface SimDecision {
         override val kind: String = "grouped-search:$groupId"
     }
 
+    /** Cards found in several groups of one grouped search, one row per group in request order. */
+    data class GroupedSearchAcrossGroups(
+        val rows: List<GroupedSearch>,
+    ) : SimDecision {
+        override val kind: String = "grouped-search-across:${rows.joinToString("+") { it.groupId.toString() }}"
+    }
+
     /** Find nothing in a grouped search that offers no groups: a response carrying no groups. */
     data object GroupedSearchFindNothing : SimDecision {
         override val kind: String = "grouped-search-find-nothing"
