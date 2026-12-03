@@ -45,11 +45,13 @@ Enum values below are written without their type prefix: `Player` is
 
 ## Attack requirements
 
-When a creature must attack and nothing is declared yet, `attackers` holds
-only the rows of the creatures that must attack, each with `mustAttack`;
-`qualifiedAttackers` still lists every creature that may attack, and
-`canSubmitAttackers` is absent. The client declares a required creature, or
-uses `autoDeclare`, before anything else. The echo then lists a row for every
+This section covers creatures that attack each combat if able and have no
+attack cost. When such a creature exists and nothing is declared yet,
+`attackers` holds only the rows of the creatures that must attack, each with
+`mustAttack`; `qualifiedAttackers` still lists every creature that may
+attack, and `canSubmitAttackers` is absent. The client declares the required
+creatures, one row at a time or with `autoDeclare`, before anything else.
+Once every required creature is declared, the echo lists a row for every
 qualified creature, keeps `mustAttack` on the required ones and carries
 `canSubmitAttackers=true`. A `SubmitAttackersReq` sent while a requirement
 can still be met is refused with an `IllegalRequest` whose reason is
@@ -166,6 +168,8 @@ The response rule shared by every request applies here:
   list a creature that `attackers` does not?
 - How do requirements that name a player or planeswalker to attack, and
   requirements with an optional attack cost, show in the request?
+- With several creatures that must attack, what does the echo carry after
+  only some of them are declared?
 - Can a battle be a damage recipient, and with which `DamageRecType`?
 - When another player controls the active player's turn (CR 723), is the
   request sent to that player's seat?
