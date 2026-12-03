@@ -563,7 +563,8 @@ class SnapshotConsultTest :
 
         test("a counter selection with no remove-counter cost to ask takes the fewest counters, marked") {
             // protocol: SelectCountersReq. Without a source card there is nothing to ask.
-            val result = SnapshotConsult.consult(walkerGsm(), counterPrompt(cardId = null), 1, TestCardRegistry.repo)
+            val prompt = counterPrompt(cardId = null, allowCancel = AllowCancel.No_a526)
+            val result = SnapshotConsult.consult(walkerGsm(), prompt, 1, TestCardRegistry.repo)
 
             assertSoftly(result.proposal) {
                 intent shouldBe "select_counters"
@@ -571,6 +572,28 @@ class SnapshotConsultTest :
             }
             decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsList shouldBe
                 listOf(counterPair(CounterType.P1P1, 1))
+        }
+
+        test("a counter selection the seat may decline gets no unweighed removal") {
+            // protocol: SelectCountersReq. Without a source card Forge AI cannot weigh removing against declining.
+            SnapshotConsult.consult(walkerGsm(), counterPrompt(cardId = null), 1, TestCardRegistry.repo).proposal.intent shouldBe
+                "unrealizable"
+        }
+
+        test("a counter selection that accepts none takes none, marked") {
+            // protocol: SelectCountersReq. An empty selection is the fewest counters a request with minSel 0 accepts.
+            val prompt =
+                counterPrompt(cardId = null, allowCancel = AllowCancel.No_a526)
+                    .toBuilder()
+                    .apply { selectCountersReqBuilder.setMinSel(0) }
+                    .build()
+            val result = SnapshotConsult.consult(walkerGsm(), prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_counters"
+                reason shouldBe "unconsidered: the fewest counters the request accepts; no choice was weighed"
+            }
+            decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsCount shouldBe 0
         }
 
         test("a counter selection with too few counters offered gets no answer") {
@@ -1466,14 +1489,17 @@ private fun walkerGsm(): GameStateMessage =
         .build()
 
 /** "Remove a counter from this creature" for seat 1, naming [cardId] as its source when given. */
-private fun counterPrompt(cardId: Int?): GREToClientMessage =
+private fun counterPrompt(
+    cardId: Int?,
+    allowCancel: AllowCancel = AllowCancel.Continue,
+): GREToClientMessage =
     GREToClientMessage
         .newBuilder()
         .setType(GREMessageType.SelectCountersReq_695e)
         .setGameStateId(142)
         .setMsgId(188)
         .addSystemSeatIds(1)
-        .setAllowCancel(AllowCancel.Continue)
+        .setAllowCancel(allowCancel)
         .apply { cardId?.let { setPrompt(leyline.game.bundle.promptWithCardId(promptId = 15539, cardId = it)) } }
         .setSelectCountersReq(
             SelectCountersReq

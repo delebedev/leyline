@@ -204,8 +204,12 @@ internal object CopilotProposalRealizer {
             is SimDecision.SelectCounters ->
                 withResponses(
                     base("select_counters", promptType, seat).copy(
-                        targets = decision.selections.map { resolve.resolve(it.instanceId) },
-                        responseIds = decision.selections.map { it.instanceId },
+                        targets =
+                            decision.selections
+                                .map { it.instanceId }
+                                .distinct()
+                                .map(resolve::resolve),
+                        responseIds = decision.selections.map { it.instanceId }.distinct(),
                     ),
                     listOf(
                         message(ClientMessageType.SelectCountersResp_097b, gsId, seat, respId) {

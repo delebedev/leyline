@@ -17,6 +17,7 @@ import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardLists
 import forge.game.combat.Combat
+import forge.game.cost.Cost
 import forge.game.cost.CostExile
 import forge.game.cost.CostPart
 import forge.game.cost.CostRemoveAnyCounter
@@ -46,6 +47,7 @@ import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -627,20 +629,31 @@ class ForgeAiPolicy(
      */
     fun chooseSelectCounters(msg: GREToClientMessage): List<CounterPair>? {
         if (!msg.hasSelectCountersReq()) return null
+        val req = msg.selectCountersReq
+        val offered = req.counterPairsList.mapTo(mutableSetOf()) { it.counterTypeValue }
+        val cardId = promptCardId(msg)
         val (sa, cost) =
             pendingAbility(
                 hydrated = SnapshotStackImport.isHydrated(game()),
-                imported = { stackAbilityFor(msg.selectCountersReq.sourceId)?.let(::counterRemovalCost) },
+                imported = { stackAbilityFor(req.sourceId)?.let { counterRemovalCost(it, offered) } },
                 stackTop = {
                     game()
                         .stack
                         .firstOrNull()
                         ?.spellAbility
-                        ?.let(::counterRemovalCost)
+                        // The ability whose cost this is may not be on the stack yet; another card's entry is not it.
+                        ?.takeIf { cardId != null && it.hostCard?.let(::instanceIdForCard) == cardId }
+                        ?.let { counterRemovalCost(it, offered) }
                 },
-                rebuilt = { promptCardId(msg)?.let(::cardCounterRemovalCost) },
+                rebuilt = { cardId?.let { cardCounterRemovalCost(it, offered) } },
             ) ?: return null
-        val table = askAi("selectCounters") { cost.accept(AiCostDecision(seatPlayer, sa, false)) }?.counterTable ?: return null
+        // A removal the seat may decline is proposed only when Forge AI would pay it.
+        val declinable = msg.allowCancel !in setOf(AllowCancel.None_a526, AllowCancel.No_a526)
+        if (declinable && askAi("selectCountersWilling") { ComputerUtilCost.checkRemoveCounterCost(cost, sa.hostCard, sa) } != true) {
+            return null
+        }
+        val part = cost.costParts.first { it is CostRemoveAnyCounter || it is CostRemoveCounter }
+        val table = askAi("selectCounters") { part.accept(AiCostDecision(seatPlayer, sa, false)) }?.counterTable ?: return null
         return table
             .cellSet()
             .flatMap { cell ->
@@ -656,24 +669,42 @@ class ForgeAiPolicy(
             }.takeIf { it.isNotEmpty() }
     }
 
-    /** The first remove-counter cost in [root]'s chain, with the ability that pays it. */
-    private fun counterRemovalCost(root: SpellAbility): Pair<SpellAbility, CostPart>? =
+    /**
+     * The first cost in [root]'s chain that removes counters of a type in [offered], paid or
+     * asked as an "unless" cost, with the ability that carries it.
+     */
+    private fun counterRemovalCost(
+        root: SpellAbility,
+        offered: Set<Int>,
+    ): Pair<SpellAbility, Cost>? =
         generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }.firstNotNullOfOrNull { sa ->
-            sa.payCosts
-                ?.costParts
-                ?.firstOrNull { it is CostRemoveAnyCounter || it is CostRemoveCounter }
+            listOfNotNull(sa.payCosts, sa.getParam("UnlessCost")?.let { Cost(it, false) })
+                .firstOrNull { cost -> cost.costParts.any { removesOffered(it, offered) } }
                 ?.let { sa to it }
         }
 
-    /** A remove-counter cost among the card's spells, triggers and replacements, on a copy. */
-    private fun cardCounterRemovalCost(cardId: Int): Pair<SpellAbility, CostPart>? {
+    private fun removesOffered(
+        part: CostPart,
+        offered: Set<Int>,
+    ): Boolean =
+        when (part) {
+            is CostRemoveAnyCounter -> true
+            is CostRemoveCounter -> CounterTypes.counterTypeId(part.counter.name) in offered
+            else -> false
+        }
+
+    /** A cost removing an offered counter among the card's spells, triggers and replacements, on a copy. */
+    private fun cardCounterRemovalCost(
+        cardId: Int,
+        offered: Set<Int>,
+    ): Pair<SpellAbility, Cost>? {
         val card = cardForInstance(cardId) ?: return null
         val roots =
             card.spellAbilities +
                 card.triggers.mapNotNull { it.ensureAbility() } +
                 card.replacementEffects.mapNotNull { it.overridingAbility }
-        val root = roots.firstOrNull { counterRemovalCost(it) != null } ?: return null
-        return counterRemovalCost(root.copy(card, seatPlayer, false, true))
+        val root = roots.firstOrNull { counterRemovalCost(it, offered) != null } ?: return null
+        return counterRemovalCost(root.copy(card, seatPlayer, false, true), offered)
     }
 
     /** The stack entry a hydrated snapshot imported under [instanceId], when there is one. */

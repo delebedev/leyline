@@ -3,6 +3,7 @@ package leyline.copilot
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
@@ -130,7 +131,8 @@ internal class PromptDecisionAdvisor(
                     ?.let { SimDecision.SelectCounters(it) }
                     ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
                     ?.let(::forgeChosen)
-                    ?: DefaultDecisions.minimumCounters(prompt)?.let {
+                    // Without Forge AI's answer, removing counters the seat may decline would weigh neither.
+                    ?: DefaultDecisions.minimumCounters(prompt)?.takeUnless { prompt.allowCancel !in NO_CANCEL }?.let {
                         PromptDecisionResult.Chosen(
                             it,
                             PromptDecisionSource.Default,
@@ -266,6 +268,9 @@ internal class PromptDecisionAdvisor(
         }
 
     companion object {
+        /** A request with these offers the seat no way to decline it. */
+        private val NO_CANCEL = setOf(AllowCancel.None_a526, AllowCancel.No_a526)
+
         internal fun chooseBoardAwareSearchIds(
             prompt: GREToClientMessage,
             board: PromptDecisionBoard,
@@ -520,7 +525,7 @@ internal object PromptDecisionValidator {
     ): Boolean {
         val max = if (req.maxSel > 0) req.maxSel else req.minSel
         val keys = selections.map { it.instanceId to it.counterType }
-        return selections.isNotEmpty() &&
+        return (selections.isNotEmpty() || req.minSel == 0) &&
             keys.distinct().size == keys.size &&
             selections.sumOf { it.count } in req.minSel..max &&
             selections.all { selected ->

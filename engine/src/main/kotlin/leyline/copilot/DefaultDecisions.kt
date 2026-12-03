@@ -138,14 +138,14 @@ internal object DefaultDecisions {
 
     /**
      * The fewest counters a `SelectCountersReq` accepts, taken from its pairs in order: a legal
-     * answer that weighs nothing about the game. Null when the request asks for none or offers
-     * too few.
+     * answer that weighs nothing about the game. None when the request accepts none; null when it
+     * offers too few.
      */
     fun minimumCounters(msg: GREToClientMessage): SimDecision.SelectCounters? {
         if (!msg.hasSelectCountersReq()) return null
         val req = msg.selectCountersReq
         var remaining = req.minSel
-        if (remaining <= 0) return null
+        if (remaining <= 0) return SimDecision.SelectCounters(emptyList())
         val selections =
             req.counterPairsList.mapNotNull { pair ->
                 val take = minOf(pair.count, remaining)
