@@ -95,6 +95,7 @@ object SnapshotConsult {
                             failure.reason,
                         ),
                     fidelity = failure.fidelity,
+                    blind = blindProposal(prompt?.let { normalizePayCostsSource(gsm, it) }, seat, failure.reason),
                 )
             }
         val bridge = hydrated.bridge
@@ -102,9 +103,11 @@ object SnapshotConsult {
         return try {
             val fidelity = hydrated.fidelity.forPrompt(normalizedPrompt)
             if (fidelity.delivery == "unavailable") {
+                val safePass = normalizedPrompt != null && fidelity.canSafelyPass(normalizedPrompt)
+                val unavailableReason = "snapshot unavailable: ${fidelity.unavailableReasons.joinToString()}"
                 return ConsultResponse(
                     proposal =
-                        if (normalizedPrompt != null && fidelity.canSafelyPass(normalizedPrompt)) {
+                        if (safePass) {
                             CopilotProposalRealizer.realize(
                                 SimDecision.PassPriority,
                                 normalizedPrompt.type,
@@ -116,10 +119,11 @@ object SnapshotConsult {
                             CopilotProposalRealizer.unrealizable(
                                 normalizedPrompt?.type ?: wotc.mtgo.gre.external.messaging.Messages.GREMessageType.PromptReq,
                                 seat,
-                                "snapshot unavailable: ${fidelity.unavailableReasons.joinToString()}",
+                                unavailableReason,
                             )
                         },
                     fidelity = fidelity,
+                    blind = if (safePass) null else blindProposal(normalizedPrompt, seat, unavailableReason),
                 )
             }
             syncLandDrop(bridge, normalizedPrompt, seat)
@@ -152,6 +156,27 @@ object SnapshotConsult {
         val failure = SnapshotHydrationFailure.of(thrown)
         log.warn("Snapshot hydration failed at gsId={}: {}", gsm.gameStateId, failure.reason, thrown)
         return failure
+    }
+
+    /**
+     * The request-only answer [BlindDecisions] allows for [prompt], stamped with the prompt's
+     * identity and flagged with why the board could not be used. Null when none is allowed.
+     */
+    private fun blindProposal(
+        prompt: GREToClientMessage?,
+        seat: Int,
+        unsafeReason: String,
+    ): CopilotProposal? {
+        if (prompt == null) return null
+        val decision = BlindDecisions.decide(prompt) ?: return null
+        return CopilotProposalRealizer
+            .realize(decision, prompt.type, seat, gsId = prompt.gameStateId, respId = prompt.msgId)
+            .copy(
+                promptKey = "${prompt.gameStateId}:${prompt.msgId}",
+                gameStateId = prompt.gameStateId,
+                respId = prompt.msgId,
+                reason = "blind: answered from the request alone; $unsafeReason",
+            )
     }
 
     private fun SnapshotFidelityReport.canSafelyPass(prompt: GREToClientMessage): Boolean =
@@ -202,12 +227,19 @@ internal fun normalizePayCostsSource(
     return prompt.toBuilder().setPrompt(normalizedInnerPrompt).build()
 }
 
-/** Consult result: the proposed response plus a position eval for the seat. */
+/**
+ * Consult result: the proposed response plus a position eval for the seat.
+ *
+ * When the board could not be used, [proposal] stays `unrealizable` and [fidelity] says why.
+ * [blind] is then a separate answer built from the request alone, for a caller that chooses to
+ * spend it; a caller that ignores it treats the consult as before.
+ */
 @Serializable
 data class ConsultResponse(
     val proposal: CopilotProposal,
     val eval: EvalScore? = null,
     val fidelity: SnapshotFidelityReport,
+    val blind: CopilotProposal? = null,
 )
 
 /** Forge-AI heuristic position score from the consulted seat's perspective. */

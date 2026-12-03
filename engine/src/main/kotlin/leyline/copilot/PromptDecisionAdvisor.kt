@@ -2,6 +2,7 @@ package leyline.copilot
 
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -424,19 +425,31 @@ internal object PromptDecisionValidator {
                                 selection.getWeights(selection.idsList.indexOf(id))
                             } in selection.minWeight..selection.maxWeight
                     }
+            SimDecision.PassPriority ->
+                prompt.hasActionsAvailableReq() && prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass }
+            is SimDecision.DeclareAttackers ->
+                prompt.hasDeclareAttackersReq() &&
+                    decision.attackerInstanceIds.isNotEmpty() &&
+                    decision.attackerInstanceIds.distinct().size == decision.attackerInstanceIds.size &&
+                    decision.attackerInstanceIds.all { id ->
+                        (prompt.declareAttackersReq.attackersList + prompt.declareAttackersReq.qualifiedAttackersList)
+                            .any { it.attackerInstanceId == id }
+                    }
+            SimDecision.SubmitAttackers ->
+                prompt.hasDeclareAttackersReq() &&
+                    CombatDeclarationDiff
+                        .committedAttackers(prompt.declareAttackersReq)
+                        .containsAll(CombatDeclarationDiff.requiredAttackers(prompt.declareAttackersReq))
             is SimDecision.PerformAction,
             is SimDecision.SelectTargets,
             is SimDecision.UnselectTargets,
             SimDecision.SubmitTargets,
             is SimDecision.CastingTimeX,
             SimDecision.DeclareAllAttackers,
-            is SimDecision.DeclareAttackers,
             is SimDecision.DeclareBlockers,
             is SimDecision.UndeclareBlocker,
-            SimDecision.SubmitAttackers,
             SimDecision.SubmitBlockers,
             SimDecision.CancelAction,
-            SimDecision.PassPriority,
             -> false
         }
 

@@ -352,7 +352,8 @@ class DebugServer(
     }
 
     /**
-     * `POST /api/copilot-consult` consults supplied state and returns `{proposal, eval}`.
+     * `POST /api/copilot-consult` consults supplied state and returns `{proposal, eval, fidelity, blind}`;
+     * `blind` is null unless the board was unusable and the request alone allows an answer.
      */
     private fun serveCopilotConsult(ex: HttpExchange) {
         val repo = cardRepositoryProvider?.invoke()
