@@ -6,6 +6,7 @@ import forge.card.CardSplitType
 import leyline.game.data.CardRepository
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import kotlin.random.Random
 
@@ -16,7 +17,9 @@ import kotlin.random.Random
  * seat's deck list, that seat's library is the deck minus every card of the seat
  * the snapshot shows in another zone, in an order shuffled from the game state id
  * so a consult is reproducible. The opponent's library stays filler, sized to the
- * snapshot's library count. A library the snapshot shows empty gets no line.
+ * snapshot's library count. Library cards the snapshot shows keep their positions,
+ * deck cards beyond the library's size are left out at random, and a library the
+ * snapshot shows empty gets no line.
  *
  * A melded permanent stands for both of its deck cards. A face-down card's identity
  * is hidden, and a card created during the game cannot be told apart from a deck card
@@ -32,7 +35,8 @@ internal object SnapshotLibrary {
 
     data class Projection(
         val lines: List<String>,
-        val feature: SnapshotFidelityFeature?,
+        /** `library_contents` and `library_order` for a deck-list consult; null without a deck list. */
+        val features: List<SnapshotFidelityFeature>?,
     )
 
     fun project(
@@ -45,17 +49,31 @@ internal object SnapshotLibrary {
             val filler = List(FILLER_COUNT) { FILLER_CARD }.joinToString(";")
             return Projection(listOf("humanlibrary=$filler", "ailibrary=$filler"), null)
         }
-        val librarySizes =
-            gsm.zonesList
-                .filter { it.type == ZoneType.Library }
-                .associate { it.ownerSeatId to it.objectInstanceIdsCount }
-        val ours = ourLibrary(gsm, consultSeat, deckCards, cardRepository, librarySizes[consultSeat])
+        val libraryZones = gsm.zonesList.filter { it.type == ZoneType.Library }.associateBy { it.ownerSeatId }
+        val ours = ourLibrary(gsm, consultSeat, deckCards, cardRepository, libraryZones[consultSeat])
+        val librariesBySeat =
+            listOf(1, 2).associateWith { seat ->
+                if (seat == consultSeat) ours.cards else List(libraryZones[seat]?.objectInstanceIdsCount ?: FILLER_COUNT) { FILLER_CARD }
+            }
         val lines =
-            listOf(1, 2).mapNotNull { seat ->
-                val cards = if (seat == consultSeat) ours.cards else List(librarySizes[seat] ?: FILLER_COUNT) { FILLER_CARD }
+            librariesBySeat.mapNotNull { (seat, cards) ->
                 cards.takeIf { it.isNotEmpty() }?.let { "p${seat - 1}library=${it.joinToString(";")}" }
             }
-        return Projection(lines, ours.feature)
+        val fillerSeats = librariesBySeat.filter { (_, cards) -> FILLER_CARD in cards }.keys
+        val order =
+            SnapshotFidelityFeature(
+                feature = "library_order",
+                status = "unknown",
+                count = lines.size,
+                detail =
+                    listOfNotNull(
+                        "seat $consultSeat's library order is hidden".takeIf { ours.cards.isNotEmpty() },
+                        fillerSeats.takeIf { it.isNotEmpty() }?.let { seats ->
+                            "filler cards in seat ${seats.joinToString(" and seat ")}'s library"
+                        },
+                    ).joinToString("; ").ifEmpty { null },
+            )
+        return Projection(lines, listOf(ours.feature, order))
     }
 
     private data class OurLibrary(
@@ -63,16 +81,20 @@ internal object SnapshotLibrary {
         val feature: SnapshotFidelityFeature,
     )
 
+    @Suppress("LongMethod") // One pass keeps the subtraction counts and the report together.
     private fun ourLibrary(
         gsm: GameStateMessage,
         seat: Int,
         deckCards: List<Int>,
         cardRepository: CardRepository,
-        reportedSize: Int?,
+        libraryZone: ZoneInfo?,
     ): OurLibrary {
         val deckNames = deckCards.map { grpId -> cardRepository.findNameByGrpId(grpId)?.let { rulesOf(it)?.name } }
         val remaining = deckNames.filterNotNull().toMutableList()
         val zoneTypes = gsm.zonesList.associate { it.zoneId to it.type }
+        val objectsById = gsm.gameObjectsList.associateBy { it.instanceId }
+        // A copy permanent keeps its own card in grpId (the copied card rides overlayGrpId);
+        // isCopy objects are copies of spells, not deck cards.
         val seen =
             gsm.gameObjectsList.filter {
                 it.ownerSeatId == seat &&
@@ -86,39 +108,45 @@ internal object SnapshotLibrary {
             val subtracted = names.count { remaining.remove(it) }
             if (source.isFacedown && subtracted == 0) hidden++
         }
+        // Library cards the snapshot shows (a revealed top card) keep their positions, top first.
+        val knownByPosition =
+            libraryZone
+                ?.objectInstanceIdsList
+                ?.mapIndexedNotNull { index, iid ->
+                    objectsById[iid]
+                        ?.takeIf { !it.isFacedown }
+                        ?.let { cardRepository.findNameByGrpId(it.grpId) }
+                        ?.let { rulesOf(it)?.name }
+                        ?.takeIf { remaining.remove(it) }
+                        ?.let { index to it }
+                }.orEmpty()
+                .toMap()
         remaining.shuffle(Random(gsm.gameStateId))
-        val unaccounted = reportedSize?.let { remaining.size - it }?.coerceAtLeast(0) ?: 0
-        val padding = reportedSize?.let { it - remaining.size }?.coerceAtLeast(0) ?: 0
+        val reportedSize = libraryZone?.objectInstanceIdsCount
+        val known = knownByPosition.size
+        val target = reportedSize ?: maxOf(remaining.size + known, FILLER_COUNT)
+        val cut = (remaining.size + known - target).coerceAtLeast(0)
+        val padding = (target - remaining.size - known).coerceAtLeast(0)
+        val unknownOrder = (remaining.take(remaining.size - cut) + List(padding) { FILLER_CARD }).iterator()
+        val cards = List(target) { index -> knownByPosition[index] ?: unknownOrder.next() }
         val unnamed = deckNames.count { it == null }
-        val cards = remaining + List(padding) { FILLER_CARD }
         val notes =
             listOfNotNull(
                 "deck list minus cards seen in other zones",
+                known.takeIf { it > 0 }?.let { "$it shown library cards kept in place" },
                 "library size unknown".takeIf { reportedSize == null },
                 hidden.takeIf { it > 0 }?.let { "$it face-down cards could not be subtracted" },
-                unaccounted
-                    .takeIf {
-                        it > 0
-                    }?.let { "$it more than the library holds, kept because the cards that left it unseen are unknown" },
+                cut.takeIf { it > 0 }?.let { "$it deck cards beyond the library's size left out at random" },
                 padding.takeIf { it > 0 }?.let { "$it filler cards for library cards the deck list does not account for" },
                 unnamed.takeIf { it > 0 }?.let { "$it deck cards Forge does not know left out" },
             )
+        val exact = reportedSize != null && cut == 0 && padding == 0 && unnamed == 0 && hidden == 0
         return OurLibrary(
             cards = cards,
             feature =
                 SnapshotFidelityFeature(
                     feature = "library_contents",
-                    status =
-                        if (reportedSize != null &&
-                            unaccounted == 0 &&
-                            padding == 0 &&
-                            unnamed == 0 &&
-                            hidden == 0
-                        ) {
-                            "carried"
-                        } else {
-                            "unknown"
-                        },
+                    status = if (exact) "carried" else "unknown",
                     count = cards.size,
                     detail = notes.joinToString("; "),
                 ),

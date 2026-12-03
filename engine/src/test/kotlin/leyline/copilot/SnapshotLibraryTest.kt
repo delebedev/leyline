@@ -54,16 +54,17 @@ class SnapshotLibraryTest :
                         it.status shouldBe "carried"
                         it.count shouldBe 6
                     }
-                    hydrated.fidelity.features
-                        .single { it.feature == "library_order" }
-                        .status shouldBe "unknown"
+                    hydrated.fidelity.features.single { it.feature == "library_order" }.let {
+                        it.status shouldBe "unknown"
+                        it.detail shouldBe "seat 1's library order is hidden; filler cards in seat 2's library"
+                    }
                 }
             } finally {
                 hydrated.bridge.teardownResources()
             }
         }
 
-        test("deck cards the library cannot hold are kept and reported") {
+        test("deck cards beyond the library's size are left out and reported") {
             val hydrated =
                 SnapshotHydration.hydrateWithReport(
                     boardWithSeenCards(ourLibrarySize = 4, opponentLibrarySize = 30),
@@ -72,7 +73,7 @@ class SnapshotLibraryTest :
                     deckCards = deck,
                 )
             try {
-                library(hydrated, 0).size shouldBe 6
+                library(hydrated, 0).size shouldBe 4
                 hydrated.fidelity.features
                     .single { it.feature == "library_contents" }
                     .status shouldBe "unknown"
@@ -204,7 +205,12 @@ class SnapshotLibraryTest :
                             .setControllerSeatId(1)
                             .setIsFacedown(true),
                     ).build()
-            val feature = SnapshotLibrary.project(gsm, 1, deck, TestCardRegistry.repo).feature.shouldNotBeNull()
+            val feature =
+                SnapshotLibrary
+                    .project(gsm, 1, deck, TestCardRegistry.repo)
+                    .features
+                    .shouldNotBeNull()
+                    .first()
             assertSoftly {
                 feature.status shouldBe "unknown"
                 feature.detail shouldBe "deck list minus cards seen in other zones; 1 face-down cards could not be subtracted"
@@ -217,10 +223,61 @@ class SnapshotLibraryTest :
                     .toBuilder()
                     .apply { removeZones(zonesList.indexOfFirst { it.type == ZoneType.Library && it.ownerSeatId == 1 }) }
                     .build()
-            val feature = SnapshotLibrary.project(gsm, 1, deck, TestCardRegistry.repo).feature.shouldNotBeNull()
+            val feature =
+                SnapshotLibrary
+                    .project(gsm, 1, deck, TestCardRegistry.repo)
+                    .features
+                    .shouldNotBeNull()
+                    .first()
             assertSoftly {
                 feature.status shouldBe "unknown"
                 feature.detail shouldBe "deck list minus cards seen in other zones; library size unknown"
+            }
+        }
+
+        test("a library the snapshot shows empty stays empty though deck cards are unaccounted") {
+            SnapshotLibrary
+                .project(boardWithSeenCards(ourLibrarySize = 0, opponentLibrarySize = 30), 1, deck, TestCardRegistry.repo)
+                .lines
+                .map { it.substringBefore('=') } shouldBe listOf("p1library")
+        }
+
+        test("without the seat's library zone an empty deck list falls back to filler") {
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .apply { removeZones(zonesList.indexOfFirst { it.type == ZoneType.Library && it.ownerSeatId == 1 }) }
+                    .build()
+            SnapshotLibrary.project(gsm, 1, emptyList(), TestCardRegistry.repo).lines.first() shouldBe
+                "p0library=" + List(5) { SnapshotLibrary.FILLER_CARD }.joinToString(";")
+        }
+
+        test("a library card the snapshot shows keeps its place on top") {
+            val shock = TestCardRegistry.ensureCardRegistered("Shock")
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(32_001)
+                            .setGrpId(shock)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(32)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Instant),
+                    ).build()
+            val library =
+                SnapshotLibrary
+                    .project(gsm, 1, deck, TestCardRegistry.repo)
+                    .lines
+                    .first()
+                    .substringAfter('=')
+                    .split(';')
+            assertSoftly {
+                library.first() shouldBe "Shock"
+                library.groupingBy { it }.eachCount() shouldBe mapOf("Grizzly Bears" to 3, "Shock" to 2, "Forest" to 1)
             }
         }
 

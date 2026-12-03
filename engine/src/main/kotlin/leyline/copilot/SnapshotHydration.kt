@@ -122,7 +122,7 @@ object SnapshotHydration {
             )
             return HydratedSnapshot(
                 bridge = bridge,
-                fidelity = verifyFidelity(gsm, puzzle, projection, bridge).withLibrary(library.feature, consultSeat),
+                fidelity = verifyFidelity(gsm, puzzle, projection, bridge).withLibrary(library.features),
             )
         } catch (failure: Throwable) {
             bridge.teardownResources()
@@ -972,25 +972,10 @@ private fun unnamedExileFeature(
     )
 }
 
-/** With a deck list, the consulting seat's library contents are known and only the order stays hidden. */
-private fun SnapshotFidelityReport.withLibrary(
-    contents: SnapshotFidelityFeature?,
-    consultSeat: Int,
-): SnapshotFidelityReport =
-    if (contents == null) {
+/** With a deck list, [SnapshotLibrary] reports the library contents and order in place of the filler note. */
+private fun SnapshotFidelityReport.withLibrary(libraryFeatures: List<SnapshotFidelityFeature>?): SnapshotFidelityReport =
+    if (libraryFeatures == null) {
         this
     } else {
-        copy(
-            features =
-                features.flatMap { feature ->
-                    if (feature.feature != "library_order") {
-                        listOf(feature)
-                    } else {
-                        listOf(
-                            contents,
-                            feature.copy(detail = "seat $consultSeat's library order is hidden; the opponent's library uses filler cards"),
-                        )
-                    }
-                },
-        )
+        copy(features = features.flatMap { if (it.feature == "library_order") libraryFeatures else listOf(it) })
     }
