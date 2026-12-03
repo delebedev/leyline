@@ -1450,6 +1450,38 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a card whose name begins with a puzzle option word is built as itself") {
+            // "Meld" would switch Melded Moxite to a meld state it does not have; "Renowned" would make the smith renowned.
+            val names = listOf("Melded Moxite", "Renowned Weaponsmith")
+            val gsm =
+                battlefieldGsm()
+                    .apply {
+                        names.forEachIndexed { i, name ->
+                            addGameObjects(
+                                GameObjectInfo
+                                    .newBuilder()
+                                    .setInstanceId(201 + i)
+                                    .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+                                    .setType(GameObjectType.Card)
+                                    .setZoneId(7)
+                                    .setOwnerSeatId(1)
+                                    .setControllerSeatId(1),
+                            )
+                        }
+                    }.build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val moxite = cardIn(game.players[0], ForgeZoneType.Battlefield, "Melded Moxite")
+                moxite.currentStateName shouldBe CardStateName.Original
+                moxite.isBackSide shouldBe false
+                cardIn(game.players[0], ForgeZoneType.Battlefield, "Renowned Weaponsmith").isRenowned shouldBe false
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("a token without a unique token script survives the settled state copy") {
             val illusionGrpId = 990_004
             TestCardRegistry.repo.register(illusionGrpId, "Illusion")

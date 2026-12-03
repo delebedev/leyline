@@ -415,8 +415,8 @@ object SnapshotHydration {
                     cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
                         when {
                             obj.type == GameObjectType.Token -> tokenEntry(obj, name)
-                            obj.instanceId in battlefieldIds && !obj.isCopy -> permanentFaceEntry(name)
-                            else -> name
+                            obj.instanceId in battlefieldIds && !obj.isCopy -> optionSafeName(permanentFaceEntry(name))
+                            else -> optionSafeName(name)
                         }
                     }
                 }
@@ -848,6 +848,15 @@ private fun permanentFaceEntry(name: String): String {
         else -> name
     }
 }
+
+/**
+ * Forge's puzzle reader tests every `|`-separated field of a card entry against its option
+ * words by prefix, the leading card name included, so a name that begins with an option word
+ * takes that option: Melded Moxite reads as `Meld` and loses its card state. Option words begin
+ * with a capital letter and card names resolve without regard to case, so the entry starts the
+ * name with a lower-case letter.
+ */
+internal fun optionSafeName(entry: String): String = entry.replaceFirstChar { it.lowercaseChar() }
 
 /**
  * A creature still on the battlefield with lethal damage is waiting for state-based
