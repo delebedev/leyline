@@ -1,5 +1,6 @@
 package leyline.bridge.bootstrap
 
+import forge.card.ColorSet
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -82,5 +83,31 @@ class DeckLoaderTest :
                 }
 
             ex.errors shouldHaveSize 1
+        }
+
+        test("a deck-construction color choice circles the deck's most prominent colors") {
+            val deck = DeckLoader.load(DeckSource.ForgeText("4 Cryptic Spires\n4 Lightning Bolt\n3 Shock\n2 Negate\n1 Giant Growth"))
+
+            val marked =
+                deck
+                    .getOrCreate(ForgeDeckSection.Main)
+                    .toFlatList()
+                    .filter { it.name == "Cryptic Spires" }
+                    .map { it.markedColors }
+
+            assertSoftly {
+                marked shouldHaveSize 4
+                marked.forEach { it shouldBe ColorSet.fromNames("red", "blue") }
+            }
+        }
+
+        test("a deck-construction color choice in a colorless deck circles the first colors in WUBRG order") {
+            val deck = DeckLoader.load(DeckSource.ForgeText("40 Cryptic Spires"))
+
+            deck
+                .getOrCreate(ForgeDeckSection.Main)
+                .toFlatList()
+                .map { it.markedColors }
+                .toSet() shouldBe setOf(ColorSet.fromNames("white", "blue"))
         }
     })
