@@ -78,9 +78,9 @@ group it finds a card in.
   server `MUST NOT` apply a response that names more than one group.
 - <a id="SearchFromGroupsReq.resp-across-groups"></a>**SearchFromGroupsReq.resp-across-groups.**
   *(provisional)* Under `SingleGroup`, when no offered group can supply
-  `minFind` alone (fewer `ids` or a lower `maxSelect`), the server `MUST` accept a response with one row per
-  group it finds cards in, each echoing its `groupId` and `maxSelect`, that
-  reaches `minFind` in total. This is grounded for requests of one-card groups
+  `minFind` alone (fewer `ids` or a lower `maxSelect`), the server `MUST`
+  accept a response with one row per group it finds cards in, each echoing its
+  `groupId` and `maxSelect`, that reaches `minFind` in total. This is grounded for requests of one-card groups
   only.
 - <a id="SearchFromGroupsReq.resp-find-nothing"></a>**SearchFromGroupsReq.resp-find-nothing.**
   *(provisional)* For a `SingleGroup` request that carries no `groups`, with

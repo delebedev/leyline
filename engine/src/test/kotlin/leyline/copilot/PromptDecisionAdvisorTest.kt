@@ -272,6 +272,41 @@ class PromptDecisionAdvisorTest :
                     .apply { searchFromGroupsReqBuilder.getGroupsBuilder(1).clearIds() }
                     .build()
             advisor.decide(oneNonEmpty).shouldBeInstanceOf<PromptDecisionResult.Chosen>().decision shouldBe rows(listOf(369))
+
+            // The across-groups answer is defined for SingleGroup only.
+            val otherStyle =
+                oneCardGroups(listOf(428, 400, 423, 387))
+                    .toBuilder()
+                    .apply { searchFromGroupsReqBuilder.groupingStyle = GroupingStyle.AllGroups }
+                    .build()
+            DefaultDecisions.noGroupSuppliesMinFind(otherStyle.searchFromGroupsReq) shouldBe false
+            PromptDecisionValidator.isValid(otherStyle, rows(listOf(428, 400, 423, 387))) shouldBe false
+        }
+
+        test("the single-group default names no more cards than maxFind") {
+            val req =
+                SearchFromGroupsReq
+                    .newBuilder()
+                    .setMinFind(1)
+                    .setMaxFind(1)
+                    .setGroupingStyle(GroupingStyle.SingleGroup)
+                    .addGroups(
+                        Group
+                            .newBuilder()
+                            .setGroupId(7)
+                            .setMaxSelect(2)
+                            .addIds(101)
+                            .addIds(102),
+                    )
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(
+                        GREMessageType.SearchFromGroupsReq_695e,
+                    ).setSearchFromGroupsReq(req)
+                    .build()
+
+            DefaultDecisions.groupedSearch(prompt) shouldBe SimDecision.GroupedSearch(7, listOf(101), 2)
         }
 
         test("grouped search across groups rejects rows a single group could answer or the request did not offer") {

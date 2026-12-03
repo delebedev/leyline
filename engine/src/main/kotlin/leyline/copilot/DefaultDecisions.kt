@@ -62,16 +62,21 @@ internal object DefaultDecisions {
         val group =
             req.groupsList.firstOrNull()
                 ?: return SimDecision.GroupedSearch(0, emptyList(), 0)
-        val count = group.maxSelect.coerceAtLeast(1)
+        val count = group.maxSelect.coerceAtLeast(1).let { if (req.maxFind > 0) it.coerceAtMost(req.maxFind) else it }
         return SimDecision.GroupedSearch(group.groupId, group.idsList.take(count), group.maxSelect)
     }
 
     /** The most cards one group row can name: its `maxSelect`, capped by the cards it offers. */
     fun groupCapacity(group: Group): Int = group.idsCount.coerceAtMost(group.maxSelect)
 
-    /** A request with groups none of which can supply `minFind` alone, such as one-card groups of different names. */
+    /**
+     * A `SingleGroup` request with groups none of which can supply `minFind` alone, such as
+     * one-card groups of different names.
+     */
     fun noGroupSuppliesMinFind(req: SearchFromGroupsReq): Boolean =
-        req.groupsCount > 0 && req.groupsList.all { groupCapacity(it) < req.minFind }
+        req.groupingStyle == GroupingStyle.SingleGroup &&
+            req.groupsCount > 0 &&
+            req.groupsList.all { groupCapacity(it) < req.minFind }
 
     /**
      * Fill groups in request order, each up to its capacity, until `maxFind` cards are found.
