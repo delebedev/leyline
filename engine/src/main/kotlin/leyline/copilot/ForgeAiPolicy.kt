@@ -260,7 +260,7 @@ class ForgeAiPolicy(
 
         for (sa in abilities) {
             val hostCard = sa.hostCard ?: continue
-            val grpId = bridge.cardRepository.findGrpIdByName(hostCard.name) ?: continue
+            val grpId = bridge.cardRepository.grpIdOf(hostCard) ?: continue
             // Match the action to this exact Forge card instance.
             val mappedInstanceId = bridge.instanceId(hostCard)
             val match =
@@ -322,7 +322,7 @@ class ForgeAiPolicy(
 
         val card = cardForInstance(action.instanceId) ?: return null
         if (!card.isPermanent || card.isInstant) return null
-        val grpId = bridge.cardRepository.findGrpIdByName(card.name) ?: return null
+        val grpId = bridge.cardRepository.grpIdOf(card) ?: return null
         val mappedInstanceId = bridge.instanceId(card)
         val hasSorcerySpeedAbility =
             getAllCastableAbilities(card, seatPlayer).any { sa ->

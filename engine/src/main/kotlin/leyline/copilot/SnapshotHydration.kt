@@ -308,6 +308,7 @@ object SnapshotHydration {
 
         val countersByIid = counterSpecsByInstanceId(gsm)
         val playerSeats = gsm.playersList.mapTo(mutableSetOf()) { it.systemSeatNumber }
+        val activeSeat = activeSeatOf(gsm, consultSeat)
         val battlefieldIds =
             objects
                 .filter { zoneTypeOf(it) == ZoneType.Battlefield }
@@ -405,7 +406,7 @@ object SnapshotHydration {
                 append("|Id:").append(obj.instanceId)
                 if (obj.isTapped) append("|Tapped")
                 if (obj.hasSummoningSickness) append("|SummonSick")
-                if (obj.isCombatAttacker(activeSeatOf(gsm, consultSeat))) {
+                if (obj.isCombatAttacker(activeSeat)) {
                     append("|Attacking")
                     obj.attackInfo.targetId
                         .takeIf { it in battlefieldIds }
@@ -426,9 +427,8 @@ object SnapshotHydration {
 
         val lines = mutableListOf<String>()
 
-        val activeSeat = activeSeatOf(gsm, consultSeat)
         lines += "ActivePlayer=P${activeSeat - 1}"
-        val projectedPhase = mainPhaseOf(gsm, consultSeat)
+        val projectedPhase = mainPhaseOf(gsm, activeSeat)
         // Card placement can invoke mana decisions before Forge initializes combat.
         lines += "ActivePhase=${if (projectedPhase.startsWith("COMBAT_")) "MAIN1" else projectedPhase}"
         lines += "Turn=${gsm.turnInfo.turnNumber.coerceAtLeast(1)}"
@@ -695,7 +695,8 @@ object SnapshotHydration {
         bridge: GameBridge,
         consultSeat: Int,
     ) {
-        val phase = mainPhaseOf(gsm, consultSeat)
+        val activeSeat = activeSeatOf(gsm, consultSeat)
+        val phase = mainPhaseOf(gsm, activeSeat)
         if (!phase.startsWith("COMBAT_")) return
         val seat = SeatId(consultSeat)
         val game = bridge.getGame() ?: return
@@ -705,7 +706,6 @@ object SnapshotHydration {
         game.phaseHandler.combat = combat
         game.phaseHandler.devModeSet(PhaseType.smartValueOf(phase), attackingPlayer, false, game.phaseHandler.turn)
         val cards = idToCardOf(puzzle)
-        val activeSeat = activeSeatOf(gsm, consultSeat)
         val attackers = gsm.gameObjectsList.filter { it.isCombatAttacker(activeSeat) }
         for (source in attackers) {
             val attacker = cards[source.instanceId] ?: continue
@@ -755,14 +755,14 @@ object SnapshotHydration {
  */
 private fun mainPhaseOf(
     gsm: GameStateMessage,
-    consultSeat: Int,
+    activeSeat: Int,
 ): String =
     when {
         gsm.turnInfo.step.name
             .startsWith("DeclareBlock") -> "COMBAT_DECLARE_BLOCKERS"
         gsm.turnInfo.step.name
             .startsWith("DeclareAttack") &&
-            gsm.gameObjectsList.any { it.isCombatAttacker(activeSeatOf(gsm, consultSeat)) } -> "COMBAT_DECLARE_ATTACKERS"
+            gsm.gameObjectsList.any { it.isCombatAttacker(activeSeat) } -> "COMBAT_DECLARE_ATTACKERS"
         gsm.turnInfo.phase.name
             .contains("Main2", ignoreCase = true) -> "MAIN2"
         else -> "MAIN1"
@@ -775,14 +775,33 @@ private fun mainPhaseOf(
 private fun GameObjectInfo.isCombatAttacker(activeSeat: Int): Boolean =
     attackState == AttackState.Attacking && controllerSeatId == activeSeat
 
-/** The seat whose turn the hydrated game is on: the active player, else the deciding player, else the consult seat. */
+/**
+ * The seat whose turn the hydrated game is on. Without an active player in the turn info, the
+ * seat whose permanents are attacking is active. When both seats show attackers, one of them from
+ * an earlier combat, the defending seat decides in the declare-blockers step, so the attacking seat
+ * is the other one; in any other step the deciding seat is taken. Without attackers, the deciding
+ * seat, then the consult seat.
+ */
 private fun activeSeatOf(
     gsm: GameStateMessage,
     consultSeat: Int,
 ): Int {
     val playerSeats = gsm.playersList.map { it.systemSeatNumber }
-    return sequenceOf(gsm.turnInfo.activePlayer, gsm.turnInfo.decisionPlayer, consultSeat)
-        .firstOrNull { it in playerSeats }
+    val decisionSeat = gsm.turnInfo.decisionPlayer.takeIf { it in playerSeats }
+    val attackingSeats =
+        gsm.gameObjectsList
+            .filter { it.attackState == AttackState.Attacking && it.controllerSeatId in playerSeats }
+            .mapTo(sortedSetOf()) { it.controllerSeatId }
+    val attackingSeat =
+        when {
+            attackingSeats.size <= 1 -> attackingSeats.firstOrNull()
+            decisionSeat == null -> null
+            gsm.turnInfo.step.name
+                .startsWith("DeclareBlock") -> attackingSeats.firstOrNull { it != decisionSeat }
+            else -> decisionSeat
+        }
+    return sequenceOf(gsm.turnInfo.activePlayer.takeIf { it in playerSeats }, attackingSeat, decisionSeat, consultSeat)
+        .firstOrNull { it != null && it in playerSeats }
         ?: playerSeats.first()
 }
 

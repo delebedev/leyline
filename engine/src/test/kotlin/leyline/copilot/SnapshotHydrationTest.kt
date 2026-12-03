@@ -93,6 +93,7 @@ class SnapshotHydrationTest :
                 val token = cardIn(game.players[1], ForgeZoneType.Battlefield, "Blood Token")
                 token.isToken shouldBe true
                 token.isSplitCard shouldBe false
+                TestCardRegistry.repo.grpIdOf(token) shouldBe tokenGrpId
                 token.spellAbilities.any { it.api == ApiType.Draw } shouldBe true
                 game.copyLastState()
             } finally {
@@ -927,8 +928,9 @@ class SnapshotHydrationTest :
             }
         }
 
-        test("combat without an active player in the turn info takes the deciding player as attacker") {
+        test("combat without an active player in the turn info keeps the attacking seat's attackers") {
             val creatureGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            // The defender decides blocks; its own creature still shows an attack from its last turn.
             val gsm =
                 battlefieldGsm()
                     .setTurnInfo(
@@ -937,7 +939,7 @@ class SnapshotHydrationTest :
                             .setPhase(Phase.Combat_a549)
                             .setStep(Step.DeclareBlock_a2cb)
                             .setTurnNumber(9)
-                            .setDecisionPlayer(1),
+                            .setDecisionPlayer(2),
                     ).addGameObjects(
                         creatureObject(101, creatureGrpId, 1)
                             .setAttackState(AttackState.Attacking)
@@ -946,16 +948,32 @@ class SnapshotHydrationTest :
                         creatureObject(201, creatureGrpId, 2)
                             .setBlockState(BlockState.Blocking)
                             .setBlockInfo(BlockInfo.newBuilder().addAttackerIds(101)),
+                    ).addGameObjects(
+                        creatureObject(202, creatureGrpId, 2)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(1)),
                     ).build()
 
-            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 2, TestCardRegistry.repo)
-            try {
-                val game = hydrated.bridge.getGame().shouldNotBeNull()
-                val combat = game.combat.shouldNotBeNull()
-                combat.attackers.map { it.controller } shouldBe listOf(game.players[0])
-                combat.allBlockers.map { it.controller } shouldBe listOf(game.players[1])
-            } finally {
-                hydrated.bridge.teardownResources()
+            for (attackerOnly in listOf(true, false)) {
+                val board =
+                    if (attackerOnly) {
+                        gsm
+                            .toBuilder()
+                            .clearGameObjects()
+                            .addAllGameObjects(gsm.gameObjectsList.filter { it.instanceId != 202 })
+                            .build()
+                    } else {
+                        gsm
+                    }
+                val hydrated = SnapshotHydration.hydrateWithReport(board, 2, TestCardRegistry.repo)
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    val combat = game.combat.shouldNotBeNull()
+                    combat.attackers.map { it.controller } shouldBe listOf(game.players[0])
+                    combat.allBlockers.map { it.controller } shouldBe listOf(game.players[1])
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
             }
         }
 
@@ -1043,6 +1061,7 @@ class SnapshotHydrationTest :
                 val token = cardIn(game.players[0], ForgeZoneType.Battlefield, "Illusion Token")
                 token.isToken shouldBe true
                 token.isSplitCard shouldBe false
+                TestCardRegistry.repo.grpIdOf(token) shouldBe illusionGrpId
             } finally {
                 hydrated.bridge.teardownResources()
             }

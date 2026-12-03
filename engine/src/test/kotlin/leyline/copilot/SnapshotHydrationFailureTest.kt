@@ -30,6 +30,25 @@ class SnapshotHydrationFailureTest :
             failure.exceptionClass shouldBe "NullPointerException"
         }
 
+        test("the consult calling hydration is not reported as the failing stage") {
+            val failure =
+                SnapshotHydrationFailure.of(
+                    thrownAt(
+                        "leyline.game.state.GameBridge" to "<init>",
+                        "leyline.copilot.SnapshotHydration" to "hydrateWithReport",
+                        "leyline.copilot.SnapshotConsult" to "consult",
+                    ),
+                )
+
+            failure.stage shouldBe "puzzle_application"
+        }
+
+        test("an exception class without a simple name is reported by its full name") {
+            val anonymous = object : RuntimeException("boom") {}
+
+            SnapshotHydrationFailure.of(anonymous).exceptionClass shouldBe anonymous.javaClass.name
+        }
+
         test("a cause chain that loops ends at its last unseen exception") {
             val outer = IllegalStateException("outer")
             val inner = NullPointerException("inner")

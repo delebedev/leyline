@@ -35,6 +35,9 @@ internal data class SnapshotHydrationFailure(
 
         /** Hydration and the snapshot helpers it calls (stack import, placement corrections). */
         private const val HYDRATION_CLASS_PREFIX = "leyline.copilot.Snapshot"
+
+        /** The consult calls hydration; its frames are the caller, not a hydration step. */
+        private val CONSULT_CLASS = SnapshotConsult::class.java.name
         private val PASS_THROUGH_STEPS = setOf("hydrate", "hydrateWithReport", "importCurrentState", "beforeStateEffects", "access")
 
         /**
@@ -43,18 +46,26 @@ internal data class SnapshotHydrationFailure(
          * Forge's card placement, then the rest of Forge's puzzle application.
          */
         fun of(thrown: Throwable): SnapshotHydrationFailure {
-            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
-            val root = generateSequence(thrown) { it.cause }.takeWhile { seen.add(it) }.last()
+            val root = causes(thrown).last()
             val stage =
                 root.stackTrace.firstNotNullOfOrNull { frame ->
                     val method = frame.methodName.substringBefore('$')
                     when {
-                        frame.className.startsWith(HYDRATION_CLASS_PREFIX) && method !in PASS_THROUGH_STEPS -> method
+                        frame.className.startsWith(HYDRATION_CLASS_PREFIX) &&
+                            !frame.className.startsWith(CONSULT_CLASS) &&
+                            method !in PASS_THROUGH_STEPS -> method
                         frame.className == "forge.game.GameState" && method == "setupPlayerState" -> "card_placement"
                         else -> null
                     }
                 } ?: "puzzle_application"
-            return SnapshotHydrationFailure(stage, root.javaClass.simpleName, root.message)
+            val exceptionClass = root.javaClass.simpleName.ifBlank { root.javaClass.name }
+            return SnapshotHydrationFailure(stage, exceptionClass, root.message)
+        }
+
+        /** [thrown] and its causes, outermost first, ending before the first cause already seen. */
+        fun causes(thrown: Throwable): Sequence<Throwable> {
+            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+            return generateSequence(thrown) { it.cause }.takeWhile { seen.add(it) }
         }
     }
 }

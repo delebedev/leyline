@@ -144,7 +144,11 @@ object SnapshotConsult {
         gsm: GameStateMessage,
         thrown: Throwable,
     ): SnapshotHydrationFailure {
-        if (thrown is InterruptedException || thrown is VirtualMachineError) throw thrown
+        // Puzzle application rethrows a game-thread failure wrapped, so look through the causes.
+        SnapshotHydrationFailure
+            .causes(thrown)
+            .firstOrNull { it is InterruptedException || it is VirtualMachineError }
+            ?.let { throw it }
         val failure = SnapshotHydrationFailure.of(thrown)
         log.warn("Snapshot hydration failed at gsId={}: {}", gsm.gameStateId, failure.reason, thrown)
         return failure
