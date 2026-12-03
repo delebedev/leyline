@@ -1,0 +1,200 @@
+package leyline.copilot
+
+import forge.game.card.CardLists
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import leyline.testkit.SessionTest
+import leyline.testkit.TestCardRegistry
+import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
+import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
+import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
+import forge.game.zone.ZoneType as ForgeZoneType
+
+class SnapshotLibraryTest :
+    SessionTest({
+
+        val bears by lazy { TestCardRegistry.ensureCardRegistered("Grizzly Bears") }
+        val shock by lazy { TestCardRegistry.ensureCardRegistered("Shock") }
+        val forest by lazy { TestCardRegistry.ensureCardRegistered("Forest") }
+        val deck by lazy { List(4) { bears } + List(3) { shock } + List(2) { forest } }
+
+        fun library(
+            hydrated: HydratedSnapshot,
+            index: Int,
+        ) = hydrated.bridge
+            .getGame()
+            .shouldNotBeNull()
+            .players[index]
+            .getZone(ForgeZoneType.Library)
+            .cards
+
+        test("deck list minus the seat's cards seen elsewhere becomes its library") {
+            val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo, deckCards = deck)
+            try {
+                assertSoftly {
+                    library(hydrated, 0).groupingBy { it.name }.eachCount() shouldBe
+                        mapOf("Grizzly Bears" to 3, "Shock" to 2, "Forest" to 1)
+                    library(hydrated, 1).map { it.name }.distinct() shouldBe listOf(SnapshotLibrary.FILLER_CARD)
+                    library(hydrated, 1).size shouldBe 30
+                    hydrated.fidelity.features.single { it.feature == "library_contents" }.let {
+                        it.status shouldBe "carried"
+                        it.count shouldBe 6
+                    }
+                    hydrated.fidelity.features
+                        .single { it.feature == "library_order" }
+                        .status shouldBe "unknown"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("deck cards the library cannot hold are kept and reported") {
+            val hydrated =
+                SnapshotHydration.hydrateWithReport(
+                    boardWithSeenCards(ourLibrarySize = 4, opponentLibrarySize = 30),
+                    1,
+                    TestCardRegistry.repo,
+                    deckCards = deck,
+                )
+            try {
+                library(hydrated, 0).size shouldBe 6
+                hydrated.fidelity.features
+                    .single { it.feature == "library_contents" }
+                    .status shouldBe "unknown"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("library cards the deck list does not account for are filler") {
+            val hydrated =
+                SnapshotHydration.hydrateWithReport(
+                    boardWithSeenCards(ourLibrarySize = 8, opponentLibrarySize = 30),
+                    1,
+                    TestCardRegistry.repo,
+                    deckCards = deck,
+                )
+            try {
+                library(hydrated, 0).count { it.name == SnapshotLibrary.FILLER_CARD } shouldBe 2
+                library(hydrated, 0).size shouldBe 8
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("without a deck list both libraries are five filler cards") {
+            val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+            SnapshotHydration
+                .toPuzzleLines(gsm, 1, TestCardRegistry.repo)
+                .filter { it.contains("library=") } shouldBe
+                listOf(
+                    "humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain",
+                    "ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain",
+                )
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                hydrated.fidelity.features.map { it.feature } shouldNotContain "library_contents"
+                hydrated.fidelity.features
+                    .single { it.feature == "library_order" }
+                    .detail shouldBe "hidden libraries use filler cards"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a search for a creature card finds one from the deck") {
+            val hydrated =
+                SnapshotHydration.hydrateWithReport(
+                    boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30),
+                    1,
+                    TestCardRegistry.repo,
+                    deckCards = deck,
+                )
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val player = game.players[0]
+                CardLists
+                    .getValidCards(player.getCardsIn(ForgeZoneType.Library), "Creature.YouOwn", player, null, null)
+                    .map { it.name } shouldBe List(3) { "Grizzly Bears" }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("the same game state shuffles the library the same way") {
+            val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+            SnapshotHydration.toPuzzleLines(gsm, 1, TestCardRegistry.repo, deck) shouldBe
+                SnapshotHydration.toPuzzleLines(gsm, 1, TestCardRegistry.repo, deck)
+        }
+    })
+
+/**
+ * Seat 1 shows one Grizzly Bears in hand, one Forest on the battlefield, one Shock in
+ * the graveyard, a Grizzly Bears token, and an earlier object of the Shock in Limbo.
+ */
+private fun boardWithSeenCards(
+    ourLibrarySize: Int,
+    opponentLibrarySize: Int,
+): GameStateMessage {
+    val bears = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+    val shock = TestCardRegistry.ensureCardRegistered("Shock")
+    val forest = TestCardRegistry.ensureCardRegistered("Forest")
+
+    fun card(
+        iid: Int,
+        grpId: Int,
+        zoneId: Int,
+        type: CardType,
+        objectType: GameObjectType = GameObjectType.Card,
+    ) = GameObjectInfo
+        .newBuilder()
+        .setInstanceId(iid)
+        .setGrpId(grpId)
+        .setType(objectType)
+        .setZoneId(zoneId)
+        .setOwnerSeatId(1)
+        .setControllerSeatId(1)
+        .addCardTypes(type)
+
+    fun zone(
+        id: Int,
+        type: ZoneType,
+        owner: Int = 0,
+        size: Int = 0,
+    ) = ZoneInfo
+        .newBuilder()
+        .setZoneId(id)
+        .setType(type)
+        .setOwnerSeatId(owner)
+        .addAllObjectInstanceIds((1..size).map { 1000 * id + it })
+
+    return GameStateMessage
+        .newBuilder()
+        .setGameStateId(42)
+        .setTurnInfo(TurnInfo.newBuilder().setActivePlayer(1).setTurnNumber(3))
+        .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+        .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+        .addZones(zone(7, ZoneType.Battlefield))
+        .addZones(zone(30, ZoneType.Limbo))
+        .addZones(zone(31, ZoneType.Hand, 1))
+        .addZones(zone(32, ZoneType.Library, 1, ourLibrarySize))
+        .addZones(zone(33, ZoneType.Graveyard, 1))
+        .addZones(zone(36, ZoneType.Library, 2, opponentLibrarySize))
+        .addGameObjects(card(201, bears, 31, CardType.Creature))
+        .addGameObjects(card(202, forest, 7, CardType.Land_a80b))
+        .addGameObjects(card(203, shock, 33, CardType.Instant))
+        .addGameObjects(card(204, shock, 30, CardType.Instant))
+        .addGameObjects(card(205, bears, 7, CardType.Creature, GameObjectType.Token))
+        .build()
+}

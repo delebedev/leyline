@@ -354,6 +354,8 @@ class DebugServer(
     /**
      * `POST /api/copilot-consult` consults supplied state and returns `{proposal, eval, fidelity, blind}`;
      * `blind` is null unless the board was unusable and the request alone allows an answer.
+     * Body: `{seat, gameState, prompt?, deckCards?}`; `deckCards` lists the consulting
+     * seat's deck as one grpId per copy.
      */
     private fun serveCopilotConsult(ex: HttpExchange) {
         val repo = cardRepositoryProvider?.invoke()
@@ -399,7 +401,12 @@ class DebugServer(
                     .also { parser.merge(protoJson(promptJson, GREToClientMessage.getDescriptor()), it) }
                     .build()
             }
-        val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo)
+        // Optional: one grpId per copy in the consulting seat's deck.
+        val deckCards =
+            (root["deckCards"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
+                (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+            }
+        val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo, deckCards = deckCards)
         respondJson(ex, json.encodeToString(result))
     }
 
