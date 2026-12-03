@@ -611,8 +611,7 @@ class ForgeAiPolicy(
                     // The stack entry is imported under the ability's own id, which the request's sourceId names.
                     imported = {
                         listOfNotNull(msg.groupReq.sourceId.takeIf { it != 0 }, sourceId)
-                            .firstNotNullOfOrNull(::stackAbilityFor)
-                            ?.let { choiceStepOrNull(it, ApiType.TwoPiles) }
+                            .firstNotNullOfOrNull { id -> stackAbilityFor(id)?.let { choiceStepOrNull(it, ApiType.TwoPiles) } }
                     },
                     stackTop = {
                         game()
@@ -621,7 +620,12 @@ class ForgeAiPolicy(
                             ?.spellAbility
                             ?.let { choiceStepOrNull(it, ApiType.TwoPiles) }
                     },
-                    rebuilt = { promptSourceAbility(sourceId, ApiType.TwoPiles) },
+                    // A rebuilt copy makes this seat the activator, so only this seat's own card is rebuilt.
+                    rebuilt = {
+                        sourceId
+                            ?.takeIf { cardForInstance(it)?.controller == seatPlayer }
+                            ?.let { promptSourceAbility(it, ApiType.TwoPiles) }
+                    },
                 )
             }.getOrNull() ?: return null
         val pile =

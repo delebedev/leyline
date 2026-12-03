@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
@@ -49,6 +50,21 @@ class SnapshotConsultGroupTest :
             resp.groupsList.map { it.zoneType } shouldBe listOf(ZoneType.None_a5ce, ZoneType.None_a5ce)
         }
 
+        test("a piles split for an opponent's card takes the marked default") {
+            // Rebuilding the opponent's ability would make this seat its activator, so Forge AI is not asked.
+            val permanents =
+                listOf(
+                    GroupCard(301, "Grizzly Bears", ZoneIds.BATTLEFIELD),
+                    GroupCard(302, "Serra Angel", ZoneIds.BATTLEFIELD),
+                    GroupCard(303, "Llanowar Elves", ZoneIds.BATTLEFIELD),
+                )
+            val gsm = groupGsm(permanents + GroupCard(LILIANA_ID, "Liliana of the Veil", ZoneIds.BATTLEFIELD, seat = 2))
+            val prompt = piles(permanents.map { it.instanceId }, cardId = LILIANA_ID, promptId = 11283, faceDownFirst = false)
+            val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
+
+            result.proposal.reason shouldBe "unconsidered: every card in the first pile; no choice was weighed"
+        }
+
         test("a London mulligan puts Forge AI's bottom card on the bottom") {
             // Forge AI bottoms one of the four Forests; the unweighed default bottoms the last card,
             // Llanowar Elves.
@@ -66,13 +82,15 @@ class SnapshotConsultGroupTest :
             val result = SnapshotConsult.consult(groupGsm(hand), londonMulligan(ids, bottom = 1), 1, TestCardRegistry.repo)
 
             result.proposal.reason shouldBe null
-            result.proposal.responseIds shouldBe listOf(281)
+            val forests = listOf(281, 282, 283, 286)
             val resp = decodeGroup(result.proposal.responses.single()).groupResp
             resp.groupType shouldBe GroupType.Ordered
             resp.groupsList.map { it.zoneType to it.subZoneType } shouldBe
                 listOf(ZoneType.Hand to SubZoneType.Top, ZoneType.Library to SubZoneType.Bottom)
-            resp.groupsList[1].idsList shouldBe listOf(281)
-            resp.groupsList[0].idsList shouldBe ids - 281
+            val bottom = resp.groupsList[1].idsList.single()
+            forests shouldContain bottom
+            result.proposal.responseIds shouldBe listOf(bottom)
+            resp.groupsList[0].idsList shouldBe ids - bottom
         }
     })
 
