@@ -425,6 +425,22 @@ internal object PromptDecisionValidator {
             is SimDecision.OptionalAction -> prompt.hasOptionalActionMessage()
             SimDecision.DeclareNoBlockers ->
                 prompt.hasDeclareBlockersReq() && !prompt.declareBlockersReq.hasRequirements
+            is SimDecision.DeclareBlockers ->
+                prompt.hasDeclareBlockersReq() &&
+                    decision.assignments.isNotEmpty() &&
+                    decision.assignments.all { (blocker, attacker) ->
+                        prompt.declareBlockersReq.blockersList.any { row ->
+                            row.blockerInstanceId == blocker && attacker in row.attackerInstanceIdsList
+                        }
+                    }
+            SimDecision.SubmitBlockers ->
+                prompt.hasDeclareBlockersReq() &&
+                    run {
+                        val req = prompt.declareBlockersReq
+                        // A requirement no row names cannot be checked from the request.
+                        val named = req.blockersList.any { it.mustBlock }
+                        !(req.hasRequirements && !named) && CombatDeclarationDiff.requiredBlocks(req).isEmpty()
+                    }
             is SimDecision.EffectCost ->
                 prompt.hasPayCostsReq() &&
                     prompt.payCostsReq.hasEffectCostReq() &&
@@ -466,9 +482,7 @@ internal object PromptDecisionValidator {
             SimDecision.SubmitTargets,
             is SimDecision.CastingTimeX,
             SimDecision.DeclareAllAttackers,
-            is SimDecision.DeclareBlockers,
             is SimDecision.UndeclareBlocker,
-            SimDecision.SubmitBlockers,
             SimDecision.CancelAction,
             -> false
         }

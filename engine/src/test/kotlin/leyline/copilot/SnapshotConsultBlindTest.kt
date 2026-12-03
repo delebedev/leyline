@@ -14,6 +14,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AssignDamageReq
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
+import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -163,6 +164,32 @@ class SnapshotConsultBlindTest :
                         .apply { rows.forEach { addAttackers(it) } },
                 ).build()
 
+        // Shaped like a request for an attacker that must be blocked if able.
+        fun blockRow(
+            iid: Int,
+            mustBlock: Boolean = false,
+            blocking: Int? = null,
+        ): Blocker.Builder =
+            Blocker
+                .newBuilder()
+                .setBlockerInstanceId(iid)
+                .setMaxAttackers(1)
+                .setMustBlock(mustBlock)
+                .apply { if (blocking != null) addSelectedAttackerInstanceIds(blocking) else addAttackerInstanceIds(requiredAttacker) }
+
+        fun blockPrompt(
+            vararg rows: Blocker.Builder,
+            requirements: Boolean = true,
+        ): GREToClientMessage =
+            prompt(GREMessageType.DeclareBlockersReq_695e)
+                .setDeclareBlockersReq(
+                    DeclareBlockersReq
+                        .newBuilder()
+                        .setHasRequirements(requirements)
+                        .addManaCost(ManaRequirement.getDefaultInstance())
+                        .apply { rows.forEach { addBlockers(it) } },
+                ).build()
+
         data class Family(
             val name: String,
             val prompt: GREToClientMessage,
@@ -207,6 +234,19 @@ class SnapshotConsultBlindTest :
                     "blockers declare no blocks",
                     prompt(GREMessageType.DeclareBlockersReq_695e).setDeclareBlockersReq(DeclareBlockersReq.newBuilder()).build(),
                     "block",
+                    ClientMessageType.SubmitBlockersReq,
+                ),
+                Family(
+                    "blockers declare a block the request requires",
+                    blockPrompt(blockRow(701, mustBlock = true), blockRow(702)),
+                    "block",
+                    ClientMessageType.DeclareBlockersResp_097b,
+                    listOf(701),
+                ),
+                Family(
+                    "blockers submit once the required block is declared",
+                    blockPrompt(blockRow(701, mustBlock = true, blocking = requiredAttacker), blockRow(702)),
+                    "submit_blockers",
                     ClientMessageType.SubmitBlockersReq,
                 ),
                 Family(
@@ -414,6 +454,21 @@ class SnapshotConsultBlindTest :
             )) {
                 test("$boardName: $case gets no blind answer") {
                     SnapshotConsult.consult(board(), attackers, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                }
+            }
+
+            for ((case, blockers) in listOf(
+                "block requirements the request does not name" to blockPrompt(blockRow(701)),
+                "a block the request does not require" to blockPrompt(blockRow(701, blocking = requiredAttacker), requirements = false),
+                "a required block that costs mana" to
+                    blockPrompt(blockRow(701, mustBlock = true))
+                        .toBuilder()
+                        .apply {
+                            declareBlockersReqBuilder.addManaCost(ManaRequirement.newBuilder().addColor(ManaColor.Generic).setCount(2))
+                        }.build(),
+            )) {
+                test("$boardName: $case gets no blind answer") {
+                    SnapshotConsult.consult(board(), blockers, 1, TestCardRegistry.repo).blind.shouldBeNull()
                 }
             }
 
