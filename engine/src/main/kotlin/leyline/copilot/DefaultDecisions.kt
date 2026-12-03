@@ -5,11 +5,14 @@ import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.Group
+import wotc.mtgo.gre.external.messaging.Messages.GroupReq
+import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 /**
  * Pure prompt → [SimDecision] defaults shared by the two response pipelines: the
@@ -192,6 +195,34 @@ internal object DefaultDecisions {
 
     /** Answer a "you may" trigger; accept by default. */
     fun optionalAction(accept: Boolean = true): SimDecision = SimDecision.OptionalAction(accept)
+
+    /** A piles request: two specifications with no destination zone and no grouping context. */
+    fun isPiles(req: GroupReq): Boolean =
+        req.context == GroupingContext.None_a0f6 &&
+            req.groupSpecsCount == 2 &&
+            req.groupSpecsList.all { it.zoneType == ZoneType.None_a5ce }
+
+    /** London mulligan: the second specification's lower bound is the number of cards put on the bottom. */
+    fun mulliganBottomCount(req: GroupReq): Int? =
+        req.takeIf { it.context == GroupingContext.LondonMulligan && it.groupSpecsCount == 2 }?.getGroupSpecs(1)?.lowerBound
+
+    /** London mulligan without a weighed choice: the last cards of the hand go to the bottom. */
+    fun mulliganBottom(req: GroupReq): List<Int>? = mulliganBottomCount(req)?.let { req.instanceIdsList.takeLast(it) }
+
+    /**
+     * The request's rows for a two-specification split: [second] in the second row, every other
+     * card in the first, labelled as the specifications are.
+     */
+    fun twoRows(
+        req: GroupReq,
+        second: List<Int>,
+    ): SimDecision.GroupRows {
+        val rows = listOf(req.instanceIdsList.filter { it !in second }, req.instanceIdsList.filter { it in second })
+        return SimDecision.GroupRows(
+            rows.zip(req.groupSpecsList) { ids, spec -> SimDecision.GroupRow(ids, spec.zoneType, spec.subZoneType) },
+            req.groupType,
+        )
+    }
 
     /** Scry/surveil: keep everything on top (moves nothing). */
     fun group(msg: GREToClientMessage): SimDecision = SimDecision.GroupTop(msg.groupReq.instanceIdsList.toList())

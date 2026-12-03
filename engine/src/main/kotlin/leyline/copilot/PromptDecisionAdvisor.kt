@@ -11,6 +11,7 @@ import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
+import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
@@ -160,7 +161,7 @@ internal class PromptDecisionAdvisor(
             GREMessageType.PayCostsReq_695e -> choosePayCosts(prompt)
 
             GREMessageType.GroupReq_695e ->
-                defaulted(
+                groupRowsDecision(prompt) ?: defaulted(
                     context.board?.let { board ->
                         chooseBoardAwareGroupAway(prompt, board)?.let { awayIds ->
                             SimDecision.GroupAway(
@@ -269,6 +270,43 @@ internal class PromptDecisionAdvisor(
         } else {
             defaulted(decision)
         }
+    }
+
+    /**
+     * The London mulligan's bottom cards and a piles split, as rows for each group specification:
+     * Forge AI's choice, else a marked legal default. Null for scry and surveil.
+     */
+    private fun groupRowsDecision(prompt: GREToClientMessage): PromptDecisionResult? {
+        val req = prompt.groupReq
+        val (forgeSecond, defaultSecond, note) =
+            when {
+                DefaultDecisions.mulliganBottomCount(req) != null ->
+                    Triple(
+                        forgeAi.chooseMulliganBottom(prompt),
+                        DefaultDecisions.mulliganBottom(req),
+                        "unconsidered: the last cards of the hand go to the bottom; no choice was weighed",
+                    )
+                DefaultDecisions.isPiles(req) ->
+                    Triple(
+                        forgeAi.chooseFirstPile(prompt)?.let { pile -> req.instanceIdsList.filter { it !in pile } },
+                        emptyList(),
+                        "unconsidered: every card in the first pile; no choice was weighed",
+                    )
+                else -> return null
+            }
+        return forgeSecond
+            ?.let { DefaultDecisions.twoRows(req, it) }
+            ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
+            ?.let(::forgeChosen)
+            ?: defaultSecond?.let {
+                PromptDecisionResult.Chosen(
+                    DefaultDecisions.twoRows(req, it),
+                    PromptDecisionSource.Default,
+                    forgeAiAttempted = true,
+                    note = note,
+                )
+            }
+            ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no grouping", forgeAiAttempted = true)
     }
 
     private fun selectCountersDecision(prompt: GREToClientMessage): PromptDecisionResult {
@@ -437,6 +475,7 @@ internal object PromptDecisionValidator {
                 prompt.hasGroupReq() &&
                     decision.instanceIds == prompt.groupReq.instanceIdsList &&
                     groupBoundsAreValid(prompt, awayCount = 0)
+            is SimDecision.GroupRows -> prompt.hasGroupReq() && groupRowsAreValid(prompt.groupReq, decision)
             is SimDecision.GroupAway ->
                 prompt.hasGroupReq() &&
                     decision.allInstanceIds.toSet() == prompt.groupReq.instanceIdsList.toSet() &&
@@ -601,6 +640,26 @@ internal object PromptDecisionValidator {
                             row.itemsFound.size <= group.maxSelect &&
                             row.itemsFound.all { it in group.idsList }
                     }
+            }
+    }
+
+    /**
+     * One row per specification carrying its labels, the request's group type, every card in
+     * exactly one row, and each row's size within its specification's bounds.
+     */
+    private fun groupRowsAreValid(
+        req: GroupReq,
+        decision: SimDecision.GroupRows,
+    ): Boolean {
+        val named = decision.rows.flatMap { it.instanceIds }
+        return decision.groupType == req.groupType &&
+            decision.rows.size == req.groupSpecsCount &&
+            named.size == req.instanceIdsCount &&
+            named.toSet() == req.instanceIdsList.toSet() &&
+            decision.rows.zip(req.groupSpecsList).all { (row, spec) ->
+                row.zoneType == spec.zoneType &&
+                    row.subZoneType == spec.subZoneType &&
+                    row.instanceIds.size in spec.lowerBound..spec.upperBound
             }
     }
 

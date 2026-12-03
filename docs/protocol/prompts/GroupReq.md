@@ -39,12 +39,13 @@ Enum values below are written without their type prefix: `Ordered` is
 | Scry N | `Scry` | Library `Top`, then Library `SubZoneType_Bottom`; each with `upperBound` N | `Ordered` | `92` |
 | Surveil N | `Surveil` | Library `Top`, then Graveyard; each with `upperBound` N | `Ordered` | `129` |
 | London mulligan | `LondonMulligan` | Hand `Top` with both bounds equal to the cards kept, then Library `SubZoneType_Bottom` with both bounds equal to the cards put on the bottom | `Ordered` | `92` |
-| Piles | absent | Two groups with no zone and `upperBound=2147483647` | `GroupType_Arbitrary` | Specific to the effect |
+| Piles | absent | Two groups with no zone and `upperBound=2147483647` | `GroupType_Arbitrary` | Specific to the effect: `11283` separates the permanents a player controls, `13392` separates cards into a face-down and a face-up pile |
 
 For scry and surveil the `CardId` parameter names the source card: `sourceId`
 when it is a card, or the ability's `parentId` when `sourceId` is an ability.
 For the London mulligan, `sourceId` is the deciding seat and the `CardId`
-parameter is `0`.
+parameter is `0`. For face-down and face-up piles, the face-down pile's
+specification carries `isFacedown=true`.
 
 ## Candidate identity
 
@@ -68,6 +69,9 @@ Rows also carry `zoneType` and `subZoneType`, but these labels are not
 reliable: a surveil that keeps every card on top answers with an empty second
 row labelled Library `SubZoneType_Bottom`. A row's meaning comes from its
 position.
+
+For piles, a response may leave its rows unlabelled and echo
+`GroupType_Arbitrary`, and either pile may be empty.
 
 ## Lifecycle
 
@@ -107,8 +111,7 @@ position.
 ## Open points
 
 - In an `Ordered` group bound for the library, which end of `ids` is the top?
-- Which effects use piles, what do prompts `11283` and `13392` ask, and what
-  does `isFacedown` on a group specification mean?
+- Which other effects use piles, and with which prompt IDs?
 - For some piles requests the client answers with `groupType=Ordered` and
   library labels while the request was `GroupType_Arbitrary`; what does that
   answer mean?

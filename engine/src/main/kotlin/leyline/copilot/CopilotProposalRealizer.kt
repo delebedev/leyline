@@ -502,6 +502,16 @@ internal object CopilotProposalRealizer {
                     ),
                 )
 
+            is SimDecision.GroupRows ->
+                withResponses(
+                    base("group", promptType, seat).copy(responseIds = decision.rows.flatMap { it.instanceIds }),
+                    listOf(
+                        message(ClientMessageType.GroupResp_097b, gsId, seat, respId) {
+                            setGroupResp(groupRowsResp(decision))
+                        },
+                    ),
+                )
+
             is SimDecision.GroupAway -> {
                 val keepIds = decision.allInstanceIds.filter { it !in decision.awayInstanceIds }
                 val surveil = decision.context == GroupingContext.Surveil
@@ -739,6 +749,23 @@ private fun cancelMessage(gsId: Int): ClientToGREMessage =
         .setType(ClientMessageType.CancelActionReq_097b)
         .setGameStateId(gsId)
         .setCancelActionReq(CancelActionReq.getDefaultInstance())
+        .build()
+
+/** One row per group specification, in order; an empty row carries its labels and no ids. */
+internal fun groupRowsResp(decision: SimDecision.GroupRows): GroupResp =
+    GroupResp
+        .newBuilder()
+        .apply {
+            decision.rows.forEach { row ->
+                addGroups(
+                    Group
+                        .newBuilder()
+                        .addAllIds(row.instanceIds)
+                        .setZoneType(row.zoneType)
+                        .setSubZoneType(row.subZoneType),
+                )
+            }
+        }.setGroupType(decision.groupType)
         .build()
 
 /** One group row per searched group naming the cards found there; no rows is finding nothing. */

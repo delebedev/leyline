@@ -584,6 +584,54 @@ class ForgeAiPolicy(
         return listOf(id).takeIf { req.idsList.isEmpty() || id in req.idsList }
     }
 
+    /**
+     * Forge AI's cards for the London mulligan's bottom group, as instance ids. Null when the
+     * request is not a mulligan or a hand card has no Forge card.
+     */
+    fun chooseMulliganBottom(msg: GREToClientMessage): List<Int>? {
+        if (!msg.hasGroupReq()) return null
+        val count = DefaultDecisions.mulliganBottomCount(msg.groupReq) ?: return null
+        val hand = groupCards(msg) ?: return null
+        val bottom = askAi("tuckCardsViaMulligan") { aiController.tuckCardsViaMulligan(CardCollection(hand), count) } ?: return null
+        return bottom.map(::instanceIdForCard)
+    }
+
+    /**
+     * Forge AI's first pile for a piles request, as instance ids: the separating step of the
+     * prompt's pending `TwoPiles` ability, else of its source card's.
+     */
+    fun chooseFirstPile(msg: GREToClientMessage): List<Int>? {
+        if (!msg.hasGroupReq() || !DefaultDecisions.isPiles(msg.groupReq)) return null
+        val cards = groupCards(msg) ?: return null
+        val sourceId = promptCardId(msg)
+        val sa =
+            runCatching {
+                pendingAbility(
+                    hydrated = SnapshotStackImport.isHydrated(game()),
+                    imported = { sourceId?.let(::stackAbilityFor)?.let { choiceStepOrNull(it, ApiType.TwoPiles) } },
+                    stackTop = {
+                        game()
+                            .stack
+                            .firstOrNull()
+                            ?.spellAbility
+                            ?.let { choiceStepOrNull(it, ApiType.TwoPiles) }
+                    },
+                    rebuilt = { promptSourceAbility(sourceId, ApiType.TwoPiles) },
+                )
+            }.getOrNull() ?: return null
+        val pile =
+            askAi("chooseFirstPile") {
+                aiController.chooseCardsForEffect(CardCollection(cards), sa, "", 0, cards.size, false, null)
+            } ?: return null
+        return pile.map(::instanceIdForCard)
+    }
+
+    /** The Forge cards of a GroupReq's instance ids; null when any is missing. */
+    private fun groupCards(msg: GREToClientMessage): List<Card>? =
+        runCatching {
+            msg.groupReq.instanceIdsList.map { cardForInstance(it) ?: return@runCatching null }
+        }.getOrNull()
+
     private fun promptCardId(msg: GREToClientMessage): Int? =
         msg.prompt.parametersList
             .firstOrNull { it.parameterName == "CardId" }

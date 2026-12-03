@@ -72,6 +72,7 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
         is SimDecision.AutoTapPayment -> "auto-tap-payment:$solutionIndex"
         SimDecision.KeepHand -> "keep-hand"
         is SimDecision.GroupTop -> "group-top:${instanceIds.joinToString("+")}"
+        is SimDecision.GroupRows -> "group-rows:" + rows.joinToString("|") { it.instanceIds.joinToString("+") }
         is SimDecision.GroupAway -> "group-away:${awayInstanceIds.sorted().joinToString("+")}:context=${context.name}"
         is SimDecision.OptionalAction -> "optional-action:${if (accept) "yes" else "no"}"
         is SimDecision.OptionalCost -> "optional-cost:$ctoId"
@@ -195,6 +196,7 @@ internal class SimDecisionSubmitter(
                         allInstanceIds = decision.instanceIds,
                     )
                 }
+            is SimDecision.GroupRows -> submitted { harness.respondToGroupResp(leyline.copilot.groupRowsResp(decision)) }
             is SimDecision.GroupAway ->
                 submitted {
                     if (decision.context == GroupingContext.Surveil) {
