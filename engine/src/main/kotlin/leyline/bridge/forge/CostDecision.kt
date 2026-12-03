@@ -111,7 +111,7 @@ class CostDecision(
         // A "CARDNAME" cost names the source itself; it is not a valid-card filter.
         var list: CardCollectionView =
             if (cost.payCostFromSource()) {
-                CardCollection(ability.hostCard)
+                CardCollection(source)
             } else {
                 CardLists.getValidCards(
                     player.getCardsIn(ZoneType.Battlefield),
