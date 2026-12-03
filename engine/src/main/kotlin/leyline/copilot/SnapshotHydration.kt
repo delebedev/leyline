@@ -138,6 +138,8 @@ object SnapshotHydration {
         game.triggerHandler.setSuppressAllTriggers(true)
         try {
             rebindInstanceIds(puzzle, bridge)
+            SnapshotPlacementCorrections.restoreLifeTotals(gsm, bridge)
+            SnapshotPlacementCorrections.clearSetupNamedCards(idToCardOf(puzzle).values)
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
@@ -360,7 +362,7 @@ object SnapshotHydration {
                     ?.substringBefore('_')
             val keywords = if (SubType.Role in obj.subtypesList) "Enchant:Creature" else ""
             return buildString {
-                append("t:").append(name.replace(',', ' '))
+                append("t:").append(generatedTokenName(obj, name).replace(',', ' '))
                 append(",P:").append(obj.power.value)
                 append(",T:").append(obj.toughness.value)
                 append(",Cost:0")
@@ -403,7 +405,7 @@ object SnapshotHydration {
                 append("|Id:").append(obj.instanceId)
                 if (obj.isTapped) append("|Tapped")
                 if (obj.hasSummoningSickness) append("|SummonSick")
-                if (obj.attackState == AttackState.Attacking) {
+                if (obj.isCombatAttacker(gsm)) {
                     append("|Attacking")
                     obj.attackInfo.targetId
                         .takeIf { it in battlefieldIds }
@@ -683,7 +685,7 @@ object SnapshotHydration {
                 .startsWith("DeclareBlock") -> "COMBAT_DECLARE_BLOCKERS"
             gsm.turnInfo.step.name
                 .startsWith("DeclareAttack") &&
-                gsm.gameObjectsList.any { it.attackState == AttackState.Attacking } -> "COMBAT_DECLARE_ATTACKERS"
+                gsm.gameObjectsList.any { it.isCombatAttacker(gsm) } -> "COMBAT_DECLARE_ATTACKERS"
             gsm.turnInfo.phase.name
                 .contains("Main2", ignoreCase = true) -> "MAIN2"
             else -> "MAIN1"
@@ -723,19 +725,20 @@ object SnapshotHydration {
         game.phaseHandler.combat = combat
         game.phaseHandler.devModeSet(PhaseType.smartValueOf(phase), attackingPlayer, false, game.phaseHandler.turn)
         val cards = idToCardOf(puzzle)
-        for (source in gsm.gameObjectsList.filter { it.attackState == AttackState.Attacking }) {
+        val attackers = gsm.gameObjectsList.filter { it.isCombatAttacker(gsm) }
+        for (source in attackers) {
             val attacker = cards[source.instanceId] ?: continue
             val defender = cards[source.attackInfo.targetId] ?: attackingPlayer.singleOpponent
             combat.addAttacker(attacker, defender)
         }
-        for (source in gsm.gameObjectsList) {
+        for (source in gsm.gameObjectsList.filter { it.controllerSeatId != gsm.turnInfo.activePlayer }) {
             val blocker = cards[source.instanceId] ?: continue
             for (attackerId in source.blockInfo.attackerIdsList) {
-                val attacker = cards[attackerId] ?: continue
+                val attacker = cards[attackerId]?.takeIf { combat.isAttacking(it) } ?: continue
                 combat.addBlocker(attacker, blocker)
             }
         }
-        for (source in gsm.gameObjectsList.filter { it.attackState == AttackState.Attacking }) {
+        for (source in attackers) {
             val attacker = cards[source.instanceId] ?: continue
             if (phase == "COMBAT_DECLARE_BLOCKERS" ||
                 source.blockState == BlockState.Blocked ||
@@ -761,6 +764,28 @@ object SnapshotHydration {
         return field.get(puzzle) as Map<Int, forge.game.card.Card>
     }
 }
+
+/**
+ * Only the active player attacks. A non-active player's permanent can still show an attack from
+ * an earlier combat, and a blocker can name such a permanent; neither is part of this combat.
+ */
+private fun GameObjectInfo.isCombatAttacker(gsm: GameStateMessage): Boolean =
+    attackState == AttackState.Attacking && controllerSeatId == gsm.turnInfo.activePlayer
+
+/**
+ * Forge resolves a card's rules by name. A generated token named like a real card face (an
+ * Illusion and Illusion // Reality) takes Forge's " Token" suffix so it is not rebuilt with that
+ * card's rules.
+ */
+private fun generatedTokenName(
+    obj: GameObjectInfo,
+    name: String,
+): String =
+    if (obj.type == GameObjectType.Token && !obj.isCopy && StaticData.instance().commonCards.getRules(name, true) != null) {
+        "$name Token"
+    } else {
+        name
+    }
 
 /**
  * Forge builds a two-faced card from either face's name in its front state. A permanent named by

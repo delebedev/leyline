@@ -68,6 +68,35 @@ class GameBridgePuzzleApplicationTest :
             }
         }
 
+        test("a permanent that names a card as it enters takes the puzzle's named card") {
+            TestCardRegistry.ensureCardRegistered("Skyseer's Chariot")
+            val puzzle =
+                Puzzle(
+                    mapOf(
+                        "metadata" to listOf("Name:Named On Entry", "Goal:Win", "Turns:1"),
+                        "state" to
+                            listOf(
+                                "ActivePlayer=Human",
+                                "ActivePhase=Main1",
+                                "humanbattlefield=Skyseer's Chariot|NamedCard:Grizzly Bears",
+                                "humanlibrary=Plains",
+                                "ailibrary=Plains",
+                            ),
+                    ),
+                )
+            val namedCard =
+                withPuzzleBridge { bridge ->
+                    bridge.startStaticPuzzle(puzzle, SeatId(1)) {}
+                    bridge
+                        .getGame()!!
+                        .getCardsIn(forge.game.zone.ZoneType.Battlefield)
+                        .single { it.name == "Skyseer's Chariot" }
+                        .namedCard
+                }
+
+            namedCard shouldBe "Grizzly Bears"
+        }
+
         test("an interrupted puzzle start waits for application before it throws") {
             val puzzle = ImportProbePuzzle()
             val caller = Thread.currentThread()
