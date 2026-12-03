@@ -394,8 +394,8 @@ Saddled.persistent
 SagaChapter.chapter-ability
 SagaChapter.lore-counter
 SearchFromGroupsReq.disjoint-groups
-SearchFromGroupsReq.resp-across-groups
 SearchFromGroupsReq.no-cancel
+SearchFromGroupsReq.resp-across-groups
 SearchFromGroupsReq.resp-find-nothing
 SearchReq.no-cancel
 SearchReq.source-card
