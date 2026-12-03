@@ -43,7 +43,8 @@ internal data class SnapshotHydrationFailure(
          * Forge's card placement, then the rest of Forge's puzzle application.
          */
         fun of(thrown: Throwable): SnapshotHydrationFailure {
-            val root = generateSequence(thrown) { it.cause?.takeIf { cause -> cause !== it } }.last()
+            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+            val root = generateSequence(thrown) { it.cause }.takeWhile { seen.add(it) }.last()
             val stage =
                 root.stackTrace.firstNotNullOfOrNull { frame ->
                     val method = frame.methodName.substringBefore('$')

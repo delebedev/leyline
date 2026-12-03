@@ -30,6 +30,15 @@ class SnapshotHydrationFailureTest :
             failure.exceptionClass shouldBe "NullPointerException"
         }
 
+        test("a cause chain that loops ends at its last unseen exception") {
+            val outer = IllegalStateException("outer")
+            val inner = NullPointerException("inner")
+            outer.initCause(inner)
+            inner.initCause(outer)
+
+            SnapshotHydrationFailure.of(outer).exceptionClass shouldBe "NullPointerException"
+        }
+
         test("a throw inside Forge's card placement names card placement") {
             val failure =
                 SnapshotHydrationFailure.of(
