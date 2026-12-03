@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.game.data.CardRepository
+import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -17,6 +18,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
  * evaluator. The hydrated game lives only for the duration of the consult.
  */
 object SnapshotConsult {
+    private val log = LoggerFactory.getLogger(SnapshotConsult::class.java)
+
     internal fun decide(
         gsm: GameStateMessage,
         prompt: GREToClientMessage,
@@ -24,7 +27,18 @@ object SnapshotConsult {
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
     ): SnapshotDecisionConsult {
-        val hydrated = SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
+        val hydrated =
+            try {
+                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
+            } catch (
+                @Suppress("TooGenericExceptionCaught") thrown: Exception,
+            ) {
+                val failure = containHydrationFailure(gsm, thrown)
+                return SnapshotDecisionConsult(
+                    PromptDecisionResult.Unavailable(PromptUnavailableReason.ConsultFailed, failure.reason),
+                    failure.fidelity,
+                )
+            }
         val bridge = hydrated.bridge
         val normalizedPrompt = normalizePayCostsSource(gsm, prompt)
         return try {
@@ -55,8 +69,9 @@ object SnapshotConsult {
 
     /**
      * Consult the decision stack about [prompt] given [gsm]. Never throws for
-     * decision-layer failures — those surface as an `unrealizable` proposal;
-     * eval is null when the evaluator itself fails.
+     * hydration or decision-layer failures — those surface as an `unrealizable`
+     * proposal, with an `unsafe` fidelity grade when the board could not be
+     * rebuilt; eval is null when the evaluator itself fails.
      */
     fun consult(
         gsm: wotc.mtgo.gre.external.messaging.Messages.GameStateMessage,
@@ -65,7 +80,23 @@ object SnapshotConsult {
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
     ): ConsultResponse {
-        val hydrated = SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
+        val hydrated =
+            try {
+                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
+            } catch (
+                @Suppress("TooGenericExceptionCaught") thrown: Exception,
+            ) {
+                val failure = containHydrationFailure(gsm, thrown)
+                return ConsultResponse(
+                    proposal =
+                        CopilotProposalRealizer.unrealizable(
+                            prompt?.type ?: wotc.mtgo.gre.external.messaging.Messages.GREMessageType.PromptReq,
+                            seat,
+                            failure.reason,
+                        ),
+                    fidelity = failure.fidelity,
+                )
+            }
         val bridge = hydrated.bridge
         val normalizedPrompt = prompt?.let { normalizePayCostsSource(gsm, it) }
         return try {
@@ -101,6 +132,20 @@ object SnapshotConsult {
         } finally {
             bridge.teardownResources()
         }
+    }
+
+    /**
+     * A board Forge cannot rebuild fails one consult, never the caller: the failure becomes an
+     * `unsafe` report naming the hydration stage and exception class. The stack is logged here once.
+     */
+    private fun containHydrationFailure(
+        gsm: GameStateMessage,
+        thrown: Exception,
+    ): SnapshotHydrationFailure {
+        if (thrown is InterruptedException) throw thrown
+        val failure = SnapshotHydrationFailure.of(thrown)
+        log.warn("Snapshot hydration failed at gsId={}: {}", gsm.gameStateId, failure.reason, thrown)
+        return failure
     }
 
     private fun SnapshotFidelityReport.canSafelyPass(prompt: GREToClientMessage): Boolean =

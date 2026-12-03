@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldStartWith
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
@@ -73,6 +74,66 @@ private fun decodeSingle(hex: String): ClientToGREMessage {
 @Suppress("MissingAssertSoftly", "LargeClass") // End-to-end prompt families share one snapshot-consult fixture.
 class SnapshotConsultTest :
     SessionTest({
+
+        test("a board Forge cannot rebuild answers unrealizable and unsafe instead of throwing") {
+            // Placing this enchantment notes a creature type from an opponent's library; the
+            // snapshot's placeholder library has none, and Forge's choice throws.
+            val enchantmentGrpId = TestCardRegistry.ensureCardRegistered("Favored Enemy")
+            val gsm =
+                GameStateMessage
+                    .newBuilder()
+                    .setGameStateId(40)
+                    .setTurnInfo(
+                        TurnInfo
+                            .newBuilder()
+                            .setPhase(Phase.Main1_a549)
+                            .setActivePlayer(1)
+                            .setTurnNumber(5),
+                    ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+                    .addZones(
+                        ZoneInfo
+                            .newBuilder()
+                            .setZoneId(7)
+                            .setType(ZoneType.Battlefield)
+                            .addObjectInstanceIds(101),
+                    ).addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(101)
+                            .setGrpId(enchantmentGrpId)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(wotc.mtgo.gre.external.messaging.Messages.CardType.Enchantment),
+                    ).build()
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.ActionsAvailableReq_695e)
+                    .setGameStateId(40)
+                    .setMsgId(41)
+                    .setActionsAvailableReq(
+                        ActionsAvailableReq.newBuilder().addActions(Action.newBuilder().setActionType(ActionType.Pass)),
+                    ).build()
+
+            val response = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
+            val decision = SnapshotConsult.decide(gsm, prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly {
+                response.proposal.intent shouldBe "unrealizable"
+                response.proposal.reason
+                    .shouldNotBeNull()
+                    .shouldStartWith("snapshot unavailable: hydration failed at card_placement: RuntimeException: Favored Enemy")
+                response.eval shouldBe null
+                response.fidelity.grade shouldBe "unsafe"
+                response.fidelity.delivery shouldBe "unavailable"
+                response.fidelity.unavailableReasons shouldBe listOf("hydration:card_placement:RuntimeException")
+                (decision.result as PromptDecisionResult.Unavailable).detail shouldBe response.proposal.reason
+                decision.fidelity shouldBe response.fidelity
+            }
+        }
 
         test("effect-cost prompt resolves an ability object to its source card") {
             val sourceId = 218
