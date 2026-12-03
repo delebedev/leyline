@@ -204,6 +204,19 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.committedRequiredBlockers(req) shouldBe setOf(12)
         }
 
+        test("planned blocks add a block on an attacker the prompt warns must be blocked when the plan leaves it unblocked") {
+            val req =
+                DeclareBlockersReq
+                    .newBuilder()
+                    .addBlockers(mustBlock(10, 20, 21))
+                    .addBlockers(mustBlock(11, 21))
+                    .addBlockWarnings(mustBeBlocked)
+                    .build()
+
+            CombatDeclarationDiff.plannedBlocks(req, mapOf(10 to 20)) shouldBe mapOf(10 to 20, 11 to 21)
+            CombatDeclarationDiff.plannedBlocks(req, mapOf(10 to 21)) shouldBe mapOf(10 to 21)
+        }
+
         test("blocker step declares a required block when the plan has none, one at a time, then submits") {
             CombatDeclarationDiff
                 .blockerStep(committed = emptyMap(), desired = emptyMap(), required = linkedMapOf(10 to 21, 11 to 21))

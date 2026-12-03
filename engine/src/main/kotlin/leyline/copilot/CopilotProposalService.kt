@@ -5,6 +5,7 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -136,9 +137,17 @@ class CopilotProposalService(
                     unqualified.isNotEmpty() -> refuse("prompt does not offer blocks $unqualified")
                     committed.isNotEmpty() && committed != decision.assignments ->
                         refuse("supplied blocks differ from the committed blocks $committed")
-                    else -> blockerStep(prompt, decision)
+                    // A committed required block the plan leaves out stays; the plan's own blocks are still declared.
+                    else -> blockerStep(prompt, decision, committed)
                 }
             }
+            // A supplied submit still declares the blocks the prompt requires first.
+            SimDecision.SubmitBlockers ->
+                if (prompt.type == GREMessageType.DeclareBlockersReq_695e) {
+                    blockerStep(prompt, NO_BLOCKS)
+                } else {
+                    proposalFor(decision, prompt)
+                }
             SimDecision.DeclareNoBlockers -> {
                 val committed = suppliedCommittedBlocks(prompt.declareBlockersReq, emptySet())
                 if (committed.isNotEmpty()) {
@@ -177,9 +186,9 @@ class CopilotProposalService(
             // prompt's msgId) once none is missing.
             GREMessageType.DeclareAttackersReq_695e -> attackersProposal(prompt)
 
-            // Send the complete blocker plan once. A re-prompt carrying any
-            // committed assignment is the accepted echo and submits without
-            // consulting the AI against its own intermediate declaration.
+            // Send the complete blocker plan once, then add the blocks the
+            // prompt still requires one at a time, then submit. A committed
+            // assignment is never reconsidered against a fresh AI plan.
             GREMessageType.DeclareBlockersReq_695e -> blockersProposal(prompt)
 
             else -> advisedProposal(prompt)
@@ -266,7 +275,11 @@ class CopilotProposalService(
         if (result is PromptDecisionResult.Unavailable) {
             // The prompt's own requirements and committed blocks still lead to a step when the AI has no choice.
             val req = prompt.declareBlockersReq
-            if (CombatDeclarationDiff.requiredBlocks(req).isEmpty() && CombatDeclarationDiff.committedBlocks(req).isEmpty()) {
+            val unnamedRequirement = req.hasRequirements && req.blockersList.none { it.mustBlock }
+            if (unnamedRequirement ||
+                CombatDeclarationDiff.requiredBlocks(req).isEmpty() &&
+                CombatDeclarationDiff.committedBlocks(req).isEmpty()
+            ) {
                 return unavailableProposal(prompt, result)
             }
             return blockerStep(prompt, NO_BLOCKS)
@@ -279,19 +292,31 @@ class CopilotProposalService(
         return blockerStep(prompt, blockers)
     }
 
+    /**
+     * [committed] is the declaration the plan is compared with; a supplied plan leaves out
+     * committed required blocks it does not name, and those stay declared.
+     */
     private fun blockerStep(
         prompt: GREToClientMessage,
         blockers: SimDecision.DeclareBlockers,
+        committed: Map<Int, Int> = CombatDeclarationDiff.committedBlocks(prompt.declareBlockersReq),
     ): CopilotProposal {
         val req = prompt.declareBlockersReq
-        val committed = CombatDeclarationDiff.committedBlocks(req)
-        val desired = CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments)
+        val desired = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
         val step =
             CombatDeclarationDiff.blockerStep(
                 committed = committed,
                 desired = desired,
                 required = CombatDeclarationDiff.requiredBlocks(req, desired),
             )
+        // The request drops the warning once the attacker is blocked; a submit now would be refused and asked again.
+        if (step == SimDecision.SubmitBlockers && req.blockWarningsList.any { it.type == BlockWarningType.MustBeBlocked }) {
+            return CopilotProposalRealizer.unrealizable(
+                prompt.type,
+                seatId.value,
+                "the prompt still warns an attacker must be blocked and no undeclared row can block it",
+            )
+        }
         return proposalFor(step, prompt)
     }
 

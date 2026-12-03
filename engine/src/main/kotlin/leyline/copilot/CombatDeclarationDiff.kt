@@ -108,6 +108,34 @@ internal object CombatDeclarationDiff {
             }
     }
 
+    /**
+     * The plan to send: [desired], plus a block on each attacker the prompt warns must be
+     * blocked that [desired] leaves unblocked, by the first undeclared `mustBlock` row that
+     * offers it. Without it, the plan can take the rows that could meet the requirement.
+     */
+    fun plannedBlocks(
+        req: DeclareBlockersReq,
+        desired: Map<Int, Int>,
+    ): Map<Int, Int> {
+        val planned = LinkedHashMap(desired)
+        val committed = committedBlocks(req)
+        val unblocked =
+            req.blockWarningsList
+                .filter { it.type == BlockWarningType.MustBeBlocked }
+                .map { it.instanceId }
+                .filter { it !in planned.values && it !in committed.values }
+        for (attacker in unblocked) {
+            req.blockersList
+                .firstOrNull {
+                    it.mustBlock &&
+                        it.selectedAttackerInstanceIdsCount == 0 &&
+                        it.blockerInstanceId !in planned &&
+                        attacker in it.attackerInstanceIdsList
+                }?.let { planned[it.blockerInstanceId] = attacker }
+        }
+        return planned
+    }
+
     /** Blockers whose committed block the prompt marks `mustBlock`. */
     fun committedRequiredBlockers(req: DeclareBlockersReq): Set<Int> =
         req.blockersList

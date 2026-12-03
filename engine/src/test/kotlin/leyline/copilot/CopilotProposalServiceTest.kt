@@ -6,6 +6,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.SimClientTag
 import leyline.bridge.types.SeatId
@@ -540,7 +541,7 @@ class CopilotProposalServiceTest :
         }
 
         test("block proposals declare a block the prompt requires whatever the plan leaves out") {
-            // protocol: DeclareBlockersReq.must-block-rows. The consult game holds no creature, so the AI's own plan is empty.
+            // The consult game holds no creature, so the AI's own plan is empty.
             val harness = MatchFlowHarness(seed = 42L, deckList = "60 Forest")
             harness.connectAndKeep()
 
@@ -599,6 +600,55 @@ class CopilotProposalServiceTest :
             service
                 .realize(request(committed = true), SuppliedDecision(intent = "block", blocks = listOf(SuppliedBlock(381, 397))))
                 .intent shouldBe "submit_blockers"
+            // A supplied block beside a committed required block is still declared.
+            service
+                .realize(request(committed = true), SuppliedDecision(intent = "block", blocks = listOf(SuppliedBlock(382, 397))))
+                .declared() shouldBe mapOf(382 to 397)
+            // A supplied submit declares the required block first.
+            service.realize(request(committed = false), SuppliedDecision(intent = "submit_blockers")).declared() shouldBe mapOf(381 to 397)
+        }
+
+        test("block proposals do not submit while a requirement they cannot meet stands") {
+            val harness = MatchFlowHarness(seed = 42L, deckList = "60 Forest")
+            harness.connectAndKeep()
+
+            // 381 has blocked another attacker; no undeclared row may block 397, which must be blocked.
+            val unmetWarning =
+                prompt(GREMessageType.DeclareBlockersReq_695e) {
+                    addSystemSeatIds(1)
+                    setDeclareBlockersReq(
+                        DeclareBlockersReq
+                            .newBuilder()
+                            .addBlockers(
+                                Blocker
+                                    .newBuilder()
+                                    .setBlockerInstanceId(381)
+                                    .setMaxAttackers(1)
+                                    .addSelectedAttackerInstanceIds(398),
+                            ).setHasRequirements(true)
+                            .addBlockWarnings(BlockWarning.newBuilder().setInstanceId(397).setType(BlockWarningType.MustBeBlocked)),
+                    )
+                }
+            // A requirement the request names on no row, with a block already committed.
+            val unnamed =
+                prompt(GREMessageType.DeclareBlockersReq_695e) {
+                    addSystemSeatIds(1)
+                    setDeclareBlockersReq(
+                        DeclareBlockersReq
+                            .newBuilder()
+                            .addBlockers(
+                                Blocker
+                                    .newBuilder()
+                                    .setBlockerInstanceId(381)
+                                    .setMaxAttackers(1)
+                                    .addSelectedAttackerInstanceIds(398),
+                            ).setHasRequirements(true),
+                    )
+                }
+
+            CopilotProposalService(harness.bridge, SeatId(1)).propose(unmetWarning).intent shouldBe "unrealizable"
+            // No Forge player sits in seat 3, so the advisor has no choice to offer.
+            CopilotProposalService(harness.bridge, SeatId(3)).propose(unnamed).intent shouldNotBe "submit_blockers"
         }
 
         test("supplied distribution refuses a repeated instance") {
