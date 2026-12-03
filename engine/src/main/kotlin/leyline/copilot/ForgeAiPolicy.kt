@@ -24,6 +24,7 @@ import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
 import forge.game.phase.PhaseType
 import forge.game.player.Player
+import forge.game.player.PlayerController.BinaryChoiceType
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.LandAbility
 import forge.game.spellability.OptionalCostValue
@@ -549,6 +550,34 @@ class ForgeAiPolicy(
             .firstOrNull { it.size >= min }
     }
 
+    /**
+     * Forge AI's odd-or-even choice for a single-pick `StaticList_Parities` prompt, as the
+     * list's value: `0` even, `1` odd. The ability asked is the prompt's pending
+     * `ChooseEvenOdd` step, else its source card's, where the card's parity logic lives.
+     */
+    fun chooseStaticParitySelectN(msg: GREToClientMessage): List<Int>? {
+        if (!msg.hasSelectNReq()) return null
+        val req = msg.selectNReq
+        if (req.staticList != StaticList.Parities || selectNCount(req) != 1) return null
+        val sourceId = promptCardId(msg)
+        val sa =
+            pendingAbility(
+                hydrated = SnapshotStackImport.isHydrated(game()),
+                imported = { sourceId?.let(::stackAbilityFor)?.let { choiceStepOrNull(it, ApiType.ChooseEvenOdd) } },
+                stackTop = {
+                    game()
+                        .stack
+                        .firstOrNull()
+                        ?.spellAbility
+                        ?.let { choiceStepOrNull(it, ApiType.ChooseEvenOdd) }
+                },
+                rebuilt = { promptSourceAbility(sourceId, ApiType.ChooseEvenOdd) },
+            ) ?: return null
+        val odd = askAi("chooseEvenOdd") { aiController.chooseBinary(sa, "odd or even", BinaryChoiceType.OddsOrEvens) } ?: return null
+        val id = StaticChoiceIds.parityIdForName(if (odd) "odd" else "even") ?: return null
+        return listOf(id).takeIf { req.idsList.isEmpty() || id in req.idsList }
+    }
+
     private fun promptCardId(msg: GREToClientMessage): Int? =
         msg.prompt.parametersList
             .firstOrNull { it.parameterName == "CardId" }
@@ -559,25 +588,32 @@ class ForgeAiPolicy(
      * replacement or sub-ability, else its first ability. Forge AI reads that ability's colour logic.
      * The consult uses a copy, so a hosted game's own ability keeps its activating player.
      */
-    private fun promptSourceAbility(cardId: Int?): SpellAbility? {
+    private fun promptSourceAbility(
+        cardId: Int?,
+        api: ApiType = ApiType.ChooseColor,
+    ): SpellAbility? {
         val card = cardId?.let(::cardForInstance) ?: return null
         val roots =
             card.spellAbilities +
                 card.triggers.mapNotNull { it.ensureAbility() } +
                 card.replacementEffects.mapNotNull { it.overridingAbility }
         val ability =
-            roots.firstNotNullOfOrNull(::chooseColorStepOrNull)
+            roots.firstNotNullOfOrNull { choiceStepOrNull(it, api) }
                 ?: card.spellAbilities.firstOrNull()
                 ?: return null
         return ability.copy(card, seatPlayer, false, true)
     }
 
     /** The `ChooseColor` step of [root]'s chain, where its colour logic lives, else [root] itself. */
-    private fun colourChoiceStep(root: SpellAbility): SpellAbility = chooseColorStepOrNull(root) ?: root
+    private fun colourChoiceStep(root: SpellAbility): SpellAbility = choiceStepOrNull(root, ApiType.ChooseColor) ?: root
 
-    private fun chooseColorStepOrNull(root: SpellAbility): SpellAbility? =
+    /** The [api] step of [root]'s chain, else null. */
+    private fun choiceStepOrNull(
+        root: SpellAbility,
+        api: ApiType,
+    ): SpellAbility? =
         generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }
-            .firstOrNull { it.api == ApiType.ChooseColor }
+            .firstOrNull { it.api == api }
 
     /** The stack entry a hydrated snapshot imported under [instanceId], when there is one. */
     private fun stackAbilityFor(instanceId: Int): SpellAbility? = SnapshotStackImport.importedAbility(game(), instanceId)

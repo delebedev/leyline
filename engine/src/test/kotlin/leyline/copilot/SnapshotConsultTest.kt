@@ -495,6 +495,58 @@ class SnapshotConsultTest :
                 setOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.WHITE), StaticChoiceIds.colorIdForMask(MagicColor.GREEN))
         }
 
+        test("an odd-or-even choice named by its card answers with Forge AI's parity") {
+            // protocol: SelectNReq.parities. Lavabrink Venturer weighs the opponent's power by mana-value parity.
+            // Serra Angel (mana value 5) leaves odd, StaticList_Parities value 1; a fixed answer would be even.
+            val venturer = 400
+            val gsm =
+                colourGsm(
+                    ColourCard(venturer, "Lavabrink Venturer", ZoneIds.P1_HAND, 1),
+                    ColourCard(402, "Serra Angel", ZoneIds.BATTLEFIELD, 2),
+                )
+            val result = SnapshotConsult.consult(gsm, staticPrompt(StaticList.Parities, cardId = venturer), 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_n"
+                responseIds shouldBe listOf(1)
+                reason shouldBe null
+            }
+            decodeSingle(result.proposal.responses.single()).selectNResp.idsList shouldBe result.proposal.responseIds
+        }
+
+        test("a single-pick choice over a static list no mapping answers takes a marked fixed value") {
+            // protocol: SelectNReq.parities. With no source card there is nothing to ask; even (0) is a legal parity.
+            val result = SnapshotConsult.consult(colourGsm(), staticPrompt(StaticList.Parities), 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_n"
+                responseIds shouldBe listOf(0)
+                reason shouldBe "unconsidered: a fixed value of Parities; no choice was weighed"
+            }
+        }
+
+        test("a static list whose accepted values depend on the effect gets no fixed value") {
+            // protocol: SelectNReq. A creature-type choice may refuse any one fixed subtype.
+            val result = SnapshotConsult.consult(colourGsm(), staticPrompt(StaticList.CreatureTypes), 1, TestCardRegistry.repo)
+
+            result.proposal.intent shouldBe "unrealizable"
+        }
+
+        test("a colour choice named by its card still answers with that card's colour") {
+            // protocol: SelectNReq. The fixed value never replaces a mapped colour choice.
+            val storyCircle = 400
+            val gsm =
+                colourGsm(
+                    ColourCard(storyCircle, "Story Circle", ZoneIds.P1_HAND, 1),
+                    ColourCard(401, "Serra Angel", ZoneIds.BATTLEFIELD, 1),
+                    ColourCard(402, "Raging Goblin", ZoneIds.BATTLEFIELD, 2),
+                )
+            val result = SnapshotConsult.consult(gsm, colourPrompt(minSel = 1, cardId = storyCircle), 1, TestCardRegistry.repo)
+
+            result.proposal.responseIds shouldBe listOfNotNull(StaticChoiceIds.colorIdForMask(MagicColor.RED))
+            result.proposal.reason shouldBe null
+        }
+
         for (seat in 1..2) {
             test("seat $seat target consult asks Forge AI about its trigger waiting on the stack") {
                 // protocol: object_type/Ability. The prompt's source is the ability object, whose parent is the
@@ -1310,6 +1362,16 @@ private fun colourPrompt(
                 .setListType(SelectionListType.Static)
                 .setStaticList(StaticList.Colors),
         ).build()
+
+/** A complete single-pick SelectNReq over [list] for seat 1, naming [cardId] as its source when given. */
+private fun staticPrompt(
+    list: StaticList,
+    cardId: Int? = null,
+): GREToClientMessage =
+    colourPrompt(minSel = 1, cardId = cardId)
+        .toBuilder()
+        .apply { selectNReqBuilder.setStaticList(list) }
+        .build()
 
 private const val PENDING_TRIGGER_SOURCE_ID = 500
 private const val PENDING_TRIGGER_ID = 700

@@ -62,7 +62,10 @@ data class CopilotProposal(
     val responseIds: List<Int> = emptyList(),
     /** Serialized response messages, in delivery order. Empty when no response can be built. */
     val responses: List<String> = emptyList(),
-    /** Why the AI response could not be mapped, for `unrealizable`. */
+    /**
+     * Why the AI response could not be mapped, for `unrealizable`. On a deliverable proposal,
+     * why its answer is weaker than a considered one: a blind or an unconsidered answer.
+     */
     val reason: String? = null,
 )
 

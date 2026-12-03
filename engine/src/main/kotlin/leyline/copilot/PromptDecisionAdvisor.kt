@@ -32,6 +32,8 @@ internal sealed interface PromptDecisionResult {
         val decision: SimDecision,
         val source: PromptDecisionSource,
         override val forgeAiAttempted: Boolean = source == PromptDecisionSource.ForgeAi,
+        /** Why this answer is weaker than a considered one, carried to the proposal's reason. */
+        val note: String? = null,
     ) : PromptDecisionResult
 
     data class Unavailable(
@@ -108,6 +110,15 @@ internal class PromptDecisionAdvisor(
             GREMessageType.SelectNreq ->
                 forgeAi.chooseSelectN(prompt.selectNReq)?.let { forgeChosen(SimDecision.SelectN(it)) }
                     ?: forgeAi.chooseStaticColorSelectN(prompt)?.let { forgeChosen(SimDecision.SelectN(it)) }
+                    ?: forgeAi.chooseStaticParitySelectN(prompt)?.let { forgeChosen(SimDecision.SelectN(it)) }
+                    ?: DefaultDecisions.staticListFallback(prompt)?.let {
+                        PromptDecisionResult.Chosen(
+                            SimDecision.SelectN(it),
+                            PromptDecisionSource.Default,
+                            forgeAiAttempted = true,
+                            note = "unconsidered: a fixed value of ${prompt.selectNReq.staticList.name}; no choice was weighed",
+                        )
+                    }
                     ?: defaulted(DefaultDecisions.selectN(prompt), forgeAiAttempted = true)
 
             GREMessageType.CastingTimeOptionsReq_695e ->

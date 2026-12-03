@@ -185,7 +185,10 @@ class CopilotProposalService(
 
     private fun advisedProposal(prompt: GREToClientMessage): CopilotProposal =
         when (val result = advisor.decide(prompt)) {
-            is PromptDecisionResult.Chosen -> proposalFor(result.decision, prompt)
+            is PromptDecisionResult.Chosen ->
+                proposalFor(result.decision, prompt).let { p ->
+                    result.note?.let { p.copy(reason = it) } ?: p
+                }
             is PromptDecisionResult.Unavailable -> unavailableProposal(prompt, result)
         }
 
