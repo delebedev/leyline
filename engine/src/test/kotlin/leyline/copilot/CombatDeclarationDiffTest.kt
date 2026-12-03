@@ -204,6 +204,27 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.committedRequiredBlockers(req) shouldBe setOf(12)
         }
 
+        test("required blocks leave the row with one warned attacker its only choice") {
+            val warned = { iid: Int ->
+                BlockWarning
+                    .newBuilder()
+                    .setInstanceId(iid)
+                    .setType(BlockWarningType.MustBeBlocked)
+                    .build()
+            }
+            val req =
+                DeclareBlockersReq
+                    .newBuilder()
+                    .addBlockers(mustBlock(10, 20, 21))
+                    .addBlockers(mustBlock(11, 20))
+                    .addBlockWarnings(warned(20))
+                    .addBlockWarnings(warned(21))
+                    .build()
+
+            CombatDeclarationDiff.requiredBlocks(req) shouldBe mapOf(11 to 20, 10 to 21)
+            CombatDeclarationDiff.requiredBlocks(req).keys.first() shouldBe 11
+        }
+
         test("planned blocks add a block on an attacker the prompt warns must be blocked when the plan leaves it unblocked") {
             val req =
                 DeclareBlockersReq

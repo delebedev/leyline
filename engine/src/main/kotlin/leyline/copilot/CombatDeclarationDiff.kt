@@ -84,11 +84,14 @@ internal object CombatDeclarationDiff {
      * Blocks the prompt still requires: one per unassigned row marked
      * `mustBlock`, blocking the attacker [desired] names for it when the row
      * offers that attacker, otherwise an attacker the prompt warns must be
-     * blocked, otherwise the row's first attacker. The consult game can lack
-     * the effect behind the requirement, and the server refuses to submit
-     * while one can still be met. Once a block satisfies a requirement, the
-     * echo clears `mustBlock` from the rows it no longer binds, so this map
-     * shrinks as blocks are declared.
+     * blocked that no other block covers yet, otherwise any warned attacker,
+     * otherwise the row's first attacker. Rows offering the fewest uncovered
+     * warned attackers choose first, so a row with one choice does not lose it
+     * to a row with several. The consult game can lack the effect behind the
+     * requirement, and the server refuses to submit while one can still be
+     * met. Once a block satisfies a requirement, the echo clears `mustBlock`
+     * from the rows it no longer binds, so this map shrinks as blocks are
+     * declared.
      */
     fun requiredBlocks(
         req: DeclareBlockersReq,
@@ -96,16 +99,20 @@ internal object CombatDeclarationDiff {
     ): Map<Int, Int> {
         val mustBeBlocked =
             req.blockWarningsList.filter { it.type == BlockWarningType.MustBeBlocked }.mapTo(mutableSetOf()) { it.instanceId }
-        return req.blockersList
-            .filter { it.mustBlock && it.selectedAttackerInstanceIdsCount == 0 && it.attackerInstanceIdsCount > 0 }
-            .associateTo(linkedMapOf()) { row ->
-                val offered = row.attackerInstanceIdsList
-                row.blockerInstanceId to
-                    (
-                        desired[row.blockerInstanceId]?.takeIf { it in offered } ?: offered.firstOrNull { it in mustBeBlocked }
-                            ?: offered.first()
-                    )
-            }
+        val covered = committedBlocks(req).values.toMutableSet()
+        val rows = req.blockersList.filter { it.mustBlock && it.selectedAttackerInstanceIdsCount == 0 && it.attackerInstanceIdsCount > 0 }
+        val choices = linkedMapOf<Int, Int>()
+        for (row in rows.sortedBy { row -> row.attackerInstanceIdsList.count { it in mustBeBlocked && it !in covered } }) {
+            val offered = row.attackerInstanceIdsList
+            val attacker =
+                desired[row.blockerInstanceId]?.takeIf { it in offered }
+                    ?: offered.firstOrNull { it in mustBeBlocked && it !in covered }
+                    ?: offered.firstOrNull { it in mustBeBlocked }
+                    ?: offered.first()
+            choices[row.blockerInstanceId] = attacker
+            covered += attacker
+        }
+        return choices
     }
 
     /**
