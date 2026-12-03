@@ -48,7 +48,7 @@ Rows are grouped by family and sorted by entity name.
 | [Enums](model/enums.md) | `PlayerMapper.mapPhase`, `PlayerMapper.mapStep`, `AnnotationBuilder.userActionTaken` | `implemented` |
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper` | `partial` |
 | [Messages](stream/messages.md) | `BundleBuilder`, `GsmBuilder`, `StateMapper`, `LifecycleMessageMaterializer`, `SettledPromptOwner`, `MatchConnection` | `partial` |
-| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
+| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
 | [Timers](stream/timers.md) | `PlayerMapper.buildTimers`, `BundleBuilder.timerStart`, `BundleBuilder.timerStop` | `partial` |
 
 ### Objects
@@ -405,6 +405,26 @@ grouped by family, then by entity.
   - Leyline: restores `autoPassOption=ResolveMyStackEffects` when the yield
     ends.
   - Owner: `PriorityPolicyRuntime`
+- **`absent`** — [Priority.resting-clear](stream/priority.md#Priority.resting-clear)
+  - Contract: after the mulligan decision the server sends an unrequested
+    settings response with `autoPassOption=Clear`.
+  - Leyline: keeps `ResolveMyStackEffects` as the current option and sends no
+    settings response at that point.
+  - Owner: `PriorityPolicyRuntime`
+- **`diverges`** — [Priority.opponent-turn-cleared-stop](stream/priority.md#Priority.opponent-turn-cleared-stop)
+  - Contract: on an opponent's turn with the stack empty, a step whose
+    `Opponents` stop is Clear gets no `ActionsAvailableReq`.
+  - Leyline: opens a visible window at every opponent-turn step where the
+    seat has an executable non-mana action, without reading the `Opponents`
+    stops, so upkeep, draw, both main phases, combat damage and end of combat
+    all stop while the seat holds an instant.
+  - Owner: `PriorityPolicyRuntime.classifyPriorityWindow`
+- **`diverges`** — [Priority.yield-skips-attack](stream/priority.md#Priority.yield-skips-attack) *(provisional statement)*
+  - Contract: a turn yield set before combat on the seat's own turn gets no
+    `DeclareAttackersReq` that turn.
+  - Leyline: requests the attack declaration whenever a creature can attack,
+    whatever the yield.
+  - Owner: `PriorityLoopCoordinator.declareAttackers`
 
 #### Timers
 

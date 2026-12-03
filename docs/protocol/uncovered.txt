@@ -339,7 +339,13 @@ PowerUp.exhausted
 Prepared.copy-detail
 Prepared.lose-on-cast
 Priority.no-untap-request
+Priority.opponent-turn-cleared-stop
+Priority.resting-clear
 Priority.settings-accumulated
+Priority.settings-all-stops
+Priority.stack-yield-clear
+Priority.yield-own-turn-silent
+Priority.yield-skips-attack
 Priority.yield-turn
 Prowess.causing-spell
 Prowess.no-resolution-start
