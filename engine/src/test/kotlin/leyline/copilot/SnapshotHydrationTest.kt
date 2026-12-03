@@ -16,6 +16,10 @@ import leyline.bridge.types.InstanceId
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.battlefield
+import leyline.testkit.card
+import leyline.testkit.graveyard
+import leyline.testkit.hand
 import leyline.testkit.planeswalkerDamageRecipient
 import leyline.tooling.headless.cardIn
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
@@ -584,8 +588,8 @@ class SnapshotHydrationTest :
                         .getGame()
                         .shouldNotBeNull()
                         .players[0]
-                val inHand = player.getZone(ForgeZoneType.Hand).cards.single()
-                val inGraveyard = player.getZone(ForgeZoneType.Graveyard).cards.single()
+                val inHand = player.hand.card("Grizzly Bears")
+                val inGraveyard = player.graveyard.card("Grizzly Bears")
                 assertSoftly {
                     (inHand.netPower to inHand.netToughness) shouldBe (3 to 3)
                     (inGraveyard.netPower to inGraveyard.netToughness) shouldBe (4 to 4)
@@ -609,19 +613,18 @@ class SnapshotHydrationTest :
 
             val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
             try {
-                hydrated.bridge
-                    .getGame()
-                    .shouldNotBeNull()
-                    .players[1]
-                    .getZone(ForgeZoneType.Battlefield)
-                    .cards
-                    .none { it.name == "Grizzly Bears" } shouldBe true
-                hydrated.fidelity.features
-                    .single { it.feature == "characteristics" }
-                    .let {
-                        it.status shouldBe "mismatch"
-                        it.instanceIds shouldBe listOf(202)
-                    }
+                val battlefield =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[1]
+                        .getZone(ForgeZoneType.Battlefield)
+                val characteristics = hydrated.fidelity.features.single { it.feature == "characteristics" }
+                assertSoftly {
+                    battlefield.cards.none { it.name == "Grizzly Bears" } shouldBe true
+                    characteristics.status shouldBe "mismatch"
+                    characteristics.instanceIds shouldBe listOf(202)
+                }
             } finally {
                 hydrated.bridge.teardownResources()
             }
@@ -668,9 +671,8 @@ class SnapshotHydrationTest :
                         .getGame()
                         .shouldNotBeNull()
                         .players[0]
-                        .getZone(ForgeZoneType.Battlefield)
-                        .cards
-                        .single { it.name == "Grizzly Bears" }
+                        .battlefield
+                        .card("Grizzly Bears")
                 assertSoftly {
                     hydrated.bridge
                         .getGame()
@@ -722,6 +724,42 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a pending legend-rule choice stays answerable when an anthem boosts both legends") {
+            // The legend the rule removes loses the anthem's boost off the battlefield.
+            val legendGrpId = TestCardRegistry.ensureCardRegistered("Isamaru, Hound of Konda")
+            val anthemGrpId = TestCardRegistry.ensureCardRegistered("Glorious Anthem")
+            val legend = { iid: Int ->
+                creatureObject(iid, legendGrpId, 1)
+                    .addSuperTypes(SuperType.Legendary)
+                    .addSubtypes(SubType.Dog)
+                    .power(3, 3)
+            }
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(legend(201))
+                    .addGameObjects(legend(202))
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(203)
+                            .setGrpId(anthemGrpId)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(wotc.mtgo.gre.external.messaging.Messages.CardType.Enchantment),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                hydrated.fidelity.features
+                    .single { it.feature == "characteristics" }
+                    .status shouldBe "carried"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("power and toughness carried onto a graveyard creature stays in the graveyard") {
             val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
             val gsm =
@@ -740,9 +778,8 @@ class SnapshotHydrationTest :
                 val game = hydrated.bridge.getGame().shouldNotBeNull()
                 val bear =
                     game.players[0]
-                        .getZone(ForgeZoneType.Graveyard)
-                        .cards
-                        .single()
+                        .graveyard
+                        .card("Grizzly Bears")
                 (bear.netPower to bear.netToughness) shouldBe (4 to 4)
                 val returned = game.action.moveToPlay(bear, null, null)
                 (returned.netPower to returned.netToughness) shouldBe (2 to 2)
@@ -769,6 +806,7 @@ class SnapshotHydrationTest :
                             .addCardTypes(CardType.Instant),
                     ).addGameObjects(creatureObject(202, bearGrpId, 2).setZoneId(29))
                     .addGameObjects(creatureObject(203, 999_999_001, 2).setZoneId(29))
+                    .addGameObjects(creatureObject(204, bearGrpId, 1).setZoneId(29).setIsFacedown(true))
                     .build()
 
             val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
@@ -788,7 +826,7 @@ class SnapshotHydrationTest :
                         .status shouldBe "carried"
                     hydrated.fidelity.features.single { it.feature == "exile_unknown_cards" }.let {
                         it.status shouldBe "approximated"
-                        it.instanceIds shouldBe listOf(203)
+                        it.instanceIds shouldBe listOf(203, 204)
                     }
                 }
             } finally {
@@ -841,7 +879,7 @@ class SnapshotHydrationTest :
                         .shouldNotBeNull()
                         .players[0]
                         .getZone(ForgeZoneType.Battlefield)
-                val goddric = battlefield.cards.single { it.name == "Goddric, Cloaked Reveler" }
+                val goddric = battlefield.player.battlefield.card("Goddric, Cloaked Reveler")
                 assertSoftly {
                     goddric.type.hasSubtype("Dragon") shouldBe false
                     goddric.hasKeyword("Flying") shouldBe false
@@ -852,6 +890,38 @@ class SnapshotHydrationTest :
                         .single { it.feature == "characteristics" }
                         .status shouldBe "carried"
                 }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a permanent keeps its arrival when a stale stack row follows its battlefield row") {
+            val bearGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val entered = { id: Int, zoneId: Int ->
+                AnnotationInfo
+                    .newBuilder()
+                    .setId(id)
+                    .addType(AnnotationType.EnteredZoneThisTurn)
+                    .setAffectorId(zoneId)
+                    .addAffectedIds(204)
+            }
+            val gsm =
+                battlefieldGsm()
+                    .addZones(ZoneInfo.newBuilder().setZoneId(27).setType(ZoneType.Stack))
+                    .addGameObjects(creatureObject(204, bearGrpId, 1))
+                    .addPersistentAnnotations(entered(310, 7))
+                    .addPersistentAnnotations(entered(311, 27))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                hydrated.bridge
+                    .getGame()
+                    .shouldNotBeNull()
+                    .players[0]
+                    .getZone(ForgeZoneType.Battlefield)
+                    .getCardsAddedThisTurn(null)
+                    .map { hydrated.bridge.peekInstanceId(ForgeCardId(it.id)) } shouldBe listOf(InstanceId(204))
             } finally {
                 hydrated.bridge.teardownResources()
             }
@@ -884,9 +954,9 @@ class SnapshotHydrationTest :
                         .getGame()
                         .shouldNotBeNull()
                         .players[0]
-                        .getZone(ForgeZoneType.Battlefield)
-                val bear = battlefield.cards.single { it.name == "Grizzly Bears" }
-                val sword = battlefield.cards.single { it.name == "Short Sword" }
+                        .battlefield
+                val bear = battlefield.card("Grizzly Bears")
+                val sword = battlefield.card("Short Sword")
                 assertSoftly {
                     sword.entityAttachedTo shouldBe bear
                     (bear.netPower to bear.netToughness) shouldBe (3 to 3)

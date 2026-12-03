@@ -9,6 +9,8 @@ import forge.game.event.GameEventCardChangeZone
  * Power/toughness carried onto a card off the battlefield holds only while the card
  * stays in that zone. Forge keeps the same card object, boosts included, when a card
  * moves onto the battlefield, so the delta is removed as soon as the card changes zone.
+ * The listener leaves the game's event bus once no bound delta remains; until then
+ * the bus and this listener belong to the same [Game] and go with it.
  */
 internal class ZoneBoundPowerToughness private constructor(
     private val game: Game,
@@ -29,6 +31,7 @@ internal class ZoneBoundPowerToughness private constructor(
     fun onZoneChange(event: GameEventCardChangeZone) {
         val timestamp = timestampsByCardId.remove(event.card().id) ?: return
         game.findById(event.card().id)?.removePTBoost(timestamp, 0L)
+        if (timestampsByCardId.isEmpty()) game.unsubscribeFromEvents(this)
     }
 
     companion object {

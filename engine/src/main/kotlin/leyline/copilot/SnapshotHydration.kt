@@ -148,12 +148,12 @@ object SnapshotHydration {
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
-            // Statics that read combat roles must apply before power and toughness are reconciled.
+            // Statics that read combat roles or tap state must apply before power and toughness are reconciled.
             restoreCombatState(gsm, puzzle, bridge, consultSeat)
+            enforceTapState(gsm, puzzle)
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
-            enforceTapState(gsm, puzzle)
-            restoreMarkedDamage(gsm, puzzle)
+            projection.heldDamageById = restoreMarkedDamage(gsm, puzzle)
             projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
@@ -286,16 +286,20 @@ object SnapshotHydration {
         }
     }
 
+    /** Returns the damage written per instance id, for verification. */
     private fun restoreMarkedDamage(
         gsm: GameStateMessage,
         puzzle: Puzzle,
-    ) {
+    ): Map<Int, Int> {
         val cards = idToCardOf(puzzle)
+        val written = mutableMapOf<Int, Int>()
         for (source in gsm.gameObjectsList) {
             if (source.damage <= 0) continue
             val card = cards[source.instanceId] ?: continue
             card.damage = heldDamage(source, card)
+            written[source.instanceId] = card.damage
         }
+        return written
     }
 
     /**
@@ -486,7 +490,7 @@ object SnapshotHydration {
                     objects
                         .filter { zoneTypeOf(it) == zoneType && zoneOwnerOf(it) == seat }
                         // A face-down exiled card is hidden, and a token there is about to cease to exist.
-                        // An exiled card without a known name is left out and reported as unprojected exile.
+                        // Face-down and unnamed exiled cards are reported under exile_unknown_cards.
                         .filterNot {
                             zoneType == ZoneType.Exile &&
                                 (it.isFacedown || it.type == GameObjectType.Token || cardRepository.findNameByGrpId(it.grpId) == null)
@@ -578,7 +582,11 @@ object SnapshotHydration {
         )
         val features =
             listOf(
-                markedDamageFeature(gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds }, idToCard),
+                markedDamageFeature(
+                    gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds },
+                    idToCard,
+                    projection.heldDamageById,
+                ),
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
                 unnamedExileFeature(gsm, projection.projectedIds),
@@ -633,6 +641,7 @@ object SnapshotHydration {
         val stackAbilityIds: Set<Int>,
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
         var clearedNamedCardIds: List<Int> = emptyList(),
+        var heldDamageById: Map<Int, Int> = emptyMap(),
         val combat: Boolean,
         val exactPhase: Boolean,
     )
@@ -882,19 +891,19 @@ private fun pendingLegendRuleIds(
 private fun battlefieldZoneIds(gsm: GameStateMessage): Set<Int> =
     gsm.zonesList.filter { it.type == ZoneType.Battlefield }.mapTo(mutableSetOf()) { it.zoneId }
 
-/** Marked damage matches the GSM, or is held below toughness by [heldDamage] (approximated). */
+/** Marked damage matches what [heldDamage] wrote at restore: the GSM value, or one held below toughness (approximated). */
 private fun markedDamageFeature(
     projected: List<GameObjectInfo>,
     cards: Map<Int, forge.game.card.Card>,
+    written: Map<Int, Int>,
 ): SnapshotFidelityFeature {
     val sources = projected.filter { it.damage > 0 }
     val mismatchIds =
         sources
-            .filter { source -> cards[source.instanceId].let { it == null || it.damage != heldDamage(source, it) } }
+            .filter { source -> cards[source.instanceId].let { it == null || it.damage != written[source.instanceId] } }
             .map { it.instanceId }
     val heldIds =
-        sources.filter { source -> cards[source.instanceId].let { it != null && it.damage < source.damage } }.map { it.instanceId } -
-            mismatchIds.toSet()
+        sources.filter { (written[it.instanceId] ?: it.damage) < it.damage }.map { it.instanceId } - mismatchIds.toSet()
     return SnapshotFidelityFeature(
         feature = "marked_damage",
         status =
@@ -919,16 +928,15 @@ private fun hasCharacteristicMismatch(
     card: forge.game.card.Card,
     battlefieldZoneIds: Set<Int>,
     awaitsLegendRule: Boolean,
-): Boolean =
-    (
-        isCreature(source) &&
-            card.isInPlay != (source.zoneId in battlefieldZoneIds) &&
-            !awaitsZeroToughnessDeath(source) &&
-            !awaitsLegendRule
-    ) ||
+): Boolean {
+    val leftBattlefield = isCreature(source) && card.isInPlay != (source.zoneId in battlefieldZoneIds)
+    // A pending state-based action that took the card off also drops its battlefield-only modifiers.
+    if (leftBattlefield && (awaitsZeroToughnessDeath(source) || awaitsLegendRule)) return false
+    return leftBattlefield ||
         visibleTypeOf(source)?.matches(card.type) == false ||
         (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
         (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
+}
 
 private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? {
     val names =
@@ -946,7 +954,7 @@ private fun ForgeCardType.matches(other: forge.card.CardTypeView): Boolean =
         supertypes.toSet() == other.supertypes.toSet() &&
         subtypes.toSet() == other.subtypes.toSet()
 
-/** Exiled cards whose names are unknown are left out of the rebuilt exile rather than failing the consult. */
+/** Exiled cards that are face down or whose names are unknown are left out of the rebuilt exile rather than failing the consult. */
 private fun unnamedExileFeature(
     gsm: GameStateMessage,
     projectedIds: Set<Int>,
@@ -954,13 +962,13 @@ private fun unnamedExileFeature(
     val exileZoneIds = gsm.zonesList.filter { it.type == ZoneType.Exile }.mapTo(mutableSetOf()) { it.zoneId }
     val ids =
         gsm.gameObjectsList
-            .filter { it.zoneId in exileZoneIds && it.type == GameObjectType.Card && !it.isFacedown && it.instanceId !in projectedIds }
+            .filter { it.zoneId in exileZoneIds && it.type == GameObjectType.Card && it.instanceId !in projectedIds }
             .map { it.instanceId }
     return SnapshotFidelityFeature(
         feature = "exile_unknown_cards",
         status = if (ids.isEmpty()) "carried" else "approximated",
         count = ids.size,
-        detail = ids.takeIf { it.isNotEmpty() }?.let { "${it.size} exiled cards without a known name are left out" },
+        detail = ids.takeIf { it.isNotEmpty() }?.let { "${it.size} exiled cards face down or without a known name are left out" },
         instanceIds = ids,
     )
 }

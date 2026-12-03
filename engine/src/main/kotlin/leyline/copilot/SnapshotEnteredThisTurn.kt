@@ -28,26 +28,27 @@ internal object SnapshotEnteredThisTurn {
         game: Game,
     ) {
         val zoneTypesById = gsm.zonesList.associate { it.zoneId to forgeZoneType(it.type) }
-        val enteredZoneBySourceId =
+        // An instance id keeps its id across some moves, so it can carry rows for several zones.
+        val enteredZonesBySourceId =
             gsm.persistentAnnotationsList
                 .filter { AnnotationType.EnteredZoneThisTurn in it.typeList }
                 .flatMap { ann -> ann.affectedIdsList.map { it to zoneTypesById[ann.affectorId] } }
-                .toMap()
-        val enteredZoneByCardId =
+                .groupBy({ it.first }, { it.second })
+        val enteredZonesByCardId =
             cardsBySourceId.entries
-                .mapNotNull { (sourceId, card) -> enteredZoneBySourceId[sourceId]?.let { card.id to it } }
+                .mapNotNull { (sourceId, card) -> enteredZonesBySourceId[sourceId]?.let { card.id to it.toSet() } }
                 .toMap()
+        val keep = { card: Card, zoneType: ForgeZoneType? -> zoneType in enteredZonesByCardId[card.id].orEmpty() }
         for (card in cardsBySourceId.values) {
-            if (enteredZoneByCardId[card.id] != card.zone?.zoneType) card.turnInZone = 0
+            if (!keep(card, card.zone?.zoneType)) card.turnInZone = 0
         }
         for (player in game.players) {
             for (zoneType in ForgeZoneType.entries) {
                 val zone = player.getZone(zoneType) ?: continue
-                val keep = { card: Card -> enteredZoneByCardId[card.id] == zoneType }
                 @Suppress("UNCHECKED_CAST")
-                (addedField.get(zone) as Multimap<*, Card>).values().removeIf { !keep(it) }
+                (addedField.get(zone) as Multimap<*, Card>).values().removeIf { !keep(it, zoneType) }
                 @Suppress("UNCHECKED_CAST")
-                (enteredFromField.get(zone) as MutableMap<Card, *>).keys.removeIf { !keep(it) }
+                (enteredFromField.get(zone) as MutableMap<Card, *>).keys.removeIf { !keep(it, zoneType) }
             }
         }
     }
