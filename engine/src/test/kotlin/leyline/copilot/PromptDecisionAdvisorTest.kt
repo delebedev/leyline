@@ -5,6 +5,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
 import leyline.game.mapping.ZoneIds
+import leyline.testkit.londonMulligan
+import leyline.testkit.piles
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
@@ -24,6 +26,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupSpecification
+import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
@@ -357,6 +360,93 @@ class PromptDecisionAdvisorTest :
                 SimDecision.GroupedSearchAcrossGroups(
                     listOf(SimDecision.GroupedSearch(7, listOf(101), 1), SimDecision.GroupedSearch(7, listOf(103), 1)),
                 ),
+            ) shouldBe false
+        }
+
+        test("a London mulligan Forge AI cannot weigh puts the last cards on the bottom, marked") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("no game") }, leyline.bridge.types.SeatId(1)))
+            val chosen = advisor.decide(londonMulligan((101..107).toList(), bottom = 2)).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+
+            chosen.decision shouldBe
+                SimDecision.GroupRows(
+                    listOf(
+                        SimDecision.GroupRow((101..105).toList(), ZoneType.Hand, SubZoneType.Top),
+                        SimDecision.GroupRow(listOf(106, 107), ZoneType.Library, SubZoneType.Bottom),
+                    ),
+                    GroupType.Ordered,
+                )
+            chosen.note shouldBe "unconsidered: the last cards of the hand go to the bottom; no choice was weighed"
+        }
+
+        test("a piles split Forge AI cannot weigh puts every card in the first pile, marked") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("no game") }, leyline.bridge.types.SeatId(1)))
+            val chosen = advisor.decide(piles(listOf(172, 175, 176, 173, 174))).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+
+            chosen.decision shouldBe
+                SimDecision.GroupRows(
+                    listOf(
+                        SimDecision.GroupRow(listOf(172, 175, 176, 173, 174), ZoneType.None_a5ce, SubZoneType.None_a455),
+                        SimDecision.GroupRow(emptyList(), ZoneType.None_a5ce, SubZoneType.None_a455),
+                    ),
+                    GroupType.Arbitrary,
+                    choiceRow = 0,
+                )
+            chosen.note shouldBe "unconsidered: every card in the first pile; no choice was weighed"
+        }
+
+        test("a chosen pile goes in the face-down specification's row") {
+            val faceDownFirst = piles(listOf(172, 175, 176))
+            DefaultDecisions.pileRows(faceDownFirst.groupReq, listOf(175)).rows.map { it.instanceIds } shouldBe
+                listOf(listOf(175), listOf(172, 176))
+
+            val faceDownSecond =
+                faceDownFirst
+                    .toBuilder()
+                    .apply {
+                        groupReqBuilder.getGroupSpecsBuilder(0).isFacedown = false
+                        groupReqBuilder.getGroupSpecsBuilder(1).isFacedown = true
+                    }.build()
+            DefaultDecisions.pileRows(faceDownSecond.groupReq, listOf(175)).rows.map { it.instanceIds } shouldBe
+                listOf(listOf(172, 176), listOf(175))
+        }
+
+        test("group rows must partition the cards under each specification's labels and bounds") {
+            val prompt = londonMulligan((101..107).toList(), bottom = 1)
+            val valid = DefaultDecisions.twoRows(prompt.groupReq, listOf(103))
+            PromptDecisionValidator.isValid(prompt, valid) shouldBe true
+            PromptDecisionValidator.isValid(prompt, DefaultDecisions.twoRows(prompt.groupReq, listOf(103, 104))) shouldBe false
+            // A repeated or stray pile id fails validation in either pile layout.
+            val faceDownFirstPiles = piles(listOf(201, 202, 203))
+            val faceDownSecondPiles =
+                piles(listOf(201, 202, 203), faceDownFirst = false)
+                    .toBuilder()
+                    .apply {
+                        groupReqBuilder.getGroupSpecsBuilder(1).isFacedown =
+                            true
+                    }.build()
+            for (req in listOf(faceDownFirstPiles, faceDownSecondPiles)) {
+                PromptDecisionValidator.isValid(req, DefaultDecisions.pileRows(req.groupReq, listOf(201, 201))) shouldBe false
+                PromptDecisionValidator.isValid(req, DefaultDecisions.pileRows(req.groupReq, listOf(201, 999))) shouldBe false
+                PromptDecisionValidator.isValid(req, DefaultDecisions.pileRows(req.groupReq, listOf(201))) shouldBe true
+            }
+            val split = DefaultDecisions.pileRows(faceDownFirstPiles.groupReq, listOf(201))
+            PromptDecisionValidator.isValid(faceDownFirstPiles, split.copy(choiceRow = 2)) shouldBe false
+            // The bottom row keeps the chosen order; the kept row keeps hand order.
+            DefaultDecisions
+                .twoRows(
+                    londonMulligan((101..107).toList(), bottom = 2).groupReq,
+                    listOf(107, 103),
+                ).rows
+                .map { it.instanceIds } shouldBe
+                listOf(listOf(101, 102, 104, 105, 106), listOf(107, 103))
+            PromptDecisionValidator.isValid(prompt, valid.copy(groupType = GroupType.Arbitrary)) shouldBe false
+            PromptDecisionValidator.isValid(
+                prompt,
+                valid.copy(rows = listOf(valid.rows[0], valid.rows[1].copy(zoneType = ZoneType.Graveyard))),
+            ) shouldBe false
+            PromptDecisionValidator.isValid(
+                prompt,
+                valid.copy(rows = listOf(valid.rows[0].copy(instanceIds = valid.rows[0].instanceIds.drop(1)), valid.rows[1])),
             ) shouldBe false
         }
 

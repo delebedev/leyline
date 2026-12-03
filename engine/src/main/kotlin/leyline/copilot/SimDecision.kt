@@ -2,9 +2,12 @@ package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
+import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
+import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 internal typealias TargetGroupSelections = Map<Int, List<Int>>
 
@@ -80,6 +83,25 @@ internal sealed interface SimDecision {
     ) : SimDecision {
         override val kind: String = "grouped-search:$groupId"
     }
+
+    /**
+     * A `GroupResp` with one row per request group specification, in order, each labelled with
+     * its specification's zone and subzone and answered with the request's group type.
+     */
+    data class GroupRows(
+        val rows: List<GroupRow>,
+        val groupType: GroupType,
+        /** The row that shows the choice: the cards put on the bottom, or the pile chosen. */
+        val choiceRow: Int = 1,
+    ) : SimDecision {
+        override val kind: String = "group-rows:${rows.size}"
+    }
+
+    data class GroupRow(
+        val instanceIds: List<Int>,
+        val zoneType: ZoneType,
+        val subZoneType: SubZoneType,
+    )
 
     /** Cards found in several groups of one grouped search, one row per group in request order. */
     data class GroupedSearchAcrossGroups(

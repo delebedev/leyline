@@ -318,7 +318,7 @@ internal open class GreedyPromptPolicy(
         return SimDecision.CardName(name)
     }
 
-    private fun respondGroup(msg: GREToClientMessage): SimDecision = DefaultDecisions.group(msg)
+    private fun respondGroup(msg: GREToClientMessage): SimDecision = DefaultDecisions.groupRows(msg.groupReq) ?: DefaultDecisions.group(msg)
 
     private fun respondAssignDamage(msg: GREToClientMessage): SimDecision = DefaultDecisions.assignDamage(msg)
 

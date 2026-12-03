@@ -502,6 +502,22 @@ internal object CopilotProposalRealizer {
                     ),
                 )
 
+            is SimDecision.GroupRows ->
+                withResponses(
+                    base("group", promptType, seat).copy(
+                        responseIds =
+                            decision.rows
+                                .getOrNull(decision.choiceRow)
+                                ?.instanceIds
+                                .orEmpty(),
+                    ),
+                    listOf(
+                        message(ClientMessageType.GroupResp_097b, gsId, seat, respId) {
+                            setGroupResp(groupRowsResp(decision))
+                        },
+                    ),
+                )
+
             is SimDecision.GroupAway -> {
                 val keepIds = decision.allInstanceIds.filter { it !in decision.awayInstanceIds }
                 val surveil = decision.context == GroupingContext.Surveil
@@ -674,16 +690,6 @@ internal object CopilotProposalRealizer {
             .apply(configure)
             .build()
 
-    private fun group(
-        ids: List<Int>,
-        zone: ZoneType,
-        subZone: SubZoneType,
-    ) = Group
-        .newBuilder()
-        .addAllIds(ids)
-        .setZoneType(zone)
-        .setSubZoneType(subZone)
-
     /** Hex-encoded messages, preserved in protocol delivery order. */
     private fun hexMessages(msgs: List<ClientToGREMessage>): List<String> =
         msgs.map { msg -> msg.toByteArray().joinToString("") { "%02x".format(Locale.ROOT, it) } }
@@ -739,6 +745,26 @@ private fun cancelMessage(gsId: Int): ClientToGREMessage =
         .setType(ClientMessageType.CancelActionReq_097b)
         .setGameStateId(gsId)
         .setCancelActionReq(CancelActionReq.getDefaultInstance())
+        .build()
+
+private fun group(
+    ids: List<Int>,
+    zone: ZoneType,
+    subZone: SubZoneType,
+): Group.Builder =
+    Group
+        .newBuilder()
+        .addAllIds(ids)
+        .setZoneType(zone)
+        .setSubZoneType(subZone)
+
+/** One row per group specification, in order; an empty row carries its labels and no ids. */
+internal fun groupRowsResp(decision: SimDecision.GroupRows): GroupResp =
+    GroupResp
+        .newBuilder()
+        .apply {
+            decision.rows.forEach { row -> addGroups(group(row.instanceIds, row.zoneType, row.subZoneType)) }
+        }.setGroupType(decision.groupType)
         .build()
 
 /** One group row per searched group naming the cards found there; no rows is finding nothing. */
