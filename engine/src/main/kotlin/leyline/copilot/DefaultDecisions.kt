@@ -171,25 +171,19 @@ internal object DefaultDecisions {
     }
 
     /**
-     * One value of a complete, single-pick static list whose values are known, for a prompt
-     * no mapping answered: even for `Parities`, white for `Colors` and `CardColors`. It is a
-     * legal answer that weighs nothing about the game. Null for every other list, a restricted
-     * list or a multi-pick prompt. Type, subtype, name, counter, keyword and coin lists are left
-     * out: which of their values a prompt accepts depends on the effect, or their values are
-     * not known.
+     * Even, for a complete single-pick `Parities` prompt no mapping answered: a legal answer
+     * that weighs nothing about the game. Null for every other list, a restricted list or a
+     * multi-pick prompt. A complete `Colors` list may still offer only some colours, so no
+     * colour is fixed. Type, subtype, name, counter, keyword and coin lists are left out: which
+     * of their values a prompt accepts depends on the effect, or their values are not known.
      */
     fun staticListFallback(msg: GREToClientMessage): List<Int>? {
         if (!msg.hasSelectNReq()) return null
         val req = msg.selectNReq
         val max = if (req.maxSel > 0) req.maxSel else req.minSel
         if (req.listType != SelectionListType.Static || req.idsCount > 0 || req.minSel != 1 || max != 1) return null
-        val value =
-            when (req.staticList) {
-                StaticList.Parities -> StaticChoiceIds.parityIdForName("even")
-                StaticList.Colors, StaticList.CardColors -> StaticChoiceIds.colorIdForName("white")
-                else -> null
-            }
-        return value?.let(::listOf)
+        if (req.staticList != StaticList.Parities) return null
+        return StaticChoiceIds.parityIdForName("even")?.let(::listOf)
     }
 
     /** Per-cto mana colours for a mana-type casting-time choice, or null if not one. */

@@ -525,6 +525,16 @@ class SnapshotConsultTest :
             }
         }
 
+        test("an odd-or-even choice named by a card without a parity choice takes the marked fixed value") {
+            // protocol: SelectNReq.parities. Serra Angel has no odd-or-even step, so there is nothing to ask.
+            val angel = 400
+            val gsm = colourGsm(ColourCard(angel, "Serra Angel", ZoneIds.P1_HAND, 1))
+            val result = SnapshotConsult.consult(gsm, staticPrompt(StaticList.Parities, cardId = angel), 1, TestCardRegistry.repo)
+
+            result.proposal.responseIds shouldBe listOf(0)
+            result.proposal.reason shouldBe "unconsidered: a fixed value of Parities; no choice was weighed"
+        }
+
         test("a static list whose accepted values depend on the effect gets no fixed value") {
             // protocol: SelectNReq. A creature-type choice may refuse any one fixed subtype.
             val result = SnapshotConsult.consult(colourGsm(), staticPrompt(StaticList.CreatureTypes), 1, TestCardRegistry.repo)

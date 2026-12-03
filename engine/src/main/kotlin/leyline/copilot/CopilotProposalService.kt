@@ -187,7 +187,8 @@ class CopilotProposalService(
         when (val result = advisor.decide(prompt)) {
             is PromptDecisionResult.Chosen ->
                 proposalFor(result.decision, prompt).let { p ->
-                    result.note?.let { p.copy(reason = it) } ?: p
+                    // An unrealizable proposal keeps its own failure reason.
+                    result.note?.takeIf { p.intent != "unrealizable" }?.let { p.copy(reason = it) } ?: p
                 }
             is PromptDecisionResult.Unavailable -> unavailableProposal(prompt, result)
         }

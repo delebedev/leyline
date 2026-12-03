@@ -584,8 +584,9 @@ class ForgeAiPolicy(
             ?.numberValue
 
     /**
-     * The colour choice of the prompt's source card: its `ChooseColor` ability, in a spell, trigger,
-     * replacement or sub-ability, else its first ability. Forge AI reads that ability's colour logic.
+     * The prompt's source card's [api] choice step, in a spell, trigger, replacement or sub-ability,
+     * where Forge AI reads the choice's logic. A colour choice without one stands in the card's
+     * first ability; any other choice without one has no ability.
      * The consult uses a copy, so a hosted game's own ability keeps its activating player.
      */
     private fun promptSourceAbility(
@@ -599,7 +600,7 @@ class ForgeAiPolicy(
                 card.replacementEffects.mapNotNull { it.overridingAbility }
         val ability =
             roots.firstNotNullOfOrNull { choiceStepOrNull(it, api) }
-                ?: card.spellAbilities.firstOrNull()
+                ?: card.spellAbilities.firstOrNull()?.takeIf { api == ApiType.ChooseColor }
                 ?: return null
         return ability.copy(card, seatPlayer, false, true)
     }
