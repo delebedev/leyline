@@ -625,7 +625,8 @@ class ForgeAiPolicy(
     /**
      * Forge AI's counters for a `SelectCountersReq` that pays a remove-counter cost, as counter
      * pairs. The cost is the prompt's pending ability's, else the one on its card's abilities;
-     * the AI cost visitor picks the counters. Null when no such cost exists or the AI picks none.
+     * the AI cost visitor picks the counters. Empty when the seat may decline and Forge AI would
+     * not pay; null when no such cost exists or the AI picks none.
      */
     fun chooseSelectCounters(msg: GREToClientMessage): List<CounterPair>? {
         if (!msg.hasSelectCountersReq()) return null
@@ -649,10 +650,11 @@ class ForgeAiPolicy(
             ) ?: return null
         // A removal the seat may decline is proposed only when Forge AI would pay it.
         val declinable = msg.allowCancel !in setOf(AllowCancel.None_a526, AllowCancel.No_a526)
-        if (declinable && askAi("selectCountersWilling") { ComputerUtilCost.checkRemoveCounterCost(cost, sa.hostCard, sa) } != true) {
-            return null
+        if (declinable) {
+            val willing = askAi("selectCountersWilling") { ComputerUtilCost.checkRemoveCounterCost(cost, sa.hostCard, sa) } ?: return null
+            if (!willing) return emptyList()
         }
-        val part = cost.costParts.first { it is CostRemoveAnyCounter || it is CostRemoveCounter }
+        val part = cost.costParts.first { removesOffered(it, offered) }
         val table = askAi("selectCounters") { part.accept(AiCostDecision(seatPlayer, sa, false)) }?.counterTable ?: return null
         return table
             .cellSet()
@@ -678,7 +680,8 @@ class ForgeAiPolicy(
         offered: Set<Int>,
     ): Pair<SpellAbility, Cost>? =
         generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }.firstNotNullOfOrNull { sa ->
-            listOfNotNull(sa.payCosts, sa.getParam("UnlessCost")?.let { Cost(it, false) })
+            // An "unless" cost may name a value Forge resolves before parsing, which is not a cost here.
+            listOfNotNull(sa.payCosts, sa.getParam("UnlessCost")?.let { runCatching { Cost(it, false) }.getOrNull() })
                 .firstOrNull { cost -> cost.costParts.any { removesOffered(it, offered) } }
                 ?.let { sa to it }
         }
@@ -703,7 +706,8 @@ class ForgeAiPolicy(
             card.spellAbilities +
                 card.triggers.mapNotNull { it.ensureAbility() } +
                 card.replacementEffects.mapNotNull { it.overridingAbility }
-        val root = roots.firstOrNull { counterRemovalCost(it, offered) != null } ?: return null
+        // With several such abilities, the one behind the prompt is unknown.
+        val root = roots.singleOrNull { counterRemovalCost(it, offered) != null } ?: return null
         return counterRemovalCost(root.copy(card, seatPlayer, false, true), offered)
     }
 

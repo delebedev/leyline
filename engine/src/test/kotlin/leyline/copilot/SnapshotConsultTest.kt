@@ -63,6 +63,7 @@ import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
+import io.kotest.matchers.string.shouldContain as shouldContainString
 
 private fun decodeSingle(hex: String): ClientToGREMessage {
     val bytes = ByteArray(hex.length / 2) { index -> hex.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
@@ -572,6 +573,31 @@ class SnapshotConsultTest :
             }
             decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsList shouldBe
                 listOf(counterPair(CounterType.P1P1, 1))
+        }
+
+        test("a counter removal Forge AI would decline is not proposed") {
+            // protocol: SelectCountersReq. Magmasaur "may remove a +1/+1 counter"; with one left, removing it kills the
+            // creature, so Forge AI declines. With three, it removes one.
+            fun magmasaur(counters: Int) =
+                colourGsm(ColourCard(WALKER_ID, "Magmasaur", ZoneIds.BATTLEFIELD, 1))
+                    .toBuilder()
+                    .addPersistentAnnotations(counterAnnotation(301, CounterType.P1P1, counters))
+                    .build()
+
+            fun prompt(counters: Int) =
+                counterPrompt(cardId = WALKER_ID)
+                    .toBuilder()
+                    .apply { selectCountersReqBuilder.clearCounterPairs().addCounterPairs(counterPair(CounterType.P1P1, counters)) }
+                    .build()
+
+            val declined = SnapshotConsult.consult(magmasaur(1), prompt(1), 1, TestCardRegistry.repo).proposal
+            val removed = SnapshotConsult.consult(magmasaur(3), prompt(3), 1, TestCardRegistry.repo).proposal
+            assertSoftly {
+                declined.intent shouldBe "unrealizable"
+                declined.reason.shouldNotBeNull() shouldContainString "Forge AI declines the removal"
+                removed.intent shouldBe "select_counters"
+                removed.reason shouldBe null
+            }
         }
 
         test("a counter selection the seat may decline gets no unweighed removal") {

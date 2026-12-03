@@ -124,23 +124,7 @@ internal class PromptDecisionAdvisor(
                     }
                     ?: defaulted(DefaultDecisions.selectN(prompt), forgeAiAttempted = true)
 
-            GREMessageType.SelectCountersReq_695e ->
-                // Forge AI's pick is checked too: it is mapped from a counter table the request did not build.
-                forgeAi
-                    .chooseSelectCounters(prompt)
-                    ?.let { SimDecision.SelectCounters(it) }
-                    ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
-                    ?.let(::forgeChosen)
-                    // Without Forge AI's answer, removing counters the seat may decline would weigh neither.
-                    ?: DefaultDecisions.minimumCounters(prompt)?.takeUnless { prompt.allowCancel !in NO_CANCEL }?.let {
-                        PromptDecisionResult.Chosen(
-                            it,
-                            PromptDecisionSource.Default,
-                            forgeAiAttempted = true,
-                            note = "unconsidered: the fewest counters the request accepts; no choice was weighed",
-                        )
-                    }
-                    ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no counter selection", forgeAiAttempted = true)
+            GREMessageType.SelectCountersReq_695e -> selectCountersDecision(prompt)
 
             GREMessageType.CastingTimeOptionsReq_695e ->
                 forgeAi.chooseCastingTimeOptions(prompt)?.let(::forgeChosen)
@@ -266,6 +250,33 @@ internal class PromptDecisionAdvisor(
             GREMessageType.PayCostsReq_695e -> prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0
             else -> false
         }
+
+    private fun selectCountersDecision(prompt: GREToClientMessage): PromptDecisionResult {
+        val forgePick = forgeAi.chooseSelectCounters(prompt)
+        // Forge AI declines; only a request that accepts no counters has a grounded way to decline.
+        if (forgePick?.isEmpty() == true && prompt.selectCountersReq.minSel > 0) {
+            return unavailable(
+                PromptUnavailableReason.NoForgeChoice,
+                "Forge AI declines the removal and the request accepts no empty selection",
+                forgeAiAttempted = true,
+            )
+        }
+        // Forge AI's pick is checked too: it is mapped from a counter table the request did not build.
+        return forgePick
+            ?.let { SimDecision.SelectCounters(it) }
+            ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
+            ?.let(::forgeChosen)
+            // Without Forge AI's answer, removing counters the seat may decline would weigh neither.
+            ?: DefaultDecisions.minimumCounters(prompt)?.takeUnless { prompt.allowCancel !in NO_CANCEL }?.let {
+                PromptDecisionResult.Chosen(
+                    it,
+                    PromptDecisionSource.Default,
+                    forgeAiAttempted = true,
+                    note = "unconsidered: the fewest counters the request accepts; no choice was weighed",
+                )
+            }
+            ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no counter selection", forgeAiAttempted = true)
+    }
 
     companion object {
         /** A request with these offers the seat no way to decline it. */
@@ -524,14 +535,15 @@ internal object PromptDecisionValidator {
         selections: List<CounterPair>,
     ): Boolean {
         val max = if (req.maxSel > 0) req.maxSel else req.minSel
-        val keys = selections.map { it.instanceId to it.counterType }
+        // Counter numbers outside the enum all read as UNRECOGNIZED, so compare the numbers.
+        val keys = selections.map { it.instanceId to it.counterTypeValue }
         return (selections.isNotEmpty() || req.minSel == 0) &&
             keys.distinct().size == keys.size &&
             selections.sumOf { it.count } in req.minSel..max &&
             selections.all { selected ->
                 req.counterPairsList.any { offered ->
                     offered.instanceId == selected.instanceId &&
-                        offered.counterType == selected.counterType &&
+                        offered.counterTypeValue == selected.counterTypeValue &&
                         selected.count in 1..offered.count
                 }
             }
