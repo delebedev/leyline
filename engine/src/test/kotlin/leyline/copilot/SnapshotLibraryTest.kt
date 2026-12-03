@@ -16,7 +16,9 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.Int32Value
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
+import wotc.mtgo.gre.external.messaging.Messages.SubType
 import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -315,6 +317,14 @@ private fun boardWithSeenCards(
         .setOwnerSeatId(1)
         .setControllerSeatId(1)
         .addCardTypes(type)
+        .apply {
+            // Grizzly Bears, the fixture's only creature, as a snapshot shows it.
+            if (type == CardType.Creature) {
+                addSubtypes(SubType.Bear)
+                setPower(Int32Value.newBuilder().setValue(2))
+                setToughness(Int32Value.newBuilder().setValue(2))
+            }
+        }
 
     fun zone(
         id: Int,
