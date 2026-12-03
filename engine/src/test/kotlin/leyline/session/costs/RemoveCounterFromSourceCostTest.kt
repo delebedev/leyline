@@ -3,8 +3,13 @@ package leyline.session.costs
 import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
+import leyline.testkit.after
+import leyline.testkit.beInHandOf
+import leyline.testkit.beMissingFrom
+import leyline.testkit.beOnBattlefieldOf
 
 /** Activated abilities whose cost removes counters of any kind from the source itself. */
 class RemoveCounterFromSourceCostTest :
@@ -30,7 +35,7 @@ class RemoveCounterFromSourceCostTest :
 
             assertSoftly {
                 lamenter.getCounters(CounterEnumType.M1M1) shouldBe 0
-                human.getZone(ZoneType.Hand).size() shouldBe 1
+                "Island" should beInHandOf(human)
             }
         }
 
@@ -42,17 +47,15 @@ class RemoveCounterFromSourceCostTest :
 
             assertSoftly {
                 mare.getCounters(CounterEnumType.M1M1) shouldBe 2
-                human.getZone(ZoneType.Hand).size() shouldBe 1
+                "Island" should beInHandOf(human)
             }
         }
 
         session("Loch Mare removes two counters to tap and stun its target", puzzle = board) {
             val mare = human.battlefield.card("Loch Mare")
             val bears = ai.battlefield.card("Grizzly Bears")
-            val before = messageSnapshot()
 
-            activateAbility("Loch Mare", 1) shouldBe true
-            passUntil(maxPasses = 10) { messagesSince(before).any { it.hasSelectTargetsReq() } }
+            after { activateAbility("Loch Mare", 1) shouldBe true }.expectOneSelectTargetsReq()
             selectTargets(listOf(ai.battlefield.iid(bears)))
             passUntil(maxPasses = 10) { game().stack.isEmpty && bears.isTapped }
 
@@ -68,11 +71,8 @@ class RemoveCounterFromSourceCostTest :
             puzzle = board.replace("Moonlit Lamenter|Counters:M1M1=1", "Moonlit Lamenter|Counters:M1M1=1,STUN=1"),
         ) {
             val lamenter = human.battlefield.card("Moonlit Lamenter")
-            val before = messageSnapshot()
 
-            activateAbility("Moonlit Lamenter") shouldBe true
-            passUntil(maxPasses = 10) { messagesSince(before).any { it.hasSelectNReq() } }
-            val choice = messagesSince(before).last { it.hasSelectNReq() }.selectNReq
+            val choice = after { activateAbility("Moonlit Lamenter") shouldBe true }.expectOneSelectNReq()
             val kinds = choice.prompt.parametersList.map { it.stringValue }
             kinds.toSet() shouldBe setOf("STUN", "M1M1")
             respondToSelectN(listOf(choice.idsList[kinds.indexOf("STUN")]))
@@ -81,23 +81,22 @@ class RemoveCounterFromSourceCostTest :
             assertSoftly {
                 lamenter.getCounters(CounterEnumType.STUN) shouldBe 0
                 lamenter.getCounters(CounterEnumType.M1M1) shouldBe 1
-                human.getZone(ZoneType.Hand).size() shouldBe 1
+                "Island" should beInHandOf(human)
             }
         }
 
         session("Reaping Willow removes two counters and returns its target", puzzle = board) {
             val willow = human.battlefield.card("Reaping Willow")
-            val bears = human.getZone(ZoneType.Graveyard).cards.single { it.name == "Grizzly Bears" }
-            val before = messageSnapshot()
+            val bears = human.graveyard.card("Grizzly Bears")
 
-            activateAbility("Reaping Willow") shouldBe true
-            passUntil(maxPasses = 10) { messagesSince(before).any { it.hasSelectTargetsReq() } }
+            after { activateAbility("Reaping Willow") shouldBe true }.expectOneSelectTargetsReq()
             selectTargets(listOf(human.graveyard.iid(bears)))
             passUntil(maxPasses = 10) { game().stack.isEmpty && bears.isInZone(ZoneType.Battlefield) }
 
             assertSoftly {
                 willow.getCounters(CounterEnumType.M1M1) shouldBe 0
-                bears.isInZone(ZoneType.Battlefield) shouldBe true
+                "Grizzly Bears" should beOnBattlefieldOf(human)
+                "Grizzly Bears" should beMissingFrom(ZoneType.Graveyard, human)
             }
         }
     })
