@@ -38,7 +38,8 @@ internal data class SnapshotHydrationFailure(
 
         /** The consult calls hydration; its frames are the caller, not a hydration step. */
         private val CONSULT_CLASS = SnapshotConsult::class.java.name
-        private val PASS_THROUGH_STEPS = setOf("hydrate", "hydrateWithReport", "importCurrentState", "beforeStateEffects", "access")
+        private val PASS_THROUGH_STEPS =
+            setOf("hydrate", "hydrateWithReport", "importCurrentState", "applyGameOnThread", "beforeStateEffects", "access")
 
         /**
          * Puzzle application rethrows the game thread's failure wrapped; the innermost cause

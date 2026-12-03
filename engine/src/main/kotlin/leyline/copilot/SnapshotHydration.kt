@@ -111,7 +111,19 @@ object SnapshotHydration {
                         "state" to lines,
                     ),
                 ) {
+                    private var placedReplacements: PlacedReplacementSuppression? = null
+
+                    override fun applyGameOnThread(game: Game) {
+                        placedReplacements = PlacedReplacementSuppression.register(game)
+                        try {
+                            super.applyGameOnThread(game)
+                        } finally {
+                            placedReplacements?.release()
+                        }
+                    }
+
                     override fun beforeStateEffects(game: Game) {
+                        placedReplacements?.release()
                         importCurrentState(gsm, this, bridge, consultSeat, projection)
                     }
                 }
@@ -414,6 +426,8 @@ object SnapshotHydration {
                 } else {
                     cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
                         when {
+                            obj.type == GameObjectType.Token && obj.isCopy && hasOtherFace(name) ->
+                                optionSafeName(permanentFaceEntry(name)) + "|IsToken"
                             obj.type == GameObjectType.Token -> tokenEntry(obj, name)
                             obj.instanceId in battlefieldIds && !obj.isCopy -> optionSafeName(permanentFaceEntry(name))
                             else -> optionSafeName(name)
@@ -848,6 +862,18 @@ private fun permanentFaceEntry(name: String): String {
         else -> name
     }
 }
+
+/**
+ * Forge resolves a card's rules by name, so a generated token named like a two-faced card is
+ * treated as two-faced but has one state, and the settled state copy fails on the missing face.
+ * A token copy keeps the copied card's name, so it is built from that card and marked a token.
+ */
+private fun hasOtherFace(name: String): Boolean =
+    StaticData
+        .instance()
+        .commonCards
+        .getRules(name, true)
+        ?.otherPart != null
 
 /**
  * Forge's puzzle reader tests every `|`-separated field of a card entry against its option
