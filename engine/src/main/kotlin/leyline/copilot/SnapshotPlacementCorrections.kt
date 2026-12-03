@@ -42,11 +42,22 @@ internal object SnapshotPlacementCorrections {
     /**
      * Placement answers an "as this enters, choose a card name" replacement with an inert name.
      * The snapshot does not carry the chosen name, so the hydrated permanent names nothing rather
-     * than a guess that would apply its effect to the wrong card.
+     * than a guess that would apply its effect to the wrong card. Returns the source ids cleared.
      */
-    fun clearSetupNamedCards(cards: Collection<Card>) {
-        for (card in cards) {
-            if (card.hasNamedCard()) card.setNamedCards(mutableListOf())
-        }
-    }
+    fun clearSetupNamedCards(cardsBySourceId: Map<Int, Card>): List<Int> =
+        cardsBySourceId
+            .filterValues { it.hasNamedCard() }
+            .onEach { (_, card) -> card.setNamedCards(mutableListOf()) }
+            .keys
+            .sorted()
+
+    /** A permanent that names nothing restricts nothing: decisions it constrains are approximated. */
+    fun namedCardFidelity(clearedIds: List<Int>): SnapshotFidelityFeature =
+        SnapshotFidelityFeature(
+            feature = "named_card",
+            status = if (clearedIds.isEmpty()) "carried" else "approximated",
+            count = clearedIds.size,
+            detail = clearedIds.takeIf { it.isNotEmpty() }?.let { "the chosen card name is not carried; these permanents name nothing" },
+            instanceIds = clearedIds,
+        )
 }

@@ -927,6 +927,38 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("combat without an active player in the turn info takes the deciding player as attacker") {
+            val creatureGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val gsm =
+                battlefieldGsm()
+                    .setTurnInfo(
+                        TurnInfo
+                            .newBuilder()
+                            .setPhase(Phase.Combat_a549)
+                            .setStep(Step.DeclareBlock_a2cb)
+                            .setTurnNumber(9)
+                            .setDecisionPlayer(1),
+                    ).addGameObjects(
+                        creatureObject(101, creatureGrpId, 1)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(2)),
+                    ).addGameObjects(
+                        creatureObject(201, creatureGrpId, 2)
+                            .setBlockState(BlockState.Blocking)
+                            .setBlockInfo(BlockInfo.newBuilder().addAttackerIds(101)),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 2, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val combat = game.combat.shouldNotBeNull()
+                combat.attackers.map { it.controller } shouldBe listOf(game.players[0])
+                combat.allBlockers.map { it.controller } shouldBe listOf(game.players[1])
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("life totals survive a life-loss replacement already on the battlefield") {
             val bloodletterGrpId = TestCardRegistry.ensureCardRegistered("Bloodletter of Aclazotz")
             val gsm =
@@ -975,6 +1007,9 @@ class SnapshotHydrationTest :
             try {
                 val game = hydrated.bridge.getGame().shouldNotBeNull()
                 cardIn(game.players[0], ForgeZoneType.Battlefield, "Skyseer's Chariot").hasNamedCard() shouldBe false
+                val namedCard = hydrated.fidelity.features.single { it.feature == "named_card" }
+                namedCard.status shouldBe "approximated"
+                namedCard.instanceIds shouldBe listOf(101)
             } finally {
                 hydrated.bridge.teardownResources()
             }

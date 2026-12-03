@@ -31,7 +31,7 @@ object SnapshotConsult {
             try {
                 SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
             } catch (
-                @Suppress("TooGenericExceptionCaught") thrown: Exception,
+                @Suppress("TooGenericExceptionCaught") thrown: Throwable,
             ) {
                 val failure = containHydrationFailure(gsm, thrown)
                 return SnapshotDecisionConsult(
@@ -84,7 +84,7 @@ object SnapshotConsult {
             try {
                 SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings)
             } catch (
-                @Suppress("TooGenericExceptionCaught") thrown: Exception,
+                @Suppress("TooGenericExceptionCaught") thrown: Throwable,
             ) {
                 val failure = containHydrationFailure(gsm, thrown)
                 return ConsultResponse(
@@ -136,13 +136,15 @@ object SnapshotConsult {
 
     /**
      * A board Forge cannot rebuild fails one consult, never the caller: the failure becomes an
-     * `unsafe` report naming the hydration stage and exception class. The stack is logged here once.
+     * `unsafe` report naming the hydration stage and exception class. This includes linkage and
+     * initializer errors from Forge or the reflective placement corrections. An interrupt and a
+     * failing virtual machine still propagate. The stack is logged here once.
      */
     private fun containHydrationFailure(
         gsm: GameStateMessage,
-        thrown: Exception,
+        thrown: Throwable,
     ): SnapshotHydrationFailure {
-        if (thrown is InterruptedException) throw thrown
+        if (thrown is InterruptedException || thrown is VirtualMachineError) throw thrown
         val failure = SnapshotHydrationFailure.of(thrown)
         log.warn("Snapshot hydration failed at gsId={}: {}", gsm.gameStateId, failure.reason, thrown)
         return failure

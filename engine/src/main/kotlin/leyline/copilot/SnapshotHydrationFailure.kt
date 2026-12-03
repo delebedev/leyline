@@ -33,12 +33,13 @@ internal data class SnapshotHydrationFailure(
     companion object {
         const val FEATURE = "hydration"
 
-        private val HYDRATION_CLASS = SnapshotHydration::class.java.name
+        /** Hydration and the snapshot helpers it calls (stack import, placement corrections). */
+        private const val HYDRATION_CLASS_PREFIX = "leyline.copilot.Snapshot"
         private val PASS_THROUGH_STEPS = setOf("hydrate", "hydrateWithReport", "importCurrentState", "beforeStateEffects", "access")
 
         /**
          * Puzzle application rethrows the game thread's failure wrapped; the innermost cause
-         * carries the frames. The stage is the innermost hydration step on that stack, then
+         * carries the frames. The stage is the innermost snapshot step on that stack, then
          * Forge's card placement, then the rest of Forge's puzzle application.
          */
         fun of(thrown: Throwable): SnapshotHydrationFailure {
@@ -47,7 +48,7 @@ internal data class SnapshotHydrationFailure(
                 root.stackTrace.firstNotNullOfOrNull { frame ->
                     val method = frame.methodName.substringBefore('$')
                     when {
-                        frame.className.startsWith(HYDRATION_CLASS) && method !in PASS_THROUGH_STEPS -> method
+                        frame.className.startsWith(HYDRATION_CLASS_PREFIX) && method !in PASS_THROUGH_STEPS -> method
                         frame.className == "forge.game.GameState" && method == "setupPlayerState" -> "card_placement"
                         else -> null
                     }
