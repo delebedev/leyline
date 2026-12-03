@@ -92,17 +92,18 @@ Default persistent stops:
    alone, then a separate `Pass`. When the last object on the stack at that
    point resolves, the server sends a response with `stackAutoPassOption=Clear`.
 6. **Transient stop.** The client sends `transientStops` with the one or two
-   entries it toggles. Once the stopped step has been reached, the server
-   reports the entry as Clear in a response the client did not request.
+   entries it toggles. After the stopped step occurs, the server reports the
+   entry as Clear in a response the client did not request.
 7. **Action hold.** `PerformActionResp.autoPassPriority` is `Yes` on ordinary
    casts, plays and activations. `No` asks to keep priority after the action.
 
 ## Visible windows
 
-Under the resting option, with the stack empty, the server opens a window
-only at a step whose persistent stop for that turn's scope is Set, and only
-when the seat has an action other than passing and producing mana. A Set stop
-at which the seat has nothing to do is passed silently. On the opponent's
+Under the resting option, with the stack empty, the server opens a window at
+a step whose persistent stop for that turn's scope is Set when the seat has
+an action other than passing and producing mana. A Set stop at which the seat
+has nothing to do is passed silently. Apart from smart stops and action holds,
+a step whose stop is Clear opens no window. On the opponent's
 turn this means that, by default, no window opens in upkeep, draw, either main
 phase, combat damage or end of combat, even when the seat holds an instant.
 Smart stops can open a window in the opponent's main phase after the opponent
@@ -113,18 +114,19 @@ With the stack not empty, the top object's controller decides:
 - An object of the seat's own on top resolves without a window under `Clear`
   and `ResolveMyStackEffects`. Full control and `autoPassPriority=No` keep
   the window.
-- An opponent's object on top opens a window on either turn and in any step,
-  whatever the stops say, when the seat has an action other than passing and
-  mana.
+- Without a stack yield, an opponent's object on top opens a window on either
+  turn and in any step, whatever the stops say, when the seat has an action
+  other than passing and mana.
 
-Under `UnlessOpponentAction` for the seat's own turn, the server passes every
-remaining priority window of that turn with the stack empty and declares no
-attackers. Required choices, such as a trigger's options, still interrupt the
-yield. On an opponent's turn a yield still leaves the seat its blocker
-declaration, and an opponent's spell still opens a response window.
+Under `UnlessOpponentAction` set in the precombat main phase of the seat's own
+turn, the server passes every remaining priority window of that turn with the
+stack empty and declares no attackers. Required choices, such as a trigger's
+options, still interrupt the yield. On an opponent's turn an opponent's spell
+still opens a response window.
 
-Under `ResolveAll` the server passes every window while the stack resolves
-down to empty, on either turn.
+Under `ResolveAll` the server passes the seat's windows while the objects on
+the stack resolve down to empty, on either turn. Whether a new opponent object
+ends the yield is an open point.
 
 Under `FullControl` the server opens windows the resting option passes,
 including the opponent's main phases and the seat's own stack objects.
@@ -142,15 +144,17 @@ including the opponent's main phases and the seat's own stack objects.
   after the change, not only the fields the request changed.
 - <a id="Priority.settings-all-stops"></a>**Priority.settings-all-stops.**
   `SetSettingsResp.settings.stops` and `SetSettingsResp.settings.transientStops`
-  `MUST` each list every `StopType` for both `SettingScope_Team` and
+  `MUST` each list the eleven step stop types named under Settings, every
+  `StopType` other than `StopType_None`, for both `SettingScope_Team` and
   `SettingScope_Opponents`.
 - <a id="Priority.resting-clear"></a>**Priority.resting-clear.** In a game a
   seat joins before the mulligan, the server `MUST` send that seat a
   `SetSettingsResp` with `autoPassOption=Clear` after its mulligan decision
   and before its first `ActionsAvailableReq`.
 - <a id="Priority.opponent-turn-cleared-stop"></a>**Priority.opponent-turn-cleared-stop.**
-  On an opponent's turn, with the stack empty, no transient stop for the step
-  and the current option `Clear` or `ResolveMyStackEffects`, the server
+  On an opponent's turn, with the stack empty, no transient stop for the step,
+  no pending `autoPassPriority=No` hold and the current option `Clear` or
+  `ResolveMyStackEffects`, the server
   `MUST NOT` send the seat an `ActionsAvailableReq` in the upkeep, draw,
   combat damage or end of combat step while the seat's `Opponents` stop for
   that step is Clear.
@@ -166,15 +170,17 @@ including the opponent's main phases and the seat's own stack objects.
   *(provisional)* Grounded for a yield set in the precombat main phase of the
   seat's own turn: the server `MUST NOT` send `DeclareAttackersReq` for that
   turn.
-- <a id="Priority.stack-yield-clear"></a>**Priority.stack-yield-clear.** After
-  a `SetSettingsResp` with `stackAutoPassOption=ResolveAll`, the server `MUST`
-  send a `SetSettingsResp` with `stackAutoPassOption=Clear` before the seat's
-  next `ActionsAvailableReq`.
+- <a id="Priority.stack-yield-clear"></a>**Priority.stack-yield-clear.**
+  *(provisional)* Grounded for a stack that resolves to empty with no new
+  opponent object added: after a `SetSettingsResp` with
+  `stackAutoPassOption=ResolveAll`, the server `MUST` send a `SetSettingsResp`
+  with `stackAutoPassOption=Clear` before the seat's next
+  `ActionsAvailableReq`.
 
 ## Open points
 
-- When does a transient stop expire, and does it survive a turn in which its
-  step does not occur?
+- Is a transient stop reported Clear when its step is reached or when it is
+  left, and does it survive a turn in which its step does not occur?
 - How long does `PerformActionResp.autoPassPriority=No` hold, and does it
   persist across unrelated responses?
 - Does an opponent's spell end an `UnlessOpponentAction` yield, or does the
@@ -182,11 +188,12 @@ including the opponent's main phases and the seat's own stack objects.
   yield ended by a new opponent object, and does a trigger of the yielding
   player's own end either?
 - Does a yield set on the seat's own turn after combat, or set on an
-  opponent's turn, change which declarations the server requests?
-- Which stops does `smartStopsSetting` add? Windows opened by it appear in the
-  opponent's main phases and, rarely, in a cleared step of the seat's own
-  turn.
+  opponent's turn, change which declarations the server requests? Is the
+  blocker declaration requested under every opponent-turn yield?
+- Which windows does `smartStopsSetting` add in the opponent's main phases and
+  in cleared steps of the seat's own turn?
 - Under which conditions does the server send an `ActionsAvailableReq` that
-  offers only `Pass` and mana actions, outside full control?
+  offers only `Pass` and mana actions, outside full control? Such requests
+  follow no single preceding action.
 - Does full control open a window at which the seat has only `Pass` and mana
   actions?
