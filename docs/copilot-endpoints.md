@@ -9,9 +9,33 @@ read_when:
 
 The local control server (`DebugServer`, loopback on `:8090` by default)
 serves three read-only copilot endpoints. The proposal and realize endpoints
-return a `CopilotProposal`. The consult endpoint returns `{proposal, eval}`,
-with the `CopilotProposal` under `proposal` and the position score under
-`eval`. None submits anything to the match. `responses` holds the encoded response
+return a `CopilotProposal`. The consult endpoint returns
+`{proposal, eval, fidelity, blind}`, with the `CopilotProposal` under
+`proposal`, the position score under `eval`, and the snapshot report under
+`fidelity`. None submits anything to the match.
+
+When the consult cannot use the supplied board, because the board fails to
+rebuild or verification finds a mismatch or a missing object the prompt
+depends on (`fidelity.delivery` is `unavailable`), `proposal` is
+`unrealizable` and `fidelity.unavailableReasons` names why. `blind` then carries a separate `CopilotProposal` built
+from the prompt alone, or is null when the prompt allows no such answer. Its
+`reason` starts with `blind:` and repeats why the board was unusable. A caller
+that ignores `blind` sees the same unrealizable consult as before. A blind
+answer is legal from the prompt alone and commits nothing beyond the decision
+in front of the seat:
+
+| Prompt | Blind answer |
+| --- | --- |
+| priority | pass |
+| attackers | the prompt's `mustAttack` creatures one per step at the opponent, then submit once `canSubmitAttackers` allows it; none when requirements are reported without a named creature, a required creature cannot attack the opponent, or attacking costs mana |
+| blockers | no blocks, unless blocks are required or already declared |
+| mulligan | keep |
+| order, damage assignment the engine prefilled in full, scry or surveil keeping every card on top | the prompt's own arrangement |
+| distribution, effect-cost payment, selection or search with one legal answer | that answer |
+
+Targets, mana payments, modes, casting-time options, numbers, names, optional
+actions and replacement choices get no blind answer, because each choice there
+commits to a strategy the prompt alone cannot justify. `responses` holds the encoded response
 messages in delivery order. `promptKey`, `gameStateId` and `respId` identify
 the prompt the proposal answers, so a caller can discard a stale result.
 

@@ -2,7 +2,9 @@ package leyline.copilot
 
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
@@ -424,19 +426,39 @@ internal object PromptDecisionValidator {
                                 selection.getWeights(selection.idsList.indexOf(id))
                             } in selection.minWeight..selection.maxWeight
                     }
+            SimDecision.PassPriority ->
+                prompt.hasActionsAvailableReq() && prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass }
+            is SimDecision.DeclareAttackers ->
+                prompt.hasDeclareAttackersReq() &&
+                    decision.attackerInstanceIds.isNotEmpty() &&
+                    decision.attackerInstanceIds.distinct().size == decision.attackerInstanceIds.size &&
+                    // The response names the opponent as recipient, so the row must offer a player.
+                    decision.attackerInstanceIds.all { id ->
+                        (prompt.declareAttackersReq.attackersList + prompt.declareAttackersReq.qualifiedAttackersList)
+                            .any { row ->
+                                row.attackerInstanceId == id &&
+                                    row.legalDamageRecipientsList.any { it.type == DamageRecType.Player_a0e5 }
+                            }
+                    }
+            SimDecision.SubmitAttackers ->
+                prompt.hasDeclareAttackersReq() &&
+                    run {
+                        val req = prompt.declareAttackersReq
+                        val required = CombatDeclarationDiff.requiredAttackers(req)
+                        req.canSubmitAttackers &&
+                            !(req.hasRequirements && required.isEmpty()) &&
+                            CombatDeclarationDiff.committedAttackers(req).containsAll(required)
+                    }
             is SimDecision.PerformAction,
             is SimDecision.SelectTargets,
             is SimDecision.UnselectTargets,
             SimDecision.SubmitTargets,
             is SimDecision.CastingTimeX,
             SimDecision.DeclareAllAttackers,
-            is SimDecision.DeclareAttackers,
             is SimDecision.DeclareBlockers,
             is SimDecision.UndeclareBlocker,
-            SimDecision.SubmitAttackers,
             SimDecision.SubmitBlockers,
             SimDecision.CancelAction,
-            SimDecision.PassPriority,
             -> false
         }
 

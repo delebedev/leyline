@@ -5,10 +5,17 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
 import leyline.game.mapping.ZoneIds
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
+import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
+import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostReq
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostType
@@ -266,5 +273,59 @@ class PromptDecisionAdvisorTest :
                             ),
                     ).build()
             PromptDecisionValidator.isValid(requiredCastingChoice, SimDecision.OptionalCost(ctoId = 0)) shouldBe false
+        }
+
+        test("passing and declaring attackers validate against the request's offers") {
+            fun actions(vararg types: ActionType): GREToClientMessage =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.ActionsAvailableReq_695e)
+                    .setActionsAvailableReq(
+                        ActionsAvailableReq.newBuilder().addAllActions(types.map { Action.newBuilder().setActionType(it).build() }),
+                    ).build()
+            PromptDecisionValidator.isValid(actions(ActionType.Play_add3, ActionType.Pass), SimDecision.PassPriority) shouldBe true
+            PromptDecisionValidator.isValid(actions(ActionType.Play_add3), SimDecision.PassPriority) shouldBe false
+
+            val opponent = DamageRecipient.newBuilder().setType(DamageRecType.Player_a0e5).setPlayerSystemSeatId(2)
+
+            fun attackers(
+                selectedRequired: Boolean,
+                canSubmit: Boolean = true,
+                hasRequirements: Boolean = true,
+                mustAttack: Boolean = true,
+            ): GREToClientMessage =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.DeclareAttackersReq_695e)
+                    .setDeclareAttackersReq(
+                        DeclareAttackersReq
+                            .newBuilder()
+                            .setHasRequirements(hasRequirements)
+                            .setCanSubmitAttackers(canSubmit)
+                            .addAttackers(
+                                Attacker
+                                    .newBuilder()
+                                    .setAttackerInstanceId(501)
+                                    .setMustAttack(mustAttack)
+                                    .addLegalDamageRecipients(opponent)
+                                    .apply { if (selectedRequired) setSelectedDamageRecipient(opponent) },
+                            ).addAttackers(
+                                Attacker
+                                    .newBuilder()
+                                    .setAttackerInstanceId(502)
+                                    .addLegalDamageRecipients(
+                                        DamageRecipient.newBuilder().setType(DamageRecType.PlanesWalker).setPlaneswalkerInstanceId(601),
+                                    ),
+                            ),
+                    ).build()
+            PromptDecisionValidator.isValid(attackers(false), SimDecision.DeclareAttackers(listOf(501))) shouldBe true
+            PromptDecisionValidator.isValid(attackers(false), SimDecision.DeclareAttackers(listOf(999))) shouldBe false
+            PromptDecisionValidator.isValid(attackers(false), SimDecision.DeclareAttackers(listOf(501, 501))) shouldBe false
+            // The response names the opponent, which this attacker cannot attack.
+            PromptDecisionValidator.isValid(attackers(false), SimDecision.DeclareAttackers(listOf(502))) shouldBe false
+            PromptDecisionValidator.isValid(attackers(false), SimDecision.SubmitAttackers) shouldBe false
+            PromptDecisionValidator.isValid(attackers(true), SimDecision.SubmitAttackers) shouldBe true
+            PromptDecisionValidator.isValid(attackers(true, canSubmit = false), SimDecision.SubmitAttackers) shouldBe false
+            PromptDecisionValidator.isValid(attackers(false, mustAttack = false), SimDecision.SubmitAttackers) shouldBe false
         }
     })
