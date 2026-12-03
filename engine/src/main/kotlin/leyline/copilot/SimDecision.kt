@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
@@ -96,6 +97,13 @@ internal sealed interface SimDecision {
         val selectedInstanceIds: List<Int>,
     ) : SimDecision {
         override val kind: String = "effect-cost"
+    }
+
+    /** Counters chosen from a SelectCountersReq: per object and counter type, how many. */
+    data class SelectCounters(
+        val selections: List<CounterPair>,
+    ) : SimDecision {
+        override val kind: String = "select-counters"
     }
 
     /** Confirm one of the auto-tap mana-payment solutions a PayCostsReq offers. */

@@ -3,12 +3,15 @@ package leyline.copilot
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
 
 /** Where a complete desired decision came from. */
 internal enum class PromptDecisionSource {
@@ -120,6 +123,8 @@ internal class PromptDecisionAdvisor(
                         )
                     }
                     ?: defaulted(DefaultDecisions.selectN(prompt), forgeAiAttempted = true)
+
+            GREMessageType.SelectCountersReq_695e -> selectCountersDecision(prompt)
 
             GREMessageType.CastingTimeOptionsReq_695e ->
                 forgeAi.chooseCastingTimeOptions(prompt)?.let(::forgeChosen)
@@ -237,6 +242,7 @@ internal class PromptDecisionAdvisor(
             GREMessageType.ActionsAvailableReq_695e,
             GREMessageType.SelectTargetsReq_695e,
             GREMessageType.SelectNreq,
+            GREMessageType.SelectCountersReq_695e,
             GREMessageType.CastingTimeOptionsReq_695e,
             GREMessageType.DeclareAttackersReq_695e,
             GREMessageType.DeclareBlockersReq_695e,
@@ -245,7 +251,37 @@ internal class PromptDecisionAdvisor(
             else -> false
         }
 
+    private fun selectCountersDecision(prompt: GREToClientMessage): PromptDecisionResult {
+        val forgePick = forgeAi.chooseSelectCounters(prompt)
+        // Forge AI declines; only a request that accepts no counters has a grounded way to decline.
+        if (forgePick?.isEmpty() == true && prompt.selectCountersReq.minSel > 0) {
+            return unavailable(
+                PromptUnavailableReason.NoForgeChoice,
+                "Forge AI declines the removal and the request accepts no empty selection",
+                forgeAiAttempted = true,
+            )
+        }
+        // Forge AI's pick is checked too: it is mapped from a counter table the request did not build.
+        return forgePick
+            ?.let { SimDecision.SelectCounters(it) }
+            ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
+            ?.let(::forgeChosen)
+            // Without Forge AI's answer, removing counters the seat may decline would weigh neither.
+            ?: DefaultDecisions.minimumCounters(prompt)?.takeUnless { prompt.allowCancel !in NO_CANCEL }?.let {
+                PromptDecisionResult.Chosen(
+                    it,
+                    PromptDecisionSource.Default,
+                    forgeAiAttempted = true,
+                    note = "unconsidered: the fewest counters the request accepts; no choice was weighed",
+                )
+            }
+            ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no counter selection", forgeAiAttempted = true)
+    }
+
     companion object {
+        /** A request with these offers the seat no way to decline it. */
+        private val NO_CANCEL = setOf(AllowCancel.None_a526, AllowCancel.No_a526)
+
         internal fun chooseBoardAwareSearchIds(
             prompt: GREToClientMessage,
             board: PromptDecisionBoard,
@@ -336,6 +372,9 @@ internal object PromptDecisionValidator {
                             decision.selectedInstanceIds.distinct().size == decision.selectedInstanceIds.size &&
                             (req.idsList.isEmpty() || decision.selectedInstanceIds.all { it in req.idsList })
                     }
+            is SimDecision.SelectCounters ->
+                prompt.hasSelectCountersReq() &&
+                    countersAreValid(prompt.selectCountersReq, decision.selections)
             is SimDecision.Order ->
                 prompt.hasOrderReq() &&
                     decision.orderedInstanceIds.toSet() == prompt.orderReq.idsList.toSet() &&
@@ -486,6 +525,29 @@ internal object PromptDecisionValidator {
             SimDecision.CancelAction,
             -> false
         }
+
+    /**
+     * Each selection names an offered object and counter type once, taking at least one and at
+     * most the offered count, and the total lies within the request's bounds.
+     */
+    private fun countersAreValid(
+        req: SelectCountersReq,
+        selections: List<CounterPair>,
+    ): Boolean {
+        val max = if (req.maxSel > 0) req.maxSel else req.minSel
+        // Counter numbers outside the enum all read as UNRECOGNIZED, so compare the numbers.
+        val keys = selections.map { it.instanceId to it.counterTypeValue }
+        return (selections.isNotEmpty() || req.minSel == 0) &&
+            keys.distinct().size == keys.size &&
+            selections.sumOf { it.count } in req.minSel..max &&
+            selections.all { selected ->
+                req.counterPairsList.any { offered ->
+                    offered.instanceId == selected.instanceId &&
+                        offered.counterTypeValue == selected.counterTypeValue &&
+                        selected.count in 1..offered.count
+                }
+            }
+    }
 
     private fun groupBoundsAreValid(
         prompt: GREToClientMessage,

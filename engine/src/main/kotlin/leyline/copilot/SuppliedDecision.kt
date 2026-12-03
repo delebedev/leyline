@@ -71,6 +71,7 @@ internal object SuppliedDecisionMapper {
             "assign_damage" to "per-recipient damage assignments with their bounds",
             "card_name" to "a card name",
             "mulligan" to "a mulligan decision other than keep_hand",
+            "select_counters" to "the counter type and count chosen per object",
         )
 
     /** Prompt types each intent answers. `cancel` answers several prompts and is not listed. */

@@ -54,6 +54,7 @@ private fun String.isStrategicPrompt(): Boolean =
 private fun String.isConstrainedPrompt(): Boolean =
     contains("Mulligan") ||
         contains("SelectN") ||
+        contains("SelectCounters") ||
         contains("Group") ||
         contains("CastingTimeOptions") ||
         contains("Order") ||
@@ -108,6 +109,7 @@ private fun GREToClientMessage.referencedInstanceIds(): Set<Int> =
         hasSelectNReq() -> selectNReq.idsList.toSet()
         hasOrderReq() -> orderReq.idsList.toSet()
         hasSearchReq() -> searchReq.itemsSoughtList.toSet()
+        hasSelectCountersReq() -> selectCountersReq.counterPairsList.mapTo(mutableSetOf()) { it.instanceId } + selectCountersReq.sourceId
         hasGroupReq() -> groupReq.instanceIdsList.toSet() + groupReq.sourceId
         hasDistributionReq() ->
             distributionReq.targetIdsList.toSet() + distributionReq.validSelectedTargetIdsList

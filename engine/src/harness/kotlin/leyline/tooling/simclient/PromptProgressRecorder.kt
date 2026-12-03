@@ -144,6 +144,7 @@ internal fun SimDecision.targetIds(): List<Int> =
         is SimDecision.GroupedSearch -> itemsFound
         is SimDecision.SelectReplacement -> listOf(replacement.affectedObject)
         is SimDecision.EffectCost -> selectedInstanceIds
+        is SimDecision.SelectCounters -> selections.map { it.instanceId }
         is SimDecision.GroupTop -> instanceIds
         is SimDecision.GroupAway -> awayInstanceIds
         is SimDecision.DeclareAttackers -> attackerInstanceIds

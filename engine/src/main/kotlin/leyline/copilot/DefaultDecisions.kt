@@ -136,6 +136,29 @@ internal object DefaultDecisions {
         return SimDecision.EffectCost(ids)
     }
 
+    /**
+     * The fewest counters a `SelectCountersReq` accepts, taken from its pairs in order: a legal
+     * answer that weighs nothing about the game. None when the request accepts none; null when it
+     * offers too few.
+     */
+    fun minimumCounters(msg: GREToClientMessage): SimDecision.SelectCounters? {
+        if (!msg.hasSelectCountersReq()) return null
+        val req = msg.selectCountersReq
+        var remaining = req.minSel
+        if (remaining <= 0) return SimDecision.SelectCounters(emptyList())
+        val selections =
+            req.counterPairsList.mapNotNull { pair ->
+                val take = minOf(pair.count, remaining)
+                remaining -= take
+                pair
+                    .toBuilder()
+                    .setCount(take)
+                    .build()
+                    .takeIf { take > 0 }
+            }
+        return SimDecision.SelectCounters(selections).takeIf { remaining == 0 }
+    }
+
     /** Answer a "you may" trigger; accept by default. */
     fun optionalAction(accept: Boolean = true): SimDecision = SimDecision.OptionalAction(accept)
 

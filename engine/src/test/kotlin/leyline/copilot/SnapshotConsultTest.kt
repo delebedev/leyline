@@ -18,6 +18,7 @@ import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
@@ -27,6 +28,8 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.CounterPair
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.DistributionReq
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostReq
@@ -48,6 +51,7 @@ import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
+import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
@@ -59,6 +63,7 @@ import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
+import io.kotest.matchers.string.shouldContain as shouldContainString
 
 private fun decodeSingle(hex: String): ClientToGREMessage {
     val bytes = ByteArray(hex.length / 2) { index -> hex.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
@@ -540,6 +545,97 @@ class SnapshotConsultTest :
             val result = SnapshotConsult.consult(colourGsm(), staticPrompt(StaticList.CreatureTypes), 1, TestCardRegistry.repo)
 
             result.proposal.intent shouldBe "unrealizable"
+        }
+
+        test("a counter selection paying a card's remove-counter cost answers with Forge AI's counter") {
+            // protocol: SelectCountersReq. Slumbering Walker removes "a counter" from itself; Forge AI removes a
+            // -1/-1 counter first, while the fewest counters in the request's order would take its +1/+1 counter.
+            val result = SnapshotConsult.consult(walkerGsm(), counterPrompt(cardId = WALKER_ID), 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_counters"
+                responseIds shouldBe listOf(WALKER_ID)
+                reason shouldBe null
+            }
+            val response = decodeSingle(result.proposal.responses.single())
+            response.type shouldBe ClientMessageType.SelectCountersResp_097b
+            response.selectCountersResp.selectionsList shouldBe listOf(counterPair(CounterType.M1M1, 1))
+        }
+
+        test("a counter selection with no remove-counter cost to ask takes the fewest counters, marked") {
+            // protocol: SelectCountersReq. Without a source card there is nothing to ask.
+            val prompt = counterPrompt(cardId = null, allowCancel = AllowCancel.No_a526)
+            val result = SnapshotConsult.consult(walkerGsm(), prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_counters"
+                reason shouldBe "unconsidered: the fewest counters the request accepts; no choice was weighed"
+            }
+            decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsList shouldBe
+                listOf(counterPair(CounterType.P1P1, 1))
+        }
+
+        test("a counter removal Forge AI would decline is not proposed") {
+            // protocol: SelectCountersReq. Magmasaur "may remove a +1/+1 counter"; with one left, removing it kills the
+            // creature, so Forge AI declines. With three, it removes one.
+            fun magmasaur(counters: Int) =
+                colourGsm(ColourCard(WALKER_ID, "Magmasaur", ZoneIds.BATTLEFIELD, 1))
+                    .toBuilder()
+                    .addPersistentAnnotations(counterAnnotation(301, CounterType.P1P1, counters))
+                    .build()
+
+            fun prompt(counters: Int) =
+                counterPrompt(cardId = WALKER_ID)
+                    .toBuilder()
+                    .apply { selectCountersReqBuilder.clearCounterPairs().addCounterPairs(counterPair(CounterType.P1P1, counters)) }
+                    .build()
+
+            val declined = SnapshotConsult.consult(magmasaur(1), prompt(1), 1, TestCardRegistry.repo).proposal
+            val removed = SnapshotConsult.consult(magmasaur(3), prompt(3), 1, TestCardRegistry.repo).proposal
+            assertSoftly {
+                declined.intent shouldBe "unrealizable"
+                declined.reason.shouldNotBeNull() shouldContainString "Forge AI declines the removal"
+                removed.intent shouldBe "select_counters"
+                removed.reason shouldBe null
+            }
+        }
+
+        test("a counter selection the seat may decline gets no unweighed removal") {
+            // protocol: SelectCountersReq. Without a source card Forge AI cannot weigh removing against declining.
+            SnapshotConsult.consult(walkerGsm(), counterPrompt(cardId = null), 1, TestCardRegistry.repo).proposal.intent shouldBe
+                "unrealizable"
+        }
+
+        test("a counter selection that accepts none takes none, marked") {
+            // protocol: SelectCountersReq. An empty selection is the fewest counters a request with minSel 0 accepts.
+            val prompt =
+                counterPrompt(cardId = null, allowCancel = AllowCancel.No_a526)
+                    .toBuilder()
+                    .apply { selectCountersReqBuilder.setMinSel(0) }
+                    .build()
+            val result = SnapshotConsult.consult(walkerGsm(), prompt, 1, TestCardRegistry.repo)
+
+            assertSoftly(result.proposal) {
+                intent shouldBe "select_counters"
+                reason shouldBe "unconsidered: the fewest counters the request accepts; no choice was weighed"
+            }
+            decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsCount shouldBe 0
+        }
+
+        test("a counter selection with too few counters offered gets no answer") {
+            // protocol: SelectCountersReq. Two counters cannot be taken from a single +1/+1 counter.
+            val prompt =
+                counterPrompt(cardId = null)
+                    .toBuilder()
+                    .apply {
+                        selectCountersReqBuilder
+                            .setMinSel(2)
+                            .setMaxSel(2)
+                            .clearCounterPairs()
+                            .addCounterPairs(counterPair(CounterType.P1P1, 1))
+                    }.build()
+
+            SnapshotConsult.consult(walkerGsm(), prompt, 1, TestCardRegistry.repo).proposal.intent shouldBe "unrealizable"
         }
 
         test("a colour choice named by its card still answers with that card's colour") {
@@ -1371,6 +1467,74 @@ private fun colourPrompt(
                 .setMaxSel(minSel)
                 .setListType(SelectionListType.Static)
                 .setStaticList(StaticList.Colors),
+        ).build()
+
+private const val WALKER_ID = 348
+
+private fun counterPair(
+    type: CounterType,
+    count: Int,
+): CounterPair =
+    CounterPair
+        .newBuilder()
+        .setInstanceId(WALKER_ID)
+        .setCounterType(type)
+        .setCount(count)
+        .build()
+
+private fun counterAnnotation(
+    id: Int,
+    type: CounterType,
+    count: Int,
+): AnnotationInfo =
+    AnnotationInfo
+        .newBuilder()
+        .setId(id)
+        .addType(AnnotationType.Counter_803b)
+        .addAffectedIds(WALKER_ID)
+        .addDetails(
+            KeyValuePairInfo
+                .newBuilder()
+                .setKey("count")
+                .setType(KeyValuePairValueType.Int32)
+                .addValueInt32(count),
+        ).addDetails(
+            KeyValuePairInfo
+                .newBuilder()
+                .setKey("counter_type")
+                .setType(KeyValuePairValueType.Int32)
+                .addValueInt32(type.number),
+        ).build()
+
+/** Seat 1's Slumbering Walker on the battlefield with a +1/+1 counter and two -1/-1 counters. */
+private fun walkerGsm(): GameStateMessage =
+    colourGsm(ColourCard(WALKER_ID, "Slumbering Walker", ZoneIds.BATTLEFIELD, 1))
+        .toBuilder()
+        .addPersistentAnnotations(counterAnnotation(301, CounterType.P1P1, 1))
+        .addPersistentAnnotations(counterAnnotation(302, CounterType.M1M1, 2))
+        .build()
+
+/** "Remove a counter from this creature" for seat 1, naming [cardId] as its source when given. */
+private fun counterPrompt(
+    cardId: Int?,
+    allowCancel: AllowCancel = AllowCancel.Continue,
+): GREToClientMessage =
+    GREToClientMessage
+        .newBuilder()
+        .setType(GREMessageType.SelectCountersReq_695e)
+        .setGameStateId(142)
+        .setMsgId(188)
+        .addSystemSeatIds(1)
+        .setAllowCancel(allowCancel)
+        .apply { cardId?.let { setPrompt(leyline.game.bundle.promptWithCardId(promptId = 15539, cardId = it)) } }
+        .setSelectCountersReq(
+            SelectCountersReq
+                .newBuilder()
+                .setMinSel(1)
+                .setMaxSel(1)
+                .setSourceId(354)
+                .addCounterPairs(counterPair(CounterType.P1P1, 1))
+                .addCounterPairs(counterPair(CounterType.M1M1, 2)),
         ).build()
 
 /** A complete single-pick SelectNReq over [list] for seat 1, naming [cardId] as its source when given. */

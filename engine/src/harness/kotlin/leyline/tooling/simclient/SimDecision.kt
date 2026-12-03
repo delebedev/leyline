@@ -65,6 +65,8 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
         is SimDecision.SelectReplacement ->
             "select-replacement:${replacement.affectedObject}:${replacement.abilityGrpId}:${replacement.replacementEffectId}"
         is SimDecision.EffectCost -> "effect-cost:${selectedInstanceIds.sorted().joinToString("+")}"
+        is SimDecision.SelectCounters ->
+            "select-counters:${selections.joinToString("+") { "${it.instanceId}/${it.counterType.name}x${it.count}" }}"
         is SimDecision.AutoTapPayment -> "auto-tap-payment:$solutionIndex"
         SimDecision.KeepHand -> "keep-hand"
         is SimDecision.GroupTop -> "group-top:${instanceIds.joinToString("+")}"
@@ -176,6 +178,8 @@ internal class SimDecisionSubmitter(
             SimDecision.GroupedSearchFindNothing -> submitted { harness.respondToGroupedSearchFail() }
             is SimDecision.SelectReplacement -> submitted { harness.respondToSelectReplacement(decision.replacement) }
             is SimDecision.EffectCost -> submitted { harness.respondToEffectCost(decision.selectedInstanceIds) }
+            // Consult/live-client path only; leyline's own server asks counter costs another way.
+            is SimDecision.SelectCounters -> SimSubmitResult.NotSubmitted
             // Consult/live-client path only; leyline's own server auto-resolves mana.
             is SimDecision.AutoTapPayment -> SimSubmitResult.NotSubmitted
             // Consult/live-client path only; scripted puzzles skip the mulligan.
