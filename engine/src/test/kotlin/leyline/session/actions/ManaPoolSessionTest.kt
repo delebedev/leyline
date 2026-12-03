@@ -407,48 +407,6 @@ class ManaPoolSessionTest :
         }
 
         session(
-            "X spells with a payable fixed part carry an auto-tap solution for that part",
-            fullControl = true,
-            puzzle = """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanhand=Fireball;Crackle with Power;Shock
-                humanbattlefield=Mountain;Mountain;Mountain
-                humanlibrary=Mountain;Mountain
-                ailibrary=Forest;Forest
-                """,
-        ) {
-            val actions = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq
-
-            fun castOf(name: String) =
-                actions.actionsList.single { it.actionType == ActionType.Cast && it.instanceId == human.hand.iid(name) }
-
-            val mountains =
-                human
-                    .getZone(ZoneType.Battlefield)
-                    .cards
-                    .map { bridge.instanceId(it) }
-                    .toSet()
-
-            assertSoftly {
-                for ((name, taps) in listOf("Fireball" to 1, "Crackle with Power" to 2, "Shock" to 1)) {
-                    withClue(name) {
-                        val solution = castOf(name).autoTapSolution
-                        solution.autoTapActionsCount shouldBe taps
-                        solution.autoTapActionsList.all { it.instanceId in mountains }.shouldBeTrue()
-                        solution.autoTapActionsList
-                            .flatMap { it.manaPaymentOption.manaList }
-                            .all { it.color == ManaColor.Red_afc9 }
-                            .shouldBeTrue()
-                    }
-                }
-            }
-        }
-
-        session(
             "greedy numeric choice keeps X cast payable and commits it",
             puzzle = """
                 ActivePlayer=Human

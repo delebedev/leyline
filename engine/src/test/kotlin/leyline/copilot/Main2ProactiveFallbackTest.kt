@@ -89,6 +89,14 @@ class Main2ProactiveFallbackTest :
             }
         }
 
+        test("X permanent casts do not use the Main2 fallback") {
+            withScenario("Hydroid Krasis", withX = true) { scenario ->
+                ForgeAiPolicy({ scenario.bridge }, SeatId(CONSULT_SEAT))
+                    .chooseMain2ProactivePermanent(scenario.actions)
+                    .shouldBeNull()
+            }
+        }
+
         test("land plays remain outside the Main2 cast fallback") {
             withScenario("Island") { scenario ->
                 val playActions =
@@ -146,9 +154,10 @@ private inline fun withScenario(
     phase: Phase = Phase.Main2_a549,
     includeAutoTap: Boolean = true,
     manaValue: Int = 3,
+    withX: Boolean = false,
     block: (FallbackScenario) -> Unit,
 ) {
-    val scenario = fallbackScenario(cardName, phase, includeAutoTap, manaValue)
+    val scenario = fallbackScenario(cardName, phase, includeAutoTap, manaValue, withX)
     try {
         block(scenario)
     } finally {
@@ -161,6 +170,7 @@ private fun fallbackScenario(
     phase: Phase,
     includeAutoTap: Boolean,
     manaValue: Int,
+    withX: Boolean,
 ): FallbackScenario {
     val cardGrpId = TestCardRegistry.ensureCardRegistered(cardName)
     val islandGrpId = TestCardRegistry.ensureCardRegistered("Island")
@@ -210,6 +220,14 @@ private fun fallbackScenario(
             .setInstanceId(SOURCE_IID)
             .setFacetId(SOURCE_IID)
             .apply {
+                if (withX) {
+                    addManaCost(
+                        ManaRequirement
+                            .newBuilder()
+                            .addColor(ManaColor.X)
+                            .setCount(1),
+                    )
+                }
                 if (manaValue > 1) {
                     addManaCost(
                         ManaRequirement
