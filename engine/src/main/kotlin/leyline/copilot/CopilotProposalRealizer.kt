@@ -606,11 +606,8 @@ internal object CopilotProposalRealizer {
 
             is SimDecision.GroupedSearch, is SimDecision.GroupedSearchAcrossGroups, SimDecision.GroupedSearchFindNothing -> {
                 val rows =
-                    when (decision) {
-                        is SimDecision.GroupedSearch -> listOf(decision)
-                        is SimDecision.GroupedSearchAcrossGroups -> decision.rows
-                        else -> emptyList()
-                    }
+                    (decision as? SimDecision.GroupedSearchAcrossGroups)?.rows
+                        ?: listOfNotNull(decision as? SimDecision.GroupedSearch)
                 withResponses(
                     base("search", promptType, seat).copy(responseIds = rows.flatMap { it.itemsFound }),
                     listOf(
