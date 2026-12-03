@@ -54,8 +54,10 @@ import forge.game.card.CounterType as ForgeCounterType
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
  *   provenance and duration remain approximate
- * - libraries are placeholder cards: contents are hidden information and no
- *   consult family implemented so far depends on library order
+ * - libraries ([SnapshotLibrary]): with the consulting seat's deck list, its
+ *   library is the deck minus the cards seen elsewhere, in a seeded order; the
+ *   opponent's library, and both without a deck list, are filler cards. No consult
+ *   family implemented so far depends on library order
  *
  * A lossy snapshot degrades one proposal, never a game: the next consult
  * re-hydrates from the then-current state.

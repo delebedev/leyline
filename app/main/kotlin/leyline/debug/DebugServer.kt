@@ -402,11 +402,16 @@ class DebugServer(
                     .build()
             }
         // Optional: one grpId per copy in the consulting seat's deck.
+        val deckCardsJson = root["deckCards"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
         val deckCards =
-            (root["deckCards"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
-                (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+            (deckCardsJson as? kotlinx.serialization.json.JsonArray)?.map {
+                (it as? kotlinx.serialization.json.JsonPrimitive)?.takeUnless { p -> p.isString }?.content?.toIntOrNull()
             }
-        val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo, deckCards = deckCards)
+        if (deckCardsJson != null && (deckCards == null || null in deckCards)) {
+            respond(ex, 400, "application/json; charset=utf-8", """{"error":"deckCards must be an array of integer grpIds"}""")
+            return
+        }
+        val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo, deckCards = deckCards?.filterNotNull())
         respondJson(ex, json.encodeToString(result))
     }
 

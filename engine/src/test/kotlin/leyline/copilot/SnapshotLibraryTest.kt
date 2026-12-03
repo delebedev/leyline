@@ -169,6 +169,61 @@ class SnapshotLibraryTest :
             }
         }
 
+        test("both seats get a library line when the snapshot lists one player") {
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .removePlayers(1)
+                    .build()
+            SnapshotLibrary
+                .project(gsm, 1, deck, TestCardRegistry.repo)
+                .lines
+                .map { it.substringBefore('=') } shouldBe listOf("p0library", "p1library")
+        }
+
+        test("a library the snapshot shows empty gets no line") {
+            val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 0)
+            SnapshotLibrary
+                .project(gsm, 1, deck, TestCardRegistry.repo)
+                .lines
+                .map { it.substringBefore('=') } shouldBe listOf("p0library")
+        }
+
+        test("a face-down card of the seat leaves the library contents unknown") {
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(206)
+                            .setGrpId(3)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(7)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .setIsFacedown(true),
+                    ).build()
+            val feature = SnapshotLibrary.project(gsm, 1, deck, TestCardRegistry.repo).feature.shouldNotBeNull()
+            assertSoftly {
+                feature.status shouldBe "unknown"
+                feature.detail shouldBe "deck list minus cards seen in other zones; 1 face-down cards could not be subtracted"
+            }
+        }
+
+        test("without the seat's library zone the library contents are unknown") {
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .apply { removeZones(zonesList.indexOfFirst { it.type == ZoneType.Library && it.ownerSeatId == 1 }) }
+                    .build()
+            val feature = SnapshotLibrary.project(gsm, 1, deck, TestCardRegistry.repo).feature.shouldNotBeNull()
+            assertSoftly {
+                feature.status shouldBe "unknown"
+                feature.detail shouldBe "deck list minus cards seen in other zones; library size unknown"
+            }
+        }
+
         test("the same game state shuffles the library the same way") {
             val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
             SnapshotHydration.toPuzzleLines(gsm, 1, TestCardRegistry.repo, deck) shouldBe
