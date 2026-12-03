@@ -1845,6 +1845,8 @@ class GameBridge(
             while (true) {
                 try {
                     application.get()
+                    // get() returns without consuming an interrupt that arrived as the task completed.
+                    if (Thread.interrupted()) interrupted = true
                     break
                 } catch (e: InterruptedException) {
                     interrupted = true

@@ -25,6 +25,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.SubType
+import wotc.mtgo.gre.external.messaging.Messages.SuperType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import forge.card.CardType as ForgeCardType
 import forge.game.card.CounterType as ForgeCounterType
@@ -42,7 +43,8 @@ import forge.game.card.CounterType as ForgeCounterType
  *
  * Fidelity notes (sorcery-speed consults):
  * - carried: zone contents (battlefield/hand/graveyard/exile), tapped,
- *   summoning sickness, counters, marked damage, attachments, life totals,
+ *   summoning sickness, counters, marked damage (lethal damage is approximated:
+ *   held one below toughness until state-based actions run), attachments, life totals,
  *   combat assignments, turn number, active player, and phase; stack abilities
  *   of either seat as Forge stack entries ([SnapshotStackImport]); the consult
  *   seat's own in-flight stack cards ride the hand line so target consults can
@@ -140,15 +142,19 @@ object SnapshotHydration {
             rebindInstanceIds(puzzle, bridge)
             SnapshotPlacementCorrections.restoreLifeTotals(gsm, bridge)
             projection.clearedNamedCardIds = SnapshotPlacementCorrections.clearSetupNamedCards(idToCardOf(puzzle))
+            SnapshotEnteredThisTurn.restore(gsm, idToCardOf(puzzle), game)
+            // Drop grants that only held while every placed card counted as entered this turn.
+            game.action.checkStaticAbilities(false)
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
+            // Statics that read combat roles or tap state must apply before power and toughness are reconciled.
+            restoreCombatState(gsm, puzzle, bridge, consultSeat)
+            enforceTapState(gsm, puzzle)
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
-            enforceTapState(gsm, puzzle)
-            restoreMarkedDamage(gsm, puzzle)
+            projection.heldDamageById = restoreMarkedDamage(gsm, puzzle)
             projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
-            restoreCombatState(gsm, puzzle, bridge, consultSeat)
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
         }
@@ -203,18 +209,30 @@ object SnapshotHydration {
         }
     }
 
+    /**
+     * Applies in every projected zone: effects that persist off the battlefield and
+     * characteristic-defining abilities counting hidden or in-flight cards can
+     * leave a hand or graveyard card's printed values different from the GSM.
+     * Off the battlefield the delta is bound to the card's current zone.
+     */
     private fun reconcilePowerAndToughness(
         gsm: GameStateMessage,
         puzzle: Puzzle,
     ) {
         val idToCard = idToCardOf(puzzle)
+        val battlefieldZoneIds = battlefieldZoneIds(gsm)
+        var zoneBound: ZoneBoundPowerToughness? = null
         for (source in gsm.gameObjectsList) {
             val card = idToCard[source.instanceId] ?: continue
-            if (!card.isInPlay || !isCreature(source)) continue
+            if (!isCreature(source) || card.isInPlay != (source.zoneId in battlefieldZoneIds)) continue
             val powerDelta = if (source.hasPower()) source.power.value - card.netPower else 0
             val toughnessDelta = if (source.hasToughness()) source.toughness.value - card.netToughness else 0
-            if (powerDelta != 0 || toughnessDelta != 0) {
+            if (powerDelta == 0 && toughnessDelta == 0) continue
+            if (card.isInPlay) {
                 card.addPTBoost(powerDelta, toughnessDelta, card.game.nextTimestamp, 0L)
+            } else {
+                (zoneBound ?: ZoneBoundPowerToughness.register(card.game).also { zoneBound = it })
+                    .add(card, powerDelta, toughnessDelta)
             }
         }
     }
@@ -268,14 +286,20 @@ object SnapshotHydration {
         }
     }
 
+    /** Returns the damage written per instance id, for verification. */
     private fun restoreMarkedDamage(
         gsm: GameStateMessage,
         puzzle: Puzzle,
-    ) {
+    ): Map<Int, Int> {
         val cards = idToCardOf(puzzle)
+        val written = mutableMapOf<Int, Int>()
         for (source in gsm.gameObjectsList) {
-            if (source.damage > 0) cards[source.instanceId]?.damage = source.damage
+            if (source.damage <= 0) continue
+            val card = cards[source.instanceId] ?: continue
+            card.damage = heldDamage(source, card)
+            written[source.instanceId] = card.damage
         }
+        return written
     }
 
     /**
@@ -302,7 +326,8 @@ object SnapshotHydration {
 
         fun zoneTypeOf(obj: GameObjectInfo): ZoneType? = zonesById[obj.zoneId]?.type
 
-        fun zoneOwnerOf(obj: GameObjectInfo): Int = zonesById[obj.zoneId]?.ownerSeatId ?: 0
+        // Exile is one shared zone; its cards go to their owner's exile.
+        fun zoneOwnerOf(obj: GameObjectInfo): Int = zonesById[obj.zoneId]?.ownerSeatId?.takeIf { it > 0 } ?: obj.ownerSeatId
 
         fun prefix(seat: Int): String = "p${seat - 1}"
 
@@ -464,7 +489,12 @@ object SnapshotHydration {
                 val cards =
                     objects
                         .filter { zoneTypeOf(it) == zoneType && zoneOwnerOf(it) == seat }
-                        .mapNotNull(::cardEntry)
+                        // A face-down exiled card is hidden, and a token there is about to cease to exist.
+                        // Face-down and unnamed exiled cards are reported under exile_unknown_cards.
+                        .filterNot {
+                            zoneType == ZoneType.Exile &&
+                                (it.isFacedown || it.type == GameObjectType.Token || cardRepository.findNameByGrpId(it.grpId) == null)
+                        }.mapNotNull(::cardEntry)
                 zoneLine("${prefix(seat)}$key", cards)?.let { lines += it }
             }
         }
@@ -513,11 +543,6 @@ object SnapshotHydration {
         bridge: GameBridge,
     ): SnapshotFidelityReport {
         val idToCard = idToCardOf(puzzle)
-        val damageSources = gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds && it.damage > 0 }
-        val damageMismatchIds =
-            damageSources
-                .filter { source -> idToCard[source.instanceId]?.damage != source.damage }
-                .map { it.instanceId }
         val attachmentMismatchIds =
             buildList {
                 addAll(projection.allAttachmentTargetsByIid.keys - projection.attachmentTargetsByIid.keys)
@@ -535,11 +560,13 @@ object SnapshotHydration {
                         }.keys,
                 )
             }.distinct()
+        val battlefieldZoneIds = battlefieldZoneIds(gsm)
+        val pendingLegendIds = pendingLegendRuleIds(gsm, battlefieldZoneIds, idToCard)
         val characteristicMismatchIds =
             gsm.gameObjectsList
                 .filter { source ->
                     val card = idToCard[source.instanceId] ?: return@filter false
-                    hasCharacteristicMismatch(source, card)
+                    hasCharacteristicMismatch(source, card, battlefieldZoneIds, source.instanceId in pendingLegendIds)
                 }.map { it.instanceId }
 
         fun verifiedFeature(
@@ -555,9 +582,14 @@ object SnapshotHydration {
         )
         val features =
             listOf(
-                verifiedFeature("marked_damage", damageSources.size, damageMismatchIds),
+                markedDamageFeature(
+                    gsm.gameObjectsList.filter { it.instanceId in projection.projectedIds },
+                    idToCard,
+                    projection.heldDamageById,
+                ),
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
+                unnamedExileFeature(gsm, projection.projectedIds),
                 SnapshotFidelityFeature(
                     "unresolved_cards",
                     if (projection.unresolvedIds.isEmpty()) "carried" else "missing",
@@ -597,14 +629,6 @@ object SnapshotHydration {
         return SnapshotFidelityReport(grade = "ungraded", features = features)
     }
 
-    private fun hasCharacteristicMismatch(
-        source: GameObjectInfo,
-        card: forge.game.card.Card,
-    ): Boolean =
-        visibleTypeOf(source)?.matches(card.type) == false ||
-            (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
-            (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
-
     private data class SnapshotProjection(
         val lines: List<String>,
         val projectedIds: Set<Int>,
@@ -617,25 +641,10 @@ object SnapshotHydration {
         val stackAbilityIds: Set<Int>,
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
         var clearedNamedCardIds: List<Int> = emptyList(),
+        var heldDamageById: Map<Int, Int> = emptyMap(),
         val combat: Boolean,
         val exactPhase: Boolean,
     )
-
-    private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? {
-        val names =
-            (source.superTypesList + source.cardTypesList + source.subtypesList)
-                .map { it.name.substringBefore('_') }
-                .filterNot { it.startsWith("None") }
-        return names.takeIf { it.isNotEmpty() }?.let { ForgeCardType(it, false) }
-    }
-
-    private fun isCreature(source: GameObjectInfo): Boolean =
-        wotc.mtgo.gre.external.messaging.Messages.CardType.Creature in source.cardTypesList
-
-    private fun ForgeCardType.matches(other: forge.card.CardTypeView): Boolean =
-        coreTypes.toSet() == other.coreTypes.toSet() &&
-            supertypes.toSet() == other.supertypes.toSet() &&
-            subtypes.toSet() == other.subtypes.toSet()
 
     /**
      * Counter state rides Counter annotations (state tier), one annotation per
@@ -839,4 +848,127 @@ private fun permanentFaceEntry(name: String): String {
         CardSplitType.Meld -> rules.meldWith.takeIf { it.isNotEmpty() }?.let { "$front|Meld:${it.replace(',', '^')}" } ?: name
         else -> name
     }
+}
+
+/**
+ * A creature still on the battlefield with lethal damage is waiting for state-based
+ * actions, which the GSM shows have not run yet. Holding its damage one below
+ * toughness keeps it, and everything attached to it, on the board the pending
+ * prompt was asked about.
+ */
+private fun heldDamage(
+    source: GameObjectInfo,
+    card: forge.game.card.Card,
+): Int =
+    if (card.isInPlay && card.isCreature && !card.hasKeyword(Keyword.INDESTRUCTIBLE) && source.damage >= card.netToughness) {
+        (card.netToughness - 1).coerceAtLeast(0)
+    } else {
+        source.damage
+    }
+
+/** A 0-toughness creature mid-resolution (an Army awaiting its counters) is removed by the next state check either way. */
+private fun awaitsZeroToughnessDeath(source: GameObjectInfo): Boolean =
+    isCreature(source) && source.hasToughness() && source.toughness.value <= 0
+
+/**
+ * Legendary permanents sharing a name under one controller on the snapshot's battlefield:
+ * the legend rule is pending (typically its choice is the prompt being asked), and the
+ * rebuilt game applies it when it settles.
+ */
+private fun pendingLegendRuleIds(
+    gsm: GameStateMessage,
+    battlefieldZoneIds: Set<Int>,
+    cards: Map<Int, forge.game.card.Card>,
+): Set<Int> =
+    gsm.gameObjectsList
+        .filter { it.zoneId in battlefieldZoneIds && SuperType.Legendary in it.superTypesList }
+        .groupBy { it.controllerSeatId to cards[it.instanceId]?.name }
+        .filter { (key, objects) -> key.second != null && objects.size > 1 }
+        .values
+        .flatten()
+        .mapTo(mutableSetOf()) { it.instanceId }
+
+private fun battlefieldZoneIds(gsm: GameStateMessage): Set<Int> =
+    gsm.zonesList.filter { it.type == ZoneType.Battlefield }.mapTo(mutableSetOf()) { it.zoneId }
+
+/** Marked damage matches what [heldDamage] wrote at restore: the GSM value, or one held below toughness (approximated). */
+private fun markedDamageFeature(
+    projected: List<GameObjectInfo>,
+    cards: Map<Int, forge.game.card.Card>,
+    written: Map<Int, Int>,
+): SnapshotFidelityFeature {
+    val sources = projected.filter { it.damage > 0 }
+    val mismatchIds =
+        sources
+            .filter { source -> cards[source.instanceId].let { it == null || it.damage != written[source.instanceId] } }
+            .map { it.instanceId }
+    val heldIds =
+        sources.filter { (written[it.instanceId] ?: it.damage) < it.damage }.map { it.instanceId } - mismatchIds.toSet()
+    return SnapshotFidelityFeature(
+        feature = "marked_damage",
+        status =
+            when {
+                mismatchIds.isNotEmpty() -> "mismatch"
+                heldIds.isNotEmpty() -> "approximated"
+                else -> "carried"
+            },
+        count = sources.size,
+        detail =
+            when {
+                mismatchIds.isNotEmpty() -> "${mismatchIds.size} failed post-hydration verification"
+                heldIds.isNotEmpty() -> "${heldIds.size} lethal, held below toughness until state-based actions"
+                else -> null
+            },
+        instanceIds = mismatchIds.ifEmpty { heldIds },
+    )
+}
+
+private fun hasCharacteristicMismatch(
+    source: GameObjectInfo,
+    card: forge.game.card.Card,
+    battlefieldZoneIds: Set<Int>,
+    awaitsLegendRule: Boolean,
+): Boolean {
+    val leftBattlefield = isCreature(source) && card.isInPlay != (source.zoneId in battlefieldZoneIds)
+    // A pending state-based action that took the card off also drops its battlefield-only modifiers.
+    if (leftBattlefield && (awaitsZeroToughnessDeath(source) || awaitsLegendRule)) return false
+    return leftBattlefield ||
+        visibleTypeOf(source)?.matches(card.type) == false ||
+        (isCreature(source) && source.hasPower() && card.netPower != source.power.value) ||
+        (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
+}
+
+private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? {
+    val names =
+        (source.superTypesList + source.cardTypesList + source.subtypesList)
+            .map { it.name.substringBefore('_') }
+            .filterNot { it.startsWith("None") }
+    return names.takeIf { it.isNotEmpty() }?.let { ForgeCardType(it, false) }
+}
+
+private fun isCreature(source: GameObjectInfo): Boolean =
+    wotc.mtgo.gre.external.messaging.Messages.CardType.Creature in source.cardTypesList
+
+private fun ForgeCardType.matches(other: forge.card.CardTypeView): Boolean =
+    coreTypes.toSet() == other.coreTypes.toSet() &&
+        supertypes.toSet() == other.supertypes.toSet() &&
+        subtypes.toSet() == other.subtypes.toSet()
+
+/** Exiled cards that are face down or whose names are unknown are left out of the rebuilt exile rather than failing the consult. */
+private fun unnamedExileFeature(
+    gsm: GameStateMessage,
+    projectedIds: Set<Int>,
+): SnapshotFidelityFeature {
+    val exileZoneIds = gsm.zonesList.filter { it.type == ZoneType.Exile }.mapTo(mutableSetOf()) { it.zoneId }
+    val ids =
+        gsm.gameObjectsList
+            .filter { it.zoneId in exileZoneIds && it.type == GameObjectType.Card && it.instanceId !in projectedIds }
+            .map { it.instanceId }
+    return SnapshotFidelityFeature(
+        feature = "exile_unknown_cards",
+        status = if (ids.isEmpty()) "carried" else "approximated",
+        count = ids.size,
+        detail = ids.takeIf { it.isNotEmpty() }?.let { "${it.size} exiled cards face down or without a known name are left out" },
+        instanceIds = ids,
+    )
 }
