@@ -790,6 +790,13 @@ grouped by family, then by entity.
     `hasRequirements` and `canSubmitAttackers`.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
 
+- **`diverges`** — [DeclareAttackersReq.must-attack-submit](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-submit)
+  - Contract: a submit that leaves out a creature that must attack is refused
+    with `IllegalRequest` and a fresh request.
+  - Leyline: never answers `SubmitAttackersReq` with `IllegalRequest`; it
+    hands the declaration to the engine.
+  - Owner: `CombatHandler.submitAttackers`
+
 #### DeclareBlockersReq
 
 - **`absent`** — [Blocker row `mustBlock`](prompts/DeclareBlockersReq.md#request)

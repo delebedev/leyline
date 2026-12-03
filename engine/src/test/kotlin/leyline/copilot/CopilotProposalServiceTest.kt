@@ -500,7 +500,7 @@ class CopilotProposalServiceTest :
                 "submit_blockers"
         }
 
-        test("advised attack declares a creature the prompt says must attack when the AI declares none") {
+        test("attack proposals declare a creature the prompt says must attack whatever the plan leaves out") {
             // protocol: DeclareAttackersReq. The consult game holds no creature, so the AI's own plan is empty.
             val harness = MatchFlowHarness(seed = 42L, deckList = "60 Forest")
             harness.connectAndKeep()
@@ -523,12 +523,18 @@ class CopilotProposalServiceTest :
                     )
                 }
 
-            val proposal = CopilotProposalService(harness.bridge, SeatId(1)).propose(request)
+            fun CopilotProposal.declared(): List<Int> {
+                intent shouldBe "attack"
+                val response = decodedResponses().single()
+                response.type shouldBe ClientMessageType.DeclareAttackersResp_097b
+                return response.declareAttackersResp.selectedAttackersList.map { it.attackerInstanceId }
+            }
 
-            proposal.intent shouldBe "attack"
-            val response = proposal.decodedResponses().single()
-            response.type shouldBe ClientMessageType.DeclareAttackersResp_097b
-            response.declareAttackersResp.selectedAttackersList.map { it.attackerInstanceId } shouldBe listOf(510)
+            val service = CopilotProposalService(harness.bridge, SeatId(1))
+            service.propose(request).declared() shouldBe listOf(510)
+            service.realize(request, SuppliedDecision(intent = "attack", targets = listOf(511))).declared() shouldBe listOf(510)
+            // No Forge player sits in seat 3, so the advisor has no choice to offer.
+            CopilotProposalService(harness.bridge, SeatId(3)).propose(request).declared() shouldBe listOf(510)
         }
 
         test("supplied distribution refuses a repeated instance") {
