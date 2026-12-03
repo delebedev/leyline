@@ -108,19 +108,35 @@ class CostDecision(
 
     private fun visitResidualCounterCost(cost: CostRemoveAnyCounter): PaymentDecision? {
         var c = cost.getAbilityAmount(ability)
+        // A "CARDNAME" cost names the source itself; it is not a valid-card filter.
         var list: CardCollectionView =
-            CardLists.getValidCards(
-                player.getCardsIn(ZoneType.Battlefield),
-                cost.type.split(";").toTypedArray(),
-                player,
-                source,
-                ability,
-            )
+            if (cost.payCostFromSource()) {
+                CardCollection(ability.hostCard)
+            } else {
+                CardLists.getValidCards(
+                    player.getCardsIn(ZoneType.Battlefield),
+                    cost.type.split(";").toTypedArray(),
+                    player,
+                    source,
+                    ability,
+                )
+            }
         list = CardLists.filter(list, CardPredicates.hasCounters())
         if (list.isEmpty()) return null
 
         val counterTable = GameEntityCounterTable()
         while (c > 0) {
+            if (cost.payCostFromSource()) {
+                // The source is the only candidate: no card to choose.
+                val card = list.first()
+                val cType = counterTypeToRemove(cost, card, counterTable) ?: return null
+                if (!card.canRemoveCounters(cType) || card.getCounters(cType) <= counterTable.get(null, card, cType)) {
+                    return null
+                }
+                counterTable.put(null, card, cType, 1)
+                c--
+                continue
+            }
             val labels =
                 list.map { card ->
                     val counterStr = card.counters.entrySet().joinToString(", ") { "${it.element.name}: ${it.count}" }
@@ -153,23 +169,7 @@ class CostDecision(
                     ?.takeIf { it in list.indices }
                     ?.let(list::get) ?: return null
 
-            val cType =
-                if (cost.counter != null) {
-                    cost.counter
-                } else {
-                    val cmap = counterTable.filterToRemove(card)
-                    if (cmap.elementSet().size == 1) {
-                        cmap.elementSet().first()
-                    } else {
-                        val counterTypes = Lists.newArrayList(cmap.elementSet())
-                        controller.chooseCounterType(
-                            counterTypes,
-                            ability,
-                            Localizer.getInstance().getMessage("lblSelectCountersTypeToRemove"),
-                            null,
-                        )
-                    }
-                }
+            val cType = counterTypeToRemove(cost, card, counterTable)
             if (cType == null || !card.canRemoveCounters(cType)) return null
             if (card.getCounters(cType) <= counterTable.get(null, card, cType)) return null
 
@@ -177,5 +177,26 @@ class CostDecision(
             c--
         }
         return PaymentDecision.counters(counterTable)
+    }
+
+    /** The counter type to remove next from [card]; asks only when it still holds several kinds. */
+    private fun counterTypeToRemove(
+        cost: CostRemoveAnyCounter,
+        card: Card,
+        counterTable: GameEntityCounterTable,
+    ): CounterType? {
+        if (cost.counter != null) return cost.counter
+        val remaining = counterTable.filterToRemove(card).elementSet()
+        return when (remaining.size) {
+            0 -> null
+            1 -> remaining.first()
+            else ->
+                controller.chooseCounterType(
+                    Lists.newArrayList(remaining),
+                    ability,
+                    Localizer.getInstance().getMessage("lblSelectCountersTypeToRemove"),
+                    null,
+                )
+        }
     }
 }
