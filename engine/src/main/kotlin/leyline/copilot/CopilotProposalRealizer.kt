@@ -40,6 +40,7 @@ import wotc.mtgo.gre.external.messaging.Messages.PerformAutoTapActionsResp
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsResp
 import wotc.mtgo.gre.external.messaging.Messages.SearchResp
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
+import wotc.mtgo.gre.external.messaging.Messages.SelectCountersResp
 import wotc.mtgo.gre.external.messaging.Messages.SelectManaTypeResp
 import wotc.mtgo.gre.external.messaging.Messages.SelectNResp
 import wotc.mtgo.gre.external.messaging.Messages.SelectReplacementResp
@@ -196,6 +197,19 @@ internal object CopilotProposalRealizer {
                     listOf(
                         message(ClientMessageType.SelectNresp, gsId, seat, respId) {
                             setSelectNResp(SelectNResp.newBuilder().apply { decision.selectedInstanceIds.forEach(::addIds) })
+                        },
+                    ),
+                )
+
+            is SimDecision.SelectCounters ->
+                withResponses(
+                    base("select_counters", promptType, seat).copy(
+                        targets = decision.selections.map { resolve.resolve(it.instanceId) },
+                        responseIds = decision.selections.map { it.instanceId },
+                    ),
+                    listOf(
+                        message(ClientMessageType.SelectCountersResp_097b, gsId, seat, respId) {
+                            setSelectCountersResp(SelectCountersResp.newBuilder().addAllSelections(decision.selections))
                         },
                     ),
                 )
@@ -619,30 +633,6 @@ internal object CopilotProposalRealizer {
                 )
         }
 
-    private fun fromAction(
-        action: Action,
-        promptType: GREMessageType,
-        seat: Int,
-        resolve: EntityResolver,
-    ): CopilotProposal {
-        val intent =
-            when {
-                action.actionType == ActionType.Play_add3 -> "play_land"
-                action.actionType == ActionType.CastAdventure -> "cast_adventure"
-                action.actionType == ActionType.CastOmen -> "cast_omen"
-                action.actionType == ActionType.Cast && action.alternativeGrpId != 0 -> "cast_mdfc"
-                action.actionType == ActionType.Cast -> "cast"
-                action.actionType == ActionType.Activate_add3 -> "activate"
-                else -> "perform"
-            }
-        return base(intent, promptType, seat).copy(
-            card = resolve.resolve(action.instanceId),
-            abilityGrpId = action.abilityGrpId.takeIf { it != 0 },
-            alternativeGrpId = action.alternativeGrpId.takeIf { it != 0 },
-            responseIds = listOf(action.instanceId),
-        )
-    }
-
     private fun base(
         intent: String,
         promptType: wotc.mtgo.gre.external.messaging.Messages.GREMessageType,
@@ -691,6 +681,31 @@ internal object CopilotProposalRealizer {
     /** Hex-encoded messages, preserved in protocol delivery order. */
     private fun hexMessages(msgs: List<ClientToGREMessage>): List<String> =
         msgs.map { msg -> msg.toByteArray().joinToString("") { "%02x".format(Locale.ROOT, it) } }
+}
+
+/** The proposal for performing one offered [action]. */
+private fun fromAction(
+    action: Action,
+    promptType: GREMessageType,
+    seat: Int,
+    resolve: EntityResolver,
+): CopilotProposal {
+    val intent =
+        when {
+            action.actionType == ActionType.Play_add3 -> "play_land"
+            action.actionType == ActionType.CastAdventure -> "cast_adventure"
+            action.actionType == ActionType.CastOmen -> "cast_omen"
+            action.actionType == ActionType.Cast && action.alternativeGrpId != 0 -> "cast_mdfc"
+            action.actionType == ActionType.Cast -> "cast"
+            action.actionType == ActionType.Activate_add3 -> "activate"
+            else -> "perform"
+        }
+    return CopilotProposal(intent = intent, promptType = promptType.name, seat = seat).copy(
+        card = resolve.resolve(action.instanceId),
+        abilityGrpId = action.abilityGrpId.takeIf { it != 0 },
+        alternativeGrpId = action.alternativeGrpId.takeIf { it != 0 },
+        responseIds = listOf(action.instanceId),
+    )
 }
 
 private fun List<ClientToGREMessage>.combatDamageAssignments(): List<CombatDamageAssignment> =

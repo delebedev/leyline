@@ -10,6 +10,7 @@ import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AssignDamageReq
@@ -18,6 +19,8 @@ import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.CounterPair
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.DamageAssigner
 import wotc.mtgo.gre.external.messaging.Messages.DamageAssignment
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
@@ -43,6 +46,7 @@ import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.SearchReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
 import wotc.mtgo.gre.external.messaging.Messages.SubType
@@ -188,6 +192,23 @@ class SnapshotConsultBlindTest :
                         .setHasRequirements(requirements)
                         .addManaCost(ManaRequirement.getDefaultInstance())
                         .apply { rows.forEach { addBlockers(it) } },
+                ).build()
+
+        fun counterPrompt(allowCancel: AllowCancel): GREToClientMessage =
+            prompt(GREMessageType.SelectCountersReq_695e)
+                .setAllowCancel(allowCancel)
+                .setSelectCountersReq(
+                    SelectCountersReq
+                        .newBuilder()
+                        .setMinSel(1)
+                        .setMaxSel(1)
+                        .addCounterPairs(
+                            CounterPair
+                                .newBuilder()
+                                .setInstanceId(101)
+                                .setCounterType(CounterType.M1M1)
+                                .setCount(1),
+                        ),
                 ).build()
 
         data class Family(
@@ -363,6 +384,13 @@ class SnapshotConsultBlindTest :
                     null,
                 ),
                 Family(
+                    "a counter selection with one legal answer",
+                    counterPrompt(AllowCancel.No_a526),
+                    "select_counters",
+                    ClientMessageType.SelectCountersResp_097b,
+                    listOf(101),
+                ),
+                Family(
                     "a search with one legal answer",
                     prompt(GREMessageType.SearchReq_695e)
                         .setSearchReq(
@@ -423,6 +451,10 @@ class SnapshotConsultBlindTest :
 
                 response.fidelity.grade shouldBe "unsafe"
                 response.blind.shouldBeNull()
+            }
+
+            test("$boardName: a counter selection the request lets the seat decline gets no blind answer") {
+                SnapshotConsult.consult(board(), counterPrompt(AllowCancel.Continue), 1, TestCardRegistry.repo).blind.shouldBeNull()
             }
 
             test("$boardName: a selection with a choice gets no blind answer") {

@@ -53,7 +53,7 @@ These types have no page yet. The roles follow from their message shapes.
 |---|---|
 | `MulliganReq` | Keep the opening hand or mulligan. Carries `mulliganType` (`MulliganType_London`), `freeMulliganCount` and `mulliganCount`, with `promptId=34`; answered by `MulliganResp` with `MulliganOption_AcceptHand` or `MulliganOption_Mulligan`. The London mulligan's cards to put on the bottom are then chosen with [GroupReq](GroupReq.md). |
 | `GatherReq` | Collect an amount from several sources into one destination. The same shape appears inside [PayCostsReq](PayCostsReq.md) for counter costs. |
-| `SelectCountersReq` | Choose counters, as `counterPairs`, between `minSel` and `maxSel`. |
+| `SelectCountersReq` | Choose counters, such as for "you may remove a counter from this creature". Each of `counterPairs` names an object (`instanceId`), a `counterType` and how many it has (`count`); `minSel` and `maxSel` bound how many counters are chosen; `sourceId` names the resolving ability and the `CardId` prompt parameter its card. The optional removal carries `allowCancel=AllowCancel_Continue`. Answered by `SelectCountersResp`, whose `selections` use the same pair shape. |
 | `SelectFromGroupsReq` | Choose objects from groups, outside a search. |
 | `SelectNgroupReq` | Choose between `minSel` and `maxSel` whole groups, answered with group IDs. |
 | `StringInputReq` | Enter text for a source, answered with `inputValue`. |

@@ -19,6 +19,8 @@ import forge.game.card.CardLists
 import forge.game.combat.Combat
 import forge.game.cost.CostExile
 import forge.game.cost.CostPart
+import forge.game.cost.CostRemoveAnyCounter
+import forge.game.cost.CostRemoveCounter
 import forge.game.cost.CostReturn
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
@@ -39,11 +41,13 @@ import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
+import leyline.game.codes.CounterTypes
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
+import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
@@ -615,6 +619,62 @@ class ForgeAiPolicy(
     ): SpellAbility? =
         generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }
             .firstOrNull { it.api == api }
+
+    /**
+     * Forge AI's counters for a `SelectCountersReq` that pays a remove-counter cost, as counter
+     * pairs. The cost is the prompt's pending ability's, else the one on its card's abilities;
+     * the AI cost visitor picks the counters. Null when no such cost exists or the AI picks none.
+     */
+    fun chooseSelectCounters(msg: GREToClientMessage): List<CounterPair>? {
+        if (!msg.hasSelectCountersReq()) return null
+        val (sa, cost) =
+            pendingAbility(
+                hydrated = SnapshotStackImport.isHydrated(game()),
+                imported = { stackAbilityFor(msg.selectCountersReq.sourceId)?.let(::counterRemovalCost) },
+                stackTop = {
+                    game()
+                        .stack
+                        .firstOrNull()
+                        ?.spellAbility
+                        ?.let(::counterRemovalCost)
+                },
+                rebuilt = { promptCardId(msg)?.let(::cardCounterRemovalCost) },
+            ) ?: return null
+        val table = askAi("selectCounters") { cost.accept(AiCostDecision(seatPlayer, sa, false)) }?.counterTable ?: return null
+        return table
+            .cellSet()
+            .flatMap { cell ->
+                val card = cell.columnKey as? Card ?: return null
+                cell.value.entrySet().map { entry ->
+                    CounterPair
+                        .newBuilder()
+                        .setInstanceId(instanceIdForCard(card))
+                        .setCounterTypeValue(CounterTypes.counterTypeId(entry.element.name))
+                        .setCount(entry.count)
+                        .build()
+                }
+            }.takeIf { it.isNotEmpty() }
+    }
+
+    /** The first remove-counter cost in [root]'s chain, with the ability that pays it. */
+    private fun counterRemovalCost(root: SpellAbility): Pair<SpellAbility, CostPart>? =
+        generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }.firstNotNullOfOrNull { sa ->
+            sa.payCosts
+                ?.costParts
+                ?.firstOrNull { it is CostRemoveAnyCounter || it is CostRemoveCounter }
+                ?.let { sa to it }
+        }
+
+    /** A remove-counter cost among the card's spells, triggers and replacements, on a copy. */
+    private fun cardCounterRemovalCost(cardId: Int): Pair<SpellAbility, CostPart>? {
+        val card = cardForInstance(cardId) ?: return null
+        val roots =
+            card.spellAbilities +
+                card.triggers.mapNotNull { it.ensureAbility() } +
+                card.replacementEffects.mapNotNull { it.overridingAbility }
+        val root = roots.firstOrNull { counterRemovalCost(it) != null } ?: return null
+        return counterRemovalCost(root.copy(card, seatPlayer, false, true))
+    }
 
     /** The stack entry a hydrated snapshot imported under [instanceId], when there is one. */
     private fun stackAbilityFor(instanceId: Int): SpellAbility? = SnapshotStackImport.importedAbility(game(), instanceId)

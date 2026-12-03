@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
@@ -18,8 +19,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
  * - mulligan: keep;
  * - an order, a damage assignment the engine prefilled in full, a scry or surveil that keeps every card on
  *   top: the request's own arrangement;
- * - a distribution, effect-cost payment, selection or search with exactly one legal answer: that
- *   answer.
+ * - a distribution, effect-cost payment, selection, counter selection or search with exactly one
+ *   legal answer: that answer. A counter selection the request lets the seat decline has two.
  *
  * Every other family (targets, mana payments, modes, casting-time options, numbers, names,
  * optional actions, replacement choices) has no blind answer: each pick there is a strategic
@@ -44,6 +45,11 @@ internal object BlindDecisions {
                 prompt.selectNReq
                     .takeIf { it.idsCount > 0 && it.idsCount == it.minSel }
                     ?.let { SimDecision.SelectN(it.idsList.toList()) }
+            GREMessageType.SelectCountersReq_695e ->
+                DefaultDecisions.minimumCounters(prompt)?.takeIf {
+                    prompt.allowCancel in setOf(AllowCancel.None_a526, AllowCancel.No_a526) &&
+                        prompt.selectCountersReq.counterPairsList.sumOf { pair -> pair.count } == prompt.selectCountersReq.minSel
+                }
             GREMessageType.SearchReq_695e ->
                 prompt.searchReq
                     .takeIf { it.itemsSoughtCount > 0 && it.itemsSoughtCount == it.minFind }

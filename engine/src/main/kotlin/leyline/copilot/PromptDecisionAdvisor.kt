@@ -4,11 +4,13 @@ import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
 
 /** Where a complete desired decision came from. */
 internal enum class PromptDecisionSource {
@@ -120,6 +122,23 @@ internal class PromptDecisionAdvisor(
                         )
                     }
                     ?: defaulted(DefaultDecisions.selectN(prompt), forgeAiAttempted = true)
+
+            GREMessageType.SelectCountersReq_695e ->
+                // Forge AI's pick is checked too: it is mapped from a counter table the request did not build.
+                forgeAi
+                    .chooseSelectCounters(prompt)
+                    ?.let { SimDecision.SelectCounters(it) }
+                    ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
+                    ?.let(::forgeChosen)
+                    ?: DefaultDecisions.minimumCounters(prompt)?.let {
+                        PromptDecisionResult.Chosen(
+                            it,
+                            PromptDecisionSource.Default,
+                            forgeAiAttempted = true,
+                            note = "unconsidered: the fewest counters the request accepts; no choice was weighed",
+                        )
+                    }
+                    ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no counter selection", forgeAiAttempted = true)
 
             GREMessageType.CastingTimeOptionsReq_695e ->
                 forgeAi.chooseCastingTimeOptions(prompt)?.let(::forgeChosen)
@@ -237,6 +256,7 @@ internal class PromptDecisionAdvisor(
             GREMessageType.ActionsAvailableReq_695e,
             GREMessageType.SelectTargetsReq_695e,
             GREMessageType.SelectNreq,
+            GREMessageType.SelectCountersReq_695e,
             GREMessageType.CastingTimeOptionsReq_695e,
             GREMessageType.DeclareAttackersReq_695e,
             GREMessageType.DeclareBlockersReq_695e,
@@ -336,6 +356,9 @@ internal object PromptDecisionValidator {
                             decision.selectedInstanceIds.distinct().size == decision.selectedInstanceIds.size &&
                             (req.idsList.isEmpty() || decision.selectedInstanceIds.all { it in req.idsList })
                     }
+            is SimDecision.SelectCounters ->
+                prompt.hasSelectCountersReq() &&
+                    countersAreValid(prompt.selectCountersReq, decision.selections)
             is SimDecision.Order ->
                 prompt.hasOrderReq() &&
                     decision.orderedInstanceIds.toSet() == prompt.orderReq.idsList.toSet() &&
@@ -486,6 +509,28 @@ internal object PromptDecisionValidator {
             SimDecision.CancelAction,
             -> false
         }
+
+    /**
+     * Each selection names an offered object and counter type once, taking at least one and at
+     * most the offered count, and the total lies within the request's bounds.
+     */
+    private fun countersAreValid(
+        req: SelectCountersReq,
+        selections: List<CounterPair>,
+    ): Boolean {
+        val max = if (req.maxSel > 0) req.maxSel else req.minSel
+        val keys = selections.map { it.instanceId to it.counterType }
+        return selections.isNotEmpty() &&
+            keys.distinct().size == keys.size &&
+            selections.sumOf { it.count } in req.minSel..max &&
+            selections.all { selected ->
+                req.counterPairsList.any { offered ->
+                    offered.instanceId == selected.instanceId &&
+                        offered.counterType == selected.counterType &&
+                        selected.count in 1..offered.count
+                }
+            }
+    }
 
     private fun groupBoundsAreValid(
         prompt: GREToClientMessage,
