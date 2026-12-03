@@ -1476,15 +1476,17 @@ class SnapshotHydrationTest :
             val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
             try {
                 val game = hydrated.bridge.getGame().shouldNotBeNull()
-                cardIn(game.players[0], ForgeZoneType.Battlefield, "Containment Priest")
-                cardIn(game.players[0], ForgeZoneType.Battlefield, "Grizzly Bears")
-                cardIn(game.players[1], ForgeZoneType.Battlefield, "Grizzly Bears")
-                game.players.flatMap { it.getCardsIn(ForgeZoneType.Exile) } shouldBe emptyList()
-                // The replacement applies again once placement is over.
-                cardIn(game.players[0], ForgeZoneType.Battlefield, "Containment Priest")
-                    .replacementEffects
-                    .single()
-                    .isSuppressed shouldBe false
+                assertSoftly {
+                    game.players[0].getCardsIn(ForgeZoneType.Battlefield).map { it.name } shouldBe
+                        listOf("Containment Priest", "Grizzly Bears")
+                    game.players[1].getCardsIn(ForgeZoneType.Battlefield).map { it.name } shouldBe listOf("Grizzly Bears")
+                    game.players.flatMap { it.getCardsIn(ForgeZoneType.Exile) } shouldBe emptyList()
+                    // The replacement applies again once placement is over.
+                    cardIn(game.players[0], ForgeZoneType.Battlefield, "Containment Priest")
+                        .replacementEffects
+                        .single()
+                        .isSuppressed shouldBe false
+                }
             } finally {
                 hydrated.bridge.teardownResources()
             }
@@ -1536,6 +1538,42 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a token copy of a melded permanent hydrates as one token") {
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(TestCardRegistry.ensureCardRegistered("Brisela, Voice of Nightmares"))
+                            .setType(GameObjectType.Token)
+                            .setIsCopy(true)
+                            .setZoneId(7)
+                            .setOwnerSeatId(2)
+                            .setControllerSeatId(2)
+                            .addSuperTypes(SuperType.Legendary)
+                            .addCardTypes(CardType.Creature)
+                            .power(9, 10),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val battlefield =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[1]
+                        .getCardsIn(ForgeZoneType.Battlefield)
+                assertSoftly {
+                    // A melded pair would add its partner card.
+                    battlefield.size shouldBe 1
+                    battlefield.single().isToken shouldBe true
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("a card whose name begins with a puzzle option word is built as itself") {
             // "Meld" would switch Melded Moxite to a meld state it does not have; "Renowned" would make the smith renowned.
             val names = listOf("Melded Moxite", "Renowned Weaponsmith")
@@ -1560,12 +1598,18 @@ class SnapshotHydrationTest :
             try {
                 val game = hydrated.bridge.getGame().shouldNotBeNull()
                 val moxite = cardIn(game.players[0], ForgeZoneType.Battlefield, "Melded Moxite")
-                moxite.currentStateName shouldBe CardStateName.Original
-                moxite.isBackSide shouldBe false
-                cardIn(game.players[0], ForgeZoneType.Battlefield, "Renowned Weaponsmith").isRenowned shouldBe false
+                assertSoftly {
+                    moxite.currentStateName shouldBe CardStateName.Original
+                    moxite.isBackSide shouldBe false
+                    cardIn(game.players[0], ForgeZoneType.Battlefield, "Renowned Weaponsmith").isRenowned shouldBe false
+                }
             } finally {
                 hydrated.bridge.teardownResources()
             }
+        }
+
+        test("library names that begin with a puzzle option word are written as card names") {
+            optionSafeLibraryLine("p0library=Melded Moxite;Renowned Weaponsmith") shouldBe "p0library=melded Moxite;renowned Weaponsmith"
         }
 
         test("a token without a unique token script survives the settled state copy") {
