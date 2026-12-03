@@ -123,7 +123,7 @@ object SnapshotHydration {
                     }
 
                     override fun beforeStateEffects(game: Game) {
-                        placedReplacements?.release()
+                        placedReplacements?.release()?.let { throw it }
                         importCurrentState(gsm, this, bridge, consultSeat, projection)
                     }
                 }

@@ -70,4 +70,18 @@ class SnapshotHydrationFailureTest :
 
             failure.stage shouldBe "card_placement"
         }
+
+        test("a throw while suppressing placed replacements names the suppression step") {
+            val failure =
+                SnapshotHydrationFailure.of(
+                    thrownAt(
+                        "forge.game.Game" to "getCardsIn",
+                        "leyline.copilot.PlacedReplacementSuppression" to "suppressPlaced",
+                        "leyline.copilot.PlacedReplacementSuppression" to "onZone",
+                        "forge.game.GameState" to "setupPlayerState",
+                    ),
+                )
+
+            failure.stage shouldBe "suppressPlaced"
+        }
     })

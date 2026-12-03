@@ -1492,6 +1492,76 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a creature placed after Essence of the Wild enters as its copy") {
+            // Copy replacements shape how a permanent enters; placement keeps them active.
+            fun permanent(
+                instanceId: Int,
+                name: String,
+            ) = GameObjectInfo
+                .newBuilder()
+                .setInstanceId(instanceId)
+                .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+                .setType(GameObjectType.Card)
+                .setZoneId(7)
+                .setOwnerSeatId(1)
+                .setControllerSeatId(1)
+                .addCardTypes(CardType.Creature)
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(permanent(201, "Essence of the Wild"))
+                    .addGameObjects(permanent(202, "Grizzly Bears"))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                game.players[0].getCardsIn(ForgeZoneType.Battlefield).map { it.name } shouldBe
+                    listOf("Essence of the Wild", "Essence of the Wild")
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("a token copy of a modal double-faced creature in a graveyard hydrates without it") {
+            // A token that leaves the battlefield ceases to exist, so Forge's settled state drops it.
+            val gsm =
+                battlefieldGsm()
+                    .addZones(
+                        ZoneInfo
+                            .newBuilder()
+                            .setZoneId(8)
+                            .setType(ZoneType.Graveyard)
+                            .setOwnerSeatId(2),
+                    ).addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(201)
+                            .setGrpId(TestCardRegistry.ensureCardRegistered("Eddie Brock"))
+                            .setType(GameObjectType.Token)
+                            .setIsCopy(true)
+                            .setZoneId(8)
+                            .setOwnerSeatId(2)
+                            .setControllerSeatId(2)
+                            .addSuperTypes(SuperType.Legendary)
+                            .addCardTypes(CardType.Creature)
+                            .addSubtypes(SubType.Human)
+                            .power(3, 3)
+                            .setOthersideGrpId(TestCardRegistry.ensureCardRegistered("Venom, Lethal Protector")),
+                    ).build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                hydrated.bridge
+                    .getGame()
+                    .shouldNotBeNull()
+                    .players[1]
+                    .getCardsIn(ForgeZoneType.Graveyard)
+                    .map { it.name } shouldBe emptyList()
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("a token copy of a modal double-faced creature hydrates on the battlefield") {
             val frontGrpId = TestCardRegistry.ensureCardRegistered("Eddie Brock")
             val backGrpId = TestCardRegistry.ensureCardRegistered("Venom, Lethal Protector")

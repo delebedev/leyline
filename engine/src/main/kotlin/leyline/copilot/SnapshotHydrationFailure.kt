@@ -36,6 +36,9 @@ internal data class SnapshotHydrationFailure(
         /** Hydration and the snapshot helpers it calls (stack import, placement corrections). */
         private const val HYDRATION_CLASS_PREFIX = "leyline.copilot.Snapshot"
 
+        /** Placement's replacement suppression runs on Forge's event bus during card placement. */
+        private val SUPPRESSION_CLASS = PlacedReplacementSuppression::class.java.name
+
         /** The consult calls hydration; its frames are the caller, not a hydration step. */
         private val CONSULT_CLASS = SnapshotConsult::class.java.name
         private val PASS_THROUGH_STEPS =
@@ -52,7 +55,7 @@ internal data class SnapshotHydrationFailure(
                 root.stackTrace.firstNotNullOfOrNull { frame ->
                     val method = frame.methodName.substringBefore('$')
                     when {
-                        frame.className.startsWith(HYDRATION_CLASS_PREFIX) &&
+                        (frame.className.startsWith(HYDRATION_CLASS_PREFIX) || frame.className == SUPPRESSION_CLASS) &&
                             !frame.className.startsWith(CONSULT_CLASS) &&
                             method !in PASS_THROUGH_STEPS -> method
                         frame.className == "forge.game.GameState" && method == "setupPlayerState" -> "card_placement"
