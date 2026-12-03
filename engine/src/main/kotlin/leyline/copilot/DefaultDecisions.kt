@@ -51,8 +51,9 @@ internal object DefaultDecisions {
 
     /**
      * Select the first permitted entries from the first grouped-search row, or find nothing when
-     * the request is the branch [findsNothing] accepts. Other requests without rows have no legal
-     * answer; the placeholder returned for them fails validation.
+     * the request is the branch [findsNothing] accepts. When no group can supply `minFind` alone,
+     * fill rows across groups instead ([noGroupSuppliesMinFind]). Other requests without rows
+     * have no legal answer; the placeholder returned for them fails validation.
      */
     fun groupedSearch(msg: GREToClientMessage): SimDecision {
         val req = msg.searchFromGroupsReq
