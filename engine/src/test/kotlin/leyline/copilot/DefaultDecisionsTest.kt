@@ -1,9 +1,12 @@
 package leyline.copilot
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import leyline.testkit.londonMulligan
+import leyline.testkit.piles
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
@@ -11,6 +14,7 @@ import wotc.mtgo.gre.external.messaging.Messages.DistributionReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.Group
+import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
@@ -147,6 +151,20 @@ class DefaultDecisionsTest :
                         ),
                     ).build()
             DefaultDecisions.groupedSearch(prompt) shouldBe SimDecision.GroupedSearch(5004, listOf(105), 1)
+        }
+
+        test("unweighed group rows bottom the last hand cards, pile everything first, and leave scry alone") {
+            val mulligan = londonMulligan((101..105).toList(), bottom = 2)
+            val piles = piles(listOf(201, 202, 203))
+            val scry = mulligan.toBuilder().apply { groupReqBuilder.context = GroupingContext.Scry_a0f6 }.build()
+
+            assertSoftly {
+                DefaultDecisions.groupRows(mulligan.groupReq)?.rows?.map { it.instanceIds } shouldBe
+                    listOf(listOf(101, 102, 103), listOf(104, 105))
+                DefaultDecisions.groupRows(piles.groupReq)?.rows?.map { it.instanceIds } shouldBe
+                    listOf(listOf(201, 202, 203), emptyList())
+                DefaultDecisions.groupRows(scry.groupReq) shouldBe null
+            }
         }
 
         test("replacement default echoes the complete first row") {

@@ -45,6 +45,12 @@ object PromptIds {
 
     /** "Separate the top five cards of your library into two piles." Used for every pile split. */
     const val GROUP_PILES = 11320
+
+    /** "Separate all permanents a player controls into two piles." */
+    const val GROUP_PILES_PERMANENTS = 11283
+
+    /** "Separate cards into a face-down pile and a face-up pile." */
+    const val GROUP_PILES_FACE_DOWN = 13392
     const val SEARCH = 1065
     const val SEARCH_FROM_GROUPS = 3713
     const val SELECT_REPLACEMENT = 74

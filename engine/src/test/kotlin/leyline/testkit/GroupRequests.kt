@@ -1,5 +1,6 @@
 package leyline.testkit
 
+import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
@@ -46,7 +47,7 @@ fun londonMulligan(
 fun piles(
     cards: List<Int>,
     cardId: Int? = null,
-    promptId: Int = 13392,
+    promptId: Int = PromptIds.GROUP_PILES_FACE_DOWN,
     faceDownFirst: Boolean = true,
 ): GREToClientMessage =
     GREToClientMessage

@@ -280,26 +280,18 @@ internal class PromptDecisionAdvisor(
      */
     private fun groupRowsDecision(prompt: GREToClientMessage): PromptDecisionResult? {
         val req = prompt.groupReq
-        val bottomCount = DefaultDecisions.mulliganBottomCount(req)
-        val (forgeRows, defaultRows, note) =
-            when {
-                bottomCount != null ->
-                    Triple(
-                        forgeAi.chooseMulliganBottom(prompt)?.let { DefaultDecisions.twoRows(req, it) },
-                        DefaultDecisions.twoRows(req, req.instanceIdsList.takeLast(bottomCount)),
-                        "unconsidered: the last cards of the hand go to the bottom; no choice was weighed",
-                    )
-                DefaultDecisions.isPiles(req) ->
-                    Triple(
-                        // Forge AI's pile must name only offered cards; the complement would hide a stray id.
-                        forgeAi
-                            .chooseFirstPile(prompt)
-                            ?.takeIf { pile -> pile.all { it in req.instanceIdsList } }
-                            ?.let { DefaultDecisions.pileRows(req, it) },
-                        DefaultDecisions.pileRows(req, req.instanceIdsList),
-                        "unconsidered: every card in the first pile; no choice was weighed",
-                    )
-                else -> return null
+        val defaultRows = DefaultDecisions.groupRows(req) ?: return null
+        val (forgeRows, note) =
+            if (DefaultDecisions.mulliganBottomCount(req) != null) {
+                forgeAi.chooseMulliganBottom(prompt)?.let { DefaultDecisions.twoRows(req, it) } to
+                    "unconsidered: the last cards of the hand go to the bottom; no choice was weighed"
+            } else {
+                // Forge AI's pile must name only offered cards; the complement would hide a stray id.
+                forgeAi
+                    .chooseFirstPile(prompt)
+                    ?.takeIf { pile -> pile.all { it in req.instanceIdsList } }
+                    ?.let { DefaultDecisions.pileRows(req, it) } to
+                    "unconsidered: every card in the first pile; no choice was weighed"
             }
         return forgeRows
             ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }

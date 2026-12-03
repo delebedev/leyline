@@ -235,6 +235,14 @@ internal object DefaultDecisions {
         return rows.copy(choiceRow = pileRow)
     }
 
+    /**
+     * The unweighed rows for a London mulligan (the last cards of the hand to the bottom) or a
+     * piles split (every card in the first pile); null for other splits.
+     */
+    fun groupRows(req: GroupReq): SimDecision.GroupRows? =
+        mulliganBottomCount(req)?.let { twoRows(req, req.instanceIdsList.takeLast(it)) }
+            ?: if (isPiles(req)) pileRows(req, req.instanceIdsList) else null
+
     /** Scry/surveil: keep everything on top (moves nothing). */
     fun group(msg: GREToClientMessage): SimDecision = SimDecision.GroupTop(msg.groupReq.instanceIdsList.toList())
 

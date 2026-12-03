@@ -618,6 +618,7 @@ class ForgeAiPolicy(
                             .stack
                             .firstOrNull()
                             ?.spellAbility
+                            ?.takeIf { sourceId != null && it.hostCard?.let(::instanceIdForCard) == sourceId }
                             ?.let { choiceStepOrNull(it, ApiType.TwoPiles) }
                     },
                     // A rebuilt copy makes this seat the activator, so only this seat's own card is rebuilt.

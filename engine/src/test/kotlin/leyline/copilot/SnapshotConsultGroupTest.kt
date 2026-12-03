@@ -3,6 +3,7 @@ package leyline.copilot
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
@@ -38,7 +39,13 @@ class SnapshotConsultGroupTest :
                     GroupCard(305, "Forest", ZoneIds.BATTLEFIELD, seat = 2),
                 )
             val gsm = groupGsm(permanents + GroupCard(LILIANA_ID, "Liliana of the Veil", ZoneIds.BATTLEFIELD))
-            val prompt = piles(permanents.map { it.instanceId }, cardId = LILIANA_ID, promptId = 11283, faceDownFirst = false)
+            val prompt =
+                piles(
+                    permanents.map { it.instanceId },
+                    cardId = LILIANA_ID,
+                    promptId = PromptIds.GROUP_PILES_PERMANENTS,
+                    faceDownFirst = false,
+                )
             val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
 
             val resp = decodeGroup(result.proposal.responses.single()).groupResp
@@ -61,7 +68,13 @@ class SnapshotConsultGroupTest :
                     GroupCard(303, "Llanowar Elves", ZoneIds.BATTLEFIELD),
                 )
             val gsm = groupGsm(permanents + GroupCard(LILIANA_ID, "Liliana of the Veil", ZoneIds.BATTLEFIELD, seat = 2))
-            val prompt = piles(permanents.map { it.instanceId }, cardId = LILIANA_ID, promptId = 11283, faceDownFirst = false)
+            val prompt =
+                piles(
+                    permanents.map { it.instanceId },
+                    cardId = LILIANA_ID,
+                    promptId = PromptIds.GROUP_PILES_PERMANENTS,
+                    faceDownFirst = false,
+                )
             val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
 
             result.proposal.reason shouldBe "unconsidered: every card in the first pile; no choice was weighed"
