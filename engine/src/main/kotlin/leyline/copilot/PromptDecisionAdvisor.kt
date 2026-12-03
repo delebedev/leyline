@@ -4,6 +4,7 @@ import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
@@ -11,6 +12,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
 
 /** Where a complete desired decision came from. */
@@ -139,7 +141,7 @@ internal class PromptDecisionAdvisor(
                     } ?: DefaultDecisions.search(prompt),
                 )
 
-            GREMessageType.SearchFromGroupsReq_695e -> defaulted(DefaultDecisions.groupedSearch(prompt))
+            GREMessageType.SearchFromGroupsReq_695e -> groupedSearchDecision(prompt)
 
             GREMessageType.SelectReplacementReq_695e -> defaulted(DefaultDecisions.selectReplacement(prompt))
 
@@ -250,6 +252,24 @@ internal class PromptDecisionAdvisor(
             GREMessageType.PayCostsReq_695e -> prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0
             else -> false
         }
+
+    /** An answer across groups that leaves offered cards behind picked them by request order, so it is marked. */
+    private fun groupedSearchDecision(prompt: GREToClientMessage): PromptDecisionResult.Chosen {
+        val decision = DefaultDecisions.groupedSearch(prompt)
+        val req = prompt.searchFromGroupsReq
+        val leftBehind =
+            decision is SimDecision.GroupedSearchAcrossGroups &&
+                decision.rows.sumOf { it.itemsFound.size } < req.groupsList.sumOf(DefaultDecisions::groupCapacity)
+        return if (leftBehind) {
+            PromptDecisionResult.Chosen(
+                decision,
+                PromptDecisionSource.Default,
+                note = "unconsidered: the first offered groups in request order; no choice was weighed",
+            )
+        } else {
+            defaulted(decision)
+        }
+    }
 
     private fun selectCountersDecision(prompt: GREToClientMessage): PromptDecisionResult {
         val forgePick = forgeAi.chooseSelectCounters(prompt)
@@ -402,6 +422,8 @@ internal object PromptDecisionValidator {
                                     decision.itemsFound.all { it in group.idsList }
                             }
                     }
+            is SimDecision.GroupedSearchAcrossGroups ->
+                prompt.hasSearchFromGroupsReq() && acrossGroupsIsValid(prompt.searchFromGroupsReq, decision.rows)
             SimDecision.GroupedSearchFindNothing ->
                 prompt.hasSearchFromGroupsReq() && DefaultDecisions.findsNothing(prompt.searchFromGroupsReq)
             is SimDecision.SelectReplacement ->
@@ -546,6 +568,39 @@ internal object PromptDecisionValidator {
                         offered.counterTypeValue == selected.counterTypeValue &&
                         selected.count in 1..offered.count
                 }
+            }
+    }
+
+    /**
+     * Rows from several groups answer only a request no single group can satisfy. Each row names
+     * an offered group once, echoes its `maxSelect` and stays within it. The total reaches
+     * `minFind`, may fall short under `AllowFailToFind_Any`, and under `AllowFailToFind_Zero`
+     * falls short only by naming every offered card.
+     */
+    private fun acrossGroupsIsValid(
+        req: SearchFromGroupsReq,
+        rows: List<SimDecision.GroupedSearch>,
+    ): Boolean {
+        if (!DefaultDecisions.noGroupSuppliesMinFind(req) || rows.isEmpty()) return false
+        val found = rows.flatMap { it.itemsFound }
+        val offered = req.groupsList.sumOf(DefaultDecisions::groupCapacity)
+        val max = if (req.maxFind > 0) req.maxFind else req.minFind
+        val enough =
+            found.size >= req.minFind ||
+                req.allowFailToFind == AllowFailToFind.Any ||
+                (req.allowFailToFind == AllowFailToFind.Zero && found.size == offered)
+        return enough &&
+            found.size <= max &&
+            found.distinct().size == found.size &&
+            rows.map { it.groupId }.distinct().size == rows.size &&
+            rows.all { row ->
+                row.itemsFound.isNotEmpty() &&
+                    req.groupsList.any { group ->
+                        group.groupId == row.groupId &&
+                            group.maxSelect == row.maxSelect &&
+                            row.itemsFound.size <= group.maxSelect &&
+                            row.itemsFound.all { it in group.idsList }
+                    }
             }
     }
 

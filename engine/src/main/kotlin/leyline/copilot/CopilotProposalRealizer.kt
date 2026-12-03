@@ -604,13 +604,15 @@ internal object CopilotProposalRealizer {
                     ),
                 )
 
-            is SimDecision.GroupedSearch, SimDecision.GroupedSearchFindNothing -> {
-                val found = decision as? SimDecision.GroupedSearch
+            is SimDecision.GroupedSearch, is SimDecision.GroupedSearchAcrossGroups, SimDecision.GroupedSearchFindNothing -> {
+                val rows =
+                    (decision as? SimDecision.GroupedSearchAcrossGroups)?.rows
+                        ?: listOfNotNull(decision as? SimDecision.GroupedSearch)
                 withResponses(
-                    base("search", promptType, seat).copy(responseIds = found?.itemsFound.orEmpty()),
+                    base("search", promptType, seat).copy(responseIds = rows.flatMap { it.itemsFound }),
                     listOf(
                         message(ClientMessageType.SearchFromGroupsResp_097b, gsId, seat, respId) {
-                            setSearchFromGroupsResp(searchFromGroupsResp(found))
+                            setSearchFromGroupsResp(searchFromGroupsResp(rows))
                         },
                     ),
                 )
@@ -739,10 +741,10 @@ private fun cancelMessage(gsId: Int): ClientToGREMessage =
         .setCancelActionReq(CancelActionReq.getDefaultInstance())
         .build()
 
-/** One group row naming the cards found, or no rows when [found] is null: finding nothing. */
-private fun searchFromGroupsResp(found: SimDecision.GroupedSearch?): SearchFromGroupsResp.Builder =
+/** One group row per searched group naming the cards found there; no rows is finding nothing. */
+private fun searchFromGroupsResp(rows: List<SimDecision.GroupedSearch>): SearchFromGroupsResp.Builder =
     SearchFromGroupsResp.newBuilder().apply {
-        found?.let {
+        rows.forEach {
             addGroups(
                 Group
                     .newBuilder()

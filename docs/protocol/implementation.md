@@ -959,6 +959,13 @@ grouped by family, then by entity.
     card that qualifies for both groups also gets an ordinary SearchReq, so the
     request never breaks `SearchFromGroupsReq.disjoint-groups`.
   - Owner: `GroupedSearchClassifier`
+- **`compat`** — [SearchFromGroupsReq.resp-across-groups](prompts/SearchFromGroupsReq.md#SearchFromGroupsReq.resp-across-groups)
+  - Contract: rows from several groups answer a request no group can satisfy
+    alone.
+  - Leyline: its grouped searches carry no `minFind`, so the branch never
+    arises and it applies one row only. The copilot answers such a request
+    from Arena with one row per group.
+  - Owner: `MatchSearchInteractionRuntime`, `DefaultDecisions.groupedSearch`
 
 #### SearchReq
 

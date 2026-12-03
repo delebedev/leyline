@@ -61,6 +61,8 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
         is SimDecision.Order -> "order:${orderedInstanceIds.joinToString("+")}"
         is SimDecision.Search -> "search:${itemsFound.sorted().joinToString("+")}"
         is SimDecision.GroupedSearch -> "grouped-search:$groupId:${itemsFound.sorted().joinToString("+")}"
+        is SimDecision.GroupedSearchAcrossGroups ->
+            "grouped-search-across:" + rows.joinToString("+") { "${it.groupId}=${it.itemsFound.sorted().joinToString(",")}" }
         SimDecision.GroupedSearchFindNothing -> "grouped-search-find-nothing"
         is SimDecision.SelectReplacement ->
             "select-replacement:${replacement.affectedObject}:${replacement.abilityGrpId}:${replacement.replacementEffectId}"
@@ -175,6 +177,8 @@ internal class SimDecisionSubmitter(
                         decision.maxSelect,
                     )
                 }
+            // Consult/live-client path only; leyline's own grouped searches are answered from one group.
+            is SimDecision.GroupedSearchAcrossGroups -> SimSubmitResult.NotSubmitted
             SimDecision.GroupedSearchFindNothing -> submitted { harness.respondToGroupedSearchFail() }
             is SimDecision.SelectReplacement -> submitted { harness.respondToSelectReplacement(decision.replacement) }
             is SimDecision.EffectCost -> submitted { harness.respondToEffectCost(decision.selectedInstanceIds) }

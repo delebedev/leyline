@@ -4,6 +4,7 @@ import leyline.bridge.types.StaticChoiceIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -50,16 +51,46 @@ internal object DefaultDecisions {
 
     /**
      * Select the first permitted entries from the first grouped-search row, or find nothing when
-     * the request is the branch [findsNothing] accepts. Other requests without rows have no legal
-     * answer; the placeholder returned for them fails validation.
+     * the request is the branch [findsNothing] accepts. When no group can supply `minFind` alone,
+     * fill rows across groups instead ([noGroupSuppliesMinFind]). Other requests without rows
+     * have no legal answer; the placeholder returned for them fails validation.
      */
     fun groupedSearch(msg: GREToClientMessage): SimDecision {
-        if (findsNothing(msg.searchFromGroupsReq)) return SimDecision.GroupedSearchFindNothing
+        val req = msg.searchFromGroupsReq
+        if (findsNothing(req)) return SimDecision.GroupedSearchFindNothing
+        if (noGroupSuppliesMinFind(req)) return acrossGroups(req)
         val group =
-            msg.searchFromGroupsReq.groupsList.firstOrNull()
+            req.groupsList.firstOrNull()
                 ?: return SimDecision.GroupedSearch(0, emptyList(), 0)
-        val count = group.maxSelect.coerceAtLeast(1)
+        val count = group.maxSelect.coerceAtLeast(1).let { if (req.maxFind > 0) it.coerceAtMost(req.maxFind) else it }
         return SimDecision.GroupedSearch(group.groupId, group.idsList.take(count), group.maxSelect)
+    }
+
+    /** The most cards one group row can name: its `maxSelect`, capped by the cards it offers. */
+    fun groupCapacity(group: Group): Int = group.idsCount.coerceAtMost(group.maxSelect)
+
+    /**
+     * A `SingleGroup` request with groups none of which can supply `minFind` alone, such as
+     * one-card groups of different names.
+     */
+    fun noGroupSuppliesMinFind(req: SearchFromGroupsReq): Boolean =
+        req.groupingStyle == GroupingStyle.SingleGroup &&
+            req.groupsCount > 0 &&
+            req.groupsList.all { groupCapacity(it) < req.minFind }
+
+    /**
+     * Fill groups in request order, each up to its capacity, until `maxFind` cards are found.
+     * When every offered card is fewer than `minFind`, this names them all.
+     */
+    private fun acrossGroups(req: SearchFromGroupsReq): SimDecision.GroupedSearchAcrossGroups {
+        var remaining = if (req.maxFind > 0) req.maxFind else req.minFind
+        val rows =
+            req.groupsList.mapNotNull { group ->
+                val take = groupCapacity(group).coerceAtMost(remaining)
+                remaining -= take
+                SimDecision.GroupedSearch(group.groupId, group.idsList.take(take), group.maxSelect).takeIf { take > 0 }
+            }
+        return SimDecision.GroupedSearchAcrossGroups(rows)
     }
 
     /** A single-group search that offers no groups and may find nothing, answered by a response with no groups. */
