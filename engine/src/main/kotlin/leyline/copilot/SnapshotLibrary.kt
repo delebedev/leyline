@@ -56,7 +56,8 @@ internal object SnapshotLibrary {
         deckCards: List<Int>?,
         cardRepository: CardRepository,
     ): Projection {
-        if (deckCards == null) {
+        // A deck list belongs to one of the two seats; any other seat consults on filler.
+        if (deckCards == null || consultSeat !in 1..2) {
             val filler = List(FILLER_COUNT) { FILLER_CARD }.joinToString(";")
             return Projection(listOf("humanlibrary=$filler", "ailibrary=$filler"), null)
         }

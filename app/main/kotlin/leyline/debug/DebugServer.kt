@@ -411,6 +411,10 @@ class DebugServer(
             respond(ex, 400, "application/json; charset=utf-8", """{"error":"deckCards must be an array of integer grpIds"}""")
             return
         }
+        if (deckCards != null && seat !in 1..2) {
+            respond(ex, 400, "application/json; charset=utf-8", """{"error":"deckCards needs seat 1 or 2"}""")
+            return
+        }
         val result = leyline.copilot.SnapshotConsult.consult(gsm, prompt, seat, repo, deckCards = deckCards?.filterNotNull())
         respondJson(ex, json.encodeToString(result))
     }

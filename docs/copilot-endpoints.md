@@ -42,7 +42,7 @@ the prompt the proposal answers, so a caller can discard a stale result.
 | Endpoint | Input | Decision |
 | --- | --- | --- |
 | `GET /api/copilot-proposal` | the active session seat's pending prompt | Forge AI |
-| `POST /api/copilot-consult` | a supplied game state and prompt | Forge AI |
+| `POST /api/copilot-consult` | a supplied game state and prompt, optionally the consulting seat's deck list (`deckCards`, one grpId per copy) | Forge AI |
 | `POST /api/copilot-realize` | the active session seat's pending prompt and a supplied decision | caller |
 
 ## `POST /api/copilot-realize`

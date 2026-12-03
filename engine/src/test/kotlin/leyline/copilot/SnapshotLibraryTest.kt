@@ -359,6 +359,12 @@ class SnapshotLibraryTest :
             order.detail shouldBe "seat 1's library order is hidden; filler cards in seat 2's library"
         }
 
+        test("a consult seat other than 1 or 2 ignores the deck list") {
+            SnapshotLibrary
+                .project(boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30), 0, deck, TestCardRegistry.repo)
+                .features shouldBe null
+        }
+
         test("the same game state shuffles the library the same way") {
             val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
             SnapshotHydration.toPuzzleLines(gsm, 1, TestCardRegistry.repo, deck) shouldBe
