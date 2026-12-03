@@ -107,8 +107,8 @@ class SnapshotLibraryTest :
                 .toPuzzleLines(gsm, 1, TestCardRegistry.repo)
                 .filter { it.contains("library=") } shouldBe
                 listOf(
-                    "humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain",
-                    "ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain",
+                    "humanlibrary=mountain;mountain;mountain;mountain;mountain",
+                    "ailibrary=mountain;mountain;mountain;mountain;mountain",
                 )
 
             val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)

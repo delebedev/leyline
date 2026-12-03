@@ -87,7 +87,7 @@ object SnapshotHydration {
     ): HydratedSnapshot {
         val projection = project(gsm, consultSeat, cardRepository)
         val library = SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository)
-        val lines = projection.lines + library.lines
+        val lines = projection.lines + puzzleLibraryLines(library)
         log.info("Hydrating snapshot from {} state lines", lines.size)
         GameBootstrap.initializeLocalization()
         val bridge =
@@ -111,7 +111,19 @@ object SnapshotHydration {
                         "state" to lines,
                     ),
                 ) {
+                    private var placedReplacements: PlacedReplacementSuppression? = null
+
+                    override fun applyGameOnThread(game: Game) {
+                        placedReplacements = PlacedReplacementSuppression.register(game)
+                        try {
+                            super.applyGameOnThread(game)
+                        } finally {
+                            placedReplacements?.release()
+                        }
+                    }
+
                     override fun beforeStateEffects(game: Game) {
+                        placedReplacements?.release()?.let { throw it }
                         importCurrentState(gsm, this, bridge, consultSeat, projection)
                     }
                 }
@@ -314,7 +326,11 @@ object SnapshotHydration {
         cardRepository: CardRepository,
         deckCards: List<Int>? = null,
     ): List<String> =
-        project(gsm, consultSeat, cardRepository).lines + SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository).lines
+        project(gsm, consultSeat, cardRepository).lines +
+            puzzleLibraryLines(SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository))
+
+    /** The library lines as Forge reads them: card names start lower-case, see [optionSafeName]. */
+    private fun puzzleLibraryLines(library: SnapshotLibrary.Projection): List<String> = library.lines.map(::optionSafeLibraryLine)
 
     @Suppress("CyclomaticComplexMethod", "LongMethod") // One projection transaction keeps shared identity sets local.
     private fun project(
@@ -414,9 +430,16 @@ object SnapshotHydration {
                 } else {
                     cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
                         when {
+                            obj.type == GameObjectType.Token &&
+                                obj.isCopy &&
+                                obj.instanceId in battlefieldIds &&
+                                isTwoFacedPermanent(
+                                    name,
+                                ) ->
+                                optionSafeName(permanentFaceEntry(name)) + "|IsToken"
                             obj.type == GameObjectType.Token -> tokenEntry(obj, name)
-                            obj.instanceId in battlefieldIds && !obj.isCopy -> permanentFaceEntry(name)
-                            else -> name
+                            obj.instanceId in battlefieldIds && !obj.isCopy -> optionSafeName(permanentFaceEntry(name))
+                            else -> optionSafeName(name)
                         }
                     }
                 }
@@ -831,8 +854,8 @@ private fun generatedTokenName(
 /**
  * Forge builds a two-faced card from either face's name in its front state. A permanent named by
  * its other face (a transformed or disturbed permanent, a modal card's back, a flipped card or a
- * melded pair) keeps that face only when the puzzle entry names the state explicitly. A copy is
- * not a two-faced card, so callers leave copies on the plain name.
+ * melded pair) keeps that face only when the puzzle entry names the state explicitly. A token
+ * copy of a two-faced permanent is built here too; other copies stay on the plain name.
  */
 private fun permanentFaceEntry(name: String): String {
     val rules = StaticData.instance().commonCards.getRules(name, true) ?: return name
@@ -848,6 +871,31 @@ private fun permanentFaceEntry(name: String): String {
         else -> name
     }
 }
+
+/**
+ * Forge resolves a card's rules by name, so a generated token named like a two-faced card is
+ * treated as two-faced but has one state, and the settled state copy fails on the missing face.
+ * A token copy on the battlefield keeps the copied card's name, so it is built from that card
+ * and marked a token. A melded permanent is two cards and its copy is one token, so a copy of
+ * one stays a generated token.
+ */
+private fun isTwoFacedPermanent(name: String): Boolean {
+    val rules = StaticData.instance().commonCards.getRules(name, true) ?: return false
+    return rules.otherPart != null && rules.splitType != CardSplitType.Meld
+}
+
+/**
+ * Forge's puzzle reader tests every `|`-separated field of a card entry against its option
+ * words by prefix, the leading card name included, so a name that begins with an option word
+ * takes that option: Melded Moxite reads as `Meld` and loses its card state. Option words begin
+ * with a capital letter and card names resolve without regard to case, so the entry starts the
+ * name with a lower-case letter.
+ */
+internal fun optionSafeName(entry: String): String = entry.replaceFirstChar { it.lowercaseChar() }
+
+/** A `<seat>library=<name>;<name>` line with each name made [optionSafeName]. */
+internal fun optionSafeLibraryLine(line: String): String =
+    line.substringBefore('=') + "=" + line.substringAfter('=').split(';').joinToString(";", transform = ::optionSafeName)
 
 /**
  * A creature still on the battlefield with lethal damage is waiting for state-based
