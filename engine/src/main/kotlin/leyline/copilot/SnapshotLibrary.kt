@@ -29,9 +29,20 @@ internal object SnapshotLibrary {
     const val FILLER_CARD = "Mountain"
     private const val FILLER_COUNT = 5
 
-    /** Zones whose objects are the seat's cards in their current place; Limbo and Revealed repeat other objects. */
+    /**
+     * Zones whose objects are the seat's cards in their current place, including cards merged
+     * under a mutated permanent (Suppressed); Limbo and Revealed repeat other objects.
+     */
     private val SEEN_ZONES =
-        setOf(ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Stack, ZoneType.Command)
+        setOf(
+            ZoneType.Hand,
+            ZoneType.Battlefield,
+            ZoneType.Graveyard,
+            ZoneType.Exile,
+            ZoneType.Stack,
+            ZoneType.Command,
+            ZoneType.Suppressed,
+        )
 
     data class Projection(
         val lines: List<String>,
@@ -59,7 +70,16 @@ internal object SnapshotLibrary {
             librariesBySeat.mapNotNull { (seat, cards) ->
                 cards.takeIf { it.isNotEmpty() }?.let { "p${seat - 1}library=${it.joinToString(";")}" }
             }
-        val fillerSeats = librariesBySeat.filter { (_, cards) -> FILLER_CARD in cards }.keys
+        val fillerSeats =
+            listOf(1, 2).filter { seat ->
+                if (seat ==
+                    consultSeat
+                ) {
+                    ours.padded
+                } else {
+                    librariesBySeat.getValue(seat).isNotEmpty()
+                }
+            }
         val order =
             SnapshotFidelityFeature(
                 feature = "library_order",
@@ -79,6 +99,7 @@ internal object SnapshotLibrary {
     private data class OurLibrary(
         val cards: List<String>,
         val feature: SnapshotFidelityFeature,
+        val padded: Boolean,
     )
 
     @Suppress("LongMethod") // One pass keeps the subtraction counts and the report together.
@@ -108,7 +129,8 @@ internal object SnapshotLibrary {
             val subtracted = names.count { remaining.remove(it) }
             if (source.isFacedown && subtracted == 0) hidden++
         }
-        // Library cards the snapshot shows (a revealed top card) keep their positions, top first.
+        // Library cards the snapshot shows (a revealed top card) keep their positions, top first,
+        // whether or not the deck list still holds a copy to account for them.
         val knownByPosition =
             libraryZone
                 ?.objectInstanceIdsList
@@ -117,10 +139,10 @@ internal object SnapshotLibrary {
                         ?.takeIf { !it.isFacedown }
                         ?.let { cardRepository.findNameByGrpId(it.grpId) }
                         ?.let { rulesOf(it)?.name }
-                        ?.takeIf { remaining.remove(it) }
                         ?.let { index to it }
                 }.orEmpty()
                 .toMap()
+        val unmatchedShown = knownByPosition.values.count { !remaining.remove(it) }
         remaining.shuffle(Random(gsm.gameStateId))
         val reportedSize = libraryZone?.objectInstanceIdsCount
         val known = knownByPosition.size
@@ -134,13 +156,14 @@ internal object SnapshotLibrary {
             listOfNotNull(
                 "deck list minus cards seen in other zones",
                 known.takeIf { it > 0 }?.let { "$it shown library cards kept in place" },
+                unmatchedShown.takeIf { it > 0 }?.let { "$it shown library cards the deck list does not hold" },
                 "library size unknown".takeIf { reportedSize == null },
                 hidden.takeIf { it > 0 }?.let { "$it face-down cards could not be subtracted" },
                 cut.takeIf { it > 0 }?.let { "$it deck cards beyond the library's size left out at random" },
                 padding.takeIf { it > 0 }?.let { "$it filler cards for library cards the deck list does not account for" },
                 unnamed.takeIf { it > 0 }?.let { "$it deck cards Forge does not know left out" },
             )
-        val exact = reportedSize != null && cut == 0 && padding == 0 && unnamed == 0 && hidden == 0
+        val exact = reportedSize != null && cut == 0 && padding == 0 && unnamed == 0 && hidden == 0 && unmatchedShown == 0
         return OurLibrary(
             cards = cards,
             feature =
@@ -150,6 +173,7 @@ internal object SnapshotLibrary {
                     count = cards.size,
                     detail = notes.joinToString("; "),
                 ),
+            padded = padding > 0,
         )
     }
 

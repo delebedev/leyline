@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import leyline.bridge.types.SeatId
 import leyline.copilot.SnapshotConsult
 import leyline.copilot.SnapshotDecisionConsult
 import leyline.game.event.FrameEventLog
@@ -24,7 +25,18 @@ internal class SnapshotProposalSource(
 ) {
     fun decide(prompt: GREToClientMessage): SnapshotDecisionConsult {
         val gsm = currentGsm()
-        return SnapshotConsult.decide(gsm, prompt, seat, harness.bridge.cardRepository)
+        return SnapshotConsult.decide(gsm, prompt, seat, harness.bridge.cardRepository, deckCards = deckCards())
+    }
+
+    /** The seat's registered main deck, one grpId per copy, so the consult rebuilds its library. */
+    private fun deckCards(): List<Int>? {
+        val player = harness.bridge.getPlayer(SeatId(seat)) ?: return null
+        val repository = harness.bridge.cardRepository
+        return player.registeredPlayer
+            ?.deck
+            ?.main
+            ?.flatMap { (card, count) -> List(count) { repository.findGrpIdByName(card.name) } }
+            ?.filterNotNull()
     }
 
     private fun currentGsm(): GameStateMessage {

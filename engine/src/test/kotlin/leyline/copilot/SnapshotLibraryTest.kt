@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -281,6 +282,81 @@ class SnapshotLibraryTest :
                 library.first() shouldBe "Shock"
                 library.groupingBy { it }.eachCount() shouldBe mapOf("Grizzly Bears" to 3, "Shock" to 2, "Forest" to 1)
             }
+        }
+
+        test("a card merged under a mutated permanent is not in the library") {
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 5, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .addZones(ZoneInfo.newBuilder().setZoneId(40).setType(ZoneType.Suppressed))
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(206)
+                            .setGrpId(bears)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(40)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Creature),
+                    ).build()
+            val projection = SnapshotLibrary.project(gsm, 1, deck, TestCardRegistry.repo)
+            assertSoftly {
+                projection.lines
+                    .first()
+                    .substringAfter('=')
+                    .split(';')
+                    .groupingBy { it }
+                    .eachCount() shouldBe mapOf("Grizzly Bears" to 2, "Shock" to 2, "Forest" to 1)
+                projection.features
+                    .shouldNotBeNull()
+                    .first()
+                    .status shouldBe "carried"
+            }
+        }
+
+        test("a shown library card the deck list does not hold keeps its place and is reported") {
+            val bolt = TestCardRegistry.ensureCardRegistered("Lightning Bolt")
+            val gsm =
+                boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                    .toBuilder()
+                    .addGameObjects(
+                        GameObjectInfo
+                            .newBuilder()
+                            .setInstanceId(32_001)
+                            .setGrpId(bolt)
+                            .setType(GameObjectType.Card)
+                            .setZoneId(32)
+                            .setOwnerSeatId(1)
+                            .setControllerSeatId(1)
+                            .addCardTypes(CardType.Instant),
+                    ).build()
+            val projection = SnapshotLibrary.project(gsm, 1, deck, TestCardRegistry.repo)
+            val contents = projection.features.shouldNotBeNull().first()
+            assertSoftly {
+                projection.lines
+                    .first()
+                    .substringAfter('=')
+                    .split(';')
+                    .first() shouldBe "Lightning Bolt"
+                contents.status shouldBe "unknown"
+                contents.detail.shouldNotBeNull() shouldContain "1 shown library cards the deck list does not hold"
+            }
+        }
+
+        test("real Mountains in an exact-size library are not reported as filler") {
+            val mountain = TestCardRegistry.ensureCardRegistered("Mountain")
+            val order =
+                SnapshotLibrary
+                    .project(
+                        boardWithSeenCards(ourLibrarySize = 8, opponentLibrarySize = 30),
+                        1,
+                        deck + List(2) { mountain },
+                        TestCardRegistry.repo,
+                    ).features
+                    .shouldNotBeNull()
+                    .last()
+            order.detail shouldBe "seat 1's library order is hidden; filler cards in seat 2's library"
         }
 
         test("the same game state shuffles the library the same way") {
