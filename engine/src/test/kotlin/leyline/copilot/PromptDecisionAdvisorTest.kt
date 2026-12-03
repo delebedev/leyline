@@ -412,6 +412,14 @@ class PromptDecisionAdvisorTest :
             val valid = DefaultDecisions.twoRows(prompt.groupReq, listOf(103))
             PromptDecisionValidator.isValid(prompt, valid) shouldBe true
             PromptDecisionValidator.isValid(prompt, DefaultDecisions.twoRows(prompt.groupReq, listOf(103, 104))) shouldBe false
+            // The bottom row keeps the chosen order; the kept row keeps hand order.
+            DefaultDecisions
+                .twoRows(
+                    londonMulligan((101..107).toList(), bottom = 2).groupReq,
+                    listOf(107, 103),
+                ).rows
+                .map { it.instanceIds } shouldBe
+                listOf(listOf(101, 102, 104, 105, 106), listOf(107, 103))
             PromptDecisionValidator.isValid(prompt, valid.copy(groupType = GroupType.Arbitrary)) shouldBe false
             PromptDecisionValidator.isValid(
                 prompt,
@@ -580,20 +588,25 @@ internal fun londonMulligan(
                 .setContext(GroupingContext.LondonMulligan),
         ).build()
 
-/** A face-down and face-up piles split of [cards], named by [cardId] when given. */
+/**
+ * A piles split of [cards] under [promptId], named by [cardId] when given; the first pile is
+ * face-down when [faceDownFirst].
+ */
 internal fun piles(
     cards: List<Int>,
     cardId: Int? = null,
+    promptId: Int = 13392,
+    faceDownFirst: Boolean = true,
 ): GREToClientMessage =
     GREToClientMessage
         .newBuilder()
         .setType(GREMessageType.GroupReq_695e)
-        .apply { cardId?.let { setPrompt(leyline.game.bundle.promptWithCardId(promptId = 13392, cardId = it)) } }
+        .apply { cardId?.let { setPrompt(leyline.game.bundle.promptWithCardId(promptId = promptId, cardId = it)) } }
         .setGroupReq(
             GroupReq
                 .newBuilder()
                 .addAllInstanceIds(cards)
-                .addGroupSpecs(GroupSpecification.newBuilder().setUpperBound(Int.MAX_VALUE).setIsFacedown(true))
+                .addGroupSpecs(GroupSpecification.newBuilder().setUpperBound(Int.MAX_VALUE).setIsFacedown(faceDownFirst))
                 .addGroupSpecs(GroupSpecification.newBuilder().setUpperBound(Int.MAX_VALUE))
                 .setGroupType(GroupType.Arbitrary),
         ).build()

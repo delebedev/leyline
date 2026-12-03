@@ -36,7 +36,7 @@ class SnapshotConsultGroupTest :
                     GroupCard(305, "Forest", ZoneIds.BATTLEFIELD, seat = 2),
                 )
             val gsm = groupGsm(permanents + GroupCard(LILIANA_ID, "Liliana of the Veil", ZoneIds.BATTLEFIELD))
-            val prompt = piles(permanents.map { it.instanceId }, cardId = LILIANA_ID)
+            val prompt = piles(permanents.map { it.instanceId }, cardId = LILIANA_ID, promptId = 11283, faceDownFirst = false)
             val result = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
 
             assertSoftly(result.proposal) {
@@ -66,6 +66,7 @@ class SnapshotConsultGroupTest :
             val result = SnapshotConsult.consult(groupGsm(hand), londonMulligan(ids, bottom = 1), 1, TestCardRegistry.repo)
 
             result.proposal.reason shouldBe null
+            result.proposal.responseIds shouldBe listOf(281)
             val resp = decodeGroup(result.proposal.responses.single()).groupResp
             resp.groupType shouldBe GroupType.Ordered
             resp.groupsList.map { it.zoneType to it.subZoneType } shouldBe

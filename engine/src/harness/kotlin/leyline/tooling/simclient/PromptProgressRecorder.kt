@@ -148,7 +148,7 @@ internal fun SimDecision.targetIds(): List<Int> =
         is SimDecision.SelectCounters -> selections.map { it.instanceId }
         is SimDecision.GroupTop -> instanceIds
         is SimDecision.GroupAway -> awayInstanceIds
-        is SimDecision.GroupRows -> rows.flatMap { it.instanceIds }
+        is SimDecision.GroupRows -> rows.drop(1).flatMap { it.instanceIds }
         is SimDecision.DeclareAttackers -> attackerInstanceIds
         is SimDecision.DeclareBlockers -> assignments.keys.toList()
         is SimDecision.PerformAction -> listOfNotNull(action.instanceId.takeIf { it != 0 })

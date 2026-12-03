@@ -210,14 +210,15 @@ internal object DefaultDecisions {
     fun mulliganBottom(req: GroupReq): List<Int>? = mulliganBottomCount(req)?.let { req.instanceIdsList.takeLast(it) }
 
     /**
-     * The request's rows for a two-specification split: [second] in the second row, every other
-     * card in the first, labelled as the specifications are.
+     * The request's rows for a two-specification split: the offered cards of [second] in the
+     * second row in [second]'s order, every other card in the first in request order, labelled
+     * as the specifications are.
      */
     fun twoRows(
         req: GroupReq,
         second: List<Int>,
     ): SimDecision.GroupRows {
-        val rows = listOf(req.instanceIdsList.filter { it !in second }, req.instanceIdsList.filter { it in second })
+        val rows = listOf(req.instanceIdsList.filter { it !in second }, second.filter { it in req.instanceIdsList })
         return SimDecision.GroupRows(
             rows.zip(req.groupSpecsList) { ids, spec -> SimDecision.GroupRow(ids, spec.zoneType, spec.subZoneType) },
             req.groupType,
