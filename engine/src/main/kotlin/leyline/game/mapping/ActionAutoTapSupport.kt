@@ -19,7 +19,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
  * Preserve the client-visible mana details here: predictive ids start at 10,
  * snow sources carry `FromSnow`, mana ability ids match the tapped source, and
  * two-generic hybrid costs may be paid either by color or by two generic mana,
- * and two-colour hybrid costs by either of their colours.
+ * and two-colour hybrid costs by either of their colours. An unchosen X is left
+ * out, so a plan pays the rest of the cost.
  */
 internal object ActionAutoTapSupport {
     private const val INITIAL_MANA_ID = 10
@@ -38,7 +39,8 @@ internal object ActionAutoTapSupport {
         if (manaCost.any { ManaColorMapping.fromOrTwoGenericShard(it) != null || ManaColorMapping.fromTwoColorHybridShard(it) != null }) {
             buildHybridAutoTapSolution(manaCost, context)
         } else {
-            build(ActionManaCosts.forgeManaCostToPairs(manaCost), context)
+            // An X still in the cost is chosen during payment; the plan covers the rest, as for X = 0.
+            build(ActionManaCosts.forgeManaCostToPairs(manaCost).filter { it.first != ManaColor.X }, context)
         }
 
     @Suppress("CyclomaticComplexMethod")
