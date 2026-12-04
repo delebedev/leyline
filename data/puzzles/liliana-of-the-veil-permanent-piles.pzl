@@ -1,0 +1,27 @@
+# Design Narrative
+# Mechanic: The player separates all permanents a player controls into two piles; that player sacrifices one pile.
+# Forcing: Liliana of the Veil starts with six loyalty, so its last ability can be activated at once.
+# AI behavior: The AI chooses which of its piles to sacrifice.
+# Failure modes:
+#   PASS = the pile request uses the separate-permanents prompt and offers every permanent the opponent controls.
+#   FAIL = no pile request reaches the player, or it uses another prompt.
+# Card roles:
+#   Liliana of the Veil — the separate-permanents effect under test.
+#   Grizzly Bears, Hill Giant, Mountain — the opponent's permanents to separate.
+[metadata]
+Name:Liliana of the Veil (permanent piles)
+Goal:Win
+Turns:4
+Difficulty:Tutorial
+Description:Activate Liliana of the Veil's last ability and separate the opponent's permanents into two piles.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Liliana of the Veil|Counters:LOYALTY=6;Swamp
+humanlibrary=Swamp;Swamp;Swamp
+aibattlefield=Grizzly Bears;Hill Giant;Mountain
+ailibrary=Mountain;Mountain;Mountain

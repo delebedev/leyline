@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import leyline.copilot.DefaultDecisions
+import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 import leyline.tooling.simclient.SimDecisionSubmitter
 import leyline.tooling.simclient.SimPromptResponseValue
@@ -107,10 +108,12 @@ class FactOrFictionTest :
                 req.groupType shouldBe GroupType.Arbitrary
                 req.context shouldBe GroupingContext.None_a0f6
                 req.groupSpecsList shouldHaveSize 2
+                message.prompt.promptId shouldBe PromptIds.GROUP_PILES
                 req.groupSpecsList.forEach {
                     it.lowerBound shouldBe 0
                     it.upperBound shouldBe Int.MAX_VALUE
                     it.zoneType shouldBe GreZoneType.None_a5ce
+                    it.isFacedown shouldBe false
                 }
                 names.values shouldContainExactlyInAnyOrder revealed
                 visible.containsAll(req.instanceIdsList) shouldBe true
