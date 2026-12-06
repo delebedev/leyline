@@ -42,8 +42,9 @@ jobs:
                 return
               }
 
-              // Markdown is never read by builds or tests, so a Markdown-only diff
-              // cannot change any Gate or Extended result. The file listing stops
+              // Builds and tests read no Markdown except the annotation pages, which the
+              // engine bundles for AnnotationDetailKeyCheck. A diff of other Markdown plus
+              // the docs-lint baseline cannot change any Gate or Extended result. The file listing stops
               // at 3,000 entries, so a list that reaches the cap is treated as
               // incomplete and runs CI.
               // A failed listing must not skip Gate, so it runs the heavy path.
@@ -61,11 +62,13 @@ jobs:
                 core.setOutput('docs-only', 'false')
                 return
               }
+              const lintOnly = path => path === 'docs/protocol/uncovered.txt' ||
+                (path.endsWith('.md') && !path.startsWith('docs/protocol/annotations/'))
               const docsOnly = files.length > 0 && files.length < 3000 && files.every(f =>
-                f.filename.endsWith('.md') && (!f.previous_filename || f.previous_filename.endsWith('.md')))
+                lintOnly(f.filename) && (!f.previous_filename || lintOnly(f.previous_filename)))
               core.setOutput('run-heavy', String(!docsOnly))
               core.setOutput('docs-only', String(docsOnly))
-              core.info(docsOnly ? `Markdown-only PR (${files.length} files): skip heavy CI` : 'Internal PR: run CI')
+              core.info(docsOnly ? `Docs-only PR (${files.length} files): skip heavy CI` : 'Internal PR: run CI')
               return
             }
 
@@ -117,7 +120,7 @@ jobs:
   gate:
     name: Gate (fmt + unit + board + coverage)
     needs: plan
-    # Markdown-only PRs run only docs-lint here, the one Gate check that reads Markdown.
+    # Docs-only PRs run only docs-lint here; annotation pages take the full Gate.
     # Forge is still checked out so forge/ references resolve as they do on main.
     if: needs.plan.outputs.run-heavy == 'true' || needs.plan.outputs.docs-only == 'true'
     runs-on: ubuntu-24.04-arm
