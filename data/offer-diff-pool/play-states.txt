@@ -1,0 +1,15 @@
+# Companion states for the play probe (just play-probe-gate), beside one state per card and zone of cards.txt.
+# One state per line: <card>[|<modifier>...] :: <zone> [:: <puzzle key>=<card>;<card>]...
+# Modifiers and companions use puzzle card syntax. Companions go before the board's own entries for
+# their key, so library companions are on top.
+Elusive Otter :: hand :: humanbattlefield=Unbound Flourishing
+Etali, Primal Conqueror :: hand :: humanlibrary=Bloodbraid Elf :: ailibrary=Llanowar Elves
+Forest|Id:900 :: battlefield :: humanbattlefield=Fertile Ground|AttachedTo:900
+Goblin Welder :: battlefield :: humangraveyard=Ornithopter
+Imposter Mech :: hand :: humanbattlefield=Craw Wurm
+Life of Toshiro Umezawa :: hand
+Mystical Teachings :: hand :: humanlibrary=Lightning Bolt;Brainstorm
+Rushwood Grove|Counters:STORAGE=3 :: battlefield
+Setzer, Wandering Gambler :: hand :: humanbattlefield=Craw Wurm
+Topsoil Turner :: hand :: humanhand=Snow-Covered Forest
+Vivi Ornitier|Counters:P1P1=2 :: battlefield

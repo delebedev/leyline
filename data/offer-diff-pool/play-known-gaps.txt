@@ -1,0 +1,2 @@
+# Play-probe findings the strict gate (just play-probe-gate) accepts. One sorted line per finding, ending in its issue.
+# Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.

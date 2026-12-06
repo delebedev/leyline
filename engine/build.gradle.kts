@@ -200,3 +200,14 @@ tasks.register<JavaExec>("offerDiffPool") {
     outputs.upToDateWhen { false }
     outputs.cacheIf { false }
 }
+
+tasks.register<JavaExec>("playProbe") {
+    group = "simclient"
+    description = "Take every offered play of each card-pool state to resolution, answering prompts from the request alone"
+    dependsOn(tasks.named("harnessClasses"))
+    classpath = sourceSets["harness"].runtimeClasspath
+    mainClass.set("leyline.tooling.offerdiff.CardPoolPlayProbeToolKt")
+    workingDir = rootProject.projectDir
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
+}

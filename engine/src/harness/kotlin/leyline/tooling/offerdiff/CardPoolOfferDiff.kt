@@ -147,7 +147,7 @@ class CardPoolOfferDiff(
      * with an instant or sorcery front never covers its permanent back face on
      * the battlefield.
      */
-    private fun canOccupy(
+    internal fun canOccupy(
         card: String,
         zone: ZoneType,
     ): Boolean {
@@ -182,7 +182,7 @@ class CardPoolOfferDiff(
      * planeswalker, defense for a battle, and +1/+1 counters for a creature with
      * zero toughness.
      */
-    private fun startingCounters(card: String): String? {
+    internal fun startingCounters(card: String): String? {
         val rules =
             StaticData
                 .instance()
@@ -243,9 +243,12 @@ class CardPoolOfferDiff(
                 return listOf((listOf(card) + tags).joinToString("|"))
             }
 
-            fun fixtures(vararg names: String) = names.map { if (it == card) STAND_INS[it] ?: it else it }
+            // The card may carry puzzle modifiers after its name; a fixture of the same name steps aside.
+            val name = card.substringBefore('|')
 
-            val lands = LANDS.map { if (it == card) STAND_INS[it] ?: it else it }
+            fun fixtures(vararg names: String) = names.map { if (it == name) STAND_INS[it] ?: it else it }
+
+            val lands = LANDS.map { if (it == name) STAND_INS[it] ?: it else it }
             return """
                 [metadata]
                 Name:Offer diff
