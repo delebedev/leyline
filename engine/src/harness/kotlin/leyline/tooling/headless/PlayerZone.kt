@@ -1,5 +1,6 @@
 package leyline.tooling.headless
 
+import forge.card.CardStateName
 import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.zone.ZoneType
@@ -24,7 +25,8 @@ data class PlayerZone(
 
 /**
  * Find a card by name in [player]'s [zone], naming what the zone did hold when
- * the lookup fails. Single implementation behind the `card` members, the
+ * the lookup fails. A face-down card answers to its own name, which the test
+ * knows even though the card hides it. Single implementation behind the `card` members, the
  * [Player.card] extension, and [iidVia].
  */
 fun cardIn(
@@ -33,7 +35,7 @@ fun cardIn(
     cardName: String,
 ): Card {
     val cards = player.getZone(zone).cards
-    return cards.firstOrNull { it.name == cardName }
+    return cards.firstOrNull { it.name == cardName || it.isFaceDown && it.getState(CardStateName.Original).name == cardName }
         ?: error("No '$cardName' in ${player.name}'s $zone. Present: ${cards.map { it.name }}")
 }
 

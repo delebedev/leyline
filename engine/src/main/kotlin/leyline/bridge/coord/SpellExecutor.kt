@@ -16,6 +16,7 @@ import leyline.bridge.getPlayableManaAbilities
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.Target
+import leyline.bridge.isPlayableAsLand
 import leyline.bridge.resolveTarget
 import leyline.bridge.types.ForgeCardId
 import org.slf4j.LoggerFactory
@@ -155,7 +156,7 @@ class SpellExecutor(
     fun playLand(cardId: ForgeCardId): List<SpellAbility>? {
         val card = findCard(game, cardId) ?: return null
         val landAbility =
-            if (card.isLand) {
+            if (isPlayableAsLand(card)) {
                 getPlayableLandAbility(card, player) ?: return null
             } else {
                 buildMdfcBackLandAbility(card) ?: return null

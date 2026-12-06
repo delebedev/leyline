@@ -1,5 +1,6 @@
 package leyline.bridge
 
+import forge.card.CardStateName
 import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameEntity
@@ -267,6 +268,13 @@ fun buildMdfcBackLandAbility(card: Card): LandAbility? {
     if (!backState.type.isLand) return null
     return LandAbility(card, backState)
 }
+
+/**
+ * Whether [card] is a land for a land play. A face-down card (one exiled face
+ * down with a play permission) is judged by its own characteristics, which its
+ * face-down state hides.
+ */
+fun isPlayableAsLand(card: Card): Boolean = card.isLand || card.isFaceDown && card.getState(CardStateName.Original).type.isLand
 
 fun getPlayableLandAbility(
     card: Card,
