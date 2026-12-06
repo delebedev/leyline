@@ -68,6 +68,9 @@ class InvariantChecker(
             if (selection.includes(InvariantCheck.PersistentPacket)) {
                 checkPersistentPacket(gsm)
             }
+            if (selection.includes(InvariantCheck.ModifiedLifeAffector)) {
+                checkModifiedLifeAffector(gsm)
+            }
             if (selection.includes(InvariantCheck.AnnotationDetailKeys)) {
                 detailKeys.value.check(gsm) { record(gsm.gameStateId, InvariantCheck.AnnotationDetailKeys.id, it) }
             }
@@ -217,6 +220,18 @@ class InvariantChecker(
         }
         highWaterGsId = maxOf(highWaterGsId, gsId)
         seenGsIds.add(gsId)
+    }
+
+    private fun checkModifiedLifeAffector(gsm: GameStateMessage) {
+        for (row in gsm.annotationsList) {
+            if (AnnotationType.ModifiedLife in row.typeList && row.affectorId == 0) {
+                record(
+                    gsm.gameStateId,
+                    InvariantCheck.ModifiedLifeAffector.id,
+                    "ModifiedLife id=${row.id} for ${row.affectedIdsList} has no affectorId",
+                )
+            }
+        }
     }
 
     /** Packet-local identity conflicts only; cross-message updates and baselines remain legal. */

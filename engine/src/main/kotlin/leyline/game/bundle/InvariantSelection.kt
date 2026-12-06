@@ -16,6 +16,7 @@ enum class InvariantCheck(
     ZoneTransitionIdentity("zone_transition_identity"),
     ViewerIdentity("viewer_identity"),
     AnnotationDetailKeys("annotation_detail_keys"),
+    ModifiedLifeAffector("modified_life_affector"),
 }
 
 /**

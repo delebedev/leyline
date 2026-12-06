@@ -7,6 +7,8 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.bridge.types.InstanceId
+import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
@@ -436,6 +438,22 @@ class InvariantCheckerTest :
                 checked(phase, rename, draw).shouldBeEmpty()
                 ("phase_first" in checked(rename, draw, phase)) shouldBe true
                 checked(phase, draw, rename) shouldBe listOf("annotation_ordering")
+            }
+        }
+
+        test("a ModifiedLife row without an affector fails and one naming its source passes") {
+            // protocol: ModifiedLife.affector
+            fun life(affectorId: Int) = AnnotationBuilder.modifiedLife(SeatId(2), -3, InstanceId(affectorId).takeIf { affectorId != 0 })
+
+            fun checked(row: AnnotationInfo) =
+                checkerFor("life affector", InvariantCheck.ModifiedLifeAffector)
+                    .apply { process(greMessage(msgId = 1, gsm = gsm(1, listOf(row)))) }
+                    .violations
+                    .map { it.check }
+
+            assertSoftly {
+                checked(life(affectorId = 0)) shouldBe listOf("modified_life_affector")
+                checked(life(affectorId = 101)).shouldBeEmpty()
             }
         }
 
