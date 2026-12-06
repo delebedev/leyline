@@ -396,11 +396,16 @@ fun castingTimeOptionsResp(
  * [CastingTimeOptionsResp] for optional costs (kicker, buyback).
  * Sends the selected [ctoId] — 0 for Done (decline), >0 for the cost option.
  */
-fun optionalCostResp(ctoId: Int): ClientToGREMessage =
+
+/** Answers optional-cost row [ctoId]; [type] repeats the row's type (protocol: CastingTimeOptionsReq.resp-cost-type). */
+fun optionalCostResp(
+    ctoId: Int,
+    type: CastingTimeOptionType? = null,
+): ClientToGREMessage =
     clientMessage(ClientMessageType.CastingTimeOptionsResp_097b) {
         setCastingTimeOptionsResp(
             CastingTimeOptionsResp.newBuilder().setCastingTimeOptionResp(
-                CastingTimeOptionResp.newBuilder().setCtoId(ctoId),
+                CastingTimeOptionResp.newBuilder().setCtoId(ctoId).apply { type?.let { castingTimeOptionType = it } },
             ),
         )
     }

@@ -74,7 +74,8 @@ use it to encode a step they have already chosen.
 | `modal` | `ctoId`, `modalGrpIds` |
 | `mana_type` | `manaTypes` |
 | `numeric` | `numericValue`, plus `ctoId` for a casting-time X |
-| `optional_cost` | `ctoId` (`0` finishes) |
+| `optional_cost` | `ctoId` of an optional-cost row, answered with that row's type (`0` declines with `Done`) |
+| `alternate_cost` | `ctoId` of a `ChooseOrCost` row, `targets` with the one offered branch id (an `alternate_cost` proposal reports it in `responseIds`) |
 | `optional_action` | `accept` |
 | `auto_tap` | `ctoId` as the solution index |
 | `distribute` | `distribution` |
@@ -98,5 +99,7 @@ A decision the vocabulary cannot express returns `intent: "unrealizable"`
 with no responses and a `reason` naming what is missing, for example a
 missing field, a prompt type the intent does not answer, an action the
 prompt does not offer, both `targets` and `targetGroups`, a repeated
-distribution instance, or an intent with no supplied form (`alternate_cost`, `group`, `assign_damage`, `card_name`,
-`mulligan`). A body that does not parse as a `SuppliedDecision` returns `400`.
+distribution instance, an `optional_cost` row that is not an optional
+cost, or an intent with no supplied form (`group`, `assign_damage`,
+`card_name`, `mulligan`, `select_counters`). A body that does not parse as
+a `SuppliedDecision` returns `400`.

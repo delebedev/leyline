@@ -54,7 +54,7 @@ data class CopilotProposal(
     val distribution: List<DistributionAmount> = emptyList(),
     /** Accept (true) or decline (false) for `optional_action`. */
     val accept: Boolean? = null,
-    /** Casting-time-option id for `optional_cost`. */
+    /** Casting-time-option id for `optional_cost` and `alternate_cost`; the chosen branch is in [responseIds]. */
     val ctoId: Int? = null,
     /** Request-local replacement-effect id selected for `select_replacement`. */
     val replacementEffectId: Int? = null,

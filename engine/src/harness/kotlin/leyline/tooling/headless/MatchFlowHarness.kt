@@ -1686,8 +1686,17 @@ class MatchFlowHarness(
     // --- Optional cost helpers ---
 
     /** Respond to a CastingTimeOptionsReq with the given ctoId (kicker, buyback). */
+
+    /** Answers optional-cost row [ctoId] of the latest CastingTimeOptionsReq with that row's type. */
     fun respondToOptionalCost(ctoId: Int) {
-        submitAndAwaitClientResult(submitWithGsId(optionalCostResp(ctoId)), "optional cost response")
+        val type =
+            allMessages
+                .lastOrNull { it.hasCastingTimeOptionsReq() }
+                ?.castingTimeOptionsReq
+                ?.castingTimeOptionReqList
+                ?.firstOrNull { ctoId != 0 && it.ctoId == ctoId }
+                ?.castingTimeOptionType
+        submitAndAwaitClientResult(submitWithGsId(optionalCostResp(ctoId, type)), "optional cost response")
     }
 
     /** Respond to a required ChooseX option embedded in CastingTimeOptionsReq. */

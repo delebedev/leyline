@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -275,19 +276,42 @@ class CopilotProposalRealizerResponseTest :
         }
 
         test("optional cost decline sends the Done option by type (no ctoId)") {
-            val msgs = bytesOf(SimDecision.OptionalCost(0), respId = 803)
+            val msgs = bytesOf(SimDecision.OptionalCost.DECLINE, respId = 803)
             msgs.size shouldBe 1
             msgs[0].type shouldBe ClientMessageType.CastingTimeOptionsResp_097b
             val cto = msgs[0].castingTimeOptionsResp.castingTimeOptionResp
-            cto.castingTimeOptionType shouldBe wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType.Done
+            cto.castingTimeOptionType shouldBe CastingTimeOptionType.Done
             cto.ctoId shouldBe 0
         }
 
-        test("optional cost accept carries the ctoId and Kicker type") {
-            val msgs = bytesOf(SimDecision.OptionalCost(2))
-            val cto = msgs[0].castingTimeOptionsResp.castingTimeOptionResp
-            cto.ctoId shouldBe 2
-            cto.castingTimeOptionType shouldBe wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType.Kicker
+        test("optional cost accept carries the ctoId and repeats the row's type") {
+            // protocol: CastingTimeOptionsReq.resp-cost-type
+            SimDecision.OptionalCost.TYPES.forEach { type ->
+                val cto = bytesOf(SimDecision.OptionalCost(2, type))[0].castingTimeOptionsResp.castingTimeOptionResp
+                cto.ctoId shouldBe 2
+                cto.castingTimeOptionType shouldBe type
+            }
+        }
+
+        test("an optional cost on a row of another family is unrealizable") {
+            val p =
+                CopilotProposalRealizer.realize(
+                    SimDecision.OptionalCost(2, CastingTimeOptionType.ChooseOrCost),
+                    GREMessageType.CastingTimeOptionsReq_695e,
+                    seat = 1,
+                )
+            p.intent shouldBe "unrealizable"
+            p.responses.shouldBeEmpty()
+        }
+
+        test("an alternate cost names its ChooseOrCost row and the chosen branch") {
+            // protocol: CastingTimeOptionsReq.resp-branch
+            val cto = bytesOf(SimDecision.AlternateCost(ctoId = 2, optionIndex = 1))[0].castingTimeOptionsResp.castingTimeOptionResp
+            assertSoftly {
+                cto.castingTimeOptionType shouldBe CastingTimeOptionType.ChooseOrCost
+                cto.ctoId shouldBe 2
+                cto.selectNResp.idsList shouldBe listOf(1)
+            }
         }
 
         test("numeric input serializes the chosen value") {

@@ -476,7 +476,9 @@ internal object PromptDecisionValidator {
                     groupBoundsAreValid(prompt, decision.awayInstanceIds.size)
             is SimDecision.OptionalCost ->
                 prompt.hasCastingTimeOptionsReq() &&
-                    prompt.castingTimeOptionsReq.castingTimeOptionReqList.any { it.ctoId == decision.ctoId }
+                    prompt.castingTimeOptionsReq.castingTimeOptionReqList.any {
+                        it.ctoId == decision.ctoId && (decision.ctoId == 0 || it.castingTimeOptionType == decision.type)
+                    }
             is SimDecision.AlternateCost ->
                 prompt.hasCastingTimeOptionsReq() &&
                     prompt.castingTimeOptionsReq.castingTimeOptionReqList.any { option ->
