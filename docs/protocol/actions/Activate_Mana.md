@@ -51,6 +51,27 @@ manaSelections
     [1] selectedColor = Green, mana = [{ color = Green, count = 1 }]
 ```
 
+An ability that makes several mana of one chosen color, such as Gilded Lotus's
+"add three mana of any one color", keeps the color menu and carries the whole
+amount on every color: each payment option's mana and each selection option's
+mana have `count` 3.
+
+```text
+manaPaymentOptions
+  [0] mana = [{ color = Blue, count = 3 }]
+  [1] mana = [{ color = Red, count = 3 }]
+manaSelections
+  selectionCount = 1, validationType = NonRepeatable
+  options
+    [0] selectedColor = Blue, mana = [{ color = Blue, count = 3 }]
+    [1] selectedColor = Red, mana = [{ color = Red, count = 3 }]
+```
+
+An auto-tap action that taps such a source, or a source that makes several
+mana of one fixed color such as `{C}{C}`, states everything the activation
+makes as one mana entry with that `count`, even when the cost uses only part
+of it.
+
 An ability that makes several mana at once, such as `{G}{G}` or a Signet's
 `{W}{B}`, is not a color choice. Its one payment option lists every mana it
 makes, with a count per color, and its selection has one option carrying the
@@ -98,6 +119,7 @@ manaSelections
 | One row, one color | A basic land or another fixed-color source. |
 | One row, several color options | One mana ability that makes one of several colors. |
 | One row, one option with several mana | One mana ability that makes all of that mana at once. |
+| One row, color options with `count` above 1 | One mana ability that makes several mana of one chosen color. |
 | Several rows on one source | The source has several mana abilities. |
 | `FloatMana` | A request-rail affordance; the mana itself still comes from `ActivateMana`. |
 | `Activate` | A non-mana activated ability, which uses the stack. |
@@ -114,6 +136,10 @@ mana abilities; it is not how a multi-color ability is offered.
   When a submitted `ActivateMana` action's `manaPaymentOptions` name exactly
   one color, the server `MUST` read that color as the player's choice, even
   if `manaSelections` still lists several.
+- <a id="Activate_Mana.chosen-color-count"></a>**Activate_Mana.chosen-color-count.**
+  An `ActivateMana` offer for an ability that makes N mana of one chosen color
+  `MUST` give every color's payment option and selection option a `count` of
+  N.
 - <a id="Activate_Mana.bracket"></a>**Activate_Mana.bracket.** An accepted
   activation whose mana pays for a spell or cost `MUST` be reported, in
   order, by `AbilityInstanceCreated` from the source, the cost's state

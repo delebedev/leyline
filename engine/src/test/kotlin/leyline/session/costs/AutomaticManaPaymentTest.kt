@@ -7,6 +7,8 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.SessionTest
+import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /** Which permanents automatic payment taps for a spell's generic cost, and when floated mana pays it instead. */
 class AutomaticManaPaymentTest :
@@ -45,6 +47,28 @@ class AutomaticManaPaymentTest :
                     .filter { it.isTapped }
                     .map { it.name } shouldContainExactlyInAnyOrder listOf("Terrain Generator", "Ancient Tomb")
                 human.manaPool.totalMana() shouldBe 0
+            }
+        }
+
+        session(
+            "one activation of a three-mana chosen-colour source pays a two-mana spell",
+            puzzle = PuzzleSource.definitionFromResource("data/puzzles/chosen-color-multi-mana-payment.pzl").content,
+            fullControl = true,
+        ) {
+            val strike =
+                accumulator.actions!!.actionsList.single {
+                    it.actionType == ActionType.Cast && it.instanceId == human.hand.iid("Lightning Strike")
+                }
+            strike.autoTapSolution.autoTapActionsList
+                .single()
+                .instanceId shouldBe human.battlefield.iid("Gilded Lotus")
+            castSpellByName("Lightning Strike").shouldBeTrue()
+            selectTargets(listOf(OPPONENT_SEAT))
+            passUntil { isGameOver() }.shouldBeTrue()
+
+            assertSoftly {
+                human.hasWon().shouldBeTrue()
+                human.battlefield.card("Gilded Lotus").isTapped shouldBe true
             }
         }
 

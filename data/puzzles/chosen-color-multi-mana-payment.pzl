@@ -1,0 +1,21 @@
+# Mechanic: One activation of an "add three mana of any one color" ability pays a two-mana spell.
+# Forcing: Gilded Lotus is the only mana source, so Lightning Strike is payable only by its one activation.
+# AI behavior: No opponent hand or battlefield choices.
+# Failure modes: The offer predicts one mana, Lightning Strike has no auto-tap solution, or payment needs a second source.
+# Card roles: Gilded Lotus makes the mana; Lightning Strike spends two of the three.
+# Protocol path: Cast with an auto-tap solution, mana activation, spell payment and damage.
+[metadata]
+Name:Chosen-color multi-mana payment
+Goal:Win
+Turns:1
+Difficulty:Easy
+Description:Cast Lightning Strike with the mana of one Gilded Lotus activation.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=3
+humanhand=Lightning Strike
+humanbattlefield=Gilded Lotus
+humanlibrary=Island;Island;Island
+ailibrary=Forest;Forest

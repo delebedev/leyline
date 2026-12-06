@@ -114,11 +114,26 @@ class TreasureTokenTest :
                     }
                 published shouldBe selected
                 val redPayment = published.manaPaymentOptionsList.single { it.manaList.single().color == ManaColor.Red_afc9 }
-                published.manaSelectionsList
-                    .single()
-                    .optionsList
-                    .any { it.selectedColor == ManaColor.Red_afc9 }
-                    .shouldBeTrue()
+                val strike =
+                    accumulator.actions!!.actionsList.single {
+                        it.actionType == ActionType.Cast && it.instanceId == human.hand.iid("Lightning Strike")
+                    }
+                assertSoftly {
+                    redPayment.manaList.single().count shouldBe 2
+                    published.manaSelectionsList
+                        .single()
+                        .optionsList
+                        .single { it.selectedColor == ManaColor.Red_afc9 }
+                        .manaList
+                        .single()
+                        .count shouldBe 2
+                    strike.autoTapSolution.autoTapActionsList
+                        .single()
+                        .manaPaymentOption
+                        .manaList
+                        .single()
+                        .count shouldBe 2
+                }
                 val response = published.toBuilder().clearManaPaymentOptions().addManaPaymentOptions(redPayment)
                 val catalog =
                     grants
