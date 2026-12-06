@@ -163,8 +163,8 @@ class ValidatingMessageSinkTest :
             val sink = lenientSink()
 
             sink.send(listOf(greMessage(msgId = 16, gsm = gsm(gsId = 11, type = GameStateType.Full))))
-            sink.send(listOf(gre(msgId = 17, gsId = 11) { setType(GREMessageType.TimerStateMessage_695e) }))
-            sink.send(listOf(gre(msgId = 16, gsId = 11) { setType(GREMessageType.SetSettingsResp_695e) }))
+            sink.send(listOf(gre(msgId = 17, gsId = 11) { setType(GREMessageType.TimerStateMessage_695e).addSystemSeatIds(1) }))
+            sink.send(listOf(gre(msgId = 16, gsId = 11) { setType(GREMessageType.SetSettingsResp_695e).addSystemSeatIds(1) }))
 
             assertSoftly {
                 sink.violationsByCheck[InvariantCheck.MsgIdUnique.id] shouldBe 1
@@ -183,6 +183,20 @@ class ValidatingMessageSinkTest :
             sink.send(listOf(gre(msgId = 0, gsId = 2) { setType(GREMessageType.Uimessage_aa0d) }))
 
             sink.violations.shouldBeEmpty()
+        }
+
+        test("Checks msgId uniqueness per seat") {
+            // protocol: Messages.msgid-unique
+            val sink = lenientSink()
+
+            sink.send(listOf(gre(msgId = 3, gsId = 1) { setType(GREMessageType.DieRollResultsResp_695e).addSystemSeatIds(1) }))
+            sink.send(listOf(gre(msgId = 3, gsId = 1) { setType(GREMessageType.DieRollResultsResp_695e).addSystemSeatIds(2) }))
+            sink.send(listOf(gre(msgId = 3, gsId = 1) { setType(GREMessageType.TimerStateMessage_695e).addSystemSeatIds(1) }))
+
+            assertSoftly {
+                sink.violationsByCheck[InvariantCheck.MsgIdUnique.id] shouldBe 1
+                sink.violations.single() shouldContain "(seat 1)"
+            }
         }
 
         // --- gsId monotonicity ---

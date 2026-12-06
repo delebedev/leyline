@@ -543,7 +543,7 @@ internal class MatchLifecycleRuntime(
             pending.state.kind,
             LifecycleMessageMaterializer.lifecycleMessages(
                 initial.messages + synchronization.messages,
-                planner.currentMsgId(),
+                planner.currentMsgId() + 1,
                 synchronization.transition,
             ),
             synchronization.replaces,
@@ -578,7 +578,7 @@ internal class MatchLifecycleRuntime(
             return PreparedPuzzleReplacement(
                 LifecycleMessageMaterializer.lifecycleMessages(
                     listOf(state) + synchronization.messages,
-                    planner.currentMsgId(),
+                    planner.currentMsgId() + 1,
                     synchronization.transition,
                 ),
                 synchronization.replaces,
@@ -600,7 +600,7 @@ internal class MatchLifecycleRuntime(
         return PreparedPuzzleReplacement(
             LifecycleMessageMaterializer.lifecycleMessages(
                 listOf(state, request),
-                planner.currentMsgId(),
+                planner.currentMsgId() + 1,
                 full.transition,
             ),
             objectCount = full.result.gsm.gameObjectsCount,
