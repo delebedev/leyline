@@ -6,8 +6,6 @@ Alter Reality | Graveyard | Cast alt Flashback {1}{U} | Rejected | SelectNreq #1
 Alter Reality | Hand | Cast | Rejected | SelectNreq #1109
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
 Aphetto Alchemist | Battlefield | Activate Untap target artifact or creature. | NoChange #1111
-Arachne, Psionic Weaver | Command | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticCardTypeChoice #1108
-Arachne, Psionic Weaver | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticCardTypeChoice #1108
 Arcee, Sharpshooter | Battlefield | Activate It deals that much damage to target creature. | Again NoChange #1110
 Armguard Familiar | Battlefield | Activate Reconfigure {4} | OfferAfterPlay | Armguard Familiar Battlefield EnumerationGap Attach Ability {4} #1106
 Armguard Familiar | Hand | Cast | OfferAfterPlay | Armguard Familiar Battlefield EnumerationGap Attach Ability {4} #1106
