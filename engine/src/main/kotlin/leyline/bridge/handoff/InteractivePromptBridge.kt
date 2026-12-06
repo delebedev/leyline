@@ -335,7 +335,7 @@ class InteractivePromptBridge(
 
         val configuredTimeoutMs = timeoutMs
         if (configuredTimeoutMs == 0L) {
-            return listOf(request.defaultIndex)
+            return listOf(request.defaultIndex).also { record(request, PromptCallStatus.DEFAULTED_POLICY, it) }
         }
 
         requestMigratedChoice(request, targetingSa, configuredTimeoutMs)?.let { return it }
@@ -410,13 +410,7 @@ class InteractivePromptBridge(
         }
         if (!publishesPrompts()) {
             val fallback = listOf(request.defaultIndex)
-            val outcome =
-                when {
-                    NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
-                    timeoutMs == 0L -> PromptCallStatus.DEFAULTED_POLICY
-                    else -> PromptCallStatus.NON_GAME_THREAD
-                }
-            record(request, outcome, fallback)
+            record(request, unpublishedStatus(timeoutMs), fallback)
             return fallbackOneShot(fallback, candidateHandles)
         }
 
@@ -443,7 +437,7 @@ class InteractivePromptBridge(
     ): GatherCountersResult {
         val runtime = runtimeBindings.oneShotPayCosts
         if (runtime == null || !publishesPrompts()) {
-            return window.firstFitResult(candidateHandles)
+            return window.recordedFallback(candidateHandles, unpublishedStatus(timeoutMs, noRuntime = runtime == null), ::record)
         }
         val result = runtime.awaitGatherCounters(window, candidateHandles, timeoutMs)
         if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()
@@ -556,7 +550,7 @@ class InteractivePromptBridge(
     ): CardSelectInteractionResult {
         check(request.route is ResolvedPromptRoute.CardSelect) { "CardSelect route required" }
         if (!publishesPrompts()) {
-            return fallbackCardSelect(request, candidateHandles)
+            return fallbackCardSelect(request, candidateHandles).also { record(request, unpublishedStatus(timeoutMs), it.optionIndices) }
         }
         val runtime = checkNotNull(runtimeBindings.cardSelect) { "CardSelect runtime is not registered" }
         return try {
@@ -586,13 +580,7 @@ class InteractivePromptBridge(
         val runtime = runtimeBindings.compatibilityCostSelection
         if (runtime == null || !publishesPrompts()) {
             val fallback = listOf(request.defaultIndex).filter { request.min > 0 && it in candidateHandles.indices }
-            val outcome =
-                when {
-                    runtime == null || timeoutMs == 0L -> PromptCallStatus.DEFAULTED_POLICY
-                    NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
-                    else -> PromptCallStatus.NON_GAME_THREAD
-                }
-            record(request, outcome, fallback)
+            record(request, unpublishedStatus(timeoutMs, noRuntime = runtime == null), fallback)
             return CompatibilityCostSelectionResult(fallback, fallback.map(candidateHandles::get))
         }
         return try {

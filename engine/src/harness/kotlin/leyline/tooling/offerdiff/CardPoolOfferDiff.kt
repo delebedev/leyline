@@ -1,6 +1,8 @@
 package leyline.tooling.offerdiff
 
 import forge.StaticData
+import forge.game.card.Card
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.NonInteractiveScope
@@ -38,7 +40,7 @@ class CardPoolOfferDiff(
         val failures: Map<String, Int> = emptyMap(),
         /** Why no window was compared: the card failed to load or the game threw. */
         val error: String? = null,
-        /** Forge knows the card, but state-based actions removed it from the zone before the window. */
+        /** Forge knows the card, but it is not in the zone at the window, such as an Aura with nothing to enchant. */
         val notPlaceable: Boolean = false,
     ) {
         val verdict: Verdict get() = Verdict.of(this)
@@ -103,22 +105,18 @@ class CardPoolOfferDiff(
         return try {
             harness.connect(puzzleText = puzzle(card, zone, startingCounters(card)))
             val player = checkNotNull(harness.bridge.getPlayer(SeatId(1))) { "no seat-1 player" }
-            if (player.getZone(zone).cards.none { it.name == card }) {
-                // The puzzle loader skips names Forge does not know; a known card that is missing was removed by
-                // state-based actions, such as an Aura with nothing to enchant. Fixture cards never share its name.
-                check(StaticData.instance().commonCards.getCard(card) != null) { "card unknown to Forge" }
-                return ZoneResult(card, zone, emptyList(), emptyList(), notPlaceable = true)
-            }
+            val placed =
+                placedCard(player, zone, card) ?: return ZoneResult(card, zone, emptyList(), emptyList(), notPlaceable = true)
             val extra =
                 NonInteractiveScope
                     .bestEffort { OfferDiff.forgeEnumeration(player.game, player) }
-                    .filter { it.hostCard.name == card && it.hostCard.zone?.zoneType == zone && !isBasePlay(it) }
+                    .filter { it.hostCard.name == placed.name && it.hostCard.zone?.zoneType == zone && !isBasePlay(it) }
                     .map { describe(it) }
                     .distinct()
             val snapshot = harness.bridge.offerDiffDiagnostics.snapshot()
             // One state publishes one window; any other count means the state did not run as built.
             check(snapshot.windows == 1) { "compared ${snapshot.windows} windows, expected 1" }
-            val (own, baseline) = snapshot.findings.partition { it.key.card == card && it.key.zone == zone.name }
+            val (own, baseline) = snapshot.findings.partition { it.key.card == placed.name && it.key.zone == zone.name }
             ZoneResult(card, zone, extra, own, baseline, snapshot.failures)
         } catch (error: VirtualMachineError) {
             throw error
@@ -147,7 +145,7 @@ class CardPoolOfferDiff(
      * with an instant or sorcery front never covers its permanent back face on
      * the battlefield.
      */
-    private fun canOccupy(
+    internal fun canOccupy(
         card: String,
         zone: ZoneType,
     ): Boolean {
@@ -182,7 +180,7 @@ class CardPoolOfferDiff(
      * planeswalker, defense for a battle, and +1/+1 counters for a creature with
      * zero toughness.
      */
-    private fun startingCounters(card: String): String? {
+    internal fun startingCounters(card: String): String? {
         val rules =
             StaticData
                 .instance()
@@ -205,6 +203,25 @@ class CardPoolOfferDiff(
     }
 
     companion object {
+        /**
+         * The card named [name] in [player]'s [zone], or null when the puzzle placed it
+         * and it left before the window. [name] may be one face's name: Forge names a
+         * split card or a Room by both faces. The puzzle loader skips names Forge does
+         * not know, which fails here; fixture cards never share a pool card's name.
+         */
+        internal fun placedCard(
+            player: Player,
+            zone: ZoneType,
+            name: String,
+        ): Card? =
+            player.getZone(zone).cards.firstOrNull { it.isNamed(name) } ?: run {
+                check(StaticData.instance().commonCards.getCard(name) != null) { "card unknown to Forge" }
+                null
+            }
+
+        /** True when [name] is the card's name or one of its faces' names. */
+        internal fun Card.isNamed(name: String): Boolean = this.name == name || states.any { getState(it)?.name == name }
+
         val DEFAULT_ZONES = listOf(ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command)
         private const val SEED = 7L
         private const val ERROR_LENGTH = 200
@@ -243,9 +260,12 @@ class CardPoolOfferDiff(
                 return listOf((listOf(card) + tags).joinToString("|"))
             }
 
-            fun fixtures(vararg names: String) = names.map { if (it == card) STAND_INS[it] ?: it else it }
+            // The card may carry puzzle modifiers after its name; a fixture of the same name steps aside.
+            val name = card.substringBefore('|')
 
-            val lands = LANDS.map { if (it == card) STAND_INS[it] ?: it else it }
+            fun fixtures(vararg names: String) = names.map { if (it == name) STAND_INS[it] ?: it else it }
+
+            val lands = LANDS.map { if (it == name) STAND_INS[it] ?: it else it }
             return """
                 [metadata]
                 Name:Offer diff

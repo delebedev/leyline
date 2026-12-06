@@ -322,6 +322,36 @@ offer-diff-pool *args:
 offer-diff-gate:
     just offer-diff-pool --cards-file data/offer-diff-pool/cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt
 
+# Take every offered play of each card-pool state to resolution: submit the play,
+# answer every prompt from the request alone, pass until the stack is empty, then
+# take the same play again and a follow-up play on what it created.
+#   just play-probe --cards "Goblin Welder;Rushwood Grove"
+#   just play-probe --states-file data/offer-diff-pool/play-states.txt --card-catalog forge
+# Output: engine/build/play-probe/results.jsonl + summary.json + gaps.txt.
+[group('simclient')]
+[positional-arguments]
+play-probe *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Same quoting as offer-diff-pool: each argument in whichever quote it does not contain.
+    quoted=""
+    for arg in "$@"; do
+        if [[ "$arg" == *\"* ]]; then
+            if [[ "$arg" == *"'"* ]]; then echo "play-probe: argument has both quote kinds: $arg" >&2; exit 2; fi
+            quoted+=" '$arg'"
+        else
+            quoted+=" \"$arg\""
+        fi
+    done
+    ./gradlew :engine:playProbe --args="$quoted"
+
+# Strict play probe over the fixed card pool and its companion states: fails on a
+# finding data/offer-diff-pool/play-known-gaps.txt does not list, and on a listed
+# finding that no longer reproduces.
+[group('simclient')]
+play-probe-gate:
+    just play-probe --cards-file data/offer-diff-pool/cards.txt --states-file data/offer-diff-pool/play-states.txt --card-catalog forge --known-gaps data/offer-diff-pool/play-known-gaps.txt
+
 # --- Serve ---
 
 # default dev mode: local FD + local MD. Ports and paths come from leyline.toml

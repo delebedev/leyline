@@ -1,4 +1,11 @@
 # Offer gaps the strict card-pool gate (just offer-diff-gate) accepts. One sorted line per gap, ending in its issue.
 # Fixing a gap fails the gate until its line is deleted; a new gap fails it until fixed or listed with an issue.
+Alive // Well | Hand | ProjectionDrop | Token | Spell {3}{W}{G} #1112
+Armed // Dangerous | Hand | ProjectionDrop | Pump | Spell {4}{R}{G} #1112
+Beck // Call | Hand | ProjectionDrop | Effect | Spell {4}{W}{U}{U}{G} #1112
+Breaking // Entering | Hand | ProjectionDrop | Mill | Spell {4}{U}{B}{B}{R} #1112
+Catch // Release | Hand | ProjectionDrop | GainControl | Spell {5}{W}{U}{R}{R} #1112
 Chrome Mox | Battlefield | ProjectionDrop | ManaReflected | Mana {T} #904
+Double Jump // Flying Kick | Hand | ProjectionDrop | PutCounter | Spell {2}{U}{R} #1112
+Down // Dirty | Hand | ProjectionDrop | Discard | Spell {5}{B}{G} #1112
 Pit of Offerings | Battlefield | ProjectionDrop | ManaReflected | Mana {T} #904

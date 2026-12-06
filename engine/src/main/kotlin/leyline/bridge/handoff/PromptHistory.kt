@@ -12,7 +12,7 @@ private val log = LoggerFactory.getLogger(PromptHistory::class.java)
  * [PromptOptionGap]s are kept in [gaps] under the same cap as [defaults].
  */
 internal class PromptHistory(
-    private val capacity: Int,
+    val capacity: Int,
     private val defaultCapacity: Int = capacity * 10,
 ) {
     private val entries = ArrayDeque<PromptRecord>(capacity)

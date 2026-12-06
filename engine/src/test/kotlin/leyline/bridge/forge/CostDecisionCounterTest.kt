@@ -79,7 +79,11 @@ class CostDecisionCounterTest :
             assertSoftly {
                 result!!.counterTable.get(null, creatures[0], CounterEnumType.P1P1) shouldBe 1
                 result.counterTable.get(null, creatures[1], CounterEnumType.P1P1) shouldBe 1
-                fx.bridge.promptBridge(SeatId(1)).history shouldBe emptyList()
+                // The fixture has no payment runtime, so the first fit is a recorded default.
+                fx.bridge
+                    .promptBridge(SeatId(1))
+                    .history
+                    .map { it.promptType to it.result } shouldBe listOf("gatherCounters" to listOf(0, 1))
             }
         }
 
