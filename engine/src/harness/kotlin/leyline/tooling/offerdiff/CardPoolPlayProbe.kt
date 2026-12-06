@@ -1,7 +1,8 @@
 package leyline.tooling.offerdiff
 
-import forge.StaticData
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.handoff.InteractivePromptBridge
+import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.SeatId
 import leyline.game.bundle.InvariantSelection
@@ -17,6 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Takes every play Leyline offers for the card under test in each [PlayProbeState]
@@ -37,6 +39,8 @@ import java.util.concurrent.TimeoutException
 internal class CardPoolPlayProbe(
     private val cardRepository: CardRepository,
     private val rowTimeoutMs: Long = ROW_TIMEOUT_MS,
+    /** Requests a play may take to settle before it stalls. */
+    private val maxSteps: Int = PlayThroughDriver.MAX_STEPS,
 ) {
     /** What failed, in the order a row reports it. */
     enum class Kind {
@@ -45,6 +49,9 @@ internal class CardPoolPlayProbe(
 
         /** The row ran past its wall-clock limit. */
         Timeout,
+
+        /** An AI decision of the opponent ran out of time and was defaulted. */
+        AiTimeout,
 
         /** The match ended. Every state starts at 40 life with nothing that ends the game. */
         GameOver,
@@ -119,7 +126,7 @@ internal class CardPoolPlayProbe(
         val plays: List<PlayResult>,
         /** Why the state ran no play: the card failed to load or the game threw. */
         val error: String? = null,
-        /** Forge knows the card, but state-based actions removed it before the window. */
+        /** Forge knows the card, but it is not in its zone at the window, such as an Aura with nothing to enchant. */
         val notPlaceable: Boolean = false,
     ) {
         val verdict: Verdict
@@ -162,8 +169,9 @@ internal class CardPoolPlayProbe(
             } catch (ex: Throwable) {
                 return StateResult(state, emptyList(), error = "${ex::class.simpleName}: ${ex.message?.take(ERROR_LENGTH)}")
             }
-        val labels = labelPlays(plays)
-        return StateResult(state, plays.mapIndexed { i, play -> runPlay(state, play, labels[i]) })
+        val ordered = plays.sortedWith(playOrder())
+        val labels = labelPlays(ordered)
+        return StateResult(state, ordered.mapIndexed { i, play -> runPlay(state, play, labels[i]) })
     }
 
     /** The window's plays for the card under test, or null when the card is not in its zone. */
@@ -171,7 +179,7 @@ internal class CardPoolPlayProbe(
         val harness = newHarness()
         try {
             harness.connect(puzzleText = puzzle(state))
-            val driver = PlayThroughDriver(harness)
+            val driver = PlayThroughDriver(harness, maxSteps)
             setUp(harness, driver, state)
             val iid = cardUnderTest(harness, state) ?: return null
             return driver.windowActions().filter { it.instanceId == iid && it.isPlay() }
@@ -186,23 +194,26 @@ internal class CardPoolPlayProbe(
         label: String,
     ): PlayResult {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "play-probe").apply { isDaemon = true } }
-        var harness: MatchFlowHarness? = null
+        // Written on the row's thread and read here, so a timed-out row's game is still shut down.
+        val harness = AtomicReference<MatchFlowHarness?>()
         val aiTimeouts = AiTimeoutCounter().apply { start() }
-        return try {
-            executor
-                .submit<PlayResult> {
-                    val h = newHarness().also { harness = it }
-                    playThrough(h, state, play, label)
-                }.get(rowTimeoutMs, TimeUnit.MILLISECONDS)
-        } catch (_: TimeoutException) {
-            PlayResult(label, listOf(Finding(Step.Game, Kind.Timeout, "")))
-        } catch (ex: java.util.concurrent.ExecutionException) {
-            PlayResult(label, listOf(Finding(Step.Game, Kind.Exception, exceptionDetail(ex.cause ?: ex))))
-        } finally {
-            aiTimeouts.stop()
-            runCatching { harness?.shutdown() }
-            executor.shutdownNow()
-        }
+        val result =
+            try {
+                executor
+                    .submit<PlayResult> {
+                        playThrough(newHarness().also(harness::set), state, play, label)
+                    }.get(rowTimeoutMs, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                PlayResult(label, listOf(Finding(Step.Game, Kind.Timeout, "")))
+            } catch (ex: java.util.concurrent.ExecutionException) {
+                PlayResult(label, listOf(Finding(Step.Game, Kind.Exception, exceptionDetail(ex.cause ?: ex))))
+            } finally {
+                aiTimeouts.stop()
+                executor.shutdownNow()
+                runCatching { harness.get()?.shutdown() }
+            }
+        // An AI decision that ran out of time was defaulted, so the row no longer replays the same game.
+        return result.copy(findings = result.findings + aiTimeouts.counts().keys.map { Finding(Step.Game, Kind.AiTimeout, it) })
     }
 
     private fun playThrough(
@@ -212,7 +223,7 @@ internal class CardPoolPlayProbe(
         label: String,
     ): PlayResult {
         harness.connect(puzzleText = puzzle(state))
-        val driver = PlayThroughDriver(harness)
+        val driver = PlayThroughDriver(harness, maxSteps)
         setUp(harness, driver, state)
         val baseline = GameSignals.capture(harness)
         val logs = GameLogCollector().apply { start() }
@@ -246,9 +257,10 @@ internal class CardPoolPlayProbe(
             if (findings.isEmpty()) {
                 step = Step.FollowUp
                 val followUp =
-                    driver.windowActions().firstOrNull {
-                        it.instanceId in created && it.isPlay() && it.actionFingerprint() != play.actionFingerprint()
-                    }
+                    driver
+                        .windowActions()
+                        .filter { it.instanceId in created && it.isPlay() && it.actionFingerprint() != play.actionFingerprint() }
+                        .minWithOrNull(playOrder())
                 if (followUp != null) {
                     followSteps += labelPlays(listOf(followUp)).single()
                     driver.take(followUp).failure?.let { findings += Finding(Step.FollowUp, it.kind, it.detail) }
@@ -305,22 +317,13 @@ internal class CardPoolPlayProbe(
 
     private fun puzzle(state: PlayProbeState): String = state.puzzle(CardPoolOfferDiff(cardRepository).startingCounters(state.card))
 
-    /**
-     * The card under test's instance id. The puzzle loader skips names Forge does
-     * not know; a known card that is missing was removed by state-based actions.
-     */
+    /** The card under test's instance id, or null when it is not in its zone at the window. */
     private fun cardUnderTest(
         harness: MatchFlowHarness,
         state: PlayProbeState,
     ): Int? {
         val player = checkNotNull(harness.bridge.getPlayer(SeatId(1))) { "no seat-1 player" }
-        val card =
-            player.getZone(state.zone).cards.firstOrNull { it.name == state.card }
-                ?: run {
-                    check(StaticData.instance().commonCards.getCard(state.card) != null) { "card unknown to Forge" }
-                    return null
-                }
-        return harness.bridge.instanceId(card)
+        return CardPoolOfferDiff.placedCard(player, state.zone, state.card)?.let { harness.bridge.instanceId(it) }
     }
 
     /**
@@ -335,6 +338,13 @@ internal class CardPoolPlayProbe(
             if (base.count { it == label } > 1) "$label #$n" else label
         }
     }
+
+    /**
+     * Plays in the order of their labels, then of their identities, so the rows,
+     * their `#n` suffixes and the follow-up choice do not depend on window order.
+     */
+    private fun playOrder(): Comparator<Action> =
+        compareBy<Action>({ label(it) }, { it.abilityGrpId }, { it.alternativeGrpId }, { it.grpId }, { it.sourceId }, { it.instanceId })
 
     private fun label(action: Action): String {
         fun text(grpId: Int): String? =
@@ -360,7 +370,12 @@ internal class CardPoolPlayProbe(
         private const val SEED = 7L
         private const val ERROR_LENGTH = 200
         private const val LABEL_LENGTH = 90
-        const val ROW_TIMEOUT_MS = 30_000L
+
+        /**
+         * A backstop above the harness's own waits, which bound every step: a row
+         * takes a few steps, each of which may wait out one AI decision.
+         */
+        const val ROW_TIMEOUT_MS = 4 * MatchFlowHarness.GAMEPLAY_WAIT_MS
         private val WHITESPACE = Regex("\\s+")
 
         /** Lambda indices, inline-class mangling and module suffixes, which vary between builds. */
@@ -409,36 +424,27 @@ internal class CardPoolPlayProbe(
 }
 
 /**
- * Game-wide failure signals the play's game accumulated: stream check violations,
- * unnamed automatic answers, prompt option gaps, ability identity mismatches and
- * offer differences. [since] reports only what is new after the state's first
- * window, so the board's own setup never counts against a play.
+ * Game-wide failure signals the play's game accumulated, as a count per key:
+ * stream check violations, unnamed automatic answers, prompt option gaps, ability
+ * identity mismatches, ambiguous action catalogs and offer differences. [since]
+ * reports a key whose count grew after the state's first window, so the board's
+ * own setup never counts against a play and never masks the play's own instance
+ * of the same key.
  */
-private data class GameSignals(
-    val validation: Map<String, Int>,
-    val unnamedDefaults: Set<String>,
-    val optionGaps: Set<String>,
-    val rowMismatches: Set<String>,
-    val ambiguousCatalogs: Set<String>,
-    val offerKeys: Set<String>,
-    val offerFailures: Map<String, Int>,
+internal data class GameSignals(
+    val counts: Map<CardPoolPlayProbe.Kind, Map<String, Int>>,
 ) {
-    fun since(baseline: GameSignals): List<CardPoolPlayProbe.Finding> {
-        fun findings(
-            kind: CardPoolPlayProbe.Kind,
-            details: Collection<String>,
-        ) = details.sorted().map { CardPoolPlayProbe.Finding(CardPoolPlayProbe.Step.Game, kind, it) }
-        return findings(CardPoolPlayProbe.Kind.Validation, validation.filter { (check, n) -> n > (baseline.validation[check] ?: 0) }.keys) +
-            findings(CardPoolPlayProbe.Kind.UnnamedDefaultAnswer, unnamedDefaults - baseline.unnamedDefaults) +
-            findings(CardPoolPlayProbe.Kind.PromptOptionGap, optionGaps - baseline.optionGaps) +
-            findings(CardPoolPlayProbe.Kind.AbilityRowMismatch, rowMismatches - baseline.rowMismatches) +
-            findings(CardPoolPlayProbe.Kind.AmbiguousActionCatalog, ambiguousCatalogs - baseline.ambiguousCatalogs) +
-            findings(CardPoolPlayProbe.Kind.OfferAfterPlay, offerKeys - baseline.offerKeys) +
-            findings(
-                CardPoolPlayProbe.Kind.OfferAfterPlay,
-                offerFailures.filter { (type, n) -> n > (baseline.offerFailures[type] ?: 0) }.keys.map { "Failure $it" },
-            )
-    }
+    fun since(baseline: GameSignals): List<CardPoolPlayProbe.Finding> =
+        counts.entries
+            .sortedBy { it.key }
+            .flatMap { (kind, byKey) ->
+                val before = baseline.counts[kind].orEmpty()
+                byKey
+                    .filter { (key, n) -> n > (before[key] ?: 0) }
+                    .keys
+                    .sorted()
+                    .map { CardPoolPlayProbe.Finding(CardPoolPlayProbe.Step.Game, kind, it) }
+            }
 
     companion object {
         fun capture(harness: MatchFlowHarness): GameSignals {
@@ -446,27 +452,47 @@ private data class GameSignals(
             val ledger = runCatching { harness.bridge.abilityIdentities.ledger }.getOrNull()
             val offers = runCatching { harness.bridge.offerDiffDiagnostics.snapshot() }.getOrNull()
             return GameSignals(
-                validation =
-                    harness.validatingSink
-                        ?.violationsByCheck
-                        ?.toMap()
-                        .orEmpty(),
-                unnamedDefaults =
-                    PromptRouteAuditor
-                        .unnamedDefaultAnswers(promptBridge?.defaultHistory.orEmpty())
-                        .map { listOf(it.askedBy, it.promptType, it.semantic).filter(String::isNotEmpty).joinToString(" | ") }
-                        .toSet(),
-                optionGaps = PromptRouteAuditor.promptOptionGaps(promptBridge?.optionGaps.orEmpty()).map { it.key }.toSet(),
-                rowMismatches = ledger?.rowMismatches()?.keys.orEmpty(),
-                ambiguousCatalogs = ledger?.ambiguousCatalogs()?.keys.orEmpty(),
-                offerKeys =
-                    offers
-                        ?.unnamed
-                        .orEmpty()
-                        .map { listOf(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability).joinToString(" ") }
-                        .toSet(),
-                offerFailures = offers?.failures.orEmpty(),
+                mapOf(
+                    CardPoolPlayProbe.Kind.Validation to
+                        harness.validatingSink
+                            ?.violationsByCheck
+                            ?.toMap()
+                            .orEmpty(),
+                    CardPoolPlayProbe.Kind.UnnamedDefaultAnswer to unnamedDefaults(promptBridge),
+                    CardPoolPlayProbe.Kind.PromptOptionGap to
+                        PromptRouteAuditor.promptOptionGaps(promptBridge?.optionGaps.orEmpty()).associate { it.key to it.count },
+                    CardPoolPlayProbe.Kind.AbilityRowMismatch to ledger?.rowMismatches().orEmpty(),
+                    CardPoolPlayProbe.Kind.AmbiguousActionCatalog to ledger?.ambiguousCatalogs().orEmpty(),
+                    CardPoolPlayProbe.Kind.OfferAfterPlay to
+                        offers
+                            ?.unnamed
+                            .orEmpty()
+                            .associate {
+                                listOf(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability).joinToString(" ") to
+                                    it.windows
+                            } + offers?.failures.orEmpty().mapKeys { "Failure ${it.key}" },
+                ),
             )
         }
+
+        /**
+         * The strict simclient run's unnamed-default judgment over every seat-1
+         * answer no player was asked for: policy defaults, and fallbacks taken
+         * because the prompt was raised inside a non-interactive scope or off the
+         * game thread. A fallback a named rule covers stays named.
+         */
+        private fun unnamedDefaults(promptBridge: InteractivePromptBridge?): Map<String, Int> {
+            val fallbacks =
+                promptBridge
+                    ?.history
+                    .orEmpty()
+                    .filter { it.outcome in UNASKED_FALLBACKS }
+                    .map { it.copy(outcome = PromptCallStatus.DEFAULTED_POLICY) }
+            return PromptRouteAuditor
+                .unnamedDefaultAnswers(promptBridge?.defaultHistory.orEmpty() + fallbacks)
+                .associate { listOf(it.askedBy, it.promptType, it.semantic).filter(String::isNotEmpty).joinToString(" | ") to it.count }
+        }
+
+        private val UNASKED_FALLBACKS = setOf(PromptCallStatus.NON_INTERACTIVE_SCOPE, PromptCallStatus.NON_GAME_THREAD)
     }
 }

@@ -4,10 +4,8 @@ import leyline.copilot.SimDecision
 import leyline.tooling.headless.MatchFlowHarness
 import leyline.tooling.simclient.ActionAttemptLedger
 import leyline.tooling.simclient.ActivePrompt
-import leyline.tooling.simclient.GreedyPromptPolicy
 import leyline.tooling.simclient.SimDecisionSubmitter
 import leyline.tooling.simclient.SimPromptLedger
-import leyline.tooling.simclient.SimPromptResponse
 import leyline.tooling.simclient.SimPromptResponseValue
 import leyline.tooling.simclient.SimSubmitResult
 import leyline.tooling.simclient.aarActions
@@ -49,8 +47,10 @@ internal class PlayThroughDriver(
     )
 
     private val ledger = SimPromptLedger(harness)
-    private val policy = GreedyPromptPolicy(harness)
-    private val submitter = SimDecisionSubmitter(harness)
+    private val policy = PlayThroughPolicy(harness)
+    private var fallback: Throwable? = null
+    private val submitter = SimDecisionSubmitter(harness) { fallback = it }
+    private val judge = RequestJudge()
     private val attempts = ActionAttemptLedger { runCatching { harness.turn() }.getOrNull() }
     private val answers = mutableListOf<String>()
 
@@ -140,82 +140,69 @@ internal class PlayThroughDriver(
      * stack in which [settled] holds. By default a play settles in its own turn,
      * and a play that ends the turn has settled with it.
      */
-    @Suppress("CyclomaticComplexMethod", "ReturnCount", "LongMethod")
     private fun settle(
         startTurn: Int,
         settled: ((Int) -> Boolean)? = null,
     ): Failure? {
-        var lastAnswered: String? = null
-        var repeats = 0
         var idle = 0
         repeat(maxSteps) {
             if (harness.isGameOver()) return Failure(CardPoolPlayProbe.Kind.GameOver)
             val turn = harness.turn()
             // A play that ends the turn has settled; nothing of this turn is left to answer.
             if (settled == null && turn != startTurn) return null
-            val done = { stackEmpty() && (settled == null || settled(turn)) }
             val prompt = ledger.activePrompt()
-            if (prompt == null && harness.hasPendingAction()) {
-                // The window was answered already and the engine still waits on it: settled when the stack is empty.
-                if (done()) return null
-                submitter.submit(SimPromptResponseValue.Decision(SimDecision.PassPriority))
-                return@repeat
-            }
             if (prompt == null || (prompt.requiresActionBridge && !harness.hasPendingAction())) {
+                // A client with no request waits for the next message; an engine that waits on it too has stalled.
                 prompt?.let { ledger.retire(it, "no-pending") }
                 val before = harness.allMessages.size
                 harness.awaitNextClientOutput()
-                if (harness.allMessages.size == before) idle++ else idle = 0
-                if (idle >= MAX_IDLE) return Failure(CardPoolPlayProbe.Kind.Stall, "idle after ${lastMessageType()}")
+                idle = if (harness.allMessages.size == before) idle + 1 else 0
+                if (idle >= MAX_IDLE) return Failure(CardPoolPlayProbe.Kind.Stall, stallDetail())
                 return@repeat
             }
             idle = 0
-            when (prompt.type) {
-                GREMessageType.ActionsAvailableReq_695e -> {
-                    recordDuplicates(prompt.aarActions())
-                    if (done()) return null
-                    ledger.markHandled(prompt)
-                    submitter.submit(SimPromptResponseValue.Decision(SimDecision.PassPriority))
-                }
-                GREMessageType.DeclareAttackersReq_695e -> {
-                    ledger.markHandled(prompt)
-                    submitter.submit(SimPromptResponseValue.Decision(SimDecision.DeclareAttackers(emptyList())))
-                }
-                GREMessageType.DeclareBlockersReq_695e -> {
-                    ledger.markHandled(prompt)
-                    submitter.submit(SimPromptResponseValue.Decision(SimDecision.DeclareNoBlockers))
-                }
-                GREMessageType.IntermissionReq_695e -> return Failure(CardPoolPlayProbe.Kind.GameOver)
-                else -> {
-                    if (prompt.type !in ANSWERABLE) return Failure(CardPoolPlayProbe.Kind.Unanswerable, promptName(prompt))
-                    val fingerprint = "${prompt.type}:${prompt.fingerprint}"
-                    repeats = if (fingerprint == lastAnswered) repeats + 1 else 0
-                    if (repeats >= MAX_REPEATS) return Failure(CardPoolPlayProbe.Kind.Rejected, promptName(prompt))
-                    lastAnswered = fingerprint
-                    val response = takeOneWhenNoneRequired(prompt) ?: policy.respondToPrompt(prompt, attempts)
-                    answers += "${promptName(prompt)} ${response.value.auditDigest(prompt)}"
-                    when (submitter.submit(response.value)) {
-                        SimSubmitResult.Submitted -> ledger.markHandled(prompt)
-                        SimSubmitResult.NoPending -> ledger.retire(prompt, "no-pending")
-                        SimSubmitResult.NotSubmitted -> return Failure(CardPoolPlayProbe.Kind.Unanswerable, promptName(prompt))
-                    }
-                    harness.takeConsumedPromptMsgIds().forEach { ledger.markHandled(it) }
-                }
+            if (prompt.type == GREMessageType.ActionsAvailableReq_695e) {
+                recordDuplicates(prompt.aarActions())
+                if (stackEmpty() && (settled == null || settled(turn))) return null
             }
+            answer(prompt)?.let { return it }
         }
         return Failure(CardPoolPlayProbe.Kind.Stall, "step limit at ${lastMessageType()}")
     }
 
-    /**
-     * A selection that allows none takes its first option instead: choosing
-     * nothing exercises nothing, as declining an optional action would. Every
-     * other selection keeps the greedy policy's first legal answer.
-     */
-    private fun takeOneWhenNoneRequired(prompt: ActivePrompt): SimPromptResponse? {
-        if (prompt.type != GREMessageType.SelectNreq) return null
-        val req = prompt.msg.selectNReq
-        if (req.minSel > 0 || req.maxSel <= 0 || req.idsCount == 0) return null
-        return SimPromptResponse(SimDecision.SelectN(req.idsList.take(1)))
+    private fun stallDetail(): String =
+        if (harness.hasPendingAction()) "engine waits with no request after ${lastMessageType()}" else "idle after ${lastMessageType()}"
+
+    /** Answers one request: passes priority, declares no attackers or blockers, or takes the policy's answer. */
+    private fun answer(prompt: ActivePrompt): Failure? {
+        val decision =
+            when (prompt.type) {
+                GREMessageType.ActionsAvailableReq_695e -> {
+                    judge.windowAnswered()
+                    SimDecision.PassPriority
+                }
+                GREMessageType.DeclareAttackersReq_695e -> SimDecision.DeclareAttackers(emptyList())
+                GREMessageType.DeclareBlockersReq_695e -> SimDecision.DeclareNoBlockers
+                GREMessageType.IntermissionReq_695e -> return Failure(CardPoolPlayProbe.Kind.GameOver)
+                else -> null
+            }
+        if (decision != null) {
+            ledger.markHandled(prompt)
+            submitter.submit(SimPromptResponseValue.Decision(decision))
+            return null
+        }
+        judge.judge(prompt.type, contentFingerprint(prompt), promptName(prompt))?.let { return it }
+        val response = policy.respondToPrompt(prompt, attempts)
+        answers += "${promptName(prompt)} ${response.value.auditDigest(prompt)}"
+        fallback = null
+        when (submitter.submit(response.value)) {
+            SimSubmitResult.Submitted -> ledger.markHandled(prompt)
+            SimSubmitResult.NoPending -> ledger.retire(prompt, "no-pending")
+            SimSubmitResult.NotSubmitted -> return Failure(CardPoolPlayProbe.Kind.Unanswerable, promptName(prompt))
+        }
+        fallback?.let { return Failure(CardPoolPlayProbe.Kind.Rejected, "${promptName(prompt)} ${CardPoolPlayProbe.exceptionDetail(it)}") }
+        harness.takeConsumedPromptMsgIds().forEach { ledger.markHandled(it) }
+        return null
     }
 
     private fun stackEmpty(): Boolean =
@@ -236,10 +223,20 @@ internal class PlayThroughDriver(
     private fun typeName(type: ActionType): String = type.name.substringBefore('_')
 
     companion object {
-        private const val MAX_STEPS = 120
+        /** The request's own contents, without the ids that change each time it is sent. */
+        internal fun contentFingerprint(prompt: ActivePrompt): String =
+            "${prompt.type}:" +
+                prompt.msg
+                    .toBuilder()
+                    .clearMsgId()
+                    .clearGameStateId()
+                    .build()
+                    .toByteString()
+                    .hashCode()
+
+        const val MAX_STEPS = 120
         private const val SEAT = 1
         private const val MAX_IDLE = 2
-        private const val MAX_REPEATS = 2
         private val ENUM_TAG_SUFFIX = Regex("_[a-f0-9]{4}$")
 
         /** Prompt families the greedy policy answers from the request alone. */
@@ -260,6 +257,37 @@ internal class PlayThroughDriver(
                 GREMessageType.StringInputReq_695e,
                 GREMessageType.AssignDamageReq_695e,
             )
+    }
+}
+
+/**
+ * Judges a request before the policy answers it: a family outside
+ * [PlayThroughDriver.ANSWERABLE] has no request-only answer, and a request asked
+ * again unchanged [maxRepeats] times straight after its answer was rejected. A
+ * priority window answered in between starts the count over.
+ */
+internal class RequestJudge(
+    private val maxRepeats: Int = 2,
+) {
+    private var lastAnswered: String? = null
+    private var repeats = 0
+
+    fun windowAnswered() {
+        lastAnswered = null
+        repeats = 0
+    }
+
+    /** [fingerprint] is the request's own contents; [name] names its family in a failure. */
+    fun judge(
+        type: GREMessageType,
+        fingerprint: String,
+        name: String,
+    ): PlayThroughDriver.Failure? {
+        if (type !in PlayThroughDriver.ANSWERABLE) return PlayThroughDriver.Failure(CardPoolPlayProbe.Kind.Unanswerable, name)
+        repeats = if (fingerprint == lastAnswered) repeats + 1 else 0
+        if (repeats >= maxRepeats) return PlayThroughDriver.Failure(CardPoolPlayProbe.Kind.Rejected, name)
+        lastAnswered = fingerprint
+        return null
     }
 }
 

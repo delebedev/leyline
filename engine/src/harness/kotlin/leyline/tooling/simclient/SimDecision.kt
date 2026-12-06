@@ -149,6 +149,8 @@ internal data class SimPromptResponse(
 
 internal class SimDecisionSubmitter(
     private val harness: MatchFlowHarness,
+    /** Called when an optional-cost answer threw and priority was passed in its place. */
+    private val onOptionalCostFallback: (Throwable) -> Unit = {},
 ) {
     fun submit(value: SimPromptResponseValue): SimSubmitResult =
         when (value) {
@@ -216,6 +218,7 @@ internal class SimDecisionSubmitter(
                             decision.ctoId,
                             it::class.simpleName,
                         )
+                        onOptionalCostFallback(it)
                         harness.passPriority()
                     }
                 SimSubmitResult.Submitted

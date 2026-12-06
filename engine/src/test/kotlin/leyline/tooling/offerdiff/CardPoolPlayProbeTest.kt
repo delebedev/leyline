@@ -31,6 +31,17 @@ class CardPoolPlayProbeTest :
             }
         }
 
+        test("a play that does not settle within its steps stalls") {
+            val play =
+                CardPoolPlayProbe(ForgeCardRepository.open(), maxSteps = 1)
+                    .runAll(listOf(PlayProbeState("Lightning Bolt", ZoneType.Hand)))
+                    .single()
+                    .plays
+                    .single()
+            play.findings.map { it.kind } shouldContainExactly listOf(CardPoolPlayProbe.Kind.Stall)
+            play.findings.single().detail shouldStartWith "step limit at "
+        }
+
         test("a tap ability is taken again on the next own turn") {
             val result = probe.runAll(listOf(PlayProbeState("Rushwood Grove", ZoneType.Battlefield))).single()
             val counter = result.plays.single { it.play.startsWith("Activate ") }
