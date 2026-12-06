@@ -63,6 +63,7 @@ class ViewerIdentityCheckTest :
                 .map { it.message }
 
         test("a private object whose viewers exclude the receiving seat fails") {
+            // protocol: IdentityAndZones.private-viewers
             val found =
                 violations(
                     listOf(
@@ -86,6 +87,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("an annotation grpid keeps the face-down identity the seat was shown") {
+            // protocol: ResolutionStart.grpid
             val faceDown =
                 GameObjectInfo
                     .newBuilder()
@@ -115,6 +117,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("another seat's hidden card needs a request to the seat or a zone that lists it as viewer") {
+            // protocol: IdentityAndZones.hidden-identity
             val unexplained = violations(listOf(gsm(1, listOf(opponentLibraryCard))))
 
             val revealedHand =
@@ -164,6 +167,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("a granted look names every seat that may look; a one-viewer candidate still needs a request") {
+            // protocol: IdentityAndZones.hidden-identity
             val revealedTop =
                 opponentLibraryCard
                     .toBuilder()
@@ -179,6 +183,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("a seeded baseline gives the seat it was delivered to its zone viewers and face-down objects") {
+            // protocol: IdentityAndZones.hidden-identity, ResolutionStart.grpid
             val revealedHand =
                 ZoneInfo
                     .newBuilder()
@@ -231,6 +236,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("an unexplained identity is reported at the next request without a batch end") {
+            // protocol: IdentityAndZones.hidden-identity
             val checker = InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
             checker.process(gsm(1, listOf(opponentLibraryCard)))
             checker.process(gsm(2))
@@ -241,6 +247,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("a request to one seat explains nothing another seat receives") {
+            // protocol: IdentityAndZones.hidden-identity
             violations(listOf(groupReq(201, seat = 2), gsm(1, listOf(opponentLibraryCard)))) shouldHaveSize 1
         }
     })

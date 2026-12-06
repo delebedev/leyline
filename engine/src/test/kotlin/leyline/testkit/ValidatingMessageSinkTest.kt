@@ -92,6 +92,7 @@ class ValidatingMessageSinkTest :
         ) = selectedSink(InvariantSelection.only(reason, *checks))
 
         test("default strict sink rejects persistent packet conflicts") {
+            // protocol: Messages.persistent-id-once
             val row = annotation(42, AnnotationType.DamagedThisTurn)
             val malformed =
                 listOf(
