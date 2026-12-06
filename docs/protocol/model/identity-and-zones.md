@@ -84,7 +84,20 @@ Battlefield zone.
 A zone the recipient cannot see into still lists every member in
 `objectInstanceIds`. That is how the client shows the size of an opponent's
 hand or library. A member carries card identity for that viewer only while it
-is revealed.
+is revealed. A member is revealed to a seat in these cases, and only these:
+
+- the zone's `viewers` list that seat, as for a revealed hand;
+- the object's own `viewers` list that seat along with the zone's owner, as
+  for a granted look;
+- a request sent to that seat offers the object, as a search does. The
+  request is the latest one sent to that seat before the GSM, or the next one
+  sent to it after the GSM in the same batch, the usual order when a GSM sets
+  up a request.
+
+A member sent with `grpId` 0 carries no card identity, and a `RevealedCard`
+object is itself a reveal, so neither needs one of these cases. A seat's own
+library is also hidden from it, but the cases above, and the check that
+enforces them, cover only zones that belong to another seat.
 
 ## Instance identity over time
 
@@ -115,10 +128,16 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
 - <a id="IdentityAndZones.stack-top-first"></a>**IdentityAndZones.stack-top-first.**
   The Stack zone's `objectInstanceIds` `MUST` list the top object first, with
   spells and abilities interleaved in stack order.
-- <a id="IdentityAndZones.hidden-members"></a>**IdentityAndZones.hidden-members.**
+- <a id="IdentityAndZones.hidden-listing"></a>**IdentityAndZones.hidden-listing.**
   A zone whose members the recipient cannot see `MUST` still list every
-  member in `objectInstanceIds`, and `MUST NOT` send that viewer a game object
-  with the member's card identity unless the member is revealed to it.
+  member in `objectInstanceIds`.
+- <a id="IdentityAndZones.hidden-identity"></a>**IdentityAndZones.hidden-identity.**
+  A GSM `MUST NOT` send the recipient a game object with the card identity of
+  a member of another seat's zone it cannot see, unless that member is
+  revealed to it.
+- <a id="IdentityAndZones.private-viewers"></a>**IdentityAndZones.private-viewers.**
+  A game object with `visibility` `Private` `MUST` list the recipient in its
+  `viewers`.
 - <a id="IdentityAndZones.limbo-retires"></a>**IdentityAndZones.limbo-retires.**
   When `ObjectIdChanged` replaces an object's ID, the old ID `MUST` appear in
   the Limbo zone's `objectInstanceIds`, with no `ZoneTransfer` for the

@@ -205,7 +205,7 @@ GroupReq.source-card
 Harmonize.accepted
 Harmonize.creature-choice
 Harmonize.offer
-IdentityAndZones.hidden-members
+IdentityAndZones.hidden-listing
 IdentityAndZones.limbo-retires
 IdentityAndZones.stack-top-first
 IdentityAndZones.zone-ids

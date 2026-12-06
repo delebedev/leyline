@@ -63,6 +63,7 @@ class ViewerIdentityCheckTest :
                 .map { it.message }
 
         test("a private object whose viewers exclude the receiving seat fails") {
+            // protocol: IdentityAndZones.private-viewers
             val found =
                 violations(
                     listOf(
@@ -83,6 +84,34 @@ class ViewerIdentityCheckTest :
                 found shouldHaveSize 1
                 found.first() shouldContain "private object 201"
             }
+        }
+
+        test("a message addressed to both seats is checked for each of them") {
+            // protocol: IdentityAndZones.private-viewers
+            val bothSeats =
+                gsm(1, listOf(opponentLibraryCard.toBuilder().setZoneId(ZoneIds.BATTLEFIELD).build()))
+                    .toBuilder()
+                    .addSystemSeatIds(2)
+                    .build()
+            val found = violations(listOf(bothSeats))
+            assertSoftly {
+                found shouldHaveSize 1
+                found.first() shouldContain "seat 2 received private object 201"
+            }
+        }
+
+        test("a notice sent to both seats does not settle a seat's pending identity") {
+            // protocol: IdentityAndZones.hidden-identity
+            val notice =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.PromptReq)
+                    .addSystemSeatIds(2)
+                    .addSystemSeatIds(1)
+                    .build()
+            violations(
+                listOf(gsm(1, listOf(opponentLibraryCard)), notice, groupReq(201)),
+            ).shouldBeEmpty()
         }
 
         test("an annotation grpid keeps the face-down identity the seat was shown") {
@@ -115,6 +144,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("another seat's hidden card needs a request to the seat or a zone that lists it as viewer") {
+            // protocol: IdentityAndZones.hidden-identity
             val unexplained = violations(listOf(gsm(1, listOf(opponentLibraryCard))))
 
             val revealedHand =
@@ -164,6 +194,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("a granted look names every seat that may look; a one-viewer candidate still needs a request") {
+            // protocol: IdentityAndZones.hidden-identity
             val revealedTop =
                 opponentLibraryCard
                     .toBuilder()
@@ -179,6 +210,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("a seeded baseline gives the seat it was delivered to its zone viewers and face-down objects") {
+            // protocol: IdentityAndZones.hidden-identity, ResolutionStart.grpid
             val revealedHand =
                 ZoneInfo
                     .newBuilder()
@@ -231,6 +263,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("an unexplained identity is reported at the next request without a batch end") {
+            // protocol: IdentityAndZones.hidden-identity
             val checker = InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
             checker.process(gsm(1, listOf(opponentLibraryCard)))
             checker.process(gsm(2))
@@ -241,6 +274,7 @@ class ViewerIdentityCheckTest :
         }
 
         test("a request to one seat explains nothing another seat receives") {
+            // protocol: IdentityAndZones.hidden-identity
             violations(listOf(groupReq(201, seat = 2), gsm(1, listOf(opponentLibraryCard)))) shouldHaveSize 1
         }
     })

@@ -138,6 +138,7 @@ class InvariantCheckerTest :
             Triple("persistent emit and delete overlap", listOf(persistentRow), listOf(42)),
         )) {
             test("default checker rejects $name") {
+                // protocol: Messages.persistent-id-once
                 val checker = InvariantChecker()
                 val packet =
                     gsm(1, emptyList())

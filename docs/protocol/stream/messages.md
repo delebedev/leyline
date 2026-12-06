@@ -122,6 +122,11 @@ durable state that stays in the game state until its ID is listed in
 appear on either rail; the rail belongs to each emission. Order within the
 transient array is specified by [annotation ordering](annotation-ordering.md).
 
+Within one GSM a persistent annotation ID appears once: as a row, which
+creates or restates it, or as a retirement. A later GSM may restate the same
+ID with new members or details, and a `Full` snapshot restates every live
+row.
+
 ## Queued state
 
 `QueuedGameStateMessage` carries an ordinary GSM payload. It shows the
@@ -163,6 +168,9 @@ seat's behalf, so the client can reconcile an action it did not submit.
 - <a id="Messages.connect-seat"></a>**Messages.connect-seat.** The
   `ConnectResp` message's `systemSeatIds` `MUST` contain exactly one value,
   the recipient's seat.
+- <a id="Messages.persistent-id-once"></a>**Messages.persistent-id-once.**
+  A GSM `MUST` name each persistent annotation ID at most once across
+  `persistentAnnotations` and `diffDeletedPersistentAnnotationIds` together.
 - <a id="Messages.action-rail-envelope"></a>**Messages.action-rail-envelope.**
   Every `GameStateMessage.actions` row `MUST` be an `ActionInfo` with a
   `seatId`, and `MUST NOT` be a `Pass` or `FloatMana` action.
