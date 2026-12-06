@@ -307,25 +307,29 @@ internal object CopilotProposalRealizer {
                 )
 
             is SimDecision.OptionalCost ->
-                withResponses(
-                    base("optional_cost", promptType, seat).copy(ctoId = decision.ctoId, responseIds = listOf(decision.ctoId)),
-                    listOf(
-                        message(ClientMessageType.CastingTimeOptionsResp_097b, gsId, seat, respId) {
-                            setCastingTimeOptionsResp(
-                                CastingTimeOptionsResp.newBuilder().setCastingTimeOptionResp(
-                                    if (decision.ctoId == 0) {
-                                        CastingTimeOptionResp.newBuilder().setCastingTimeOptionType(CastingTimeOptionType.Done)
-                                    } else {
-                                        CastingTimeOptionResp
-                                            .newBuilder()
-                                            .setCtoId(decision.ctoId)
-                                            .setCastingTimeOptionType(CastingTimeOptionType.Kicker)
-                                    },
-                                ),
-                            )
-                        },
-                    ),
-                )
+                if (decision.ctoId != 0 && decision.type !in SimDecision.OptionalCost.TYPES) {
+                    unrealizable(promptType, seat, "optional cost row ${decision.ctoId} has type ${decision.type}, not an optional cost")
+                } else {
+                    withResponses(
+                        base("optional_cost", promptType, seat).copy(ctoId = decision.ctoId, responseIds = listOf(decision.ctoId)),
+                        listOf(
+                            message(ClientMessageType.CastingTimeOptionsResp_097b, gsId, seat, respId) {
+                                setCastingTimeOptionsResp(
+                                    CastingTimeOptionsResp.newBuilder().setCastingTimeOptionResp(
+                                        if (decision.ctoId == 0) {
+                                            CastingTimeOptionResp.newBuilder().setCastingTimeOptionType(CastingTimeOptionType.Done)
+                                        } else {
+                                            CastingTimeOptionResp
+                                                .newBuilder()
+                                                .setCtoId(decision.ctoId)
+                                                .setCastingTimeOptionType(decision.type)
+                                        },
+                                    ),
+                                )
+                            },
+                        ),
+                    )
+                }
 
             is SimDecision.CastingTimeX ->
                 withResponses(

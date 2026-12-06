@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import kotlinx.serialization.Serializable
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -23,7 +24,7 @@ data class SuppliedDecision(
     val card: Int? = null,
     val abilityGrpId: Int? = null,
     val alternativeGrpId: Int? = null,
-    /** Selected ids for target (one target group), attack, select_n, pay_cost, search, order. */
+    /** Selected ids for target (one target group), attack, select_n, pay_cost, search, order; the branch for alternate_cost. */
     val targets: List<Int> = emptyList(),
     /** Desired target ids keyed by the target group's targetIdx. */
     val targetGroups: Map<String, List<Int>> = emptyMap(),
@@ -66,7 +67,6 @@ internal object SuppliedDecisionMapper {
     /** Intents a proposal can report that the supplied vocabulary cannot express, with what is missing. */
     private val inexpressibleIntents =
         mapOf(
-            "alternate_cost" to "the chosen branch of an alternate cost",
             "group" to "the cards placed in each group",
             "assign_damage" to "per-recipient damage assignments with their bounds",
             "card_name" to "a card name",
@@ -95,6 +95,7 @@ internal object SuppliedDecisionMapper {
             put("modal", setOf(GREMessageType.CastingTimeOptionsReq_695e))
             put("mana_type", setOf(GREMessageType.CastingTimeOptionsReq_695e))
             put("optional_cost", setOf(GREMessageType.CastingTimeOptionsReq_695e))
+            put("alternate_cost", setOf(GREMessageType.CastingTimeOptionsReq_695e))
             put("numeric", setOf(GREMessageType.NumericInputReq_695e, GREMessageType.CastingTimeOptionsReq_695e))
             put("optional_action", setOf(GREMessageType.OptionalActionMessage_695e))
             put("distribute", setOf(GREMessageType.DistributionReq_695e))
@@ -130,7 +131,8 @@ internal object SuppliedDecisionMapper {
             "modal" -> modal(supplied)
             "mana_type" -> manaTypes(supplied)
             "numeric" -> numeric(supplied, prompt)
-            "optional_cost" -> supplied.ctoId?.let { decision(SimDecision.OptionalCost(it)) } ?: missing(intent, "ctoId")
+            "optional_cost" -> optionalCost(supplied, prompt)
+            "alternate_cost" -> alternateCost(supplied, prompt)
             "optional_action" -> supplied.accept?.let { decision(SimDecision.OptionalAction(it)) } ?: missing(intent, "accept")
             "auto_tap" -> supplied.ctoId?.let { decision(SimDecision.AutoTapPayment(it)) } ?: missing(intent, "ctoId")
             "distribute" -> distribute(supplied)
@@ -219,6 +221,46 @@ internal object SuppliedDecisionMapper {
                 choice.ctoId to color
             }
         return decision(SimDecision.ManaTypeChoices(choices))
+    }
+
+    /** Pays the cost on the named optional-cost row with that row's type, or declines it with `ctoId` 0. */
+    private fun optionalCost(
+        supplied: SuppliedDecision,
+        prompt: GREToClientMessage,
+    ): SuppliedMapping {
+        val ctoId = supplied.ctoId ?: return missing("optional_cost", "ctoId")
+        val rows = prompt.castingTimeOptionsReq.castingTimeOptionReqList
+        if (ctoId == 0) {
+            return if (rows.any { it.castingTimeOptionType == CastingTimeOptionType.Done }) {
+                decision(SimDecision.OptionalCost(0))
+            } else {
+                inexpressible("optional_cost ctoId 0 declines a Done row, which the prompt does not offer")
+            }
+        }
+        val row = rows.firstOrNull { it.ctoId == ctoId } ?: return inexpressible("prompt offers no row with ctoId $ctoId")
+        return when (row.castingTimeOptionType) {
+            in SimDecision.OptionalCost.TYPES -> decision(SimDecision.OptionalCost(ctoId, row.castingTimeOptionType))
+            CastingTimeOptionType.ChooseOrCost ->
+                inexpressible("ctoId $ctoId is a ChooseOrCost row; answer it with alternate_cost and the branch in targets")
+            else -> inexpressible("ctoId $ctoId is a ${row.castingTimeOptionType} row, not an optional cost")
+        }
+    }
+
+    /** Chooses one branch of the named `ChooseOrCost` row by its offered `selectNReq` id. */
+    private fun alternateCost(
+        supplied: SuppliedDecision,
+        prompt: GREToClientMessage,
+    ): SuppliedMapping {
+        val ctoId = supplied.ctoId ?: return missing("alternate_cost", "ctoId")
+        val branch = supplied.targets.singleOrNull() ?: return missing("alternate_cost", "one branch id in targets")
+        val row =
+            prompt.castingTimeOptionsReq.castingTimeOptionReqList
+                .firstOrNull { it.ctoId == ctoId && it.castingTimeOptionType == CastingTimeOptionType.ChooseOrCost }
+                ?: return inexpressible("prompt offers no ChooseOrCost row with ctoId $ctoId")
+        if (branch !in row.selectNReq.idsList) {
+            return inexpressible("ChooseOrCost row $ctoId offers branches ${row.selectNReq.idsList}, not $branch")
+        }
+        return decision(SimDecision.AlternateCost(ctoId, branch))
     }
 
     private fun numeric(

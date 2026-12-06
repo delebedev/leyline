@@ -980,7 +980,7 @@ class ForgeAiPolicy(
         if (!canChooseCastingTimeOptions(msg)) return null
         return chooseManaTypeCastingTimeOptions(msg)?.let { SimDecision.ManaTypeChoices(it) }
             ?: chooseModalCastingTimeOptions(msg)
-            ?: chooseOptionalCastingTimeOptions(msg)?.let { SimDecision.OptionalCost(it) }
+            ?: chooseOptionalCastingTimeOptions(msg)
             ?: chooseXCastingTimeOptions(msg)
     }
 
@@ -1030,7 +1030,7 @@ class ForgeAiPolicy(
         }
     }
 
-    private fun chooseOptionalCastingTimeOptions(msg: GREToClientMessage): Int? {
+    private fun chooseOptionalCastingTimeOptions(msg: GREToClientMessage): SimDecision.OptionalCost? {
         val options = msg.castingTimeOptionsReq.castingTimeOptionReqList
         if (!isSingleOptionalCostCto(options)) return null
         val costOption = options.first { !it.isRequired }
@@ -1040,7 +1040,11 @@ class ForgeAiPolicy(
         val optionalCosts = GameActionUtil.getOptionalCostValues(sa)
         if (optionalCosts.size != 1) return null
         val chosen = askAi("chooseOptionalCosts") { aiController.chooseOptionalCosts(sa, optionalCosts) } ?: return null
-        return if (optionalCostChosen(chosen, optionalCosts.single())) costOption.ctoId else 0
+        return if (optionalCostChosen(chosen, optionalCosts.single())) {
+            SimDecision.OptionalCost(costOption.ctoId, costOption.castingTimeOptionType)
+        } else {
+            SimDecision.OptionalCost(0)
+        }
     }
 
     private fun chooseXCastingTimeOptions(msg: GREToClientMessage): SimDecision.CastingTimeX? {

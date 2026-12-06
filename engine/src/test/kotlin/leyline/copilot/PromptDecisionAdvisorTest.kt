@@ -520,6 +520,7 @@ class PromptDecisionAdvisorTest :
                             ),
                     ).build()
             PromptDecisionValidator.isValid(requiredCastingChoice, SimDecision.OptionalCost(ctoId = 0)) shouldBe false
+            PromptDecisionValidator.isValid(requiredCastingChoice, SimDecision.OptionalCost(2, CastingTimeOptionType.Kicker)) shouldBe false
         }
 
         test("passing and declaring attackers validate against the request's offers") {

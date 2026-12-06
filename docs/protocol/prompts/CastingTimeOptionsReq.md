@@ -126,6 +126,13 @@ abandon the cast or activation, or `UndoReq`.
   The server `MUST` accept a hybrid payment answer that carries one
   `castingTimeOptionResps` entry per `ManaType` row, matched by `ctoId`, each
   naming one of that row's `manaColors`.
+- <a id="CastingTimeOptionsReq.resp-cost-type"></a>**CastingTimeOptionsReq.resp-cost-type.**
+  A response that pays an optional cost `MUST` carry the cost row's
+  `ctoId` and repeat that row's `castingTimeOptionType`.
+- <a id="CastingTimeOptionsReq.resp-branch"></a>**CastingTimeOptionsReq.resp-branch.**
+  A response to an alternative-cost branch `MUST` carry `ChooseOrCost`, the
+  row's `ctoId` and `selectNResp.ids` naming one of the row's
+  `selectNReq.ids`.
 - <a id="CastingTimeOptionsReq.resp-cost-ctoid"></a>**CastingTimeOptionsReq.resp-cost-ctoid.**
   On every family except modes, the server `MUST` identify the answered row
   by the response's `ctoId`. A `Done` response carries no `ctoId` and is

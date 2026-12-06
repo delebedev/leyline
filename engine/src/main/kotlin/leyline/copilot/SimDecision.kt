@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
@@ -167,10 +168,26 @@ internal sealed interface SimDecision {
         override val kind: String = "optional-action"
     }
 
+    /**
+     * Pays the optional cost on row [ctoId], answered with the row's own [type]
+     * (protocol: CastingTimeOptionsReq.resp-cost-type). `ctoId` 0 declines with `Done`.
+     */
     data class OptionalCost(
         val ctoId: Int,
+        val type: CastingTimeOptionType = CastingTimeOptionType.Done,
     ) : SimDecision {
         override val kind: String = "optional-cost"
+
+        companion object {
+            /** Row types of the optional-cost family; each answer repeats its row's type. */
+            val TYPES =
+                setOf(
+                    CastingTimeOptionType.Kicker,
+                    CastingTimeOptionType.AdditionalCost,
+                    CastingTimeOptionType.Bargain,
+                    CastingTimeOptionType.Casualty,
+                )
+        }
     }
 
     data class CastingTimeX(

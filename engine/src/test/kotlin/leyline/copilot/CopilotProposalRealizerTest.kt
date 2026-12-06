@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -219,7 +220,7 @@ class CopilotProposalRealizerTest :
         test("optional-cost → optional_cost intent with ctoId") {
             val p =
                 CopilotProposalRealizer.realize(
-                    SimDecision.OptionalCost(ctoId = 7),
+                    SimDecision.OptionalCost(ctoId = 7, type = CastingTimeOptionType.Kicker),
                     GREMessageType.CastingTimeOptionsReq_695e,
                     seat = 1,
                     resolve,
