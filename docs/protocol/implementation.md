@@ -698,6 +698,14 @@ grouped by family, then by entity.
   - Leyline: sets `alternativeSourceZcid` to the permanent's own instance ID on
     every offer.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
+- **`compat`** — [Special_TurnFaceUp.offer](actions/Special_TurnFaceUp.md#Special_TurnFaceUp.offer), ordinary manifest
+  - Contract: `alternativeGrpId` names the per-card turn-face-up ability; the
+    ability that turns an ordinarily manifested creature card face up for its
+    mana cost is not known.
+  - Leyline: names the manifest dread ability (`351`) on that offer, as it
+    does for a manifest-dreaded card. A manifested card with morph gets a
+    second offer naming its own morph ability at its morph cost.
+  - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
 
 ### Designation exceptions
 
@@ -1200,6 +1208,13 @@ grouped by family, then by entity.
   - Leyline: publishes no row for a face-down permanent with morph or
     megamorph. Its `isFacedown` object and `SpecialTurnFaceUp` offer carry
     the state.
+  - Owner: `PersistentFeedBuilder`
+- **`compat`** — [Open points](annotations/FaceDown.md#open-points), manifest
+  - Contract: the ordinary manifest path's `REASON` and `abilityGrpId` are
+    unknown.
+  - Leyline: publishes no row for a permanent manifested by an effect other
+    than manifest dread. Its `isFacedown` object and `SpecialTurnFaceUp` offer
+    carry the state.
   - Owner: `PersistentFeedBuilder`
 
 #### InstanceRevealedToOpponent
