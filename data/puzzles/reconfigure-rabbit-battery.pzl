@@ -3,7 +3,7 @@ Name:Reconfigure Rabbit Battery
 Goal:Win
 Turns:4
 Difficulty:Easy
-Description:Attach Rabbit Battery to Grizzly Bears, then unattach it.
+Description:Attach Rabbit Battery to Grizzly Bears, move it to Raging Goblin, then unattach it.
 
 [state]
 ActivePlayer=Human
@@ -11,6 +11,6 @@ ActivePhase=Main1
 HumanLife=20
 AILife=20
 
-humanbattlefield=Rabbit Battery;Grizzly Bears;Mountain;Mountain
+humanbattlefield=Rabbit Battery;Grizzly Bears;Raging Goblin;Mountain;Mountain;Mountain
 humanlibrary=Mountain;Mountain;Mountain
 ailibrary=Mountain;Mountain;Mountain

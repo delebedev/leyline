@@ -93,7 +93,7 @@ class PriorityActionCandidates internal constructor(
             includeMana: Boolean = true,
         ): CardCandidates {
             val landAbility =
-                if (card.isLand) {
+                if (isPlayableAsLand(card)) {
                     getPlayableLandAbility(card, player)
                 } else {
                     null

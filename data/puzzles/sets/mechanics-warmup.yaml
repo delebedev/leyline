@@ -136,7 +136,7 @@ scenarios:
             - stack_empty: true
       - wait:
           action: { type: activate, card: Rabbit Battery }
-      - activate: { card: Rabbit Battery, ability_index: 0 }
+      - activate: { card: Rabbit Battery, ability_index: 1 }
       - resolve_stack: {}
       - expect:
           all:

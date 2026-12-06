@@ -1,5 +1,6 @@
 package leyline.bridge
 
+import forge.card.CardStateName
 import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameEntity
@@ -268,6 +269,13 @@ fun buildMdfcBackLandAbility(card: Card): LandAbility? {
     return LandAbility(card, backState)
 }
 
+/**
+ * Whether [card] is a land for a land play. A face-down card (one exiled face
+ * down with a play permission) is judged by its own characteristics, which its
+ * face-down state hides.
+ */
+fun isPlayableAsLand(card: Card): Boolean = card.isLand || card.isFaceDown && card.getState(CardStateName.Original).type.isLand
+
 fun getPlayableLandAbility(
     card: Card,
     player: Player,
@@ -319,16 +327,12 @@ fun getNonManaActivatedAbilities(
             ability.isTurnFaceUp && card.isFaceDown && card.isInZone(ZoneType.Battlefield)
         if (!ability.isActivatedAbility && !isSpecialTurnFaceUp && !CompanionAction.matches(ability)) continue
         if (ability.isManaAbility()) continue
-        if (isReconfigureAttach(ability) && card.isAttachedToEntity) continue
         if (isReconfigureUnattach(ability) && !card.isAttachedToEntity) continue
         abilities.add(ability)
         abilities.addAll(GameActionUtil.getAlternativeCosts(ability, player, false))
     }
     return abilities
 }
-
-private fun isReconfigureAttach(ability: SpellAbility): Boolean =
-    ability.api == ApiType.Attach && ability.getParam("PrecostDesc") == "Reconfigure"
 
 private fun isReconfigureUnattach(ability: SpellAbility): Boolean =
     ability.api == ApiType.Unattach && ability.getParam("PrecostDesc") == "Reconfigure"
