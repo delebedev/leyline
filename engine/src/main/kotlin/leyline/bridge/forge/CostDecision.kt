@@ -44,6 +44,23 @@ class CostDecision(
         private val log = LoggerFactory.getLogger(CostDecision::class.java)
     }
 
+    /**
+     * "Remove all [counters] from this": Forge confirms through a desktop input,
+     * so the confirmation goes to [PlayerControllerHuman.confirmPayment] like the
+     * fixed-amount branch. Every counter of the named kind comes off; none at all
+     * is a valid payment of zero, as in Forge's own decision. Forge scripts
+     * always name the kind for an "All" cost.
+     */
+    override fun visit(cost: CostRemoveCounter): PaymentDecision? {
+        val counter = cost.counter
+        if (!cost.payCostFromSource() || cost.amount != "All" || counter == null) return super.visit(cost)
+        val prompt = Localizer.getInstance().getMessage("lblRemoveAllCountersConfirm") + " (${counter.name})"
+        if (!controller.confirmPayment(cost, prompt, ability)) return null
+        val counterTable = GameEntityCounterTable()
+        counterTable.put(null, source, counter, source.getCounters(counter))
+        return PaymentDecision.counters(counterTable)
+    }
+
     override fun visit(cost: CostRemoveAnyCounter): PaymentDecision? {
         if (isGroundedGatherCounters(cost)) return gatherCounters(cost)
         return visitResidualCounterCost(cost)
