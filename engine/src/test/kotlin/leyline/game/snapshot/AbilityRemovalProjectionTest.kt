@@ -8,6 +8,7 @@ import forge.game.combat.CombatUtil
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.game.data.KeywordAbilityIds
@@ -100,6 +101,28 @@ class AbilityRemovalProjectionTest :
                 obj.uniqueAbilitiesList.map { it.grpId } shouldBe emptyList()
                 row.affectedIdsList shouldBe listOf(board.iid(serra))
                 row.detailsList.first().valueStringList shouldBe listOf("all")
+            }
+        }
+
+        test("a face-down permanent that loses one keyword publishes no row naming the hidden card's abilities") {
+            val board = startPuzzleAtMain1(FACE_DOWN_TETHER_PUZZLE)
+            board.gameStart()
+            val serra = board.human.battlefield.card("Serra Angel")
+            serra.turnFaceDown() shouldBe true
+            serra.setCloaked(
+                board.human.battlefield
+                    .card("Sky Tether")
+                    .spellAbilities
+                    .first(),
+            )
+            val gsm = board.snapshotDiff(checkSba = true) {}
+            val full = board.bridge.viewerProjectionCursor().fullState!!
+            assertSoftly {
+                serra.hasKeyword("Flying") shouldBe false
+                board.projected(serra).isFacedown shouldBe true
+                board.projected(serra).uniqueAbilitiesList.map { it.grpId } shouldNotContain FLYING_GRP_ID
+                (gsm.persistentAnnotationsList + full.persistentAnnotationsList)
+                    .none { AnnotationType.RemoveAbility in it.typeList && board.iid(serra) in it.affectedIdsList } shouldBe true
             }
         }
 
@@ -242,6 +265,21 @@ private const val FACE_DOWN_SLUDGE_PUZZLE = """
     AILife=20
     humanhand=Sludge Monster
     humanbattlefield=Serra Angel|Id:1;Presence of Gond|AttachedTo:1
+    humanlibrary=Plains;Plains
+    ailibrary=Forest;Forest
+"""
+
+private const val FACE_DOWN_TETHER_PUZZLE = """
+    [metadata]
+    Name:Face-down Keyword Removal Capture
+    Goal:Demo
+    Turns:3
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanbattlefield=Serra Angel|Id:1;Sky Tether|AttachedTo:1
     humanlibrary=Plains;Plains
     ailibrary=Forest;Forest
 """

@@ -1517,6 +1517,16 @@ grouped by family, then by entity.
     neither `TurnPermanent` nor the accepted `UserActionTaken`, as recorded
     under `Special_TurnFaceUp`.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
+- **`compat`** — [Disguise.envelope](mechanics/Disguise.md#Disguise.envelope), face-down permanent that loses its abilities
+  - Contract: a face-down disguised object carries exactly one
+    `uniqueAbilities` entry, `141939`; the branch where the permanent has lost
+    its abilities is not known.
+  - Leyline: omits the Ward {2} entry, as for a cloaked permanent, while an
+    all-abilities, all-nonmana or Ward removal applies, so the object carries
+    no `uniqueAbilities` entry. It publishes `RemoveAbility` `all` for an
+    all-abilities removal and no row for a keyword removal, as recorded under
+    `RemoveAbility`.
+  - Owner: `ObjectMapper.buildFaceDownObject`
 
 #### EmpowerJace
 
