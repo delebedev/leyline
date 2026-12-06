@@ -3,11 +3,14 @@ package leyline.copilot
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.SimClientTag
 import leyline.bridge.types.SeatId
 import leyline.testkit.MatchFlowHarness
+import wotc.mtgo.gre.external.messaging.Messages.AutoPassPriority
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
@@ -16,7 +19,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /**
- * Supplied decisions for the choices made while casting a spell, realized
+ * Supplied decisions for the choices made while casting a spell, its payment
+ * and the priority after it, realized
  * against a live game and delivered as the endpoint's caller would send them.
  */
 @Suppress("MissingAssertSoftly", "TierPlacementCheck") // The supplied responses drive the session's own cast loop.
@@ -148,6 +152,112 @@ class SuppliedCastDecisionTest :
                     "ctoId 3 is a Modal_a7b4 row, not an optional cost"
             }
         }
+        test("a supplied perform on a mana payment picks one offered payment action") {
+            withHarness(MatchFlowHarness()) {
+                connectAndKeepPuzzleText(SUPPLIED_WATERBEND_PUZZLE)
+                val merfolk = human.battlefield.iid("Coral Merfolk")
+
+                fun deliver(supplied: SuppliedDecision): CopilotProposal {
+                    val proposal = matchSession().copilotRealize(supplied)
+                    send(proposal.decodedResponses().single())
+                    drainSink()
+                    return proposal
+                }
+
+                castSpellByName("Ruinous Waterbending").shouldBeTrue()
+                val waterbend =
+                    pendingPrompt()
+                        .shouldNotBeNull()
+                        .castingTimeOptionsReq.castingTimeOptionReqList
+                        .single { it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost }
+                deliver(SuppliedDecision(intent = "optional_cost", ctoId = waterbend.ctoId))
+                val payment = pendingPrompt().shouldNotBeNull()
+                payment.type shouldBe GREMessageType.PayCostsReq_695e
+                val offered =
+                    payment.payCostsReq.paymentActions.actionsList
+                        .single { it.instanceId == merfolk }
+
+                matchSession().copilotRealize(SuppliedDecision(intent = "perform", card = 999_999)).reason shouldBe
+                    "prompt offers no perform action for card 999999"
+                matchSession().copilotRealize(SuppliedDecision(intent = "perform", card = merfolk, holdPriority = true)).reason shouldBe
+                    "holdPriority applies to an action offered at priority, not perform on PayCostsReq_695e"
+                val proposal = deliver(SuppliedDecision(intent = "perform", card = merfolk))
+                proposal.intent shouldBe "perform"
+                proposal
+                    .decodedResponses()
+                    .single()
+                    .performActionResp.actionsList shouldBe listOf(offered)
+
+                // protocol: PayCostsReq.mana-step
+                val remaining = pendingPrompt().shouldNotBeNull()
+                assertSoftly {
+                    remaining.type shouldBe GREMessageType.PayCostsReq_695e
+                    remaining.gameStateId shouldNotBe payment.gameStateId
+                    remaining.payCostsReq.paymentActions.actionsList
+                        .map { it.instanceId } shouldNotContain merfolk
+                    remaining.payCostsReq.manaCostList.sumOf { it.count } shouldBe
+                        payment.payCostsReq.manaCostList.sumOf { it.count } - 1
+                }
+
+                listOf(
+                    "Grizzly Bears",
+                    "Sol Ring",
+                    "Manalith",
+                ).forEach { deliver(SuppliedDecision(intent = "perform", card = human.battlefield.iid(it))) }
+                deliver(SuppliedDecision(intent = "pass"))
+                passUntilResolved(maxPasses = 8)
+                human.graveyard.card("Ruinous Waterbending").shouldNotBeNull()
+                human.graveyard.card("Coral Merfolk").shouldNotBeNull()
+            }
+        }
+
+        test("a supplied cast that holds priority keeps the seat's window over its own spell") {
+            fun MatchFlowHarness.castBears(holdPriority: Boolean?) {
+                connectAndKeepPuzzleText(SUPPLIED_HOLD_PUZZLE)
+                val cast =
+                    matchSession().copilotRealize(
+                        SuppliedDecision(intent = "cast", card = human.hand.iid("Grizzly Bears"), holdPriority = holdPriority),
+                    )
+                cast.holdPriority shouldBe holdPriority?.takeIf { it }
+                val response = cast.decodedResponses().single()
+                response.performActionResp.autoPassPriority shouldBe
+                    if (holdPriority == true) AutoPassPriority.No_a099 else AutoPassPriority.None_a099
+                send(response)
+                drainSink()
+                pendingPrompt().shouldNotBeNull().type shouldBe GREMessageType.ActionsAvailableReq_695e
+            }
+
+            // protocol: Priority.action-hold
+            withHarness(MatchFlowHarness()) {
+                castBears(holdPriority = true)
+                game().stack.size() shouldBe 1
+                game()
+                    .stack
+                    .first()
+                    .sourceCard.name shouldBe "Grizzly Bears"
+            }
+            withHarness(MatchFlowHarness()) {
+                connectAndKeepPuzzleText(SUPPLIED_HOLD_TARGET_PUZZLE)
+                val cast =
+                    matchSession().copilotRealize(
+                        SuppliedDecision(intent = "cast", card = human.hand.iid("Shock"), holdPriority = true),
+                    )
+                send(cast.decodedResponses().single())
+                drainSink()
+                pendingPrompt().shouldNotBeNull().type shouldBe GREMessageType.SelectTargetsReq_695e
+                selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
+                pendingPrompt().shouldNotBeNull().type shouldBe GREMessageType.ActionsAvailableReq_695e
+                game()
+                    .stack
+                    .first()
+                    .sourceCard.name shouldBe "Shock"
+            }
+            withHarness(MatchFlowHarness()) {
+                castBears(holdPriority = null)
+                game().stack.isEmpty.shouldBeTrue()
+                human.battlefield.card("Grizzly Bears").shouldNotBeNull()
+            }
+        }
     })
 
 private val SUPPLIED_BLIGHT_BRANCH_PUZZLE =
@@ -169,4 +279,65 @@ private val SUPPLIED_BLIGHT_BRANCH_PUZZLE =
     humanlibrary=Swamp
     aibattlefield=Centaur Courser
     ailibrary=Mountain
+    """.trimIndent()
+
+private val SUPPLIED_WATERBEND_PUZZLE =
+    """
+    [metadata]
+    Name:Supplied Waterbend Payment
+    Goal:Win
+    Turns:2
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Ruinous Waterbending
+    humanbattlefield=Swamp;Swamp;Swamp;Coral Merfolk;Grizzly Bears;Sol Ring;Manalith
+    humanlibrary=Swamp;Swamp;Swamp
+    ailibrary=Mountain;Mountain;Mountain
+    """.trimIndent()
+
+private val SUPPLIED_HOLD_PUZZLE =
+    """
+    [metadata]
+    Name:Supplied Hold Priority
+    Goal:Win
+    Turns:2
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Grizzly Bears;Forest
+    humanbattlefield=Forest;Forest
+    humanlibrary=Forest;Forest
+    ailibrary=Mountain;Mountain
+    """.trimIndent()
+
+private val SUPPLIED_HOLD_TARGET_PUZZLE =
+    """
+    [metadata]
+    Name:Supplied Hold Priority With A Target
+    Goal:Win
+    Turns:2
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Shock;Mountain
+    humanbattlefield=Mountain
+    humanlibrary=Mountain;Mountain
+    aibattlefield=Raging Goblin
+    ailibrary=Mountain;Mountain
     """.trimIndent()

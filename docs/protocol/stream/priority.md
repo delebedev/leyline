@@ -158,6 +158,10 @@ including the opponent's main phases and the seat's own stack objects.
   `MUST NOT` send the seat an `ActionsAvailableReq` in the upkeep, draw,
   combat damage or end of combat step while the seat's `Opponents` stop for
   that step is Clear.
+- <a id="Priority.action-hold"></a>**Priority.action-hold.** When a cast
+  submitted in a `PerformActionResp` with `autoPassPriority=No` completes,
+  after its targets and payment, the server `MUST` send the casting seat an
+  `ActionsAvailableReq` while the spell is still on the stack.
 - <a id="Priority.yield-turn"></a>**Priority.yield-turn.** *(provisional)*
   Grounded for passing the turn: `autoPassOption=UnlessOpponentAction` applies
   to the turn named by `SetSettingsReq.turnNumber`, and the next
@@ -181,8 +185,8 @@ including the opponent's main phases and the seat's own stack objects.
 
 - Is a transient stop reported Clear when its step is reached or when it is
   left, and does it survive a turn in which its step does not occur?
-- How long does `PerformActionResp.autoPassPriority=No` hold, and does it
-  persist across unrelated responses?
+- Does `PerformActionResp.autoPassPriority=No` hold past the first window
+  after its action, and does it persist across unrelated responses?
 - Does an opponent's spell end an `UnlessOpponentAction` yield, or does the
   server keep the yield after the response window? Is a `ResolveAll` stack
   yield ended by a new opponent object, and does a trigger of the yielding

@@ -64,7 +64,8 @@ use it to encode a step they have already chosen.
 
 | Intent | Fields |
 | --- | --- |
-| `play_land`, `cast`, `cast_mdfc`, `cast_adventure`, `cast_omen`, `activate`, `perform` | `card`, optional `abilityGrpId` / `alternativeGrpId` to pick one offered action |
+| `play_land`, `cast`, `cast_mdfc`, `cast_adventure`, `cast_omen`, `activate`, `perform` | `card`, optional `abilityGrpId` / `alternativeGrpId` to pick one offered action, optional `holdPriority: true` to keep priority after it |
+| `perform` on a mana payment | `card` of one offered payment action, such as a convoke or waterbend creature, optional `abilityGrpId` |
 | `pass`, `cancel`, `keep_hand`, `choose_starting_player` | none |
 | `target` | `targetGroups` keyed by `targetIdx`, or `targets` for a single target group |
 | `attack` | `targets` (attacker ids) |
@@ -82,7 +83,11 @@ use it to encode a step they have already chosen.
 | `select_replacement` | `replacementEffectId` of an offered row |
 
 Each intent answers only its own prompt types; `cancel` answers any prompt.
-Actions and replacement rows come verbatim from the pending prompt. For
+Actions, payment actions and replacement rows come verbatim from the
+pending prompt. A mana payment answered with `perform` pays one part of the
+cost, and the server sends a new `PayCostsReq` for the rest; answer it with
+another `perform`, or with `pass` to finish paying, as the client's Done
+button does. `auto_tap` needs a solution the prompt offers. For
 target and combat declarations, the result is the next step toward the
 supplied set, the same diff the AI path uses. Repeat the call after each
 re-prompt until it returns the submit step. Unlike the AI path, the supplied

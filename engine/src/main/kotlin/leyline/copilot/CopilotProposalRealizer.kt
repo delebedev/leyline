@@ -4,6 +4,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AssignDamageResp
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
+import wotc.mtgo.gre.external.messaging.Messages.AutoPassPriority
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.CancelActionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionResp
@@ -108,10 +109,10 @@ internal object CopilotProposalRealizer {
         when (decision) {
             is SimDecision.PerformAction ->
                 withResponses(
-                    fromAction(decision.action, promptType, seat, resolve),
+                    fromAction(decision.action, promptType, seat, resolve).copy(holdPriority = true.takeIf { decision.holdPriority }),
                     listOf(
                         message(ClientMessageType.PerformActionResp_097b, gsId, seat, respId) {
-                            setPerformActionResp(PerformActionResp.newBuilder().addActions(decision.action))
+                            setPerformActionResp(performActionResp(decision.action, decision.holdPriority))
                         },
                     ),
                 )
@@ -121,9 +122,7 @@ internal object CopilotProposalRealizer {
                     base("pass", promptType, seat),
                     listOf(
                         message(ClientMessageType.PerformActionResp_097b, gsId, seat, respId) {
-                            setPerformActionResp(
-                                PerformActionResp.newBuilder().addActions(Action.newBuilder().setActionType(ActionType.Pass)),
-                            )
+                            setPerformActionResp(performActionResp(Action.newBuilder().setActionType(ActionType.Pass).build()))
                         },
                     ),
                 )
@@ -698,6 +697,15 @@ internal object CopilotProposalRealizer {
     private fun hexMessages(msgs: List<ClientToGREMessage>): List<String> =
         msgs.map { msg -> msg.toByteArray().joinToString("") { "%02x".format(Locale.ROOT, it) } }
 }
+
+/** One [action]; [holdPriority] keeps priority after it (protocol: Priority.action-hold). */
+private fun performActionResp(
+    action: Action,
+    holdPriority: Boolean = false,
+): PerformActionResp.Builder =
+    PerformActionResp.newBuilder().addActions(action).apply {
+        if (holdPriority) autoPassPriority = AutoPassPriority.No_a099
+    }
 
 /** The proposal for performing one offered [action]. */
 private fun fromAction(
