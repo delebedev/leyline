@@ -52,6 +52,26 @@ class InteractivePromptBridgeTest :
             bridge.history.single().outcome shouldBe PromptCallStatus.NON_INTERACTIVE_SCOPE
         }
 
+        test("zero-timeout bridge defaults a routed prompt and records the default") {
+            val bridge = InteractivePromptBridge(timeoutMs = 0)
+
+            bridge.requestChoice(
+                PromptRequest(
+                    promptType = "choose_one",
+                    message = "Delve how many cards?",
+                    options = listOf("0", "1"),
+                    defaultIndex = 1,
+                    route = ResolvedPromptRoute.ModalChoice(PromptSemantic.ModalChoice),
+                ),
+            ) shouldContainExactly listOf(1)
+
+            assertSoftly {
+                bridge.history.single().outcome shouldBe PromptCallStatus.DEFAULTED_POLICY
+                bridge.history.single().result shouldContainExactly listOf(1)
+                bridge.defaultHistory.single().message shouldBe "Delve how many cards?"
+            }
+        }
+
         test("strict bridge throws on a prompt inside a non-interactive scope") {
             val bridge = InteractivePromptBridge(timeoutMs = null, strict = true)
 

@@ -335,7 +335,7 @@ class InteractivePromptBridge(
 
         val configuredTimeoutMs = timeoutMs
         if (configuredTimeoutMs == 0L) {
-            return listOf(request.defaultIndex)
+            return listOf(request.defaultIndex).also { record(request, PromptCallStatus.DEFAULTED_POLICY, it) }
         }
 
         requestMigratedChoice(request, targetingSa, configuredTimeoutMs)?.let { return it }
