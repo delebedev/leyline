@@ -1269,7 +1269,16 @@ grouped by family, then by entity.
   - Contract: every row names what changed the life total.
   - Leyline: omits `affectorId` when no ability on the stack caused the
     change, for example for a resolving spell's effect, a life cost, or
-    lifelink damage.
+    lifelink damage. It can also name the wrong object: an effect row takes
+    any trigger or ability that resolves later in the frame, else any ability
+    activated earlier in it, and a combat row names the first source that
+    damaged any player, for every damaged seat.
+  - Owner: `AnnotationPipeline`, `CombatAnnotations`
+- **`diverges`** — [AnnotationOrdering.resolution-bracket](stream/annotation-ordering.md#AnnotationOrdering.resolution-bracket), `ModifiedLife` rows without an affector
+  - Contract: an effect's rows sit between its `ResolutionStart` and
+    `ResolutionComplete`.
+  - Leyline: appends a `ModifiedLife` row that has no `affectorId` after the
+    frame's other rows, outside the resolution that changed the life total.
   - Owner: `AnnotationPipeline`
 
 #### ModifiedPower

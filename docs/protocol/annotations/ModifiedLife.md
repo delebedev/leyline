@@ -26,7 +26,7 @@ Transient only. A row is never restated or retired.
 
 | Field | Role |
 |---|---|
-| `affectorId` | What changed the life total: the damage source, the resolving spell or ability instance, the creature whose lifelink damage gained the life, the spell or ability whose cost paid it, or, for life paid as a land enters, the land or the replacement row's `affectorId` (see below). |
+| `affectorId` | What changed the life total: the damage source, the resolving spell or ability instance, the creature whose lifelink damage gained the life, the spell or ability whose cost paid it, or, for life paid as a land enters, the replacement row's `affectorId` (see below). |
 | `affectedIds` | The player, as a one-element list holding the seat number. |
 | `life` | The signed change. |
 
@@ -60,8 +60,8 @@ the GSM.
 
 [DamageDealt](DamageDealt.md) reports the damage; `ModifiedLife` reports its
 effect on the life total, and a player who can't lose life gets the first
-without the second. A player whose total reaches 0 loses the game unless an
-effect says otherwise; `LossOfGame` reports that loss when the game ends.
+without the second. A player whose total is 0 or less loses the game (CR 704.5a)
+unless an effect says otherwise; `LossOfGame` reports that loss when the game ends.
 
 ## Contract
 
@@ -72,6 +72,7 @@ effect says otherwise; `LossOfGame` reports that loss when the game ends.
 
 ## Open points
 
-- When does `affectorId` name a replacement effect rather than an object?
+- Does any life change other than a land's pay-life entry name a
+  replacement effect rather than an object?
 - Does combat damage from several sources to one player produce one row or
   one row per source?
