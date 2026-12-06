@@ -121,8 +121,8 @@ internal object SuppliedDecisionMapper {
         return when (intent) {
             in actionIntents -> offeredAction(supplied, prompt)
             "pass" ->
-                if (prompt.type == GREMessageType.PayCostsReq_695e && prompt.payCostsReq.manaCostCount == 0) {
-                    inexpressible("pass finishes a mana payment; this PayCostsReq asks for no mana")
+                if (prompt.type == GREMessageType.PayCostsReq_695e && prompt.payCostsReq.hasEffectCostReq()) {
+                    inexpressible("pass finishes a mana payment, not an effect cost")
                 } else {
                     decision(SimDecision.PassPriority)
                 }
@@ -145,7 +145,7 @@ internal object SuppliedDecisionMapper {
             "optional_cost" -> optionalCost(supplied, prompt)
             "alternate_cost" -> alternateCost(supplied, prompt)
             "optional_action" -> supplied.accept?.let { decision(SimDecision.OptionalAction(it)) } ?: missing(intent, "accept")
-            "auto_tap" -> supplied.ctoId?.let { decision(SimDecision.AutoTapPayment(it)) } ?: missing(intent, "ctoId")
+            "auto_tap" -> autoTap(supplied, prompt)
             "distribute" -> distribute(supplied)
             "select_replacement" -> replacement(supplied, prompt)
             else -> inexpressible("intent '$intent' has no supplied-decision mapping")
@@ -278,6 +278,16 @@ internal object SuppliedDecisionMapper {
             return inexpressible("ChooseOrCost row $ctoId offers branches ${row.selectNReq.idsList}, not $branch")
         }
         return decision(SimDecision.AlternateCost(ctoId, branch))
+    }
+
+    private fun autoTap(
+        supplied: SuppliedDecision,
+        prompt: GREToClientMessage,
+    ): SuppliedMapping {
+        val index = supplied.ctoId ?: return missing("auto_tap", "ctoId")
+        val offered = prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount
+        if (index !in 0 until offered) return inexpressible("auto_tap solution $index is not among the $offered the prompt offers")
+        return decision(SimDecision.AutoTapPayment(index))
     }
 
     private fun numeric(

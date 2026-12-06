@@ -237,6 +237,22 @@ class SuppliedCastDecisionTest :
                     .sourceCard.name shouldBe "Grizzly Bears"
             }
             withHarness(MatchFlowHarness()) {
+                connectAndKeepPuzzleText(SUPPLIED_HOLD_TARGET_PUZZLE)
+                val cast =
+                    matchSession().copilotRealize(
+                        SuppliedDecision(intent = "cast", card = human.hand.iid("Shock"), holdPriority = true),
+                    )
+                send(cast.decodedResponses().single())
+                drainSink()
+                pendingPrompt().shouldNotBeNull().type shouldBe GREMessageType.SelectTargetsReq_695e
+                selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
+                pendingPrompt().shouldNotBeNull().type shouldBe GREMessageType.ActionsAvailableReq_695e
+                game()
+                    .stack
+                    .first()
+                    .sourceCard.name shouldBe "Shock"
+            }
+            withHarness(MatchFlowHarness()) {
                 castBears(holdPriority = null)
                 game().stack.isEmpty.shouldBeTrue()
                 human.battlefield.card("Grizzly Bears").shouldNotBeNull()
@@ -302,5 +318,26 @@ private val SUPPLIED_HOLD_PUZZLE =
     humanhand=Grizzly Bears;Forest
     humanbattlefield=Forest;Forest
     humanlibrary=Forest;Forest
+    ailibrary=Mountain;Mountain
+    """.trimIndent()
+
+private val SUPPLIED_HOLD_TARGET_PUZZLE =
+    """
+    [metadata]
+    Name:Supplied Hold Priority With A Target
+    Goal:Win
+    Turns:2
+    Difficulty:Easy
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Shock;Mountain
+    humanbattlefield=Mountain
+    humanlibrary=Mountain;Mountain
+    aibattlefield=Raging Goblin
     ailibrary=Mountain;Mountain
     """.trimIndent()

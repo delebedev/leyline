@@ -85,9 +85,9 @@ use it to encode a step they have already chosen.
 Each intent answers only its own prompt types; `cancel` answers any prompt.
 Actions, payment actions and replacement rows come verbatim from the
 pending prompt. A mana payment answered with `perform` pays one part of the
-cost. While part of the cost remains, the server sends a new `PayCostsReq`;
-answer it with another `perform`, with `auto_tap` for the rest, or with
-`pass` to finish paying, as the client's Done button does. For
+cost, and the server sends a new `PayCostsReq` for the rest; answer it with
+another `perform`, or with `pass` to finish paying, as the client's Done
+button does. `auto_tap` needs a solution the prompt offers. For
 target and combat declarations, the result is the next step toward the
 supplied set, the same diff the AI path uses. Repeat the call after each
 re-prompt until it returns the submit step. Unlike the AI path, the supplied

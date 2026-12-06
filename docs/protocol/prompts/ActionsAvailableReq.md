@@ -148,8 +148,8 @@ The batch and response rules shared by every request apply here:
 
 - What selects the prompt ID of a cast-permission window, and which object
   does its `CardId` parameter name for each permission?
-- What does `autoPassPriority` ask the server to do after the submitted
-  action, and does it change which later priority requests are sent?
+- Beyond the first window after the submitted action, does
+  `autoPassPriority` change which priority requests are sent?
 - Which inactive actions carry `disqualifyingSourceId`, and which object does
   it name for each kind of restriction?
 - When does an inactive action carry `shouldStop`?
