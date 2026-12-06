@@ -19,8 +19,9 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
  *   identity in the `grpid` of its resolution annotations until the seat receives it face up.
  * - A card identity in another seat's library, hand or sideboard needs one of: the zone lists
  *   the receiving seat as a viewer (a revealed hand); the object's own viewers list the seat
- *   and the zone's owner (a granted look); or the seat's latest request names the object.
- *   A request settles what it leaves unexplained, and so does the end of the batch.
+ *   and the zone's owner (a granted look); or a request to the seat names the object, the latest
+ *   one before the GSM or the next one after it. A request settles what it leaves unexplained, and
+ *   so does the end of the batch.
  */
 internal class ViewerIdentityCheck {
     private class Unexplained(
@@ -54,7 +55,15 @@ internal class ViewerIdentityCheck {
         msg: GREToClientMessage,
         report: (Int, String) -> Unit,
     ) {
-        val seat = msg.systemSeatIdsList.singleOrNull() ?: return
+        msg.systemSeatIdsList.forEach { seat -> check(msg, seat, report) }
+    }
+
+    /** A message addressed to several seats reaches each of them. */
+    private fun check(
+        msg: GREToClientMessage,
+        seat: Int,
+        report: (Int, String) -> Unit,
+    ) {
         val state = seats.getOrPut(seat, ::SeatState)
         if (!msg.hasGameStateMessage()) {
             if (msg.type in PROMPT_GRE_TYPES) {

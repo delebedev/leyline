@@ -84,10 +84,18 @@ Battlefield zone.
 A zone the recipient cannot see into still lists every member in
 `objectInstanceIds`. That is how the client shows the size of an opponent's
 hand or library. A member carries card identity for that viewer only while it
-is revealed. A member is revealed to a seat when the zone's `viewers` list
-that seat, as for a revealed hand; when the object's own `viewers` list that
-seat along with the zone's owner, as for a granted look; or when the latest
-request sent to that seat offers the object, as a search does.
+is revealed. A member is revealed to a seat in these cases, and only these:
+
+- the zone's `viewers` list that seat, as for a revealed hand;
+- the object's own `viewers` list that seat along with the zone's owner, as
+  for a granted look;
+- a request sent to that seat offers the object, as a search does. The
+  request is the latest one sent to that seat before the GSM, or the next one
+  sent to it after the GSM in the same batch, the usual order when a GSM sets
+  up a request.
+
+A member sent with `grpId` 0 carries no card identity, and a `RevealedCard`
+object is itself a reveal, so neither needs one of these cases.
 
 ## Instance identity over time
 

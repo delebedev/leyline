@@ -86,8 +86,21 @@ class ViewerIdentityCheckTest :
             }
         }
 
+        test("a message addressed to both seats is checked for each of them") {
+            // protocol: IdentityAndZones.private-viewers
+            val bothSeats =
+                gsm(1, listOf(opponentLibraryCard.toBuilder().setZoneId(ZoneIds.BATTLEFIELD).build()))
+                    .toBuilder()
+                    .addSystemSeatIds(2)
+                    .build()
+            val found = violations(listOf(bothSeats))
+            assertSoftly {
+                found shouldHaveSize 1
+                found.first() shouldContain "seat 2 received private object 201"
+            }
+        }
+
         test("an annotation grpid keeps the face-down identity the seat was shown") {
-            // protocol: ResolutionStart.grpid
             val faceDown =
                 GameObjectInfo
                     .newBuilder()
