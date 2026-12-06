@@ -8,6 +8,7 @@ import forge.game.zone.ZoneType
 enum class FaceDownKind {
     Cloak,
     Disguise,
+    Manifest,
     ManifestDread,
     Morph,
 }
@@ -26,6 +27,7 @@ object FaceDown {
             isCloak(card) -> FaceDownKind.Cloak
             Disguise.isFaceDownDisguise(card) -> FaceDownKind.Disguise
             isManifestDread(card) -> FaceDownKind.ManifestDread
+            isManifested(card) -> FaceDownKind.Manifest
             isMorph(card) -> FaceDownKind.Morph
             else -> null
         }
@@ -48,9 +50,11 @@ object FaceDown {
         return original.intrinsicKeywords.any { it.original.startsWith("Morph") || it.original.startsWith("Megamorph") }
     }
 
-    private fun isManifestDread(card: Card): Boolean =
+    private fun isManifestDread(card: Card): Boolean = isManifested(card) && card.manifestedSA?.api == ApiType.ManifestDread
+
+    /** Manifested by any effect; ordinary Manifest is whatever [isManifestDread] leaves. */
+    private fun isManifested(card: Card): Boolean =
         card.isFaceDown &&
             card.isManifested &&
-            card.isInZone(ZoneType.Battlefield) &&
-            card.manifestedSA?.api == ApiType.ManifestDread
+            card.isInZone(ZoneType.Battlefield)
 }

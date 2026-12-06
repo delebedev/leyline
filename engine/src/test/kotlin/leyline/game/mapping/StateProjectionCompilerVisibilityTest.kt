@@ -369,12 +369,10 @@ class StateProjectionCompilerVisibilityTest :
                                 obj.subtypesList shouldBe emptyList()
                                 obj.colorList shouldBe emptyList()
                                 obj.uniqueAbilitiesList.map { it.grpId } shouldBe
-                                    if (kind == FaceDownKind.ManifestDread ||
-                                        kind == FaceDownKind.Morph
-                                    ) {
-                                        emptyList()
-                                    } else {
+                                    if (kind == FaceDownKind.Cloak || kind == FaceDownKind.Disguise) {
                                         listOf(KeywordAbilityIds.WARD_TWO)
+                                    } else {
+                                        emptyList()
                                     }
                             }
                         }

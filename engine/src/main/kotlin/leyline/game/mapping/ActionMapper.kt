@@ -450,15 +450,15 @@ object ActionMapper {
         }
 
         // --- Battlefield: Special_TurnFaceUp for supported face-down creatures ---
-        // A controller's supported face-down permanent surfaces a dedicated
-        // Special_TurnFaceUp_add3 action carrying the per-card "Turn face up"
-        // ability grpId on `alternativeGrpId` and the printed disguise cost
-        // as `manaCost`. Distinct from `Activate_add3` — the client routes
-        // it through a different UI flow (card-flip animation).
+        // A controller's supported face-down permanent surfaces one dedicated
+        // Special_TurnFaceUp_add3 action per Forge turn-face-up ability, each
+        // carrying that ability's grpId on `alternativeGrpId` and its cost as
+        // `manaCost`. Distinct from `Activate_add3` — the client routes it
+        // through a different UI flow (card-flip animation).
         for (fid in battlefield) {
             val cardSnap = snap.objects[fid] ?: continue
             if (cardSnap.controller.value != seatId) continue
-            val faceDownKind = cardSnap.faceDownKind ?: continue
+            if (cardSnap.faceDownKind == null) continue
             val player = bridge.getPlayer(SeatId(seatId)) ?: continue
             val forgeCard = bridge.findCard(fid) ?: continue
             val cardData = snap.boundCards[fid]?.data
@@ -468,25 +468,7 @@ object ActionMapper {
                 player = player,
                 instanceId = instanceId,
                 cardData = cardData,
-                fallbackAlternativeGrpId =
-                    when (faceDownKind) {
-                        // Cloak has no printed turn-up row, so the projected Ward {2}
-                        // ability supplies its client-addressable fallback identity.
-                        leyline.game.snapshot.FaceDownKind.Cloak ->
-                            leyline.game.data.KeywordAbilityIds.WARD_TWO
-                        leyline.game.snapshot.FaceDownKind.Disguise ->
-                            bridge.cardRepository.findKeywordAbilityGrpId(
-                                cardSnap.grpId,
-                                leyline.game.data.KeywordAbilityIds.DISGUISE,
-                            ) ?: 0
-                        leyline.game.snapshot.FaceDownKind.ManifestDread ->
-                            leyline.game.data.KeywordAbilityIds.MANIFEST_DREAD
-                        leyline.game.snapshot.FaceDownKind.Morph ->
-                            bridge.cardRepository.findKeywordAbilityGrpId(
-                                cardSnap.grpId,
-                                leyline.game.data.KeywordAbilityIds.MORPH,
-                            ) ?: 0
-                    },
+                fallbackAlternativeGrpId = { sa -> turnFaceUpFallbackGrpId(sa, cardSnap.grpId, bridge.cardRepository) },
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
                 builder = builder,
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
@@ -1845,9 +1827,11 @@ object ActionMapper {
     }
 
     /**
-     * Emit the `Special_TurnFaceUp_add3` action for a supported face-down
-     * permanent. The action's `alternativeGrpId` identifies the turn-up rail,
-     * and `manaCost` comes from the Forge special action.
+     * Emit one `Special_TurnFaceUp_add3` action per Forge turn-face-up ability
+     * of a supported face-down permanent. A manifested card with morph has two:
+     * its mana cost (a creature card) and its morph cost (CR 701.40b–c). Each
+     * action's `alternativeGrpId` names the ability whose cost it charges, and
+     * `manaCost` comes from that ability.
      *
      * Field divergence from regular Cast / Activate: no `grpId`, no
      * `facetId` — the action-type alone identifies the target permanent
@@ -1858,41 +1842,64 @@ object ActionMapper {
         player: Player,
         instanceId: Int,
         cardData: CardData?,
-        fallbackAlternativeGrpId: Int,
+        fallbackAlternativeGrpId: (SpellAbility) -> Int,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
         builder: ActionsAvailableReq.Builder,
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
         accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
-        val abilityIndex = abilities.indexOfFirst { it.isTurnFaceUp }
-        val turnFaceUpSa = abilities.getOrNull(abilityIndex) ?: return
-        turnFaceUpSa.setActivatingPlayer(player)
-        val canPay = canExecute(turnFaceUpSa, player)
-        val registry = abilityRegistryLookup(card, cardData)
-        val alternativeGrpId = registry?.forSpellAbility(turnFaceUpSa.definitionId) ?: fallbackAlternativeGrpId
-        if (alternativeGrpId == 0) {
-            accounting?.unaccounted(turnFaceUpSa, "no catalog row identifies the turn-face-up action")
-            return
-        }
-        val actionBuilder =
-            Action
-                .newBuilder()
-                .setActionType(ActionType.SpecialTurnFaceUp_add3)
-                .setInstanceId(instanceId)
-                .setAlternativeGrpId(alternativeGrpId)
-                .setAlternativeSourceZcid(instanceId)
-                .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.SpecialTurnFaceUp_add3))
-                .addAllManaCost(CastDisplayCost.requirements(turnFaceUpSa, player, null, alternativeGrpId))
-        if (canPay) {
-            val action = actionBuilder.build()
-            builder.addActions(action)
-            onActive(action, abilityIndex, turnFaceUpSa)
-        } else {
-            builder.addInactiveActions(actionBuilder)
-            accounting?.inactive(turnFaceUpSa)
+        val registry by lazy { abilityRegistryLookup(card, cardData) }
+        abilities.forEachIndexed { abilityIndex, turnFaceUpSa ->
+            if (!turnFaceUpSa.isTurnFaceUp) return@forEachIndexed
+            turnFaceUpSa.setActivatingPlayer(player)
+            val alternativeGrpId = registry?.forSpellAbility(turnFaceUpSa.definitionId) ?: fallbackAlternativeGrpId(turnFaceUpSa)
+            if (alternativeGrpId == 0) {
+                accounting?.unaccounted(turnFaceUpSa, "no catalog row identifies the turn-face-up action")
+                return@forEachIndexed
+            }
+            val actionBuilder =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.SpecialTurnFaceUp_add3)
+                    .setInstanceId(instanceId)
+                    .setAlternativeGrpId(alternativeGrpId)
+                    .setAlternativeSourceZcid(instanceId)
+                    .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.SpecialTurnFaceUp_add3))
+                    .addAllManaCost(CastDisplayCost.requirements(turnFaceUpSa, player, null, alternativeGrpId))
+            if (canExecute(turnFaceUpSa, player)) {
+                val action = actionBuilder.build()
+                builder.addActions(action)
+                onActive(action, abilityIndex, turnFaceUpSa)
+            } else {
+                builder.addInactiveActions(actionBuilder)
+                accounting?.inactive(turnFaceUpSa)
+            }
         }
     }
+
+    /**
+     * Client identity for a turn-face-up ability the card's ability registry does not name,
+     * chosen by the ability's own rail rather than by how the card was turned face down.
+     *
+     * - Morph and disguise: the card's own keyword row.
+     * - A manifested creature card turned up for its mana cost: the manifest dread ability,
+     *   for both ordinary manifest and manifest dread.
+     * - A cloaked creature card turned up for its mana cost: the projected Ward {2} row,
+     *   since cloak has no printed turn-up row.
+     */
+    private fun turnFaceUpFallbackGrpId(
+        sa: SpellAbility,
+        cardGrpId: Int,
+        repository: CardRepository,
+    ): Int =
+        when {
+            sa.isMorphUp -> repository.findKeywordAbilityGrpId(cardGrpId, KeywordAbilityIds.MORPH) ?: 0
+            sa.isDisguiseUp -> repository.findKeywordAbilityGrpId(cardGrpId, KeywordAbilityIds.DISGUISE) ?: 0
+            sa.isManifestUp -> KeywordAbilityIds.MANIFEST_DREAD
+            sa.isCloakUp -> KeywordAbilityIds.WARD_TWO
+            else -> 0
+        }
 
     /**
      * Build a CastOmen action for an Omen-capable card, or null if not castable.

@@ -2,6 +2,7 @@ package leyline.session.mechanics
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.should
@@ -27,15 +28,17 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 
-private fun manifestDreadPuzzle(library: String) =
-    """
+private fun manifestDreadPuzzle(
+    library: String,
+    lands: String = "Island;Island;Island;Forest;Forest;Forest;Forest;Plains",
+) = """
     ActivePlayer=Human
     ActivePhase=Main1
     HumanLife=20
     AILife=20
 
     humanhand=Unnerving Grasp
-    humanbattlefield=Island;Island;Island;Forest;Forest;Forest;Forest;Plains
+    humanbattlefield=$lands
     humanlibrary=$library;Plains;Plains
     aibattlefield=Grizzly Bears
     ailibrary=Forest;Forest;Forest;Forest
@@ -124,6 +127,44 @@ class ManifestDreadSessionTest :
                 manifested.name shouldBe "Centaur Courser"
                 manifested.netPower shouldBe 3
                 manifested.netToughness shouldBe 3
+            }
+        }
+
+        // protocol: Special_TurnFaceUp.offer
+        session(
+            "manifest-dreaded card with morph offers its morph ability at its morph cost beside its mana cost",
+            puzzle = manifestDreadPuzzle("Blistering Firecat;Island", lands = "Island;Island;Island;Mountain;Mountain;Mountain;Mountain"),
+            turns = 4,
+        ) {
+            val req = castUnnervingGraspUntilSelectN()
+            respondToSelectN(listOf(findInstanceId(req.idsList, "Blistering Firecat")))
+            passUntilResolved()
+
+            val manifested = human.getZone(ZoneType.Battlefield).cards.single { it.isFaceDown }
+            val manifestedIid = bridge.instanceId(manifested)
+            val offers =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.actionType == ActionType.SpecialTurnFaceUp_add3 && it.instanceId == manifestedIid }
+            val morph = offers.single { it.alternativeGrpId != KeywordAbilityIds.MANIFEST_DREAD }
+            val manaCost = offers.single { it.alternativeGrpId == KeywordAbilityIds.MANIFEST_DREAD }
+
+            assertSoftly {
+                bridge.cardRepository.findAbilityInfo(morph.alternativeGrpId)?.baseId shouldBe KeywordAbilityIds.MORPH
+                morph should haveManaCost(red = 2)
+                manaCost should haveManaCost(generic = 1, red = 3)
+            }
+
+            val untappedLands = { human.getZone(ZoneType.Battlefield).cards.count { it.isLand && !it.isTapped } }
+            val untappedBefore = untappedLands()
+            send(submitWithGsId(performAction(morph)))
+            drainSink()
+
+            assertSoftly {
+                manifested.isFaceDown shouldBe false
+                manifested.name shouldBe "Blistering Firecat"
+                withClue("only the morph cost {R}{R} was paid") { untappedBefore - untappedLands() shouldBe 2 }
             }
         }
 
