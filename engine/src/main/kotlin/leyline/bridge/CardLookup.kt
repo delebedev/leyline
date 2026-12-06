@@ -319,16 +319,12 @@ fun getNonManaActivatedAbilities(
             ability.isTurnFaceUp && card.isFaceDown && card.isInZone(ZoneType.Battlefield)
         if (!ability.isActivatedAbility && !isSpecialTurnFaceUp && !CompanionAction.matches(ability)) continue
         if (ability.isManaAbility()) continue
-        if (isReconfigureAttach(ability) && card.isAttachedToEntity) continue
         if (isReconfigureUnattach(ability) && !card.isAttachedToEntity) continue
         abilities.add(ability)
         abilities.addAll(GameActionUtil.getAlternativeCosts(ability, player, false))
     }
     return abilities
 }
-
-private fun isReconfigureAttach(ability: SpellAbility): Boolean =
-    ability.api == ApiType.Attach && ability.getParam("PrecostDesc") == "Reconfigure"
 
 private fun isReconfigureUnattach(ability: SpellAbility): Boolean =
     ability.api == ApiType.Unattach && ability.getParam("PrecostDesc") == "Reconfigure"

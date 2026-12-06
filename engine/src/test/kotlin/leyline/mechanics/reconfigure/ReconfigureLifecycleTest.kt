@@ -3,16 +3,19 @@ package leyline.mechanics.reconfigure
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
+import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 
@@ -20,11 +23,20 @@ class ReconfigureLifecycleTest :
     SessionTest({
         // protocol: ModifiedType.persistent, Reconfigure.attached-not-creature, Reconfigure.unattach-rows
         session(
-            "Rabbit Battery attaches and unattaches through Reconfigure",
+            "Rabbit Battery attaches, moves to another creature and unattaches through Reconfigure",
             puzzleFile = "data/puzzles/reconfigure-rabbit-battery.pzl",
         ) {
             val rabbitIid = human.battlefield.iid("Rabbit Battery")
             val bearIid = human.battlefield.iid("Grizzly Bears")
+            val goblinIid = human.battlefield.iid("Raging Goblin")
+
+            fun rabbitActivations(): List<Int> =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.actionType == ActionType.Activate_add3 && it.instanceId == rabbitIid }
+                    .map { it.abilityGrpId }
+            val attachOffer = rabbitActivations().single()
 
             val attachSlice =
                 after {
@@ -51,9 +63,17 @@ class ReconfigureLifecycleTest :
                     }.shouldBeTrue()
             }
 
+            rabbitActivations() shouldContainExactlyInAnyOrder listOf(attachOffer, KeywordAbilityIds.RECONFIGURE_UNATTACH)
+
+            after {
+                activateAbility("Rabbit Battery", abilityIndex = 0).shouldBeTrue()
+                selectTargets(listOf(goblinIid))
+            }
+            accumulator.objects[rabbitIid].shouldNotBeNull().parentId shouldBe goblinIid
+
             val unattachSlice =
                 after {
-                    activateAbility("Rabbit Battery", abilityIndex = 0).shouldBeTrue()
+                    activateAbility("Rabbit Battery", abilityIndex = 1).shouldBeTrue()
                     passUntilResolved()
                 }.messages
 
@@ -71,7 +91,7 @@ class ReconfigureLifecycleTest :
                 unattachedObject.cardTypesList shouldContain CardType.Creature
                 unattachedObject.parentId shouldBe 0
                 removeAttachment.shouldNotBeNull().affectorId shouldBe rabbitIid
-                removeAttachment.affectedIdsList shouldBe listOf(bearIid)
+                removeAttachment.affectedIdsList shouldBe listOf(goblinIid)
                 removeAttachment.detailInt(DetailKeys.INVALIDATING_GRPID) shouldBe 244
                 unattachSlice
                     .annotationsOfType(AnnotationType.LayeredEffectDestroyed)

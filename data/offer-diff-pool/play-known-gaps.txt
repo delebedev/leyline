@@ -1,7 +1,5 @@
 # Play-probe findings the strict gate (just play-probe-gate) accepts. One sorted line per finding, ending in its issue.
 # Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.
-Acquisition Octopus | Battlefield | Activate Reconfigure {2} | OfferAfterPlay | Acquisition Octopus Battlefield EnumerationGap Attach Ability {2} #1106
-Acquisition Octopus | Hand | Cast | OfferAfterPlay | Acquisition Octopus Battlefield EnumerationGap Attach Ability {2} #1106
 Alter Reality | Graveyard | Cast alt Flashback {1}{U} | Rejected | SelectNreq #1109
 Alter Reality | Hand | Cast | Rejected | SelectNreq #1109
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
@@ -9,19 +7,11 @@ Aphetto Alchemist | Battlefield | Activate Untap target artifact or creature. | 
 Arachne, Psionic Weaver | Command | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticCardTypeChoice #1108
 Arachne, Psionic Weaver | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticCardTypeChoice #1108
 Arcee, Sharpshooter | Battlefield | Activate It deals that much damage to target creature. | Again NoChange #1110
-Armguard Familiar | Battlefield | Activate Reconfigure {4} | OfferAfterPlay | Armguard Familiar Battlefield EnumerationGap Attach Ability {4} #1106
-Armguard Familiar | Hand | Cast | OfferAfterPlay | Armguard Familiar Battlefield EnumerationGap Attach Ability {4} #1106
 Autarch Mammoth | Hand | Cast | FollowUp NoChange #1111
-Blade of the Oni | Battlefield | Activate Reconfigure {2}{B}{B} | OfferAfterPlay | Blade of the Oni Battlefield EnumerationGap Attach Ability {2}{B}{B} #1106
-Blade of the Oni | Hand | Cast | OfferAfterPlay | Blade of the Oni Battlefield EnumerationGap Attach Ability {2}{B}{B} #1106
 Bottomless Pool | Battlefield | CastLeftRoom | OfferAfterPlay | Bottomless Pool Battlefield OfferedNotInForge UnlockDoor Ability {4}{U} #1114
 Bottomless Pool | Battlefield | CastRightRoom | OfferAfterPlay | Locker Room Battlefield OfferedNotInForge UnlockDoor Ability {U} #1114
-Bronzeplate Boar | Battlefield | Activate Reconfigure {5} | OfferAfterPlay | Bronzeplate Boar Battlefield EnumerationGap Attach Ability {5} #1106
-Bronzeplate Boar | Hand | Cast | OfferAfterPlay | Bronzeplate Boar Battlefield EnumerationGap Attach Ability {5} #1106
 Central Elevator | Battlefield | CastLeftRoom | OfferAfterPlay | Central Elevator Battlefield OfferedNotInForge UnlockDoor Ability {2}{U} #1114
 Central Elevator | Battlefield | CastRightRoom | OfferAfterPlay | Promising Stairs Battlefield OfferedNotInForge UnlockDoor Ability {3}{U} #1114
-Chainflail Centipede | Battlefield | Activate Reconfigure {2} | OfferAfterPlay | Chainflail Centipede Battlefield EnumerationGap Attach Ability {2} #1106
-Chainflail Centipede | Hand | Cast | OfferAfterPlay | Chainflail Centipede Battlefield EnumerationGap Attach Ability {2} #1106
 Charred Foyer | Battlefield | CastLeftRoom | OfferAfterPlay | Charred Foyer Battlefield OfferedNotInForge UnlockDoor Ability {4}{R}{R} #1114
 Charred Foyer | Battlefield | CastRightRoom | OfferAfterPlay | Warped Space Battlefield OfferedNotInForge UnlockDoor Ability {3}{R} #1114
 Cramped Vents | Battlefield | CastLeftRoom | OfferAfterPlay | Cramped Vents Battlefield OfferedNotInForge UnlockDoor Ability {5}{B}{B} #1114
