@@ -287,11 +287,9 @@ class GameEndTest :
             assertSoftly {
                 lossAt shouldBeGreaterThan 0
                 gsms.flatMap { it.diffDeletedInstanceIdsList } shouldNotContain forest
-                gsms
-                    .last { gsm -> gsm.zonesList.any { it.zoneId == ZoneIds.BATTLEFIELD } }
-                    .zonesList
-                    .single { it.zoneId == ZoneIds.BATTLEFIELD }
-                    .objectInstanceIdsList shouldContain forest
+                // The client's board after game over: post-loss diffs may omit an unchanged battlefield.
+                accumulator.zones.getValue(ZoneIds.BATTLEFIELD).objectInstanceIdsList shouldContain forest
+                accumulator.objects.getValue(forest).zoneId shouldBe ZoneIds.BATTLEFIELD
             }
         }
     })

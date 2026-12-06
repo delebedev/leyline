@@ -62,8 +62,8 @@ client shows the final board behind the result.
   and no parameters.
 - <a id="IntermissionReq.loser-board-kept"></a>**IntermissionReq.loser-board-kept.**
   When a player loses a two-player game, the GSMs up to and including the one
-  that publishes the result `MUST NOT` list an object of that player in
-  `diffDeletedInstanceIds` unless the object left its zone.
+  that publishes the result `MUST NOT` list a permanent of that player in
+  `diffDeletedInstanceIds` unless it left the battlefield.
 - <a id="IntermissionReq.option-pairs"></a>**IntermissionReq.option-pairs.**
   An option with `promptId=30` `MUST` name `ClientMessageType_DrawCardResp`,
   and one with `promptId=29` `MUST` name `ClientMessageType_RevealHandResp`.

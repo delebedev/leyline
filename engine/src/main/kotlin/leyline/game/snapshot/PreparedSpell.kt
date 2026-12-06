@@ -153,7 +153,8 @@ class PreparedLinkage private constructor(
         fun from(game: Game): PreparedLinkage {
             val sourceToCopy = mutableMapOf<ForgeCardId, ForgeCardId>()
             val copyToSource = mutableMapOf<ForgeCardId, ForgeCardId>()
-            for (perm in game.getCardsIn(ZoneType.Battlefield)) {
+            // Registered players: a player who lost keeps their permanents through the game-over states.
+            for (perm in game.registeredPlayers.flatMap { it.getCardsIn(ZoneType.Battlefield) }) {
                 if (!perm.isPrepared) continue
                 val copy = perm.prepared?.firstRemembered as? Card ?: continue
                 val sourceId = ForgeCardId(perm.id)

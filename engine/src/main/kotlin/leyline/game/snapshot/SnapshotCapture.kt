@@ -379,18 +379,20 @@ object SnapshotCapture {
     }
 
     /**
-     * Cards in a shared zone, phased-out ones included, across every registered player. Forge drops a
-     * player who lost from [Game.getPlayers] before the game ends; in a two-player game their objects
-     * stay where they are through the game-over states (CR 104.2a, 800.4a applies only to multiplayer).
+     * Cards in a shared zone, phased-out ones included. Forge drops a player who lost from
+     * [Game.getPlayers] before the game ends; in a two-player game their objects stay where they are
+     * through the game-over states (CR 104.2a, 800.4a applies only to multiplayer). The battlefield and
+     * exile, where a prepared permanent's copy waits, are read across every registered player; the
+     * command zone and the stack read the remaining players, as during play.
      */
     private fun sharedZoneCards(
         game: Game,
         fz: ForgeZoneType,
     ): List<Card> =
-        if (fz == ForgeZoneType.Stack) {
-            game.stackZone.cards.toList()
-        } else {
+        if (fz == ForgeZoneType.Battlefield || fz == ForgeZoneType.Exile) {
             game.registeredPlayers.flatMap { it.getCardsIn(fz, false) }
+        } else {
+            game.getCardsIncludePhasingIn(fz).toList()
         }
 
     /** Forge effect helpers model delayed/resolution machinery, not client-visible cards. */
@@ -470,7 +472,7 @@ object SnapshotCapture {
         }
         val registryLookup: (Card, CardData?) -> AbilityRegistry? = bridge::abilityRegistryFor
         try {
-            return card.game.players
+            return card.game.registeredPlayers
                 .mapNotNull { player ->
                     val seat = bridge.seatOf(player) ?: return@mapNotNull null
                     if (card.isInZone(ForgeZoneType.Library) &&

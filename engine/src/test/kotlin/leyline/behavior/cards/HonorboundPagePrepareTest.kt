@@ -2,7 +2,9 @@ package leyline.behavior.cards
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -61,6 +63,26 @@ private val TWO_PREPARED_PUZZLE =
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
 
+private val PREPARED_LOSER_PUZZLE =
+    """
+    [metadata]
+    Name:Prepared Creature Through A Loss
+    Goal:Win
+    Turns:5
+    Difficulty:Easy
+    Description:Cast Honorbound Page with an empty library, then lose by drawing from it.
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Honorbound Page
+    humanbattlefield=Plains;Plains;Plains;Plains;Plains
+    ailibrary=Forest;Forest;Forest;Forest
+    """.trimIndent()
+
 /**
  * Active Prepared `Designation` pAnns (DesignationType=24) emitted in the
  * slice, deduped by id. Persistent annotations are differential — a pAnn
@@ -99,6 +121,28 @@ private fun List<GREToClientMessage>.preparedDesignations(): List<AnnotationInfo
  */
 class HonorboundPagePrepareTest :
     SessionTest({
+
+        session(
+            "a player who loses keeps their prepared creature and its prepared state through game over",
+            puzzle = PREPARED_LOSER_PUZZLE,
+        ) {
+            castSpellByName("Honorbound Page")
+            passUntilResolved()
+            val sourceIid = human.battlefield.iid("Honorbound Page")
+            val copyIid = human.exile.iid("Forum's Favor")
+
+            passUntil(maxPasses = 40) { false }
+            isGameOver().shouldBeTrue()
+
+            val deleted = allMessages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.diffDeletedInstanceIdsList }
+            assertSoftly {
+                deleted shouldNotContain sourceIid
+                accumulator.objects.getValue(sourceIid).zoneId shouldBe ZoneIds.BATTLEFIELD
+                deleted shouldNotContain copyIid
+                accumulator.objects.getValue(copyIid).zoneId shouldBe ZoneIds.EXILE
+                accumulator.objects.getValue(copyIid).parentId shouldBe sourceIid
+            }
+        }
 
         session(
             "Prepared state: persistent Designation + exile copy projection",
