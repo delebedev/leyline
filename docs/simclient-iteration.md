@@ -372,8 +372,8 @@ and modifiers use puzzle card syntax, such as `T:the_blackjack` for a token or
 `data/offer-diff-pool/play-states.txt` with the Forge card catalog against
 `data/offer-diff-pool/play-known-gaps.txt`, in the offer gate's line format:
 `<card> | <zone> | <play> | <kind> | <detail> #<issue>`. A step after the play
-prefixes its kind with `Again` or `FollowUp`. CI runs it in the Extended job,
-right after the offer gate.
+prefixes its kind with `Again` or `FollowUp`. CI runs it in the Extended
+`play-probe` suite job.
 
 Optional-cost coverage: set `SIMCLIENT_ACCEPT_OPTIONAL_COSTS=true` when a deck
 or puzzle needs greedy policy to accept optional costs instead of declining

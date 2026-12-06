@@ -105,7 +105,11 @@ jobs:
                   filter: 'latest',
                   per_page: 100,
                 })
-                const passed = name => jobs.some(job => job.name.startsWith(name) && job.conclusion === 'success')
+                // Every job under a name must pass: Extended runs as several suite jobs.
+                const passed = name => {
+                  const named = jobs.filter(job => job.name.startsWith(name))
+                  return named.length > 0 && named.every(job => job.conclusion === 'success')
+                }
                 if (!passed('Gate') || !passed('Extended')) continue
 
                 core.setOutput('run-heavy', 'false')
@@ -211,14 +215,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  extended:
-    name: Extended (integration + simclient + acceptance)
+  extended-suite:
+    name: Extended suite (${{ matrix.group }})
     needs: plan
     if: needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-24.04-arm
+    # Each group pays checkout, setup and build once; groups are balanced so the
+    # longest sets the Extended wall time.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: integration
+            suites: integration
+          - group: simclient-matrix
+            suites: simclient_gate forge_catalog
+          - group: play-probe
+            suites: play_probe simclient
+          - group: acceptance
+            suites: acceptance offer_diff
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
+      SUITES: ' ${{ matrix.suites }} '
     steps:
       - name: Generate app token
         id: app-token
@@ -269,36 +288,43 @@ jobs:
 
       - name: Test (integration)
         id: integration
+        if: contains(env.SUITES, ' integration ')
         run: just test-integration
         continue-on-error: true
 
       - name: Test (Forge catalog)
         id: forge_catalog
+        if: contains(env.SUITES, ' forge_catalog ')
         run: just test-forge-catalog
         continue-on-error: true
 
       - name: Test (simclient)
         id: simclient
+        if: contains(env.SUITES, ' simclient ')
         run: just test-simclient
         continue-on-error: true
 
       - name: Test (simclient matrix)
         id: simclient_gate
+        if: contains(env.SUITES, ' simclient_gate ')
         run: just simclient-gate
         continue-on-error: true
 
       - name: Test (acceptance)
         id: acceptance
+        if: contains(env.SUITES, ' acceptance ')
         run: just test-acceptance
         continue-on-error: true
 
       - name: Offer diff (strict card pool)
         id: offer_diff
+        if: contains(env.SUITES, ' offer_diff ')
         run: just offer-diff-gate
         continue-on-error: true
 
       - name: Play probe (strict card pool)
         id: play_probe
+        if: contains(env.SUITES, ' play_probe ')
         run: just play-probe-gate
         continue-on-error: true
 
@@ -306,13 +332,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-extended-attempt-${{ github.run_attempt }}
+          name: test-results-extended-${{ matrix.group }}-attempt-${{ github.run_attempt }}
           path: '**/build/test-results/**/TEST-*.xml'
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Upload simclient gate output
-        if: always()
+        if: always() && contains(env.SUITES, ' simclient_gate ')
         uses: actions/upload-artifact@v4
         with:
           name: simclient-gate-output-${{ github.run_attempt }}
@@ -324,7 +350,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-extended-attempt-${{ github.run_attempt }}
+          name: coverage-extended-${{ matrix.group }}-attempt-${{ github.run_attempt }}
           path: '**/build/reports/jacoco/**/jacocoTestReport.xml'
           if-no-files-found: ignore
           retention-days: 7
@@ -340,6 +366,20 @@ jobs:
            steps.offer_diff.outcome == 'failure' ||
            steps.play_probe.outcome == 'failure')
         run: exit 1
+
+  # Keeps the required check name; passes only when every Extended suite group passed.
+  extended:
+    name: Extended (integration + simclient + acceptance)
+    needs: [plan, extended-suite]
+    if: always() && needs.plan.outputs.run-heavy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every suite group
+        env:
+          RESULT: ${{ needs.extended-suite.result }}
+        run: |
+          echo "Extended suite groups: $RESULT"
+          test "$RESULT" = success
 
   report:
     name: Report
@@ -368,7 +408,7 @@ jobs:
           selected = Path('ci-selected')
           latest = {}
           for artifact in artifacts.iterdir():
-              match = re.fullmatch(r'(test-results|coverage)-(gate|extended)-attempt-(\d+)', artifact.name)
+              match = re.fullmatch(r'(test-results|coverage)-(gate|extended-[a-z-]+)-attempt-(\d+)', artifact.name)
               if match:
                   key = match.group(1, 2)
                   attempt = int(match.group(3))
