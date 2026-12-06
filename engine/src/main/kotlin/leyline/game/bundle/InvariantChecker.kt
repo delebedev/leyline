@@ -32,6 +32,7 @@ class InvariantChecker(
     private val accumulator = RuntimeAccumulator()
     private val seenGsIds = mutableSetOf<Int>()
     private var highWaterGsId = 0
+    private val seenMsgIds = mutableMapOf<Int, GREMessageType>()
     private var messageIndex = 0
     private val aicAffectorByAbilityIid = mutableMapOf<Int, Int>()
     private val viewerIdentity = ViewerIdentityCheck()
@@ -54,6 +55,9 @@ class InvariantChecker(
     fun process(msg: GREToClientMessage) {
         messageIndex++
 
+        if (selection.includes(InvariantCheck.MsgIdUnique)) {
+            checkMsgIdUnique(msg)
+        }
         if (selection.includes(InvariantCheck.ViewerIdentity)) {
             viewerIdentity.check(msg) { atGsId, message -> record(atGsId, InvariantCheck.ViewerIdentity.id, message) }
         }
@@ -174,6 +178,14 @@ class InvariantChecker(
     }
 
     // --- Individual checks ---
+
+    /** A message without a `msgId` names nothing on the stream, so only present values must be unique. */
+    private fun checkMsgIdUnique(msg: GREToClientMessage) {
+        val msgId = msg.msgId
+        if (msgId == 0) return
+        val earlier = seenMsgIds.putIfAbsent(msgId, msg.type) ?: return
+        record(msg.gameStateId, InvariantCheck.MsgIdUnique.id, "Duplicate msgId $msgId: ${msg.type} repeats $earlier")
+    }
 
     private fun checkGsIdChain(gsm: GameStateMessage) {
         val gsId = gsm.gameStateId

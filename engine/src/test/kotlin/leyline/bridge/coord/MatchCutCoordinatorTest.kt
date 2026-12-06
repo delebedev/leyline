@@ -559,12 +559,14 @@ class MatchCutCoordinatorTest :
         }
 
         test("settings acknowledgement commits behind older feed output") {
+            // protocol: Messages.msgid-unique
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
             val older = listOf(GREToClientMessage.getDefaultInstance())
             coordinator.enqueueCommittedBatchForTest(SeatId(1), older)
             val settings = SettingsMessage.getDefaultInstance()
+            val prior = board.bridge.committedSequence()
 
             coordinator.publishSettings(SeatId(1), settings)
 
@@ -572,6 +574,8 @@ class MatchCutCoordinatorTest :
             assertSoftly {
                 batches.first() shouldBe older
                 batches.last().single().type shouldBe GREMessageType.SetSettingsResp_695e
+                batches.last().single().msgId shouldBe prior.currentMsgId + 1
+                board.bridge.committedSequence().currentMsgId shouldBe prior.currentMsgId + 1
                 batches
                     .last()
                     .single()

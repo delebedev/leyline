@@ -50,7 +50,11 @@ Kotlin interprets the contracts. Changing an emitted field requires checking its
 before changing the expectation. A green gameplay scenario alone does not justify
 loosening a protocol assertion.
 
-The default emitted-stream validator rejects duplicate persistent annotation IDs,
+The default emitted-stream validator rejects a message that repeats an earlier
+`msgId` on the validated seat's stream (`Messages.msgid-unique`). It does not
+require delivery order to follow `msgId`, and skips messages without one.
+
+The default emitted-stream validator also rejects duplicate persistent annotation IDs,
 duplicate persistent deletion IDs, and emission/deletion overlap within one GSM.
 It permits repeated IDs across messages, including mutable row updates and Full
 or Undo baselines. Unknown deletions are not hard failures: a projection batch

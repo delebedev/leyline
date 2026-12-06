@@ -285,7 +285,7 @@ internal class MatchLifecycleRuntime(
             val prepared =
                 prepare {
                     LifecycleMessageMaterializer.dealHand(
-                        planner.currentMsgId(),
+                        planner.nextMsgId(),
                         gameStateId,
                         owner.bridge,
                         seatId,
@@ -301,7 +301,7 @@ internal class MatchLifecycleRuntime(
             val prepared =
                 prepare {
                     LifecycleMessageMaterializer.dealHandMulliganSeat2(
-                        planner.currentMsgId(),
+                        planner.nextMsgId(),
                         gameStateId,
                         owner.bridge,
                     )
@@ -319,7 +319,7 @@ internal class MatchLifecycleRuntime(
             val prepared =
                 prepare {
                     LifecycleMessageMaterializer.mulliganReqSeat1(
-                        planner.currentMsgId(),
+                        planner.nextMsgId(),
                         gameStateId,
                         owner.bridge,
                         mulliganCount,
@@ -338,7 +338,7 @@ internal class MatchLifecycleRuntime(
             val prepared =
                 prepare {
                     LifecycleMessageMaterializer.mulliganTuck(
-                        planner.currentMsgId(),
+                        planner.nextMsgId(),
                         gameStateId,
                         owner.bridge,
                         seatId,
@@ -359,7 +359,7 @@ internal class MatchLifecycleRuntime(
             val prepared =
                 prepare {
                     LifecycleMessageMaterializer.mulliganRedraw(
-                        planner.currentMsgId(),
+                        planner.nextMsgId(),
                         dealGameStateId,
                         requestGameStateId,
                         owner.bridge,
@@ -521,7 +521,7 @@ internal class MatchLifecycleRuntime(
             LifecycleMessageMaterializer.puzzleInitialBundle(
                 seatId,
                 owner.matchId,
-                planner.currentMsgId(),
+                planner.nextMsgId(),
                 gameStateId,
                 owner.bridge,
             )
@@ -568,7 +568,7 @@ internal class MatchLifecycleRuntime(
             GREToClientMessage
                 .newBuilder()
                 .setType(GREMessageType.GameStateMessage_695e)
-                .setMsgId(planner.currentMsgId())
+                .setMsgId(planner.nextMsgId())
                 .setGameStateId(gameStateId)
                 .addSystemSeatIds(seatId.value)
                 .setGameStateMessage(gsm)
@@ -591,7 +591,7 @@ internal class MatchLifecycleRuntime(
             GREToClientMessage
                 .newBuilder()
                 .setType(GREMessageType.ActionsAvailableReq_695e)
-                .setMsgId(planner.currentMsgId() + 1)
+                .setMsgId(planner.nextMsgId())
                 .setGameStateId(gameStateId)
                 .addSystemSeatIds(seatId.value)
                 .setActionsAvailableReq(actions)
@@ -600,7 +600,7 @@ internal class MatchLifecycleRuntime(
         return PreparedPuzzleReplacement(
             LifecycleMessageMaterializer.lifecycleMessages(
                 listOf(state, request),
-                planner.currentMsgId() + 2,
+                planner.currentMsgId(),
                 full.transition,
             ),
             objectCount = full.result.gsm.gameObjectsCount,

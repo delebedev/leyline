@@ -23,6 +23,13 @@ Each server event carries an ordered `greToClientMessages` array. A GSM may
 stand alone or be followed by decision messages in the same array, sometimes
 with a `PromptReq` ahead of them.
 
+A message's `msgId` names it on the recipient's stream, and a client response
+cites the request it answers by that value; see Decision bundling and
+correlation. One counter serves every family, side channels and handshake
+replies included, so values generally rise and can skip. Delivery order does
+not follow them strictly: a queued state can carry a lower `msgId` than a
+timer message delivered before it. A `UIMessage` can omit `msgId`.
+
 | Family | Role |
 |---|---|
 | `GameStateMessage` | Full or incremental state. |
@@ -137,6 +144,9 @@ seat's behalf, so the client can reconcile an action it did not submit.
   regular or queued, `MUST` carry a `gameStateId` greater than that of every
   earlier GSM on the stream, and `MUST NOT` carry a `prevGameStateId` equal to
   its own `gameStateId`.
+- <a id="Messages.msgid-unique"></a>**Messages.msgid-unique.** A message
+  sent to a seat with a `msgId` `MUST NOT` repeat the `msgId` of any earlier
+  message sent to that seat.
 - <a id="Messages.pending-count"></a>**Messages.pending-count.** A GSM with
   `pendingMessageCount` N `MUST` be followed in the same
   `greToClientMessages` array by exactly N messages, immediately after it and
