@@ -1,6 +1,7 @@
 package leyline.bridge.handoff
 
 import forge.game.card.Card
+import leyline.bridge.NonInteractiveScope
 import leyline.bridge.types.ForgeCardId
 
 /** Value adapters used only when a match-scoped runtime is intentionally inactive. */
@@ -91,14 +92,19 @@ internal fun GatherCountersWindowInput.fallbackRequest(): PromptRequest =
         max = sources.size,
     )
 
-/** How a prompt that reaches no player is answered; with [noRuntime] it can only be a default. */
+/**
+ * How a prompt that reaches no player is answered. With [noRuntime] it can only be
+ * a default. Otherwise an active non-interactive scope comes first, so a probe
+ * inside a scope is told apart from a zero-timeout bridge's default, then a zero
+ * timeout, then a prompt raised off the game thread.
+ */
 internal fun unpublishedStatus(
     timeoutMs: Long?,
     noRuntime: Boolean = false,
 ): PromptCallStatus =
     when {
         noRuntime -> PromptCallStatus.DEFAULTED_POLICY
-        leyline.bridge.NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
+        NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
         timeoutMs == 0L -> PromptCallStatus.DEFAULTED_POLICY
         else -> PromptCallStatus.NON_GAME_THREAD
     }

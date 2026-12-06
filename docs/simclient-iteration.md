@@ -349,15 +349,16 @@ takes the same play again, on the player's next turn when a permanent's play
 is not offered again this turn, and the first play offered on an object the
 play created or changed. A play fails on an exception, a wall timeout, the
 game ending, a prompt family the policy cannot answer from the request, an
-answer the engine threw on, a request asked again unchanged straight after its
-answer, a stall (including an engine that waits with no request out), a play
+answer the engine threw on, a request that comes back unchanged twice in a row
+straight after its answer (one effect can ask two identical questions, such as
+the two colour words of a text change), a stall (including an engine that waits with no request out), a play
 that changed nothing the client sees (on the state as built, a mana ability
 that added no mana), a window that offers two plays with one identity, an AI
 decision that ran out of time, and on each stream check violation, logged
 error, unnamed automatic answer (a policy default, or a fallback outside the
 game thread or inside a non-interactive scope, that no rule names), prompt
-option gap, ability identity mismatch or unnamed offer difference whose count
-grew after the first window. A play Forge allows that the window does not
+option gap or ability identity mismatch whose count grew after the first
+window, and on an unnamed offer difference the first window did not have. A play Forge allows that the window does not
 offer is the offer diff's finding. Results go to `engine/build/play-probe/`.
 
 A companion state is one line, `<card>[|<modifier>...] :: <zone>`, followed by

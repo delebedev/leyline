@@ -9,7 +9,15 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldStartWith
 import leyline.SimClientTag
+import leyline.copilot.SimDecision
 import leyline.game.data.ForgeCardRepository
+import leyline.tooling.headless.MatchFlowHarness
+import leyline.tooling.simclient.ActionAttemptLedger
+import leyline.tooling.simclient.ActivePrompt
+import leyline.tooling.simclient.PromptPayload
+import leyline.tooling.simclient.SimPromptResponseValue
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.nio.file.Files
 
 /** Plays real games through the match connection, so it runs in the simclient lane. */
@@ -19,6 +27,26 @@ class CardPoolPlayProbeTest :
         tags(SimClientTag)
 
         val probe by lazy { CardPoolPlayProbe(ForgeCardRepository.open()) }
+
+        test("the policy answers every answerable family and passes on a family outside them") {
+            val policy = PlayThroughPolicy(MatchFlowHarness(seed = 7))
+
+            fun response(type: GREMessageType): Result<SimPromptResponseValue> =
+                runCatching {
+                    val msg = GREToClientMessage.newBuilder().setType(type).build()
+                    policy
+                        .respondToPrompt(
+                            ActivePrompt(msg, type, 1, 1, type.name, PromptPayload.Other),
+                            ActionAttemptLedger { null },
+                        ).value
+                }
+            val pass = SimPromptResponseValue.Decision(SimDecision.PassPriority)
+            // An empty request may make the family's answer throw; a family the policy does not know is passed.
+            assertSoftly {
+                PlayThroughDriver.ANSWERABLE.filter { response(it).getOrNull() == pass }.shouldBeEmpty()
+                response(GREMessageType.SelectNgroupReq).getOrNull() shouldBe pass
+            }
+        }
 
         test("a cast answers its target prompt from the request and resolves") {
             val result = probe.runAll(listOf(PlayProbeState("Lightning Bolt", ZoneType.Hand))).single()

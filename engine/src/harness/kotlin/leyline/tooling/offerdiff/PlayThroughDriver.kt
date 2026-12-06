@@ -2,6 +2,7 @@ package leyline.tooling.offerdiff
 
 import leyline.copilot.SimDecision
 import leyline.tooling.headless.MatchFlowHarness
+import leyline.tooling.offerdiff.CardPoolPlayProbe.Companion.isPlay
 import leyline.tooling.simclient.ActionAttemptLedger
 import leyline.tooling.simclient.ActivePrompt
 import leyline.tooling.simclient.SimDecisionSubmitter
@@ -29,7 +30,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
  * family below read only the request and the client's own view of the game, and
  * take the first legal option. The driver never reads Forge or bridge state to
  * build an answer: a prompt of a family outside [ANSWERABLE] is a failure, as is a
- * prompt that comes back unchanged after its answer.
+ * request that comes back unchanged twice in a row after its answer ([RequestJudge]).
  */
 internal class PlayThroughDriver(
     private val harness: MatchFlowHarness,
@@ -76,12 +77,7 @@ internal class PlayThroughDriver(
             .also(::recordDuplicates)
 
     private fun recordDuplicates(actions: List<Action>) {
-        actions
-            .filter { it.actionType != ActionType.Pass && it.actionType != ActionType.FloatMana }
-            .groupBy { listOf(it.actionType, it.instanceId, it.grpId, it.abilityGrpId, it.alternativeGrpId, it.uniqueAbilityId) }
-            .filterValues { it.size > 1 }
-            .keys
-            .forEach { duplicates += "${typeName(it[0] as ActionType)} ability ${it[3]}" }
+        duplicates += duplicateOfferKeys(actions)
     }
 
     /**
@@ -220,9 +216,17 @@ internal class PlayThroughDriver(
 
     private fun typeName(type: GREMessageType): String = type.name.replace(ENUM_TAG_SUFFIX, "")
 
-    private fun typeName(type: ActionType): String = type.name.substringBefore('_')
-
     companion object {
+        /** Plays offered more than once with one identity, as `<action type> ability <ability grpId>`. */
+        internal fun duplicateOfferKeys(actions: List<Action>): Set<String> =
+            actions
+                .filter { it.isPlay() }
+                .groupBy { listOf(it.actionType, it.instanceId, it.grpId, it.abilityGrpId, it.alternativeGrpId, it.uniqueAbilityId) }
+                .filterValues { it.size > 1 }
+                .values
+                .map { "${it.first().actionType.name.substringBefore('_')} ability ${it.first().abilityGrpId}" }
+                .toSet()
+
         /** The request's own contents, without the ids that change each time it is sent. */
         private fun contentFingerprint(prompt: ActivePrompt): String =
             "${prompt.type}:" +

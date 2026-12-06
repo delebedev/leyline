@@ -410,13 +410,7 @@ class InteractivePromptBridge(
         }
         if (!publishesPrompts()) {
             val fallback = listOf(request.defaultIndex)
-            val outcome =
-                when {
-                    NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
-                    timeoutMs == 0L -> PromptCallStatus.DEFAULTED_POLICY
-                    else -> PromptCallStatus.NON_GAME_THREAD
-                }
-            record(request, outcome, fallback)
+            record(request, unpublishedStatus(timeoutMs), fallback)
             return fallbackOneShot(fallback, candidateHandles)
         }
 
@@ -586,13 +580,7 @@ class InteractivePromptBridge(
         val runtime = runtimeBindings.compatibilityCostSelection
         if (runtime == null || !publishesPrompts()) {
             val fallback = listOf(request.defaultIndex).filter { request.min > 0 && it in candidateHandles.indices }
-            val outcome =
-                when {
-                    runtime == null || timeoutMs == 0L -> PromptCallStatus.DEFAULTED_POLICY
-                    NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
-                    else -> PromptCallStatus.NON_GAME_THREAD
-                }
-            record(request, outcome, fallback)
+            record(request, unpublishedStatus(timeoutMs, noRuntime = runtime == null), fallback)
             return CompatibilityCostSelectionResult(fallback, fallback.map(candidateHandles::get))
         }
         return try {

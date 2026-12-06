@@ -60,7 +60,12 @@ internal class CardPoolPlayProbe(
         /** A prompt no request-only answer exists for. */
         Unanswerable,
 
-        /** The same prompt came back after its answer, so the engine rejected it. */
+        /**
+         * The engine threw on an answer, or the same request came back unchanged twice
+         * in a row straight after its answer. One repeat is tolerated: one effect can
+         * ask two questions whose requests are identical, such as the two colour
+         * words of a text change.
+         */
         Rejected,
 
         /** No priority window with an empty stack came back. */
@@ -427,10 +432,12 @@ internal class CardPoolPlayProbe(
 /**
  * Game-wide failure signals the play's game accumulated, as a count per key:
  * stream check violations, unnamed automatic answers, prompt option gaps, ability
- * identity mismatches, ambiguous action catalogs and offer differences. [since]
- * reports a key whose count grew after the state's first window, so the board's
- * own setup never counts against a play and never masks the play's own instance
- * of the same key.
+ * identity mismatches, ambiguous action catalogs and offer comparison failures.
+ * [since] reports a key whose count grew after the state's first window, so the
+ * board's own setup never counts against a play and never masks the play's own
+ * instance of the same key. An offer difference has no count of occurrences, only
+ * of the windows it persists in, so it is the play's only when the first window
+ * did not have it.
  */
 internal data class GameSignals(
     val counts: Map<CardPoolPlayProbe.Kind, Map<String, Int>>,
@@ -468,25 +475,21 @@ internal data class GameSignals(
                         offers
                             ?.unnamed
                             .orEmpty()
-                            .groupingBy {
-                                listOf(
-                                    it.key.card,
-                                    it.key.zone,
-                                    it.key.bucket.name,
-                                    it.key.apiType,
-                                    it.key.ability,
-                                ).joinToString(" ")
-                            }.fold(0) { total, finding -> total + finding.windows } +
-                        offers?.failures.orEmpty().mapKeys { "Failure ${it.key}" },
+                            // A difference counts the windows it appears in, so it grows while it persists;
+                            // it is the play's when the first window did not have it.
+                            .map { listOf(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability).joinToString(" ") }
+                            .associateWith { 1 } + offers?.failures.orEmpty().mapKeys { "Failure ${it.key}" },
                 ),
             )
         }
 
         /**
-         * The strict simclient run's unnamed-default judgment over every seat-1
-         * answer no player was asked for: policy defaults, and fallbacks taken
-         * because the prompt was raised inside a non-interactive scope or off the
-         * game thread. A fallback a named rule covers stays named.
+         * Seat-1 answers no player was asked for and no rule names. The strict
+         * simclient run judges policy defaults this way; the probe applies the same
+         * judgment to two more statuses that run does not judge: fallbacks taken
+         * inside a non-interactive scope or off the game thread. A fallback a named
+         * rule covers stays named. Those statuses are kept only in the capped
+         * history, so a full history is itself a finding.
          */
         private fun unnamedDefaults(promptBridge: InteractivePromptBridge?): Map<String, Int> {
             val fallbacks =

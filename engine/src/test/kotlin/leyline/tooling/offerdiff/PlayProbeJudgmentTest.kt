@@ -10,6 +10,8 @@ import leyline.UnitTag
 import leyline.tooling.offerdiff.CardPoolPlayProbe.Finding
 import leyline.tooling.offerdiff.CardPoolPlayProbe.Kind
 import leyline.tooling.offerdiff.CardPoolPlayProbe.Step
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 /** The probe's judgments, on constructed requests and signal counts. */
@@ -17,24 +19,24 @@ class PlayProbeJudgmentTest :
     FunSpec({
         tags(UnitTag)
 
-        test("the answerable families are the ones the greedy policy answers from the request") {
-            PlayThroughDriver.ANSWERABLE shouldBe
-                setOf(
-                    GREMessageType.SelectTargetsReq_695e,
-                    GREMessageType.SelectNreq,
-                    GREMessageType.OrderReq_695e,
-                    GREMessageType.DistributionReq_695e,
-                    GREMessageType.SearchReq_695e,
-                    GREMessageType.SearchFromGroupsReq_695e,
-                    GREMessageType.SelectReplacementReq_695e,
-                    GREMessageType.PayCostsReq_695e,
-                    GREMessageType.GroupReq_695e,
-                    GREMessageType.CastingTimeOptionsReq_695e,
-                    GREMessageType.OptionalActionMessage_695e,
-                    GREMessageType.NumericInputReq_695e,
-                    GREMessageType.StringInputReq_695e,
-                    GREMessageType.AssignDamageReq_695e,
-                )
+        test("two plays with one identity are a duplicate offer; plays that differ, passes and floating mana are not") {
+            fun action(
+                type: ActionType,
+                abilityGrpId: Int,
+            ) = Action
+                .newBuilder()
+                .setActionType(type)
+                .setInstanceId(124)
+                .setGrpId(200010670)
+                .setAbilityGrpId(abilityGrpId)
+                .build()
+            val mana = action(ActionType.ActivateMana, 1005)
+            assertSoftly {
+                PlayThroughDriver.duplicateOfferKeys(listOf(mana, mana)) shouldBe setOf("ActivateMana ability 1005")
+                PlayThroughDriver.duplicateOfferKeys(listOf(mana, action(ActionType.ActivateMana, 1006))).shouldBeEmpty()
+                PlayThroughDriver.duplicateOfferKeys(List(2) { action(ActionType.Pass, 0) }).shouldBeEmpty()
+                PlayThroughDriver.duplicateOfferKeys(List(2) { action(ActionType.FloatMana, 0) }).shouldBeEmpty()
+            }
         }
 
         test("a request of a family with no request-only answer is unanswerable") {

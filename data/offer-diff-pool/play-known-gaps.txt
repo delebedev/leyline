@@ -33,4 +33,3 @@ Crude Abattoir | Battlefield | CastLeftRoom | OfferAfterPlay | Crude Abattoir Ba
 Crude Abattoir | Battlefield | CastRightRoom | OfferAfterPlay | Unsavory Kitchen Battlefield OfferedNotInForge UnlockDoor Ability {R} #1114
 Gandalf, Goblins' Bane | Command | CastAdventure | OfferAfterPlay | Exile EnumerationGap Land Land no cost #1107
 Gandalf, Goblins' Bane | Hand | CastAdventure | OfferAfterPlay | Exile EnumerationGap Land Land no cost #1107
-Pit of Offerings | Battlefield | ActivateMana Add {C}. | OfferAfterPlay | Pit of Offerings Battlefield ProjectionDrop ManaReflected Mana {T} #904
