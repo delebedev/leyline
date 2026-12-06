@@ -150,6 +150,8 @@ class UncertainAffordabilityTest :
                     },
                 )
             send(cast)
+            // A rejection committed before the reopened window lets the cast return early.
+            awaitNextClientOutput("reopened priority window") { it.hasActionsAvailableReq() }
             drainSink()
             assertSoftly {
                 game().phaseHandler.turn shouldBe turn
