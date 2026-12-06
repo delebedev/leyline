@@ -156,6 +156,49 @@ class ValidatingMessageSinkTest :
             }
         }
 
+        // --- msgId uniqueness ---
+
+        test("Detects a msgId repeated by a later message") {
+            // protocol: Messages.msgid-unique
+            val sink = lenientSink()
+
+            sink.send(listOf(greMessage(msgId = 16, gsm = gsm(gsId = 11, type = GameStateType.Full))))
+            sink.send(listOf(gre(msgId = 17, gsId = 11) { setType(GREMessageType.TimerStateMessage_695e).addSystemSeatIds(1) }))
+            sink.send(listOf(gre(msgId = 16, gsId = 11) { setType(GREMessageType.SetSettingsResp_695e).addSystemSeatIds(1) }))
+
+            assertSoftly {
+                sink.violationsByCheck[InvariantCheck.MsgIdUnique.id] shouldBe 1
+                sink.violations.single() shouldContain "Duplicate msgId 16: SetSettingsResp_695e repeats GameStateMessage_695e"
+            }
+        }
+
+        test("Accepts msgIds that skip values or arrive below an earlier one, and messages without one") {
+            // protocol: Messages.msgid-unique
+            val sink = lenientSink()
+
+            sink.send(listOf(greMessage(msgId = 2, gsm = gsm(gsId = 1, type = GameStateType.Full))))
+            sink.send(listOf(gre(msgId = 7, gsId = 1) { setType(GREMessageType.TimerStateMessage_695e) }))
+            sink.send(listOf(greMessage(msgId = 5, gsm = gsm(gsId = 2, prevGsId = 1))))
+            sink.send(listOf(gre(msgId = 0, gsId = 2) { setType(GREMessageType.Uimessage_aa0d) }))
+            sink.send(listOf(gre(msgId = 0, gsId = 2) { setType(GREMessageType.Uimessage_aa0d) }))
+
+            sink.violations.shouldBeEmpty()
+        }
+
+        test("Checks msgId uniqueness per seat") {
+            // protocol: Messages.msgid-unique
+            val sink = lenientSink()
+
+            sink.send(listOf(gre(msgId = 3, gsId = 1) { setType(GREMessageType.DieRollResultsResp_695e).addSystemSeatIds(1) }))
+            sink.send(listOf(gre(msgId = 3, gsId = 1) { setType(GREMessageType.DieRollResultsResp_695e).addSystemSeatIds(2) }))
+            sink.send(listOf(gre(msgId = 3, gsId = 1) { setType(GREMessageType.TimerStateMessage_695e).addSystemSeatIds(1) }))
+
+            assertSoftly {
+                sink.violationsByCheck[InvariantCheck.MsgIdUnique.id] shouldBe 1
+                sink.violations.single() shouldContain "(seat 1)"
+            }
+        }
+
         // --- gsId monotonicity ---
 
         test("Detects non-monotonic gsId") {

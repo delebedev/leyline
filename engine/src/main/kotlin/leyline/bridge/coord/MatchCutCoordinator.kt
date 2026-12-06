@@ -117,7 +117,6 @@ internal class MatchCutCoordinator(
             ensureOpen()
             val prior = bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
-            val msgId = planner.currentMsgId()
             val response = SetSettingsResp.newBuilder()
             settings?.let(response::setSettings)
             val message =
@@ -125,11 +124,10 @@ internal class MatchCutCoordinator(
                     .newBuilder()
                     .setType(GREMessageType.SetSettingsResp_695e)
                     .addSystemSeatIds(seatId.value)
-                    .setMsgId(msgId)
+                    .setMsgId(planner.nextMsgId())
                     .setGameStateId(planner.currentGsId())
                     .setSetSettingsResp(response)
                     .build()
-            planner.setMsgId(msgId + 1)
             cutInstaller.install(
                 feed(seatId),
                 PreparedCut.prepare(prior, planner, listOf(message), projection = null, closesPlaybackFrame = false),

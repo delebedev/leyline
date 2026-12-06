@@ -4,6 +4,7 @@ package leyline.game.bundle
 enum class InvariantCheck(
     val id: String,
 ) {
+    MsgIdUnique("msgid_unique"),
     GsIdMonotonicity("gsid_monotonicity"),
     GsIdUnique("gsid_unique"),
     GsIdNoSelfRef("gsid_self_ref"),

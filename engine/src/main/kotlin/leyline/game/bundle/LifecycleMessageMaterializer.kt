@@ -27,6 +27,7 @@ import wotc.mtgo.gre.external.messaging.Messages.*
 object LifecycleMessageMaterializer {
     internal data class LifecycleMessages(
         val messages: List<GREToClientMessage>,
+        /** The first msgId after [messages]: none of them uses it, and the batch's delivery boundary is exclusive of it. */
         val nextMsgId: Int,
         val transition: ProjectionTransition? = null,
     )
