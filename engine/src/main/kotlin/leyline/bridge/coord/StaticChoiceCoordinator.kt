@@ -313,7 +313,10 @@ class StaticChoiceCoordinator(
         options: ColorSet,
     ): ColorSet {
         if (options.countColors() == 0) return ColorSet.fromMask(0)
-        if (options.countColors() == min && min == max) return options
+        // "Up to N" colors filtered to fewer than N offered asks for at most the offered ones.
+        val boundedMax = max.coerceAtMost(options.countColors())
+        val boundedMin = min.coerceAtMost(boundedMax)
+        if (options.countColors() == boundedMin && boundedMin == boundedMax) return options
 
         val colorChoices = options.orderedColors.toList()
         val indices =
@@ -322,8 +325,8 @@ class StaticChoiceCoordinator(
                     promptType = "choose_colors",
                     message = message,
                     options = colorChoices.map { it.translatedName },
-                    min = min,
-                    max = max,
+                    min = boundedMin,
+                    max = boundedMax,
                     defaultIndex = 0,
                     route = PromptRouteResolver.resolve(PromptSemantic.StaticColorChoice),
                     sourceEntityId = sourceEntityId(sa),
