@@ -443,17 +443,7 @@ class InteractivePromptBridge(
     ): GatherCountersResult {
         val runtime = runtimeBindings.oneShotPayCosts
         if (runtime == null || !publishesPrompts()) {
-            return window.firstFitResult(candidateHandles).also {
-                record(
-                    window.fallbackRequest(),
-                    unpublishedStatus(
-                        timeoutMs,
-                        noRuntime =
-                            runtime == null,
-                    ),
-                    it.indicesIn(candidateHandles),
-                )
-            }
+            return window.recordedFallback(candidateHandles, unpublishedStatus(timeoutMs, noRuntime = runtime == null), ::record)
         }
         val result = runtime.awaitGatherCounters(window, candidateHandles, timeoutMs)
         if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()

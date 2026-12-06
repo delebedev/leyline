@@ -71,6 +71,16 @@ internal fun fallbackOneShot(
         indices.mapNotNull(candidateHandles::getOrNull),
     )
 
+/** The first-fit GatherCounters payment, recorded under [status] as the answer to its [fallbackRequest]. */
+internal fun GatherCountersWindowInput.recordedFallback(
+    candidateHandles: List<Card>,
+    status: PromptCallStatus,
+    record: (PromptRequest, PromptCallStatus, List<Int>) -> Unit,
+): GatherCountersResult =
+    firstFitResult(candidateHandles).also { result ->
+        record(fallbackRequest(), status, result.payments.map { candidateHandles.indexOf(it.handle) })
+    }
+
 /** The request a GatherCounters payment answered without a player stands for in the prompt history. */
 internal fun GatherCountersWindowInput.fallbackRequest(): PromptRequest =
     PromptRequest(
@@ -80,10 +90,6 @@ internal fun GatherCountersWindowInput.fallbackRequest(): PromptRequest =
         min = 0,
         max = sources.size,
     )
-
-/** Each payment's index in [candidateHandles]. */
-internal fun GatherCountersResult.indicesIn(candidateHandles: List<Card>): List<Int> =
-    payments.map { payment -> candidateHandles.indexOf(payment.handle) }
 
 /** How a prompt that reaches no player is answered; with [noRuntime] it can only be a default. */
 internal fun unpublishedStatus(

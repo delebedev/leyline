@@ -54,12 +54,9 @@ class PlayProbeJudgmentTest :
 
         test("a request with other contents, or one after a priority window, starts the count over") {
             val judge = RequestJudge()
-            judge.judge(GREMessageType.NumericInputReq_695e, "x=1", "NumericInputReq").shouldBeNull()
-            judge.judge(GREMessageType.NumericInputReq_695e, "x=1", "NumericInputReq").shouldBeNull()
-            judge.windowAnswered()
-            judge.judge(GREMessageType.NumericInputReq_695e, "x=1", "NumericInputReq").shouldBeNull()
-            judge.judge(GREMessageType.NumericInputReq_695e, "x=2", "NumericInputReq").shouldBeNull()
-            judge.judge(GREMessageType.NumericInputReq_695e, "x=1", "NumericInputReq").shouldBeNull()
+            val asked = { contents: String -> judge.judge(GREMessageType.NumericInputReq_695e, contents, "NumericInputReq") }
+            val verdicts = listOf(asked("x=1"), asked("x=1"), judge.windowAnswered().let { asked("x=1") }, asked("x=2"), asked("x=1"))
+            verdicts shouldContainExactly listOf(null, null, null, null, null)
         }
 
         test("a signal fails a play when its count grows after the first window, even when the key was already there") {
