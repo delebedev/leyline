@@ -12,6 +12,7 @@ import leyline.copilot.CopilotProposalService
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -90,6 +91,13 @@ class TwoPhaseCombatFidelityTest :
                 ).size shouldBe 2
             passUntil(maxPasses = 40) { ai.life == 27 }.shouldBeTrue()
             human.life shouldBe 7
+            // protocol: ModifiedLife.affector
+            // Lifelink damage to the blockers gains the attacker's controller life, named by the attacker.
+            allMessages
+                .filter { it.hasGameStateMessage() }
+                .flatMap { it.gameStateMessage.annotationsList }
+                .single { AnnotationType.ModifiedLife in it.typeList && it.affectedIdsList == listOf(2) }
+                .affectorId shouldBe attacker
         }
 
         session(

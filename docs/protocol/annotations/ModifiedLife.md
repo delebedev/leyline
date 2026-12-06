@@ -26,7 +26,7 @@ Transient only. A row is never restated or retired.
 
 | Field | Role |
 |---|---|
-| `affectorId` | The object that changed the life total: the damage source, the resolving spell or ability instance, the creature whose lifelink damage gained the life, or the spell or ability whose cost paid it. |
+| `affectorId` | What changed the life total: the damage source, the resolving spell or ability instance, the creature whose lifelink damage gained the life, the spell or ability whose cost paid it, or, for life paid as a land enters, the land or the replacement row's `affectorId` (see below). |
 | `affectedIds` | The player, as a one-element list holding the seat number. |
 | `life` | The signed change. |
 
@@ -36,7 +36,13 @@ Transient only. A row is never restated or retired.
 instance ID. A resolving spell is named by its stack ID, the same ID its
 `ResolutionStart` names; an ability by its ability instance ID; a creature
 dealing combat damage by its battlefield ID. A spell whose cost pays life is
-named by the ID it has on the stack while it is cast.
+named by the ID it has on the stack while it is cast. A damage source is named
+by the ID it had when it dealt the damage, as `DamageDealt` names it, even when
+it leaves the battlefield in the same GSM. When the player is offered the
+payment of a land that enters unless its controller pays life, the payment's
+row carries the `affectorId` of that offer's
+[ReplacementEffect](ReplacementEffect.md) row
+(`ReplacementEffect.etb-payment-affector`).
 
 ## Lifecycle
 
@@ -44,6 +50,9 @@ The row appears in the GSM where the life total changes. For damage, it
 follows the `DamageDealt` rows for that player, and a loss is preceded by a
 [SyntheticEvent](SyntheticEvent.md) row of `type` `1`. For an effect, it sits
 inside the resolution, between `ResolutionStart` and `ResolutionComplete`.
+For a cost, it sits in the GSM where the spell or ability is cast. For life
+paid as a land enters, nothing resolves: the row sits in the GSM that moves
+the land onto the battlefield.
 [Annotation ordering](../stream/annotation-ordering.md) owns the order within
 the GSM.
 
@@ -51,13 +60,15 @@ the GSM.
 
 [DamageDealt](DamageDealt.md) reports the damage; `ModifiedLife` reports its
 effect on the life total, and a player who can't lose life gets the first
-without the second. `LossOfGame` follows when the total reaches 0.
+without the second. A player whose total reaches 0 loses the game unless an
+effect says otherwise; `LossOfGame` reports that loss when the game ends.
 
 ## Contract
 
 - <a id="ModifiedLife.affector"></a>**ModifiedLife.affector.** A
-  `ModifiedLife` row `MUST` carry an `affectorId` naming the object that
-  changed the life total.
+  `ModifiedLife` row `MUST` carry a nonzero `affectorId`: the object that
+  changed the life total, or, for a land's pay-life entry offered to the
+  player, the replacement row's `affectorId`.
 
 ## Open points
 

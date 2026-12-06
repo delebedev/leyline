@@ -479,7 +479,7 @@ object AnnotationPipeline {
                         if (playIndex >= 0) annotations.addAll(playIndex, payment) else unmatched.addAll(payment)
                         return@forEachIndexed
                     }
-                    val affector = lifeChangeAffector(ctx, events, index, event.seatId, annotations)
+                    val affector = lifeChangeAffector(ctx, events, index, event, coverage.coveredLoss > 0, annotations)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
                     if (coverage.coveredLoss > 0) {
@@ -532,48 +532,50 @@ object AnnotationPipeline {
     }
 
     /**
-     * The object that changed [seat]'s life at [index] (protocol: ModifiedLife.affector), first match wins:
-     * - the spell or ability whose resolution or cast follows the change (an effect or a cost), or the
-     *   land whose play follows it (a life payment as it enters);
+     * The object that changed the life total at [index] (protocol: ModifiedLife.affector), first match wins:
+     * - damage just dealt: for a gain, the latest source the gaining player controls (lifelink); for the
+     *   rest of a loss that damage covers ([damageOwned]), the latest source that damaged that player;
+     * - the spell or ability whose resolution follows the change, or the land whose play follows it
+     *   (a life payment as it enters);
+     * - the spell or ability whose cast follows the change (a cost);
      * - the spell this frame moves to the stack, whose cost is still being paid;
      * - the object this frame starts resolving, when its resolution continues in a later frame;
      * - the stack item resolving or on top, whose effect or cost a prompt interrupted;
      * - a spell card already in the Stack zone whose cast is still paying costs;
-     * - the activated ability before the change;
-     * - the source of the latest damage to that player, else of any damage (lifelink).
+     * - the activated ability before the change.
      */
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
     private fun lifeChangeAffector(
         ctx: AnnotationContext,
         events: List<GameEvent>,
         index: Int,
-        seat: SeatId,
+        change: GameEvent.LifeChanged,
+        damageOwned: Boolean,
         frameAnnotations: List<AnnotationInfo>,
     ): Int {
-        val owner =
-            events
-                .asSequence()
-                .drop(index + 1)
-                .firstOrNull { it is GameEvent.SpellResolved || it is GameEvent.SpellCast || it is GameEvent.LandPlayed }
-        val ownerIid =
-            if (owner is GameEvent.SpellResolved) {
-                if (owner.isTrigger || owner.isAbility) {
-                    ctx.stackAbilityIid(owner.abilityForgeId, owner.cardId)
+        damageAffector(ctx, events, index, change, damageOwned).takeIf { it != 0 }?.let { return it }
+        val after = events.subList(index + 1, events.size)
+        val resolution = after.firstOrNull { it is GameEvent.SpellResolved || it is GameEvent.LandPlayed }
+        val resolutionIid =
+            if (resolution is GameEvent.SpellResolved) {
+                if (resolution.isTrigger || resolution.isAbility) {
+                    ctx.stackAbilityIid(resolution.abilityForgeId, resolution.cardId)
                 } else {
-                    resolvingSpellIid(ctx, owner)
+                    resolvingSpellIid(ctx, resolution)
                 }
-            } else if (owner is GameEvent.SpellCast) {
-                if (owner.isAbility || owner.isTrigger) {
-                    ctx.stackAbilityIid(owner.abilityForgeId, owner.cardId)
-                } else {
-                    owner.stackInstanceId.takeIf { it != 0 } ?: ctx.frameIds.cardIid(owner.cardId).value
-                }
-            } else if (owner is GameEvent.LandPlayed) {
-                ctx.frameIds.cardIid(owner.cardId).value
+            } else if (resolution is GameEvent.LandPlayed) {
+                ctx.frameIds.cardIid(resolution.cardId).value
             } else {
                 0
             }
-        if (ownerIid != 0) return ownerIid
+        if (resolutionIid != 0) return resolutionIid
+        after.filterIsInstance<GameEvent.SpellCast>().firstOrNull()?.let { cast ->
+            return if (cast.isAbility || cast.isTrigger) {
+                ctx.stackAbilityIid(cast.abilityForgeId, cast.cardId)
+            } else {
+                cast.stackInstanceId.takeIf { it != 0 } ?: ctx.frameIds.cardIid(cast.cardId).value
+            }
+        }
         ctx.transferResult
             ?.transfers
             ?.lastOrNull { it.category == TransferCategory.CastSpell }
@@ -595,22 +597,50 @@ object AnnotationPipeline {
             ?.contents
             ?.lastOrNull()
             ?.let { return ctx.frameIds.cardIid(it).value }
-        previousActivatedAbility(events, index)?.let { return ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-        val damageSources =
-            events.take(index).mapNotNull { damage ->
-                if (damage is GameEvent.DamageDealtToPlayer) {
-                    damage.sourceCardId to (damage.targetSeatId == seat)
-                } else if (damage is GameEvent.DamageDealtToCard) {
-                    damage.sourceCardId to false
-                } else {
-                    null
-                }
-            }
-        val source = damageSources.lastOrNull { it.second }?.first ?: damageSources.lastOrNull()?.first
-        return source?.let { ctx.frameIds.cardIid(it).value } ?: 0
+        return previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) } ?: 0
     }
 
-    /** A resolving spell is named by its stack ID, which its `Resolve` transfer retires. */
+    /**
+     * The damage source behind a life change, from the damage dealt since the previous life change or
+     * stack event, named by its ID when it dealt the damage as `DamageDealt` names it.
+     */
+    private fun damageAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        index: Int,
+        change: GameEvent.LifeChanged,
+        damageOwned: Boolean,
+    ): Int {
+        val gain = change.newLife > change.oldLife
+        if (!gain && !damageOwned) return 0
+        val source =
+            events
+                .subList(0, index)
+                .asReversed()
+                .asSequence()
+                .takeWhile { it !is GameEvent.LifeChanged && it !is GameEvent.SpellResolved && it !is GameEvent.SpellCast }
+                .firstNotNullOfOrNull { damage ->
+                    if (damage is GameEvent.DamageDealtToPlayer) {
+                        damage.sourceCardId.takeIf {
+                            if (gain) ctx.snap.objects[it]?.controller == change.seatId else damage.targetSeatId == change.seatId
+                        }
+                    } else if (damage is GameEvent.DamageDealtToCard && gain) {
+                        damage.sourceCardId.takeIf { ctx.snap.objects[it]?.controller == change.seatId }
+                    } else {
+                        null
+                    }
+                } ?: return 0
+        return ctx.transferResult
+            ?.transfers
+            ?.firstOrNull { it.forgeCardId == source }
+            ?.origId
+            ?: ctx.frameIds.cardIid(source).value
+    }
+
+    /**
+     * A resolving spell is named by its stack ID, which the transfer that moves it off the stack retires
+     * (`Resolve`, or an exile or other move its own effect makes); zero when neither is known.
+     */
     private fun resolvingSpellIid(
         ctx: AnnotationContext,
         resolved: GameEvent.SpellResolved,
@@ -618,9 +648,9 @@ object AnnotationPipeline {
         resolved.stackInstanceId.takeIf { it != 0 }
             ?: ctx.transferResult
                 ?.transfers
-                ?.firstOrNull { it.category == TransferCategory.Resolve && it.forgeCardId == resolved.cardId }
+                ?.firstOrNull { it.forgeCardId == resolved.cardId && it.srcZoneId == ZoneIds.STACK }
                 ?.origId
-            ?: ctx.frameIds.cardIid(resolved.cardId).value
+            ?: 0
 
     private fun previousActivatedAbility(
         events: List<GameEvent>,

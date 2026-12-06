@@ -106,13 +106,15 @@ object CombatAnnotations {
         // --- ModifiedLife from combat damage in this frame ---
         val playerDamageBySeat = playerDamage.groupBy { it.targetSeatId.value }
         for ((seat, eventsForSeat) in playerDamageBySeat) {
-            val delta = -eventsForSeat.filter { it.changesLife }.sumOf { it.amount }
+            val lifeDamage = eventsForSeat.filter { it.changesLife }
+            val delta = -lifeDamage.sumOf { it.amount }
             if (delta != 0) {
                 annotations.add(
                     AnnotationBuilder.modifiedLife(
                         SeatId(seat),
                         delta,
-                        affectorId = firstPlayerDamageAttacker,
+                        // Infect damage changes no life, so it names nothing here.
+                        affectorId = idResolver(lifeDamage.first().sourceCardId),
                     ),
                 )
             }
