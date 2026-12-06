@@ -360,6 +360,45 @@ class MatchStaticChoiceInteractionRuntimeTest :
             }
         }
 
+        test("color callback over some colors offers only those colors and returns the selected color mask") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val controller = board.human.controller as PlayerController
+            val result = AtomicReference<Byte>()
+            val failure = AtomicReference<Throwable?>()
+            val finished = CountDownLatch(1)
+            Thread {
+                try {
+                    board.bridge.promptBridge(SeatId(1)).setDiagnosticContext(board.game, Thread.currentThread())
+                    result.set(controller.chooseColor("Choose a new color", null, ColorSet.fromMask(MagicColor.WHITE.toInt()).inverse()))
+                } catch (error: Throwable) {
+                    failure.set(error)
+                } finally {
+                    finished.countDown()
+                }
+            }.start()
+
+            val published = awaitPublished(coordinator)
+            val req =
+                coordinator
+                    .drain(SeatId(1))
+                    .flatten()
+                    .single { it.hasSelectNReq() }
+                    .selectNReq
+            val black = checkNotNull(StaticChoiceIds.colorIdForName("Black"))
+
+            assertSoftly {
+                req.listType shouldBe SelectionListType.StaticSubset
+                req.staticList shouldBe StaticList.CardColors
+                req.idsList shouldContainExactly listOf("Blue", "Black", "Red", "Green").map { StaticChoiceIds.colorIdForName(it) }
+                coordinator.acceptSettled(leyline.testkit.selectNResp(listOf(black)), published.gameStateId) shouldBe true
+                finished.await(3, TimeUnit.SECONDS) shouldBe true
+                failure.get().shouldBeNull()
+                result.get() shouldBe MagicColor.BLACK
+            }
+        }
+
         for ((options, selected) in listOf(
             listOf("white", "blue", "black", "red", "green") to "red",
             listOf("red", "colorless", "blue") to "colorless",

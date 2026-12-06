@@ -1,7 +1,5 @@
 # Play-probe findings the strict gate (just play-probe-gate) accepts. One sorted line per finding, ending in its issue.
 # Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.
-Alter Reality | Graveyard | Cast alt Flashback {1}{U} | Rejected | SelectNreq #1109
-Alter Reality | Hand | Cast | Rejected | SelectNreq #1109
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
 Aphetto Alchemist | Battlefield | Activate Untap target artifact or creature. | NoChange #1111
 Arcee, Sharpshooter | Battlefield | Activate It deals that much damage to target creature. | Again NoChange #1110
