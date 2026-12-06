@@ -80,6 +80,15 @@ class ActionAutoTapSupportTest :
             ActionAutoTapSupport.planPayment(cost("2"), sources).shouldNotBeNull().map { it.instanceId } shouldBe listOf(1)
         }
 
+        test("a Phyrexian symbol takes a source of its colour only when the rest of the cost leaves one") {
+            assertSoftly {
+                ActionAutoTapSupport.planPayment(cost("1 R/P"), lands(ManaColor.Red_afc9, 2)).shouldNotBeNull() shouldHaveSize 2
+                ActionAutoTapSupport.planPayment(cost("1 R/P"), lands(ManaColor.Red_afc9, 1)).shouldNotBeNull() shouldHaveSize 1
+                ActionAutoTapSupport.planPayment(cost("G/W/P"), lands(ManaColor.White_afc9, 1)).shouldNotBeNull() shouldHaveSize 1
+                ActionAutoTapSupport.planPayment(cost("G/W/P"), lands(ManaColor.Blue_afc9, 1)).shouldNotBeNull() shouldHaveSize 0
+            }
+        }
+
         test("an X still in the cost needs no source") {
             val plan = ActionAutoTapSupport.planPayment(cost("X G/U G/U"), lands(ManaColor.Blue_afc9, 2)).shouldNotBeNull()
 

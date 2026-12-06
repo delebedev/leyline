@@ -7,6 +7,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.manaTokensToPairs
 import leyline.game.InMemoryCardRepository
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
@@ -106,6 +107,35 @@ class CardRepositoryTest :
                 AbilityInfo(KeywordAbilityIds.EVOKE, listOf(ManaColor.Blue_afc9 to 1, ManaColor.Blue_afc9 to 1), 8, 0),
             )
             repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:U U") shouldBe 4100
+        }
+
+        test("granted keyword with hybrid or Phyrexian symbols resolves the row registered for the same cost") {
+            repo.registerData(
+                CardData(
+                    grpId = 3000,
+                    titleId = 0,
+                    power = "",
+                    toughness = "",
+                    colors = emptyList(),
+                    types = emptyList(),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = emptyList(),
+                    manaCost = emptyList(),
+                    hiddenAbilityIds = listOf(4100 to 0, 4101 to 0),
+                ),
+                "Grant source",
+            )
+            // Rows read their cost the way the catalog registers it: hybrid and Phyrexian symbols carry no colour count.
+            repo.registerAbilityInfo(4100, AbilityInfo(KeywordAbilityIds.EVOKE, manaTokensToPairs(listOf("1", "BP")), 8, 0))
+            repo.registerAbilityInfo(4101, AbilityInfo(KeywordAbilityIds.EVOKE, manaTokensToPairs(listOf("GU", "GU")), 8, 0))
+            assertSoftly {
+                repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:1 BP") shouldBe 4100
+                repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:1 B/P") shouldBe 4100
+                repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:GU GU") shouldBe 4101
+                repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:2 BP").shouldBeNull()
+                repo.findGrantedKeywordAbilityGrpId(3000, "Evoke:Sac<1/Creature>").shouldBeNull()
+            }
         }
 
         test("granted ward resolves the source's hidden ward row with the same cost") {

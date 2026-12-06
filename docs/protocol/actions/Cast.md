@@ -32,7 +32,10 @@ with the generic requirement first. A hybrid "two generic or one colored" symbol
 single requirement carrying both `ManaColor_TwoGeneric` and the colored
 value. A two-color hybrid symbol such as `{B/G}` is a requirement carrying
 both colors, in the symbol's printed order, aggregated per symbol: `{3}{B/G}{B/G}`
-is `{Generic, 3}` then `{[Black, Green], 2}`. The same shape applies to an
+is `{Generic, 3}` then `{[Black, Green], 2}`. A Phyrexian symbol such as
+`{B/P}` (CR 107.4f) is a requirement carrying its color followed by
+`ManaColor_Phyrexian`: `{2}{B/P}` is `{Generic, 2}` then
+`{[Black, Phyrexian], 1}`. The same shape applies to an
 `Activate` offer's `manaCost` and to an alternative-cost `Cast`, where each
 requirement also carries the `abilityGrpId` of the alternative cost.
 
@@ -117,6 +120,9 @@ in the state where the card moves to the stack.
   two-color hybrid symbol in an offer's displayed cost `MUST` appear in
   `manaCost` as a requirement carrying both of its colors, with identical
   symbols aggregated into one requirement's `count`.
+- <a id="Cast.phyrexian"></a>**Cast.phyrexian.** Each one-color Phyrexian
+  symbol in an offer's displayed cost `MUST` appear in `manaCost` as a
+  requirement carrying its color followed by `ManaColor_Phyrexian`.
 - <a id="Cast.accepted"></a>**Cast.accepted.** An accepted `Cast`,
   including an alternative-cost `Cast`, `MUST` be recorded by
   `UserActionTaken` with `actionType` `1`.
@@ -130,3 +136,10 @@ in the state where the card moves to the stack.
 - When a static cost change also applies to a spell with a `ChooseOrCost`
   additional cost, does the offer's `manaCost` carry that change?
 - Which spells list the generic requirement after the colored ones?
+- Do identical Phyrexian symbols share one requirement's `count`, as
+  two-color hybrid symbols do?
+- How is a hybrid Phyrexian symbol such as `{G/W/P}` shown in `manaCost`, and
+  how does the player choose between its colors and life?
+- Does a `CastingTimeOptionsReq` `ManaType` row for a Phyrexian symbol list
+  its `manaCost` colors in the same order as the offer, color then
+  `Phyrexian`? The row currently puts `Phyrexian` first.

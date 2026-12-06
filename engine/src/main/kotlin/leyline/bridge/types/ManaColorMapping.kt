@@ -71,6 +71,17 @@ object ManaColorMapping {
     /** The two colours of a two-colour hybrid shard such as `{B/G}`, or null for any other shard. */
     fun fromTwoColorHybridShard(shard: ManaCostShard): List<ManaColor>? = TWO_COLOR_HYBRID_MAP[shard]
 
+    /**
+     * A Phyrexian shard's colours in the symbol's printed order followed by [ManaColor.Phyrexian_afc9]:
+     * `{B/P}` is Black, Phyrexian and `{G/W/P}` is Green, White, Phyrexian. Null for any other shard.
+     */
+    fun fromPhyrexianShard(shard: ManaCostShard): List<ManaColor>? {
+        if (!shard.isPhyrexian) return null
+        return shard.toShortString().split("/").map { part ->
+            if (part == "P") ManaColor.Phyrexian_afc9 else fromProduced(part)?.takeIf { it != ManaColor.Generic } ?: return null
+        }
+    }
+
     fun fromOrTwoGenericShard(shard: ManaCostShard): ManaColor? {
         if (!shard.isOr2Generic() || !shard.isMonoColor) return null
         return when {

@@ -578,9 +578,20 @@ grouped by family, then by entity.
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
-  - Leyline: lists single colors, then two-color hybrids, then generic, so
-    `{3}{B/G}{B/G}` is `{[Black, Green], 2}` then `{Generic, 3}`.
+  - Leyline: lists single colors, then two-color hybrids, then Phyrexian
+    symbols, then generic, so `{3}{B/G}{B/G}` is `{[Black, Green], 2}` then
+    `{Generic, 3}`.
   - Owner: `ActionManaCosts.forgeManaCostToRequirements`
+- **`compat`** — [Open points](actions/Cast.md#open-points), repeated and hybrid Phyrexian symbols
+  - Contract: how identical Phyrexian symbols and a hybrid Phyrexian symbol
+    such as `{G/W/P}` appear in `manaCost`, and how the player chooses how to
+    pay a hybrid Phyrexian symbol, is not yet known.
+  - Leyline: identical Phyrexian symbols share one requirement's `count`; a
+    hybrid Phyrexian symbol is a requirement carrying both colors in printed
+    order followed by `ManaColor_Phyrexian`. A hybrid Phyrexian symbol gets
+    no payment choice: automatic payment pays it with mana while the rest of
+    the cost stays payable with mana, and otherwise with 2 life.
+  - Owner: `ActionManaCosts.forgeManaCostToRequirements`, `CostPaymentCoordinator.applyManaToCost`
 
 #### CastAdventure
 

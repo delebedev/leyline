@@ -105,3 +105,24 @@ scenarios:
           max_passes: 8
       - expect:
           our_life: 18
+  - id: phyrexian-spell-mana-payment
+    puzzle: phyrexian-spell-mana-payment
+    run: cast Dismember at Grizzly Bears and pay both Phyrexian symbols with black mana
+    expect: Grizzly Bears dies and the player keeps twenty life
+    steps:
+      - expect:
+          action: { type: cast, card: Dismember }
+      - cast: Dismember
+      - expect:
+          prompt: CastingTimeOptionsReq
+      - mana_type_choices: [black, black]
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - pass_until:
+          all:
+            - zone_contains: { side: opponent, zone: graveyard, card: Grizzly Bears }
+            - stack_empty: true
+          max_passes: 8
+      - expect:
+          all:
+            - our_life: 20
+            - zone_contains: { side: opponent, zone: graveyard, card: Grizzly Bears }

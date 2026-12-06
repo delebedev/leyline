@@ -7,7 +7,7 @@ import forge.game.spellability.SpellAbility
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
-import leyline.bridge.types.manaTokenToPair
+import leyline.bridge.types.isManaSymbolToken
 import leyline.bridge.types.manaTokensToPairs
 import leyline.bridge.types.summedByColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -31,11 +31,11 @@ interface CardRepository {
      * Catalog identity for a dynamically granted keyword definition, such as `Ward:1` granted by
      * [sourceGrpId], when supported.
      *
-     * The answer is one of the source's hidden ability rows with the keyword's base id. When any
-     * candidate carries a mana cost, the granted cost must be mana and match one of them exactly.
-     * Ward rows keep their cost, mana or otherwise, only in their text and carry no mana cost; for
-     * Ward with no costed candidate, the source's single Ward row is the answer, and several resolve
-     * to null rather than a guess. Every other keyword without a costed candidate resolves to null.
+     * The answer is one of the source's hidden ability rows with the keyword's base id. The granted
+     * cost must be mana and match one row's mana cost exactly; hybrid and Phyrexian symbols count for
+     * nothing on either side, as rows are registered. Ward rows keep their cost, mana or otherwise,
+     * only in their text and carry no mana cost; for Ward with no costed candidate, the source's
+     * single Ward row is the answer, and several resolve to null rather than a guess.
      */
     fun findGrantedKeywordAbilityGrpId(
         sourceGrpId: Int,
@@ -49,15 +49,15 @@ interface CardRepository {
                 ?.hiddenAbilityIds
                 ?.mapNotNull { (id, _) -> findAbilityInfo(id)?.takeIf { it.baseId == baseId }?.let { id to it } }
                 .orEmpty()
-        val costed = candidates.filter { (_, info) -> info.manaCost.isNotEmpty() }
-        if (costed.isEmpty()) {
-            return candidates.singleOrNull()?.first?.takeIf { KeywordAbilityIds.keepsCostInTextOnly(baseId) }
+        if (KeywordAbilityIds.keepsCostInTextOnly(baseId) && candidates.none { (_, info) -> info.manaCost.isNotEmpty() }) {
+            return candidates.singleOrNull()?.first
         }
 
         val tokens = cost.split(Regex("\\s+"))
-        if (tokens.any { manaTokenToPair(it) == null }) return null
+        if (!tokens.all(::isManaSymbolToken)) return null
+        // Rows read their cost with the same tokenizer, so hybrid and Phyrexian symbols count for nothing on both sides.
         val mana = manaTokensToPairs(tokens).toMap()
-        return costed.singleOrNull { (_, info) -> info.manaCost.summedByColor().toMap() == mana }?.first
+        return candidates.singleOrNull { (_, info) -> info.manaCost.summedByColor().toMap() == mana }?.first
     }
 
     /** Deck-entry lookup. Repositories may accept exact catalog aliases while returning the deck-legal parent. */

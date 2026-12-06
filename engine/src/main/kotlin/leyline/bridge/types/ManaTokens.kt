@@ -1,5 +1,6 @@
 package leyline.bridge.types
 
+import forge.card.mana.ManaCostShard
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
@@ -21,9 +22,20 @@ internal fun manaTokenToPair(token: String): Pair<ManaColor, Int>? {
     }
 }
 
+private val HYBRID_OR_PHYREXIAN_TOKEN = Regex("^[WUBRGC2]/?[WUBRGP](/?P)?$")
+
+/**
+ * Whether [token] is one mana symbol: a token [manaTokenToPair] reads, or a hybrid or Phyrexian
+ * symbol written either way Forge writes it, such as `UR`, `U/R`, `BP`, `B/P` or `GWP`.
+ */
+internal fun isManaSymbolToken(token: String): Boolean =
+    manaTokenToPair(token) != null ||
+        (HYBRID_OR_PHYREXIAN_TOKEN.matches(token.uppercase()) && ManaCostShard.parseNonGeneric(token.uppercase()) != null)
+
 /**
  * Map mana symbol tokens to one (ManaColor, count) pair per color, summing
- * repeated symbols, so `U U` reads as two blue. Unrecognized tokens are skipped.
+ * repeated symbols, so `U U` reads as two blue. Unrecognized tokens, including
+ * hybrid and Phyrexian symbols, are skipped.
  */
 internal fun manaTokensToPairs(tokens: Iterable<String>): List<Pair<ManaColor, Int>> = tokens.mapNotNull(::manaTokenToPair).summedByColor()
 

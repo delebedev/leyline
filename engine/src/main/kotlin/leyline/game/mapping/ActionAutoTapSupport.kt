@@ -19,7 +19,9 @@ import forge.game.zone.ZoneType as ForgeZoneType
  * Preserve the client-visible mana details here: predictive ids start at 10,
  * snow sources carry `FromSnow`, mana ability ids match the tapped source, and
  * two-generic hybrid costs may be paid either by color or by two generic mana,
- * and two-colour hybrid costs by either of their colours. One activation makes [ManaSource.amount] mana of its
+ * and two-colour hybrid costs by either of their colours. A Phyrexian symbol is
+ * planned with mana of one of its colours while a source is left for it and is
+ * otherwise left to life. One activation makes [ManaSource.amount] mana of its
  * one colour, so a source such as Gilded Lotus can pay several symbols; its
  * auto-tap action states everything the activation makes. An activation that
  * costs mana counts only the mana it makes beyond that cost. An unchosen X is left
@@ -60,19 +62,27 @@ internal object ActionAutoTapSupport {
         // A cost that needs no source, such as {X} or Phyrexian symbols left to life, has no solution.
         planPayment(manaCost, collectManaSources(context))?.takeIf { it.isNotEmpty() }?.let(::buildAutoTapSolution)
 
-    /** One coloured or hybrid symbol: the colours that may pay it, and whether two generic mana may instead. */
+    /** What may pay one symbol instead of mana of its colours. */
+    private enum class Alternative { None, TwoGeneric, Life }
+
+    /** One coloured, hybrid or Phyrexian symbol: the colours that may pay it, and what may pay it instead. */
     private data class SymbolRequirement(
         val colors: List<ManaColor>,
-        val orTwoGeneric: Boolean,
+        val alternative: Alternative,
     )
 
     private fun symbolRequirements(manaCost: ManaCost): List<SymbolRequirement> {
         val colored = mutableListOf<SymbolRequirement>()
-        val orTwoGeneric = mutableListOf<SymbolRequirement>()
+        val flexible = mutableListOf<SymbolRequirement>()
         for (shard in manaCost) {
             val orTwoGenericColor = ManaColorMapping.fromOrTwoGenericShard(shard)
             if (orTwoGenericColor != null) {
-                orTwoGeneric.add(SymbolRequirement(listOf(orTwoGenericColor), orTwoGeneric = true))
+                flexible.add(SymbolRequirement(listOf(orTwoGenericColor), Alternative.TwoGeneric))
+                continue
+            }
+            val phyrexianColors = ManaColorMapping.fromPhyrexianShard(shard)?.filter { it != ManaColor.Phyrexian_afc9 }
+            if (phyrexianColors != null) {
+                flexible.add(SymbolRequirement(phyrexianColors, Alternative.Life))
                 continue
             }
             // An X still in the cost is chosen during payment; zero needs no source.
@@ -80,19 +90,20 @@ internal object ActionAutoTapSupport {
                 ManaColorMapping.fromTwoColorHybridShard(shard)
                     ?: ManaColorMapping.fromShard(shard)?.takeIf { it != ManaColor.X }?.let(::listOf)
                     ?: continue
-            colored.add(SymbolRequirement(colors, orTwoGeneric = false))
+            colored.add(SymbolRequirement(colors, Alternative.None))
         }
-        return colored + orTwoGeneric
+        return colored + flexible
     }
 
     /**
      * Chooses one activation per source card for [manaCost], or returns null when [sources] cannot pay it.
      *
-     * Coloured and hybrid symbols are searched; generic mana is then taken from what the chosen
+     * Coloured, hybrid and Phyrexian symbols are searched; generic mana is then taken from what the chosen
      * activations have left, then from unused cards. A symbol is paid from an activation already chosen
      * before a new card is tapped. The search runs over distinct cards, never over a card's per-colour
      * entries, takes new cards in increasing order for identical consecutive symbols, and gives up at once
-     * when the mana still available is less than the symbols and generic mana still unpaid.
+     * when the mana still available is less than the unpaid symbols only mana can pay, such as coloured
+     * symbols but not Phyrexian ones, plus the generic mana still unpaid.
      */
     internal fun planPayment(
         manaCost: ManaCost,
@@ -117,13 +128,21 @@ internal object ActionAutoTapSupport {
         /** Mana still obtainable: what chosen activations have left plus the most each unused card can make. */
         private var available = mostMana.sum()
 
+        /** Symbols from each index on that only mana can pay. */
+        private val manaOnly =
+            IntArray(requirements.size + 1).also { counts ->
+                for (i in requirements.indices.reversed()) {
+                    counts[i] = counts[i + 1] + if (requirements[i].alternative == Alternative.Life) 0 else 1
+                }
+            }
+
         fun run(): List<ManaSource>? = if (assign(0, 0)) tapped.map { checkNotNull(activation[it]) } else null
 
         private fun assign(
             index: Int,
             extraGeneric: Int,
         ): Boolean {
-            if (available < requirements.size - index + generic + extraGeneric) return false
+            if (available < manaOnly[index] + generic + extraGeneric) return false
             if (index == requirements.size) return payGeneric(generic + extraGeneric)
             val requirement = requirements[index]
             for (i in cards.indices) {
@@ -146,8 +165,13 @@ internal object ActionAutoTapSupport {
                 }
             }
             chosen[index] = -1
-            // A two-generic hybrid may instead be paid with two generic mana.
-            return requirement.orTwoGeneric && assign(index + 1, extraGeneric + 2)
+            return when (requirement.alternative) {
+                Alternative.None -> false
+                // A two-generic hybrid may instead be paid with two generic mana.
+                Alternative.TwoGeneric -> assign(index + 1, extraGeneric + 2)
+                // A Phyrexian symbol left without mana is paid with 2 life.
+                Alternative.Life -> assign(index + 1, extraGeneric)
+            }
         }
 
         /** Leftover mana first, then new cards at their largest activation; [assign] ensured enough remains. */

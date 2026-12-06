@@ -206,7 +206,7 @@ class CostPaymentCoordinator(
     ): Boolean {
         if (cancelledManaPayment) return false
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
-        val lifePayment = applyHybridManaChoices(toPay)
+        val lifePayment = applyHybridManaChoices(toPay) + payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, effect)
         if (lifePayment.amount > 0 && !player.canPayLife(lifePayment.amount, false, ability)) return false
         val previousPolicy = ability.getParam("AIPhyrexianPayment")
         if (lifePayment.explicit) ability.putParam("AIPhyrexianPayment", "Never")
@@ -256,7 +256,31 @@ class CostPaymentCoordinator(
         val amount: Int = 0,
         val phyrexianCount: Int = 0,
         val explicit: Boolean = false,
-    )
+    ) {
+        operator fun plus(other: LifePayment) =
+            LifePayment(amount + other.amount, phyrexianCount + other.phyrexianCount, explicit || other.explicit)
+    }
+
+    /**
+     * A hybrid Phyrexian symbol such as `{G/W/P}` has no player choice. Each is paid with mana of one of
+     * its colours while the rest of [toPay] stays payable with mana, and otherwise with 2 life, so
+     * automatic payment never spends a source on it that another symbol needs.
+     */
+    private fun payHybridPhyrexianWithLifeWhereNeeded(
+        toPay: ManaCostBeingPaid,
+        ability: SpellAbility,
+        effect: Boolean,
+    ): LifePayment {
+        val shards = toPay.getUnpaidShards().filter { it.isPhyrexian && !it.isMonoColor }
+        if (shards.isEmpty()) return LifePayment()
+        var paidWithLife = 0
+        for (shard in shards) {
+            if (ActionManaCosts.canPayWithManaOnly(ManaCostBeingPaid(toPay), ability, player, effect)) break
+            toPay.decreaseShard(shard, 1)
+            paidWithLife++
+        }
+        return LifePayment(paidWithLife * 2, paidWithLife, explicit = true)
+    }
 
     private fun applyHybridManaChoices(toPay: ManaCostBeingPaid): LifePayment {
         val choices = bridge.journal.consumeHybridManaStash() ?: return LifePayment()
