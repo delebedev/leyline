@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.card.CardType
 import forge.card.ColorSet
 import forge.card.ICardFace
 import forge.card.MagicColor
@@ -353,7 +354,7 @@ class StaticChoiceCoordinator(
     }
 
     /**
-     * Offers every type in Forge's [validTypes], each with its enum value when it has one.
+     * Offers every type in Forge's [validTypes] but [NOT_A_CARD_TYPE], each with its enum value when it has one.
      * Projection decides which types the request can show; the choice is answered without
      * a prompt when it shows fewer than two, unless the choice is optional and shows one
      * type, and falls back to the first type it shows.
@@ -365,7 +366,7 @@ class StaticChoiceCoordinator(
         isOptional: Boolean,
     ): String? {
         val isCardType = kindOfType == "Card"
-        val types = if (isCardType) validTypes.toList() else validTypes.sorted()
+        val types = if (isCardType) validTypes.filterNot { it == NOT_A_CARD_TYPE } else validTypes.sorted()
         val choices =
             types.map { type -> type to if (isCardType) StaticChoiceIds.cardTypeIdFor(type) else StaticChoiceIds.subtypeIdFor(type) }
 
@@ -392,7 +393,7 @@ class StaticChoiceCoordinator(
                 ?: choices.indices.filter { choices[it].second != null }
         val unmapped = choices.indices - shown.toSet()
         if (shown.size < 2 && !(isOptional && shown.size == 1)) {
-            val answer = if (isOptional) null else shown.firstOrNull()?.let { choices[it].first } ?: validTypes.firstOrNull()
+            val answer = if (isOptional) null else shown.firstOrNull()?.let { choices[it].first } ?: validTypes.firstOrNull { it in types }
             val answered = listOfNotNull(answer?.let { choices.indexOfFirst { pair -> pair.first == it } })
             when {
                 unmapped.isNotEmpty() -> bridge.recordGapAnswer(request(), PromptOptionGap.UnmappedValue, unmapped, answered)
@@ -433,5 +434,12 @@ class StaticChoiceCoordinator(
     companion object {
         private val log = LoggerFactory.getLogger(StaticChoiceCoordinator::class.java)
         const val LET_BID_STAND = "Let the high bid stand"
+
+        /**
+         * Forge's core type for sticker sheets. Sticker sheets are not cards and have no
+         * characteristics (CR 123.2), and it is not among the card types of CR 205.2a, so
+         * no object can have it: a card type choice leaves it out and loses no player choice.
+         */
+        private val NOT_A_CARD_TYPE = CardType.CoreType.Stickers.name
     }
 }

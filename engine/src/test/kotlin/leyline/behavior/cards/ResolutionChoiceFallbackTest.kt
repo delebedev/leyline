@@ -6,7 +6,6 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
-import leyline.bridge.handoff.PromptOptionGap
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
@@ -19,7 +18,6 @@ class ResolutionChoiceFallbackTest :
     SessionTest({
         session(
             "Creeping Renaissance asks for a permanent type and returns the chosen cards",
-            allowPromptOptionGaps = true,
             puzzle =
                 """
                 ActivePlayer=Human
@@ -36,9 +34,8 @@ class ResolutionChoiceFallbackTest :
             val req = castSpellUntilSelectNReq("Creeping Renaissance")
             assertSoftly {
                 req.staticList shouldBe StaticList.CardTypes
-                // Forge's domain also holds Stickers, which has no card type id; it is left out and counted.
-                bridge.promptOptionGaps().map { gap -> gap.gap to gap.optionIndices.map(gap.options::get) } shouldBe
-                    listOf(PromptOptionGap.UnmappedValue to listOf("Stickers"))
+                // Forge's domain also holds Stickers, which is no card type; leaving it out is not a gap.
+                bridge.promptOptionGaps() shouldBe emptyList()
                 req.idsList shouldContainExactlyInAnyOrder
                     listOf(
                         CardType.Artifact_a80b,

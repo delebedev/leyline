@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.card.CardType
 import forge.game.player.PlayerController.BinaryChoiceType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
@@ -51,7 +52,13 @@ class StaticChoiceCoordinatorTest :
             listOf(
                 Case("Card", listOf("Land", "Creature"), StaticList.CardTypes, listOf(5, 2)),
                 Case("Card", listOf("land", "Creature"), StaticList.CardTypes, listOf(5, 2)),
-                Case("Card", listOf("Stickers", "Land", "Creature"), StaticList.CardTypes, listOf(5, 2)),
+                Case(
+                    "Card",
+                    // Forge's card types other than creature, which include its Stickers type.
+                    CardType.CoreType.entries.map { it.name } - "Creature",
+                    StaticList.CardTypes,
+                    listOf(11, 1, 14, 15, 3, 13, 4, 5, 6, 7, 8, 9, 10, 12),
+                ),
                 Case("Card", listOf("Land"), StaticList.CardTypes, listOf(5), optional = true),
                 Case("Creature", listOf("Goblin", "Human"), StaticList.SubTypes, listOf(34, 39)),
                 Case(
@@ -119,13 +126,7 @@ class StaticChoiceCoordinatorTest :
                     coordinator.acceptSettled(
                         selectNResp(
                             listOf(
-                                if (case.list ==
-                                    StaticList.CardTypes
-                                ) {
-                                    10
-                                } else {
-                                    9999
-                                },
+                                if (case.list == StaticList.CardTypes) listOf(10, 2).first { it !in case.ids } else 9999,
                             ),
                         ),
                         interaction.gameStateId,
@@ -137,6 +138,7 @@ class StaticChoiceCoordinatorTest :
                     result.get() shouldBe if (case.optional) null else case.options.last()
                     coordinator.staticChoices.current() shouldBe null
                     journal.activeRevealEntry() shouldBe unrelatedReveal
+                    board.bridge.promptBridge(SeatId(1)).optionGaps shouldBe emptyList()
                 }
             }
         }
@@ -284,7 +286,7 @@ class StaticChoiceCoordinatorTest :
                 Thread {
                     try {
                         bridge.setDiagnosticContext(board.game, Thread.currentThread())
-                        result.set(controller.chooseSomeType("Card", sa, listOf("Stickers", "Land"), false))
+                        result.set(controller.chooseSomeType("Creature", sa, listOf("Dalek", "Goblin"), false))
                     } catch (error: Throwable) {
                         failure.set(error)
                     }
@@ -293,7 +295,7 @@ class StaticChoiceCoordinatorTest :
             worker.join(TimeUnit.SECONDS.toMillis(3))
             assertSoftly {
                 failure.get() shouldBe null
-                result.get() shouldBe "Land"
+                result.get() shouldBe "Goblin"
                 board.bridge.cutCoordinator.staticChoices
                     .current() shouldBe null
                 (
@@ -328,7 +330,7 @@ class StaticChoiceCoordinatorTest :
                     .first()
             val bridge = board.bridge.promptBridge(SeatId(1))
             val before = bridge.history.size
-            controller.chooseSomeType("Card", sa, listOf("Stickers", "Land", "Creature"), false) shouldBe "Land"
+            controller.chooseSomeType("Creature", sa, listOf("Dalek", "Goblin", "Human"), false) shouldBe "Goblin"
             bridge.history
                 .drop(before)
                 .single()
@@ -343,9 +345,9 @@ class StaticChoiceCoordinatorTest :
             val bridge = board.bridge.promptBridge(SeatId(1))
             val before = bridge.history.size
             assertSoftly {
-                controller.chooseSomeType("Card", sa, listOf("Stickers", "Land"), false) shouldBe "Land"
+                controller.chooseSomeType("Creature", sa, listOf("Dalek", "Goblin"), false) shouldBe "Goblin"
                 controller.chooseSomeType("Card", sa, listOf("Creature"), false) shouldBe "Creature"
-                controller.chooseSomeType("Card", sa, listOf("Stickers"), true) shouldBe null
+                controller.chooseSomeType("Creature", sa, listOf("Dalek"), true) shouldBe null
                 controller.chooseSomeType("Card", sa, listOf("Goblin", "Human"), false) shouldBe "Goblin"
                 controller.chooseSomeType("Card", sa, emptyList(), false) shouldBe null
                 board.bridge.cutCoordinator.staticChoices

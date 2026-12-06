@@ -1815,6 +1815,11 @@ modes differ:
 - `Native` keeps the restricted enum list and leaves out the types without an
   enum value, which the player cannot choose.
 
+A card type choice in either mode leaves out Forge's `Stickers` type, the
+type Forge gives sticker sheets. Sticker sheets are not cards and have no
+characteristics (CR 123.2), so no object has that type and no choice is lost.
+Every Comprehensive Rules card type has an enum value.
+
 A choice that shows fewer than two types is answered without a prompt, unless
 the choice is optional and shows one type: under `Native`, the one type with
 an enum value, or Forge's first type when none has one. A timeout falls back
