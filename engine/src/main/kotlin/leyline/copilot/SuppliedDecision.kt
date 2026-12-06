@@ -36,6 +36,8 @@ data class SuppliedDecision(
     val accept: Boolean? = null,
     val ctoId: Int? = null,
     val replacementEffectId: Int? = null,
+    /** For an action offered at priority: true keeps priority after it, as `autoPassPriority=No`. */
+    val holdPriority: Boolean? = null,
 )
 
 @Serializable
@@ -78,7 +80,8 @@ internal object SuppliedDecisionMapper {
     private val promptFor: Map<String, Set<GREMessageType>> =
         buildMap {
             actionIntents.forEach { put(it, setOf(GREMessageType.ActionsAvailableReq_695e)) }
-            put("pass", setOf(GREMessageType.ActionsAvailableReq_695e))
+            put("perform", setOf(GREMessageType.ActionsAvailableReq_695e, GREMessageType.PayCostsReq_695e))
+            put("pass", setOf(GREMessageType.ActionsAvailableReq_695e, GREMessageType.PayCostsReq_695e))
             put("keep_hand", setOf(GREMessageType.MulliganReq_aa0d))
             put("choose_starting_player", setOf(GREMessageType.ChooseStartingPlayerReq_695e))
             put("target", setOf(GREMessageType.SelectTargetsReq_695e))
@@ -112,9 +115,17 @@ internal object SuppliedDecisionMapper {
         promptFor[intent]?.let { expected ->
             if (prompt.type !in expected) return inexpressible("$intent answers ${expected.joinToString(" or ")}, not ${prompt.type}")
         }
+        if (supplied.holdPriority == true && (intent !in actionIntents || prompt.type != GREMessageType.ActionsAvailableReq_695e)) {
+            return inexpressible("holdPriority applies to an action offered at priority, not $intent on ${prompt.type}")
+        }
         return when (intent) {
             in actionIntents -> offeredAction(supplied, prompt)
-            "pass" -> decision(SimDecision.PassPriority)
+            "pass" ->
+                if (prompt.type == GREMessageType.PayCostsReq_695e && prompt.payCostsReq.manaCostCount == 0) {
+                    inexpressible("pass finishes a mana payment; this PayCostsReq asks for no mana")
+                } else {
+                    decision(SimDecision.PassPriority)
+                }
             "cancel" -> decision(SimDecision.CancelAction)
             "keep_hand" -> decision(SimDecision.KeepHand)
             "choose_starting_player" -> SuppliedMapping.StartingPlayer
@@ -146,8 +157,14 @@ internal object SuppliedDecisionMapper {
         prompt: GREToClientMessage,
     ): SuppliedMapping {
         val card = supplied.card ?: return missing(supplied.intent, "card")
+        val offers =
+            if (prompt.type == GREMessageType.PayCostsReq_695e) {
+                prompt.payCostsReq.paymentActions.actionsList
+            } else {
+                prompt.actionsAvailableReq.actionsList
+            }
         val matches =
-            prompt.actionsAvailableReq.actionsList
+            offers
                 .filter { action ->
                     action.instanceId == card &&
                         (supplied.abilityGrpId == null || action.abilityGrpId == supplied.abilityGrpId) &&
@@ -155,7 +172,7 @@ internal object SuppliedDecisionMapper {
                         CopilotProposalRealizer.realize(SimDecision.PerformAction(action), prompt.type, seat = 0).intent == supplied.intent
                 }.distinct()
         return when (matches.size) {
-            1 -> decision(SimDecision.PerformAction(matches.single()))
+            1 -> decision(SimDecision.PerformAction(matches.single(), holdPriority = supplied.holdPriority == true))
             0 -> inexpressible("prompt offers no ${supplied.intent} action for card $card")
             else ->
                 inexpressible(

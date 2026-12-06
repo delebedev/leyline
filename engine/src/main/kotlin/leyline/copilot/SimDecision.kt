@@ -26,8 +26,10 @@ internal typealias TargetGroupSelections = Map<Int, List<Int>>
 internal sealed interface SimDecision {
     val kind: String
 
+    /** Performs one offered [action]; [holdPriority] asks to keep priority after it. */
     data class PerformAction(
         val action: Action,
+        val holdPriority: Boolean = false,
     ) : SimDecision {
         override val kind: String = "perform:${action.actionType.name}"
     }

@@ -158,6 +158,10 @@ including the opponent's main phases and the seat's own stack objects.
   `MUST NOT` send the seat an `ActionsAvailableReq` in the upkeep, draw,
   combat damage or end of combat step while the seat's `Opponents` stop for
   that step is Clear.
+- <a id="Priority.action-hold"></a>**Priority.action-hold.** When a cast
+  submitted in a `PerformActionResp` with `autoPassPriority=No` completes,
+  after its targets and payment, the server `MUST` send the casting seat an
+  `ActionsAvailableReq` while the spell is still on the stack.
 - <a id="Priority.yield-turn"></a>**Priority.yield-turn.** *(provisional)*
   Grounded for passing the turn: `autoPassOption=UnlessOpponentAction` applies
   to the turn named by `SetSettingsReq.turnNumber`, and the next

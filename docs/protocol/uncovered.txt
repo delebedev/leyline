@@ -323,7 +323,6 @@ PayCostsReq.follows-state
 PayCostsReq.gather-resp
 PayCostsReq.mana-pool-selection
 PayCostsReq.mana-prompt
-PayCostsReq.mana-step
 PayCostsReq.select-exact
 PayCostsReq.select-resp
 PayCostsReq.select-shape
