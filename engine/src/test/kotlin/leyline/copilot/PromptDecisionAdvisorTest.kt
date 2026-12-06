@@ -519,7 +519,7 @@ class PromptDecisionAdvisorTest :
                                     .setIsRequired(true),
                             ),
                     ).build()
-            PromptDecisionValidator.isValid(requiredCastingChoice, SimDecision.OptionalCost(ctoId = 0)) shouldBe false
+            PromptDecisionValidator.isValid(requiredCastingChoice, SimDecision.OptionalCost.DECLINE) shouldBe false
             PromptDecisionValidator.isValid(requiredCastingChoice, SimDecision.OptionalCost(2, CastingTimeOptionType.Kicker)) shouldBe false
         }
 

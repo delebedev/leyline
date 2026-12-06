@@ -1043,7 +1043,7 @@ class ForgeAiPolicy(
         return if (optionalCostChosen(chosen, optionalCosts.single())) {
             SimDecision.OptionalCost(costOption.ctoId, costOption.castingTimeOptionType)
         } else {
-            SimDecision.OptionalCost(0)
+            SimDecision.OptionalCost.DECLINE
         }
     }
 

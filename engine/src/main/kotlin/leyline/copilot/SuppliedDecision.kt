@@ -232,7 +232,7 @@ internal object SuppliedDecisionMapper {
         val rows = prompt.castingTimeOptionsReq.castingTimeOptionReqList
         if (ctoId == 0) {
             return if (rows.any { it.castingTimeOptionType == CastingTimeOptionType.Done }) {
-                decision(SimDecision.OptionalCost(0))
+                decision(SimDecision.OptionalCost.DECLINE)
             } else {
                 inexpressible("optional_cost ctoId 0 declines a Done row, which the prompt does not offer")
             }

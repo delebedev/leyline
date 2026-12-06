@@ -170,15 +170,18 @@ internal sealed interface SimDecision {
 
     /**
      * Pays the optional cost on row [ctoId], answered with the row's own [type]
-     * (protocol: CastingTimeOptionsReq.resp-cost-type). `ctoId` 0 declines with `Done`.
+     * (protocol: CastingTimeOptionsReq.resp-cost-type). [DECLINE] answers `Done`.
      */
     data class OptionalCost(
         val ctoId: Int,
-        val type: CastingTimeOptionType = CastingTimeOptionType.Done,
+        val type: CastingTimeOptionType,
     ) : SimDecision {
         override val kind: String = "optional-cost"
 
         companion object {
+            /** Declines the optional cost: `ctoId` 0, answered with the `Done` row. */
+            val DECLINE = OptionalCost(0, CastingTimeOptionType.Done)
+
             /** Row types of the optional-cost family; each answer repeats its row's type. */
             val TYPES =
                 setOf(

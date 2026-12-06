@@ -405,6 +405,7 @@ class CopilotProposalServiceTest :
                     "modal" to "CastingTimeOptionsReq_695e",
                     "mana_type" to "CastingTimeOptionsReq_695e",
                     "optional_cost" to "CastingTimeOptionsReq_695e",
+                    "alternate_cost" to "CastingTimeOptionsReq_695e",
                     "numeric" to "NumericInputReq_695e or CastingTimeOptionsReq_695e",
                     "optional_action" to "OptionalActionMessage_695e",
                     "distribute" to "DistributionReq_695e",

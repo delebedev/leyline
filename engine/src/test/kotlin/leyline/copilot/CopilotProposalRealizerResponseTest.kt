@@ -276,7 +276,7 @@ class CopilotProposalRealizerResponseTest :
         }
 
         test("optional cost decline sends the Done option by type (no ctoId)") {
-            val msgs = bytesOf(SimDecision.OptionalCost(0), respId = 803)
+            val msgs = bytesOf(SimDecision.OptionalCost.DECLINE, respId = 803)
             msgs.size shouldBe 1
             msgs[0].type shouldBe ClientMessageType.CastingTimeOptionsResp_097b
             val cto = msgs[0].castingTimeOptionsResp.castingTimeOptionResp

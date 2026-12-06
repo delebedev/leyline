@@ -351,11 +351,11 @@ internal object DefaultDecisions {
         manaTypeChoices(msg)?.let { return SimDecision.ManaTypeChoices(it) }
         modalChoice(msg)?.let { return it }
         alternateCostChoice(msg)?.let { return it }
-        if (!acceptOptionalCosts) return SimDecision.OptionalCost(0)
+        if (!acceptOptionalCosts) return SimDecision.OptionalCost.DECLINE
         val row =
             msg.castingTimeOptionsReq.castingTimeOptionReqList
                 .firstOrNull { it.ctoId != 0 && it.castingTimeOptionType in SimDecision.OptionalCost.TYPES }
-                ?: return SimDecision.OptionalCost(0)
+                ?: return SimDecision.OptionalCost.DECLINE
         return SimDecision.OptionalCost(row.ctoId, row.castingTimeOptionType)
     }
 }

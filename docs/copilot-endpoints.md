@@ -75,7 +75,7 @@ use it to encode a step they have already chosen.
 | `mana_type` | `manaTypes` |
 | `numeric` | `numericValue`, plus `ctoId` for a casting-time X |
 | `optional_cost` | `ctoId` of an optional-cost row, answered with that row's type (`0` declines with `Done`) |
-| `alternate_cost` | `ctoId` of a `ChooseOrCost` row, `targets` with the one offered branch id |
+| `alternate_cost` | `ctoId` of a `ChooseOrCost` row, `targets` with the one offered branch id (an `alternate_cost` proposal reports it in `responseIds`) |
 | `optional_action` | `accept` |
 | `auto_tap` | `ctoId` as the solution index |
 | `distribute` | `distribution` |
