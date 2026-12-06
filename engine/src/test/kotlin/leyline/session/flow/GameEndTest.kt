@@ -2,11 +2,14 @@ package leyline.session.flow
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.annotationsOfType
@@ -259,5 +262,34 @@ class GameEndTest :
 
             val intermission = allMessages.first { it.hasIntermissionReq() }.intermissionReq
             intermission.result.reason shouldBe ResultReason.Game_ae0a
+        }
+
+        session(
+            "a game lost by drawing from an empty library keeps the loser's permanents through game over",
+            puzzleFile = "data/puzzles/sacrifice-cost-confirm.pzl",
+        ) {
+            // protocol: IntermissionReq.loser-board-kept
+            activateAbility("Evolving Wilds").shouldBeTrue()
+            passUntil(maxPasses = 5) { allMessages.any { it.hasSearchReq() } }.shouldBeTrue()
+            val search = allMessages.last { it.hasSearchReq() }.searchReq
+            respondToSearch(search.itemsSoughtList.toList())
+            passUntilResolved()
+            val forest = human.battlefield.iid(human.battlefield.card("Forest"))
+
+            passUntil(maxPasses = 40) { false }
+            isGameOver().shouldBeTrue()
+
+            val gsms = allMessages.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val lossAt =
+                gsms.indexOfFirst { gsm ->
+                    (gsm.annotationsList + gsm.persistentAnnotationsList).any { AnnotationType.LossOfGame_af5a in it.typeList }
+                }
+            assertSoftly {
+                lossAt shouldBeGreaterThan 0
+                gsms.flatMap { it.diffDeletedInstanceIdsList } shouldNotContain forest
+                // The client's board after game over: post-loss diffs may omit an unchanged battlefield.
+                accumulator.zones.getValue(ZoneIds.BATTLEFIELD).objectInstanceIdsList shouldContain forest
+                accumulator.objects.getValue(forest).zoneId shouldBe ZoneIds.BATTLEFIELD
+            }
         }
     })

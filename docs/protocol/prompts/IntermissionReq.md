@@ -43,6 +43,11 @@ option's `responseType`. Otherwise it sends nothing in reply.
    [the message stream](../stream/messages.md).
 3. The client shows the result and can take an option.
 
+A loss in a two-player game ends the game (CR 104.2a); objects leave the game
+with a player only in multiplayer (CR 800.4a). The losing player's objects
+therefore stay in their zones through the GSMs that end the game, and the
+client shows the final board behind the result.
+
 ## Contract
 
 - <a id="IntermissionReq.no-outer-prompt"></a>**IntermissionReq.no-outer-prompt.**
@@ -55,6 +60,10 @@ option's `responseType`. Otherwise it sends nothing in reply.
   *(provisional)* When `result.result` is `Draw`, the request `MUST NOT` carry
   `winningTeamId` and `MUST` carry an `intermissionPrompt` with `promptId=28`
   and no parameters.
+- <a id="IntermissionReq.loser-board-kept"></a>**IntermissionReq.loser-board-kept.**
+  When a player loses a two-player game, the GSMs up to and including the one
+  that publishes the result `MUST NOT` list a permanent of that player in
+  `diffDeletedInstanceIds` unless it left the battlefield.
 - <a id="IntermissionReq.option-pairs"></a>**IntermissionReq.option-pairs.**
   An option with `promptId=30` `MUST` name `ClientMessageType_DrawCardResp`,
   and one with `promptId=29` `MUST` name `ClientMessageType_RevealHandResp`.

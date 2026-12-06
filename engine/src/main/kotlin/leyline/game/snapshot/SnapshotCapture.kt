@@ -374,9 +374,26 @@ object SnapshotCapture {
                 type = arenaType,
                 owner = null,
                 visibility = Visibility.Public,
-                contents = game.getCardsIncludePhasingIn(fz).filter(::isSnapshotVisibleCard).map { ForgeCardId(it.id) },
+                contents = sharedZoneCards(game, fz).filter(::isSnapshotVisibleCard).map { ForgeCardId(it.id) },
             )
     }
+
+    /**
+     * Cards in a shared zone, phased-out ones included. Forge drops a player who lost from
+     * [Game.getPlayers] before the game ends; in a two-player game their objects stay where they are
+     * through the game-over states (CR 104.2a, 800.4a applies only to multiplayer). The battlefield and
+     * exile, where a prepared permanent's copy waits, are read across every registered player; the
+     * command zone and the stack read the remaining players, as during play.
+     */
+    private fun sharedZoneCards(
+        game: Game,
+        fz: ForgeZoneType,
+    ): List<Card> =
+        if (fz == ForgeZoneType.Battlefield || fz == ForgeZoneType.Exile) {
+            game.registeredPlayers.flatMap { it.getCardsIn(fz, false) }
+        } else {
+            game.getCardsIncludePhasingIn(fz).toList()
+        }
 
     /** Forge effect helpers model delayed/resolution machinery, not client-visible cards. */
     internal fun isSnapshotVisibleCard(card: Card): Boolean = card.isEmblem || !card.isImmutable() || card.getEffectSource() == null
@@ -439,7 +456,7 @@ object SnapshotCapture {
             )
         for (zoneType in sharedZoneTypes) {
             val zoneId = sharedZoneId(zoneType) ?: continue
-            game.getCardsIncludePhasingIn(zoneType).forEach { cards[zoneId to ForgeCardId(it.id)] = it }
+            sharedZoneCards(game, zoneType).forEach { cards[zoneId to ForgeCardId(it.id)] = it }
         }
         return cards
     }
@@ -455,7 +472,7 @@ object SnapshotCapture {
         }
         val registryLookup: (Card, CardData?) -> AbilityRegistry? = bridge::abilityRegistryFor
         try {
-            return card.game.players
+            return card.game.registeredPlayers
                 .mapNotNull { player ->
                     val seat = bridge.seatOf(player) ?: return@mapNotNull null
                     if (card.isInZone(ForgeZoneType.Library) &&
