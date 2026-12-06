@@ -95,7 +95,9 @@ is revealed. A member is revealed to a seat in these cases, and only these:
   up a request.
 
 A member sent with `grpId` 0 carries no card identity, and a `RevealedCard`
-object is itself a reveal, so neither needs one of these cases.
+object is itself a reveal, so neither needs one of these cases. A seat's own
+library is also hidden from it, but the cases above, and the check that
+enforces them, cover only zones that belong to another seat.
 
 ## Instance identity over time
 
@@ -131,7 +133,8 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
   member in `objectInstanceIds`.
 - <a id="IdentityAndZones.hidden-identity"></a>**IdentityAndZones.hidden-identity.**
   A GSM `MUST NOT` send the recipient a game object with the card identity of
-  a member of a zone it cannot see, unless that member is revealed to it.
+  a member of another seat's zone it cannot see, unless that member is
+  revealed to it.
 - <a id="IdentityAndZones.private-viewers"></a>**IdentityAndZones.private-viewers.**
   A game object with `visibility` `Private` `MUST` list the recipient in its
   `viewers`.

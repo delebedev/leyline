@@ -66,7 +66,8 @@ internal class ViewerIdentityCheck {
     ) {
         val state = seats.getOrPut(seat, ::SeatState)
         if (!msg.hasGameStateMessage()) {
-            if (msg.type in PROMPT_GRE_TYPES) {
+            // A notice sent to both seats, such as the starting-player prompt, is no seat's own request.
+            if (msg.type in PROMPT_GRE_TYPES && msg.systemSeatIdsCount == 1) {
                 state.named.clear()
                 collectCandidateIds(msg, state.named)
                 state.unexplained.keys.removeAll(state.named)

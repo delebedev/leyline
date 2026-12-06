@@ -100,6 +100,20 @@ class ViewerIdentityCheckTest :
             }
         }
 
+        test("a notice sent to both seats does not settle a seat's pending identity") {
+            // protocol: IdentityAndZones.hidden-identity
+            val notice =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.PromptReq)
+                    .addSystemSeatIds(2)
+                    .addSystemSeatIds(1)
+                    .build()
+            violations(
+                listOf(gsm(1, listOf(opponentLibraryCard)), notice, groupReq(201)),
+            ).shouldBeEmpty()
+        }
+
         test("an annotation grpid keeps the face-down identity the seat was shown") {
             val faceDown =
                 GameObjectInfo
