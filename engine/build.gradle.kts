@@ -23,6 +23,7 @@ val harness =
     }
 
 // The annotation pages' Fields tables and their known-gaps list, read by the stream checks.
+// Any docs directory bundled here must stay out of the docs-only filter in .github/workflows/ci.yml.
 val protocolCheckResources =
     tasks.register<Sync>("protocolCheckResources") {
         into(layout.buildDirectory.dir("generated/protocol-check"))
