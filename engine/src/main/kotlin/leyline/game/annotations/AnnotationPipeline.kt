@@ -535,11 +535,12 @@ object AnnotationPipeline {
      * The object that changed the life total at [index] (protocol: ModifiedLife.affector), first match wins:
      * - damage just dealt: for a gain, the latest source the gaining player controls (lifelink); for the
      *   rest of a loss that damage covers ([damageOwned]), the latest source that damaged that player;
+     * - the permanent whose mana ability is activated right after the change (its cost paid the life);
      * - the spell or ability whose resolution follows the change, or the land whose play follows it
      *   (a life payment as it enters);
      * - the spell or ability whose cast follows the change (a cost);
      * - the spell this frame moves to the stack, whose cost is still being paid;
-     * - the object this frame starts resolving, when its resolution continues in a later frame;
+     * - the object this frame starts and does not finish resolving, its resolution continuing later;
      * - the stack item resolving or on top, whose effect or cost a prompt interrupted;
      * - a spell card already in the Stack zone whose cast is still paying costs;
      * - the activated ability before the change.
@@ -554,6 +555,9 @@ object AnnotationPipeline {
         frameAnnotations: List<AnnotationInfo>,
     ): Int {
         damageAffector(ctx, events, index, change, damageOwned).takeIf { it != 0 }?.let { return it }
+        (events.getOrNull(index + 1) as? GameEvent.ManaAbilityActivated)?.let { mana ->
+            return ctx.frameIds.cardIid(mana.cardId).value
+        }
         val after = events.subList(index + 1, events.size)
         val resolution = after.firstOrNull { it is GameEvent.SpellResolved || it is GameEvent.LandPlayed }
         val resolutionIid =
@@ -581,8 +585,11 @@ object AnnotationPipeline {
             ?.lastOrNull { it.category == TransferCategory.CastSpell }
             ?.let { return it.newId }
         frameAnnotations
-            .lastOrNull { AnnotationType.ResolutionStart in it.typeList && it.affectorId != 0 }
-            ?.let { return it.affectorId }
+            .lastOrNull { start ->
+                AnnotationType.ResolutionStart in start.typeList &&
+                    start.affectorId != 0 &&
+                    frameAnnotations.none { AnnotationType.ResolutionComplete in it.typeList && it.affectorId == start.affectorId }
+            }?.let { return it.affectorId }
         (
             ctx.snap.stack.resolvingEntry ?: ctx.snap.stack.entries
                 .firstOrNull()
