@@ -336,7 +336,7 @@ object OfferDiff {
             unaffordable = unaffordable,
             castFaceDown = sa.isCastFaceDown,
             turnFaceUp = sa.isTurnFaceUp,
-            illegalOnStack = sa.isSpell && !permitsFixedCostSpell(sa),
+            illegalOnStack = sa.isSpell && !passesCastStartChecks(sa),
             noPayableAdditionalCost = bucket == OfferDiffBucket.EnumerationGap && hasNoPayableAdditionalCost(sa),
             sample = sample(card),
             inactiveShown = inactiveShown,
@@ -470,8 +470,9 @@ enum class OfferDiffRule(
     },
     IllegalOnStack(
         OfferDiffBucket.EnumerationGap,
-        "Forge lists a cast whose permission it checks only after the spell is on the stack; " +
-            "Leyline withholds the offer when that check would fail, such as a mana value condition",
+        "Forge lists a cast whose permission or restrictions it checks only after the cast has started; " +
+            "Leyline withholds the offer when that check would fail, such as a mana value condition " +
+            "or a can't-be-cast restriction",
     ) {
         override fun matches(entry: OfferDiffEntry) = entry.bucket == bucket && entry.illegalOnStack
     },

@@ -95,6 +95,34 @@ class PriorityActionCandidatesTest :
                     .shouldHaveSize(1)
             }
         }
+        for ((spell, restrictor) in listOf("Illusory Angel" to null, "Jace Reawakened" to null, "Concentrate" to "Gaddock Teeg")) {
+            test("a cast a can't-be-cast restriction forbids is not offered: $spell") {
+                lateinit var restricted: forge.game.card.Card
+                lateinit var control: forge.game.card.Card
+                val board =
+                    startWithBoard { _, human, ai ->
+                        restricted = addCard(spell, human, ZoneType.Hand)
+                        control = addCard("Opt", human, ZoneType.Hand)
+                        repeat(4) { addCard("Island", human, ZoneType.Battlefield) }
+                        restrictor?.let { addCard(it, ai, ZoneType.Battlefield) }
+                    }
+                val candidates = PriorityActionCandidates.query(board.game, board.human)
+                val projection =
+                    ActionMapper.buildProjectionFromSnapshot(
+                        1,
+                        SnapshotCapture.run(board.game, board.bridge, "test", 0),
+                        board.bridge,
+                        candidates,
+                    )
+                val restrictedIid = board.bridge.instanceId(restricted.id)
+                assertSoftly {
+                    candidates.forCard(restricted).casts.shouldHaveSize(0)
+                    candidates.forCard(control).casts.shouldHaveSize(1)
+                    projection.actions.ofType(ActionType.Cast).count { it.instanceId == restrictedIid } shouldBe 0
+                    projection.actions.ofType(ActionType.Cast).count { it.instanceId != restrictedIid } shouldBe 1
+                }
+            }
+        }
         for (spell in listOf("Counterspell", "Murder", "Bone Splinters", "Run Away Together")) {
             test("unavailable targets or sacrifice material do not hold priority: $spell") {
                 val board =

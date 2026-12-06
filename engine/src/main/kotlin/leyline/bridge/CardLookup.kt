@@ -135,7 +135,7 @@ fun getAllCastableAbilities(
     appendRoomDoorSAs(card, player, expanded)
 
     if (!checkTiming) return expanded
-    return expanded.filter { it.canPlay() && it.canCastTiming(player) && permitsFixedCostSpell(it) }
+    return expanded.filter { it.canPlay() && it.canCastTiming(player) && passesCastStartChecks(it) }
 }
 
 /** A card whose additional cost is a choice of options, such as "discard a card or pay {2}". */
@@ -183,7 +183,26 @@ private fun additionalCostOptions(
             }
     }
 
-internal fun permitsFixedCostSpell(ability: SpellAbility): Boolean {
+/**
+ * Checks Forge makes only once a cast has started, so its castable lists skip them: a cast
+ * permission valid only for some stack state ([permitsFixedCostSpell]) and "can't be cast"
+ * restrictions, from the spell itself or any other permanent. A cast failing either would be
+ * offered and then refused.
+ */
+internal fun passesCastStartChecks(ability: SpellAbility): Boolean = permitsFixedCostSpell(ability) && passesCantBeCast(ability)
+
+/** Forge's AI checks "can't be cast" restrictions on a stack copy of the host, before the cast moves it. */
+private fun passesCantBeCast(ability: SpellAbility): Boolean {
+    if (!ability.isSpell) return true
+    val card = ability.hostCard
+    val host = CardCopyService.getLKICopy(ability.getAlternateHost(card) ?: card)
+    host.setLKICMC(-1)
+    host.setLastKnownZone(card.game.stackZone)
+    host.setCastFrom(card.zone)
+    return ability.checkRestrictions(host, ability.activatingPlayer)
+}
+
+private fun permitsFixedCostSpell(ability: SpellAbility): Boolean {
     if (!ability.hasParam("ValidAfterStack")) return true
     val card = ability.hostCard
     // X-dependent permissions remain with Forge's final validation after the player chooses X.
