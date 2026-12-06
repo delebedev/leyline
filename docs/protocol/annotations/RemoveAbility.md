@@ -111,3 +111,5 @@ does, but it does not remove abilities.
 
 - How is a single removed keyword, such as "loses flying", represented?
 - How are removals gated by counters or other conditions represented?
+- Does a face-down permanent that loses its abilities carry a row, and with
+  which value?

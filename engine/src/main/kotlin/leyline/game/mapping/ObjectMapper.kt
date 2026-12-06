@@ -248,7 +248,8 @@ object ObjectMapper {
                 leyline.game.snapshot.FaceDownKind.Morph,
                 null,
                 -> false
-            }
+            } &&
+                cardSnap.abilityRemovals.none { it.removesOwnKeyword("Ward") }
         return cardProto
             .buildFaceDownObjectInfo(cardSnap.grpId, hasIntrinsicWard, extrinsicKeywordGrpIds)
             .setInstanceId(instanceId)
@@ -354,7 +355,7 @@ object ObjectMapper {
                 ownerSeatId,
                 cardProto,
                 extrinsicKws,
-                grantedAbilitySnapshot[instanceId].orEmpty(),
+                cardSnap.survivingGrantedAbilities(grantedAbilitySnapshot[instanceId].orEmpty()),
                 withCombat = true,
             )
         }
