@@ -95,7 +95,7 @@ jobs:
               if (tested.data.tree.sha !== current.data.tree.sha) continue
 
               // A successful run may have skipped the heavy jobs (fork or
-              // Markdown-only PR). Only a run whose Gate and Extended both
+              // docs-only PR). Only a run whose Gate and Extended both
               // succeeded proves the tree.
               for (const run of runs.data.workflow_runs) {
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
