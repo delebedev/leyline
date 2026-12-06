@@ -104,7 +104,8 @@ source selection and presentation.
 
 `chooseSomeType` offers Forge's types in order, card types as given and
 subtypes sorted, each with its CardTypes or SubTypes enum value when it has
-one. Projection decides which types the request shows; see
+one. Card type choices leave out Forge's `Stickers` type, the type Forge
+gives sticker sheets: they are not cards, so no object can have it. Projection decides which types the request shows; see
 [Forge-text choice labels](protocol/implementation.md#forge-text-choice-labels).
 A choice that shows fewer than two types is answered without a prompt, unless
 the choice is optional and shows one type, and a
