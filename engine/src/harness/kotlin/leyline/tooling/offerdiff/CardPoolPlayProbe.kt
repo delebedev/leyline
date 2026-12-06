@@ -9,6 +9,7 @@ import leyline.game.bundle.InvariantSelection
 import leyline.game.data.CardRepository
 import leyline.tooling.headless.HeadlessResponseMode
 import leyline.tooling.headless.MatchFlowHarness
+import leyline.tooling.offerdiff.CardPoolOfferDiff.Companion.isNamed
 import leyline.tooling.simclient.AiTimeoutCounter
 import leyline.tooling.simclient.GameLogCollector
 import leyline.tooling.simclient.PromptRouteAuditor
@@ -294,11 +295,11 @@ internal class CardPoolPlayProbe(
     ) {
         for (name in state.first) {
             val player = checkNotNull(harness.bridge.getPlayer(SeatId(1))) { "no seat-1 player" }
-            val card = checkNotNull(player.getAllCards().firstOrNull { it.name == name }) { "setup card missing: $name" }
+            val card = checkNotNull(player.getAllCards().firstOrNull { it.isNamed(name) }) { "setup card missing: $name" }
             val iid = harness.bridge.instanceId(card)
             val action =
                 checkNotNull(
-                    driver.windowActions().firstOrNull { it.instanceId == iid && it.isPlay() },
+                    driver.windowActions().filter { it.instanceId == iid && it.isPlay() }.minWithOrNull(playOrder()),
                 ) { "setup card offers no play: $name" }
             driver.take(action).failure?.let { error("setup play of $name failed: ${it.kind} ${it.detail}") }
         }
@@ -467,10 +468,16 @@ internal data class GameSignals(
                         offers
                             ?.unnamed
                             .orEmpty()
-                            .associate {
-                                listOf(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability).joinToString(" ") to
-                                    it.windows
-                            } + offers?.failures.orEmpty().mapKeys { "Failure ${it.key}" },
+                            .groupingBy {
+                                listOf(
+                                    it.key.card,
+                                    it.key.zone,
+                                    it.key.bucket.name,
+                                    it.key.apiType,
+                                    it.key.ability,
+                                ).joinToString(" ")
+                            }.fold(0) { total, finding -> total + finding.windows } +
+                        offers?.failures.orEmpty().mapKeys { "Failure ${it.key}" },
                 ),
             )
         }
@@ -488,10 +495,19 @@ internal data class GameSignals(
                     .orEmpty()
                     .filter { it.outcome in UNASKED_FALLBACKS }
                     .map { it.copy(outcome = PromptCallStatus.DEFAULTED_POLICY) }
+            val history = promptBridge?.history.orEmpty()
+            // The history keeps only the latest calls; once full, a fallback the play caused may be gone from it.
+            val full =
+                mapOf(
+                    HISTORY_FULL to 1,
+                ).takeIf { promptBridge != null && history.size >= promptBridge.promptHistory.capacity }.orEmpty()
             return PromptRouteAuditor
                 .unnamedDefaultAnswers(promptBridge?.defaultHistory.orEmpty() + fallbacks)
-                .associate { listOf(it.askedBy, it.promptType, it.semantic).filter(String::isNotEmpty).joinToString(" | ") to it.count }
+                .associate { listOf(it.askedBy, it.promptType, it.semantic).filter(String::isNotEmpty).joinToString(" | ") to it.count } +
+                full
         }
+
+        private const val HISTORY_FULL = "prompt history full, fallbacks may be missing"
 
         private val UNASKED_FALLBACKS = setOf(PromptCallStatus.NON_INTERACTIVE_SCOPE, PromptCallStatus.NON_GAME_THREAD)
     }

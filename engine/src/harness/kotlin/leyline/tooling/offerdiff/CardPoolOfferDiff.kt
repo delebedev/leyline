@@ -214,12 +214,13 @@ class CardPoolOfferDiff(
             zone: ZoneType,
             name: String,
         ): Card? =
-            player.getZone(zone).cards.firstOrNull { card ->
-                card.name == name || card.states.any { card.getState(it)?.name == name }
-            } ?: run {
+            player.getZone(zone).cards.firstOrNull { it.isNamed(name) } ?: run {
                 check(StaticData.instance().commonCards.getCard(name) != null) { "card unknown to Forge" }
                 null
             }
+
+        /** True when [name] is the card's name or one of its faces' names. */
+        internal fun Card.isNamed(name: String): Boolean = this.name == name || states.any { getState(it)?.name == name }
 
         val DEFAULT_ZONES = listOf(ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command)
         private const val SEED = 7L

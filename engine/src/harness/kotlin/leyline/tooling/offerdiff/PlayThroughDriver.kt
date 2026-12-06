@@ -224,7 +224,7 @@ internal class PlayThroughDriver(
 
     companion object {
         /** The request's own contents, without the ids that change each time it is sent. */
-        internal fun contentFingerprint(prompt: ActivePrompt): String =
+        private fun contentFingerprint(prompt: ActivePrompt): String =
             "${prompt.type}:" +
                 prompt.msg
                     .toBuilder()
