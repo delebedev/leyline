@@ -170,7 +170,8 @@ internal object CardPoolPlayProbeTool {
                     )},\"kind\":${simJsonString(it.kind.name)},\"detail\":${simJsonString(it.detail)}}"
                 }
             "{$head,\"play\":${simJsonString(play.play)},\"verdict\":${simJsonString(if (play.passed) "Passed" else "Failed")}," +
-                "\"followSteps\":${play.followSteps.joinToString(",", "[", "]") { simJsonString(it) }},\"findings\":$findings}\n"
+                "\"followSteps\":${play.followSteps.joinToString(",", "[", "]") { simJsonString(it) }}," +
+                "\"trail\":${play.trail.joinToString(",", "[", "]") { simJsonString(it) }},\"findings\":$findings}\n"
         }
     }
 

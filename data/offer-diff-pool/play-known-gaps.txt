@@ -1,2 +1,22 @@
 # Play-probe findings the strict gate (just play-probe-gate) accepts. One sorted line per finding, ending in its issue.
 # Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.
+Acquisition Octopus | Battlefield | Activate Reconfigure {2} | OfferAfterPlay | Acquisition Octopus Battlefield EnumerationGap Attach Ability {2} #TBD-reconfigure
+Acquisition Octopus | Hand | Cast | OfferAfterPlay | Acquisition Octopus Battlefield EnumerationGap Attach Ability {2} #TBD-reconfigure
+Alter Reality | Graveyard | Cast alt Flashback {1}{U} | Rejected | SelectNreq #TBD-change-text
+Alter Reality | Hand | Cast | Rejected | SelectNreq #TBD-change-text
+An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #TBD-choose-type
+Aphetto Alchemist | Battlefield | Activate Untap target artifact or creature. | NoChange #TBD-untap-noop
+Arachne, Psionic Weaver | Command | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticCardTypeChoice #TBD-choose-type
+Arachne, Psionic Weaver | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticCardTypeChoice #TBD-choose-type
+Arcee, Sharpshooter | Battlefield | Activate It deals that much damage to target creature. | Again NoChange #TBD-again-cancelled
+Armguard Familiar | Battlefield | Activate Reconfigure {4} | OfferAfterPlay | Armguard Familiar Battlefield EnumerationGap Attach Ability {4} #TBD-reconfigure
+Armguard Familiar | Hand | Cast | OfferAfterPlay | Armguard Familiar Battlefield EnumerationGap Attach Ability {4} #TBD-reconfigure
+Autarch Mammoth | Hand | Cast | FollowUp NoChange #TBD-saddle
+Blade of the Oni | Battlefield | Activate Reconfigure {2}{B}{B} | OfferAfterPlay | Blade of the Oni Battlefield EnumerationGap Attach Ability {2}{B}{B} #TBD-reconfigure
+Blade of the Oni | Hand | Cast | OfferAfterPlay | Blade of the Oni Battlefield EnumerationGap Attach Ability {2}{B}{B} #TBD-reconfigure
+Bronzeplate Boar | Battlefield | Activate Reconfigure {5} | OfferAfterPlay | Bronzeplate Boar Battlefield EnumerationGap Attach Ability {5} #TBD-reconfigure
+Bronzeplate Boar | Hand | Cast | OfferAfterPlay | Bronzeplate Boar Battlefield EnumerationGap Attach Ability {5} #TBD-reconfigure
+Chainflail Centipede | Battlefield | Activate Reconfigure {2} | OfferAfterPlay | Chainflail Centipede Battlefield EnumerationGap Attach Ability {2} #TBD-reconfigure
+Chainflail Centipede | Hand | Cast | OfferAfterPlay | Chainflail Centipede Battlefield EnumerationGap Attach Ability {2} #TBD-reconfigure
+Gandalf, Goblins' Bane | Command | CastAdventure | OfferAfterPlay | Exile EnumerationGap Land Land no cost #TBD-adventure-exile-land
+Gandalf, Goblins' Bane | Hand | CastAdventure | OfferAfterPlay | Exile EnumerationGap Land Land no cost #TBD-adventure-exile-land

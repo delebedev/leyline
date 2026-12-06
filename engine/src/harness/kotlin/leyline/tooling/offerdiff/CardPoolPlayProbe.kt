@@ -79,6 +79,9 @@ internal class CardPoolPlayProbe(
         /** An action catalog offered indistinguishable actions. */
         AmbiguousActionCatalog,
 
+        /** A priority window offered two plays with one identity, so neither can be answered. */
+        DuplicateOffer,
+
         /** A window after the play differed from Forge's enumeration in a way no rule names. */
         OfferAfterPlay,
     }
@@ -105,6 +108,8 @@ internal class CardPoolPlayProbe(
         val findings: List<Finding>,
         /** Labels of the steps the row took after the play: the same play again, a follow-up play. */
         val followSteps: List<String> = emptyList(),
+        /** Each prompt answered during the row, as `<prompt type> <answer>`. */
+        val trail: List<String> = emptyList(),
     ) {
         val passed: Boolean get() = findings.isEmpty()
     }
@@ -166,8 +171,9 @@ internal class CardPoolPlayProbe(
         val harness = newHarness()
         try {
             harness.connect(puzzleText = puzzle(state))
-            val iid = cardUnderTest(harness, state) ?: return null
             val driver = PlayThroughDriver(harness)
+            setUp(harness, driver, state)
+            val iid = cardUnderTest(harness, state) ?: return null
             return driver.windowActions().filter { it.instanceId == iid && it.isPlay() }
         } finally {
             runCatching { harness.shutdown() }
@@ -206,43 +212,52 @@ internal class CardPoolPlayProbe(
         label: String,
     ): PlayResult {
         harness.connect(puzzleText = puzzle(state))
+        val driver = PlayThroughDriver(harness)
+        setUp(harness, driver, state)
         val baseline = GameSignals.capture(harness)
         val logs = GameLogCollector().apply { start() }
         val findings = mutableListOf<Finding>()
         val followSteps = mutableListOf<String>()
+        // The step in progress, so an exception names the step that threw.
+        var step = Step.Play
         try {
-            val driver = PlayThroughDriver(harness)
             val offered =
                 driver.windowActions().firstOrNull { it.actionFingerprint() == play.actionFingerprint() }
                     ?: error("play not offered on a rebuilt state: $label")
-            val first = driver.take(offered)
+            val first = driver.take(offered, first = true)
             first.failure?.let { findings += Finding(Step.Play, it.kind, it.detail) }
+            // What the play created or changed, before later turns add draws and the opponent's plays.
+            val created = first.before.newOrChangedObjects(ClientView.capture(harness.accumulator))
             if (first.failure == null) {
-                val again = driver.windowActions().firstOrNull { it.actionFingerprint() == play.actionFingerprint() }
-                if (again != null) {
+                step = Step.Again
+                val now = driver.windowActions().firstOrNull { it.actionFingerprint() == play.actionFingerprint() }
+                // A permanent's play that is not offered again this turn, such as a tap ability, is tried on the
+                // next own turn; a window there that misses a play Forge allows is an offer finding.
+                val stays = now == null && ClientView.capture(harness.accumulator).isOnBattlefield(play.instanceId)
+                val advance = if (stays) driver.advanceToNextOwnMain() else null
+                advance?.let { findings += Finding(Step.Again, it.kind, "next turn ${it.detail}".trim()) }
+                if (stays && advance == null) followSteps += "next turn"
+                val again = now ?: driver.windowActions().firstOrNull { it.actionFingerprint() == play.actionFingerprint() }
+                if (advance == null && again != null) {
                     followSteps += "again"
                     driver.take(again).failure?.let { findings += Finding(Step.Again, it.kind, it.detail) }
                 }
             }
             if (findings.isEmpty()) {
-                val created = first.before.newOrChangedObjects(ClientView.capture(harness.accumulator))
+                step = Step.FollowUp
                 val followUp =
                     driver.windowActions().firstOrNull {
                         it.instanceId in created && it.isPlay() && it.actionFingerprint() != play.actionFingerprint()
                     }
                 if (followUp != null) {
-                    val followLabel = labelPlays(listOf(followUp)).single()
-                    followSteps += followLabel
-                    driver.take(followUp).failure?.let {
-                        findings +=
-                            Finding(Step.FollowUp, it.kind, listOf(followLabel, it.detail).filter(String::isNotEmpty).joinToString(": "))
-                    }
+                    followSteps += labelPlays(listOf(followUp)).single()
+                    driver.take(followUp).failure?.let { findings += Finding(Step.FollowUp, it.kind, it.detail) }
                 }
             }
         } catch (error: VirtualMachineError) {
             throw error
         } catch (ex: Throwable) {
-            findings += Finding(Step.Game, Kind.Exception, exceptionDetail(ex))
+            findings += Finding(step, Kind.Exception, exceptionDetail(ex))
         } finally {
             val collected = logs.stopAndDrain()
             findings +=
@@ -250,8 +265,31 @@ internal class CardPoolPlayProbe(
                     .sorted()
                     .map { Finding(Step.Game, Kind.LogError, it) }
         }
+        findings += driver.duplicateOffers.map { Finding(Step.Game, Kind.DuplicateOffer, it) }
         findings += GameSignals.capture(harness).since(baseline)
-        return PlayResult(label, findings.distinct(), followSteps)
+        return PlayResult(label, findings.distinct(), followSteps, driver.trail)
+    }
+
+    /**
+     * Takes the first offered play of each [PlayProbeState.first] companion and
+     * settles it. A companion that is missing, offers nothing or fails to settle
+     * leaves the state unusable, which the state reports as an error.
+     */
+    private fun setUp(
+        harness: MatchFlowHarness,
+        driver: PlayThroughDriver,
+        state: PlayProbeState,
+    ) {
+        for (name in state.first) {
+            val player = checkNotNull(harness.bridge.getPlayer(SeatId(1))) { "no seat-1 player" }
+            val card = checkNotNull(player.getAllCards().firstOrNull { it.name == name }) { "setup card missing: $name" }
+            val iid = harness.bridge.instanceId(card)
+            val action =
+                checkNotNull(
+                    driver.windowActions().firstOrNull { it.instanceId == iid && it.isPlay() },
+                ) { "setup card offers no play: $name" }
+            driver.take(action).failure?.let { error("setup play of $name failed: ${it.kind} ${it.detail}") }
+        }
     }
 
     private fun newHarness(): MatchFlowHarness =
@@ -324,7 +362,9 @@ internal class CardPoolPlayProbe(
         private const val LABEL_LENGTH = 90
         const val ROW_TIMEOUT_MS = 30_000L
         private val WHITESPACE = Regex("\\s+")
-        private val SYNTHETIC_SUFFIX = Regex("""\$\d+(?=[.$]|$)""")
+
+        /** Lambda indices, inline-class mangling and module suffixes, which vary between builds. */
+        private val SYNTHETIC_SUFFIX = Regex("""\$\d+(?=[.$]|$)|-[A-Za-z0-9_-]{7}(?=[.$]|$)|\$[a-z_]+_engine(?=[.$]|$)""")
 
         /** A play is any offered action but passing priority and floating mana. */
         internal fun Action.isPlay(): Boolean = actionType != ActionType.Pass && actionType != ActionType.FloatMana

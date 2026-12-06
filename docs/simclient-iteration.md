@@ -338,6 +338,37 @@ new gap's line from `gaps.txt`. The gate covers single-window states only:
 plays that need a stack, combat, a prior game action or another player's
 permanents are outside it.
 
+`just play-probe` takes the plays the offer diff only compares. For each state
+of a card list, plus the companion states in a `--states-file`, it takes every
+play the state's first window offers for the card under test, one game per
+play, through the match connection, with both libraries padded to 20 cards. It answers every prompt from the request
+alone with the greedy policy's first legal answer, except that a selection
+that allows none takes its first option, and passes priority until the stack
+is empty. Then it takes the same play again, on the player's next turn when a
+permanent's play is not offered again this turn, and the first play offered on
+an object the play created or changed. A play fails on an exception, a wall
+timeout, the game ending, a prompt family the policy cannot answer from the
+request, a prompt the engine asks again after its answer, a stall, a play that
+changed nothing the client sees (on the state as built, a mana ability that
+added no mana), a window that offers two plays with one identity, and on any
+stream check violation, logged error, unnamed automatic answer, prompt option
+gap, ability identity mismatch or unnamed offer difference the play's game
+added after its first window. A play Forge allows that the window does not
+offer is the offer diff's finding. Results go to `engine/build/play-probe/`.
+
+A companion state is one line, `<card>[|<modifier>...] :: <zone>`, followed by
+`:: <puzzle key>=<card>;<card>` fields that put cards before the board's own
+entries for that key and `:: first=<card>` fields whose companion's first
+offered play is taken and settled before the card under test's plays. Cards
+and modifiers use puzzle card syntax, such as `T:the_blackjack` for a token or
+`Counters:STORAGE=3`.
+
+`just play-probe-gate` runs `data/offer-diff-pool/cards.txt` and
+`data/offer-diff-pool/play-states.txt` with the Forge card catalog against
+`data/offer-diff-pool/play-known-gaps.txt`, in the offer gate's line format:
+`<card> | <zone> | <play> | <kind> | <detail> #<issue>`. A step after the play
+prefixes its kind with `Again` or `FollowUp`. It is not part of CI.
+
 Optional-cost coverage: set `SIMCLIENT_ACCEPT_OPTIONAL_COSTS=true` when a deck
 or puzzle needs greedy policy to accept optional costs instead of declining
 them.

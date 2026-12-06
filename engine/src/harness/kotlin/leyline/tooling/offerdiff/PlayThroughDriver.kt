@@ -7,12 +7,17 @@ import leyline.tooling.simclient.ActivePrompt
 import leyline.tooling.simclient.GreedyPromptPolicy
 import leyline.tooling.simclient.SimDecisionSubmitter
 import leyline.tooling.simclient.SimPromptLedger
+import leyline.tooling.simclient.SimPromptResponse
 import leyline.tooling.simclient.SimPromptResponseValue
 import leyline.tooling.simclient.SimSubmitResult
 import leyline.tooling.simclient.aarActions
+import leyline.tooling.simclient.auditDigest
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
+import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
+import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -47,6 +52,19 @@ internal class PlayThroughDriver(
     private val policy = GreedyPromptPolicy(harness)
     private val submitter = SimDecisionSubmitter(harness)
     private val attempts = ActionAttemptLedger { runCatching { harness.turn() }.getOrNull() }
+    private val answers = mutableListOf<String>()
+
+    /** Each prompt the driver answered, as `<prompt type> <answer>`, in order. */
+    val trail: List<String> get() = answers.toList()
+
+    private val duplicates = sortedSetOf<String>()
+
+    /**
+     * Plays a priority window offered twice with one identity, as
+     * `<action type> <ability grpId>`. A client cannot tell the two apart, so it
+     * cannot answer the window with either one.
+     */
+    val duplicateOffers: Set<String> get() = duplicates.toSortedSet()
 
     /** The actions of the priority window the driver stands in, or none when it stands elsewhere. */
     fun windowActions(): List<Action> =
@@ -55,32 +73,91 @@ internal class PlayThroughDriver(
             ?.takeIf { it.type == GREMessageType.ActionsAvailableReq_695e }
             ?.aarActions()
             .orEmpty()
+            .also(::recordDuplicates)
 
-    /** Submits [action] from the current priority window and settles it. */
-    fun take(action: Action): StepResult {
+    private fun recordDuplicates(actions: List<Action>) {
+        actions
+            .filter { it.actionType != ActionType.Pass && it.actionType != ActionType.FloatMana }
+            .groupBy { listOf(it.actionType, it.instanceId, it.grpId, it.abilityGrpId, it.alternativeGrpId, it.uniqueAbilityId) }
+            .filterValues { it.size > 1 }
+            .keys
+            .forEach { duplicates += "${typeName(it[0] as ActionType)} ability ${it[3]}" }
+    }
+
+    /**
+     * Submits [action] from the current priority window and settles it. [first]
+     * marks the play on the state as built, whose mana abilities have the
+     * resources the board gave them; a later step may find them spent.
+     */
+    fun take(
+        action: Action,
+        first: Boolean = false,
+    ): StepResult {
         val before = ClientView.capture(harness.accumulator)
         val window = checkNotNull(ledger.activePrompt()) { "no priority window to take a play from" }
         val startTurn = harness.turn()
         ledger.markHandled(window)
         harness.submitAction(action)
-        val failure =
-            settle(startTurn) ?: Failure(CardPoolPlayProbe.Kind.NoChange).takeIf { ClientView.capture(harness.accumulator) == before }
+        val failure = settle(startTurn) ?: noChange(action, first, before, ClientView.capture(harness.accumulator))
         return StepResult(failure, before)
     }
 
-    @Suppress("CyclomaticComplexMethod", "ReturnCount")
-    private fun settle(startTurn: Int): Failure? {
+    /**
+     * A settled play that changed nothing the client sees. A mana ability's effect
+     * is its mana, so on the state as built one that added none failed even though
+     * paying it tapped its source.
+     */
+    private fun noChange(
+        action: Action,
+        first: Boolean,
+        before: ClientView,
+        after: ClientView,
+    ): Failure? {
+        if (after == before) return Failure(CardPoolPlayProbe.Kind.NoChange)
+        val addedMana = after.manaPool().size > before.manaPool().size
+        return Failure(CardPoolPlayProbe.Kind.NoChange, "no mana").takeIf {
+            first &&
+                action.actionType == ActionType.ActivateMana &&
+                !addedMana
+        }
+    }
+
+    /**
+     * Passes priority through the rest of this turn and the opponent's, declaring
+     * no attackers or blockers and answering every prompt, until the first main
+     * phase of the player's next turn.
+     */
+    fun advanceToNextOwnMain(): Failure? {
+        val startTurn = harness.turn()
+        return settle(startTurn) { turn ->
+            val info = harness.accumulator.turnInfo
+            turn > startTurn && info?.activePlayer == SEAT && info.phase == Phase.Main1_a549
+        }
+    }
+
+    /**
+     * Answers prompts and passes priority until a priority window with an empty
+     * stack in which [settled] holds. By default a play settles in its own turn,
+     * and a play that ends the turn has settled with it.
+     */
+    @Suppress("CyclomaticComplexMethod", "ReturnCount", "LongMethod")
+    private fun settle(
+        startTurn: Int,
+        settled: ((Int) -> Boolean)? = null,
+    ): Failure? {
         var lastAnswered: String? = null
         var repeats = 0
         var idle = 0
         repeat(maxSteps) {
             if (harness.isGameOver()) return Failure(CardPoolPlayProbe.Kind.GameOver)
+            val turn = harness.turn()
             // A play that ends the turn has settled; nothing of this turn is left to answer.
-            if (harness.turn() != startTurn) return null
+            if (settled == null && turn != startTurn) return null
+            val done = { stackEmpty() && (settled == null || settled(turn)) }
             val prompt = ledger.activePrompt()
             if (prompt == null && harness.hasPendingAction()) {
                 // The window was answered already and the engine still waits on it: settled when the stack is empty.
-                if (stackEmpty()) return null
+                if (done()) return null
                 submitter.submit(SimPromptResponseValue.Decision(SimDecision.PassPriority))
                 return@repeat
             }
@@ -95,7 +172,8 @@ internal class PlayThroughDriver(
             idle = 0
             when (prompt.type) {
                 GREMessageType.ActionsAvailableReq_695e -> {
-                    if (stackEmpty()) return null
+                    recordDuplicates(prompt.aarActions())
+                    if (done()) return null
                     ledger.markHandled(prompt)
                     submitter.submit(SimPromptResponseValue.Decision(SimDecision.PassPriority))
                 }
@@ -114,7 +192,8 @@ internal class PlayThroughDriver(
                     repeats = if (fingerprint == lastAnswered) repeats + 1 else 0
                     if (repeats >= MAX_REPEATS) return Failure(CardPoolPlayProbe.Kind.Rejected, promptName(prompt))
                     lastAnswered = fingerprint
-                    val response = policy.respondToPrompt(prompt, attempts)
+                    val response = takeOneWhenNoneRequired(prompt) ?: policy.respondToPrompt(prompt, attempts)
+                    answers += "${promptName(prompt)} ${response.value.auditDigest(prompt)}"
                     when (submitter.submit(response.value)) {
                         SimSubmitResult.Submitted -> ledger.markHandled(prompt)
                         SimSubmitResult.NoPending -> ledger.retire(prompt, "no-pending")
@@ -125,6 +204,18 @@ internal class PlayThroughDriver(
             }
         }
         return Failure(CardPoolPlayProbe.Kind.Stall, "step limit at ${lastMessageType()}")
+    }
+
+    /**
+     * A selection that allows none takes its first option instead: choosing
+     * nothing exercises nothing, as declining an optional action would. Every
+     * other selection keeps the greedy policy's first legal answer.
+     */
+    private fun takeOneWhenNoneRequired(prompt: ActivePrompt): SimPromptResponse? {
+        if (prompt.type != GREMessageType.SelectNreq) return null
+        val req = prompt.msg.selectNReq
+        if (req.minSel > 0 || req.maxSel <= 0 || req.idsCount == 0) return null
+        return SimPromptResponse(SimDecision.SelectN(req.idsList.take(1)))
     }
 
     private fun stackEmpty(): Boolean =
@@ -142,8 +233,11 @@ internal class PlayThroughDriver(
 
     private fun typeName(type: GREMessageType): String = type.name.replace(ENUM_TAG_SUFFIX, "")
 
+    private fun typeName(type: ActionType): String = type.name.substringBefore('_')
+
     companion object {
-        private const val MAX_STEPS = 60
+        private const val MAX_STEPS = 120
+        private const val SEAT = 1
         private const val MAX_IDLE = 2
         private const val MAX_REPEATS = 2
         private val ENUM_TAG_SUFFIX = Regex("_[a-f0-9]{4}$")
@@ -182,6 +276,12 @@ internal data class ClientView(
                 val old = objects[id]
                 old == null || old.grpId != obj.grpId || old.uniqueAbilitiesList != obj.uniqueAbilitiesList
             }.keys
+
+    /** The player's floating mana. */
+    fun manaPool(): List<ManaInfo> = players.values.filter { it.systemSeatNumber == 1 }.flatMap { it.manaPoolList }
+
+    fun isOnBattlefield(instanceId: Int): Boolean =
+        zones.values.any { it.type == ZoneType.Battlefield && instanceId in it.objectInstanceIdsList }
 
     companion object {
         fun capture(accumulator: leyline.tooling.headless.ClientAccumulator): ClientView =
