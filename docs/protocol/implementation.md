@@ -146,6 +146,7 @@ Rows are grouped by family and sorted by entity name.
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `partial` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
+| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `CombatAnnotations` | `partial` |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
@@ -197,7 +198,6 @@ the table above when its page is written.
 | `LossOfGame` | `AnnotationBuilder.lossOfGame` | emitted |
 | `ManaDetails` | `AnnotationBuilder.manaDetails` | emitted |
 | `ModifiedColor` | — | `absent` |
-| `ModifiedLife` | `AnnotationBuilder.modifiedLife` | emitted |
 | `ModifiedName` | — | `absent` |
 | `MultistepEffectComplete` | — | `absent` |
 | `MultistepEffectStarted` | — | `absent` |
@@ -1262,6 +1262,15 @@ grouped by family, then by entity.
 - **`absent`** — [ModifiedCost](annotations/ModifiedCost.md), the entity
   - Leyline: publishes no `ModifiedCost` row. Its `RemoveAbility` rows are
     typed `RemoveAbility` and `LayeredEffect` only.
+
+#### ModifiedLife
+
+- **`diverges`** — [ModifiedLife.affector](annotations/ModifiedLife.md#ModifiedLife.affector)
+  - Contract: every row names what changed the life total.
+  - Leyline: omits `affectorId` when no ability on the stack caused the
+    change, for example for a resolving spell's effect, a life cost, or
+    lifelink damage.
+  - Owner: `AnnotationPipeline`
 
 #### ModifiedPower
 
