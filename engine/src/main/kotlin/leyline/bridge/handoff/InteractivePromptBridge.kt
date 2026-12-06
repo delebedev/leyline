@@ -443,7 +443,17 @@ class InteractivePromptBridge(
     ): GatherCountersResult {
         val runtime = runtimeBindings.oneShotPayCosts
         if (runtime == null || !publishesPrompts()) {
-            return window.firstFitResult(candidateHandles)
+            return window.firstFitResult(candidateHandles).also {
+                record(
+                    window.fallbackRequest(),
+                    unpublishedStatus(
+                        timeoutMs,
+                        noRuntime =
+                            runtime == null,
+                    ),
+                    it.indicesIn(candidateHandles),
+                )
+            }
         }
         val result = runtime.awaitGatherCounters(window, candidateHandles, timeoutMs)
         if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()
@@ -556,7 +566,7 @@ class InteractivePromptBridge(
     ): CardSelectInteractionResult {
         check(request.route is ResolvedPromptRoute.CardSelect) { "CardSelect route required" }
         if (!publishesPrompts()) {
-            return fallbackCardSelect(request, candidateHandles)
+            return fallbackCardSelect(request, candidateHandles).also { record(request, unpublishedStatus(timeoutMs), it.optionIndices) }
         }
         val runtime = checkNotNull(runtimeBindings.cardSelect) { "CardSelect runtime is not registered" }
         return try {

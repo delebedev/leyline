@@ -70,3 +70,29 @@ internal fun fallbackOneShot(
         indices,
         indices.mapNotNull(candidateHandles::getOrNull),
     )
+
+/** The request a GatherCounters payment answered without a player stands for in the prompt history. */
+internal fun GatherCountersWindowInput.fallbackRequest(): PromptRequest =
+    PromptRequest(
+        promptType = "gatherCounters",
+        message = "Remove $amountToGather $counterType counters",
+        options = sources.map { "${it.forgeCardId.value}:${it.maxAmount}" },
+        min = 0,
+        max = sources.size,
+    )
+
+/** Each payment's index in [candidateHandles]. */
+internal fun GatherCountersResult.indicesIn(candidateHandles: List<Card>): List<Int> =
+    payments.map { payment -> candidateHandles.indexOf(payment.handle) }
+
+/** How a prompt that reaches no player is answered; with [noRuntime] it can only be a default. */
+internal fun unpublishedStatus(
+    timeoutMs: Long?,
+    noRuntime: Boolean = false,
+): PromptCallStatus =
+    when {
+        noRuntime -> PromptCallStatus.DEFAULTED_POLICY
+        leyline.bridge.NonInteractiveScope.active != null -> PromptCallStatus.NON_INTERACTIVE_SCOPE
+        timeoutMs == 0L -> PromptCallStatus.DEFAULTED_POLICY
+        else -> PromptCallStatus.NON_GAME_THREAD
+    }

@@ -7,7 +7,10 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.NonInteractiveScope
+import leyline.bridge.types.AbilityDefinitionRef
+import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PrioritySignal
+import leyline.bridge.types.ResolvedAbilityIdentity
 
 class InteractivePromptBridgeTest :
     FunSpec({
@@ -69,6 +72,49 @@ class InteractivePromptBridgeTest :
                 bridge.history.single().outcome shouldBe PromptCallStatus.DEFAULTED_POLICY
                 bridge.history.single().result shouldContainExactly listOf(1)
                 bridge.defaultHistory.single().message shouldBe "Delve how many cards?"
+            }
+        }
+
+        test("zero-timeout bridge defaults a card selection and records the default") {
+            val bridge = InteractivePromptBridge(timeoutMs = 0)
+            val request =
+                PromptRequest(
+                    promptType = "choose_cards",
+                    message = "Discard any number of cards",
+                    options = emptyList(),
+                    min = 0,
+                    max = 2,
+                    route = ResolvedPromptRoute.CardSelect(CardSelectPromptRoute(PromptSemantic.Generic, CardSelectKind.Discard)),
+                )
+
+            bridge.requestCardSelect(request, emptyList()).optionIndices shouldContainExactly emptyList()
+
+            assertSoftly {
+                bridge.history.single().outcome shouldBe PromptCallStatus.DEFAULTED_POLICY
+                bridge.defaultHistory.single().message shouldBe "Discard any number of cards"
+            }
+        }
+
+        test("bridge without a payment runtime defaults a counter gathering and records the default") {
+            val bridge = InteractivePromptBridge(timeoutMs = 0)
+            val window =
+                GatherCountersWindowInput(
+                    PayCostsPromptSourceInput.StackAbility(
+                        forgeAbilityId = 1,
+                        sourceForgeCardId = ForgeCardId(2),
+                        abilityIdentity = ResolvedAbilityIdentity(AbilityDefinitionRef.SpellAbility(3), abilityGrpId = 4),
+                        targetForgeCardIds = emptyList(),
+                    ),
+                    sources = emptyList(),
+                    amountToGather = 2,
+                    counterType = GatherCounterType.P1P1,
+                )
+
+            bridge.requestGatherCounters(window, emptyList()).isEmpty shouldBe true
+
+            assertSoftly {
+                bridge.history.single().outcome shouldBe PromptCallStatus.DEFAULTED_POLICY
+                bridge.defaultHistory.single().promptType shouldBe "gatherCounters"
             }
         }
 
