@@ -55,17 +55,10 @@ class SpiritGuideManaTest :
                             true
                     }
                     if (!red) {
-                        if (withCodie) {
-                            castSpellByName("Elvish Mystic") shouldBe true
-                            assertSoftly {
-                                human.hand.card("Elvish Mystic").name shouldBe "Elvish Mystic"
-                                human.manaPool.totalMana() shouldBe 1
-                                game().stack.isEmpty shouldBe true
-                            }
-                        } else {
-                            val mystic = human.hand.iid("Elvish Mystic")
-                            afterActivation.actionsList.any { it.actionType == ActionType.Cast && it.instanceId == mystic } shouldBe true
-                        }
+                        // Codie's "you can't cast permanent spells" withholds the floating-mana cast of Elvish Mystic.
+                        val mystic = human.hand.iid("Elvish Mystic")
+                        afterActivation.actionsList.any { it.actionType == ActionType.Cast && it.instanceId == mystic } shouldBe
+                            !withCodie
                     }
                     castSpellByName(spell) shouldBe true
                     if (red) selectTargets(listOf(OPPONENT_SEAT))

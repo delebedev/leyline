@@ -85,11 +85,14 @@ object ChooseCardsForEffectPlanner {
         }
     }
 
-    /** ChooseCard, or a zone change without searching, over library cards picks among cards its effect shows the chooser. */
+    /**
+     * ChooseCard, or a zone change without searching, over library cards picks among cards its effect
+     * shows the chooser. DigMultiple asks once per category over the library cards it revealed.
+     */
     private fun lookAndPickShape(sa: SpellAbility?): ResolutionAbilityShape =
-        if (sa?.api == ApiType.ChooseCard || SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa)) {
-            ResolutionAbilityShape.LibraryChoice
-        } else {
-            ResolutionAbilityShape.Other
+        when {
+            sa?.api == ApiType.DigMultiple -> ResolutionAbilityShape.Dig
+            sa?.api == ApiType.ChooseCard || SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice
+            else -> ResolutionAbilityShape.Other
         }
 }

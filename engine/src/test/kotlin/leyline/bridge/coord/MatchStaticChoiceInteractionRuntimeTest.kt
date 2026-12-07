@@ -311,6 +311,44 @@ class MatchStaticChoiceInteractionRuntimeTest :
             }
         }
 
+        test("an up-to-two color choice over one offered color asks for that color or none") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val controller = board.human.controller as PlayerController
+            val result = AtomicReference<ColorSet>()
+            val failure = AtomicReference<Throwable?>()
+            val finished = CountDownLatch(1)
+            Thread {
+                try {
+                    board.bridge.promptBridge(SeatId(1)).setDiagnosticContext(board.game, Thread.currentThread())
+                    result.set(controller.chooseColors("Choose up to two colors", null, 0, 2, ColorSet.fromMask(MagicColor.RED.toInt())))
+                } catch (error: Throwable) {
+                    failure.set(error)
+                } finally {
+                    finished.countDown()
+                }
+            }.start()
+
+            val published = awaitPublished(coordinator)
+            val req =
+                coordinator
+                    .drain(SeatId(1))
+                    .flatten()
+                    .single { it.hasSelectNReq() }
+                    .selectNReq
+
+            assertSoftly {
+                req.minSel shouldBe 0
+                req.maxSel shouldBe 1
+                req.idsList shouldContainExactly listOf(StaticChoiceIds.colorIdForMask(MagicColor.RED))
+                coordinator.acceptSettled(leyline.testkit.selectNResp(req.idsList), published.gameStateId) shouldBe true
+                finished.await(3, TimeUnit.SECONDS) shouldBe true
+                failure.get().shouldBeNull()
+                result.get() shouldBe ColorSet.fromMask(MagicColor.RED.toInt())
+            }
+        }
+
         test("color-or-colorless callback publishes the exact subset and returns the selected color mask") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator

@@ -11,7 +11,7 @@ import leyline.testkit.beInHandOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.beOnBattlefieldOf
 
-/** Activated abilities whose cost removes counters of any kind from the source itself. */
+/** Activated abilities whose cost removes counters from the source itself. */
 class RemoveCounterFromSourceCostTest :
     SessionTest({
         val board =
@@ -97,6 +97,50 @@ class RemoveCounterFromSourceCostTest :
                 willow.getCounters(CounterEnumType.M1M1) shouldBe 0
                 "Grizzly Bears" should beOnBattlefieldOf(human)
                 "Grizzly Bears" should beMissingFrom(ZoneType.Graveyard, human)
+            }
+        }
+
+        val removeAllBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanbattlefield=Relic Amulet|Counters:CHARGE=2;Island;Island
+            humanlibrary=Island;Island
+            ailibrary=Forest;Forest
+            aibattlefield=Grizzly Bears
+            """.trimIndent()
+
+        session("Relic Amulet removes all its charge counters and deals that much damage", puzzle = removeAllBoard) {
+            val amulet = human.battlefield.card("Relic Amulet")
+            val bears = ai.battlefield.card("Grizzly Bears")
+
+            after { activateAbility("Relic Amulet") shouldBe true }.expectOneSelectTargetsReq()
+            selectTargets(listOf(ai.battlefield.iid(bears)))
+            passUntil(maxPasses = 10) { game().stack.isEmpty && bears.isInZone(ZoneType.Graveyard) }
+
+            assertSoftly {
+                amulet.getCounters(CounterEnumType.CHARGE) shouldBe 0
+                bears.isInZone(ZoneType.Graveyard) shouldBe true
+            }
+        }
+
+        session(
+            "Relic Amulet without charge counters still activates and deals no damage",
+            puzzle = removeAllBoard.replace("Relic Amulet|Counters:CHARGE=2", "Relic Amulet"),
+        ) {
+            val amulet = human.battlefield.card("Relic Amulet")
+            val bears = ai.battlefield.card("Grizzly Bears")
+
+            after { activateAbility("Relic Amulet") shouldBe true }.expectOneSelectTargetsReq()
+            selectTargets(listOf(ai.battlefield.iid(bears)))
+            passUntil(maxPasses = 10) { game().stack.isEmpty && amulet.isTapped }
+
+            assertSoftly {
+                amulet.isTapped shouldBe true
+                bears.damage shouldBe 0
+                "Grizzly Bears" should beOnBattlefieldOf(ai)
             }
         }
     })

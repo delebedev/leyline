@@ -95,6 +95,97 @@ class PriorityActionCandidatesTest :
                     .shouldHaveSize(1)
             }
         }
+        for ((spell, restrictor) in listOf("Illusory Angel" to null, "Jace Reawakened" to null, "Concentrate" to "Gaddock Teeg")) {
+            test("a cast a can't-be-cast restriction forbids is not offered: $spell") {
+                lateinit var restricted: forge.game.card.Card
+                lateinit var control: forge.game.card.Card
+                val board =
+                    startWithBoard { _, human, ai ->
+                        restricted = addCard(spell, human, ZoneType.Hand)
+                        control = addCard("Opt", human, ZoneType.Hand)
+                        repeat(4) { addCard("Island", human, ZoneType.Battlefield) }
+                        restrictor?.let { addCard(it, ai, ZoneType.Battlefield) }
+                    }
+                val candidates = PriorityActionCandidates.query(board.game, board.human)
+                val projection =
+                    ActionMapper.buildProjectionFromSnapshot(
+                        1,
+                        SnapshotCapture.run(board.game, board.bridge, "test", 0),
+                        board.bridge,
+                        candidates,
+                    )
+                val restrictedIid = board.bridge.instanceId(restricted.id)
+                assertSoftly {
+                    candidates.forCard(restricted).casts.shouldHaveSize(0)
+                    candidates.forCard(control).casts.shouldHaveSize(1)
+                    projection.actions.ofType(ActionType.Cast).count { it.instanceId == restrictedIid } shouldBe 0
+                    projection.actions.ofType(ActionType.Cast).count { it.instanceId != restrictedIid } shouldBe 1
+                }
+            }
+        }
+        test("Illusory Angel is offered once another spell was cast this turn") {
+            lateinit var angel: forge.game.card.Card
+            val board =
+                startWithBoard { game, human, _ ->
+                    angel = addCard("Illusory Angel", human, ZoneType.Hand)
+                    val opt = addCard("Opt", human, ZoneType.Graveyard)
+                    repeat(3) { addCard("Island", human, ZoneType.Battlefield) }
+                    game.stack.spellsCastThisTurn.add(opt.firstSpellAbility.also { it.setActivatingPlayer(human) })
+                }
+            PriorityActionCandidates
+                .query(board.game, board.human)
+                .forCard(angel)
+                .casts
+                .shouldHaveSize(1)
+        }
+        test("an X spell stays offered when some X passes a can't-be-cast restriction") {
+            lateinit var serpent: forge.game.card.Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    serpent = addCard("Stonecoil Serpent", human, ZoneType.Hand)
+                    repeat(2) { addCard("Island", human, ZoneType.Battlefield) }
+                    addCard("Void Winnower", ai, ZoneType.Battlefield)
+                }
+            PriorityActionCandidates
+                .query(board.game, board.human)
+                .forCard(serpent)
+                .casts
+                .shouldHaveSize(1)
+        }
+        test("an X spell a restriction forbids at every X is not offered") {
+            lateinit var fireball: forge.game.card.Card
+            lateinit var control: forge.game.card.Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    fireball = addCard("Fireball", human, ZoneType.Hand)
+                    control = addCard("Shock", human, ZoneType.Hand)
+                    repeat(3) { addCard("Mountain", human, ZoneType.Battlefield) }
+                    addCard("Gaddock Teeg", ai, ZoneType.Battlefield)
+                }
+            val candidates = PriorityActionCandidates.query(board.game, board.human)
+            assertSoftly {
+                candidates.forCard(fireball).casts.shouldHaveSize(0)
+                candidates.forCard(control).casts.shouldHaveSize(1)
+            }
+        }
+        test("an X spell legal only at a middle X under two restrictions is offered") {
+            lateinit var fireball: forge.game.card.Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    fireball = addCard("Fireball", human, ZoneType.Hand)
+                    repeat(5) { addCard("Mountain", human, ZoneType.Battlefield) }
+                    addCard("Lavinia, Azorius Renegade", ai, ZoneType.Battlefield)
+                    // Brisela, Voice of Nightmares' restriction: mana value 3 or less can't be cast.
+                    addCard("Grizzly Bears", ai, ZoneType.Battlefield)
+                        .addStaticAbility("Mode\$ CantBeCast | ValidCard\$ Card.cmcLE3 | Caster\$ Opponent")
+                }
+            board.game.action.checkStaticAbilities()
+            PriorityActionCandidates
+                .query(board.game, board.human)
+                .forCard(fireball)
+                .casts
+                .shouldHaveSize(1)
+        }
         for (spell in listOf("Counterspell", "Murder", "Bone Splinters", "Run Away Together")) {
             test("unavailable targets or sacrifice material do not hold priority: $spell") {
                 val board =
