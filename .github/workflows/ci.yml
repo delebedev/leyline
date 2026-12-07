@@ -307,11 +307,11 @@ jobs:
       matrix:
         include:
           - group: integration
-            suites: [integration, affordability]
+            suites: [integration]
           - group: simclient-matrix
             suites: [simclient_gate, forge_catalog]
           - group: play-probe
-            suites: [play_probe, simclient, offer_diff]
+            suites: [play_probe, simclient, offer_diff, affordability]
           - group: acceptance
             suites: [acceptance, catalog_parity]
     env:
