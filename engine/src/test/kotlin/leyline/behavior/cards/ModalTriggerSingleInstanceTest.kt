@@ -302,11 +302,14 @@ class ModalTriggerSingleInstanceTest :
             val from = allMessages.size
             val trigger = modalTrigger()
             val mode = modeGrpIds().first()
+            val (_, listings) = allMessages.zoneView()
             respondModalChoice(listOf(mode))
             selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
             passUntilResolved(maxPasses = 8)
 
             assertSoftly {
+                // protocol: IdentityAndZones.stack-top-first
+                listings[ZoneIds.STACK] shouldContainExactly listOf(trigger, spell)
                 assertModeIdentity(from, trigger, mode)
                 assertTargetingNames(from, trigger)
                 assertStaysOnStack(from, trigger, spell)
@@ -471,8 +474,20 @@ class ModalTriggerSingleInstanceTest :
                     // protocol: CastingTimeOptionsReq.affected-object
                     // protocol: IdentityAndZones.stack-top-first
                     objectZones[trigger] shouldBe ZoneIds.STACK
-                    listings[ZoneIds.STACK]?.firstOrNull() shouldBe trigger
                     listings[ZoneIds.PENDING].orEmpty() shouldNotContain trigger
+                    if (ghastFirst) {
+                        listings[ZoneIds.STACK] shouldContainExactly listOf(trigger)
+                        listings[ZoneIds.PENDING].orEmpty() shouldContainExactly listOf(other)
+                    } else {
+                        listings[ZoneIds.STACK] shouldContainExactly listOf(trigger, other)
+                    }
+                    // The trigger does not go back to Pending while it is targeted and placed.
+                    allMessages
+                        .drop(from)
+                        .states()
+                        .flatMap { it.gameObjectsList }
+                        .filter { it.instanceId == trigger }
+                        .none { it.zoneId == ZoneIds.PENDING } shouldBe true
                     assertTargetingNames(from, trigger)
                     assertModeIdentity(from, trigger, mode)
                     assertStaysOnStack(from, trigger)

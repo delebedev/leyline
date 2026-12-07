@@ -1,0 +1,19 @@
+# protocol: CastingTimeOptionsReq.affected-object
+name: An ordered modal trigger's mode request names it on the stack
+scenario: {suite: mechanics-protocol, id: ordered-modal-trigger}
+frames:
+  - id: staged
+    events:
+      - id: trigger
+        type: Ability
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+  - id: mode-request
+    events:
+      - id: request
+        type: CastingTimeOptionsReq
+        lane: prompt
+        equals:
+          gameStateId: trigger.gameStateId
+          'raw.castingTimeOptionsReq.castingTimeOptionReq[0].affectedId': trigger.raw.instanceId
