@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -184,6 +185,21 @@ class ModalTriggerSingleInstanceTest :
             }
         }
 
+        /**
+         * The client's view after these states: each object's zone, and each zone's listing,
+         * as the states replace them.
+         */
+        fun List<GREToClientMessage>.zoneView(): Pair<Map<Int, Int>, Map<Int, List<Int>>> {
+            val objectZones = mutableMapOf<Int, Int>()
+            val listings = mutableMapOf<Int, List<Int>>()
+            for (state in states()) {
+                state.diffDeletedInstanceIdsList.forEach(objectZones::remove)
+                state.gameObjectsList.forEach { objectZones[it.instanceId] = it.zoneId }
+                state.zonesList.forEach { listings[it.zoneId] = it.objectInstanceIdsList }
+            }
+            return objectZones to listings
+        }
+
         /** The trigger the latest mode request names. */
         fun MatchFlowHarness.modalTrigger(): Int =
             allMessages
@@ -286,11 +302,14 @@ class ModalTriggerSingleInstanceTest :
             val from = allMessages.size
             val trigger = modalTrigger()
             val mode = modeGrpIds().first()
+            val (_, listings) = allMessages.zoneView()
             respondModalChoice(listOf(mode))
             selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
             passUntilResolved(maxPasses = 8)
 
             assertSoftly {
+                // protocol: IdentityAndZones.stack-top-first
+                listings[ZoneIds.STACK] shouldContainExactly listOf(trigger, spell)
                 assertModeIdentity(from, trigger, mode)
                 assertTargetingNames(from, trigger)
                 assertStaysOnStack(from, trigger, spell)
@@ -446,11 +465,29 @@ class ModalTriggerSingleInstanceTest :
                 val from = allMessages.size
                 val trigger = modalTrigger()
                 val mode = modeGrpIds().first()
+                val (objectZones, listings) = allMessages.zoneView()
                 respondModalChoice(listOf(mode))
                 selectTargets(listOf(ai.battlefield.iid("Craw Wurm")))
                 passUntil(maxPasses = 12) { game().stack.isEmpty }
                 assertSoftly {
                     trigger shouldBe ghastPending
+                    // protocol: CastingTimeOptionsReq.affected-object
+                    // protocol: IdentityAndZones.stack-top-first
+                    objectZones[trigger] shouldBe ZoneIds.STACK
+                    listings[ZoneIds.PENDING].orEmpty() shouldNotContain trigger
+                    if (ghastFirst) {
+                        listings[ZoneIds.STACK] shouldContainExactly listOf(trigger)
+                        listings[ZoneIds.PENDING].orEmpty() shouldContainExactly listOf(other)
+                    } else {
+                        listings[ZoneIds.STACK] shouldContainExactly listOf(trigger, other)
+                    }
+                    // The trigger does not go back to Pending while it is targeted and placed.
+                    allMessages
+                        .drop(from)
+                        .states()
+                        .flatMap { it.gameObjectsList }
+                        .filter { it.instanceId == trigger }
+                        .none { it.zoneId == ZoneIds.PENDING } shouldBe true
                     assertTargetingNames(from, trigger)
                     assertModeIdentity(from, trigger, mode)
                     assertStaysOnStack(from, trigger)

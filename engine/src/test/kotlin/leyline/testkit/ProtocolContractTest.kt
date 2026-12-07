@@ -10,6 +10,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
@@ -468,6 +469,8 @@ class ProtocolContractTest :
                 "SelectNReq" to GREToClientMessage.newBuilder().setSelectNReq(SelectNReq.getDefaultInstance()),
                 "OrderReq" to GREToClientMessage.newBuilder().setOrderReq(OrderReq.getDefaultInstance()),
                 "ActionsAvailableReq" to GREToClientMessage.newBuilder().setActionsAvailableReq(ActionsAvailableReq.getDefaultInstance()),
+                "CastingTimeOptionsReq" to
+                    GREToClientMessage.newBuilder().setCastingTimeOptionsReq(CastingTimeOptionsReq.getDefaultInstance()),
             )) {
                 val contract =
                     ProtocolContract.parse(

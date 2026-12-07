@@ -1065,6 +1065,23 @@ scenarios:
             - stack_empty: true
             - action: { type: play_land, card: Plains }
       - play_land: Plains
+  - id: ordered-modal-trigger
+    puzzle: ordered-modal-trigger
+    headless: { full_control: true }
+    run: cast Pyroclasm, let the game order the Shambling Ghast and Doomed Dissenter dies triggers, and choose the Ghast's targeted mode
+    expect: the Ghast's trigger shows on the stack for its mode request; Centaur Courser dies and a Zombie token enters
+    steps:
+      - cast: Pyroclasm
+      - pass_until: { prompt: CastingTimeOptionsReq, max_passes: 8 }
+      - modal_choice: { index: 0 }
+      - pass_until: { prompt: SelectTargetsReq, max_passes: 4 }
+      - target: { side: opponent, zone: battlefield, card: Centaur Courser }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: graveyard, card: Centaur Courser }
+            - zone_contains: { side: ours, zone: battlefield, card: Zombie Token }
+            - stack_empty: true
   - id: three-trigger-order
     puzzle: three-trigger-order
     headless: { full_control: true }
