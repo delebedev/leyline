@@ -30,6 +30,9 @@ class ValidatingMessageSink(
     val violations = mutableListOf<String>()
     val violationsByCheck = mutableMapOf<String, Int>()
 
+    /** Each check's violation messages, oldest first. */
+    val messagesByCheck = mutableMapOf<String, MutableList<String>>()
+
     /** Known-gap lines for listed annotation detail keys the stream emitted. */
     val knownAnnotationDetailKeys: Set<String> get() = checker.knownAnnotationDetailKeys
 
@@ -97,6 +100,7 @@ class ValidatingMessageSink(
     ) {
         violations.add("gsId=$gsId $violation")
         violationsByCheck.merge(check, 1) { a, b -> a + b }
+        messagesByCheck.getOrPut(check) { mutableListOf() } += violation
         if (strict) {
             throw AssertionError("ValidatingMessageSink: $violation\n\n$RELAX_GUIDANCE")
         }

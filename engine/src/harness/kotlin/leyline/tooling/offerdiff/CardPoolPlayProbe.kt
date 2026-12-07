@@ -51,6 +51,9 @@ internal class CardPoolPlayProbe(
         /** The row ran past its wall-clock limit. */
         Timeout,
 
+        /** The game's engine thread kept running after the row shut the game down. */
+        Runaway,
+
         /** An AI decision of the opponent ran out of time and was defaulted. */
         AiTimeout,
 
@@ -216,10 +219,26 @@ internal class CardPoolPlayProbe(
             } finally {
                 aiTimeouts.stop()
                 executor.shutdownNow()
-                runCatching { harness.get()?.shutdown() }
             }
+        val runaway = stopGame(harness.get())
         // An AI decision that ran out of time was defaulted, so the row no longer replays the same game.
-        return result.copy(findings = result.findings + aiTimeouts.counts().keys.map { Finding(Step.Game, Kind.AiTimeout, it) })
+        return result.copy(
+            findings =
+                result.findings + aiTimeouts.counts().keys.map { Finding(Step.Game, Kind.AiTimeout, it) } +
+                    listOfNotNull(runaway),
+        )
+    }
+
+    /**
+     * Shuts the row's game down and waits for its engine thread to end. A thread
+     * still running would keep logging and answering into the rows after it.
+     */
+    private fun stopGame(harness: MatchFlowHarness?): Finding? {
+        harness ?: return null
+        val thread = harness.engineThread()
+        runCatching { harness.shutdown() }
+        thread?.join(ENGINE_STOP_MS)
+        return Finding(Step.Game, Kind.Runaway, "").takeIf { thread?.isAlive == true }
     }
 
     private fun playThrough(
@@ -365,8 +384,7 @@ internal class CardPoolPlayProbe(
             )
         return parts
             .joinToString(" ")
-            .replace('|', '/')
-            .replace(WHITESPACE, " ")
+            .let(::keyField)
             .trim()
             .take(LABEL_LENGTH)
             .trim()
@@ -382,10 +400,16 @@ internal class CardPoolPlayProbe(
          * takes a few steps, each of which may wait out one AI decision.
          */
         const val ROW_TIMEOUT_MS = 4 * MatchFlowHarness.GAMEPLAY_WAIT_MS
+
+        /** How long a shut-down game's engine thread may take to end. */
+        private const val ENGINE_STOP_MS = 5_000L
         private val WHITESPACE = Regex("\\s+")
 
         /** Lambda indices, inline-class mangling and module suffixes, which vary between builds. */
         private val SYNTHETIC_SUFFIX = Regex("""\$\d+(?=[.$]|$)|-[A-Za-z0-9_-]{7}(?=[.$]|$)|\$[a-z_]+_engine(?=[.$]|$)""")
+
+        /** [text] as one known-gaps key field: no field separator, on one line. */
+        internal fun keyField(text: String): String = text.replace('|', '/').replace(WHITESPACE, " ")
 
         /** A play is any offered action but passing priority and floating mana. */
         internal fun Action.isPlay(): Boolean = actionType != ActionType.Pass && actionType != ActionType.FloatMana
@@ -441,7 +465,13 @@ internal class CardPoolPlayProbe(
  */
 internal data class GameSignals(
     val counts: Map<CardPoolPlayProbe.Kind, Map<String, Int>>,
+    /** Each stream check's violation messages, oldest first. */
+    val validationMessages: Map<String, List<String>> = emptyMap(),
 ) {
+    /**
+     * A stream check violation's finding carries the first message the play
+     * caused, so it can be judged from the output alone.
+     */
     fun since(baseline: GameSignals): List<CardPoolPlayProbe.Finding> =
         counts.entries
             .sortedBy { it.key }
@@ -451,7 +481,14 @@ internal data class GameSignals(
                     .filter { (key, n) -> n > (before[key] ?: 0) }
                     .keys
                     .sorted()
-                    .map { CardPoolPlayProbe.Finding(CardPoolPlayProbe.Step.Game, kind, it) }
+                    .map { key ->
+                        val message =
+                            validationMessages[key]
+                                ?.getOrNull(before[key] ?: 0)
+                                ?.takeIf { kind == CardPoolPlayProbe.Kind.Validation }
+                                ?.let(CardPoolPlayProbe::keyField)
+                        CardPoolPlayProbe.Finding(CardPoolPlayProbe.Step.Game, kind, listOfNotNull(key, message).joinToString(": "))
+                    }
             }
 
     companion object {
@@ -480,6 +517,10 @@ internal data class GameSignals(
                             .map { listOf(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability).joinToString(" ") }
                             .associateWith { 1 } + offers?.failures.orEmpty().mapKeys { "Failure ${it.key}" },
                 ),
+                harness.validatingSink
+                    ?.messagesByCheck
+                    ?.mapValues { it.value.toList() }
+                    .orEmpty(),
             )
         }
 

@@ -1891,6 +1891,9 @@ class MatchFlowHarness(
         if (::localConnection.isInitialized) localConnection.disconnected()
     }
 
+    /** The thread running the game's engine loop, or null before the game starts. */
+    fun engineThread(): Thread? = runCatching { bridge.gameLoopControllerForTest()?.getEngineThread() }.getOrNull()
+
     // --- Real-client gsId reflection ---
     //
     // A real client reflects the gsId of the latest prompt-bearing GRE it
