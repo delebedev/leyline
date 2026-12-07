@@ -1,10 +1,12 @@
 package leyline.board.zones
 
+import forge.game.GameStage
 import forge.game.ability.AbilityKey
 import forge.game.card.CardView
 import forge.game.card.CounterEnumType
 import forge.game.event.GameEventCardDamaged
 import forge.game.event.GameEventSpellResolved
+import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -226,6 +228,37 @@ class ZoneTransferTest :
                 }
             checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "Return"
             gsm.hasEnteredZoneThisTurn(newId).shouldBeTrue()
+        }
+
+        test("a creature given to the opponent before its enters trigger is checked still triggers") {
+            val board =
+                startWithBoard { game, human, _ ->
+                    game.age = GameStage.Play
+                    game.phaseHandler.devModeSet(PhaseType.MAIN1, human)
+                    addCard("Soul Warden", human, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", human, ZoneType.Graveyard)
+                }
+            val game = board.game
+            game.triggerHandler.resetActiveTriggers()
+            // While the stack is frozen the trigger waits; control changes before it is checked.
+            val (gsm, newId) =
+                board.transferCard("Grizzly Bears") { card, g ->
+                    g.stack.freezeStack(null)
+                    moveToBattlefield(card, g)
+                    val entered = g.getCardState(card)
+                    entered.setController(board.ai, g.nextTimestamp)
+                    g.action.controllerChangeZoneCorrection(entered)
+                    g.stack.unfreezeStack()
+                    g.stack.addAllTriggeredAbilitiesToStack()
+                }
+            assertSoftly {
+                checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "Return"
+                board.ai.battlefield.card("Grizzly Bears")
+                game.stack.size() shouldBe 1
+                game.stack
+                    .peekAbility()
+                    .hostCard.name shouldBe "Soul Warden"
+            }
         }
 
         test("Graveyard → Hand (Return)") {
