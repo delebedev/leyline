@@ -1169,6 +1169,7 @@ object StateMapper {
                 .filter { zone ->
                     zone.zoneId in changedZoneIds ||
                         (zone.zoneId == ZoneIds.STACK && hasStackChanges) ||
+                        (zone.zoneId == ZoneIds.PENDING && prev.stack.pending != projectedCur.stack.pending) ||
                         (
                             zone.zoneId == ZoneIds.LIMBO &&
                                 (

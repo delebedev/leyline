@@ -1,0 +1,29 @@
+# Design Narrative
+# Mechanic: a player orders their own simultaneous triggered abilities (CR 603.3b).
+# Forcing: Hero of Bladehold is the only creature; attacking fires battle cry and its token trigger together.
+# AI behavior: Opponent has no creatures, hand or mana; the scripted player attacks with Hero of Bladehold.
+# Failure modes:
+#   WIN = not a goal here: the scenario reads the tokens' power after both triggers resolve.
+#   LOSE = Hero of Bladehold could not attack within the turn budget.
+#   TIMEOUT = no trigger-order choice appeared, or answering it did not put both triggers on the stack.
+# Card roles:
+#   Hero of Bladehold - attacker; battle cry and "create two 1/1 Soldier tokens tapped and attacking" trigger together.
+#   Plains - filler.
+# Protocol path: DeclareAttackersReq -> SelectNReq over the two Pending abilities -> both abilities on the stack.
+
+[metadata]
+Name:Hero of Bladehold Trigger Order
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Attack with Hero of Bladehold and choose the order of its two attack triggers. Tokens made first get the battle cry bonus.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Hero of Bladehold;Plains;Plains
+humanlibrary=Plains;Plains;Plains;Plains
+ailibrary=Forest;Forest;Forest;Forest

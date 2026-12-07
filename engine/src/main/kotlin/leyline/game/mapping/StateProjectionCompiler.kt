@@ -722,6 +722,7 @@ object StateProjectionCompiler {
                                 targets = emptyList(),
                             ),
                         ) + stack.entries,
+                        pending = stack.pending,
                     )
             }
             boundCards = boundCards + (card.forgeCardId to bound)
@@ -762,6 +763,7 @@ object StateProjectionCompiler {
                             forgeAbilityId = ability.forgeAbilityId,
                         ),
                     ) + stack.entries,
+                    pending = stack.pending,
                 )
         }
         for (reservation in reservations) {
@@ -770,7 +772,7 @@ object StateProjectionCompiler {
                 ?.stack
                 ?.entries
                 ?.singleOrNull { it.forgeAbilityId == reservation.forgeAbilityId }
-                ?.let { stack = StackSnapshot(listOf(it) + stack.entries) }
+                ?.let { stack = StackSnapshot(listOf(it) + stack.entries, pending = stack.pending) }
         }
         return input.copy(snapshot = copySnapshot(input.snapshot, zones = zones, boundCards = boundCards, stack = stack))
     }

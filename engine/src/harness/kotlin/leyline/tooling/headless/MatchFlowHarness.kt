@@ -1620,6 +1620,11 @@ class MatchFlowHarness(
         submitPromptResponse(selectNResp(ids = selectedInstanceIds), "selection response")
     }
 
+    /** Asks the game to order the pending triggers itself: `ids=[0]` with an automatic ordering type. */
+    fun respondToTriggerOrderAutomatically(type: OrderingType = OrderingType.OrderArbitraryOnce) {
+        submitPromptResponse(selectNResp(ids = listOf(0), useArbitrary = type), "automatic trigger order")
+    }
+
     fun respondToOrder(orderedInstanceIds: List<Int>) {
         submitPromptResponse(orderResp(ids = orderedInstanceIds), "order response")
     }

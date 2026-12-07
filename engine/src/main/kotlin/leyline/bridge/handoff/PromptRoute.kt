@@ -206,6 +206,9 @@ enum class StaticChoiceKind {
 
     /** Zones offered by protocol zone ID. */
     Zone,
+
+    /** Simultaneous triggered abilities offered by their Pending ability instance IDs. */
+    TriggerOrder,
 }
 
 data class StaticChoicePromptRoute(
@@ -355,6 +358,7 @@ object PromptRouteResolver {
             PromptSemantic.StaticParityChoice ->
                 staticChoice(semantic, StaticChoiceKind.Parity)
             PromptSemantic.SearchZoneChoice -> staticChoice(semantic, StaticChoiceKind.Zone)
+            PromptSemantic.TriggerOrderChoice -> staticChoice(semantic, StaticChoiceKind.TriggerOrder)
             PromptSemantic.SelectNCostSacrifice -> payCosts(semantic, PayCostsRouteKind.Sacrifice, "sacrifice")
             PromptSemantic.SelectNCostExileFromGrave ->
                 payCosts(semantic, PayCostsRouteKind.SelectCostExileFromGrave, "exile-from-grave")

@@ -56,6 +56,9 @@ class InteractivePromptBridge(
     @Volatile
     var instanceIdReservoir: (() -> InstanceId)? = null
 
+    /** This seat's simultaneous triggered abilities while it orders them, shown in the Pending zone. */
+    @Volatile var orderingTriggers: List<SpellAbility> = emptyList()
+
     @Volatile
     var abilityIdentityResolver: ((SpellAbility) -> ResolvedAbilityIdentity?)? = null
 
@@ -630,9 +633,7 @@ class InteractivePromptBridge(
             prioritySignal?.markPromptResolved()
             result
         } catch (_: StaticChoiceInteractionTimeoutException) {
-            // An unanswered optional zone search ("you may search") declines the search.
-            val declines = request.min == 0 && route.descriptor.kind == StaticChoiceKind.Zone
-            val fallback = if (declines) emptyList() else listOf(request.defaultIndex)
+            val fallback = route.descriptor.kind.timeoutAnswer(request)
             record(request, PromptCallStatus.TIMEOUT, fallback)
             prioritySignal?.signal()
             fallback
@@ -799,6 +800,18 @@ class InteractivePromptBridge(
 /**
  * Describes an interactive prompt the engine needs answered.
  */
+
+/**
+ * The answer to an unanswered static choice: an optional zone search ("you may search")
+ * declines, a trigger order is left to the game, and any other choice takes its default.
+ */
+private fun StaticChoiceKind.timeoutAnswer(request: PromptRequest): List<Int> =
+    if (this == StaticChoiceKind.TriggerOrder || (this == StaticChoiceKind.Zone && request.min == 0)) {
+        emptyList()
+    } else {
+        listOf(request.defaultIndex)
+    }
+
 enum class PromptSemantic {
     Generic,
 
@@ -940,6 +953,9 @@ enum class PromptSemantic {
 
     /** Which of the searcher's zones a "search your library and/or graveyard" effect searches. */
     SearchZoneChoice,
+
+    /** Which of the player's simultaneous triggered abilities goes onto the stack next. */
+    TriggerOrderChoice,
 
     DungeonChoice,
     DungeonRoomChoice,

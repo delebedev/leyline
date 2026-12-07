@@ -9,6 +9,8 @@ data class StackSnapshot(
     val entries: List<StackEntry>,
     /** Exact stack item currently executing, retained across blocking effect choices. */
     val resolvingEntry: StackEntry? = null,
+    /** Simultaneous triggered abilities a player is ordering, shown in the Pending zone. */
+    val pending: List<StackEntry> = emptyList(),
 )
 
 /**

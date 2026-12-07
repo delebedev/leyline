@@ -689,6 +689,7 @@ internal fun stackAbilitySnapshot(
     sourceId: ForgeCardId,
     entries: List<StackEntry>,
     targetId: ForgeCardId? = null,
+    pending: List<StackEntry> = emptyList(),
 ): GsmSnapshot =
     GsmSnapshot.forTest(
         matchId = "compiler",
@@ -705,7 +706,7 @@ internal fun stackAbilitySnapshot(
                 ZoneIds.STACK to ZoneSnapshot(ZoneIds.STACK, ZoneType.Stack, null, Visibility.Public, emptyList()),
                 ZoneIds.LIMBO to ZoneSnapshot(ZoneIds.LIMBO, ZoneType.Limbo, null, Visibility.Public, emptyList()),
             ),
-        stack = StackSnapshot(entries),
+        stack = StackSnapshot(entries, pending = pending),
     )
 
 private fun orderSnapshot(cardId: ForgeCardId): GsmSnapshot =

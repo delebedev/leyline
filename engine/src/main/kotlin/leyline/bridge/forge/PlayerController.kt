@@ -605,6 +605,22 @@ class PlayerController(
         }
     }
 
+    /**
+     * Asks the player to order their own simultaneous triggered abilities (CR 603.3b). Forge
+     * asks only when the abilities differ or a trigger orders duplicates; other simultaneous
+     * entries, such as copies, keep Forge's own handling.
+     */
+    override fun orderSimultaneousSa(activePlayerSAs: List<SpellAbility>): List<SpellAbility> {
+        val asks =
+            activePlayerSAs.size > 1 &&
+                activePlayerSAs.all { it.isTrigger } &&
+                (
+                    activePlayerSAs.any { it.trigger.hasParam("OrderDuplicates") } ||
+                        activePlayerSAs.map { it.toString() }.distinct().size > 1
+                )
+        return if (asks) staticChoiceCoordinator.orderTriggers(activePlayerSAs) else super.orderSimultaneousSa(activePlayerSAs)
+    }
+
     private fun playerSeat(): SeatId = if (player.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat
 
     /** Replaces PCHuman's desktop InputConfirm for each life-bidding round. */

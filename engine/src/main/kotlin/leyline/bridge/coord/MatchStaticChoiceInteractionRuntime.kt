@@ -6,6 +6,7 @@ import leyline.bridge.handoff.PublishedStaticChoiceInteraction
 import leyline.bridge.handoff.StaticChoiceCancelledException
 import leyline.bridge.handoff.StaticChoiceInteractionRuntime
 import leyline.bridge.handoff.StaticChoiceInteractionTimeoutException
+import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.StaticChoiceWindowValue
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
@@ -13,6 +14,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import java.util.concurrent.CompletableFuture
 
 /** Exact static enum SelectN lifecycle beneath [MatchCutCoordinator]. */
@@ -77,6 +79,10 @@ internal class MatchStaticChoiceInteractionRuntime(
     ): SettledPromptOwner.SlotAdmission<List<Int>?>? {
         if (message.type == ClientMessageType.CancelActionReq_097b) {
             return if (pending.value.allowCancel) SettledPromptOwner.SlotAdmission(null) else null
+        }
+        if (pending.value.kind == StaticChoiceKind.TriggerOrder && message.selectNResp.useArbitrary in AUTOMATIC_ORDER) {
+            // The game orders the abilities; an "always" answer is honoured for this question only.
+            return SettledPromptOwner.SlotAdmission(emptyList(), beforeComplete = { beforeResponseComplete?.invoke() })
         }
         val selectedValues = message.selectNResp.idsList
         if (selectedValues.size !in pending.value.min..pending.value.max) return null
@@ -166,11 +172,18 @@ internal class MatchStaticChoiceInteractionRuntime(
         messages: List<GREToClientMessage>,
     ): Map<Int, Int> {
         val request = messages.lastOrNull { it.hasSelectNReq() }?.selectNReq
-        return if (request?.idType == IdType.PromptParameterIndex) {
+        return if (initial.kind == StaticChoiceKind.TriggerOrder) {
+            // Abilities are offered by the instance IDs projection gave them, in option order.
+            checkNotNull(request).idsList.withIndex().associate { (index, id) -> id to index }
+        } else if (request?.idType == IdType.PromptParameterIndex) {
             initial.options.associate { it.originalOptionIndex + 1 to it.originalOptionIndex }
         } else {
             initial.options.mapNotNull { option -> option.protocolValue?.let { it to option.originalOptionIndex } }.toMap()
         }
+    }
+
+    private companion object {
+        val AUTOMATIC_ORDER = setOf(OrderingType.OrderArbitraryOnce, OrderingType.OrderArbitraryAlways)
     }
 
     private fun await(

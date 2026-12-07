@@ -222,6 +222,11 @@ object ZoneTransferDetector {
                     projection.recordZone(obj.instanceId to obj.zoneId)
                     continue
                 }
+                // An ordered trigger moves from Pending onto the stack under the same ID.
+                if (prevZone == ZoneIds.PENDING && obj.zoneId == ZoneIds.STACK && obj.type == GameObjectType.Ability) {
+                    projection.recordZone(obj.instanceId to obj.zoneId)
+                    continue
+                }
                 val forgeCardId =
                     forgeIdLookup(InstanceId(obj.instanceId))
                         ?: spellCastCardIdFor(obj.grpId, events, grpIdResolver)
@@ -1256,7 +1261,8 @@ object ZoneTransferDetector {
         val appearances = mutableListOf<StackAbilityAppearance>()
         for (obj in patchedObjects) {
             if (obj.type != GameObjectType.Ability) continue
-            if (obj.zoneId != ZoneIds.STACK) continue
+            // A triggered ability being ordered first appears in Pending, and keeps its ID on the stack.
+            if (obj.zoneId != ZoneIds.STACK && obj.zoneId != ZoneIds.PENDING) continue
             if (obj.instanceId in mainLoopIds) continue
             if (previousZones.containsKey(obj.instanceId)) continue
 

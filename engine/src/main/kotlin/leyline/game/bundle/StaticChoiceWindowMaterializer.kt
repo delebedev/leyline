@@ -25,7 +25,12 @@ internal class StaticChoiceWindowMaterializer {
         window: StaticChoiceWindowValue,
         presentation: CostChoicePresentation,
     ): SettledPromptMaterialization {
-        val request = buildRequest(window, context, presentation)
+        val request =
+            if (window.kind == StaticChoiceKind.TriggerOrder) {
+                buildTriggerOrderRequest(window, context)
+            } else {
+                buildRequest(window, context, presentation)
+            }
         val predecessor = context.sequence.lastGameStateGsId()
         val state =
             context.gameState
@@ -45,12 +50,16 @@ internal class StaticChoiceWindowMaterializer {
                         Prompt
                             .newBuilder()
                             .setPromptId(outerPromptId(window.kind))
-                            .addParameters(
-                                cardIdPromptParameter(
-                                    window.sourceForgeCardId?.let { context.requiredInstanceId(it, "Value choice card") }
-                                        ?: request.sourceId,
-                                ),
-                            ).build()
+                            .apply {
+                                if (window.kind != StaticChoiceKind.TriggerOrder) {
+                                    addParameters(
+                                        cardIdPromptParameter(
+                                            window.sourceForgeCardId?.let { context.requiredInstanceId(it, "Value choice card") }
+                                                ?: request.sourceId,
+                                        ),
+                                    )
+                                }
+                            }.build()
                     it.allowCancel = if (window.allowCancel) AllowCancel.Abort else AllowCancel.No_a526
                 },
             )
@@ -77,6 +86,32 @@ internal class StaticChoiceWindowMaterializer {
         window.options
             .filter { offeredByLabel(window, presentation) || it.protocolValue != null }
             .map { it.originalOptionIndex }
+
+    /**
+     * The trigger-ordering family: the player's simultaneous triggered abilities by the
+     * instance IDs they carry in the Pending zone, with no source and no weights.
+     */
+    private fun buildTriggerOrderRequest(
+        window: StaticChoiceWindowValue,
+        context: SettledPromptMaterializationContext,
+    ): SelectNReq =
+        SelectNReq
+            .newBuilder()
+            .setContext(SelectionContext.TriggeredAbility_c799)
+            .setOptionContext(OptionContext.Stacking)
+            .setListType(SelectionListType.Dynamic)
+            .setIdType(IdType.InstanceId_ab2c)
+            .setValidationType(SelectionValidationType.NonRepeatable)
+            .setMinSel(window.min)
+            .setMaxSel(window.max)
+            .addAllIds(
+                window.options.map { option ->
+                    context.requiredInstanceId(
+                        FrameIdResolver.triggerStackAbilityForgeId(checkNotNull(option.protocolValue)),
+                        "Ordered trigger",
+                    )
+                },
+            ).build()
 
     private fun buildRequest(
         window: StaticChoiceWindowValue,
@@ -133,6 +168,7 @@ internal class StaticChoiceWindowMaterializer {
                             null, StaticChoiceKind.Named -> IdType.PromptParameterIndex
                             StaticChoiceKind.Dungeon -> IdType.CardGrpId
                             StaticChoiceKind.Zone -> IdType.ZoneInstanceId
+                            StaticChoiceKind.TriggerOrder -> IdType.InstanceId_ab2c
                             StaticChoiceKind.DungeonRoom,
                             StaticChoiceKind.Color,
                             StaticChoiceKind.Subtype,
@@ -153,6 +189,7 @@ internal class StaticChoiceWindowMaterializer {
         when (kind) {
             StaticChoiceKind.Color -> PromptIds.CHOOSE_COLOR
             StaticChoiceKind.Zone -> PromptIds.SELECT_ZONES_TO_SEARCH
+            StaticChoiceKind.TriggerOrder -> PromptIds.ORDER_TRIGGERED_ABILITIES
             StaticChoiceKind.Named,
             StaticChoiceKind.Dungeon,
             StaticChoiceKind.DungeonRoom,

@@ -95,6 +95,7 @@ object ObjectMapper {
         ownerSeatId: Int,
         cardProto: CardProtoBuilder,
         parentInstanceId: Int = 0,
+        zoneId: Int = ZoneIds.STACK,
     ): GameObjectInfo {
         val builder =
             cardProto
@@ -102,7 +103,7 @@ object ObjectMapper {
                 .setGrpId(grpId)
                 .setInstanceId(instanceId)
                 .setType(GameObjectType.Ability)
-                .setZoneId(ZoneIds.STACK)
+                .setZoneId(zoneId)
                 .setVisibility(Visibility.Public)
                 .setOwnerSeatId(ownerSeatId)
                 .setControllerSeatId(ownerSeatId)

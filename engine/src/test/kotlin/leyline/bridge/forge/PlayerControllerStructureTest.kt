@@ -84,6 +84,7 @@ class PlayerControllerStructureTest :
                 "isGuiPlayer",
                 "mulliganKeepHand",
                 "orderMoveToZoneList",
+                "orderSimultaneousSa",
                 "payCostToPreventEffect",
                 "payManaCost",
                 "playChosenSpellAbility",

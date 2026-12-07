@@ -1,0 +1,248 @@
+package leyline.behavior.cards
+
+import forge.game.ability.ApiType
+import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
+import leyline.testkit.SessionTest
+import leyline.tooling.headless.MatchFlowHarness
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+
+/**
+ * A player orders their own simultaneous triggered abilities (CR 603.3b): one pick at a
+ * time, each pick going onto the stack beneath the abilities still to be ordered.
+ */
+class SimultaneousTriggerOrderTest :
+    SessionTest({
+        fun puzzle(
+            battlefield: String,
+            hand: String = "Grizzly Bears",
+        ) = """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanhand=$hand
+            humanbattlefield=Forest;Forest;Forest;$battlefield
+            humanlibrary=Forest;Forest;Forest;Forest
+            aibattlefield=Soul Warden
+            ailibrary=Forest;Forest;Forest;Forest
+            """.trimIndent()
+
+        val wardenAndOrator = "Soul Warden;Impassioned Orator"
+
+        fun MatchFlowHarness.castUntilTriggerOrder(card: String = "Grizzly Bears"): GREToClientMessage {
+            val start = messageSnapshot()
+            castSpellByName(card) shouldBe true
+            passUntil(maxPasses = 5) { messagesSince(start).any { it.isTriggerOrder() } } shouldBe true
+            return messagesSince(start).last { it.isTriggerOrder() }
+        }
+
+        /** The host card of each Pending ability the request offers, by the request's ids. */
+        fun MatchFlowHarness.hostsOf(
+            request: GREToClientMessage,
+            since: Int,
+        ): Map<Int, String> {
+            val objects = messagesSince(since).filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.gameObjectsList }
+            return request.selectNReq.idsList.associateWith { id ->
+                val parent = objects.last { it.instanceId == id }.parentId
+                game().cardsInGame.single { bridge.instanceId(it) == parent }.name
+            }
+        }
+
+        /** Names of the human's triggered abilities' hosts on the stack, top first. */
+        fun MatchFlowHarness.stackHosts(): List<String> =
+            game().stack.filter { it.isTrigger && it.activatingPlayer == human }.map { it.sourceCard.name }
+
+        session(
+            "two different simultaneous triggers ask for an order over the Pending abilities",
+            puzzle = puzzle(wardenAndOrator),
+            fullControl = true,
+        ) {
+            val start = messageSnapshot()
+            val request = castUntilTriggerOrder()
+            val messages = messagesSince(start)
+            val state = messages[messages.indexOf(request) - 1]
+            val req = request.selectNReq
+            assertSoftly {
+                // protocol: SelectNReq.trigger-order
+                req.context shouldBe SelectionContext.TriggeredAbility_c799
+                req.optionContext shouldBe OptionContext.Stacking
+                req.listType shouldBe SelectionListType.Dynamic
+                req.idType shouldBe IdType.InstanceId_ab2c
+                req.minSel shouldBe 1
+                req.maxSel shouldBe 2
+                req.sourceId shouldBe 0
+                request.prompt.promptId shouldBe PromptIds.ORDER_TRIGGERED_ABILITIES
+                request.prompt.parametersCount shouldBe 0
+                state.hasGameStateMessage() shouldBe true
+                state.gameStateMessage.gameStateId shouldBe request.gameStateId
+                state.gameStateMessage.zonesList
+                    .single { it.zoneId == ZoneIds.PENDING }
+                    .objectInstanceIdsList shouldContainExactlyInAnyOrder req.idsList
+                hostsOf(request, start).values shouldContainExactlyInAnyOrder listOf("Soul Warden", "Impassioned Orator")
+            }
+        }
+
+        for (picked in listOf("Soul Warden", "Impassioned Orator")) {
+            session(
+                "picking $picked puts it on the stack beneath the other trigger",
+                puzzle = puzzle(wardenAndOrator),
+                fullControl = true,
+            ) {
+                val start = messageSnapshot()
+                val request = castUntilTriggerOrder()
+                val hosts = hostsOf(request, start)
+                respondToSelectN(listOf(hosts.entries.single { it.value == picked }.key))
+                passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
+                val other = hosts.values.single { it != picked }
+                assertSoftly {
+                    stackHosts() shouldContainExactly listOf(other, picked)
+                    withClue("two abilities need one question") { messagesSince(start).count { it.isTriggerOrder() } shouldBe 1 }
+                    assertAnnouncedOnceWithOneId(start, hosts.keys)
+                }
+            }
+        }
+
+        session(
+            "three triggers ask twice, over the abilities still to be ordered",
+            puzzleFile = "data/puzzles/three-trigger-order.pzl",
+            fullControl = true,
+        ) {
+            val start = messageSnapshot()
+            val first = castUntilTriggerOrder("Elvish Visionary")
+            val hosts = hostsOf(first, start)
+            hosts.values shouldContainExactlyInAnyOrder listOf("Soul Warden", "Impassioned Orator", "Elvish Visionary")
+            val byHost = hosts.entries.associate { (id, host) -> host to id }
+            val afterFirst = messageSnapshot()
+            // protocol: SelectNReq.trigger-order-pick. Each pick goes beneath the abilities still to be ordered.
+            respondToSelectN(listOf(byHost.getValue("Elvish Visionary")))
+            passUntil(maxPasses = 3) { messagesSince(afterFirst).any { it.isTriggerOrder() } } shouldBe true
+            val second = messagesSince(afterFirst).last { it.isTriggerOrder() }
+            assertSoftly {
+                second.selectNReq.idsList shouldContainExactlyInAnyOrder
+                    listOf(byHost.getValue("Soul Warden"), byHost.getValue("Impassioned Orator"))
+                second.selectNReq.maxSel shouldBe 2
+            }
+            respondToSelectN(listOf(byHost.getValue("Impassioned Orator")))
+            passUntil(maxPasses = 3) { stackHosts().size == 3 } shouldBe true
+            assertSoftly {
+                stackHosts() shouldContainExactly listOf("Soul Warden", "Impassioned Orator", "Elvish Visionary")
+                messagesSince(start).count { it.isTriggerOrder() } shouldBe 2
+                assertAnnouncedOnceWithOneId(start, hosts.keys)
+            }
+        }
+
+        for (automatic in listOf(OrderingType.OrderArbitraryOnce, OrderingType.OrderArbitraryAlways)) {
+            session(
+                "the automatic answer ($automatic) lets the game order the triggers without further questions",
+                puzzle = puzzle(wardenAndOrator, hand = "Elvish Visionary"),
+                fullControl = true,
+            ) {
+                val start = messageSnapshot()
+                val request = castUntilTriggerOrder("Elvish Visionary")
+                // protocol: SelectNReq.trigger-order-arbitrary
+                respondToTriggerOrderAutomatically(automatic)
+                passUntil(maxPasses = 3) { stackHosts().size == 3 } shouldBe true
+                assertSoftly {
+                    messagesSince(start).count { it.isTriggerOrder() } shouldBe 1
+                    assertAnnouncedOnceWithOneId(start, request.selectNReq.idsList.toSet())
+                }
+            }
+        }
+
+        // Battle cry pumps the Soldier tokens only when the token trigger resolves first.
+        val tokenPowerByTop = mutableMapOf<ApiType, Int>()
+        for (pick in 0..1) {
+            session(
+                "Hero of Bladehold's attack triggers resolve in the chosen order (pick ${pick + 1})",
+                puzzleFile = "data/puzzles/hero-of-bladehold-trigger-order.pzl",
+                fullControl = true,
+            ) {
+                passUntil(maxPasses = 10) { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+                val start = messageSnapshot()
+                declareAttackers(
+                    listOf(bridge.instanceId(human.getZone(ZoneType.Battlefield).cards.single { it.name == "Hero of Bladehold" })),
+                )
+                passUntil(maxPasses = 5) { messagesSince(start).any { it.isTriggerOrder() } } shouldBe true
+                val request = messagesSince(start).last { it.isTriggerOrder() }
+                respondToSelectN(listOf(request.selectNReq.getIds(pick)))
+                passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
+                val top =
+                    game()
+                        .stack
+                        .first()
+                        .spellAbility.api
+                passUntil(maxPasses = 10) { game().stack.isEmpty } shouldBe true
+                val tokens = human.getZone(ZoneType.Battlefield).cards.filter { it.isToken }
+                tokens.size shouldBe 2
+                tokenPowerByTop[top] = tokens.maxOf { it.netPower }
+                assertAnnouncedOnceWithOneId(start, request.selectNReq.idsList.toSet())
+            }
+        }
+        test("each Hero of Bladehold order was reachable and changed the tokens' power") {
+            tokenPowerByTop shouldBe mapOf(ApiType.Token to 2, ApiType.PumpAll to 1)
+        }
+
+        session("identical triggers are not asked", puzzle = puzzle("Soul Warden;Soul Warden"), fullControl = true) {
+            val start = messageSnapshot()
+            castSpellByName("Grizzly Bears") shouldBe true
+            assertSoftly {
+                passUntil(maxPasses = 5) { stackHosts().size == 2 } shouldBe true
+                messagesSince(start).count { it.isTriggerOrder() } shouldBe 0
+            }
+        }
+
+        session("a single trigger is not asked", puzzle = puzzle("Soul Warden"), fullControl = true) {
+            val start = messageSnapshot()
+            castSpellByName("Grizzly Bears") shouldBe true
+            assertSoftly {
+                passUntil(maxPasses = 5) { stackHosts().size == 1 } shouldBe true
+                messagesSince(start).count { it.isTriggerOrder() } shouldBe 0
+            }
+        }
+    })
+
+private fun GREToClientMessage.isTriggerOrder(): Boolean = hasSelectNReq() && selectNReq.context == SelectionContext.TriggeredAbility_c799
+
+/**
+ * Each ordered ability is announced once, keeps its Pending instance ID on the stack, and
+ * the Pending zone is empty once every ability is placed.
+ */
+private fun MatchFlowHarness.assertAnnouncedOnceWithOneId(
+    since: Int,
+    abilityIds: Set<Int>,
+) {
+    val messages = messagesSince(since)
+    val states = messages.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+    for (id in abilityIds) {
+        withClue("ability $id is announced once") {
+            states
+                .flatMap {
+                    it.annotationsList
+                }.count { AnnotationType.AbilityInstanceCreated in it.typeList && id in it.affectedIdsList } shouldBe
+                1
+        }
+        withClue("ability $id reaches the stack under its Pending ID") {
+            states.flatMap { it.gameObjectsList }.any { it.instanceId == id && it.zoneId == ZoneIds.STACK } shouldBe true
+        }
+    }
+    withClue("Pending is empty once the abilities are placed") {
+        states
+            .last { state -> state.zonesList.any { it.zoneId == ZoneIds.PENDING } }
+            .zonesList
+            .single { it.zoneId == ZoneIds.PENDING }
+            .objectInstanceIdsCount shouldBe 0
+    }
+}

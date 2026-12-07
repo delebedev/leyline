@@ -8,6 +8,7 @@ import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.snapshot.EarthbendProjection
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.snapshot.StackEntry
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.EffectTracker
 import org.slf4j.LoggerFactory
@@ -394,29 +395,16 @@ object ZoneMapper {
         zones: MutableList<ZoneInfo>,
         gameObjects: MutableList<GameObjectInfo>,
     ) {
-        if (snap.stack.entries.isEmpty()) return
-
-        val zoneBuilder = zones.find { it.zoneId == ZoneIds.STACK }?.toBuilder() ?: return
-        zones.removeIf { it.zoneId == ZoneIds.STACK }
-        val cardInstanceIds = zoneBuilder.objectInstanceIdsList.toSet()
-        val orderedInstanceIds = mutableListOf<Int>()
-
-        for (entry in snap.stack.entries) {
-            // Spell cards are already projected by addSharedZoneCardsFromSnapshot.
-            // A lingering stack entry must not revive a card that left the zone.
-            if (entry.isSpell) {
-                val cardInstanceId = instanceIdLookup(entry.forgeCardId).value
-                if (cardInstanceId in cardInstanceIds) orderedInstanceIds.add(cardInstanceId)
-                continue
-            }
-
+        fun abilityObject(
+            entry: StackEntry,
+            zoneId: Int,
+        ): GameObjectInfo {
             val abilitySurrogate =
                 if (entry.forgeAbilityId != 0) {
                     FrameIdResolver.triggerStackAbilityForgeId(entry.forgeAbilityId)
                 } else {
                     FrameIdResolver.stackAbilityForgeId(entry.forgeCardId)
                 }
-            val abilityInstanceId = instanceIdLookup(abilitySurrogate).value
             val grpId = entry.grpId.takeIf { it != 0 } ?: 0
             // Degraded fallback: when [SnapshotCapture] couldn't resolve the source
             // card's Arena printing (synthetic test card, unrecognized token), reuse
@@ -440,18 +428,46 @@ object ZoneMapper {
                 } else {
                     instanceIdLookup(entry.forgeCardId).value
                 }
-
-            orderedInstanceIds.add(abilityInstanceId)
-            gameObjects.add(
-                ObjectMapper.buildAbilityObject(
-                    grpId = grpId,
-                    sourceCardGrpId = sourceCardGrpId,
-                    instanceId = abilityInstanceId,
-                    ownerSeatId = entry.owner.value,
-                    cardProto = environment.cardProto,
-                    parentInstanceId = parentInstanceId,
-                ),
+            return ObjectMapper.buildAbilityObject(
+                grpId = grpId,
+                sourceCardGrpId = sourceCardGrpId,
+                instanceId = instanceIdLookup(abilitySurrogate).value,
+                ownerSeatId = entry.owner.value,
+                cardProto = environment.cardProto,
+                parentInstanceId = parentInstanceId,
+                zoneId = zoneId,
             )
+        }
+
+        // Triggered abilities being ordered wait in the Pending zone, under the IDs the
+        // stack gives them once they are placed.
+        if (snap.stack.pending.isNotEmpty()) {
+            val pendingObjects = snap.stack.pending.map { abilityObject(it, ZoneIds.PENDING) }
+            gameObjects.addAll(pendingObjects)
+            val pendingZone = zones.find { it.zoneId == ZoneIds.PENDING }
+            if (pendingZone != null) {
+                zones[zones.indexOf(pendingZone)] =
+                    pendingZone.toBuilder().addAllObjectInstanceIds(pendingObjects.map { it.instanceId }).build()
+            }
+        }
+        if (snap.stack.entries.isEmpty()) return
+
+        val zoneBuilder = zones.find { it.zoneId == ZoneIds.STACK }?.toBuilder() ?: return
+        zones.removeIf { it.zoneId == ZoneIds.STACK }
+        val cardInstanceIds = zoneBuilder.objectInstanceIdsList.toSet()
+        val orderedInstanceIds = mutableListOf<Int>()
+
+        for (entry in snap.stack.entries) {
+            // Spell cards are already projected by addSharedZoneCardsFromSnapshot.
+            // A lingering stack entry must not revive a card that left the zone.
+            if (entry.isSpell) {
+                val cardInstanceId = instanceIdLookup(entry.forgeCardId).value
+                if (cardInstanceId in cardInstanceIds) orderedInstanceIds.add(cardInstanceId)
+                continue
+            }
+            val ability = abilityObject(entry, ZoneIds.STACK)
+            orderedInstanceIds.add(ability.instanceId)
+            gameObjects.add(ability)
         }
         // Cards awaiting a stack entry remain above admitted entries.
         zoneBuilder.clearObjectInstanceIds().addAllObjectInstanceIds(cardInstanceIds - orderedInstanceIds.toSet())

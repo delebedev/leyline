@@ -1,6 +1,7 @@
 package leyline.game.mapping
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -20,6 +21,7 @@ import leyline.game.state.ProjectionState
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -68,6 +70,52 @@ class StateProjectionCompilerVisibilityTest :
                     .single { it.instanceId == sourceId.value }
                     .zoneId shouldBe ZoneIds.BATTLEFIELD
                 admitted.projectionSnapshot.stack.entries shouldBe emptyList()
+            }
+        }
+
+        test("triggers being ordered are public in Pending, announced once, and keep their IDs on the stack") {
+            val source = ForgeCardId(10)
+            val first = stackAbility(source, 30).copy(isActivatedAbility = false)
+            val second = stackAbility(source, 31).copy(isActivatedAbility = false)
+            val before = stackAbilitySnapshot(1, source, emptyList())
+            val ordering = stackAbilitySnapshot(2, source, emptyList(), pending = listOf(first, second))
+            val placed = stackAbilitySnapshot(3, source, listOf(second, first))
+
+            fun compile(
+                state: ProjectionState,
+                snapshot: GsmSnapshot,
+                previous: GsmSnapshot?,
+            ) = StateProjectionCompiler.compileViewers(
+                compilerEnvironment(),
+                state,
+                (1..2).map { seat -> StateProjectionCompiler.ViewerInput(compilerInput(snapshot, previous).copy(viewingSeatId = seat)) },
+            )
+            val opened = compile(ProjectionState.initial(), before, null)
+            val asked = compile(opened.transition.nextState, ordering, before)
+            val stacked = compile(asked.transition.nextState, placed, ordering)
+            val ids =
+                listOf(30, 31).map {
+                    asked.transition.nextState.identities.forgeIdToInstanceId
+                        .getValue(FrameIdResolver.triggerStackAbilityForgeId(it))
+                        .value
+                }
+            for (viewer in 0..1) {
+                val pendingState = asked.viewers[viewer].result.gsm
+                val stackState = stacked.viewers[viewer].result.gsm
+                withClue("viewer seat ${viewer + 1}") {
+                    assertSoftly {
+                        pendingState.zonesList.single { it.zoneId == ZoneIds.PENDING }.objectInstanceIdsList shouldContainExactly ids
+                        pendingState.gameObjectsList.filter { it.instanceId in ids }.map { it.zoneId } shouldBe
+                            listOf(ZoneIds.PENDING, ZoneIds.PENDING)
+                        pendingState.annotationsList
+                            .filter { AnnotationType.AbilityInstanceCreated in it.typeList }
+                            .flatMap { it.affectedIdsList } shouldContainExactly ids
+                        stackState.zonesList.single { it.zoneId == ZoneIds.PENDING }.objectInstanceIdsCount shouldBe 0
+                        stackState.zonesList.single { it.zoneId == ZoneIds.STACK }.objectInstanceIdsList shouldContainExactly ids.reversed()
+                        stackState.annotationsList.none { AnnotationType.AbilityInstanceCreated in it.typeList } shouldBe true
+                        stackState.diffDeletedInstanceIdsList.none { it in ids } shouldBe true
+                    }
+                }
             }
         }
 

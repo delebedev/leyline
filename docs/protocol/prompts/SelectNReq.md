@@ -81,9 +81,11 @@ The client answers with `ClientMessageType_SelectNResp`.
 An empty `selectNResp: {}` selects nothing. It answers an optional choice the
 player declines, and a choice whose `ids` offers no legal candidate.
 
-On the trigger-ordering family the client can ask the server to order the
-abilities itself: `ids=[0]` with `useArbitrary=OrderingType_OrderArbitraryOnce`.
-The `0` is a placeholder, not one of the offered ability IDs.
+On the trigger-ordering family the client answers one pick at a time: `ids`
+holds the single ability to put onto the stack next. It can instead ask the
+server to order the abilities itself: `ids=[0]` with
+`useArbitrary=OrderingType_OrderArbitraryOnce`. The `0` is a placeholder, not
+one of the offered ability IDs.
 
 ## Lifecycle
 
@@ -97,7 +99,10 @@ The `0` is a placeholder, not one of the offered ability IDs.
 Family-specific steps:
 
 - Trigger ordering: the abilities being ordered appear in the Pending zone in
-  the GSM before the request.
+  the GSM before the request, each announced by `AbilityInstanceCreated`. A
+  picked ability moves to the Stack zone under the same instance ID, and a new
+  request offers the abilities still to be ordered. Targets are chosen once
+  the abilities are on the stack.
 - Turn-based discard: the chosen hand objects move to the graveyard in the GSM
   after the response.
 - Resolution choices: private or revealed candidates are projected to the
@@ -120,9 +125,15 @@ The response rule shared by every request applies here:
   `gameStateId` whose `pendingMessageCount` counts it.
 - <a id="SelectNReq.trigger-order"></a>**SelectNReq.trigger-order.** On the
   trigger-ordering family the request `MUST` use `TriggeredAbility` with
-  `Stacking`, a `Dynamic` list whose `ids` are the instance IDs of the
-  abilities being ordered, and no `sourceId`. Those abilities `MUST` be in the
-  Pending zone in the preceding GSM.
+  `Stacking`, a `Dynamic` list with `idType=InstanceId` whose `ids` are the
+  instance IDs of the abilities being ordered, `minSel` `1`, `maxSel` the
+  number of those abilities, and no `sourceId`, under outer prompt `23`. Those
+  abilities `MUST` be in the Pending zone in the preceding GSM.
+- <a id="SelectNReq.trigger-order-pick"></a>**SelectNReq.trigger-order-pick.**
+  *(provisional)* A response selecting one offered ability `MUST` put that
+  ability onto the stack next, beneath every ability still to be ordered.
+  While two or more abilities remain, the server `MUST` ask again over those
+  abilities; the last one goes onto the stack without a request.
 - <a id="SelectNReq.trigger-order-arbitrary"></a>**SelectNReq.trigger-order-arbitrary.**
   On the trigger-ordering family the server `MUST` accept `ids=[0]` with
   `useArbitrary=OrderingType_OrderArbitraryOnce` as a request to order the
@@ -176,8 +187,9 @@ The response rule shared by every request applies here:
 
 ## Open points
 
-- What `SelectNResp` sequence orders triggers one at a time, as distinct from
-  the automatic-order answer?
+- Does a trigger-order response that selects several abilities at once occur,
+  and what order does it give them? What distinguishes
+  `OrderArbitraryAlways` from `OrderArbitraryOnce` across later batches?
 - How does a request to sacrifice permanents while an ability resolves, such
   as Annihilator's, lay out its outer and inner prompts, and does its
   `sourceId` name the resolving ability or the card it came from?

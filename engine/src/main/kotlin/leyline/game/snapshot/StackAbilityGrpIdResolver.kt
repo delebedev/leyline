@@ -2,7 +2,7 @@ package leyline.game.snapshot
 
 import forge.game.ability.ApiType
 import forge.game.card.Card
-import forge.game.spellability.SpellAbilityStackInstance
+import forge.game.spellability.SpellAbility
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
@@ -31,7 +31,7 @@ internal object StackAbilityGrpIdResolver {
      */
     @VisibleForTesting
     internal fun resolveEntryAbilityGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCard: Card,
         sourceCardGrpId: Int,
         bridge: GameBridge,
@@ -45,7 +45,7 @@ internal object StackAbilityGrpIdResolver {
     }
 
     private fun lookupEntry(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCard: Card,
         sourceCardGrpId: Int,
         bridge: GameBridge,
@@ -53,7 +53,7 @@ internal object StackAbilityGrpIdResolver {
         fun Int?.via(source: AbilityIdentitySource) = this?.let { AbilityLookup.Resolved(it, source) }
         return bridge
             .pendingTriggerCleanupAbilityGrpId(
-                entry.spellAbility.trigger?.id ?: 0,
+                entry.trigger?.id ?: 0,
             ).via(AbilityIdentitySource.PendingTriggerCleanup)
             ?: resolveChapterGrpId(entry, sourceCardGrpId, bridge).via(AbilityIdentitySource.SagaChapter)
             ?: resolveParadigmDelayedGrpId(entry, sourceCard).via(AbilityIdentitySource.ParadigmDelayed)
@@ -65,26 +65,22 @@ internal object StackAbilityGrpIdResolver {
     }
 
     private fun pendingIdentityGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         bridge: GameBridge,
-    ): Int? =
-        entry.spellAbility
-            ?.id
-            ?.let { bridge.stackAbilityIdentity(it)?.abilityGrpId }
-            ?.takeIf { it != 0 }
+    ): Int? = bridge.stackAbilityIdentity(entry.id)?.abilityGrpId?.takeIf { it != 0 }
 
     private fun resolveParadigmDelayedGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCard: Card,
     ): Int? = KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER.takeIf { entry.isTrigger && isParadigmDelayedTrigger(entry, sourceCard) }
 
     /** Discover (Forge `DB$ Discover | Num$ N`): per-card ability row. */
     private fun resolveDiscoverGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCardGrpId: Int,
         bridge: GameBridge,
     ): Int? {
-        if (!entry.isTrigger || entry.spellAbility?.api != ApiType.Discover || sourceCardGrpId == 0) return null
+        if (!entry.isTrigger || entry.api != ApiType.Discover || sourceCardGrpId == 0) return null
         val cardData = bridge.cardRepository.findByGrpId(sourceCardGrpId) ?: return null
         return cardData
             .abilityIds
@@ -93,30 +89,30 @@ internal object StackAbilityGrpIdResolver {
     }
 
     private fun cascadeOrTrainingGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCard: Card,
     ): Int? =
         when {
             sourceCard.hasKeyword("Cascade") -> KeywordAbilityIds.CASCADE
-            entry.spellAbility?.hasParam("Training") == true && entry.spellAbility?.api == ApiType.PutCounter -> KeywordAbilityIds.TRAINING
+            entry.hasParam("Training") == true && entry.api == ApiType.PutCounter -> KeywordAbilityIds.TRAINING
             else -> null
         }
 
     private fun isParadigmDelayedTrigger(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCard: Card,
     ): Boolean =
-        entry.spellAbility?.trigger?.getParam("Execute") == "ParadigmCopy" &&
+        entry.trigger?.getParam("Execute") == "ParadigmCopy" &&
             sourceCard.effectSource?.hasKeyword("Paradigm") == true
 
     private fun decayedTriggerGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCard: Card,
         sourceCardGrpId: Int,
         bridge: GameBridge,
     ): Int? {
         if (!sourceCard.hasKeyword("Decayed")) return null
-        val sa = entry.spellAbility ?: return null
+        val sa = entry
         if (sa.api == ApiType.DelayedTrigger && sa.trigger?.getParam("Mode") == "Attacks") {
             return KeywordAbilityIds.DECAYED
         }
@@ -128,12 +124,12 @@ internal object StackAbilityGrpIdResolver {
 
     /** If [entry] is a Saga chapter trigger, return the chapter-specific ability grpId. */
     private fun resolveChapterGrpId(
-        entry: SpellAbilityStackInstance,
+        entry: SpellAbility,
         sourceCardGrpId: Int,
         bridge: GameBridge,
     ): Int? {
         if (!entry.isTrigger) return null
-        val sa = entry.spellAbility ?: return null
+        val sa = entry
         val trigger = sa.trigger ?: return null
         val chapterParam = trigger.getParam("Chapter") ?: return null
         val chapterIdx = chapterParam.toIntOrNull()?.takeIf { it >= 1 } ?: return null

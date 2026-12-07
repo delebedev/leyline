@@ -24,6 +24,9 @@ object PromptIds {
 
     /** Static SelectN choice — type and parity prompts use this loc key. */
     const val CHOOSE_TYPE = 23
+
+    /** Order simultaneous triggered abilities, one pick at a time. */
+    const val ORDER_TRIGGERED_ABILITIES = 23
     const val MATCH_RESULT_WIN_LOSS = 27
 
     /** Post-game "reveal hand" option. */
