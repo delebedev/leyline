@@ -18,6 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 
 /**
  * A modal triggered ability is one stack object from its mode choice to its
@@ -52,6 +53,20 @@ class ModalTriggerSingleInstanceTest :
             humanbattlefield=Mountain;Shambling Ghast
             humanlibrary=Swamp;Swamp;Swamp
             aibattlefield=Raging Goblin
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
+        val orderedTriggersBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Pyroclasm
+            humanbattlefield=Mountain;Mountain;Shambling Ghast;Doomed Dissenter
+            humanlibrary=Swamp;Swamp;Swamp
+            aibattlefield=Craw Wurm
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
@@ -161,7 +176,8 @@ class ModalTriggerSingleInstanceTest :
                 // protocol: CastingTimeOptionsReq.trigger-target-source
                 submissions.flatMap { it.affectedIdsList } shouldContainExactly listOf(trigger)
                 selecting.flatMap { it.affectedIdsList }.distinct() shouldContainExactly listOf(trigger)
-                since
+                // One announcement over the whole game: a trigger ordered with others is announced before its mode request.
+                allMessages
                     .states()
                     .flatMap { it.annotationsList }
                     .filter { AnnotationType.AbilityInstanceCreated in it.typeList }
@@ -323,6 +339,44 @@ class ModalTriggerSingleInstanceTest :
             }
         }
 
+        for (ghastFirst in listOf(true, false)) {
+            val pick = if (ghastFirst) "first" else "second"
+            session(
+                "a modal trigger ordered with another dies trigger keeps one instance (Ghast picked $pick)",
+                puzzle = orderedTriggersBoard,
+                fullControl = true,
+            ) {
+                val ghast = human.battlefield.iid("Shambling Ghast")
+                castSpellByName("Pyroclasm")
+                passUntil(maxPasses = 6) { allMessages.any { it.isTriggerOrder() } }
+                val order = allMessages.last { it.isTriggerOrder() }
+                val objects = allMessages.states().flatMap { it.gameObjectsList }
+                // Each Pending ability's parent is its source's battlefield instance.
+                val ghastPending = order.selectNReq.idsList.single { id -> objects.last { it.instanceId == id }.parentId == ghast }
+                val other = order.selectNReq.idsList.single { it != ghastPending }
+                respondToSelectN(listOf(if (ghastFirst) ghastPending else other))
+                passUntil(maxPasses = 6) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+                val from = allMessages.size
+                val trigger = modalTrigger()
+                val mode = modeGrpIds().first()
+                respondModalChoice(listOf(mode))
+                selectTargets(listOf(ai.battlefield.iid("Craw Wurm")))
+                passUntil(maxPasses = 12) { game().stack.isEmpty }
+                assertSoftly {
+                    trigger shouldBe ghastPending
+                    assertTargetingNames(from, trigger)
+                    assertModeIdentity(from, trigger, mode)
+                    assertStaysOnStack(from, trigger)
+                    human.getZone(ZoneType.Battlefield).cards.count { it.name == "Zombie Token" } shouldBe 1
+                    ai
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .single { it.name == "Craw Wurm" }
+                        .netPower shouldBe 5
+                }
+            }
+        }
+
         session("the opponent's modal trigger keeps one instance in this seat's view", puzzle = opponentTriggerBoard) {
             castSpellByName("Shock")
             val from = allMessages.size
@@ -344,3 +398,5 @@ class ModalTriggerSingleInstanceTest :
             assertStaysOnStack(listed, trigger)
         }
     })
+
+private fun GREToClientMessage.isTriggerOrder(): Boolean = hasSelectNReq() && selectNReq.context == SelectionContext.TriggeredAbility_c799
