@@ -121,6 +121,24 @@ class ManaAffordabilityBoundBoardTest :
             }
         }
 
+        test("mana of a chosen colour does not pay {C}") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Thought-Knot Seer", player, ZoneType.Hand)
+                    addCard("Coldsteel Heart", player, ZoneType.Battlefield)
+                    repeat(3) { addCard("Forest", player, ZoneType.Battlefield) }
+                }
+            board.human.battlefield
+                .card("Coldsteel Heart")
+                .setChosenColors(listOf("green"))
+            val spell =
+                board.human.hand
+                    .card("Thought-Knot Seer")
+                    .firstSpellAbility
+            spell.activatingPlayer = board.human
+            ManaAffordabilityBound.allows(spell, board.human) shouldBe false
+        }
+
         for (
         case in
         listOf(
@@ -155,6 +173,9 @@ class ManaAffordabilityBoundBoardTest :
             // A Spirit Guide cannot exile itself from hand to pay for its own cast.
             BoundCase("Elvish Spirit Guide", List(3) { "Plains" }, false),
             BoundCase("Elvish Spirit Guide", listOf("Plains", "Plains", "Forest"), true),
+            // Mana of any colour is never colourless: {C} needs a colourless source.
+            BoundCase("Thought-Knot Seer", listOf("Gilded Lotus", "Forest"), false),
+            BoundCase("Thought-Knot Seer", listOf("Gilded Lotus", "Wastes"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {
