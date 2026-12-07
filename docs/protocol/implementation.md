@@ -1077,13 +1077,14 @@ grouped by family, then by entity.
     and asks again for the next batch of simultaneous triggers.
   - Owner: `MatchStaticChoiceInteractionRuntime`
 - **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a choice among cards outside the game
-  - Contract: unknown which outer prompt and `sourceId` a spellbook draft
-    carries; its candidates have no object, so they are card definitions.
-  - Leyline: asks a `Resolution` choice with `listType=Dynamic`,
-    `idType=CardGrpId` and the candidates' grpIds in `ids`, under the
-    choose-type outer prompt, with the resolving card as `sourceId` (Adaptive
-    Armorer, Brood Astronomer). Two candidates with one definition fall back
-    to the unclassified choice.
+  - Contract: unknown which outer prompt, `sourceId` and value domain a
+    spellbook draft carries.
+  - Leyline: the candidates have no object, so it asks a `Resolution` choice
+    with `listType=Dynamic`, `idType=CardGrpId` and the candidates' grpIds in
+    `ids`, under the choose-type outer prompt. Like the dungeon choice, the
+    `sourceId` is the resolving stack object: a triggered ability's instance
+    (Adaptive Armorer, Brood Astronomer) or the resolving spell's card. Two
+    candidates with one definition fall back to the unclassified choice.
   - Owner: `TargetingCoordinator.chooseOutsideGameCards`, `StaticChoiceWindowMaterializer`
 - **`diverges`** — [SelectNReq.search-zones](prompts/SelectNReq.md#SelectNReq.search-zones) *(provisional statement)*
   - Contract: a "may search" over several zones is one zone choice with

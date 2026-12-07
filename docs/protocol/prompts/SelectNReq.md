@@ -197,9 +197,8 @@ The response rule shared by every request applies here:
   each player choose) share that layout?
 - What roles do `weights`, `hotIds`, `zoneIds` and `shouldCancel` play, and on
   which families?
-- Which outer prompt and `sourceId` does a choice among cards outside the game,
-  such as a spellbook draft, carry? Its offered values are card definitions
-  (`idType=CardGrpId`).
+- Which outer prompt, `sourceId` and `idType` does a choice among cards
+  outside the game, such as a spellbook draft, carry?
 - How is a discard paid as a cost requested: which `context`,
   `optionContext`, `listType` and `idType` does it carry, and is it a
   `SelectNReq` at all?

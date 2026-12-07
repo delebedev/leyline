@@ -1220,8 +1220,9 @@ class TargetingCoordinator(
     private fun buildCandidateRefs(entities: Iterable<GameEntity>): List<PromptCandidateRefDto> = entities.toCandidateRefs()
 
     /**
-     * Answers a resolution choice outside a typed route: asks over the options the
-     * chooser can be shown through the entity-selection route, or records the
+     * Answers a resolution choice outside a typed route: a choice among cards outside the
+     * game is asked by card definition ([chooseOutsideGameCards]); any other asks over the
+     * options the chooser can be shown through the entity-selection route, or records the
      * automatic answer when the shown options leave nothing to choose. Returns original
      * option indices, or null when [request] has a typed route.
      */
@@ -1230,7 +1231,6 @@ class TargetingCoordinator(
         options: List<GameEntity>,
         optional: Boolean,
     ): List<Int>? {
-        chooseOutsideGameCards(request, options)?.let { return it }
         val disposition =
             UnclassifiedEntityChoicePolicy.decide(
                 request,
@@ -1238,6 +1238,7 @@ class TargetingCoordinator(
                 showable = options.map { it.isShowableToChooser() },
                 selectable = options.map { !it.isSectionHeader() },
             ) ?: return null
+        chooseOutsideGameCards(request, options)?.let { return it }
         return when (disposition) {
             is UnclassifiedEntityChoicePolicy.Disposition.Automatic -> {
                 val rule = disposition.rule
@@ -1292,6 +1293,11 @@ class TargetingCoordinator(
         val max = request.max.coerceIn(0, options.size)
         val min = request.min.coerceIn(0, max)
         if (max == 0) return emptyList()
+        // Like the dungeon choice, name the resolving stack object: a trigger by its ability.
+        val stack =
+            (options.first() as Card)
+                .game.stack
+                .firstOrNull()
         val chosen =
             bridge
                 .requestStaticChoice(
@@ -1303,7 +1309,8 @@ class TargetingCoordinator(
                         max = max,
                         route = PromptRouteResolver.resolve(PromptSemantic.OutsideGameCardChoice),
                         staticOptionIds = grpIds,
-                        sourceEntityId = request.sourceEntityId,
+                        sourceEntityId = request.sourceEntityId ?: stack?.sourceCard?.id,
+                        forgeAbilityId = stack?.takeUnless { it.isSpell }?.spellAbility?.id ?: 0,
                     ),
                 ).filter { it in options.indices }
                 .distinct()

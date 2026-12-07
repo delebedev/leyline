@@ -3,14 +3,22 @@ package leyline.behavior.cards
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
+import leyline.testkit.beOnBattlefieldOf
 import leyline.testkit.promptOptionGaps
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
 /** Resolution choices without a dedicated prompt are asked over the options the player can be shown. */
@@ -164,5 +172,43 @@ class ResolutionChoiceFallbackTest :
                     game().stackZone.size() shouldBe 0
                 }
             }
+        }
+
+        // SelectNReq.md, Definitions: cards outside the game have no object, so they are offered by grpId.
+        session(
+            "Adaptive Armorer's spellbook draft offers the candidates by card definition and puts the chosen one onto the battlefield",
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanbattlefield=Plains;Plains;Plains;Plains
+            humanhand=Adaptive Armorer
+            humanlibrary=Plains;Plains;Plains;Plains;Plains
+            ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+            """.trimIndent(),
+        ) {
+            val req = castSpellUntilSelectNReq("Adaptive Armorer")
+            val offered = req.idsList.map { bridge.cardRepository.findNameByGrpId(it) }
+            val stackIds =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.zonesList }
+                    .last { it.zoneId == ZoneIds.STACK }
+                    .objectInstanceIdsList
+            assertSoftly {
+                req.context shouldBe SelectionContext.Resolution_a163
+                req.listType shouldBe SelectionListType.Dynamic
+                req.idType shouldBe IdType.CardGrpId
+                req.minSel shouldBe 1
+                req.maxSel shouldBe 1
+                offered.filterNotNull() shouldHaveSize 3
+                // The draft trigger resolving on the stack is the source, as for the dungeon choice.
+                stackIds shouldContain req.sourceId
+                bridge.promptOptionGaps().shouldBeEmpty()
+            }
+            respondToSelectN(listOf(req.idsList.last()))
+            passUntilResolved()
+            checkNotNull(offered.last()) should beOnBattlefieldOf(human)
         }
     })
