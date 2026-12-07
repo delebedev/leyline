@@ -124,8 +124,6 @@ internal object ManaAffordabilityBound {
         }
     }
 
-    private fun minimumX(sa: SpellAbility): Int = maxOf(sa.payCosts?.costMana?.xMin ?: 0, sa.getParam("XMin")?.toIntOrNull() ?: 0)
-
     private fun shardTypes(shard: ManaCostShard): Int = shard.colorMask.toInt() or (if (shard.isColorless) ManaAtom.COLORLESS else 0)
 
     private fun sources(

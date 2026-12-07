@@ -140,7 +140,7 @@ class ManaAffordabilityBoundBoardTest :
             // A static spending restriction: only mana from basic lands.
             BoundCase("Imperiosaur", List(4) { "Forest" }, true),
             BoundCase("Imperiosaur", List(4) { "Temple Garden" }, false),
-            // Gilded Lotus makes three mana of one colour: it pays one colour requirement, not two.
+            // Gilded Lotus makes three mana of one colour and pays only the symbols that colour pays: not both {W} and {U}.
             BoundCase("Aang, Swift Savior", listOf("Gilded Lotus"), false),
             BoundCase("Aang, Swift Savior", listOf("Gilded Lotus", "Island"), true),
             BoundCase("Lurrus of the Dream-Den", listOf("Gilded Lotus"), true),
