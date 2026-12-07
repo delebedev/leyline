@@ -1471,9 +1471,9 @@ grouped by family, then by entity.
 - **`diverges`** — [TappedUntappedPermanent.agrees-with-object](annotations/TappedUntappedPermanent.md#TappedUntappedPermanent.agrees-with-object) *(provisional statement)*
   - Contract: a battlefield permanent's last row in a GSM matches the
     `isTapped` the recipient holds for it once the GSM is applied.
-  - Leyline: announces a creature tapped for mana without sending its
-    object as tapped in the same GSM (#1162).
-  - Owner: `StateProjectionCompiler`
+  - Leyline: announces the source of mana from a triggered mana ability or
+    a Saga chapter as tapped, though it stays untapped (#1162).
+  - Owner: `GameEventCollector`
 
 #### TriggeringObject
 
