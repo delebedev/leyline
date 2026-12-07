@@ -794,6 +794,11 @@ class MatchFlowHarness(
     fun passUntilResolved(maxPasses: Int = 10) {
         repeat(maxPasses) {
             awaitDeliveredStop()
+            // Triggers waiting to be ordered are not on the stack yet; the default leaves the order to the game.
+            if (unansweredSelectN()?.triggerOrder == true) {
+                respondToTriggerOrderAutomatically()
+                return@repeat
+            }
             if (isGameOver() || bridge.hasPendingNonActionInteraction() || game().stackZone.size() == 0) return
             passPriority()
         }
