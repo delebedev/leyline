@@ -1,5 +1,5 @@
 # protocol: LayeredEffectCreated.no-details
-name: Rabbit Battery — attach
+name: Rabbit Battery — attach and move
 scenario: {suite: mechanics-warmup, id: reconfigure-attach-unattach}
 frames:
 - id: ability-object
@@ -80,6 +80,25 @@ frames:
     lane: transient
     keys: [grpid]
     equals: {affectorId: 'reconfigure-created.affectedIds[0]', 'details.grpid[0]': ability.raw.grpId}
+- id: move
+  events:
+  - id: move-created
+    type: AbilityInstanceCreated
+    lane: transient
+    keys: [source_zone]
+    fields:
+      details.source_zone: [28]
+    equals: {affectorId: reconfigure-created.affectorId}
+  - id: move-selecting-targets
+    type: PlayerSelectingTargets
+    lane: transient
+    keys: []
+    equals: {'affectedIds[0]': 'move-created.affectedIds[0]'}
+windows:
+  - id: ended-attach-not-renamed
+    after: resolved
+    before: move-created
+    absent: {type: ObjectIdChanged, equals: {'details.orig_id[0]': 'reconfigure-created.affectedIds[0]'}}
 accepts:
   - mutation: "drop target-prompt"
     reason: the target request is sent again after the selection with the same fields

@@ -37,6 +37,8 @@ class EquipCostInteractionTest :
             val lifetimes = mutableListOf<Set<Int>>()
             val membershipMismatches = mutableListOf<Int>()
             val renamedEndedInstances = mutableListOf<Int>()
+            val announcements = mutableListOf<List<Int>>()
+            val transferredAbilities = mutableListOf<Int>()
             for (target in listOf("Grizzly Bears", "Runeclaw Bear", "Grizzly Bears")) {
                 val activationStart = messageSnapshot()
                 activateAbility("Lightning Greaves").shouldBeTrue()
@@ -67,12 +69,24 @@ class EquipCostInteractionTest :
                         .annotationsOfType(AnnotationType.ObjectIdChanged)
                         .map { it.detailInt(DetailKeys.ORIG_ID) }
                         .filter { it in endedInstances }
-                lifetimes +=
+                val lifetime =
                     activationFrames
                         .flatMap { it.gameObjectsList }
                         .filter { it.type == GameObjectType.Ability && it.zoneId == ZoneIds.STACK }
                         .map { it.instanceId }
                         .toSet()
+                lifetimes += lifetime
+                val activationMessages = messagesSince(activationStart)
+                announcements +=
+                    activationMessages
+                        .annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                        .filter { it.affectorId == bridge.instanceId(equipment) }
+                        .map { it.affectedIdsList.single() }
+                transferredAbilities +=
+                    activationMessages
+                        .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
+                        .flatMap { it.affectedIdsList }
+                        .filter { it in lifetime }
                 for (frame in activationFrames) {
                     val stackZone = frame.zonesList.singleOrNull { it.zoneId == ZoneIds.STACK } ?: continue
                     membershipMismatches +=
@@ -93,6 +107,8 @@ class EquipCostInteractionTest :
                 lifetimes.flatten().distinct().size shouldBe 3
                 membershipMismatches shouldBe emptyList()
                 renamedEndedInstances shouldBe emptyList()
+                announcements shouldBe lifetimes.map { it.toList() }
+                transferredAbilities shouldBe emptyList()
             }
         }
 
