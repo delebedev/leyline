@@ -107,10 +107,11 @@ internal class ModalChoiceWindowMaterializer(
                                     )
                                 }
                             }.build()
-                    // A triggered ability's mode request carries no cancellation policy.
+                    // A triggered ability's mode request carries no cancellation policy; votes and
+                    // effect choices keep an explicit No.
                     when {
                         window.allowCancel -> it.allowCancel = AllowCancel.Abort
-                        !window.triggered -> it.allowCancel = AllowCancel.No_a526
+                        !window.triggerModeChoice -> it.allowCancel = AllowCancel.No_a526
                     }
                     it.allowUndo = window.allowCancel
                 },

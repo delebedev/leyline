@@ -84,7 +84,7 @@ internal class ModalChoicePromptAdapter(
             result.optionIndices,
         )
         if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()
-        if (result.cancelled && !sourceAbility.isTrigger) throw ModalCastCancelledException()
+        if (result.cancelled) throw ModalCastCancelledException()
         return result.handles
     }
 

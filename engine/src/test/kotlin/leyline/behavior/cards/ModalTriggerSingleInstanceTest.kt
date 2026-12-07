@@ -85,6 +85,19 @@ class ModalTriggerSingleInstanceTest :
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
+        val tivitBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Tivit, Seller of Secrets
+            humanbattlefield=Plains;Island;Swamp;Plains;Island;Swamp
+            humanlibrary=Swamp;Swamp;Swamp
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
         val opponentTriggerBoard =
             """
             ActivePlayer=Human
@@ -299,6 +312,16 @@ class ModalTriggerSingleInstanceTest :
                 request.allowUndo shouldBe false
                 allMessages.take(afterCancel).states().none { trigger in it.diffDeletedInstanceIdsList } shouldBe true
                 human.getZone(ZoneType.Battlefield).cards.count { it.name == "Treasure Token" } shouldBe 2
+            }
+        }
+
+        session("a vote a trigger starts keeps an explicit no-cancel", puzzle = tivitBoard) {
+            castSpellByName("Tivit, Seller of Secrets")
+            passUntil(maxPasses = 6) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+            val vote = allMessages.last { it.hasCastingTimeOptionsReq() }
+            assertSoftly {
+                vote.allowCancel shouldBe AllowCancel.No_a526
+                vote.allowUndo shouldBe false
             }
         }
 

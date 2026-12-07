@@ -291,13 +291,16 @@ class ModalChoicePromptAdapterTest :
             records shouldBe listOf(PromptCallStatus.RESPONDED)
         }
 
-        test("trigger cancellation retains an empty response") {
+        test("a cancelled trigger mode choice is never taken as declining the trigger") {
+            // A trigger's mode request offers no cancel; a cancel that reached the adapter anyway
+            // must not turn into an empty choice that skips the trigger.
             val records = mutableListOf<PromptCallStatus>()
             val choice =
                 handle().also { it.setTrigger(TriggerAlways(emptyMap(), it.hostCard, true)) }
-            answeredAdapter(ModalChoiceInteractionResult(emptyList(), emptyList(), false, cancelled = true), records)
-                .request(request(), listOf(choice), choice.hostCard, choice)
-                .shouldBeEmpty()
+            val adapter = answeredAdapter(ModalChoiceInteractionResult(emptyList(), emptyList(), false, cancelled = true), records)
+            shouldThrow<ModalCastCancelledException> {
+                adapter.request(request(), listOf(choice), choice.hostCard, choice)
+            }
             records shouldBe listOf(PromptCallStatus.RESPONDED)
         }
 
