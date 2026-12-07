@@ -284,8 +284,10 @@ class ForgeCardRepository private constructor(
         private fun abilityText(
             params: Map<String, String>,
             raw: String,
+            charmText: String?,
         ): String {
-            val description = params["SpellDescription"] ?: params["TriggerDescription"] ?: params["Description"] ?: raw
+            val description =
+                params["SpellDescription"] ?: params["TriggerDescription"] ?: params["Description"] ?: charmText ?: raw
             return params["RoomName"]?.let { "$it — $description" } ?: description
         }
 
@@ -294,9 +296,10 @@ class ForgeCardRepository private constructor(
             params: Map<String, String>,
             kind: SlotKind,
             mana: List<Pair<ManaColor, Int>>,
+            charmText: String?,
         ): AbilityLocalization {
             val definition = if (kind == SlotKind.Keyword) keywordDefinition(raw) else null
-            val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw)
+            val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, charmText)
             return AbilityLocalization(
                 text = text,
                 manaCost = mana,
@@ -663,7 +666,8 @@ class ForgeCardRepository private constructor(
             categories += category
             rows.registerAbilityInfo(id, AbilityInfo(base, mana, category, if (kind == SlotKind.Mana) 1 else 0))
             val parsed = parseParams(raw)
-            rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana))
+            val charmText = charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
+            rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana, charmText))
             val effect = modalEffect(raw, variables)
             effect["Choices"]
                 ?.split(",")

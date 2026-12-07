@@ -3,6 +3,7 @@ package leyline.game.data
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.ForgeCatalogTag
@@ -14,6 +15,7 @@ import leyline.testkit.graveyard
 import leyline.testkit.library
 import leyline.tooling.headless.HeadlessResponseMode
 import leyline.tooling.headless.TestCardRegistry
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
@@ -101,6 +103,104 @@ class ForgeCatalogModalProbeTest :
                     passUntil(maxPasses = 5) { allMessages.last().hasActionsAvailableReq() }.shouldBeTrue()
                 }
             }
+        }
+
+        test("modal activated ability on the stack carries its rules text through mode and target choice") {
+            forgeCatalogProbe(
+                "modal-activated-text",
+                "humanbattlefield=Goblin Cratermaker;Mountain;Mountain\naibattlefield=Grizzly Bears",
+            ) { repo ->
+                // The ability object keeps its grpId through mode and target choice, so its text is the ability's rules text.
+                fun stackAbilityTexts(since: Int) =
+                    gameStateMessagesSince(since)
+                        .flatMap { it.gameObjectsList }
+                        .filter { it.type == GameObjectType.Ability }
+                        .map { repo.findAbilityLocalization(it.grpId)?.text }
+                        .distinct()
+                val rulesText =
+                    "Choose one \u2014\n" +
+                        "\u2022 CARDNAME deals 2 damage to target creature.\n" +
+                        "\u2022 Destroy target colorless nonland permanent."
+                check(activateAbility("Goblin Cratermaker"))
+                check(passUntil(5) { allMessages.last().hasCastingTimeOptionsReq() })
+                val modeRequest = stackAbilityTexts(0)
+                val modal =
+                    allMessages
+                        .last()
+                        .castingTimeOptionsReq
+                        .getCastingTimeOptionReq(0)
+                        .modalReq
+                val afterMode = messageSnapshot()
+                respondModalChoice(listOf(modal.getModalOptions(0).grpId))
+                check(passUntil(5) { allMessages.last().hasSelectTargetsReq() })
+                val targetRequest = stackAbilityTexts(afterMode)
+                val bears = ai.battlefield.card("Grizzly Bears")
+                val afterTarget = messageSnapshot()
+                selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
+                check(passUntil(10) { ai.graveyard.cards.contains(bears) })
+                assertSoftly {
+                    modeRequest shouldBe listOf(rulesText)
+                    targetRequest shouldBe listOf(rulesText)
+                    stackAbilityTexts(afterTarget) shouldBe listOf(rulesText)
+                }
+            }
+        }
+
+        test("modal abilities and spells read as their choose clause and modes") {
+            val repo = ForgeCardRepository.open()
+
+            fun texts(name: String) =
+                requireNotNull(repo.findByGrpId(requireNotNull(repo.findDeckGrpIdByName(name)) { name }))
+                    .abilityIds
+                    .mapNotNull { repo.findAbilityLocalization(it.first)?.text }
+            assertSoftly {
+                texts("Lobelia, Defender of Bag End") shouldContain
+                    "Choose one \u2014\n" +
+                    "\u2022 Until end of turn, you may play a card exiled with NICKNAME without paying its mana cost.\n" +
+                    "\u2022 Each opponent loses 2 life and you gain 2 life."
+                texts("Cryptic Command").single() shouldBe
+                    "Choose two \u2014\n\u2022 Counter target spell.\n\u2022 Return target permanent to its owner's hand.\n" +
+                    "\u2022 Tap all creatures your opponents control.\n\u2022 Draw a card."
+                texts("Return the Favor").last() shouldBe
+                    "+ {1} \u2014 Copy target instant spell, sorcery spell, activated ability, or triggered ability. " +
+                    "You may choose new targets for the copy.\n" +
+                    "+ {1} \u2014 Change the target of target spell or ability with a single target."
+                texts("Season of Gathering").single() shouldBe
+                    "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n" +
+                    "{P} \u2014 Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.\n" +
+                    "{P}{P} \u2014 Choose artifact or enchantment. Destroy all permanents of the chosen type.\n" +
+                    "{P}{P}{P} \u2014 Draw cards equal to the greatest power among creatures you control."
+                texts("Ice Magic").last() shouldBe
+                    "\u2022 Blizzard \u2014 {0} \u2014 Return target creature to its owner's hand.\n" +
+                    "\u2022 Blizzara \u2014 {2} \u2014 Target creature's owner puts it on the top or bottom of their library.\n" +
+                    "\u2022 Blizzaga \u2014 {5}{U} \u2014 Target creature's owner shuffles it into their library."
+                mapOf(
+                    "Kargan Intimidator" to "Choose one that hasn't been chosen this turn \u2014",
+                    "Fatal Lore" to "An opponent chooses one \u2014",
+                    "Aetheric Amplifier" to "Choose one. Activate only as a sorcery.",
+                    "Rain of Thorns" to "Choose one or more \u2014",
+                    "Reviving Melody" to "Choose one or both \u2014",
+                ).forEach { (name, clause) ->
+                    texts(name).filter { it.startsWith("Choose") || it.startsWith("An opponent") }.map { it.lines().first() } shouldBe
+                        listOf(clause)
+                }
+            }
+        }
+
+        test("no modal ability falls back to its script line") {
+            val repo = ForgeCardRepository.open()
+            val charmRows =
+                repo.catalogIdentityIds.filterKeys { key ->
+                    !key.startsWith("token") && ":ability:" in key && Regex("""(AB|SP)\$ Charm\b""").containsMatchIn(key)
+                }
+            charmRows.size shouldBeGreaterThan 500
+            val scripts =
+                charmRows.mapNotNull { (key, id) ->
+                    val name = key.substringBefore(":face:")
+                    requireNotNull(repo.findGrpIdByName(name)) { key }
+                    requireNotNull(repo.findAbilityLocalization(id)) { key }.text.takeIf { "$ Charm" in it }?.let { name to it }
+                }
+            scripts shouldBe emptyList()
         }
 
         test("choices inside repetition bodies and sub-ability chains register their options") {
