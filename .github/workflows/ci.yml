@@ -3,16 +3,28 @@
 # job blocks every merge. Gate's two jobs run in parallel. Detekt runs in the tests job:
 # its type resolution needs the main, harness and test compilation the tests already pay for.
 # Pull requests read the Gradle cache and never write it: only main's entries are reused.
+#
+# On a pull request, Extended runs only while it carries the ci:extended label. Review
+# fixes push in quick succession and each push cancels the run before it: about a third
+# of pull request runner time went to runs cancelled that way, most of it Extended.
+# Gate still runs on every push. Without the label the Extended check fails with a
+# message, so the pull request cannot merge until it has passed one labelled run.
+# Adding the label starts a run; adding any other label starts one that skips every
+# job, under its own concurrency group so it cancels nothing. The Gate and Extended
+# names are expressions on purpose: a skipped job reports its name unevaluated, so the
+# skipped jobs of that run never report under, and pass, a required check name.
+# Pushes to main and manual runs run everything.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:extended') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -24,16 +36,22 @@ permissions:
 jobs:
   plan:
     name: Plan
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'ci:extended') }}
     runs-on: ubuntu-latest
     outputs:
       run-heavy: ${{ steps.decide.outputs.run-heavy }}
       docs-only: ${{ steps.decide.outputs.docs-only }}
+      run-extended: ${{ steps.decide.outputs.run-extended }}
     steps:
       - name: Decide whether this tree needs CI
         id: decide
         uses: actions/github-script@v7
         with:
           script: |
+            const labelled = context.eventName !== 'pull_request' ||
+              context.payload.pull_request.labels.some(label => label.name === 'ci:extended')
+            core.setOutput('run-extended', String(labelled))
+
             if (context.eventName === 'workflow_dispatch') {
               core.setOutput('run-heavy', 'true')
               return
@@ -252,12 +270,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Keeps the required check name; passes only when lint and tests passed.
-  # A docs-only pull request runs lint alone, so tests may be skipped there.
+  # Keeps the required check name and runs whenever Plan ran, so it always reports;
+  # another label's run skips it under a different name (see the header). Passes when
+  # the run needs no Gate (fork pull request, tree already passed); otherwise lint must
+  # pass, and tests must pass or, on a docs-only pull request, be skipped.
   gate:
-    name: Gate (fmt + unit + board + coverage)
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:extended') && 'Gate (skipped for this label)' || 'Gate (fmt + unit + board + coverage)' }}
     needs: [plan, gate-lint, gate-tests]
-    if: always() && (needs.plan.outputs.run-heavy == 'true' || needs.plan.outputs.docs-only == 'true')
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Require lint and tests
@@ -265,7 +285,12 @@ jobs:
           LINT: ${{ needs.gate-lint.result }}
           TESTS: ${{ needs.gate-tests.result }}
           RUN_HEAVY: ${{ needs.plan.outputs.run-heavy }}
+          DOCS_ONLY: ${{ needs.plan.outputs.docs-only }}
         run: |
+          if [ "$RUN_HEAVY" != true ] && [ "$DOCS_ONLY" != true ]; then
+            echo "Gate not needed: fork pull request or tree already passed"
+            exit 0
+          fi
           echo "lint: $LINT, tests: $TESTS"
           test "$LINT" = success
           if [ "$RUN_HEAVY" = true ]; then test "$TESTS" = success; else test "$TESTS" = skipped; fi
@@ -273,7 +298,7 @@ jobs:
   extended-suite:
     name: Extended suite (${{ matrix.group }})
     needs: plan
-    if: needs.plan.outputs.run-heavy == 'true'
+    if: needs.plan.outputs.run-heavy == 'true' && needs.plan.outputs.run-extended == 'true'
     runs-on: ubuntu-24.04-arm
     # Each group pays checkout, setup and build once; groups are balanced so the
     # longest sets the Extended wall time.
@@ -435,17 +460,29 @@ jobs:
            steps.catalog_parity.outcome == 'failure')
         run: exit 1
 
-  # Keeps the required check name; passes only when every Extended suite group passed.
+  # Keeps the required check name and runs whenever Plan ran, so it always reports.
+  # Passes when the run needs no Extended (docs-only or fork pull request, tree already
+  # passed) or every suite group passed; fails on a pull request without ci:extended.
   extended:
-    name: Extended (integration + simclient + acceptance)
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:extended') && 'Extended (skipped for this label)' || 'Extended (integration + simclient + acceptance)' }}
     needs: [plan, extended-suite]
-    if: always() && needs.plan.outputs.run-heavy == 'true'
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Require every suite group
         env:
+          RUN_HEAVY: ${{ needs.plan.outputs.run-heavy }}
+          RUN_EXTENDED: ${{ needs.plan.outputs.run-extended }}
           RESULT: ${{ needs.extended-suite.result }}
         run: |
+          if [ "$RUN_HEAVY" != true ]; then
+            echo "Extended not needed: docs-only or fork pull request, or tree already passed"
+            exit 0
+          fi
+          if [ "$RUN_EXTENDED" != true ]; then
+            echo "::error::Extended not run: add the ci:extended label"
+            exit 1
+          fi
           echo "Extended suite groups: $RESULT"
           test "$RESULT" = success
 
