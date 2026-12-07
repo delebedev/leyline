@@ -609,7 +609,8 @@ class InteractivePromptBridge(
 
     /** Route one static enum SelectN request through its frozen protocol values. */
     fun requestStaticChoice(request: PromptRequest): List<Int> {
-        check(request.route is ResolvedPromptRoute.StaticChoice) { "StaticChoice route required" }
+        val route = request.route
+        check(route is ResolvedPromptRoute.StaticChoice) { "StaticChoice route required" }
         if (!publishesPrompts()) {
             return requestChoice(request)
         }
@@ -620,8 +621,9 @@ class InteractivePromptBridge(
             prioritySignal?.markPromptResolved()
             result
         } catch (_: StaticChoiceInteractionTimeoutException) {
-            // A choice that may select nothing ("you may") declines when unanswered.
-            val fallback = if (request.min == 0) emptyList() else listOf(request.defaultIndex)
+            // An unanswered optional zone search ("you may search") declines the search.
+            val declines = request.min == 0 && route.descriptor.kind == StaticChoiceKind.Zone
+            val fallback = if (declines) emptyList() else listOf(request.defaultIndex)
             record(request, PromptCallStatus.TIMEOUT, fallback)
             prioritySignal?.signal()
             fallback
