@@ -32,10 +32,12 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
+import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.StringInputReq
@@ -47,6 +49,28 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 class PromptDecisionAdvisorTest :
     FunSpec({
         tags(UnitTag)
+
+        test("a trigger order is answered with the automatic order, without consulting Forge AI") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SelectNreq)
+                    .setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setContext(SelectionContext.TriggeredAbility_c799)
+                            .setOptionContext(OptionContext.Stacking)
+                            .setMinSel(1)
+                            .setMaxSel(2)
+                            .addAllIds(listOf(120, 121)),
+                    ).build()
+            val chosen = advisor.decide(prompt).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+            assertSoftly {
+                chosen.decision shouldBe DefaultDecisions.automaticTriggerOrder
+                chosen.source shouldBe PromptDecisionSource.Default
+            }
+        }
 
         test("unknown prompt is unavailable with an explicit unsupported reason") {
             val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))

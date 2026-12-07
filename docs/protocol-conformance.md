@@ -45,7 +45,7 @@ Current contracts cover:
 | `mechanics-protocol/stock-up-bottom-order` | Resolution begins before selection, exact selection bounds, Put transfers, bottom-order domain and source, and no repeated selection. |
 | `resolution-choice/alter-reality-color-words` | Complete color list for the replaced word, then a restricted card-color list holding exactly the four other colors for the replacement, from the same source. |
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |
-| `mechanics-protocol/three-trigger-order` | One trigger-order choice over the three Pending abilities, with outer prompt `23`, `TriggeredAbility`/`Stacking`, instance IDs and `maxSel` 3; the automatic answer ends the questions. |
+| `mechanics-protocol/three-trigger-order` | The trigger-order request fields (outer prompt `23`, `TriggeredAbility`/`Stacking`, `Dynamic`, instance IDs, `minSel` 1, `maxSel` 3), and one request when the automatic answer orders the abilities. |
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
 
 Scenario YAML owns gameplay intent. Contract YAML owns protocol expectations;

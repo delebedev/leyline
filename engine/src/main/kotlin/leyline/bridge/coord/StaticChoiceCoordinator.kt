@@ -190,30 +190,24 @@ class StaticChoiceCoordinator(
         val placed = mutableListOf<SpellAbility>()
         val remaining = abilities.toMutableList()
         bridge.orderingTriggers = abilities
-        var ordered = false
-        try {
-            while (remaining.size > 1) {
-                val picks =
-                    bridge
-                        .requestStaticChoice(
-                            PromptRequest(
-                                promptType = "order_triggers",
-                                message = "Order simultaneous triggered abilities",
-                                options = remaining.map { it.toString() },
-                                min = 1,
-                                max = remaining.size,
-                                defaultIndex = 0,
-                                route = PromptRouteResolver.resolve(PromptSemantic.TriggerOrderChoice),
-                                staticOptionIds = remaining.map { it.id },
-                            ),
-                        ).map(remaining::get)
-                if (picks.isEmpty()) break
-                placed += picks
-                remaining.removeAll(picks.toSet())
-            }
-            ordered = true
-        } finally {
-            if (!ordered) bridge.orderingTriggers = emptyList()
+        while (remaining.size > 1) {
+            val picks =
+                bridge
+                    .requestStaticChoice(
+                        PromptRequest(
+                            promptType = "order_triggers",
+                            message = "Order simultaneous triggered abilities",
+                            options = remaining.map { it.toString() },
+                            min = 1,
+                            max = remaining.size,
+                            defaultIndex = 0,
+                            route = PromptRouteResolver.resolve(PromptSemantic.TriggerOrderChoice),
+                            staticOptionIds = remaining.map { it.id },
+                        ),
+                    ).map(remaining::get)
+            if (picks.isEmpty()) break
+            placed += picks
+            remaining.removeAll(picks.toSet())
         }
         // Forge puts its list onto the stack last entry first. Until [triggersPlaced], the abilities
         // it has not placed yet stay in Pending.

@@ -3,6 +3,7 @@ package leyline.bridge.handoff
 import leyline.bridge.types.PromptCandidateKind
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 
@@ -210,6 +211,9 @@ enum class StaticChoiceKind {
     /** Simultaneous triggered abilities offered by their Pending ability instance IDs. */
     TriggerOrder,
 }
+
+/** The trigger-order `useArbitrary` values that ask the game to order the abilities itself. */
+val AUTOMATIC_TRIGGER_ORDERING: Set<OrderingType> = setOf(OrderingType.OrderArbitraryOnce, OrderingType.OrderArbitraryAlways)
 
 data class StaticChoicePromptRoute(
     val semantic: PromptSemantic,

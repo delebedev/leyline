@@ -4,6 +4,7 @@ import forge.game.ability.ApiType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
@@ -112,6 +113,7 @@ class SimultaneousTriggerOrderTest :
                     stackHosts() shouldContainExactly listOf(other, picked)
                     withClue("two abilities need one question") { messagesSince(start).count { it.isTriggerOrder() } shouldBe 1 }
                     assertAnnouncedOnceWithOneId(start, hosts.keys)
+                    assertTriggeringObjectOnStack(start, hosts.keys)
                 }
             }
         }
@@ -360,5 +362,25 @@ private fun MatchFlowHarness.assertAnnouncedOnceWithOneId(
             .zonesList
             .single { it.zoneId == ZoneIds.PENDING }
             .objectInstanceIdsCount shouldBe 0
+    }
+}
+
+/** Each ability gets exactly one TriggeringObject, first sent in a GSM that has it on the stack. */
+private fun MatchFlowHarness.assertTriggeringObjectOnStack(
+    since: Int,
+    abilityIds: Set<Int>,
+) {
+    val states = messagesSince(since).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+    for (id in abilityIds) {
+        val rows =
+            states.flatMap { it.persistentAnnotationsList }.filter {
+                AnnotationType.TriggeringObject in it.typeList &&
+                    it.affectorId == id
+            }
+        withClue("ability $id has exactly one TriggeringObject") { rows.map { it.id }.distinct().size shouldBe 1 }
+        val first = states.first { state -> state.persistentAnnotationsList.any { it.id == rows.first().id } }
+        withClue("ability $id's TriggeringObject first appears with it on the stack") {
+            first.zonesList.single { it.zoneId == ZoneIds.STACK }.objectInstanceIdsList shouldContain id
+        }
     }
 }

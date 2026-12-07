@@ -643,7 +643,12 @@ class MatchFlowHarness(
                 submitPromptResponse(
                     // A trigger order is left to the game, keeping its own stack order.
                     if (unanswered.triggerOrder) {
-                        selectNResp(ids = listOf(0), useArbitrary = OrderingType.OrderArbitraryOnce)
+                        DefaultDecisions.automaticTriggerOrder.let {
+                            selectNResp(
+                                ids = it.selectedInstanceIds,
+                                useArbitrary = it.useArbitrary,
+                            )
+                        }
                     } else {
                         selectNResp(ids = unanswered.ids.take(unanswered.count))
                     },
@@ -696,6 +701,7 @@ class MatchFlowHarness(
         if (laterPrompts) return null
         val req = allMessages[index].selectNReq
         return PendingSelectN(
+            msgId = allMessages[index].msgId,
             ids = req.idsList.map { it.toInt() },
             count = req.minSel.coerceAtLeast(0),
             triggerOrder = DefaultDecisions.isTriggerOrder(req),
@@ -703,6 +709,7 @@ class MatchFlowHarness(
     }
 
     private data class PendingSelectN(
+        val msgId: Int,
         val ids: List<Int>,
         val count: Int,
         val triggerOrder: Boolean,
@@ -795,7 +802,7 @@ class MatchFlowHarness(
         repeat(maxPasses) {
             awaitDeliveredStop()
             // Triggers waiting to be ordered are not on the stack yet; the default leaves the order to the game.
-            if (unansweredSelectN()?.triggerOrder == true) {
+            if (unansweredSelectN()?.let { it.triggerOrder && bridge.responseAcceptance.hasOutstandingPrompt(it.msgId) } == true) {
                 respondToTriggerOrderAutomatically()
                 return@repeat
             }

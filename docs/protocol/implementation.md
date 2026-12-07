@@ -453,9 +453,9 @@ grouped by family, then by entity.
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
-  - Leyline: uses Pending only for triggered abilities a player is ordering;
-    every other `Ability` object, such as a mana activation, goes straight to
-    the Stack.
+  - Leyline: Pending holds only triggered abilities a player is ordering.
+    Mana activations produce no `Ability` object, and every other ability
+    object is on the Stack.
   - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`, `SnapshotCapture.capturePending`
 
 #### DisturbBack
@@ -1500,7 +1500,9 @@ grouped by family, then by entity.
     names the ability.
   - Leyline: for a trigger that chooses targets as it goes on the stack,
     publishes `AbilityInstanceCreated` with the target selection and the
-    row only when the trigger's cast event is drained, two GSMs later.
+    row only when the trigger's cast event is drained, two GSMs later. A
+    trigger the player is ordering is announced in Pending; its row first
+    appears when the trigger reaches the stack.
   - Owner: `AnnotationPipeline`
 - **`diverges`** — [TriggeringObject.source-zone](annotations/TriggeringObject.md#TriggeringObject.source-zone)
   - Contract: `source_zone` is a zone ID.

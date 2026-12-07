@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import leyline.bridge.handoff.AUTOMATIC_TRIGGER_ORDERING
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedStaticChoiceInteraction
@@ -14,7 +15,6 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.IdType
-import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import java.util.concurrent.CompletableFuture
 
 /** Exact static enum SelectN lifecycle beneath [MatchCutCoordinator]. */
@@ -80,7 +80,7 @@ internal class MatchStaticChoiceInteractionRuntime(
         if (message.type == ClientMessageType.CancelActionReq_097b) {
             return if (pending.value.allowCancel) SettledPromptOwner.SlotAdmission(null) else null
         }
-        if (pending.value.kind == StaticChoiceKind.TriggerOrder && message.selectNResp.useArbitrary in AUTOMATIC_ORDER) {
+        if (pending.value.kind == StaticChoiceKind.TriggerOrder && message.selectNResp.useArbitrary in AUTOMATIC_TRIGGER_ORDERING) {
             // The game orders the abilities; an "always" answer is honoured for this question only.
             return SettledPromptOwner.SlotAdmission(emptyList(), beforeComplete = { beforeResponseComplete?.invoke() })
         }
@@ -180,10 +180,6 @@ internal class MatchStaticChoiceInteractionRuntime(
         } else {
             initial.options.mapNotNull { option -> option.protocolValue?.let { it to option.originalOptionIndex } }.toMap()
         }
-    }
-
-    private companion object {
-        val AUTOMATIC_ORDER = setOf(OrderingType.OrderArbitraryOnce, OrderingType.OrderArbitraryAlways)
     }
 
     private fun await(

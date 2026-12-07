@@ -627,7 +627,7 @@ class MatchStaticChoiceInteractionRuntimeTest :
             }
         }
 
-        test("an unanswered trigger order leaves the order to the game and empties Pending") {
+        test("an unanswered trigger order leaves the order to the game, held in Pending until the abilities are placed") {
             val board =
                 startPuzzleAtMain1(
                     puzzle.replace("humanbattlefield=Island;Grizzly Bears", "humanbattlefield=Soul Warden;Impassioned Orator"),
@@ -646,17 +646,20 @@ class MatchStaticChoiceInteractionRuntimeTest :
                 }
             // Projection reads the seat's ordering abilities; the short-timeout bridge asks.
             seatPrompts.orderingTriggers = triggers
+            val ordering = StaticChoiceCoordinator(prompt)
             val ordered =
                 try {
-                    StaticChoiceCoordinator(prompt).orderTriggers(triggers)
+                    ordering.orderTriggers(triggers)
                 } finally {
                     seatPrompts.orderingTriggers = emptyList()
                 }
+            val heldUntilPlaced = prompt.orderingTriggers
+            ordering.triggersPlaced()
 
             assertSoftly {
                 ordered shouldContainExactly triggers
-                // Held in Pending until Forge places them.
-                prompt.orderingTriggers shouldContainExactly triggers
+                heldUntilPlaced shouldContainExactly triggers
+                prompt.orderingTriggers.shouldBeEmpty()
                 coordinator.staticChoices
                     .current()
                     .shouldBeNull()

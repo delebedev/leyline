@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import leyline.bridge.handoff.AUTOMATIC_TRIGGER_ORDERING
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -422,7 +423,7 @@ internal object PromptDecisionValidator {
                         // The automatic trigger-order answer: `ids=[0]` is a placeholder, not an offered ID.
                         DefaultDecisions.isTriggerOrder(prompt.selectNReq) &&
                             decision.selectedInstanceIds == listOf(0) &&
-                            decision.useArbitrary in setOf(OrderingType.OrderArbitraryOnce, OrderingType.OrderArbitraryAlways)
+                            decision.useArbitrary in AUTOMATIC_TRIGGER_ORDERING
                     } else {
                         run {
                             val req = prompt.selectNReq
