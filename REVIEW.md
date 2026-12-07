@@ -82,6 +82,14 @@ valid review.
   matches its siblings in field presence, identity and instance-id
   reallocation, ordering, lifecycle and retirement, not only in type name.
   Loosening a conformance contract to make it pass is blocking.
+- **A new request in an existing flow.** A change that adds a request
+  between two steps that used to follow each other without one gives every
+  automated answerer an explicit default that keeps the old outcome ("let the
+  game decide", never "the first id"): `DefaultDecisions` and
+  `PromptDecisionValidator`, the session harness's pass helpers, the
+  acceptance runner and the timeout path. The PR says which consumers outside
+  this repository answer requests automatically (the browser host's journey
+  support) and that they need the same default before the change reaches them.
 - **Disabled stream invariants.** A test that turns off a
   `ValidatingMessageSink` invariant without saying why that invariant is out of
   scope.
