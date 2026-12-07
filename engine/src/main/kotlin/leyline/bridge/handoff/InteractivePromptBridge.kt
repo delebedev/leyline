@@ -219,6 +219,14 @@ class InteractivePromptBridge(
         outcome: PromptCallStatus,
         result: List<Int>,
     ) = promptHistory.record(request, outcome, result)
+
+    /**
+     * Ends [engineThread] at its next prompt call or recorded answer on this bridge.
+     * Called when its game loop shuts down: an engine thread busy inside Forge
+     * does not see an interrupt, and an effect Forge re-asks forever would
+     * otherwise keep it running. Other threads are unaffected.
+     */
+    fun stop(engineThread: Thread?) = promptHistory.stop(engineThread)
     // ────────────────────────────────────────────────────────────────────────
 
     // -- Diagnostic context (set by GameLoopController after thread launch) --
@@ -300,6 +308,7 @@ class InteractivePromptBridge(
         request: PromptRequest,
         targetingSa: SpellAbility? = null,
     ): List<Int> {
+        promptHistory.checkNotStopped()
         askAsLabelChoice(request)?.let { return it }
         resolvePromptPolicyDefault(request) { indices ->
             record(request, PromptCallStatus.DEFAULTED_POLICY, indices)
@@ -609,7 +618,8 @@ class InteractivePromptBridge(
 
     /** Route one static enum SelectN request through its frozen protocol values. */
     fun requestStaticChoice(request: PromptRequest): List<Int> {
-        check(request.route is ResolvedPromptRoute.StaticChoice) { "StaticChoice route required" }
+        val route = request.route
+        check(route is ResolvedPromptRoute.StaticChoice) { "StaticChoice route required" }
         if (!publishesPrompts()) {
             return requestChoice(request)
         }
@@ -620,7 +630,9 @@ class InteractivePromptBridge(
             prioritySignal?.markPromptResolved()
             result
         } catch (_: StaticChoiceInteractionTimeoutException) {
-            val fallback = listOf(request.defaultIndex)
+            // An unanswered optional zone search ("you may search") declines the search.
+            val declines = request.min == 0 && route.descriptor.kind == StaticChoiceKind.Zone
+            val fallback = if (declines) emptyList() else listOf(request.defaultIndex)
             record(request, PromptCallStatus.TIMEOUT, fallback)
             prioritySignal?.signal()
             fallback
@@ -925,6 +937,9 @@ enum class PromptSemantic {
 
     /** Static enum choice: choose odd or even via `StaticList_Parities`. */
     StaticParityChoice,
+
+    /** Which of the searcher's zones a "search your library and/or graveyard" effect searches. */
+    SearchZoneChoice,
 
     DungeonChoice,
     DungeonRoomChoice,

@@ -16,7 +16,10 @@ import forge.game.zone.ZoneType
  * Generous upper bound on whether a player could pay an ability's mana cost.
  *
  * Each colour requirement is compared with every source that could produce that
- * colour, and the same source may count toward several colours. Sources are
+ * colour, and the same source may count toward several colours. A source adds
+ * only the types the ability lets it pay, so mana a spending restriction excludes,
+ * such as non-Treasure mana for Security Rhox's alternative cost, adds nothing.
+ * A {S} symbol needs mana from a snow source. Sources are
  * floating mana that may pay this ability, mana abilities on the battlefield
  * and in hand (including paid filters and sacrifice outlets), Convoke creatures
  * and Improvise artifacts. A card's tap abilities count once, as its best one, and
@@ -36,6 +39,7 @@ internal object ManaAffordabilityBound {
         val types: Int,
         val colored: Int,
         val net: Int = colored,
+        val snow: Boolean = false,
     )
 
     fun allows(
@@ -47,6 +51,7 @@ internal object ManaAffordabilityBound {
         var required = cost.genericCost
         val requiredByTypes = mutableMapOf<Int, Int>()
         var lifeShards = 0
+        var snowShards = 0
         for (shard in cost) {
             when {
                 shard == ManaCostShard.X -> Unit
@@ -54,6 +59,10 @@ internal object ManaAffordabilityBound {
                 // Once life runs out, the player still picks which symbols take life, so a
                 // remaining one needs some mana but no particular colour.
                 ActionManaCosts.isLifePayable(shard, player) -> required++
+                shard.isSnow -> {
+                    required++
+                    snowShards++
+                }
                 shard.isGeneric -> required++
                 else -> {
                     required++
@@ -62,6 +71,7 @@ internal object ManaAffordabilityBound {
             }
         }
         return required <= sources.sumOf { it.net } &&
+            snowShards <= sources.filter { it.snow }.sumOf { it.colored } &&
             requiredByTypes.all { (types, count) ->
                 count <= sources.filter { it.types and types != 0 }.sumOf { it.colored }
             }
@@ -77,7 +87,8 @@ internal object ManaAffordabilityBound {
             var floating = 0
             for (mana in player.manaPool) {
                 floating++
-                if (mana.meetsManaRestrictions(sa)) add(Source(mana.color.toInt().takeIf { it != 0 } ?: ManaAtom.COLORLESS, 1))
+                val types = payableTypes(sa, mana.sourceCard, mana.color.toInt().takeIf { it != 0 } ?: ManaAtom.COLORLESS)
+                if (types != 0 && mana.meetsManaRestrictions(sa)) add(Source(types, 1, snow = mana.isSnow))
             }
             val options =
                 (player.getCardsIn(ZoneType.Battlefield) + player.getCardsIn(ZoneType.Hand)).flatMap { manaAbilityOptions(it, sa, player) }
@@ -130,7 +141,12 @@ internal object ManaAffordabilityBound {
             // Mana this payment cannot spend adds no colour, though it may pay an activation.
             val live = unitOptions.filter { it in usable && it.source.colored > 0 }.map { it.source }
             if (live.isEmpty()) return@mapNotNull null
-            Source(live.fold(0) { acc, source -> acc or source.types }, live.maxOf { it.colored }, live.maxOf { it.net })
+            Source(
+                live.fold(0) { acc, source -> acc or source.types },
+                live.maxOf { it.colored },
+                live.maxOf { it.net },
+                live.any { it.snow },
+            )
         }
     }
 
@@ -156,9 +172,10 @@ internal object ManaAffordabilityBound {
             val activationMana = cost?.totalMana?.cmc ?: 0
             val count = activations(card, ability, player)
             val gross = perActivation.coerceAtLeast(1) * count
+            val payable = payableTypes(paying, card, types)
             val source =
-                if (mana.meetsManaRestrictions(paying)) {
-                    Source(types, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count)
+                if (payable != 0 && mana.meetsManaRestrictions(paying)) {
+                    Source(payable, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count, snow = card.isSnow)
                 } else {
                     Source(0, colored = 0, net = 0)
                 }
@@ -170,6 +187,16 @@ internal object ManaAffordabilityBound {
                 gross = gross,
                 activationMana = activationMana,
             )
+        }
+
+    /** The [types] of mana from [source] that [paying]'s spending restrictions let it spend. */
+    private fun payableTypes(
+        paying: SpellAbility,
+        source: Card,
+        types: Int,
+    ): Int =
+        ManaAtom.MANATYPES.fold(0) { acc, type ->
+            if (types and type.toInt() != 0 && paying.allowsPayingWithShard(source, type)) acc or type.toInt() else acc
         }
 
     /** Untapped repeatable sacrifice outlets may activate once per permanent they can sacrifice. */

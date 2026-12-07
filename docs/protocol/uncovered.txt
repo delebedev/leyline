@@ -402,7 +402,6 @@ SelectNReq.filtered-reveal
 SelectNReq.follows-state
 SelectNReq.mana-color
 SelectNReq.resp-domain
-SelectNReq.resp-empty-ok
 SelectNReq.trigger-order
 SelectNReq.trigger-order-arbitrary
 SelectNReq.weight-sentinels

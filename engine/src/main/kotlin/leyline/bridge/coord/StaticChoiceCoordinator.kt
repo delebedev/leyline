@@ -8,6 +8,7 @@ import forge.game.card.Card
 import forge.game.card.CardCollectionView
 import forge.game.player.PlayerController.BinaryChoiceType
 import forge.game.spellability.SpellAbility
+import forge.game.zone.ZoneType
 import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PromptOptionGap
@@ -18,7 +19,9 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.recordGapAnswer
 import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ConfirmActionPlan
+import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
+import leyline.game.mapping.ZoneIds
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
@@ -151,6 +154,42 @@ class StaticChoiceCoordinator(
             )
         return result.firstOrNull() == 0
     }
+
+    /** Asks which of [plan]'s zones, belonging to [searcher], to search. */
+    fun chooseSearchZones(
+        plan: ConfirmActionPlan.SearchZones,
+        searcher: SeatId,
+    ): Set<ZoneType> {
+        val zones = plan.zones
+        val selected =
+            requestChoice(
+                PromptRequest(
+                    promptType = "choose_zones",
+                    message = "Select zones to search",
+                    options = zones.map { it.translatedName },
+                    min = if (plan.optional) 0 else 1,
+                    max = zones.size,
+                    defaultIndex = 0,
+                    route = PromptRouteResolver.resolve(PromptSemantic.SearchZoneChoice),
+                    sourceEntityId = plan.sourceEntityId,
+                    staticOptionIds = zones.map { zoneId(it, searcher) },
+                ),
+            )
+        return selected.mapNotNull(zones::getOrNull).toSet()
+    }
+
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only these zones are searched alongside the library.
+    private fun zoneId(
+        zone: ZoneType,
+        seat: SeatId,
+    ): Int =
+        when (zone) {
+            ZoneType.Library -> ZoneIds.libraryOf(seat)
+            ZoneType.Graveyard -> ZoneIds.graveyardOf(seat)
+            ZoneType.Hand -> ZoneIds.handOf(seat)
+            ZoneType.Sideboard -> ZoneIds.sideboardOf(seat)
+            else -> error("No searchable zone ID for $zone")
+        }
 
     /**
      * Asks whether [bidder] tops the high [bid] in a life-bidding round. Forge asks every

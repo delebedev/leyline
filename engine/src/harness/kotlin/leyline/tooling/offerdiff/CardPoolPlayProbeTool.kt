@@ -1,11 +1,15 @@
 package leyline.tooling.offerdiff
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.LoggerContext
 import forge.game.zone.ZoneType
 import leyline.tooling.knowngaps.KnownGapList
 import leyline.tooling.simclient.SimClientCardCatalog
 import leyline.tooling.simclient.mapToJson
 import leyline.tooling.simclient.openSimClientCardRepository
 import leyline.tooling.simclient.simJsonString
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -34,6 +38,7 @@ internal object CardPoolPlayProbeTool {
                 return usageError(ex)
             }
         options.outDir.mkdirs()
+        if (!options.verbose) quietLogs()
         val repository = openSimClientCardRepository(options.catalog, System.getenv("LEYLINE_CARD_DB"))
         val probe = CardPoolPlayProbe(repository)
         val states = probe.poolStates(options.cards, options.zones) + options.states
@@ -70,6 +75,12 @@ internal object CardPoolPlayProbeTool {
         return !report.failed
     }
 
+    /** Logs at WARN: the rows' own findings carry what a run reports, and a game's debug log is large. */
+    private fun quietLogs() {
+        val context = LoggerFactory.getILoggerFactory() as? LoggerContext ?: return
+        context.getLogger(Logger.ROOT_LOGGER_NAME).level = Level.WARN
+    }
+
     private fun usageError(ex: RuntimeException): Int {
         System.err.println("play-probe: ${ex.message}")
         System.err.println(USAGE)
@@ -84,6 +95,7 @@ internal object CardPoolPlayProbeTool {
         val outDir: File,
         val strict: Boolean = false,
         val knownGaps: File? = null,
+        val verbose: Boolean = false,
     )
 
     private fun parse(args: List<String>): Options? {
@@ -94,12 +106,18 @@ internal object CardPoolPlayProbeTool {
         var outDir = File("engine/build/play-probe")
         var strict = false
         var knownGaps: File? = null
+        var verbose = false
         var i = 0
         while (i < args.size) {
             val value = { requireNotNull(args.getOrNull(i + 1)) { "missing value for ${args[i]}" } }
             when (args[i]) {
                 "--strict" -> {
                     strict = true
+                    i += 1
+                    continue
+                }
+                "--verbose" -> {
+                    verbose = true
                     i += 1
                     continue
                 }
@@ -122,7 +140,7 @@ internal object CardPoolPlayProbeTool {
             i += 2
         }
         require(cards.isNotEmpty() || states.isNotEmpty()) { "no cards given: use --cards, --cards-file or --states-file" }
-        return Options(cards.distinct(), states.distinct(), zones, catalog, outDir, strict, knownGaps)
+        return Options(cards.distinct(), states.distinct(), zones, catalog, outDir, strict, knownGaps, verbose)
     }
 
     private fun readLines(
@@ -238,5 +256,6 @@ internal object CardPoolPlayProbeTool {
   --card-catalog <client|forge>  Card identities; defaults to the native client catalog.
   --out-dir <path>          Output directory; default engine/build/play-probe.
   --strict                  Fail on any finding.
+  --verbose                 Log at the configured level; by default the run logs at WARN.
   --known-gaps <path>       Strict, but accept the findings the file lists; fail on a listed finding that no longer reproduces."""
 }

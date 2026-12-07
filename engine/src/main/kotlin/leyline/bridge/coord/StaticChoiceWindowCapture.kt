@@ -14,7 +14,7 @@ internal object StaticChoiceWindowCapture {
         val route = request.route as? ResolvedPromptRoute.StaticChoice ?: error("StaticChoice route required")
         val allowedLists =
             when (route.descriptor.kind) {
-                StaticChoiceKind.Named, StaticChoiceKind.Dungeon, StaticChoiceKind.DungeonRoom -> setOf(null)
+                StaticChoiceKind.Named, StaticChoiceKind.Dungeon, StaticChoiceKind.DungeonRoom, StaticChoiceKind.Zone -> setOf(null)
                 StaticChoiceKind.Color -> setOf(StaticList.Colors, StaticList.CardColors)
                 StaticChoiceKind.Subtype -> setOf(StaticList.SubTypes)
                 StaticChoiceKind.CardType -> setOf(StaticList.CardTypes)

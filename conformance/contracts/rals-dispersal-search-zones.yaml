@@ -1,0 +1,22 @@
+# protocol: SelectNReq.search-zones
+name: Ral's Dispersal asks one zone choice over the library and graveyard
+scenario: {suite: resolution-choice, id: rals-dispersal-search-zones}
+frames:
+  - id: zones
+    events:
+      - id: zones
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 111
+          raw.selectNReq.context: Resolution
+          raw.selectNReq.listType: Dynamic
+          raw.selectNReq.idType: ZoneInstanceId
+          raw.selectNReq.ids: [32, 33]
+          raw.selectNReq.minSel: 0
+          raw.selectNReq.maxSel: 2
+counts:
+  - match: {type: SelectNReq, lane: prompt, fields: {raw.selectNReq.idType: ZoneInstanceId}}
+    exactly: 1
+  - match: {type: OptionalActionMessage, lane: prompt}
+    exactly: 0

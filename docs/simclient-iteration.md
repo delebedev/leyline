@@ -358,8 +358,12 @@ decision that ran out of time, and on each stream check violation, logged
 error, unnamed automatic answer (a policy default, or a fallback outside the
 game thread or inside a non-interactive scope, that no rule names), prompt
 option gap or ability identity mismatch whose count grew after the first
-window, and on an unnamed offer difference the first window did not have. A play Forge allows that the window does not
-offer is the offer diff's finding. Results go to `engine/build/play-probe/`.
+window, and on an unnamed offer difference the first window did not have. A
+stream check violation's detail is the checker's message. Each row shuts its
+game down and waits for the engine thread to end; one still running is a
+`Runaway` finding. A play Forge allows that the window does not
+offer is the offer diff's finding. The run logs at WARN unless `--verbose`.
+Results go to `engine/build/play-probe/`.
 
 A companion state is one line, `<card>[|<modifier>...] :: <zone>`, followed by
 `:: <puzzle key>=<card>;<card>` fields that put cards before the board's own

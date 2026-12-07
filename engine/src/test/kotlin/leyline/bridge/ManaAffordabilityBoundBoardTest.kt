@@ -1,6 +1,9 @@
 package leyline.bridge
 
+import forge.card.MagicColor
+import forge.game.ability.ApiType
 import forge.game.cost.Cost
+import forge.game.mana.Mana
 import forge.game.zone.ZoneType
 import io.kotest.matchers.shouldBe
 import leyline.testkit.BoardTest
@@ -38,6 +41,69 @@ class ManaAffordabilityBoundBoardTest :
             ManaAffordabilityBound.allows(spell, board.human) shouldBe true
         }
 
+        for ((chosen, allowed) in listOf("blue" to true, "red" to false)) {
+            test("a chosen-colour restriction counts Islands when $chosen is chosen: $allowed") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Throne of Eldraine", player, ZoneType.Battlefield)
+                        repeat(3) { addCard("Island", player, ZoneType.Battlefield) }
+                    }
+                val throne = board.human.battlefield.card("Throne of Eldraine")
+                throne.setChosenColors(listOf(chosen))
+                val draw = throne.spellAbilities.single { it.api == ApiType.Draw }
+                draw.activatingPlayer = board.human
+                ManaAffordabilityBound.allows(draw, board.human) shouldBe allowed
+            }
+        }
+
+        for (case in listOf(
+            SnowCase("Snow-Covered Forest", floating = false, allowed = true),
+            SnowCase("Snow-Covered Forest", floating = true, allowed = true),
+            SnowCase("Forest", floating = false, allowed = false),
+        )) {
+            test("a snow cost with two ${case.land}s${if (case.floating) " as floating mana" else ""} passes the bound: ${case.allowed}") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Icehide Troll", player, ZoneType.Battlefield)
+                        repeat(2) {
+                            val source = addCard(case.land, player, ZoneType.Battlefield)
+                            if (case.floating) {
+                                source.setTapped(true)
+                                player.manaPool.addMana(Mana(MagicColor.GREEN, source, null, player))
+                            }
+                        }
+                    }
+                val ability =
+                    board.human.battlefield
+                        .card("Icehide Troll")
+                        .spellAbilities
+                        .single { it.api == ApiType.Pump }
+                ability.activatingPlayer = board.human
+                ManaAffordabilityBound.allows(ability, board.human) shouldBe case.allowed
+            }
+        }
+
+        for ((land, allowed) in listOf("Forest" to true, "Temple Garden" to false)) {
+            test("floating mana from $land counts under a basic-lands-only restriction: $allowed") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Imperiosaur", player, ZoneType.Hand)
+                        repeat(4) {
+                            val source = addCard(land, player, ZoneType.Battlefield)
+                            source.setTapped(true)
+                            player.manaPool.addMana(Mana(MagicColor.GREEN, source, null, player))
+                        }
+                    }
+                board.game.action.checkStaticAbilities()
+                val spell =
+                    board.human.hand
+                        .card("Imperiosaur")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+                ManaAffordabilityBound.allows(spell, board.human) shouldBe allowed
+            }
+        }
+
         for (
         case in
         listOf(
@@ -54,6 +120,9 @@ class ManaAffordabilityBoundBoardTest :
             BoundCase("Vampire Nighthawk", listOf("K'rrik, Son of Yawgmoth", "Swamp"), true),
             BoundCase("Sign in Blood", listOf("K'rrik, Son of Yawgmoth"), false, life = 3),
             BoundCase("Sign in Blood", listOf("K'rrik, Son of Yawgmoth"), true, life = 4),
+            // A static spending restriction: only mana from basic lands.
+            BoundCase("Imperiosaur", List(4) { "Forest" }, true),
+            BoundCase("Imperiosaur", List(4) { "Temple Garden" }, false),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {
@@ -80,4 +149,10 @@ private data class BoundCase(
     val battlefield: List<String>,
     val allowed: Boolean,
     val life: Int = 20,
+)
+
+private data class SnowCase(
+    val land: String,
+    val floating: Boolean,
+    val allowed: Boolean,
 )

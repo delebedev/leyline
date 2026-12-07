@@ -58,6 +58,11 @@ enum class AutomaticAnswerRule(
         "topping your own high bid only raises what you pay; the bid stands and the other bidders are asked",
     ),
 
+    /** A per-zone question of a search over the library and alternative zones. */
+    SearchZonesChosen(
+        "the player chose the zones to search in one zone choice; this question is part of that choice",
+    ),
+
     /** A confirmation inside the free cast of a Paradigm copy. */
     ParadigmCopyCast(
         "the copy is cast through its own cast presentation; this confirmation is part of that cast",

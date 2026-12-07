@@ -5,6 +5,12 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import leyline.bridge.handoff.InteractivePromptBridge
+import leyline.bridge.handoff.PromptOptionGap
+import leyline.bridge.handoff.PromptRequest
+import leyline.bridge.handoff.PromptSemantic
+import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.recordGapAnswer
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.BoardTest
 import java.util.concurrent.TimeUnit
@@ -36,5 +42,35 @@ class GameLoopControllerTest :
             while (controller.isRunning && System.nanoTime() < deadline) Thread.onSpinWait()
             val failure = controller.failure.shouldBeInstanceOf<PlaybackTerminalFailure>()
             failure.cause shouldBe cause
+        }
+
+        test("shutdown ends an engine thread that ignores interrupts and keeps answering through its prompt bridge") {
+            val board = startPuzzleAtMain1FromResource("test-puzzles/lands-only.pzl")
+            board.bridge.teardownResources()
+            val bridge = InteractivePromptBridge(timeoutMs = null)
+            val loop = GameLoopController(board.game, promptBridges = listOf(bridge))
+            val request =
+                PromptRequest(
+                    promptType = "choose_cards",
+                    message = "Choose cards (Land)",
+                    options = listOf("Island"),
+                    route = ResolvedPromptRoute.ModalChoice(PromptSemantic.Generic),
+                )
+            // An effect Forge re-asks forever, answered empty each time; clearing the flag hides the interrupt.
+            loop.launchGameThread("game-loop-test") {
+                while (true) {
+                    bridge.recordGapAnswer(request, PromptOptionGap.HiddenCandidates, listOf(0), emptyList())
+                    Thread.interrupted()
+                }
+            }
+            val engine = checkNotNull(loop.getEngineThread())
+
+            loop.shutdown()
+            engine.join(2_000)
+
+            assertSoftly {
+                engine.isAlive shouldBe false
+                loop.failure.shouldBeNull()
+            }
         }
     })

@@ -103,6 +103,9 @@ object PromptIds {
 
     const val SELECT_N = 1243
 
+    /** "Select zones to search." — the zone choice of a search over several of the searcher's zones. */
+    const val SELECT_ZONES_TO_SEARCH = 111
+
     /** Mutate target group — "Target a non-Human creature you own." */
     const val MUTATE_TARGET = 141
 

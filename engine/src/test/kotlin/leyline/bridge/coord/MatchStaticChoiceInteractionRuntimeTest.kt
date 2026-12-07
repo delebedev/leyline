@@ -4,6 +4,7 @@ import forge.card.ColorSet
 import forge.card.MagicColor
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
@@ -22,6 +23,7 @@ import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.annotations
@@ -587,7 +589,7 @@ class MatchStaticChoiceInteractionRuntimeTest :
             }
         }
 
-        test("timeout uses the configured original default index and retires the window") {
+        test("timeout uses the configured original default index, or declines an optional zone search, and retires the window") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
@@ -598,14 +600,29 @@ class MatchStaticChoiceInteractionRuntimeTest :
                     it.runtimeBindings = coordinator.prompts.bindings(SeatId(1))
                 }
             val result = prompt.requestStaticChoice(request(board, case, source = null, defaultIndex = 1))
+            val optionalColor = prompt.requestStaticChoice(request(board, case, source = null, min = 0, max = 2, defaultIndex = 1))
+            val optionalZones =
+                prompt.requestStaticChoice(
+                    PromptRequest(
+                        promptType = "choose_zones",
+                        message = "Select zones to search",
+                        options = listOf("Library", "Graveyard"),
+                        min = 0,
+                        max = 2,
+                        route = PromptRouteResolver.resolve(PromptSemantic.SearchZoneChoice),
+                        staticOptionIds = listOf(ZoneIds.P1_LIBRARY, ZoneIds.P1_GRAVEYARD),
+                    ),
+                )
 
             assertSoftly {
                 result shouldContainExactly listOf(1)
+                withClue("an optional color choice keeps its default") { optionalColor shouldContainExactly listOf(1) }
+                withClue("an optional zone search declines on timeout") { optionalZones shouldBe emptyList() }
                 signal.awaitSignal(3_000) shouldBe true
                 coordinator.staticChoices
                     .current()
                     .shouldBeNull()
-                coordinator.drain(SeatId(1)).single().any { it.hasSelectNReq() } shouldBe true
+                coordinator.drain(SeatId(1)).map { batch -> batch.count { it.hasSelectNReq() } } shouldBe listOf(1, 1, 1)
             }
         }
     })

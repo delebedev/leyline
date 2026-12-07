@@ -1,6 +1,7 @@
 package leyline.bridge.handoff
 
 import org.slf4j.LoggerFactory
+import java.util.concurrent.CancellationException
 
 private val log = LoggerFactory.getLogger(PromptHistory::class.java)
 
@@ -46,6 +47,7 @@ internal class PromptHistory(
         outcome: PromptCallStatus,
         result: List<Int>,
     ) {
+        checkNotStopped()
         val record =
             PromptRecord(
                 promptType = request.promptType,
@@ -73,21 +75,25 @@ internal class PromptHistory(
         }
     }
 
+    @Volatile private var stoppedThread: Thread? = null
+
+    /** Makes every later call on [thread] throw [CancellationException]; see [InteractivePromptBridge.stop]. */
+    fun stop(thread: Thread?) {
+        stoppedThread = thread
+    }
+
+    fun checkNotStopped() {
+        val stopped = stoppedThread ?: return
+        if (Thread.currentThread() === stopped) throw CancellationException("game loop shut down")
+    }
+
     fun recordGap(
         request: PromptRequest,
         gap: PromptOptionGap,
         optionIndices: List<Int>,
         detail: String? = null,
     ) {
-        log.warn(
-            "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
-            gap,
-            request.promptType,
-            request.route.semantic,
-            request.message,
-            optionIndices.map { request.options.getOrNull(it) },
-            detail,
-        )
+        checkNotStopped()
         val record =
             PromptOptionGapRecord(
                 gap = gap,
@@ -99,14 +105,32 @@ internal class PromptHistory(
                 callerFrames = forgeCallerFrames(),
                 detail = detail,
             )
-        synchronized(entries) {
-            if (gapEntries.size >= defaultCapacity) {
-                gapEntries.removeFirst()
-                droppedGapCount++
+        // An effect Forge re-asks in a loop repeats one gap; it is logged once.
+        val repeated =
+            synchronized(entries) {
+                val repeated = gapEntries.lastOrNull()?.sameGap(record) == true
+                if (gapEntries.size >= defaultCapacity) {
+                    gapEntries.removeFirst()
+                    droppedGapCount++
+                }
+                gapEntries.addLast(record)
+                repeated
             }
-            gapEntries.addLast(record)
+        if (!repeated) {
+            log.warn(
+                "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
+                gap,
+                request.promptType,
+                request.route.semantic,
+                request.message,
+                optionIndices.map { request.options.getOrNull(it) },
+                detail,
+            )
         }
     }
+
+    /** Two gaps are the same when they differ at most in caller frames. */
+    private fun PromptOptionGapRecord.sameGap(other: PromptOptionGapRecord): Boolean = copy(callerFrames = other.callerFrames) == other
 
     fun clear() {
         synchronized(entries) {

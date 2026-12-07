@@ -82,7 +82,8 @@ class GameLoopController(
         }
     }
 
-    private fun launchGameThread(
+    /** Runs [block] as this game's engine thread; internal so tests can run a loop of their own. */
+    internal fun launchGameThread(
         name: String,
         block: () -> Unit,
     ) {
@@ -148,6 +149,7 @@ class GameLoopController(
 
         actionBridges.forEach { it.cancelPending() }
         mulliganBridges.forEach { it.cancelPending() }
+        promptBridges.forEach { it.stop(gameThread) }
         gameThread?.interrupt()
 
         try {
@@ -155,6 +157,7 @@ class GameLoopController(
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
+        if (gameThread?.isAlive == true) log.warn("Game loop thread for game ${game.id} still running after shutdown")
         gameThread = null
     }
 

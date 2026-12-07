@@ -203,6 +203,9 @@ enum class StaticChoiceKind {
     Subtype,
     CardType,
     Parity,
+
+    /** Zones offered by protocol zone ID. */
+    Zone,
 }
 
 data class StaticChoicePromptRoute(
@@ -351,6 +354,7 @@ object PromptRouteResolver {
                 staticChoice(semantic, StaticChoiceKind.CardType)
             PromptSemantic.StaticParityChoice ->
                 staticChoice(semantic, StaticChoiceKind.Parity)
+            PromptSemantic.SearchZoneChoice -> staticChoice(semantic, StaticChoiceKind.Zone)
             PromptSemantic.SelectNCostSacrifice -> payCosts(semantic, PayCostsRouteKind.Sacrifice, "sacrifice")
             PromptSemantic.SelectNCostExileFromGrave ->
                 payCosts(semantic, PayCostsRouteKind.SelectCostExileFromGrave, "exile-from-grave")

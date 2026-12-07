@@ -19,7 +19,7 @@ is `SelectionContext_TriggeredAbility`, `Static` is `SelectionListType_Static`.
 |---|---|---|---|---|
 | Trigger ordering | `TriggeredAbility` | `Stacking` | `Dynamic` | Pending ability instance IDs |
 | Turn-based discard | `Discard` | `TurnBased` | `Dynamic` | Hand object instance IDs |
-| Resolution choice | `Resolution` | `Resolution` | `Dynamic`, `Static` or `StaticSubset` | Objects, enum values, definition IDs or prompt-bound values |
+| Resolution choice | `Resolution` | `Resolution` | `Dynamic`, `Static` or `StaticSubset` | Objects, enum values, definition IDs, zone IDs or prompt-bound values |
 | Mana color choice | `ManaFromAbility` | `Resolution` | `Static` | `StaticList_Colors` values |
 
 ## Request
@@ -41,7 +41,7 @@ selection.
 | `context`, `optionContext` | Together identify the family. |
 | `listType` | `Dynamic` (values computed for this decision), `Static` (a fixed list) or `StaticSubset` (allowed members of a fixed enum list). |
 | `ids` | The offered values, in the domain named by `staticList` or `idType`. Not always instance IDs. |
-| `idType` | How `ids` are read when no `staticList` is set: `InstanceId`, `CardGrpId`, `AbilityGrpId` or `PromptParameterIndex`. |
+| `idType` | How `ids` are read when no `staticList` is set: `InstanceId`, `CardGrpId`, `AbilityGrpId`, `ZoneInstanceId` or `PromptParameterIndex`. |
 | `staticList` | The enum list that supplies the domain, for example `StaticList_Colors`. |
 | `sourceId` | The object whose effect asks for the choice, on source-backed branches. |
 | `prompt` | Labels the choice inside the selection. Separate from the outer prompt. |
@@ -58,6 +58,7 @@ selection.
 | Restricted enum list | `StaticSubset`, `staticList`, allowed enum values in `ids`, no `idType` | Selected enum values |
 | Definitions | `Dynamic`, `idType=CardGrpId` or `AbilityGrpId` | Selected definition IDs |
 | Prompt-bound values | `Dynamic`, `idType=PromptParameterIndex`, `ids` aligned with the inner prompt's parameters | Selected parameter indices |
+| Zones | `Dynamic`, `idType=ZoneInstanceId`, zone IDs in `ids` | Selected zone IDs |
 | Filtered reveal | Every seen object in `unfilteredIds`, legal subset in `ids` | Selected legal instance IDs |
 
 A filtered reveal lets the client show every looked-at or revealed card while
@@ -102,6 +103,12 @@ Family-specific steps:
 - Resolution choices: private or revealed candidates are projected to the
   chooser before the request. A look-and-pick effect can continue into
   `OrderReq` for the cards not chosen.
+- Zone choice: an effect that searches "your library and/or graveyard" (or
+  hand) asks which of those zones to search before any card is offered. The
+  search that follows covers exactly the selected zones; selecting none
+  searches nothing. The Arena client shows one button per zone and submits
+  one zone per click, even when `maxSel` allows more; with `minSel` `0` it
+  also offers Decline, which sends an empty selection.
 
 ## Contract
 
@@ -150,6 +157,14 @@ The response rule shared by every request applies here:
   `selectNResp` `MUST` be treated as a successful answer selecting nothing,
   not as a cancellation or an error, whenever selecting nothing is within the
   bounds.
+- <a id="SelectNReq.search-zones"></a>**SelectNReq.search-zones.**
+  *(provisional; for a "may search" effect over the searcher's library and
+  other zones)* The choice of zones `MUST` be one `SelectNReq` with
+  `Resolution` contexts, `listType=Dynamic`, `idType=ZoneInstanceId` and the
+  searcher's candidate zone IDs in `ids`, with outer prompt `111` carrying the
+  source card as `CardId`. `minSel` `MUST` be `0` and `maxSel` the number of
+  offered zones; an empty response declines the search. The server `MUST NOT`
+  ask a separate yes/no question for each zone.
 - <a id="SelectNReq.weight-sentinels"></a>**SelectNReq.weight-sentinels.**
   *(provisional)* On resolution requests with no weight constraint,
   `minWeight` and `maxWeight` `MUST` be the signed 32-bit minimum and
@@ -175,3 +190,6 @@ The response rule shared by every request applies here:
   `SelectNReq` at all?
 - Which mana-producing contexts besides a resolving mana ability use
   `ManaFromAbility`?
+- Does a zone choice for a search the player must make (no "may") set
+  `minSel` to `1`, and does its `sourceId` name the resolving ability or the
+  card?

@@ -4,6 +4,7 @@ import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.player.PlayerActionConfirmMode
 import forge.game.spellability.SpellAbility
+import forge.game.zone.ZoneType
 import forge.util.Localizer
 import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.PromptRouteResolver
@@ -30,6 +31,19 @@ sealed interface ConfirmActionPlan {
         val logContext: String,
         val customPromptId: Int? = null,
     ) : ConfirmActionPlan
+
+    /**
+     * A search of the library and/or [alternatives] (`OriginAlternative$`), asked as one zone
+     * choice instead of Forge's run of per-zone questions; [SearchZoneRun] answers the rest
+     * of the run. The player must pick a zone unless the search is [optional].
+     */
+    data class SearchZones(
+        val alternatives: List<ZoneType>,
+        val optional: Boolean,
+        val sourceEntityId: Int?,
+    ) : ConfirmActionPlan {
+        val zones: List<ZoneType> get() = listOf(ZoneType.Library) + alternatives
+    }
 
     sealed interface Choice : ConfirmActionPlan {
         val options: List<String>
@@ -59,7 +73,9 @@ sealed interface ConfirmActionPlan {
  *
  * Every confirmation is asked unless it matches an [AutomaticAnswerRule]. Yes/No
  * confirmations ask through the optional-action gate; Forge's own labels ask as a
- * named choice.
+ * named choice. The first question of a search over the library and alternative zones
+ * asks one zone choice ([ConfirmActionPlan.SearchZones]); its later questions never
+ * reach the planner.
  */
 object ConfirmActionPlanner {
     @Suppress("CyclomaticComplexMethod")
@@ -76,6 +92,14 @@ object ConfirmActionPlanner {
                 ConfirmActionPlan.Automatic(AutomaticAnswerRule.ParadigmCopyCast)
             mode == PlayerActionConfirmMode.ChangeZoneToAltDestination && hostCard?.isRealCommander == true ->
                 ConfirmActionPlan.CommanderReturn(hostCard)
+            mode == PlayerActionConfirmMode.ChangeZoneFromAltSource &&
+                sa?.hasParam("OriginAlternative") == true &&
+                ForgeMessages.isSearchLibrary(message) ->
+                ConfirmActionPlan.SearchZones(
+                    ZoneType.listValueOf(sa.getParam("OriginAlternative")),
+                    sa.hasParam("Optional"),
+                    hostCard?.id?.takeIf { it > 0 },
+                )
             mode == PlayerActionConfirmMode.ChangeZoneGeneral && ForgeMessages.isCancelSearch(message) ->
                 ConfirmActionPlan.Automatic(AutomaticAnswerRule.SearchSelectionSubmitted)
             cardToShow != null && mode == null && ForgeMessages.precedesOptionalCast(message) ->
@@ -118,6 +142,10 @@ object ConfirmActionPlanner {
 /** Recognizes Forge confirmation messages by their localized templates. */
 internal object ForgeMessages {
     fun isCancelSearch(message: String?): Boolean = matches(message, "lblCancelSearchUpToSelectNumCards")
+
+    /** The first question of a search with alternative zones: whether to search the library. */
+    fun isSearchLibrary(message: String?): Boolean =
+        message != null && message.startsWith(Localizer.getInstance().getMessage("lblSearchLibrary"))
 
     /** Play-effect and Discover confirmations that Forge follows with `playSaFromPlayEffect`. */
     fun precedesOptionalCast(message: String?): Boolean =
