@@ -56,8 +56,12 @@ def describe(name, base, head):
         a, b = base.read_text().splitlines(), head.read_text().splitlines()
         first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
         print(f"{name}: same messages, log differs at line {first + 1} ({len(a)} base, {len(b)} head lines)")
-        for side, lines_ in (("base", a), ("head", b)):
-            print(f"    {side}: " + (lines_[first][:400] if first < len(lines_) else "<end of log>"))
+        x, y = (a[first] if first < len(a) else ""), (b[first] if first < len(b) else "")
+        col = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
+        start = max(0, col - 80)
+        for side, line in (("base", x), ("head", y)):
+            shown = line[start : col + 240] if line else "<end of log>"
+            print(f"    {side} (from column {start + 1}): {shown}")
         return
     first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     print(f"{name}: differs at message {first} ({len(a)} base, {len(b)} head messages)")
