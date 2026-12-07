@@ -69,6 +69,16 @@ class OfferDiffTest :
                 listOf(OfferDiffBucket.EnumerationGap to OfferDiffRule.NoPayableAdditionalCost)
         }
 
+        test("a spell a can't-be-cast restriction forbids is a named enumeration gap") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    repeat(3) { addCard("Island", human, ZoneType.Battlefield) }
+                    addCard("Illusory Angel", human, ZoneType.Hand)
+                }
+            val angel = board.offerDiff().filter { it.card == "Illusory Angel" }
+            angel.map { it.bucket to it.rule } shouldBe listOf(OfferDiffBucket.EnumerationGap to OfferDiffRule.IllegalOnStack)
+        }
+
         test("a play missing from the candidates is an enumeration gap and one the projection drops is a projection drop") {
             val board =
                 startWithBoard { _, human, _ ->

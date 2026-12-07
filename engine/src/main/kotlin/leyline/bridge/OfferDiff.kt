@@ -417,7 +417,10 @@ data class OfferDiffEntry(
     val unaffordable: Boolean = false,
     val castFaceDown: Boolean = false,
     val turnFaceUp: Boolean = false,
-    /** A spell whose cast permission Forge checks only once it is on the stack, and that would fail that check now. */
+    /**
+     * A spell that would fail a check Forge makes only once the cast has started: a cast permission
+     * valid only for some stack state, or a can't-be-cast restriction.
+     */
     val illegalOnStack: Boolean = false,
     /** A spell whose required additional costs all are unpayable now. */
     val noPayableAdditionalCost: Boolean = false,

@@ -123,6 +123,35 @@ class PriorityActionCandidatesTest :
                 }
             }
         }
+        test("Illusory Angel is offered once another spell was cast this turn") {
+            lateinit var angel: forge.game.card.Card
+            val board =
+                startWithBoard { game, human, _ ->
+                    angel = addCard("Illusory Angel", human, ZoneType.Hand)
+                    val opt = addCard("Opt", human, ZoneType.Graveyard)
+                    repeat(3) { addCard("Island", human, ZoneType.Battlefield) }
+                    game.stack.spellsCastThisTurn.add(opt.firstSpellAbility.also { it.setActivatingPlayer(human) })
+                }
+            PriorityActionCandidates
+                .query(board.game, board.human)
+                .forCard(angel)
+                .casts
+                .shouldHaveSize(1)
+        }
+        test("an X spell stays offered when some X passes a can't-be-cast restriction") {
+            lateinit var serpent: forge.game.card.Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    serpent = addCard("Stonecoil Serpent", human, ZoneType.Hand)
+                    repeat(2) { addCard("Island", human, ZoneType.Battlefield) }
+                    addCard("Void Winnower", ai, ZoneType.Battlefield)
+                }
+            PriorityActionCandidates
+                .query(board.game, board.human)
+                .forCard(serpent)
+                .casts
+                .shouldHaveSize(1)
+        }
         for (spell in listOf("Counterspell", "Murder", "Bone Splinters", "Run Away Together")) {
             test("unavailable targets or sacrifice material do not hold priority: $spell") {
                 val board =

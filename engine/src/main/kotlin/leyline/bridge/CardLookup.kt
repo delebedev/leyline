@@ -185,33 +185,32 @@ private fun additionalCostOptions(
 
 /**
  * Checks Forge makes only once a cast has started, so its castable lists skip them: a cast
- * permission valid only for some stack state ([permitsFixedCostSpell]) and "can't be cast"
- * restrictions, from the spell itself or any other permanent. A cast failing either would be
- * offered and then refused.
+ * permission valid only for some stack state (`ValidAfterStack`, such as a mana value condition)
+ * and "can't be cast" restrictions, from the spell itself or any other permanent. A cast failing
+ * either would be offered and then refused. Both read the spell as it would be on the stack, so
+ * an X spell, whose mana value depends on the X still to be chosen, is left to Forge's own check
+ * after X is announced.
  */
-internal fun passesCastStartChecks(ability: SpellAbility): Boolean = permitsFixedCostSpell(ability) && passesCantBeCast(ability)
+internal fun passesCastStartChecks(ability: SpellAbility): Boolean {
+    val permission = ability.hasParam("ValidAfterStack")
+    if (!ability.isSpell && !permission) return true
+    if (ability.hostCard.manaCost.countX() > 0 || ability.costHasManaX()) return true
+    val host = stackCopyOfHost(ability)
+    return (!permission || ability.copy(host, true).isLegalAfterStack) &&
+        (!ability.isSpell || ability.checkRestrictions(host, ability.activatingPlayer))
+}
 
-/** Forge's AI checks "can't be cast" restrictions on a stack copy of the host, before the cast moves it. */
-private fun passesCantBeCast(ability: SpellAbility): Boolean {
-    if (!ability.isSpell) return true
+/**
+ * The spell's host as it would be on the stack, as Forge's AI builds it before checking a cast:
+ * the face being cast, its mana value recomputed there, and the zone it is cast from.
+ */
+private fun stackCopyOfHost(ability: SpellAbility): Card {
     val card = ability.hostCard
     val host = CardCopyService.getLKICopy(ability.getAlternateHost(card) ?: card)
     host.setLKICMC(-1)
     host.setLastKnownZone(card.game.stackZone)
     host.setCastFrom(card.zone)
-    return ability.checkRestrictions(host, ability.activatingPlayer)
-}
-
-private fun permitsFixedCostSpell(ability: SpellAbility): Boolean {
-    if (!ability.hasParam("ValidAfterStack")) return true
-    val card = ability.hostCard
-    // X-dependent permissions remain with Forge's final validation after the player chooses X.
-    if (card.manaCost.countX() > 0 || ability.costHasManaX()) return true
-    // Stack mana value belongs to the selected face, independently of its payment cost.
-    val host = CardCopyService.getLKICopy(ability.getAlternateHost(card) ?: card)
-    host.setLKICMC(-1)
-    host.setLastKnownZone(card.game.stackZone)
-    return ability.copy(host, true).isLegalAfterStack
+    return host
 }
 
 private fun secondaryFaceSpellAbilities(card: Card): List<SpellAbility> {
