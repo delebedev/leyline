@@ -10,6 +10,5 @@ Catharsis | Hand | BoundOnly | Spell:Evoke {R/W}{R/W} (Evoke {R/W}{R/W} (You may
 Crabomination | Hand | BoundOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | no Swamp, no Swamp@1 #1207
 Crabomination | Hand | ExactOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | Swamp, Swamp@1 #1206
 Death Rattle | Hand | ExactOnly | Spell:Destroy {5}{B} (Destroy target non-green creature. It can't be regenerated.) | Swamp, Swamp@1 #1206
-Gitaxian Probe | Hand | BoundOnly | Spell:RevealHand {U/P} (Look at target player's hand.) | Plains@1, Swamp@1, Mountain@1, Forest@1, Wastes@1 #1116
 Lurrus of the Dream-Den | Command | BoundOnly | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1207
 Lurrus of the Dream-Den | Hand | BoundOnly | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1207

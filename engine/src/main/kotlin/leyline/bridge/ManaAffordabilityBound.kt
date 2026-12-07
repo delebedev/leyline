@@ -31,8 +31,8 @@ import forge.game.zone.ZoneType
  * total requirement is compared with the net mana those sources add. An announced
  * X is counted before cost reductions, as in payment; an unannounced X counts as
  * its minimum, usually zero. Symbols payable with life count as paid while the
- * player can pay 2 life for each of them; any beyond that need mana of some
- * colour.
+ * player can pay 2 life for each of them; any beyond that need mana of a colour
+ * one of them pays.
  *
  * A failed bound proves the cost unaffordable; a passing bound proves nothing.
  */
@@ -76,13 +76,17 @@ internal object ManaAffordabilityBound {
         val requiredByTypes = mutableMapOf<Int, Int>()
         var lifeShards = 0
         var snowShards = 0
+        // Every colour a life-payable symbol could need; which symbols take life is the player's pick.
+        val lifeTypes = cost.filter { ActionManaCosts.isLifePayable(it, player) }.fold(0) { acc, shard -> acc or shardTypes(shard) }
         for (shard in cost) {
             when {
                 shard == ManaCostShard.X -> Unit
                 ActionManaCosts.isLifePayable(shard, player) && player.canPayLife(2 * (lifeShards + 1), false, sa) -> lifeShards++
-                // Once life runs out, the player still picks which symbols take life, so a
-                // remaining one needs some mana but no particular colour.
-                ActionManaCosts.isLifePayable(shard, player) -> required++
+                // Once life runs out, a remaining symbol needs mana of a colour some life-payable symbol pays.
+                ActionManaCosts.isLifePayable(shard, player) -> {
+                    required++
+                    requiredByTypes.merge(lifeTypes, 1, Int::plus)
+                }
                 shard.isSnow -> {
                     required++
                     snowShards++

@@ -184,6 +184,11 @@ class ManaAffordabilityBoundBoardTest :
             BoundCase("Duress", listOf("Godless Shrine"), true),
             // A creature that taps for white still pays {G} by Convoke.
             BoundCase("Selfless Safewright", listOf("Avacyn's Pilgrim", "Avacyn's Pilgrim", "Plains", "Plains", "Plains"), true),
+            // A life-payable symbol that life cannot cover still needs its own colour.
+            BoundCase("Gitaxian Probe", listOf("Forest"), false, life = 1),
+            BoundCase("Gitaxian Probe", listOf("Island"), true, life = 1),
+            BoundCase("Sign in Blood", listOf("K'rrik, Son of Yawgmoth", "Forest"), false, life = 3),
+            BoundCase("Sign in Blood", listOf("K'rrik, Son of Yawgmoth", "Swamp"), true, life = 3),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {
