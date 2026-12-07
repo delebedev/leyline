@@ -8,7 +8,9 @@ entity: annotation/TappedUntappedPermanent
 
 `TappedUntappedPermanent` reports that a permanent changed between tapped and
 untapped (CR 110.5). The permanent's game object carries the resulting
-`isTapped` state; this row is the event.
+`isTapped` state; this row is the event. The permanent's last row in a GSM
+matches the `isTapped` its game object is left with, so a payment taken back
+in the same GSM announces no tap.
 
 ## Variants
 
@@ -52,6 +54,10 @@ publishes one row with `tapped` `1` for each attacker that taps.
   When a mana ability's cost taps its source, `affectorId` `MUST` be the
   instance in that activation's `AbilityInstanceCreated` `affectedIds`, and
   `affectedIds` `MUST` be that row's `affectorId`.
+- <a id="TappedUntappedPermanent.agrees-with-object"></a>**TappedUntappedPermanent.agrees-with-object.**
+  *(provisional)* For a permanent on the battlefield, the last row for it in a
+  GSM `MUST` carry a `tapped` value that matches the `isTapped` the recipient
+  holds for its game object once that GSM is applied.
 
 ## Open points
 

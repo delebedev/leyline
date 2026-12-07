@@ -6,4 +6,7 @@
 # A listed gap that the fixed-seed decks reach only through opponent timing needs a gate puzzle row.
 Slickshot Show-Off | Hand | ProjectionDrop | Ability | Ability {1}{R} #943
 Unholy Annex | Battlefield | OfferedNotInForge | UnlockDoor | Ability {3}{B}{B} #943
+Validation | object_id_changed_origin #1164
+Validation | submitted_targets_object #1163
+Validation | tapped_state_agrees #1162
 Virtue of Loyalty | Hand | EnumerationGap | Token | Spell {1}{W} #943

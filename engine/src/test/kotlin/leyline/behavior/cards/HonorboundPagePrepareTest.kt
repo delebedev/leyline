@@ -9,6 +9,8 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.game.annotations.AnnotationConstants
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
@@ -289,6 +291,12 @@ class HonorboundPagePrepareTest :
         session(
             "LoseDesignation transient fires when the prepared copy is cast",
             puzzleFile = "data/puzzles/honorbound-page-prepare.pzl",
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1161: the copy's cast update deletes the stack id it announces",
+                    InvariantCheck.SubmittedTargetsObject,
+                    InvariantCheck.ObjectIdChangedOrigin,
+                ),
         ) {
             castSpellByName("Honorbound Page")
             passUntilResolved()

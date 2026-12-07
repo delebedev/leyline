@@ -1,5 +1,6 @@
 package leyline.acceptance
 
+import leyline.game.bundle.InvariantCheck
 import org.yaml.snakeyaml.Yaml
 import java.nio.file.Files
 import java.nio.file.Path
@@ -67,7 +68,25 @@ object AcceptanceSuiteLoader {
                     ?.mapIndexed { gapIndex, gap -> gap as? String ?: error("$context.prompt_option_gaps[$gapIndex] must be a gap name") }
                     ?.toSet()
                     .orEmpty(),
+            streamCheckGaps =
+                map
+                    .optionalList("stream_check_gaps", context)
+                    ?.mapIndexed { gapIndex, gap -> parseStreamCheckGap(gap, "$context.stream_check_gaps[$gapIndex]") }
+                    ?.toMap()
+                    .orEmpty(),
         )
+    }
+
+    /** `<check id> #<issue>`: a stream check the scenario is known to fail, with the issue that tracks it. */
+    private fun parseStreamCheckGap(
+        raw: Any?,
+        context: String,
+    ): Pair<InvariantCheck, String> {
+        val text = raw as? String ?: error("$context must be '<check id> #<issue>'")
+        val (id, issue) = text.split(' ', limit = 2).let { it.first() to it.getOrNull(1).orEmpty().trim() }
+        val check = InvariantCheck.entries.firstOrNull { it.id == id } ?: error("$context names no stream check: $id")
+        require(STREAM_GAP_ISSUE.matches(issue)) { "$context must end in its issue, as '#<number>'" }
+        return check to "$issue: known $id gap"
     }
 
     @Suppress("CyclomaticComplexMethod")
@@ -614,3 +633,5 @@ private fun Map<String, Any?>.optionalList(
     val value = this[key] ?: return null
     return value as? List<Any?> ?: error("$context.$key must be a list")
 }
+
+private val STREAM_GAP_ISSUE = Regex("#\\d+")

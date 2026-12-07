@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
@@ -66,6 +68,11 @@ class BrawlCommanderPromptSessionTest :
         session(
             "commander return prompt uses zone-transfer optional action and cleans up accepted prompt object",
             puzzleFile = "data/puzzles/commander-return-self-bolt.pzl",
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1160: the return renames the commander from its ended id",
+                    InvariantCheck.ObjectIdChangedOrigin,
+                ),
         ) {
             val commanderName = "Arabella, Abandoned Doll"
             val oldIid = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
@@ -103,6 +110,11 @@ class BrawlCommanderPromptSessionTest :
         session(
             "commander return prompt retires the temporary prompt object after a declined response",
             puzzleFile = "data/puzzles/commander-return-self-bolt.pzl",
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1160: the return renames the commander from its ended id",
+                    InvariantCheck.ObjectIdChangedOrigin,
+                ),
         ) {
             val commanderName = "Arabella, Abandoned Doll"
             val oldIid = instanceIdOf(commanderName, zone = ZoneType.Battlefield)

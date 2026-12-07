@@ -150,10 +150,11 @@ Rows are grouped by family and sorted by entity name.
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
-| [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `implemented` |
+| [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `partial` |
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler` | `implemented` |
 | [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `compat-only` |
 | [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `compat-only` |
+| [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `partial` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `QualificationKind`, `QualificationType` | `partial` |
 | [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
@@ -161,7 +162,7 @@ Rows are grouped by family and sorted by entity name.
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
-| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline` | `implemented` |
+| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
@@ -206,7 +207,6 @@ the table above when its page is written.
 | `ObjectsToDistinguish` | — | `absent` |
 | `PermanentRegenerated` | — | `absent` |
 | `PlayerSelectingTargets` | `AnnotationBuilder.playerSelectingTargets` | emitted |
-| `PlayerSubmittedTargets` | `AnnotationBuilder.playerSubmittedTargets` | emitted |
 | `PowerToughnessModCreated` | `AnnotationBuilder.powerToughnessModCreated` | emitted |
 | `PredictedDirectDamage` | — | `absent` |
 | `RegeneratePending` | — | `absent` |
@@ -1356,6 +1356,16 @@ grouped by family, then by entity.
     ends it with `LayeredEffectDestroyed`.
   - Owner: `VehicleAttachContributor`
 
+#### ObjectIdChanged
+
+- **`diverges`** — [ObjectIdChanged.orig-not-ended](annotations/ObjectIdChanged.md#ObjectIdChanged.orig-not-ended) *(provisional statement)*
+  - Contract: `orig_id` never names an instance an earlier GSM retired.
+  - Leyline: renames a card from an id that already ended when a commander
+    returns to the command zone after dying and when a Paradigm original
+    moves after exiling itself (#1160), when a prepared copy is cast (#1161),
+    and, for the other seat, when a card cast from exile resolves (#1164).
+  - Owner: `ZoneTransferDetector`, `StateProjectionCompiler`
+
 #### PhasedIn
 
 - **`compat`** — [PhasedIn](annotations/PhasedIn.md), the entity
@@ -1374,6 +1384,17 @@ grouped by family, then by entity.
     object with `zoneId` `12` while keeping it in the battlefield zone. The
     contract for this shape is not established.
   - Owner: `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection`
+
+#### PlayerSubmittedTargets
+
+- **`diverges`** — [PlayerSubmittedTargets.object-held](annotations/PlayerSubmittedTargets.md#PlayerSubmittedTargets.object-held) *(provisional statement)*
+  - Contract: the named stack object exists once the GSM is applied.
+  - Leyline: names a stack instance the same GSM deletes when a prepared
+    copy is cast (#1161), and an instance the stack no longer lists for a
+    dies trigger staged while a cost sacrifices its source (#1163), and the
+    staged instance of some targeted activations that the same GSM replaces
+    (#1165).
+  - Owner: `StateProjectionCompiler`, `InstanceIdRegistry`
 
 #### Qualification
 
@@ -1444,6 +1465,15 @@ grouped by family, then by entity.
   - Contract: an object-scoped cue exists as `type` `3`.
   - Leyline: builds only `type` `1`.
   - Owner: `AnnotationBuilder.syntheticEvent`
+
+#### TappedUntappedPermanent
+
+- **`diverges`** — [TappedUntappedPermanent.agrees-with-object](annotations/TappedUntappedPermanent.md#TappedUntappedPermanent.agrees-with-object) *(provisional statement)*
+  - Contract: a battlefield permanent's last row in a GSM matches the
+    `isTapped` the recipient holds for it once the GSM is applied.
+  - Leyline: announces the source of mana from a triggered mana ability or
+    a Saga chapter as tapped, though it stays untapped (#1162).
+  - Owner: `GameEventCollector`
 
 #### TriggeringObject
 

@@ -51,6 +51,8 @@ scenarios:
     puzzle: paradigm-germination-live
     run: cast Germination Practicum, then cast its recurring copy during the next Main1 trigger
     expect: the Paradigm copy is offered in Main1, casts from exile for free, and self-exiles again
+    stream_check_gaps:
+      - "object_id_changed_origin #1160"
     steps:
       - expect:
           action: { type: cast, card: Germination Practicum }
@@ -1298,6 +1300,9 @@ scenarios:
     puzzle: honorbound-page-prepare
     run: cast Honorbound Page, then cast the prepared Forum's Favor copy from exile
     expect: Page enters prepared with an exile spell copy; casting the copy unprepares and buffs the target
+    stream_check_gaps:
+      - "submitted_targets_object #1161"
+      - "object_id_changed_origin #1161"
     steps:
       - expect:
           action: { type: cast, card: Honorbound Page }

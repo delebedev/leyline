@@ -16,6 +16,9 @@ enum class InvariantCheck(
     ZoneTransitionIdentity("zone_transition_identity"),
     ViewerIdentity("viewer_identity"),
     AnnotationDetailKeys("annotation_detail_keys"),
+    ObjectIdChangedOrigin("object_id_changed_origin"),
+    SubmittedTargetsObject("submitted_targets_object"),
+    TappedStateAgrees("tapped_state_agrees"),
 }
 
 /**

@@ -46,6 +46,12 @@ defined to hold an earlier identity, such as `ReplacementSourceZcid` on
 3. Later rows in that GSM name the object by `new_id`. A dependent
    `ZoneTransfer` follows the `ObjectIdChanged` in `annotations`.
 
+`orig_id` never names an ID that an earlier GSM to the recipient retired;
+within one GSM a chain may rename an ID that the same GSM introduced. An ID
+that has been retired stays retired: a later use of the same source, such
+as a second activation of one ability, is a new object with a new ID and no
+`ObjectIdChanged` from the ended one.
+
 A permanent spell that resolves onto the battlefield keeps its stack instance
 ID: its `ZoneTransfer` with `category` `Resolve` names the stack ID and no
 `ObjectIdChanged` accompanies it. A spell that resolves into any other zone,
@@ -71,6 +77,11 @@ from the state; it is not a rename.
 - <a id="ObjectIdChanged.limbo"></a>**ObjectIdChanged.limbo.**
   The GSM that carries an `ObjectIdChanged` row `MUST` list its `orig_id` in
   the Limbo zone's `objectInstanceIds`.
+- <a id="ObjectIdChanged.orig-not-ended"></a>**ObjectIdChanged.orig-not-ended.**
+  *(provisional)* An `ObjectIdChanged` row's `orig_id` `MUST NOT` name an
+  instance that an earlier GSM to the recipient retired, by listing it in
+  `diffDeletedInstanceIds` or in the Limbo zone, unless a later GSM listed it
+  in a zone other than Limbo again.
 - <a id="ObjectIdChanged.resolve-battlefield-keeps-id"></a>**ObjectIdChanged.resolve-battlefield-keeps-id.**
   A permanent spell that resolves onto the battlefield `MUST NOT` be renamed:
   its `Resolve` `ZoneTransfer` names the stack instance ID and no

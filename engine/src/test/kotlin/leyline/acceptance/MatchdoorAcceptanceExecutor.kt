@@ -10,6 +10,7 @@ import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.checkNoIndistinguishableOffers
@@ -42,6 +43,15 @@ class MatchdoorAcceptanceExecutor(
                 deckList = scenario.deckList,
                 opponentDeckList = scenario.opponentDeckList,
                 fullControl = scenario.fullControl,
+                validation =
+                    if (scenario.streamCheckGaps.isEmpty()) {
+                        InvariantSelection.protocolFacts()
+                    } else {
+                        InvariantSelection.protocolFactsExcept(
+                            scenario.streamCheckGaps.values.joinToString("; "),
+                            *scenario.streamCheckGaps.keys.toTypedArray(),
+                        )
+                    },
                 responseMode =
                     if (scenario.steps.any { it is OptionalActionStep || it is NumericInputStep || it is NameCardStep }) {
                         HeadlessResponseMode.PolicyVisible
