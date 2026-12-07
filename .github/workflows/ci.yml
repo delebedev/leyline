@@ -121,8 +121,8 @@ jobs:
             core.setOutput('run-heavy', 'true')
             core.info(`No successful PR run found for tree ${current.data.tree.sha}; run CI`)
 
-  gate:
-    name: Gate (fmt + unit + board + coverage)
+  gate-lint:
+    name: Gate lint (docs + ktlint + detekt)
     needs: plan
     # Docs-only PRs run only docs-lint here; annotation pages take the full Gate.
     # Forge is still checked out so forge/ references resolve as they do on main.
@@ -185,20 +185,75 @@ jobs:
         if: needs.plan.outputs.run-heavy == 'true'
         run: just install-forge
 
-      - name: Build
+      - name: Lint (docs + ktlint + detekt)
         if: needs.plan.outputs.run-heavy == 'true'
-        run: just build
-
-      - name: Test (unit + board)
-        if: needs.plan.outputs.run-heavy == 'true'
-        run: just test-gate
+        run: just test-gate-lint
 
       - name: Docs lint
         if: needs.plan.outputs.docs-only == 'true'
         run: just docs-lint
 
+  gate-tests:
+    name: Gate tests (unit + board + coverage)
+    needs: plan
+    if: needs.plan.outputs.run-heavy == 'true'
+    runs-on: ubuntu-24.04-arm
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+      LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
+
+      - name: Setup Maven
+        uses: stCarolas/setup-maven@v5
+        with:
+          maven-version: 3.9.9
+
+      - name: Setup just
+        uses: extractions/setup-just@v2
+
+      - name: Read Forge revision
+        id: forge-revision
+        run: echo "sha=$(git rev-parse HEAD:forge)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Forge Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LEYLINE_FORGE_M2_ROOT }}
+          key: forge-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.forge-revision.outputs.sha }}
+
+      - name: Install forge JARs
+        run: just install-forge
+
+      - name: Build
+        run: just build
+
+      - name: Test (unit + board)
+        run: just test-gate-tests
+
       - name: Upload test results
-        if: always() && needs.plan.outputs.run-heavy == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results-gate-attempt-${{ github.run_attempt }}
@@ -207,13 +262,31 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage
-        if: always() && needs.plan.outputs.run-heavy == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-gate-attempt-${{ github.run_attempt }}
           path: '**/build/reports/jacoco/**/jacocoTestReport.xml'
           if-no-files-found: ignore
           retention-days: 7
+
+  # Keeps the required check name; passes only when lint and tests passed.
+  # A docs-only pull request runs lint alone, so tests may be skipped there.
+  gate:
+    name: Gate (fmt + unit + board + coverage)
+    needs: [plan, gate-lint, gate-tests]
+    if: always() && (needs.plan.outputs.run-heavy == 'true' || needs.plan.outputs.docs-only == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require lint and tests
+        env:
+          LINT: ${{ needs.gate-lint.result }}
+          TESTS: ${{ needs.gate-tests.result }}
+          RUN_HEAVY: ${{ needs.plan.outputs.run-heavy }}
+        run: |
+          echo "lint: $LINT, tests: $TESTS"
+          test "$LINT" = success
+          if [ "$RUN_HEAVY" = true ]; then test "$TESTS" = success; else test "$TESTS" = skipped; fi
 
   extended-suite:
     name: Extended suite (${{ matrix.group }})
