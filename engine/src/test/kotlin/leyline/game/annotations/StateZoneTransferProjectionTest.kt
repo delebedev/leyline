@@ -44,7 +44,15 @@ class StateZoneTransferProjectionTest :
                             GameEvent.SpellCast(
                                 cardId = spellId,
                                 seatId = SeatId(1),
-                                manaPayments = listOf(GameEvent.ManaPayment(forestId, color = 5)),
+                                manaPayments =
+                                    listOf(
+                                        GameEvent.ManaPayment(
+                                            forestId,
+                                            color =
+                                                forge.card.MagicColor.GREEN
+                                                    .toInt(),
+                                        ),
+                                    ),
                             ),
                         ),
                     context =
@@ -131,7 +139,15 @@ class StateZoneTransferProjectionTest :
                             GameEvent.SpellCast(
                                 cardId = spellId,
                                 seatId = SeatId(1),
-                                manaPayments = listOf(GameEvent.ManaPayment(forestId, color = 5)),
+                                manaPayments =
+                                    listOf(
+                                        GameEvent.ManaPayment(
+                                            forestId,
+                                            color =
+                                                forge.card.MagicColor.GREEN
+                                                    .toInt(),
+                                        ),
+                                    ),
                             ),
                         ),
                 )

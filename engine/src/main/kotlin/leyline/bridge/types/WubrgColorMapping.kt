@@ -1,6 +1,7 @@
 package leyline.bridge.types
 
 import forge.card.MagicColor
+import forge.card.mana.ManaAtom
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 object WubrgColorMapping {
@@ -26,6 +27,14 @@ object WubrgColorMapping {
         entries.mapNotNull { entry ->
             if (mask and entry.mask.toInt() != 0) entry.manaColor.number else null
         }
+
+    /**
+     * The [ManaColor] number of one paid unit of mana, from Forge's colour byte for it
+     * ([forge.game.mana.Mana.getColor]): one of the five colours, or colorless
+     * ([ManaAtom.COLORLESS], or no colour bit at all).
+     */
+    fun manaColorNumberForPaidMana(color: Int): Int =
+        entries.firstOrNull { color and it.mask.toInt() != 0 }?.manaColor?.number ?: ManaColor.Colorless_afc9.number
 
     /** `CardColor` numbers share the static color ids: White 1 through Green 5. */
     fun cardColorNumbersFromMagicMask(mask: Int): List<Int> =

@@ -106,7 +106,11 @@ sealed interface GameEvent {
         val isMdfc: Boolean = false,
     ) : GameEvent
 
-    /** One mana globe spent to pay for a spell. [tapsSource] is false when the producing mana ability has no {T} cost. */
+    /**
+     * One mana globe spent to pay for a spell. [color] is Forge's colour byte for the mana, not a
+     * `ManaColor`; converge reads it as a mask, and `ManaPaid` maps it through `WubrgColorMapping`.
+     * [tapsSource] is false when the producing mana ability has no {T} cost.
+     */
     data class ManaPayment(
         val sourceCardId: ForgeCardId,
         val color: Int,

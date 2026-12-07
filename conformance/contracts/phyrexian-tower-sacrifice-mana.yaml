@@ -55,12 +55,14 @@ frames:
         lane: transient
         where: {equals: {affectorId: created.affectorId}}
         keys: [id, color]
+        fields: {details.color: [3]}
         equals: {affectorId: created.affectorId, affectedIds: consumer-reallocated.details.new_id}
       - id: second-black
         type: ManaPaid
         lane: transient
         where: {equals: {affectorId: created.affectorId}}
         keys: [id, color]
+        fields: {details.color: [3]}
         equals: {affectorId: created.affectorId, affectedIds: consumer-reallocated.details.new_id}
       - id: retired
         type: AbilityInstanceDeleted

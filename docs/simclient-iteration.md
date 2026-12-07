@@ -548,7 +548,9 @@ fixed-seed games. It plays that matrix on `<base>` (default `origin/main`) in
 a temporary worktree and then on the working tree, one after the other, and
 prints each game whose log differs with its first differing message. It exits
 0 when no game differs, 1 when one does and 2 when a run fails. Logs stay under
-`engine/build/seed-diff/`. Run it with no other simclient sweep, Gradle test
+`engine/build/seed-diff/`. It prints the commit `<base>` resolves to and warns
+when that commit is not an ancestor of `HEAD`: a moved `origin/main` adds its
+own changes, so pass the branch's merge-base to see this change alone. Run it with no other simclient sweep, Gradle test
 task or heavy JVM process at the same time; the Forge AI on seat 2 still stops
 its searches on a wall-clock limit.
 

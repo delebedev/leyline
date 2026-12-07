@@ -4,6 +4,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.WubrgColorMapping
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.mapping.FrameIdResolver
@@ -313,7 +314,7 @@ object TransferAnnotations {
                 spellInstanceId = spellIid,
                 landInstanceId = landIid,
                 manaId = index + MANA_ID_BASE,
-                color = mp.color,
+                color = WubrgColorMapping.manaColorNumberForPaidMana(mp.color),
             ),
         )
         annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
@@ -376,7 +377,7 @@ object TransferAnnotations {
                         spellInstanceId = spellIid,
                         landInstanceId = landIid,
                         manaId = i + MANA_ID_BASE,
-                        color = mp.color,
+                        color = WubrgColorMapping.manaColorNumberForPaidMana(mp.color),
                     ),
                 )
             }

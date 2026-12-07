@@ -22,6 +22,7 @@ import kotlin.collections.iterator
 data class ManaPaymentRecord(
     val landInstanceId: Int,
     val manaAbilityInstanceId: Int,
+    /** Forge's colour byte for the mana, mapped to a `ManaColor` when `ManaPaid` is built. */
     val color: Int,
     val abilityGrpId: Int,
     /** InstanceId of the spell/ability this mana pays for (ManaPaid.affectedIds). */

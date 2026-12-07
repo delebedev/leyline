@@ -302,7 +302,7 @@ object AnnotationBuilder {
      * [spellInstanceId] = the spell/ability instance that consumed the mana (affectedIds).
      * [landInstanceId] = the land (or mana source) that produced the mana (affectorId).
      * [manaId] = mana payment tracking ID, or null when substitution payments omit it.
-     * [color] = mana color as int bitmask (e.g. 2 = blue), matching the client format.
+     * [color] = `ManaColor` number of the mana (White 1 through Green 5, Colorless 12).
      * [substitutionGrpId] = keyword/base row when the payment substitutes for mana (Convoke).
      * When mana tracking is not available, pass defaults (0, 0).
      */
