@@ -1,0 +1,80 @@
+# protocol: Activate_Mana.bracket, Activate_Mana.paid
+# protocol: ManaPaid.single-consumer, ManaPaid.source-affector, ManaPaid.mana-keys
+# protocol: AbilityInstanceCreated.single-instance, AbilityInstanceDeleted.matches-created
+# protocol: UserActionTaken.activate-mana
+name: Phyrexian Tower mana ability making two mana
+scenario: {suite: cost-selection-warmup, id: sacrifice-mana-source}
+frames:
+  - id: source
+    events:
+      - id: tower
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {"raw.cardTypes[0]": Land}}
+        fields: {raw.zoneId: 28, "raw.cardTypes[0]": Land, raw.controllerSeatId: 1}
+  - id: consumer
+    events:
+      - id: consumer
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 27}}
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+      - id: consumer-reallocated
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.new_id[0]": consumer.affectorId}}
+        keys: [orig_id, new_id]
+        equals: {"details.new_id[0]": consumer.affectorId}
+  - id: activation
+    events:
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        where: {equals: {affectorId: tower.affectorId}}
+        keys: [source_zone]
+        fields: {details.source_zone: [28], affectedIds.length: 1}
+        equals: {affectorId: tower.affectorId}
+      - id: tapped
+        type: TappedUntappedPermanent
+        lane: transient
+        keys: [tapped]
+        fields: {details.tapped: [1]}
+        equals: {affectorId: "created.affectedIds[0]", "affectedIds[0]": created.affectorId}
+      - id: action
+        type: UserActionTaken
+        lane: transient
+        keys: [actionType, abilityGrpId]
+        fields: {details.actionType: [4]}
+        equals: {"affectedIds[0]": "created.affectedIds[0]"}
+  - id: payment
+    events:
+      - id: first-black
+        type: ManaPaid
+        lane: transient
+        where: {equals: {affectorId: created.affectorId}}
+        keys: [id, color]
+        equals: {affectorId: created.affectorId, affectedIds: consumer-reallocated.details.new_id}
+      - id: second-black
+        type: ManaPaid
+        lane: transient
+        where: {equals: {affectorId: created.affectorId}}
+        keys: [id, color]
+        equals: {affectorId: created.affectorId, affectedIds: consumer-reallocated.details.new_id}
+      - id: retired
+        type: AbilityInstanceDeleted
+        lane: transient
+        where: {equals: {affectedIds: created.affectedIds}}
+        keys: []
+        equals: {affectorId: created.affectorId, affectedIds: created.affectedIds}
+counts:
+  - match: {type: AbilityInstanceCreated, lane: transient, equals: {affectorId: tower.affectorId}}
+    exactly: 1
+  - match: {type: ManaPaid, lane: transient, equals: {affectorId: created.affectorId}}
+    exactly: 2
+  - match: {type: AbilityInstanceDeleted, lane: transient, equals: {affectedIds: created.affectedIds}}
+    exactly: 1
+accepts:
+  - mutation: "drop tower"
+    reason: without the entry emission, the next emission of the same instance is its creation

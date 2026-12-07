@@ -252,6 +252,55 @@ class TransferAnnotationPipelineTest :
             }
         }
 
+        test("one source paying through two of its mana abilities is one bracket that taps and names both abilities") {
+            fun payment(
+                abilityGrpId: Int,
+                tapsSource: Boolean,
+            ) = leyline.game.event.GameEvent.ManaPayment(
+                sourceCardId = leyline.bridge.types.ForgeCardId(43),
+                color = 3,
+                abilityGrpId = abilityGrpId,
+                tapsSource = tapsSource,
+            )
+            val ev =
+                leyline.game.event.GameEvent.SpellCast(
+                    cardId = leyline.bridge.types.ForgeCardId(42),
+                    seatId = 1.sid,
+                    manaPayments =
+                        listOf(
+                            payment(501, tapsSource = false),
+                            payment(502, tapsSource = true),
+                            payment(502, tapsSource = true),
+                        ),
+                )
+            val annotations =
+                TransferAnnotations.castSpellEventAnnotations(
+                    ev,
+                    idResolver = { leyline.bridge.types.InstanceId(it.value) },
+                    manaAbilityGrpIdResolver = { leyline.bridge.types.GrpId(0) },
+                    stackInstanceResolver = { leyline.bridge.types.InstanceId(99) },
+                )
+
+            assertSoftly {
+                annotations.map { it.typeList.first() } shouldBe
+                    listOf(
+                        AnnotationType.AbilityInstanceCreated,
+                        AnnotationType.TappedUntappedPermanent,
+                        AnnotationType.UserActionTaken,
+                        AnnotationType.UserActionTaken,
+                        AnnotationType.ManaPaid,
+                        AnnotationType.ManaPaid,
+                        AnnotationType.ManaPaid,
+                        AnnotationType.AbilityInstanceDeleted,
+                        AnnotationType.UserActionTaken,
+                    )
+                annotations
+                    .filter { AnnotationType.UserActionTaken in it.typeList }
+                    .filter { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number }
+                    .map { it.detailInt(DetailKeys.ABILITY_GRP_ID) } shouldBe listOf(501, 502)
+            }
+        }
+
         test("castSpellEventAnnotations skips triggered abilities") {
             val ev =
                 leyline.game.event.GameEvent.SpellCast(

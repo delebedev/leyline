@@ -1,10 +1,16 @@
 package leyline.bridge.coord
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import leyline.game.annotations.AnnotationOrderEnforcer
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
@@ -14,25 +20,57 @@ import leyline.testkit.detailInt
 import leyline.testkit.effectCostResp
 import leyline.testkit.graveyard
 import leyline.testkit.hasDetail
+import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 class CostPaymentCoordinatorTest :
     SessionTest({
+        // protocol: ManaPaid.source-affector
         session(
             "automatic payment handles a mana source that sacrifices another creature",
             fullControl = true,
             puzzleFile = "data/puzzles/phyrexian-tower-sacrifice-mana.pzl",
         ) {
             val bridgedController = human.controller
-            castSpellByName("Bad Moon").shouldBeTrue()
-
-            val resolved =
-                passUntil(maxPasses = 8) {
-                    runCatching { human.battlefield.card("Bad Moon") }.isSuccess
-                }
+            val orderLog = LoggerFactory.getLogger(AnnotationOrderEnforcer::class.java) as Logger
+            val orderWarnings = ListAppender<ILoggingEvent>().apply { start() }
+            orderLog.addAppender(orderWarnings)
+            val resolved: Boolean
+            try {
+                castSpellByName("Bad Moon").shouldBeTrue()
+                resolved =
+                    passUntil(maxPasses = 8) {
+                        runCatching { human.battlefield.card("Bad Moon") }.isSuccess
+                    }
+            } finally {
+                orderLog.detachAppender(orderWarnings)
+            }
+            val bracket =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .map { it.gameStateMessage }
+                    .last { gsm -> gsm.annotationsList.any { AnnotationType.ManaPaid in it.typeList } }
+                    .annotationsList
+                    .dropWhile { AnnotationType.AbilityInstanceCreated !in it.typeList }
+                    .map { it.typeList.first() }
             assertSoftly {
+                // The Tower's one activation makes {B}{B}: one bracket with two ManaPaid, and the frame orders without a cycle.
+                orderWarnings.list
+                    .filter { it.level == Level.WARN }
+                    .map { it.formattedMessage }
+                    .shouldBeEmpty()
+                bracket shouldBe
+                    listOf(
+                        AnnotationType.AbilityInstanceCreated,
+                        AnnotationType.TappedUntappedPermanent,
+                        AnnotationType.UserActionTaken,
+                        AnnotationType.ManaPaid,
+                        AnnotationType.ManaPaid,
+                        AnnotationType.AbilityInstanceDeleted,
+                        AnnotationType.UserActionTaken,
+                    )
                 human.controller shouldBe bridgedController
                 resolved.shouldBeTrue()
                 human.graveyard.card("Grizzly Bears").name shouldBe "Grizzly Bears"

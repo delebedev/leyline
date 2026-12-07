@@ -1137,7 +1137,15 @@ grouped by family, then by entity.
   - Contract: a mana ability activation normally names a new instance ID.
   - Leyline: derives the mana ability instance from a surrogate keyed by the
     source card, so every activation of one land or creature names the same
-    instance ID for the whole game.
+    instance ID for the whole game. Within one spell's or ability's payment,
+    every activation of one source is therefore published as a single
+    bracket. The bracket has one `AbilityInstanceCreated`, a
+    `TappedUntappedPermanent` when any of those activations taps the source,
+    one `UserActionTaken` (`actionType` `4`) per distinct mana ability, one
+    `ManaPaid` per mana, and one `AbilityInstanceDeleted`. The Contract
+    expects one bracket per activation
+    ([Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket)).
+    One activation that makes several mana, such as Sol Ring, matches it.
   - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`
 - **`diverges`** — [Lifecycle](annotations/AbilityInstanceCreated.md#lifecycle), stack branch of a modal triggered ability not being ordered
   - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
