@@ -132,6 +132,7 @@ internal class StaticChoiceWindowMaterializer {
                         when (window.kind.takeUnless { byLabel }) {
                             null, StaticChoiceKind.Named -> IdType.PromptParameterIndex
                             StaticChoiceKind.Dungeon -> IdType.CardGrpId
+                            StaticChoiceKind.Zone -> IdType.ZoneInstanceId
                             StaticChoiceKind.DungeonRoom,
                             StaticChoiceKind.Color,
                             StaticChoiceKind.Subtype,
@@ -151,6 +152,7 @@ internal class StaticChoiceWindowMaterializer {
     private fun outerPromptId(kind: StaticChoiceKind): Int =
         when (kind) {
             StaticChoiceKind.Color -> PromptIds.CHOOSE_COLOR
+            StaticChoiceKind.Zone -> PromptIds.SELECT_ZONES_TO_SEARCH
             StaticChoiceKind.Named,
             StaticChoiceKind.Dungeon,
             StaticChoiceKind.DungeonRoom,
