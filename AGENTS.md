@@ -104,7 +104,7 @@ autonomous advisor, not the acceptance executor.
 - `./gradlew :engine:testAcceptance -PacceptanceSuites=<suite> -PacceptanceScenarios=<scenario>` — run one acceptance YAML scenario
 - `POST :8090/api/puzzle?file=<name>` — runtime API (GET returns current, POST with no params clears)
 
-Routine fixes use focused tests, applicable headless acceptance or conformance, and required CI. Require autonomous client/browser gameplay, full-game runs, and proof videos only when explicitly requested or when implementing substantial new functionality, such as a new mechanic, prompt family, or player interaction lifecycle. Small corrections to existing mappings and flows complete at the deterministic proof layer. Apply this scope during PR preparation, review, and landing. Ground public acceptance claims in repository-local tests, fixtures, puzzles, and docs.
+Routine fixes use focused tests, applicable headless acceptance or conformance, and required CI. On a pull request, CI's Extended suites run only with the `ci:extended` label, and the PR cannot merge without one passing labelled run; add the label once review fixes have settled. Require autonomous client/browser gameplay, full-game runs, and proof videos only when explicitly requested or when implementing substantial new functionality, such as a new mechanic, prompt family, or player interaction lifecycle. Small corrections to existing mappings and flows complete at the deterministic proof layer. Apply this scope during PR preparation, review, and landing. Ground public acceptance claims in repository-local tests, fixtures, puzzles, and docs.
 
 ## Public Repo — Content Rules
 
