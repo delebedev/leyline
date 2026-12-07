@@ -52,13 +52,13 @@ interface BlockingInteractionRuntime {
 internal const val BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS = 45_000L
 
 /**
- * The deadline for an optional, numeric or damage prompt. None while the host turns the
- * prompt failsafe off ([promptFailsafeMs] null): the prompt waits for the player, as every
+ * The deadline for an optional, numeric or damage prompt. None when the host turns the
+ * prompt failsafe off ([promptDeadlines] false): the prompt waits for the player, as every
  * [InteractivePromptBridge] prompt does. Otherwise the priority window's configured
  * timeout, or [fallbackMs] when none is configured.
  */
 internal fun blockingPromptTimeout(
-    promptFailsafeMs: Long?,
+    promptDeadlines: Boolean,
     priorityTimeoutMs: Long?,
     fallbackMs: Long,
-): Long? = promptFailsafeMs?.let { priorityTimeoutMs ?: fallbackMs }
+): Long? = if (promptDeadlines) priorityTimeoutMs ?: fallbackMs else null

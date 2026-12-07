@@ -233,8 +233,10 @@ class PlayerController(
     private val onManaPaymentFailed: (() -> Unit)? = null,
 ) : PlayerControllerHuman(game, player, lobbyPlayer),
     OwnerContext {
-    private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime, bridge.getTimeoutMs())
-    private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime, bridge.getTimeoutMs())
+    /** Optional, numeric and damage prompts have a deadline only when the seat has a prompt failsafe. */
+    private val promptDeadlines = bridge.getTimeoutMs() != null
+    private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime, promptDeadlines)
+    private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime, promptDeadlines)
     private val cardNameInputGate = CardNameInputGate(interactionRuntime)
     private val spellExecutor = SpellExecutor(game, player, bridge)
     private val targetingCoordinator =
@@ -305,7 +307,7 @@ class PlayerController(
                 smartPhaseSkip = smartPhaseSkip,
                 spellExecutor = spellExecutor,
                 interactionRuntime = interactionRuntime,
-                promptFailsafeMs = bridge.getTimeoutMs(),
+                promptDeadlines = promptDeadlines,
             )
         }
 

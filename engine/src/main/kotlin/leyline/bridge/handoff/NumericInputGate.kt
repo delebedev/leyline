@@ -18,7 +18,8 @@ import leyline.bridge.types.ForgeCardId
 class NumericInputGate(
     private val actionBridge: GameActionBridge?,
     private val interactionRuntime: BlockingInteractionRuntime,
-    private val promptFailsafeMs: Long?,
+    /** False when the host has no prompt failsafe: the prompt then waits for the player. */
+    private val promptDeadlines: Boolean,
 ) {
     @Suppress("UnusedParameter")
     fun await(
@@ -36,7 +37,7 @@ class NumericInputGate(
                 max = max,
                 defaultValue = defaultOnTimeout,
             ),
-            timeoutMs = blockingPromptTimeout(promptFailsafeMs, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
+            timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
         )
     }
 }

@@ -129,9 +129,7 @@ internal class MatchBlockingInteractionRuntime(
     override fun awaitCardName(interaction: BlockingInteraction.CardName): String {
         val pending = publish(interaction) { feed, _, planner -> feed.builder.cardNameInteractionBundle(planner, interaction) }
         return try {
-            (pending.future.get() as Answer.CardName).value
-        } catch (ex: ExecutionException) {
-            throw ex.cause ?: ex
+            (await(pending, timeoutMs = null) as Answer.CardName).value
         } finally {
             clear(pending)
         }

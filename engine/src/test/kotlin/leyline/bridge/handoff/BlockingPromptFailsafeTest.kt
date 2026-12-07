@@ -6,7 +6,9 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.bridge.coord.PublishedBlockingInteraction
+import leyline.bridge.forge.PlayerController
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.testkit.Board
@@ -61,7 +63,7 @@ class BlockingPromptFailsafeTest :
         test("without a prompt failsafe an optional prompt waits past the priority timeout for the player") {
             val board = startPuzzleAtMain1(puzzle)
             board.bridge.cutCoordinator.drain(SeatId(1))
-            val gate = OptionalActionGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptFailsafeMs = null)
+            val gate = OptionalActionGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = false)
             val result = AtomicReference<Boolean>()
             val engine = Thread { result.set(gate.await(board.bears(), defaultOnTimeout = false, logContext = "test")) }.also { it.start() }
             val published = board.awaitPublished(engine)
@@ -77,7 +79,7 @@ class BlockingPromptFailsafeTest :
         test("without a prompt failsafe a numeric prompt waits past the priority timeout for the player") {
             val board = startPuzzleAtMain1(puzzle)
             board.bridge.cutCoordinator.drain(SeatId(1))
-            val gate = NumericInputGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptFailsafeMs = null)
+            val gate = NumericInputGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = false)
             val result = AtomicReference<Int>()
             val engine =
                 Thread { result.set(gate.await(board.bears(), min = 0, max = 3, defaultOnTimeout = 0, logContext = "test")) }
@@ -102,7 +104,7 @@ class BlockingPromptFailsafeTest :
                     .cards
                     .first { it.name == "Runeclaw Bear" }
             val gate =
-                DamageAssignmentGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptFailsafeMs = null)
+                DamageAssignmentGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = false)
             val result = AtomicReference<MutableMap<Card?, Int>?>()
             val engine =
                 Thread {
@@ -131,7 +133,7 @@ class BlockingPromptFailsafeTest :
                 OptionalActionGate(
                     GameActionBridge(timeoutMs = shortClockMs),
                     board.bridge.cutCoordinator,
-                    promptFailsafeMs = BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS,
+                    promptDeadlines = true,
                 )
             val result = AtomicReference<Boolean>()
             val engine = Thread { result.set(gate.await(board.bears(), defaultOnTimeout = false, logContext = "test")) }.also { it.start() }
@@ -141,6 +143,81 @@ class BlockingPromptFailsafeTest :
                 engine.isAlive shouldBe false
                 result.get() shouldBe false
                 board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
+            }
+        }
+
+        /** A controller for the human seat whose prompt failsafe is [promptFailsafeMs], with a priority timeout that would fire first. */
+        fun Board.controller(promptFailsafeMs: Long?): PlayerController {
+            val prompt =
+                InteractivePromptBridge(timeoutMs = promptFailsafeMs, strict = false).also {
+                    it.runtimeBindings = bridge.cutCoordinator.prompts.bindings(SeatId(1))
+                    it.setDiagnosticContext(game, Thread.currentThread())
+                }
+            return PlayerController(
+                game,
+                human,
+                human.lobbyPlayer,
+                prompt,
+                bridge.seating,
+                actionBridge = GameActionBridge(timeoutMs = shortClockMs),
+                interactionRuntime = bridge.cutCoordinator,
+            )
+        }
+
+        test("a controller on a seat without a prompt failsafe gives its number choice no deadline") {
+            val board = startPuzzleAtMain1(puzzle)
+            board.bridge.cutCoordinator.drain(SeatId(1))
+            val controller = board.controller(promptFailsafeMs = null)
+            val ability = board.bears().firstSpellAbility
+            val result = AtomicReference<Int>()
+            val engine = Thread { result.set(controller.chooseNumber(ability, "Choose", 0, 3)) }.also { it.start() }
+            val published = board.awaitPublished(engine)
+            // The engine thread outlives a priority timeout several times over: nothing answers for the player.
+            engine.join(playerDelayMs)
+
+            engine.isAlive shouldBe true
+            board.bridge.cutCoordinator.submitNumericAnswer(published.interactionId, published.gameStateId, 2) shouldBe true
+            engine.join(3_000)
+            result.get() shouldBe 2
+        }
+
+        test("a controller on a seat with a prompt failsafe still defaults its number choice at the deadline") {
+            val board = startPuzzleAtMain1(puzzle)
+            board.bridge.cutCoordinator.drain(SeatId(1))
+            val controller = board.controller(promptFailsafeMs = BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS)
+            val result = AtomicReference<Int>()
+            val engine = Thread { result.set(controller.chooseNumber(board.bears().firstSpellAbility, "Choose", 0, 3)) }.also { it.start() }
+            engine.join(3_000)
+
+            assertSoftly {
+                engine.isAlive shouldBe false
+                result.get() shouldBe 0
+            }
+        }
+
+        test("match shutdown wakes an optional prompt that has no deadline, without a default answer") {
+            val board = startPuzzleAtMain1(puzzle)
+            val owner = board.bridge.cutCoordinator
+            owner.drain(SeatId(1))
+            val gate = OptionalActionGate(GameActionBridge(timeoutMs = shortClockMs), owner, promptDeadlines = false)
+            val result = AtomicReference<Boolean>()
+            val failure = AtomicReference<Throwable>()
+            val engine =
+                Thread {
+                    runCatching { gate.await(board.bears(), defaultOnTimeout = true, logContext = "test") }
+                        .onSuccess(result::set)
+                        .onFailure(failure::set)
+                }.also { it.start() }
+            val published = board.awaitPublished(engine)
+            owner.shutdown()
+            engine.join(3_000)
+
+            assertSoftly {
+                engine.isAlive shouldBe false
+                result.get() shouldBe null
+                failure.get() shouldNotBe null
+                owner.currentBlockingInteraction() shouldBe null
+                owner.submitOptionalAnswer(published.interactionId, published.gameStateId, true) shouldBe false
             }
         }
     })
