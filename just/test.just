@@ -39,10 +39,13 @@ test-many classes module='engine':
     ./gradlew :{{module}}:test "${args[@]}"
 
 # pre-commit gate: unit + board + fmt check + coverage (all modules)
+# Cheapest checks first, stopping at the first failure: docs lint, ktlint, detekt, then tests.
 [group('test')]
 test-gate: test-gate-lint test-gate-tests
 
 # gate static checks: docs references, ktlint, detekt
+# ktlint runs alone first: in one Gradle run with detekt, a formatting failure
+# waits behind the compilation detekt's type resolution needs.
 [group('test')]
 test-gate-lint: docs-lint
     #!/usr/bin/env bash
@@ -53,7 +56,8 @@ test-gate-lint: docs-lint
     if [ "$(git config --get core.hooksPath || echo)" != ".githooks" ]; then
         echo "⚠  pre-push hooks not installed — run 'just hooks-install' to enable fmt-check/detekt/docs-lint pre-push" >&2
     fi
-    ./gradlew ktlintCheck detekt
+    ./gradlew ktlintCheck
+    ./gradlew detekt
 
 # gate tests: unit + board (all modules) with coverage
 [group('test')]
@@ -127,13 +131,13 @@ slice-verify:
     # separately below.
     leyline_dirty=$(git status --porcelain | grep -v '^?? ' | grep -v ' forge$' || true)
     if [ -n "$leyline_dirty" ]; then
-        echo "✗ leyline working tree dirty — commit or stash first" >&2
+        echo "✗ leyline working tree dirty — commit (a wip commit is fine) or save a git diff patch first" >&2
         echo "$leyline_dirty" >&2
         fail=1
     fi
     forge_dirty=$(git -C forge status --porcelain | grep -vE '^\?\? \.m2-local(\.worktree)?($|/)' || true)
     if [ -n "$forge_dirty" ]; then
-        echo "✗ forge submodule working tree dirty — commit, stash, or reset first" >&2
+        echo "✗ forge submodule working tree dirty — commit or reset first" >&2
         echo "$forge_dirty" >&2
         fail=1
     fi

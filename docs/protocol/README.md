@@ -130,6 +130,11 @@ A citation under a test source tree or `conformance/` counts as proof only when
 the cited check would fail if the statement were violated. A citation in main
 code marks the code that implements the statement; it is not proof.
 
+`just docs-lint` reads only the comma-separated IDs right after `protocol:` on
+one line: it stops at the first non-ID word and never reads a continuation
+line, so a citation holds IDs only and a long list splits over several
+`protocol:` lines.
+
 `just docs-lint` checks that every cited ID exists, that every owner symbol in
 [the implementation map](implementation.md) exists in main code, and that
 normative keywords stay inside Contract sections.

@@ -1,3 +1,7 @@
+# The main ruleset requires the aggregate checks "Gate (fmt + unit + board + coverage)"
+# and "Extended (integration + simclient + acceptance)" by exact name: renaming either
+# job blocks every merge. Gate's two jobs run in parallel; the lint job is usually the
+# longer one, because detekt's type resolution compiles main, harness and test sources.
 name: CI
 
 on:

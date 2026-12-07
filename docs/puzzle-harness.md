@@ -87,6 +87,17 @@ Add more seeders only for stable facts that can be read from current engine stat
 - Add a seeder only for stable, snapshot-readable state.
 - Avoid arbitrary mutation for impossible or under-specified states.
 
+## Turn limit and card names
+
+- Under the default `Win` goal Forge makes the human lose at the cleanup step
+  of game turn `Turns`, so with `Turns:1` a scenario that crosses into the next
+  turn waits on a game that has already ended. Set `Turns` above the last turn
+  the scenario plays; `SessionTest.session(turns = ...)` sets it for a
+  `[state]` body.
+- `just puzzle-check` accepts only names the client card database holds, while
+  session tests and acceptance resolve any Forge card. A fixture the live client
+  loads needs cards that pass `puzzle-check`.
+
 ## Candidate validation
 
 Embedding hosts can call `PuzzleValidation(cardRepository).validate(definition)`

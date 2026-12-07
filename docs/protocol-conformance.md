@@ -151,6 +151,8 @@ An event matches `type`, optional `lane` and `op`, exact detail `keys`, typed
 `contains` references whose value must appear in the selected list. `sameRow` relates persistent
 row introduction and deletion. Field selectors support protobuf `raw` fields,
 normalized `details`, `detailTypes`, identities, array indices, and `length`.
+A list literal in `fields` matches in wire order; only `keys` compares as a set.
+When order is not the obligation, pin `length` and bind elements with `contains`.
 The normalized `gameStateId` is the GSM’s state identity or a separate GRE message’s
 referenced state identity. Bind it with `equals` to correlate a prompt with its
 preceding state without treating the two messages as one frame.

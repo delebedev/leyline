@@ -237,6 +237,12 @@ Start with these fields in `*.stats.json`:
   as does a comparison that threw. A window is compared only after it is
   published.
   `--no-offer-diff` turns the comparison off.
+- `promptRouteFindings`: prompt routes that name a GRE request type the client
+  received fewer times than Forge asked (`wrong_req`, `swallowed_auto_resolve`,
+  `defaulted_timeout`), or that share one request type with another route
+  (`same_gre_route_unverified`, informational). Any other bucket sets
+  `failureClass` to `prompt-route`. The route auditor judges routing, policy
+  defaults and option gaps, never whether an answer the policy gave was right.
 - `automaticAnswersByRule`: choices answered without asking, by the
   `AutomaticAnswerRule` that says why no choice was lost. An automatic answer
   without a rule is an `unnamedDefaultAnswers` entry and fails `--strict`.

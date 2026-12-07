@@ -52,6 +52,8 @@ just fmt          # apply Kotlin formatting (spotless/ktlint). Pre-push runs fmt
 
 **Worktrees need `just bootstrap` before anything else** — they don't share submodule checkouts, but forge jars are cached globally (`~/.cache/leyline/forge-m2/`) so `mvn install` is skipped if another worktree already built the same forge commit.
 
+**Set work aside as a `wip` commit or a `git diff --no-color` patch, never `git stash`:** every worktree of a clone shares one stash list, so a `pop` can apply another worktree's changes. Prove a test fails on the base in a throwaway `git worktree add --detach <path> <base>`.
+
 **Git hooks are repo-tracked.** `just bootstrap` installs them automatically unless the clone already has a custom hook path. Run `just hooks-install` to explicitly select the repository hooks.
 
 ## Testing
@@ -98,7 +100,7 @@ conformance compares protocol fidelity. Forge AI is an upstream rules-engine sol
 autonomous advisor, not the acceptance executor.
 
 - `just puzzle <file>` — set puzzle via debug API (hot-swaps if in match, queues for next local AI match)
-- `just puzzle-check <file>` — mandatory before commit (missing grpId = NPE)
+- `just puzzle-check <file>` — mandatory before committing a fixture the live client loads (missing grpId = NPE); session tests and acceptance resolve any Forge card (`docs/puzzle-harness.md`)
 - `./gradlew :engine:testAcceptance -PacceptanceSuites=<suite> -PacceptanceScenarios=<scenario>` — run one acceptance YAML scenario
 - `POST :8090/api/puzzle?file=<name>` — runtime API (GET returns current, POST with no params clears)
 
