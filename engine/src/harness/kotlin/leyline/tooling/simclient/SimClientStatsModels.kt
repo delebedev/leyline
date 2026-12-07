@@ -80,6 +80,8 @@ data class GameStats(
     val abilityLookupsBySource: Map<String, Int> = emptyMap(),
     /** Ability identity lookups that found no row, keyed `site/reason`. */
     val abilityLookupMisses: Map<String, Int> = emptyMap(),
+    /** Ability identity lookups that found an absence the catalog has by design, keyed `site/reason`. */
+    val abilityLookupAbsences: Map<String, Int> = emptyMap(),
     /** Resolved ability rows that disagree with their Forge ability, keyed `site/card: disagreement`. */
     val abilityRowMismatches: Map<String, Int> = emptyMap(),
     /** Offered actions the client could not tell apart from an earlier offer, keyed by action shape. */

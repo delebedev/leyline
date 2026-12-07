@@ -173,10 +173,17 @@ class AbilityRegistry private constructor(
                 }
             }
             val source = identitySource(ability)
-            val registry = registryLookup(source, cardDataLookup(source)) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
+            val sourceData = cardDataLookup(source)
+            val registry = registryLookup(source, sourceData) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
             val row =
                 when (val lookup = registry.lookupRow(ability)) {
-                    is AbilityLookup.Missing -> return registry.recordSpellAbility(lookup)
+                    is AbilityLookup.Missing -> {
+                        // A spell whose card has no spell-effect row is identified by the card itself.
+                        val expected = lookup.reason == AbilityLookupMiss.NoRow && original.isSpell && hasNoSpellEffectRow(sourceData)
+                        return registry.recordSpellAbility(
+                            if (expected) AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow) else lookup,
+                        )
+                    }
                     is AbilityLookup.Resolved -> lookup
                 }
             val identity =
@@ -448,6 +455,12 @@ class AbilityRegistry private constructor(
                 ledger,
             )
         }
+
+        /** The catalog lists the kinds of all of the card's rows and none is a spell effect, as for a creature card. */
+        private fun hasNoSpellEffectRow(cardData: CardData?): Boolean =
+            cardData != null &&
+                cardData.abilityCategories.size == cardData.abilityIds.size &&
+                SPELL_EFFECT_CATEGORY !in cardData.abilityCategories
 
         /**
          * Station threshold rows are per-card static ability ids (e.g. 60002,
@@ -818,6 +831,7 @@ class AbilityRegistry private constructor(
         internal const val TRIGGER_CATEGORY = 2
         private const val ACTIVATED_CATEGORY = 1
         internal const val STATIC_CATEGORY_FLOOR = 3
+        private const val SPELL_EFFECT_CATEGORY = 4
 
         private val KEYWORD_FAMILIES =
             mapOf(

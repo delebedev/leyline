@@ -14,6 +14,7 @@ import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.game.snapshot.PendingTriggerCapture
+import leyline.game.snapshot.StackAbilityGrpIdResolver
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardInjector
 
@@ -140,6 +141,45 @@ class AbilityIdentitiesTest :
                 PendingTriggerCapture.stackRootAbilityIds(game) shouldBe emptySet()
                 onStack shouldBe MODAL_ROW
                 identities.lookupPrompt(prince, modal).valueOrNull()?.abilityGrpId shouldNotBe MODAL_ROW
+            }
+        }
+
+        test("a spell's stack entry resolves to its card; an ability's unrecorded entry stays a miss") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val bears = TestCardInjector.inject(bridge, 1, "Grizzly Bears", ZoneType.Hand).card
+            val ninja = TestCardInjector.inject(bridge, 1, "Ninja of the Deep Hours", ZoneType.Battlefield).card
+            val activated = ninja.spellAbilities.single { it.isActivatedAbility && !it.isManaAbility() }
+            val bearsGrpId = bridge.resolveGrpId(bears)
+            val ledger = bridge.abilityIdentities.ledger
+
+            val spellRow = StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(bears.firstSpellAbility, bears, bearsGrpId, bridge)
+            StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(activated, ninja, bridge.resolveGrpId(ninja), bridge)
+
+            assertSoftly {
+                spellRow shouldBe bearsGrpId
+                ledger.resolvedBySource()["stack-entry/spell-card"] shouldBe 1
+                ledger.missedByReason()["stack-entry/source-card-row"] shouldBe 1
+            }
+        }
+
+        test("a spell whose card has no spell-effect row is an expected absence; an instant's missing row stays a miss") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val bears = TestCardInjector.inject(bridge, 1, "Grizzly Bears", ZoneType.Hand).card
+            val angel = TestCardInjector.inject(bridge, 1, "Serra Angel", ZoneType.Hand).card
+            val shock = TestCardInjector.inject(bridge, 1, "Shock", ZoneType.Hand).card
+            val identities = bridge.abilityIdentities
+
+            val creatureSpell = identities.lookupPrompt(bears, bears.firstSpellAbility)
+            val keywordCreatureSpell = identities.lookupPrompt(angel, angel.firstSpellAbility)
+            val instantSpell = identities.lookupPrompt(shock, shock.firstSpellAbility)
+
+            assertSoftly {
+                creatureSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
+                keywordCreatureSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
+                instantSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+                identities.ledger.absentByReason() shouldBe
+                    mapOf("prompt/no-spell-effect-row" to 2, "spell-ability/no-spell-effect-row" to 2)
+                identities.ledger.missedByReason() shouldBe mapOf("prompt/no-row" to 1, "spell-ability/no-row" to 1)
             }
         }
     }) {

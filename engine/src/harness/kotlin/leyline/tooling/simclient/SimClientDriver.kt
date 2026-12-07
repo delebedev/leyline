@@ -294,6 +294,9 @@ class SimClientDriver(
             abilityLookupMisses =
                 harness.bridge.abilityIdentities.ledger
                     .missedByReason(),
+            abilityLookupAbsences =
+                harness.bridge.abilityIdentities.ledger
+                    .absentByReason(),
             abilityRowMismatches =
                 harness.bridge.abilityIdentities.ledger
                     .rowMismatches(),

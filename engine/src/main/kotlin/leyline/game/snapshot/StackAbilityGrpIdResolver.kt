@@ -24,7 +24,8 @@ internal object StackAbilityGrpIdResolver {
      *  3. Runtime-keyed identity recorded by the event lifecycle.
      *  4. Typed definition lookup for entries that bypassed that lifecycle.
      *  5. Explicit mechanic fallbacks for stack-only synthetic entries.
-     *  6. Default fallback → [sourceCardGrpId], recorded as a miss.
+     *  6. A spell → [sourceCardGrpId], its own identity.
+     *  7. Default fallback → [sourceCardGrpId], recorded as a miss.
      *
      * Returns 0 only when [sourceCardGrpId] is itself 0 (no Arena printing for
      * the source card); callers apply [GameBridge.FALLBACK_GRPID].
@@ -61,6 +62,8 @@ internal object StackAbilityGrpIdResolver {
             ?: decayedTriggerGrpId(entry, sourceCard, sourceCardGrpId, bridge).via(AbilityIdentitySource.KeywordRow)
             ?: cascadeOrTrainingGrpId(entry, sourceCard).via(AbilityIdentitySource.KeywordRow)
             ?: resolveDiscoverGrpId(entry, sourceCardGrpId, bridge).via(AbilityIdentitySource.DiscoverTrigger)
+            // A spell is a Card object on the stack, identified by its card (protocol: ResolutionStart.grpid).
+            ?: sourceCardGrpId.takeIf { entry.isSpell && it != 0 }.via(AbilityIdentitySource.SpellCard)
             ?: AbilityLookup.Missing(AbilityLookupMiss.SourceCardRow)
     }
 
