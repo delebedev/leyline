@@ -116,8 +116,8 @@ abandon the cast or activation, or `UndoReq`.
   A hybrid payment `MUST` carry one `ManaType` row per hybrid symbol, each with
   its own `ctoId` and a `selectManaTypeReq` listing the payment choices for
   that symbol.
-- <a id="CastingTimeOptionsReq.trigger-no-cancel"></a>**CastingTimeOptionsReq.trigger-no-cancel.**
-  A triggered ability's mode choice `MUST NOT` carry `allowCancel` or
+- <a id="CastingTimeOptionsReq.trigger-no-cancel"></a>**CastingTimeOptionsReq.trigger-no-cancel.** *(provisional: a triggered ability's own mode choice)*
+  A triggered ability's own mode choice `MUST NOT` carry `allowCancel` or
   `allowUndo`. A trigger that may choose no mode says so with `minSel=0`.
 - <a id="CastingTimeOptionsReq.trigger-target-source"></a>**CastingTimeOptionsReq.trigger-target-source.** *(provisional: a triggered ability whose chosen mode targets)*
   The target request's `sourceId`, and the `affectedIds` of
