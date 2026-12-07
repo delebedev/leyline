@@ -1,8 +1,11 @@
 package leyline.session.costs
 
+import com.google.common.eventbus.Subscribe
+import forge.game.event.GameEventCardTapped
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import leyline.bridge.bootstrap.GameBootstrap
@@ -10,13 +13,15 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.gameStateMessages
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
+import java.util.Collections
 
 /**
- * A cast whose automatic mana payment fails puts mana sources and floating mana back as they were,
- * including mana abilities that cost mana (a Signet) and filters paid with their mana.
+ * A cast whose automatic mana payment fails puts mana sources and floating mana back as they were:
+ * the Signet's floating mana it spent, and a land it tapped before it stopped.
  */
 class ManaPaymentRollbackTest :
     SessionTest({
@@ -24,12 +29,15 @@ class ManaPaymentRollbackTest :
             GameBootstrap.initializeCardDatabase(quiet = true)
             TestCardRegistry.ensureRegistered()
             TestCardRegistry.ensureCardRegistered("Orzhov Signet")
-            TestCardRegistry.ensureCardRegistered("Fetid Heath")
-            TestCardRegistry.ensureCardRegistered("Savage Lands")
-            TestCardRegistry.ensureCardRegistered("Ghor-Clan Rampager")
+            TestCardRegistry.ensureCardRegistered("Gilded Lotus")
+            TestCardRegistry.ensureCardRegistered("Thought-Knot Seer")
+            TestCardRegistry.ensureCardRegistered("Necropotence")
+            TestCardRegistry.ensureCardRegistered("Swamp")
         }
 
-        // Ghor-Clan Rampager costs {2}{R}{G}; Savage Lands is the only red or green source, but the offer stays open.
+        // Thought-Knot Seer costs {3}{C} and nothing here makes colourless mana, but the offer stays open: the
+        // affordability bound counts Gilded Lotus toward {C} (#1154). When that is fixed, this fixture needs another
+        // cast that is offered and whose automatic payment fails.
         val puzzle =
             """
             ActivePlayer=Human
@@ -37,40 +45,67 @@ class ManaPaymentRollbackTest :
             HumanLife=20
             AILife=20
 
-            humanhand=Ghor-Clan Rampager
-            humanbattlefield=Orzhov Signet;Wastes;Fetid Heath;Savage Lands
+            humanhand=Thought-Knot Seer
+            humanbattlefield=Orzhov Signet;Plains;Plains;Gilded Lotus
             humanlibrary=Plains;Plains;Plains
             ailibrary=Mountain;Mountain;Mountain
             """.trimIndent()
 
         session("a failed cast keeps both Signet mana floating from the Signet", puzzle = puzzle, fullControl = true) {
             val signetIid = instanceIdOf("Orzhov Signet")
-            check(activateMana("Wastes"))
+            check(activateMana("Plains"))
             check(activateMana("Orzhov Signet"))
 
-            check(castSpellByName("Ghor-Clan Rampager"))
+            castIsOffered("Thought-Knot Seer") shouldBe true
+            check(castSpellByName("Thought-Knot Seer"))
 
             assertSoftly {
-                human.hand.card("Ghor-Clan Rampager")
+                human.hand.card("Thought-Knot Seer")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.map { it.sourceCard.name } shouldBe listOf("Orzhov Signet", "Orzhov Signet")
                 allMessages.latestHumanManaPool().map { it.srcInstanceId to it.color } shouldContainExactlyInAnyOrder
                     listOf(signetIid to ManaColor.White_afc9, signetIid to ManaColor.Black_afc9)
-                tappedNames() shouldContainExactlyInAnyOrder listOf("Wastes", "Orzhov Signet")
+                tappedNames() shouldContainExactlyInAnyOrder listOf("Plains", "Orzhov Signet")
             }
         }
 
-        session("a failed cast untaps the Signet and the land that paid for it", puzzle = puzzle, fullControl = true) {
-            check(castSpellByName("Ghor-Clan Rampager"))
+        // Necropotence costs {B}{B}{B}; the offer counts both Signet mana toward black, but the Signet makes one
+        // (#1231). Automatic payment taps the Swamp for the first {B}, finds no source for the next, and stops.
+        val necropotence =
+            puzzle
+                .replace("humanhand=Thought-Knot Seer", "humanhand=Necropotence")
+                .replace("humanbattlefield=Orzhov Signet;Plains;Plains;Gilded Lotus", "humanbattlefield=Orzhov Signet;Swamp;Plains")
+        session("a failed cast untaps the land it tapped before it stopped", puzzle = necropotence, fullControl = true) {
+            castIsOffered("Necropotence") shouldBe true
+            val taps = TapProbe().also { game().subscribeToEvents(it) }
+            check(castSpellByName("Necropotence"))
 
             assertSoftly {
-                human.hand.card("Ghor-Clan Rampager")
+                taps.tapped shouldContainExactly listOf("Swamp")
+                human.hand.card("Necropotence")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.totalMana() shouldBe 0
                 tappedNames().shouldBeEmpty()
             }
         }
     })
+
+/** Names of the cards tapped while it listens, in order. */
+private class TapProbe {
+    val tapped: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    @Subscribe
+    fun receive(event: GameEventCardTapped) {
+        if (event.tapped()) tapped += event.card().name
+    }
+}
+
+/** Each fixture's premise: the cast is offered active although its payment will fail. */
+private fun MatchFlowHarness.castIsOffered(name: String): Boolean =
+    allMessages
+        .last { it.hasActionsAvailableReq() }
+        .actionsAvailableReq.actionsList
+        .any { it.actionType == ActionType.Cast && it.instanceId == bridge.instanceId(human.hand.card(name)) }
 
 private fun MatchFlowHarness.tappedNames(): List<String> =
     human

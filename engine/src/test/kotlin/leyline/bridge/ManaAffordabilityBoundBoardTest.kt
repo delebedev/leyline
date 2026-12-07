@@ -83,6 +83,23 @@ class ManaAffordabilityBoundBoardTest :
             }
         }
 
+        for ((islands, allowed) in listOf(4 to false, 5 to true)) {
+            test("a suspend whose X can't be 0 with $islands Islands passes the bound: $allowed") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Aeon Chronicler", player, ZoneType.Hand)
+                        repeat(islands) { addCard("Island", player, ZoneType.Battlefield) }
+                    }
+                val suspend =
+                    board.human.hand
+                        .card("Aeon Chronicler")
+                        .spellAbilities
+                        .single { !it.isSpell }
+                suspend.activatingPlayer = board.human
+                ManaAffordabilityBound.allows(suspend, board.human) shouldBe allowed
+            }
+        }
+
         for ((land, allowed) in listOf("Forest" to true, "Temple Garden" to false)) {
             test("floating mana from $land counts under a basic-lands-only restriction: $allowed") {
                 val board =
@@ -123,6 +140,21 @@ class ManaAffordabilityBoundBoardTest :
             // A static spending restriction: only mana from basic lands.
             BoundCase("Imperiosaur", List(4) { "Forest" }, true),
             BoundCase("Imperiosaur", List(4) { "Temple Garden" }, false),
+            // Gilded Lotus makes three mana of one colour and pays only the symbols that colour pays: not both {W} and {U}.
+            BoundCase("Aang, Swift Savior", listOf("Gilded Lotus"), false),
+            BoundCase("Aang, Swift Savior", listOf("Gilded Lotus", "Island"), true),
+            BoundCase("Lurrus of the Dream-Den", listOf("Gilded Lotus"), true),
+            // One chosen colour pays every symbol it can: white for {W} and {W/B}, black for {B}.
+            BoundCase("Shadewing Laureate", listOf("Gilded Lotus", "Gilded Lotus"), true),
+            BoundCase("Essenceknit Scholar", listOf("Gilded Lotus", "Forest"), true),
+            // X can't be 0: X = 1 is counted before Goblin Electromancer's reduction takes it off.
+            BoundCase("Mind Grind", listOf("Goblin Electromancer", "Island", "Swamp"), true),
+            // Gilded Lotus taps once: three mana or one Improvise payment, not both.
+            BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite"), false),
+            BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite", "Ornithopter"), true),
+            // A Spirit Guide cannot exile itself from hand to pay for its own cast.
+            BoundCase("Elvish Spirit Guide", List(3) { "Plains" }, false),
+            BoundCase("Elvish Spirit Guide", listOf("Plains", "Plains", "Forest"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {
