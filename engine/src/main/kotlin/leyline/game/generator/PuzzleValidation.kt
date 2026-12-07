@@ -3,7 +3,7 @@ package leyline.game.generator
 import forge.StaticData
 import forge.util.FileSection
 import kotlinx.serialization.Serializable
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.types.SeatId
 import leyline.config.PuzzleDefinition
 import leyline.game.data.CardRepository
@@ -57,7 +57,7 @@ class PuzzleValidation(
         goal: String,
         turns: Int,
     ): PuzzleValidationResult {
-        GameBootstrap.initializeCardDatabase(quiet = true)
+        ForgeCatalog.awaitLoaded()
         var count = 0
         val seen = mutableSetOf<String>()
         for ((key, value) in state) {

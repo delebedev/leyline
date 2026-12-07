@@ -1,9 +1,9 @@
 package leyline.game.generator
 
+import forge.StaticData
 import forge.deck.DeckSection
 import forge.item.PaperCard
-import forge.model.FModel
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.config.DraftSettings
 import leyline.domain.service.DraftService
 import org.slf4j.LoggerFactory
@@ -32,10 +32,9 @@ class ForgeBoosterDraftDriver(
     private val log = LoggerFactory.getLogger(ForgeBoosterDraftDriver::class.java)
 
     init {
-        // Forge's card DB is process-global and idempotent on subsequent calls.
-        // Initialize once at driver construction so the FD path doesn't re-enter
-        // the (cheap-but-non-trivial) initializer per `start()`.
-        GameBootstrap.initializeCardDatabase()
+        // Forge's card DB is process-global; wait for the host's load once at
+        // construction rather than per `start()`.
+        ForgeCatalog.awaitLoaded()
     }
 
     private data class Active(
@@ -157,7 +156,7 @@ class ForgeBoosterDraftDriver(
     }
 
     private fun resolveSet(setCode: String): String {
-        val boosters = FModel.getMagicDb().getBoosters()
+        val boosters = StaticData.instance().getBoosters()
         if (boosters.get(setCode) != null) return setCode
         log.warn("No booster template for '{}', falling back to FDN", setCode)
         return "FDN"

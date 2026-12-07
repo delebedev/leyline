@@ -341,6 +341,27 @@ class InProcessMatchRuntimeTest :
             }
         }
 
+        test("a spectator's first bundle shows the dealt game whenever it connects") {
+            val frames = CopyOnWriteArrayList<ByteArray>()
+            val deck =
+                leyline.domain.deck.DeckSource
+                    .ForgeText("60 Forest")
+            val handle =
+                catalogRuntime().launch(
+                    MatchRuntimeLaunch(
+                        RuntimeMatchConfig("spectator-start", seat1 = deck, seat2 = deck, seed = 42L, spectatorMode = true),
+                        frames::add,
+                    ),
+                )
+
+            handle.receive(auth("spectator"))
+            handle.receive(connect("spectator-start"))
+
+            val connectResp = frames.greMessages().first { it.hasConnectResp() }.connectResp
+            connectResp.deckMessage.deckCardsCount shouldBe 60
+            handle.close()
+        }
+
         test("reports engine failure and close is idempotent") {
             val closed = AtomicBoolean()
             val handle =

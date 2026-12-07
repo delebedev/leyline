@@ -1,11 +1,11 @@
 package leyline.bridge.bootstrap
 
+import forge.StaticData
 import forge.card.ColorSet
 import forge.card.MagicColor
 import forge.deck.Deck
 import forge.deck.DeckRecognizer
 import forge.item.PaperCard
-import forge.model.FModel
 import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
 import forge.deck.DeckSection as ForgeDeckSection
@@ -142,7 +142,7 @@ object DeckLoader {
         cardName: String,
         setCode: String?,
     ): PaperCard? {
-        val cardDb = FModel.getMagicDb().commonCards
+        val cardDb = StaticData.instance().commonCards
 
         if (!setCode.isNullOrBlank()) {
             val card = cardDb.getCard(cardName, setCode)

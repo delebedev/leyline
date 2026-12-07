@@ -1,5 +1,6 @@
 package leyline.tooling.headless
 
+import leyline.bridge.bootstrap.GameBootstrap
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.AbilityInfo
 import leyline.game.data.AbilityLocalization
@@ -22,7 +23,10 @@ import leyline.game.data.ModalAbilityInfo
  * gameplay coverage no longer needs a per-card YAML to resolve a name.
  */
 class ForgeCatalogTestRepository : InMemoryCardRepository() {
-    private val catalog: ForgeCardRepository by lazy { ForgeCardRepository.open() }
+    private val catalog: ForgeCardRepository by lazy {
+        GameBootstrap.initializeCardDatabase(quiet = true)
+        ForgeCardRepository.open()
+    }
 
     override fun findByGrpId(grpId: Int): CardData? = super.findByGrpId(grpId) ?: catalog.findByGrpId(grpId)
 

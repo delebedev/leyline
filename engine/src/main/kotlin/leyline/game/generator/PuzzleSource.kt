@@ -2,7 +2,7 @@ package leyline.game.generator
 
 import forge.gamemodes.puzzle.Puzzle
 import forge.util.FileSection
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.config.PuzzleDefinition
 
 /**
@@ -20,7 +20,7 @@ object PuzzleSource {
 
     /** Parse a puzzle definition into Forge after localization is ready. */
     fun load(definition: PuzzleDefinition): Puzzle {
-        GameBootstrap.initializeLocalization()
+        ForgeCatalog.initializeLocalization()
         val content = definition.content
         val lines = content.lines()
         val sections = FileSection.parseSections(lines)

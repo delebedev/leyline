@@ -1906,13 +1906,13 @@ class PlayerController(
         params: MutableMap<String, Any>?,
     ): List<SpellAbility> = chooseModeForAbility(sa, spells.map { it as AbilitySub }.toMutableList(), num, num, false)
 
-    /** Forge's inherited validity loop re-asks after a rejected face; the re-ask tells the player why. */
+    /** Forge's validity loop, run by the gate so it re-asks with feedback and reads `StaticData`. */
     override fun chooseCardName(
         sa: SpellAbility,
         cpp: Predicate<ICardFace>,
         valid: String,
         message: String,
-    ): String = cardNameInputGate.withValidityRetries { super.chooseCardName(sa, cpp, valid, message) }
+    ): String = cardNameInputGate.chooseValidName(sa, cpp, valid, message, player)
 
     /**
      * Inherited unrestricted input materializes the catalog and defaults through the GUI.

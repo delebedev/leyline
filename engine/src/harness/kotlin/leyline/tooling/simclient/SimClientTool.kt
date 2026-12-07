@@ -1,6 +1,7 @@
 package leyline.tooling.simclient
 
 import leyline.bridge.OfferDiffDiagnostics
+import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.droppedOptionGapCount
 import leyline.bridge.handoff.optionGaps
 import leyline.bridge.types.SeatId
@@ -557,7 +558,10 @@ internal fun openSimClientCardRepository(
 ): CardRepository =
     when (catalog) {
         SimClientCardCatalog.Client -> ClientCardDatabase.open(overridePath = clientDatabasePath).cardRepository()
-        SimClientCardCatalog.Forge -> ForgeCardRepository.open()
+        SimClientCardCatalog.Forge -> {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            ForgeCardRepository.open()
+        }
     }
 
 private data class TimedRunContext(

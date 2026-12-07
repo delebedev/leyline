@@ -5,7 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import leyline.BoardTag
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.game.generator.PuzzleSource
 
 /**
@@ -20,7 +20,7 @@ class PuzzleSourceTest :
         tags(BoardTag)
 
         beforeSpec {
-            GameBootstrap.initializeLocalization()
+            ForgeCatalog.initializeLocalization()
         }
 
         test("parseMetadata extracts fields") {

@@ -310,7 +310,7 @@ jobs:
           - group: play-probe
             suites: [play_probe, simclient, offer_diff]
           - group: acceptance
-            suites: [acceptance]
+            suites: [acceptance, catalog_parity]
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
@@ -404,6 +404,12 @@ jobs:
         run: just play-probe-gate
         continue-on-error: true
 
+      - name: Catalog-load parity
+        id: catalog_parity
+        if: contains(matrix.suites, 'catalog_parity')
+        run: just catalog-parity
+        continue-on-error: true
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -440,7 +446,8 @@ jobs:
            steps.simclient_gate.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
            steps.offer_diff.outcome == 'failure' ||
-           steps.play_probe.outcome == 'failure')
+           steps.play_probe.outcome == 'failure' ||
+           steps.catalog_parity.outcome == 'failure')
         run: exit 1
 
   # Keeps the required check name; passes only when every Extended suite group passed.

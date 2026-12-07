@@ -74,6 +74,34 @@ identifiers are scoped to its `catalogVersion`. The version covers the Forge car
 definitions and identity scheme; persisted identifiers must be bound to that
 exact version before use.
 
+## Forge catalog
+
+The engine reads one JVM-wide Forge catalog, `ForgeCatalog`: card and token
+scripts, editions, formats, localization and AI data. A host loads it before
+it launches a match, opens a `ForgeCardRepository` or calls the format and
+booster services; runtime code only waits for that load and never starts one.
+The first load wins for the life of the JVM.
+
+| Load | Reads through | Used by |
+|---|---|---|
+| `GameBootstrap.initializeCardDatabase` | Forge's desktop model (`FModel`) and its preferences | Native server, tests, harness, simclient |
+| `CoreCatalog.initialize` | Forge's core modules, with the values the desktop model takes from Forge's default preferences | Hosts that compile only statically reachable code |
+
+JVM composition roots may call `GameBootstrap.loadCardDatabaseOnDemand` so the
+first catalog reader runs the desktop-model load itself.
+`CatalogInitBoundaryTest` keeps `FModel` and Forge's preferences out of every
+Leyline class `InProcessMatchRuntime` and the catalog services reach. The
+`:engine:catalogParity` task plays fixed-seed games after each load, in
+separate JVMs, and requires the same frame streams up to the order of
+annotations Forge creates simultaneously.
+
+Some of Forge's GUI module stays reachable: `GuiBase`, which Leyline's
+`HeadlessGuiBase` implements and from which Forge's constants read the
+resource root; those constants and profile paths; and the human-seat classes
+Leyline's `PlayerController` extends. During play those classes still read
+Forge's preferences through `FModel.getPreferences()`, which needs no catalog
+load.
+
 ## Match runtime
 
 Forge is synchronous and mutable. One engine thread advances each game and

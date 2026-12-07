@@ -2,6 +2,9 @@ package leyline.bridge.handoff
 
 import forge.StaticData
 import forge.card.ICardFace
+import forge.game.card.Card
+import forge.game.card.CardUtil
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
 import java.util.function.Predicate
@@ -20,12 +23,29 @@ class CardNameInputGate(
 
     private var choice: Choice? = null
 
-    /** Engine-thread scope for Forge's inherited card-validity loop, which re-asks through [await]. */
-    fun <T> withValidityRetries(block: () -> T): T {
+    /**
+     * Forge's card-name validity loop: asks through [await] until the named face's
+     * printing is [valid] for [sa], and a re-ask tells the player why. The printing
+     * comes from `StaticData`, not Forge's desktop model, which a core catalog load
+     * never initializes.
+     */
+    fun chooseValidName(
+        sa: SpellAbility,
+        predicate: Predicate<ICardFace>,
+        valid: String,
+        instruction: String,
+        player: Player,
+    ): String {
         val prior = choice
         choice = Choice()
         return try {
-            block()
+            val host = sa.hostCard
+            generateSequence { await(sa, instruction, predicate) }
+                .first { face ->
+                    val candidate = Card.fromPaperCard(StaticData.instance().commonCards.getCard(face.name), player)
+                    CardUtil.turnToRightFace(face.name, candidate)
+                    candidate.isValid(valid.split(",").toTypedArray(), host.controller, host, sa)
+                }.name
         } finally {
             choice = prior
         }

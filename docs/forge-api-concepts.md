@@ -60,7 +60,7 @@ integers, including sparse domains after previous choices are excluded.
 These mandatory choices reject cancellation and default to the first offered
 value on timeout. Singleton domains resolve directly.
 
-Local Commander games configure one free first mulligan in `GameBootstrap`; generic two-player Commander rules do not imply one. Forge's `GameRules` supplies the effective policy to both mulligan execution and the advertised `freeMulliganCount`. `MulliganReq.mulliganCount` reports all redraws taken, while the Forge prompt count determines how many cards to bottom. Each London redraw deals seven cards, and keeping requires one bottom choice per paid mulligan.
+Local Commander games configure one free first mulligan in `ForgeGames`; generic two-player Commander rules do not imply one. Forge's `GameRules` supplies the effective policy to both mulligan execution and the advertised `freeMulliganCount`. `MulliganReq.mulliganCount` reports all redraws taken, while the Forge prompt count determines how many cards to bottom. Each London redraw deals seven cards, and keeping requires one bottom choice per paid mulligan.
 
 The engine thread blocks in these calls. Never block on session-owned state from an override; post a pending request and let the session complete the future.
 
