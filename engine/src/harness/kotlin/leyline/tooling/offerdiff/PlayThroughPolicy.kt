@@ -13,7 +13,7 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 
 /**
- * The greedy policy's first legal answer from the request alone, with three
+ * The greedy policy's first legal answer from the request alone, with two
  * changes that answer what the request states in full:
  * - a selection that allows none takes its first option, since choosing nothing
  *   exercises nothing, as declining an optional action would;

@@ -219,7 +219,7 @@ class CardPoolPlayProbeTest :
         }
 
         test("a state that sets its own counters gets no cost counters") {
-            fun tag(state: PlayProbeState): String? = Regex("""Relic Amulet\|Counters:[A-Za-z0-9=,]*""").find(probe.puzzle(state))?.value
+            fun tag(state: PlayProbeState): String? = Regex("""Relic Amulet[^;\n]*""").find(probe.puzzle(state))?.value
             assertSoftly {
                 tag(PlayProbeState("Relic Amulet", ZoneType.Battlefield)) shouldBe "Relic Amulet|Counters:CHARGE=3"
                 tag(PlayProbeState("Relic Amulet", ZoneType.Battlefield, cardTags = listOf("Counters:CHARGE=1"))) shouldBe
