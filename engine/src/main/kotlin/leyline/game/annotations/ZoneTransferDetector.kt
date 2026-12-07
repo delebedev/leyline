@@ -90,6 +90,8 @@ data class StackAbilityAppearance(
     val triggeringObjectInstanceId: Int? = null,
     val triggeringObjectZoneId: Int = 0,
     val voidTrigger: Boolean = false,
+    /** A triggered ability being ordered; its TriggeringObject follows when it reaches the stack. */
+    val inPending: Boolean = false,
 )
 
 /** A triggered ability that was on the stack and is now gone (resolved or fizzled). */
@@ -98,6 +100,8 @@ data class StackAbilityDisappearance(
     val sourceCardInstanceId: Int,
     val grpId: Int,
     val hasFizzled: Boolean,
+    /** Left Pending without reaching the stack; no resolution deletes it. */
+    val fromPending: Boolean = false,
 )
 
 data class SnapshotTransferFallback(
@@ -219,6 +223,11 @@ object ZoneTransferDetector {
             val prevZone = previousZones[obj.instanceId]?.let(::logicalZone)
             if (prevZone != null && prevZone != logicalZone(obj.zoneId)) {
                 if (prevZone == ZoneIds.STACK && obj.zoneId == ZoneIds.SUPPRESSED) {
+                    projection.recordZone(obj.instanceId to obj.zoneId)
+                    continue
+                }
+                // An ordered trigger moves from Pending onto the stack under the same ID.
+                if (prevZone == ZoneIds.PENDING && obj.zoneId == ZoneIds.STACK && obj.type == GameObjectType.Ability) {
                     projection.recordZone(obj.instanceId to obj.zoneId)
                     continue
                 }
@@ -1256,7 +1265,8 @@ object ZoneTransferDetector {
         val appearances = mutableListOf<StackAbilityAppearance>()
         for (obj in patchedObjects) {
             if (obj.type != GameObjectType.Ability) continue
-            if (obj.zoneId != ZoneIds.STACK) continue
+            // A triggered ability being ordered first appears in Pending, and keeps its ID on the stack.
+            if (obj.zoneId != ZoneIds.STACK && obj.zoneId != ZoneIds.PENDING) continue
             if (obj.instanceId in mainLoopIds) continue
             if (previousZones.containsKey(obj.instanceId)) continue
 
@@ -1322,6 +1332,7 @@ object ZoneTransferDetector {
                     triggeringObjectInstanceId = triggeringObjectIid,
                     triggeringObjectZoneId = triggeringObjectZone,
                     voidTrigger = matchingCast?.voidTrigger == true,
+                    inPending = obj.zoneId == ZoneIds.PENDING,
                 ),
             )
             log.debug(
@@ -1347,8 +1358,9 @@ object ZoneTransferDetector {
     }
 
     /**
-     * Detect triggered abilities that left the stack (resolved or fizzled).
-     * Finds instanceIds in [previousZones] that were on the stack but are absent from current objects.
+     * Detect triggered abilities that left the stack (resolved or fizzled), or left Pending
+     * without reaching the stack. Finds instanceIds in [previousZones] that were on the stack
+     * or in Pending but are absent from current objects.
      *
      * Returns (disappearances, retiredInstanceIds). Caller folds retired IDs into
      * [TransferResult] and appends them to Limbo — keeps this function pure.
@@ -1370,7 +1382,7 @@ object ZoneTransferDetector {
         val newRetiredIds = mutableListOf<Int>()
 
         for ((instanceId, zoneId) in previousZones) {
-            if (zoneId != ZoneIds.STACK) continue
+            if (zoneId != ZoneIds.STACK && zoneId != ZoneIds.PENDING) continue
             if (instanceId in currentInstanceIds) continue
             if (instanceId in mainLoopIds) continue
 
@@ -1401,6 +1413,7 @@ object ZoneTransferDetector {
                     sourceCardInstanceId = sourceCardIid,
                     grpId = grpId,
                     hasFizzled = hasFizzled,
+                    fromPending = zoneId == ZoneIds.PENDING,
                 ),
             )
             log.debug("stack ability disappeared: iid={} grpId={} fizzled={}", instanceId, grpId, hasFizzled)

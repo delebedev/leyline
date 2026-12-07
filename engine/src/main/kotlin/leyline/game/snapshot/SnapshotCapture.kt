@@ -267,7 +267,8 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): StackSnapshot {
         val stack = game.getStack()
-        if (stack.isEmpty) return StackSnapshot(emptyList())
+        val pending = capturePending(bridge)
+        if (stack.isEmpty) return StackSnapshot(emptyList(), pending = pending)
         val entries = mutableListOf<StackEntry>()
         for (entry in stack) {
             val sourceCard = entry.sourceCard ?: continue
@@ -277,7 +278,7 @@ object SnapshotCapture {
             val controllerSeat = bridge.seatOf(controller) ?: ownerSeat
             val sourceCardGrpId = resolveStackSourceCardGrpId(sourceCard, bridge)
             val runtimeTriggerId = entry.spellAbility.trigger?.id ?: 0
-            val grpId = StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(entry, sourceCard, sourceCardGrpId, bridge)
+            val grpId = StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(entry.spellAbility, sourceCard, sourceCardGrpId, bridge)
             val targets = entry.targetChoices?.targetCards?.map { ForgeCardId(it.id) } ?: emptyList()
             entries.add(
                 StackEntry(
@@ -302,8 +303,37 @@ object SnapshotCapture {
             )
         }
         val resolvingAbilityId = stack.takeIf { it.isResolving }?.peekAbility()?.id
-        return StackSnapshot(entries, entries.firstOrNull { it.forgeAbilityId == resolvingAbilityId })
+        // An ordered trigger leaves Pending once Forge puts it on the stack.
+        val placed = entries.mapTo(HashSet()) { it.forgeAbilityId }
+        return StackSnapshot(
+            entries,
+            entries.firstOrNull { it.forgeAbilityId == resolvingAbilityId },
+            pending.filterNot { it.forgeAbilityId in placed },
+        )
     }
+
+    /** The triggered abilities each seat has ordered or is ordering and Forge has not yet placed; no targets yet. */
+    private fun capturePending(bridge: GameBridge): List<StackEntry> =
+        bridge.allSeatIds().flatMap { seat ->
+            bridge.promptBridge(SeatId(seat)).orderingTriggers.mapNotNull { sa ->
+                val sourceCard = sa.hostCard ?: return@mapNotNull null
+                val ownerSeat = bridge.seatOf(sourceCard.owner) ?: SeatId(1)
+                val sourceCardGrpId = resolveStackSourceCardGrpId(sourceCard, bridge)
+                StackEntry(
+                    forgeCardId = ForgeCardId(sourceCard.id),
+                    controller = bridge.seatOf(sa.activatingPlayer ?: sourceCard.controller) ?: ownerSeat,
+                    owner = ownerSeat,
+                    grpId =
+                        bridge.resolveAbilityIdentity(sourceCard, sa)?.abilityGrpId?.takeIf { it != 0 }
+                            ?: StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(sa, sourceCard, sourceCardGrpId, bridge),
+                    sourceCardGrpId = sourceCardGrpId,
+                    isSpell = false,
+                    targets = emptyList(),
+                    forgeAbilityId = sa.id,
+                    runtimeTriggerId = sa.trigger?.id ?: 0,
+                )
+            }
+        }
 
     private fun resolveStackSourceCardGrpId(
         sourceCard: Card,

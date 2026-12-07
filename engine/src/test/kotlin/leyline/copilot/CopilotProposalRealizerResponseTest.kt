@@ -10,6 +10,7 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
 import wotc.mtgo.gre.external.messaging.Messages.TeamType
 
@@ -132,6 +133,15 @@ class CopilotProposalRealizerResponseTest :
             msgs.size shouldBe 1
             msgs[0].type shouldBe ClientMessageType.SelectNresp
             msgs[0].selectNResp.idsList shouldBe listOf(5, 9)
+        }
+
+        test("the automatic trigger order serializes ids=[0] with its ordering type") {
+            val msgs = bytesOf(DefaultDecisions.automaticTriggerOrder)
+            assertSoftly {
+                msgs.single().type shouldBe ClientMessageType.SelectNresp
+                msgs.single().selectNResp.idsList shouldBe listOf(0)
+                msgs.single().selectNResp.useArbitrary shouldBe OrderingType.OrderArbitraryOnce
+            }
         }
 
         test("modal choose-one serializes the picked grpIds as a CastingTimeOptions modal") {

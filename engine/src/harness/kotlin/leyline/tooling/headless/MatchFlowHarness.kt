@@ -16,6 +16,7 @@ import leyline.config.CostChoicePresentation
 import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
 import leyline.config.RuntimeMatchConfigRegistry
+import leyline.copilot.DefaultDecisions
 import leyline.domain.deck.DeckSource
 import leyline.game.bundle.InvariantSelection
 import leyline.game.data.CardRepository
@@ -640,7 +641,17 @@ class MatchFlowHarness(
         when {
             unanswered != null ->
                 submitPromptResponse(
-                    selectNResp(ids = unanswered.ids.take(unanswered.count)),
+                    // A trigger order is left to the game, keeping its own stack order.
+                    if (unanswered.triggerOrder) {
+                        DefaultDecisions.automaticTriggerOrder.let {
+                            selectNResp(
+                                ids = it.selectedInstanceIds,
+                                useArbitrary = it.useArbitrary,
+                            )
+                        }
+                    } else {
+                        selectNResp(ids = unanswered.ids.take(unanswered.count))
+                    },
                     "selection response",
                     completeWhen,
                 )
@@ -689,12 +700,19 @@ class MatchFlowHarness(
             }
         if (laterPrompts) return null
         val req = allMessages[index].selectNReq
-        return PendingSelectN(ids = req.idsList.map { it.toInt() }, count = req.minSel.coerceAtLeast(0))
+        return PendingSelectN(
+            msgId = allMessages[index].msgId,
+            ids = req.idsList.map { it.toInt() },
+            count = req.minSel.coerceAtLeast(0),
+            triggerOrder = DefaultDecisions.isTriggerOrder(req),
+        )
     }
 
     private data class PendingSelectN(
+        val msgId: Int,
         val ids: List<Int>,
         val count: Int,
+        val triggerOrder: Boolean,
     )
 
     /**
@@ -783,6 +801,11 @@ class MatchFlowHarness(
     fun passUntilResolved(maxPasses: Int = 10) {
         repeat(maxPasses) {
             awaitDeliveredStop()
+            // Triggers waiting to be ordered are not on the stack yet; the default leaves the order to the game.
+            if (unansweredSelectN()?.let { it.triggerOrder && bridge.responseAcceptance.hasOutstandingPrompt(it.msgId) } == true) {
+                respondToTriggerOrderAutomatically()
+                return@repeat
+            }
             if (isGameOver() || bridge.hasPendingNonActionInteraction() || game().stackZone.size() == 0) return
             passPriority()
         }
@@ -1618,6 +1641,11 @@ class MatchFlowHarness(
      */
     fun respondToSelectN(selectedInstanceIds: List<Int>) {
         submitPromptResponse(selectNResp(ids = selectedInstanceIds), "selection response")
+    }
+
+    /** Asks the game to order the pending triggers itself: `ids=[0]` with an automatic ordering type. */
+    fun respondToTriggerOrderAutomatically(type: OrderingType = OrderingType.OrderArbitraryOnce) {
+        submitPromptResponse(selectNResp(ids = listOf(0), useArbitrary = type), "automatic trigger order")
     }
 
     fun respondToOrder(orderedInstanceIds: List<Int>) {

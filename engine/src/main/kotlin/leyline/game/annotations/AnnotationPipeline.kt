@@ -295,7 +295,9 @@ object AnnotationPipeline {
                     sourceZone,
                 ),
             )
-            if (TriggeringObjectProjection.shouldEmit(a.grpId, a.isActivatedAbility, a.voidTrigger, ctx?.environment?.cardReferences)) {
+            if (!a.inPending &&
+                TriggeringObjectProjection.shouldEmit(a.grpId, a.isActivatedAbility, a.voidTrigger, ctx?.environment?.cardReferences)
+            ) {
                 transferPersistent.add(
                     AnnotationBuilder.triggeringObject(
                         abilityInstanceId = InstanceId(a.abilityInstanceId),

@@ -178,6 +178,47 @@ class StaticChoiceCoordinator(
         return selected.mapNotNull(zones::getOrNull).toSet()
     }
 
+    /**
+     * Asks the player to order [abilities], their simultaneous triggered abilities in Forge's
+     * resolve order, one pick at a time: each pick goes onto the stack next, beneath every
+     * ability still to be ordered, and the last one goes on top unasked. An automatic-order
+     * answer, or no answer, leaves the rest in Forge's order above the abilities already placed.
+     * Returns the abilities in resolve order.
+     */
+    fun orderTriggers(abilities: List<SpellAbility>): List<SpellAbility> {
+        if (!bridge.publishesPrompts()) return abilities
+        val placed = mutableListOf<SpellAbility>()
+        val remaining = abilities.toMutableList()
+        bridge.orderingTriggers = abilities
+        while (remaining.size > 1) {
+            val picks =
+                bridge
+                    .requestStaticChoice(
+                        PromptRequest(
+                            promptType = "order_triggers",
+                            message = "Order simultaneous triggered abilities",
+                            options = remaining.map { it.toString() },
+                            min = 1,
+                            max = remaining.size,
+                            defaultIndex = 0,
+                            route = PromptRouteResolver.resolve(PromptSemantic.TriggerOrderChoice),
+                            staticOptionIds = remaining.map { it.id },
+                        ),
+                    ).map(remaining::get)
+            if (picks.isEmpty()) break
+            placed += picks
+            remaining.removeAll(picks.toSet())
+        }
+        // Forge puts its list onto the stack last entry first. Until [triggersPlaced], the abilities
+        // it has not placed yet stay in Pending.
+        return remaining + placed.reversed()
+    }
+
+    /** Forge has put this seat's ordered triggers on the stack, or dropped those it could not place. */
+    fun triggersPlaced() {
+        bridge.orderingTriggers = emptyList()
+    }
+
     @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only these zones are searched alongside the library.
     private fun zoneId(
         zone: ZoneType,

@@ -138,6 +138,7 @@ class PromptRouteMatrixTest :
                     PromptSemantic.StaticParityChoice to
                         staticChoice(PromptSemantic.StaticParityChoice, StaticChoiceKind.Parity),
                     PromptSemantic.SearchZoneChoice to staticChoice(PromptSemantic.SearchZoneChoice, StaticChoiceKind.Zone),
+                    PromptSemantic.TriggerOrderChoice to staticChoice(PromptSemantic.TriggerOrderChoice, StaticChoiceKind.TriggerOrder),
                 )
 
             PromptSemantic.entries

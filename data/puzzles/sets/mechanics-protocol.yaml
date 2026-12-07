@@ -1065,6 +1065,20 @@ scenarios:
             - stack_empty: true
             - action: { type: play_land, card: Plains }
       - play_land: Plains
+  - id: three-trigger-order
+    puzzle: three-trigger-order
+    headless: { full_control: true }
+    run: cast Elvish Visionary, then pass while its three enter triggers wait to be ordered
+    expect: one trigger-order choice over the three Pending abilities; passing lets the game order them, and all three resolve
+    steps:
+      - cast: Elvish Visionary
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 22
+            - zone_contains: { side: ours, zone: battlefield, card: Elvish Visionary }
+            - stack_empty: true
   - id: saga-history-two-lore
     puzzle: saga-history-two-lore
     run: cast History of Benalia and use Storyweave to cross chapters II and III

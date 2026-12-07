@@ -688,8 +688,10 @@ object StateMapper {
                     ),
                 holderBatch = holderBatch,
                 diffDeletedInstanceIds =
-                    (stackTransferDeletedIds(transferResult) + resolvedStackAbilityIids)
-                        .distinct()
+                    (
+                        stackTransferDeletedIds(transferResult) + resolvedStackAbilityIids +
+                            transferResult.stackAbilityDisappearances.filter { it.fromPending }.map { it.abilityInstanceId }
+                    ).distinct()
                         .map { InstanceId(it) },
                 openingHandAbilityDeletedInstanceIds =
                     transferResult.transfers
@@ -1169,6 +1171,7 @@ object StateMapper {
                 .filter { zone ->
                     zone.zoneId in changedZoneIds ||
                         (zone.zoneId == ZoneIds.STACK && hasStackChanges) ||
+                        (zone.zoneId == ZoneIds.PENDING && prev.stack.pending != projectedCur.stack.pending) ||
                         (
                             zone.zoneId == ZoneIds.LIMBO &&
                                 (

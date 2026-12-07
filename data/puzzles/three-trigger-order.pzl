@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: ordering three simultaneous triggered abilities takes two picks; the last one is placed unasked.
+# Forcing: Elvish Visionary is the only hand card; casting it fires its own enter trigger, Soul Warden's and Impassioned Orator's together.
+# AI behavior: Opponent has no creatures, hand or mana; the scripted player casts Elvish Visionary.
+# Failure modes:
+#   WIN = not a goal here: the scenario reads the stack after the triggers are ordered.
+#   LOSE = Elvish Visionary could not be cast within the turn budget.
+#   TIMEOUT = the trigger-order choice did not appear twice, or answering it did not put all three triggers on the stack.
+# Card roles:
+#   Elvish Visionary - cast; its enter trigger draws a card.
+#   Soul Warden - gains 1 life when another creature enters.
+#   Impassioned Orator - gains 1 life when another creature enters under your control.
+#   Forests - pay {1}{G}.
+# Protocol path: Cast -> SelectNReq over three Pending abilities -> SelectNReq over the remaining two -> three abilities on the stack.
+
+[metadata]
+Name:Three Trigger Order
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Cast Elvish Visionary and order its three enter triggers, two picks then one placed automatically.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Soul Warden;Impassioned Orator;Forest;Forest
+humanhand=Elvish Visionary
+humanlibrary=Forest;Forest;Forest;Forest
+ailibrary=Forest;Forest;Forest;Forest

@@ -92,8 +92,10 @@ object ZoneTransferAdapter {
                         },
                         forgeCardKnown = cardFacts::contains,
                         stackAbilityLookup = { forgeAbilityId ->
-                            (snapshot.stack.entries + previousSnapshot?.stack?.entries.orEmpty())
-                                .firstOrNull { it.forgeAbilityId == forgeAbilityId }
+                            (
+                                snapshot.stack.entries + snapshot.stack.pending +
+                                    previousSnapshot?.stack?.entries.orEmpty() + previousSnapshot?.stack?.pending.orEmpty()
+                            ).firstOrNull { it.forgeAbilityId == forgeAbilityId }
                                 ?.let { StackAbilitySourceFacts(it.forgeCardId, it.isActivatedAbility) }
                         },
                         paradigmSourceIidLookup = { fid ->

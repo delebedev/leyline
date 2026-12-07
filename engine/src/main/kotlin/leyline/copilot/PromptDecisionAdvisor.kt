@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import leyline.bridge.handoff.AUTOMATIC_TRIGGER_ORDERING
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -13,6 +14,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectCountersReq
 
@@ -114,7 +116,11 @@ internal class PromptDecisionAdvisor(
                 )
 
             GREMessageType.SelectNreq ->
-                forgeAi.chooseSelectN(prompt.selectNReq)?.let { forgeChosen(SimDecision.SelectN(it)) }
+                // A trigger order has no Forge AI choice to weigh: the game's own order is the default.
+                DefaultDecisions.automaticTriggerOrder
+                    .takeIf { DefaultDecisions.isTriggerOrder(prompt.selectNReq) }
+                    ?.let { defaulted(it, forgeAiAttempted = false) }
+                    ?: forgeAi.chooseSelectN(prompt.selectNReq)?.let { forgeChosen(SimDecision.SelectN(it)) }
                     ?: forgeAi.chooseStaticColorSelectN(prompt)?.let { forgeChosen(SimDecision.SelectN(it)) }
                     ?: forgeAi.chooseStaticParitySelectN(prompt)?.let { forgeChosen(SimDecision.SelectN(it)) }
                     ?: DefaultDecisions.staticListFallback(prompt)?.let {
@@ -413,12 +419,19 @@ internal object PromptDecisionValidator {
             SimDecision.KeepHand -> prompt.hasMulliganReq()
             is SimDecision.SelectN ->
                 prompt.hasSelectNReq() &&
-                    run {
-                        val req = prompt.selectNReq
-                        val max = if (req.maxSel > 0) req.maxSel else req.minSel
-                        decision.selectedInstanceIds.size in req.minSel..max &&
-                            decision.selectedInstanceIds.distinct().size == decision.selectedInstanceIds.size &&
-                            (req.idsList.isEmpty() || decision.selectedInstanceIds.all { it in req.idsList })
+                    if (decision.useArbitrary != OrderingType.None_a754) {
+                        // The automatic trigger-order answer: `ids=[0]` is a placeholder, not an offered ID.
+                        DefaultDecisions.isTriggerOrder(prompt.selectNReq) &&
+                            decision.selectedInstanceIds == listOf(0) &&
+                            decision.useArbitrary in AUTOMATIC_TRIGGER_ORDERING
+                    } else {
+                        run {
+                            val req = prompt.selectNReq
+                            val max = if (req.maxSel > 0) req.maxSel else req.minSel
+                            decision.selectedInstanceIds.size in req.minSel..max &&
+                                decision.selectedInstanceIds.distinct().size == decision.selectedInstanceIds.size &&
+                                (req.idsList.isEmpty() || decision.selectedInstanceIds.all { it in req.idsList })
+                        }
                     }
             is SimDecision.SelectCounters ->
                 prompt.hasSelectCountersReq() &&

@@ -3,6 +3,7 @@ package leyline.bridge.handoff
 import leyline.bridge.types.PromptCandidateKind
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 
@@ -206,7 +207,13 @@ enum class StaticChoiceKind {
 
     /** Zones offered by protocol zone ID. */
     Zone,
+
+    /** Simultaneous triggered abilities offered by their Pending ability instance IDs. */
+    TriggerOrder,
 }
+
+/** The trigger-order `useArbitrary` values that ask the game to order the abilities itself. */
+val AUTOMATIC_TRIGGER_ORDERING: Set<OrderingType> = setOf(OrderingType.OrderArbitraryOnce, OrderingType.OrderArbitraryAlways)
 
 data class StaticChoicePromptRoute(
     val semantic: PromptSemantic,
@@ -355,6 +362,7 @@ object PromptRouteResolver {
             PromptSemantic.StaticParityChoice ->
                 staticChoice(semantic, StaticChoiceKind.Parity)
             PromptSemantic.SearchZoneChoice -> staticChoice(semantic, StaticChoiceKind.Zone)
+            PromptSemantic.TriggerOrderChoice -> staticChoice(semantic, StaticChoiceKind.TriggerOrder)
             PromptSemantic.SelectNCostSacrifice -> payCosts(semantic, PayCostsRouteKind.Sacrifice, "sacrifice")
             PromptSemantic.SelectNCostExileFromGrave ->
                 payCosts(semantic, PayCostsRouteKind.SelectCostExileFromGrave, "exile-from-grave")

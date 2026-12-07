@@ -10,6 +10,7 @@ import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.copilot.DefaultDecisions
 import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
@@ -702,7 +703,8 @@ private class ScenarioRun(
     }
 
     private fun passUntil(step: PassUntilStep) {
-        // A client passing priority cannot answer a selection; stop on any open SelectNReq the step did not name.
+        // A client passing priority cannot answer a selection; stop on any open SelectNReq the step did not
+        // name. A trigger order is the exception: passing leaves the order to the game.
         harness.passUntil(maxPasses = step.maxPasses) { passUntilConditionReached(step) || unrequestedSelectNOpen() }
         // Game-over detection can precede final result publication.
         val reached = passUntilConditionReached(step)
@@ -720,7 +722,9 @@ private class ScenarioRun(
 
     private fun unrequestedSelectNOpen(): Boolean =
         latestPromptMessage()?.let { prompt ->
-            prompt.hasSelectNReq() && harness.bridge.responseAcceptance.hasOutstandingPrompt(prompt.msgId)
+            prompt.hasSelectNReq() &&
+                !DefaultDecisions.isTriggerOrder(prompt.selectNReq) &&
+                harness.bridge.responseAcceptance.hasOutstandingPrompt(prompt.msgId)
         } == true
 
     private fun respondToOptionalAction(step: OptionalActionStep) {

@@ -1,11 +1,13 @@
 package leyline.bridge.coord
 
+import leyline.bridge.handoff.AUTOMATIC_TRIGGER_ORDERING
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedStaticChoiceInteraction
 import leyline.bridge.handoff.StaticChoiceCancelledException
 import leyline.bridge.handoff.StaticChoiceInteractionRuntime
 import leyline.bridge.handoff.StaticChoiceInteractionTimeoutException
+import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.StaticChoiceWindowValue
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
@@ -77,6 +79,10 @@ internal class MatchStaticChoiceInteractionRuntime(
     ): SettledPromptOwner.SlotAdmission<List<Int>?>? {
         if (message.type == ClientMessageType.CancelActionReq_097b) {
             return if (pending.value.allowCancel) SettledPromptOwner.SlotAdmission(null) else null
+        }
+        if (pending.value.kind == StaticChoiceKind.TriggerOrder && message.selectNResp.useArbitrary in AUTOMATIC_TRIGGER_ORDERING) {
+            // The game orders the abilities; an "always" answer is honoured for this question only.
+            return SettledPromptOwner.SlotAdmission(emptyList(), beforeComplete = { beforeResponseComplete?.invoke() })
         }
         val selectedValues = message.selectNResp.idsList
         if (selectedValues.size !in pending.value.min..pending.value.max) return null
@@ -166,7 +172,10 @@ internal class MatchStaticChoiceInteractionRuntime(
         messages: List<GREToClientMessage>,
     ): Map<Int, Int> {
         val request = messages.lastOrNull { it.hasSelectNReq() }?.selectNReq
-        return if (request?.idType == IdType.PromptParameterIndex) {
+        return if (initial.kind == StaticChoiceKind.TriggerOrder) {
+            // Abilities are offered by the instance IDs projection gave them, in option order.
+            checkNotNull(request).idsList.withIndex().associate { (index, id) -> id to index }
+        } else if (request?.idType == IdType.PromptParameterIndex) {
             initial.options.associate { it.originalOptionIndex + 1 to it.originalOptionIndex }
         } else {
             initial.options.mapNotNull { option -> option.protocolValue?.let { it to option.originalOptionIndex } }.toMap()

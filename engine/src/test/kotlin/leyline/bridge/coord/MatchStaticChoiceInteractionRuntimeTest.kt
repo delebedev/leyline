@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.card.ColorSet
 import forge.card.MagicColor
+import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -623,6 +624,48 @@ class MatchStaticChoiceInteractionRuntimeTest :
                     .current()
                     .shouldBeNull()
                 coordinator.drain(SeatId(1)).map { batch -> batch.count { it.hasSelectNReq() } } shouldBe listOf(1, 1, 1)
+            }
+        }
+
+        test("an unanswered trigger order leaves the order to the game, held in Pending until the abilities are placed") {
+            val board =
+                startPuzzleAtMain1(
+                    puzzle.replace("humanbattlefield=Island;Grizzly Bears", "humanbattlefield=Soul Warden;Impassioned Orator"),
+                )
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val triggers =
+                board.human.getZone(ZoneType.Battlefield).cards.map { card ->
+                    val trigger = card.triggers.first { it.overridingAbility != null }
+                    WrappedAbility(trigger, trigger.overridingAbility, board.human)
+                }
+            val seatPrompts = board.bridge.promptBridge(SeatId(1))
+            val prompt =
+                InteractivePromptBridge(timeoutMs = 25, strict = false).also {
+                    it.runtimeBindings = coordinator.prompts.bindings(SeatId(1))
+                }
+            // Projection reads the seat's ordering abilities; the short-timeout bridge asks.
+            seatPrompts.orderingTriggers = triggers
+            val ordering = StaticChoiceCoordinator(prompt)
+            val ordered =
+                try {
+                    ordering.orderTriggers(triggers)
+                } finally {
+                    seatPrompts.orderingTriggers = emptyList()
+                }
+            val heldUntilPlaced = prompt.orderingTriggers
+            ordering.triggersPlaced()
+
+            assertSoftly {
+                ordered shouldContainExactly triggers
+                heldUntilPlaced shouldContainExactly triggers
+                prompt.orderingTriggers.shouldBeEmpty()
+                coordinator.staticChoices
+                    .current()
+                    .shouldBeNull()
+                val request = coordinator.drain(SeatId(1)).flatten().single { it.hasSelectNReq() }
+                request.selectNReq.context shouldBe SelectionContext.TriggeredAbility_c799
+                request.selectNReq.idsCount shouldBe 2
             }
         }
     })

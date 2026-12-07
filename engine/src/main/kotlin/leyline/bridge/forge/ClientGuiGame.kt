@@ -367,13 +367,10 @@ class ClientGuiGame(
         sideboardingMode: Boolean,
         showRememberCheckbox: Boolean,
     ): IGuiGame.OrderResult<T> {
-        // Simultaneous-trigger ordering. Forge's `PCHuman.orderSimultaneousSa`
-        // routes here with `SpellAbilityView` choices. This path emits no
-        // prompt and keeps the order Forge supplies, so a player cannot order
-        // their own simultaneous triggers. The protocol reference defines a
-        // trigger-ordering `SelectNReq` for this decision; the implementation
-        // map lists it as absent. The generic `choose_one` route below is not
-        // that prompt, and the client does not render it.
+        // Simultaneous stack entries that are not all triggered abilities, such
+        // as copies, reach here from `PCHuman.orderSimultaneousSa` with
+        // `SpellAbilityView` choices and keep the order Forge supplies. A
+        // player's own triggers are ordered by `PlayerController.orderSimultaneousSa`.
         //
         // PCHuman passes exactly one non-empty list. The source list is
         // returned when it is non-empty, otherwise the destination list.

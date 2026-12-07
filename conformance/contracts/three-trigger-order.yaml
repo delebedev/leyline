@@ -1,0 +1,21 @@
+# protocol: SelectNReq.trigger-order
+# protocol: SelectNReq.trigger-order-arbitrary
+name: Three simultaneous triggers are ordered through one trigger-order choice over Pending
+scenario: {suite: mechanics-protocol, id: three-trigger-order}
+frames:
+  - id: order
+    events:
+      - id: order
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 23
+          raw.selectNReq.context: TriggeredAbility
+          raw.selectNReq.optionContext: Stacking
+          raw.selectNReq.listType: Dynamic
+          raw.selectNReq.idType: InstanceId
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 3
+counts:
+  - match: {type: SelectNReq, lane: prompt, fields: {raw.selectNReq.context: TriggeredAbility}}
+    exactly: 1

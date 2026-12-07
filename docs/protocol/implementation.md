@@ -453,9 +453,10 @@ grouped by family, then by entity.
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
-  - Leyline: places every `Ability` object on the Stack and never uses
-    Pending.
-  - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`
+  - Leyline: Pending holds only triggered abilities a player is ordering.
+    Mana activations produce no `Ability` object, and every other ability
+    object is on the Stack.
+  - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`, `SnapshotCapture.capturePending`
 
 #### DisturbBack
 
@@ -1025,16 +1026,20 @@ grouped by family, then by entity.
 
 #### SelectNReq
 
-- **`absent`** — [SelectNReq.trigger-order](prompts/SelectNReq.md#SelectNReq.trigger-order),
-  [SelectNReq.trigger-order-arbitrary](prompts/SelectNReq.md#SelectNReq.trigger-order-arbitrary)
-  - Contract: simultaneous triggers controlled by one player are ordered
-    through a `SelectNReq` with `TriggeredAbility` and `Stacking` over the
-    pending abilities, and the client may ask for automatic ordering.
-  - Leyline: never emits the trigger-ordering family. Forge's existing order
-    is kept without a prompt, so the player cannot order their triggers. The
-    owner's comment says the protocol has no prompt for this decision, which
-    the contract contradicts.
-  - Owner: `ClientGuiGame.order`
+- **`diverges`** — [SelectNReq.trigger-order-pick](prompts/SelectNReq.md#SelectNReq.trigger-order-pick) *(provisional statement)*
+  - Contract: each picked ability goes onto the stack before the next request.
+  - Leyline: every ability being ordered stays in the Pending zone until the
+    last pick; then each moves to the stack as the game places it, in the
+    chosen order. One that cannot be placed, such as a trigger with no legal
+    target, is deleted from Pending. A response that selects several
+    abilities places them in the order given. An unanswered request leaves
+    the order to the game.
+  - Owner: `PlayerController.orderSimultaneousSa`, `StaticChoiceCoordinator.orderTriggers`
+- **`compat`** — [Open points](prompts/SelectNReq.md#open-points), `OrderArbitraryAlways`
+  - Contract: unknown how `OrderArbitraryAlways` differs from `OrderArbitraryOnce`.
+  - Leyline: treats both as an automatic order for the current request only,
+    and asks again for the next batch of simultaneous triggers.
+  - Owner: `MatchStaticChoiceInteractionRuntime`
 - **`diverges`** — [SelectNReq.search-zones](prompts/SelectNReq.md#SelectNReq.search-zones) *(provisional statement)*
   - Contract: a "may search" over several zones is one zone choice with
     `minSel` `0`.
@@ -1495,7 +1500,9 @@ grouped by family, then by entity.
     names the ability.
   - Leyline: for a trigger that chooses targets as it goes on the stack,
     publishes `AbilityInstanceCreated` with the target selection and the
-    row only when the trigger's cast event is drained, two GSMs later.
+    row only when the trigger's cast event is drained, two GSMs later. A
+    trigger the player is ordering is announced in Pending; its row first
+    appears when the trigger reaches the stack.
   - Owner: `AnnotationPipeline`
 - **`diverges`** — [TriggeringObject.source-zone](annotations/TriggeringObject.md#TriggeringObject.source-zone)
   - Contract: `source_zone` is a zone ID.

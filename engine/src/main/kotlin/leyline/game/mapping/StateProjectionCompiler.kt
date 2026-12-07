@@ -710,18 +710,16 @@ object StateProjectionCompiler {
             if (currentZone != null && currentZone.id != leyline.game.mapping.ZoneIds.LIMBO) continue
             if (stack.entries.none { it.forgeCardId == card.forgeCardId && it.isSpell }) {
                 stack =
-                    StackSnapshot(
-                        listOf(
-                            StackEntry(
-                                forgeCardId = card.forgeCardId,
-                                controller = card.controller,
-                                owner = card.owner,
-                                grpId = card.grpId,
-                                sourceCardGrpId = card.grpId,
-                                isSpell = true,
-                                targets = emptyList(),
-                            ),
-                        ) + stack.entries,
+                    stack.withTop(
+                        StackEntry(
+                            forgeCardId = card.forgeCardId,
+                            controller = card.controller,
+                            owner = card.owner,
+                            grpId = card.grpId,
+                            sourceCardGrpId = card.grpId,
+                            isSpell = true,
+                            targets = emptyList(),
+                        ),
                     )
             }
             boundCards = boundCards + (card.forgeCardId to bound)
@@ -748,20 +746,18 @@ object StateProjectionCompiler {
                 continue
             }
             stack =
-                StackSnapshot(
-                    listOf(
-                        StackEntry(
-                            forgeCardId = ability.sourceForgeCardId,
-                            controller = ability.controllerSeatId,
-                            owner = ability.ownerSeatId,
-                            grpId = ability.abilityGrpId,
-                            sourceCardGrpId = ability.sourceCardGrpId,
-                            isSpell = false,
-                            isActivatedAbility = ability.isActivatedAbility,
-                            targets = ability.targetForgeCardIds,
-                            forgeAbilityId = ability.forgeAbilityId,
-                        ),
-                    ) + stack.entries,
+                stack.withTop(
+                    StackEntry(
+                        forgeCardId = ability.sourceForgeCardId,
+                        controller = ability.controllerSeatId,
+                        owner = ability.ownerSeatId,
+                        grpId = ability.abilityGrpId,
+                        sourceCardGrpId = ability.sourceCardGrpId,
+                        isSpell = false,
+                        isActivatedAbility = ability.isActivatedAbility,
+                        targets = ability.targetForgeCardIds,
+                        forgeAbilityId = ability.forgeAbilityId,
+                    ),
                 )
         }
         for (reservation in reservations) {
@@ -770,7 +766,7 @@ object StateProjectionCompiler {
                 ?.stack
                 ?.entries
                 ?.singleOrNull { it.forgeAbilityId == reservation.forgeAbilityId }
-                ?.let { stack = StackSnapshot(listOf(it) + stack.entries) }
+                ?.let { stack = stack.withTop(it) }
         }
         return input.copy(snapshot = copySnapshot(input.snapshot, zones = zones, boundCards = boundCards, stack = stack))
     }

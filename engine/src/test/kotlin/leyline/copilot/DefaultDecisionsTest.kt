@@ -18,13 +18,41 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
+import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 
 class DefaultDecisionsTest :
     FunSpec({
         tags(UnitTag)
+
+        test("a trigger order is left to the game, and both the automatic answer and a manual pick are valid") {
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.SelectNreq)
+                    .setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setContext(SelectionContext.TriggeredAbility_c799)
+                            .setOptionContext(OptionContext.Stacking)
+                            .setIdType(IdType.InstanceId_ab2c)
+                            .setMinSel(1)
+                            .setMaxSel(2)
+                            .addAllIds(listOf(120, 121)),
+                    ).build()
+            assertSoftly {
+                DefaultDecisions.selectN(prompt) shouldBe SimDecision.SelectN(listOf(0), OrderingType.OrderArbitraryOnce)
+                PromptDecisionValidator.isValid(prompt, DefaultDecisions.selectN(prompt)) shouldBe true
+                PromptDecisionValidator.isValid(prompt, SimDecision.SelectN(listOf(0), OrderingType.OrderArbitraryAlways)) shouldBe true
+                PromptDecisionValidator.isValid(prompt, SimDecision.SelectN(listOf(121))) shouldBe true
+                PromptDecisionValidator.isValid(prompt, SimDecision.SelectN(listOf(0))) shouldBe false
+                PromptDecisionValidator.isValid(prompt, SimDecision.SelectN(listOf(121), OrderingType.OrderArbitraryOnce)) shouldBe false
+            }
+        }
 
         fun distributionPrompt(
             total: Int,
