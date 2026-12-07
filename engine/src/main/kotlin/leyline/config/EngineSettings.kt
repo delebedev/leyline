@@ -14,7 +14,13 @@ data class EngineSettings(
     /** Priority/action window timeout (ms). Null = wait indefinitely for human input. */
     @SerialName("bridge_timeout_ms")
     val bridgeTimeoutMs: Long? = null,
-    /** Client-visible prompt fail-safe (ms). Null = no prompt timeout. */
+    /**
+     * Client-visible prompt fail-safe (ms). Null = no prompt timeout: every prompt that waits
+     * for the player, including optional, numeric and damage-assignment prompts, waits until
+     * it is answered or the match closes. When set, optional and numeric prompts still answer
+     * by default after the priority timeout or 45 s, and damage assignment after the priority
+     * timeout or 30 s.
+     */
     @SerialName("prompt_failsafe_ms")
     val promptFailsafeMs: Long? = 45_000L,
     /** How long the engine waits for the AI turn before suppressing action prompts (ms). */

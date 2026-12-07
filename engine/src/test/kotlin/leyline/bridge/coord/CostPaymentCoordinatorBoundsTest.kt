@@ -28,7 +28,7 @@ class CostPaymentCoordinatorBoundsTest :
                 CostPaymentCoordinator(
                     board.bridge.promptBridge(SeatId(1)),
                     board.human,
-                    OptionalActionGate(null, board.bridge.cutCoordinator),
+                    OptionalActionGate(null, board.bridge.cutCoordinator, promptDeadlines = false),
                 )
 
             assertSoftly {
@@ -56,7 +56,7 @@ class CostPaymentCoordinatorBoundsTest :
                 CostPaymentCoordinator(
                     board.bridge.promptBridge(SeatId(1)),
                     board.human,
-                    OptionalActionGate(null, board.bridge.cutCoordinator),
+                    OptionalActionGate(null, board.bridge.cutCoordinator, promptDeadlines = false),
                 )
             coordinator.repeatableKeywordMaximum(ability, Cost("PayLife<2>", false), Int.MAX_VALUE) shouldBe 2
             board.human.life shouldBe 5
@@ -84,7 +84,7 @@ class CostPaymentCoordinatorBoundsTest :
                 CostPaymentCoordinator(
                     board.bridge.promptBridge(SeatId(1)),
                     board.human,
-                    OptionalActionGate(null, board.bridge.cutCoordinator),
+                    OptionalActionGate(null, board.bridge.cutCoordinator, promptDeadlines = false),
                 )
             assertSoftly {
                 coordinator.repeatableKeywordMaximum(ability, Cost("2", false), Int.MAX_VALUE) shouldBe 1
@@ -111,7 +111,7 @@ class CostPaymentCoordinatorBoundsTest :
                 CostPaymentCoordinator(
                     board.bridge.promptBridge(SeatId(1)),
                     board.human,
-                    OptionalActionGate(null, board.bridge.cutCoordinator),
+                    OptionalActionGate(null, board.bridge.cutCoordinator, promptDeadlines = false),
                 )
             coordinator.repeatableKeywordMaximum(ability, Cost("0", false), Int.MAX_VALUE) shouldBe Int.MAX_VALUE
         }
@@ -132,7 +132,7 @@ class CostPaymentCoordinatorBoundsTest :
                 CostPaymentCoordinator(
                     board.bridge.promptBridge(SeatId(1)),
                     board.human,
-                    OptionalActionGate(null, board.bridge.cutCoordinator),
+                    OptionalActionGate(null, board.bridge.cutCoordinator, promptDeadlines = false),
                 )
             coordinator.repeatableKeywordMaximum(ability, Cost("U", false), Int.MAX_VALUE) shouldBe 0
             board.human

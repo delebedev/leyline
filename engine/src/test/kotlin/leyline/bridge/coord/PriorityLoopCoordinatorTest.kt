@@ -116,4 +116,5 @@ private fun coordinator(
         smartPhaseSkip = true,
         spellExecutor = SpellExecutor(board.game, board.human, board.bridge.seat(SeatId(1)).prompt),
         interactionRuntime = board.bridge.cutCoordinator,
+        promptDeadlines = true,
     )

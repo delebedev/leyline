@@ -3,6 +3,7 @@ package leyline.bridge.handoff
 import forge.game.GameEntity
 import forge.game.card.Card
 import forge.game.card.CardCollectionView
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
@@ -40,18 +41,31 @@ class BlockingInteractionGateTest :
             }
 
         test("null optional host keeps the established true fallback for either timeout default") {
-            val gate = OptionalActionGate(null, unusedRuntime)
+            val gate = OptionalActionGate(null, unusedRuntime, promptDeadlines = false)
 
             gate.await(null, defaultOnTimeout = false, logContext = "test") shouldBe true
             gate.await(null, defaultOnTimeout = true, logContext = "test") shouldBe true
         }
 
         test("null numeric source returns the minimum without publication") {
-            NumericInputGate(null, unusedRuntime).await(null, min = 3, max = 9, defaultOnTimeout = 7, logContext = "test") shouldBe 3
+            NumericInputGate(
+                null,
+                unusedRuntime,
+                promptDeadlines = false,
+            ).await(null, min = 3, max = 9, defaultOnTimeout = 7, logContext = "test") shouldBe
+                3
         }
 
-        test("damage assignment retains its thirty-second default and configured override") {
-            damageAssignmentTimeout(null) shouldBe GameActionBridge.DEFAULT_TIMEOUT_MS
-            damageAssignmentTimeout(7_000) shouldBe 7_000
+        test("a host without a prompt failsafe gives optional, numeric and damage prompts no deadline") {
+            blockingPromptTimeout(false, null, BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS) shouldBe null
+            blockingPromptTimeout(false, 7_000, GameActionBridge.DEFAULT_TIMEOUT_MS) shouldBe null
+        }
+
+        test("with a prompt failsafe, the priority timeout or each kind's default applies") {
+            assertSoftly {
+                blockingPromptTimeout(true, null, BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS) shouldBe 45_000
+                blockingPromptTimeout(true, null, GameActionBridge.DEFAULT_TIMEOUT_MS) shouldBe GameActionBridge.DEFAULT_TIMEOUT_MS
+                blockingPromptTimeout(true, 7_000, GameActionBridge.DEFAULT_TIMEOUT_MS) shouldBe 7_000
+            }
         }
     })

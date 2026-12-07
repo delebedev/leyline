@@ -9,6 +9,11 @@ interface BlockingInteractionRuntime {
     /** Waits for the player's name until it arrives or the match closes; there is no deadline. */
     fun awaitCardName(interaction: BlockingInteraction.CardName): String = error("Card-name input requires an interactive runtime")
 
+    /**
+     * Waits for the player's answer. A null [timeoutMs] waits until the player answers or
+     * the match closes; otherwise the prompt answers [defaultOnTimeout] at the deadline.
+     * [awaitNumeric] and [awaitDamage] treat [timeoutMs] the same way.
+     */
     fun awaitOptional(
         interaction: BlockingInteraction.Optional,
         timeoutMs: Long?,
@@ -42,3 +47,18 @@ interface BlockingInteractionRuntime {
         blockers: CardCollectionView,
     ): MutableMap<Card?, Int>?
 }
+
+/** How long an optional or numeric prompt waits for its default answer when no priority timeout is configured. */
+internal const val BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS = 45_000L
+
+/**
+ * The deadline for an optional, numeric or damage prompt. None when the host turns the
+ * prompt failsafe off ([promptDeadlines] false): the prompt waits for the player, as every
+ * [InteractivePromptBridge] prompt does. Otherwise the priority window's configured
+ * timeout, or [fallbackMs] when none is configured.
+ */
+internal fun blockingPromptTimeout(
+    promptDeadlines: Boolean,
+    priorityTimeoutMs: Long?,
+    fallbackMs: Long,
+): Long? = if (promptDeadlines) priorityTimeoutMs ?: fallbackMs else null

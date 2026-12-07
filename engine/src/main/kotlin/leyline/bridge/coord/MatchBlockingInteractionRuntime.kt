@@ -77,10 +77,11 @@ internal class MatchBlockingInteractionRuntime(
         /** The engine waits for an answer until this instant; a re-sent request starts the wait again. */
         @Volatile var deadlineNanos: Long = 0
 
-        var timeoutMs: Long = 0
+        /** Null waits until the player answers or the match closes. */
+        var timeoutMs: Long? = null
 
         fun restartDeadline() {
-            deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            timeoutMs?.let { deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(it) }
         }
 
         fun remainingMs(): Long = maxOf(0, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()))
@@ -116,7 +117,7 @@ internal class MatchBlockingInteractionRuntime(
                 feed.builder.generalOptionalInteractionBundle(planner, interaction)
             }
         return try {
-            (await(pending, timeoutMs ?: 45_000L) as Answer.Optional).accepted
+            (await(pending, timeoutMs) as Answer.Optional).accepted
         } catch (_: TimeoutException) {
             defaultOnTimeout
         } finally {
@@ -128,9 +129,7 @@ internal class MatchBlockingInteractionRuntime(
     override fun awaitCardName(interaction: BlockingInteraction.CardName): String {
         val pending = publish(interaction) { feed, _, planner -> feed.builder.cardNameInteractionBundle(planner, interaction) }
         return try {
-            (pending.future.get() as Answer.CardName).value
-        } catch (ex: ExecutionException) {
-            throw ex.cause ?: ex
+            (await(pending, timeoutMs = null) as Answer.CardName).value
         } finally {
             clear(pending)
         }
@@ -142,7 +141,7 @@ internal class MatchBlockingInteractionRuntime(
     ): Int {
         val pending = publish(interaction) { feed, _, planner -> feed.builder.numericInteractionBundle(planner, interaction) }
         return try {
-            (await(pending, timeoutMs ?: 45_000L) as Answer.Numeric).value
+            (await(pending, timeoutMs) as Answer.Numeric).value
         } catch (_: TimeoutException) {
             interaction.defaultValue
         } finally {
@@ -169,7 +168,7 @@ internal class MatchBlockingInteractionRuntime(
                 feed.builder.damageInteractionBundle(planner, interaction, toughness)
             }
         return try {
-            val answer = await(pending, timeoutMs ?: 45_000L) as Answer.Damage
+            val answer = await(pending, timeoutMs) as Answer.Damage
             synchronized(owner.feedLock) {
                 owner.ensureOpen()
                 val first = answer.assignments.firstOrNull { it.attackerId == interaction.attackerId } ?: return mutableMapOf()
@@ -502,13 +501,21 @@ internal class MatchBlockingInteractionRuntime(
         return pending
     }
 
+    /** Waits for [pending]'s answer; a null [timeoutMs] has no deadline. */
     private fun await(
         pending: Window,
-        timeoutMs: Long,
+        timeoutMs: Long?,
     ): Answer {
         synchronized(owner.feedLock) {
             pending.timeoutMs = timeoutMs
             pending.restartDeadline()
+        }
+        if (timeoutMs == null) {
+            return try {
+                pending.future.get()
+            } catch (ex: ExecutionException) {
+                throw ex.cause ?: ex
+            }
         }
         while (true) {
             val answer =

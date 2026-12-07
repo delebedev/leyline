@@ -48,9 +48,10 @@ class PriorityLoopCoordinator(
     private val smartPhaseSkip: Boolean,
     private val spellExecutor: SpellExecutor,
     interactionRuntime: BlockingInteractionRuntime,
+    promptDeadlines: Boolean,
 ) {
     private val log = LoggerFactory.getLogger(PriorityLoopCoordinator::class.java)
-    private val damageAssignmentGate = DamageAssignmentGate(actionBridge, interactionRuntime)
+    private val damageAssignmentGate = DamageAssignmentGate(actionBridge, interactionRuntime, promptDeadlines)
     private var pendingAttackAlternativeByAttacker: Map<ForgeCardId, Int> = emptyMap()
 
     /**
