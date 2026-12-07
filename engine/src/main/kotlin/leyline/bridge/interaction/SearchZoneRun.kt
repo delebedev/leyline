@@ -40,10 +40,12 @@ internal class SearchZoneRun {
         mode: PlayerActionConfirmMode?,
     ): Boolean? {
         if (sa == null || sa !== ability) return null
-        return when (mode) {
-            PlayerActionConfirmMode.ChangeZoneFromAltSource -> alternativeAnswers.removeFirstOrNull()
-            PlayerActionConfirmMode.ChangeZoneGeneral -> optionalAnswer.also { ability = null }
-            else -> null
+        return if (mode == PlayerActionConfirmMode.ChangeZoneFromAltSource) {
+            alternativeAnswers.removeFirstOrNull()
+        } else if (mode == PlayerActionConfirmMode.ChangeZoneGeneral) {
+            optionalAnswer.also { ability = null }
+        } else {
+            null
         }
     }
 }

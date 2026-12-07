@@ -178,6 +178,7 @@ class StaticChoiceCoordinator(
         return selected.mapNotNull(zones::getOrNull).toSet()
     }
 
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only these zones are searched alongside the library.
     private fun zoneId(
         zone: ZoneType,
         seat: SeatId,

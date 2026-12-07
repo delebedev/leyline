@@ -184,10 +184,7 @@ class AlternativeZoneSearchTest :
                     }
                     isGameOver() shouldBe false
                     "Grizzly Bears" should beInHandOf(ai)
-                    when (case.ralFrom) {
-                        null -> ral should beMissingFrom(ZoneType.Hand, human)
-                        else -> ral should beInHandOf(human)
-                    }
+                    if (case.ralFrom == null) ral should beMissingFrom(ZoneType.Hand, human) else ral should beInHandOf(human)
                     if (case.library.startsWith(ral) && case.ralFrom != ZoneType.Library) ral should beInLibraryOf(human)
                     if (case.graveyard == ral && case.ralFrom != ZoneType.Graveyard) ral should beInGraveyardOf(human)
                     bridge.hasPendingNonActionInteraction() shouldBe false
