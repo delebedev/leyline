@@ -110,6 +110,7 @@ internal class MatchModalChoiceRuntime(
             if (!pending.value.allowRepeat && selectedGrpIds.size != selectedGrpIds.distinct().size) return null
         }
         val optionIndices = selectedGrpIds.map { pending.optionIndexByGrpId[it] ?: return null }
+        if (pending.value.budget != null && optionIndices.sumOf { pending.value.possible[it].weight } > pending.value.budget) return null
         val receipt = cleanupReceipt(pending)
         return SettledPromptOwner.SlotAdmission(
             ModalChoiceInteractionResult(

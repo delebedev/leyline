@@ -47,7 +47,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 | `playerIdToPrompt` | The choosing seat. |
 | `isRequired` | `true` on rows that must be answered: `Modal`, `ChooseX`, `ManaType`, `ChooseOrCost`, `Selection` and `Done`. Absent on optional cost rows. |
 | `manaCost` | The cost this row adds or, on `Done`, the cost without it. |
-| `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. |
+| `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. `repeatedSelectAllowed` lets the response name a mode more than once (CR 700.2d). A choice whose modes spend a budget, such as a Bloomburrow season's paw points, carries `isWeighted` and a `weight` on each option *(provisional)*. |
 | `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. |
 | `selectManaTypeReq` | `manaColors`, the ways to pay one symbol (for example `ManaColor_TwoGeneric` or a color), and `sourceId`. |
 | `selectNReq` | A [SelectNReq](SelectNReq.md)-shaped selection. `ChooseOrCost` uses `IdType_PromptParameterIndex` with one index per branch. `Selection` uses `SelectionContext_Resolution` with `OptionContext_ActivateCast` over instance IDs. |
@@ -66,7 +66,7 @@ correlated as in [the message stream](../stream/messages.md#Messages.resp-correl
 
 | Family | `castingTimeOptionsResp` payload |
 |---|---|
-| Modes | `castingTimeOptionResp` with `Modal` and `chooseModalResp.grpIds`, the chosen modes. An empty `chooseModalResp` chooses none. |
+| Modes | `castingTimeOptionResp` with `Modal` and `chooseModalResp.grpIds`, the chosen modes. An empty `chooseModalResp` chooses none. A mode chosen more than once is named once per choice. |
 | Optional cost | `castingTimeOptionResp` with the cost row's type and `ctoId` to pay the cost, or with `castingTimeOptionType=Done` alone to decline it. |
 | Value of X | `castingTimeOptionResp` with `ChooseX`, `ctoId` and `numericInputResp.numericInputValue`. |
 | Hybrid payment | `castingTimeOptionResps`: one entry per `ManaType` row, each with its `ctoId` and `selectManaTypeResp.manaColor`. |
@@ -111,6 +111,12 @@ abandon the cast or activation, or `UndoReq`.
   with `isRequired=true` and one `modalOptions` entry per mode that can be
   chosen now. A mode that cannot be chosen now `MUST NOT` be in
   `modalOptions`; when listed, it is in `excludedOptions`.
+- <a id="CastingTimeOptionsReq.modal-weighted"></a>**CastingTimeOptionsReq.modal-weighted.**
+  *(provisional)* A mode choice whose modes spend a budget `MUST` carry
+  `isWeighted=true`, each mode's share of the budget as its option's
+  `weight`, and the budget as `maxSel`. On a weighted request `maxSel` bounds
+  the sum of the chosen modes' weights, not the number of modes. Inferred from
+  the field names; no weighted request has been seen.
 - <a id="CastingTimeOptionsReq.mana-type-rows"></a>**CastingTimeOptionsReq.mana-type-rows.**
   A hybrid payment `MUST` carry one `ManaType` row per hybrid symbol, each with
   its own `ctoId` and a `selectManaTypeReq` listing the payment choices for
@@ -118,6 +124,9 @@ abandon the cast or activation, or `UndoReq`.
 - <a id="CastingTimeOptionsReq.resp-modes"></a>**CastingTimeOptionsReq.resp-modes.**
   The server `MUST NOT` apply a `chooseModalResp` naming a `grpId` outside
   `modalOptions` or a number of modes outside `minSel`–`maxSel`.
+- <a id="CastingTimeOptionsReq.resp-weight"></a>**CastingTimeOptionsReq.resp-weight.**
+  The server `MUST NOT` apply a `chooseModalResp` whose modes spend more than
+  the choice's budget; it sends the request again.
 - <a id="CastingTimeOptionsReq.resp-done"></a>**CastingTimeOptionsReq.resp-done.**
   The server `MUST` accept a `castingTimeOptionResp` of type `Done` as
   declining the optional cost when the request offers a `Done` row, and
@@ -140,6 +149,12 @@ abandon the cast or activation, or `UndoReq`.
   [CastingTimeOptionsReq.resp-done](#CastingTimeOptionsReq.resp-done).
 
 ## Open points
+
+- What `maxSel` means on a request with `isWeighted=true`: the budget the
+  chosen modes' weights sum to at most, as
+  [CastingTimeOptionsReq.modal-weighted](#CastingTimeOptionsReq.modal-weighted)
+  assumes, or a count of modes. This is the provisional part most likely to be
+  wrong.
 
 - Which object, if any, does the `ctoId` in a mode choice's response name? It
   need not equal the `Modal` row's `ctoId`.

@@ -311,7 +311,12 @@ internal object DefaultDecisions {
         }
     }
 
-    /** First [minSel] modal grpIds, bound to the casting-time option that offered them. */
+    /**
+     * [minSel] modal grpIds, bound to the casting-time option that offered them: the
+     * offered modes in order, cycling through them again when repeats are allowed and
+     * fewer modes are offered than must be chosen. A weighted choice takes a mode only
+     * while the weights stay within the budget `maxSel` states.
+     */
     fun modalChoice(msg: GREToClientMessage): SimDecision.ModalChoice? {
         val option =
             msg.castingTimeOptionsReq.castingTimeOptionReqList
@@ -320,10 +325,15 @@ internal object DefaultDecisions {
         val req = option.modalReq
         val min = req.minSel.coerceAtLeast(0)
         val max = if (req.maxSel > 0) req.maxSel else min
-        return SimDecision.ModalChoice(
-            ctoId = option.ctoId,
-            selectedGrpIds = req.modalOptionsList.map { it.grpId }.take(min.coerceAtMost(max)),
-        )
+        val offered = req.modalOptionsList
+        val order =
+            if (req.repeatedSelectAllowed && offered.isNotEmpty()) List(min) { offered[it % offered.size] } else offered.take(min)
+        var spent = 0
+        val chosen =
+            order
+                .take(min.coerceAtMost(max))
+                .filter { mode -> !req.isWeighted || (spent + mode.weight <= max).also { if (it) spent += mode.weight } }
+        return SimDecision.ModalChoice(ctoId = option.ctoId, selectedGrpIds = chosen.map { it.grpId })
     }
 
     /** First [minSel] modal grpIds for callers that do not submit the response themselves. */

@@ -7,6 +7,7 @@ import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.ModalChoiceAiContext
 import leyline.bridge.handoff.ModalChoiceOptionValue
 import leyline.bridge.handoff.ModalChoiceWindowValue
+import leyline.bridge.handoff.ModeBudget
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
@@ -96,6 +97,7 @@ internal class ModalChoiceWindowCapture(
                     fullIndex = fullIndex,
                     grpId = modalInfo.childGrpIds[fullIndex],
                     cost = parseModeCost(sub.getParam("ModeCost")),
+                    weight = ModeBudget.weight(sub),
                 )
             }
         val excludedOptions =
@@ -106,6 +108,7 @@ internal class ModalChoiceWindowCapture(
                         fullIndex = fullIndex,
                         grpId = modalInfo.childGrpIds.getOrNull(fullIndex) ?: return@mapIndexedNotNull null,
                         cost = parseModeCost(sub.getParam("ModeCost")),
+                        weight = ModeBudget.weight(sub),
                     )
                 }.orEmpty()
         return Initial(
@@ -126,6 +129,7 @@ internal class ModalChoiceWindowCapture(
                 triggered = sourceAbility.isTrigger,
                 isVote = request.route.semantic == PromptSemantic.VoteChoice,
                 allowCancel = mayCancel(request.route.semantic, sourceAbility),
+                budget = ModeBudget.of(sourceAbility),
             ),
             handlesByOptionIndex = possible.indices.associateWith(possible::get),
             aiContext = ModalChoiceAiContext(sourceAbility, possible.toList(), possibleOptions.map { it.fullIndex }),

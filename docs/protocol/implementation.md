@@ -792,6 +792,14 @@ grouped by family, then by entity.
   - Leyline: sends every optional cost other than kicker as
     `AdditionalCost`, including bargain, casualty, offspring and conspire.
   - Owner: `DeferredCastCostPlanMaterializer`
+- **`compat`** — [CastingTimeOptionsReq.modal-weighted](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.modal-weighted), weighted mode choices
+  - Contract: open; how a choice whose modes spend a budget is presented
+    has not been seen.
+  - Leyline: infers it from the field names. A season's request carries
+    `isWeighted=true`, each mode's paw count as its option's `weight`, and
+    the paw budget as `maxSel`. Whatever the client sends, a selection that
+    spends more than the budget is refused and asked again, on every route.
+  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModeBudget`
 - **`compat`** — [Value of X](prompts/CastingTimeOptionsReq.md#families)
   - Contract: the value of X is a `ChooseX` row with `numericInputReq` in a
     `CastingTimeOptionsReq` with prompt `51`.

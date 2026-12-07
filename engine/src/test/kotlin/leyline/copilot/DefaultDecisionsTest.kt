@@ -86,6 +86,47 @@ class DefaultDecisionsTest :
                 SimDecision.ModalChoice(ctoId = 3, selectedGrpIds = listOf(42_001))
         }
 
+        fun modalPrompt(modal: ModalReq.Builder) =
+            GREToClientMessage
+                .newBuilder()
+                .setType(GREMessageType.CastingTimeOptionsReq_695e)
+                .setCastingTimeOptionsReq(
+                    CastingTimeOptionsReq.newBuilder().addCastingTimeOptionReq(
+                        CastingTimeOptionReq
+                            .newBuilder()
+                            .setCtoId(2)
+                            .setCastingTimeOptionType(CastingTimeOptionType.Modal_a7b4)
+                            .setModalReq(modal),
+                    ),
+                ).build()
+
+        test("a repeatable mode choice repeats offered modes when fewer are offered than must be chosen") {
+            val modal =
+                ModalReq
+                    .newBuilder()
+                    .setMinSel(3)
+                    .setMaxSel(3)
+                    .setRepeatedSelectAllowed(true)
+                    .addModalOptions(ModalOption.newBuilder().setGrpId(42_001))
+                    .addModalOptions(ModalOption.newBuilder().setGrpId(42_003))
+            DefaultDecisions.castingTimeOptions(modalPrompt(modal)) shouldBe
+                SimDecision.ModalChoice(ctoId = 2, selectedGrpIds = listOf(42_001, 42_003, 42_001))
+        }
+
+        test("a weighted mode choice takes modes only while their weights fit the budget") {
+            val modal =
+                ModalReq
+                    .newBuilder()
+                    .setMinSel(3)
+                    .setMaxSel(5)
+                    .setRepeatedSelectAllowed(true)
+                    .setIsWeighted(true)
+                    .addModalOptions(ModalOption.newBuilder().setGrpId(42_001).setWeight(3))
+                    .addModalOptions(ModalOption.newBuilder().setGrpId(42_002).setWeight(2))
+            DefaultDecisions.castingTimeOptions(modalPrompt(modal)) shouldBe
+                SimDecision.ModalChoice(ctoId = 2, selectedGrpIds = listOf(42_001, 42_002))
+        }
+
         test("a required alternate additional cost picks an offered branch, not the decline ctoId") {
             val prompt =
                 GREToClientMessage

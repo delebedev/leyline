@@ -33,7 +33,7 @@ internal class ModalChoicePromptAdapter(
         resolvePromptPolicyDefault(request) { indices ->
             record(request, PromptCallStatus.DEFAULTED_POLICY, indices)
             prioritySignal?.markPromptResolved()
-        }?.let { indices -> return indices.mapNotNull(possible::getOrNull) }
+        }?.let { indices -> return withinBudget(indices.mapNotNull(possible::getOrNull), sourceAbility) }
         val fallback =
             if (request.route.semantic == PromptSemantic.VoteChoice && request.min == 0) emptyList() else listOf(request.defaultIndex)
         val scope = NonInteractiveScope.active
@@ -71,7 +71,13 @@ internal class ModalChoicePromptAdapter(
                 record(request, PromptCallStatus.ERROR, emptyList())
                 throw ex
             }
-        if (result == null) return requestByLabel(request, fallback, sourceAbility, modalRuntime).mapNotNull(possible::getOrNull)
+        if (result == null) {
+            val weights = possible.map(ModeBudget::weight)
+            return withinBudget(
+                requestByLabel(request, fallback, sourceAbility, modalRuntime, weights).mapNotNull(possible::getOrNull),
+                sourceAbility,
+            )
+        }
         record(
             request,
             if (result.timedOut) PromptCallStatus.TIMEOUT else PromptCallStatus.RESPONDED,
@@ -82,26 +88,41 @@ internal class ModalChoicePromptAdapter(
         return result.handles
     }
 
+    /** The longest prefix of [chosen] that fits [sourceAbility]'s budget. */
+    private fun withinBudget(
+        chosen: List<AbilitySub>,
+        sourceAbility: SpellAbility,
+    ): List<AbilitySub> {
+        val budget = ModeBudget.of(sourceAbility) ?: return chosen
+        var spent = 0
+        return chosen.takeWhile { mode -> (spent + ModeBudget.weight(mode) <= budget).also { if (it) spent += ModeBudget.weight(mode) } }
+    }
+
     /**
      * Asks [request] by label. A repeatable choice is asked one pick at a time, each pick
      * required until [PromptRequest.min] picks are made and optional up to
      * [PromptRequest.max], all within one deadline; once it passes, the remaining required
-     * picks take the fallback without asking. Only a cast-time choice by the player who
-     * activated it may be cancelled, as on the modal route.
+     * picks take the fallback without asking. A weighted choice offers each pick only the
+     * modes whose [weights] still fit its budget, and stops when none does. Only a cast-time
+     * choice by the player who activated it may be cancelled, as on the modal route.
      */
     private fun requestByLabel(
         request: PromptRequest,
         fallback: List<Int>,
         sourceAbility: SpellAbility,
         modalRuntime: ModalChoiceInteractionRuntime,
+        weights: List<Int>,
     ): List<Int> {
         val cancellable = !sourceAbility.isTrigger && modalRuntime.mayCancel(request.route.semantic, sourceAbility)
         if (!request.allowRepeat || request.max <= 1) {
             return askByLabel(request.asNamedChoice(request.min, request.max, cancellable), fallback, timeoutMs) ?: fallback
         }
         val deadline = timeoutMs?.let { System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(it) }
+        val budget = ModeBudget.of(sourceAbility)
         val picks = mutableListOf<Int>()
         while (picks.size < request.max) {
+            val fitting = request.options.indices.filter { budget == null || picks.sumOf(weights::get) + weights[it] <= budget }
+            if (fitting.isEmpty()) break
             val required = if (picks.size < request.min) 1 else 0
             val remainingMs = deadline?.let { TimeUnit.NANOSECONDS.toMillis(it - System.nanoTime()) }
             val defaults = fallback.firstOrNull()?.let { index -> List((request.min - picks.size).coerceAtLeast(0)) { index } }.orEmpty()
@@ -111,7 +132,8 @@ internal class ModalChoicePromptAdapter(
                     prioritySignal?.signal()
                     null
                 } else {
-                    askByLabel(request.asNamedChoice(required, 1, cancellable), defaults, remainingMs)
+                    val shown = request.copy(options = fitting.map(request.options::get), defaultIndex = 0)
+                    askByLabel(shown.asNamedChoice(required, 1, cancellable), defaults, remainingMs)?.map(fitting::get)
                 }
             if (pick == null) {
                 picks += defaults
