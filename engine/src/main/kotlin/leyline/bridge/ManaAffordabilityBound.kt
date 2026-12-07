@@ -34,12 +34,17 @@ import forge.game.zone.ZoneType
 internal object ManaAffordabilityBound {
     private const val ALL_TYPES = ManaAtom.ALL_MANA_TYPES.toInt()
 
-    /** [colored] is gross output for colour needs; [net] subtracts activation mana for the total. */
+    /**
+     * [colored] is gross output for colour needs; [net] subtracts activation mana for the total.
+     * [oneColour] marks output that is all one colour, chosen as it is made, such as Gilded Lotus's
+     * three mana of any one colour: it pays at most one colour requirement.
+     */
     private data class Source(
         val types: Int,
         val colored: Int,
         val net: Int = colored,
         val snow: Boolean = false,
+        val oneColour: Boolean = false,
     )
 
     fun allows(
@@ -72,9 +77,32 @@ internal object ManaAffordabilityBound {
         }
         return required <= sources.sumOf { it.net } &&
             snowShards <= sources.filter { it.snow }.sumOf { it.colored } &&
-            requiredByTypes.all { (types, count) ->
-                count <= sources.filter { it.types and types != 0 }.sumOf { it.colored }
-            }
+            coversColours(requiredByTypes, sources)
+    }
+
+    /**
+     * Every set of colour requirements is covered by the sources that can pay one of them. A source
+     * counts its whole output toward the set, except a [Source.oneColour] one, which covers at most
+     * one requirement of the set. Checking every set, not each requirement alone, keeps Gilded Lotus
+     * from paying both `{W}` and `{U}`; a set of single requirements is the per-colour check.
+     */
+    private fun coversColours(
+        requiredByTypes: Map<Int, Int>,
+        sources: List<Source>,
+    ): Boolean {
+        val requirements = requiredByTypes.entries.toList()
+        return (1 until (1 shl requirements.size)).all { set ->
+            val chosen = requirements.filterIndexed { index, _ -> set and (1 shl index) != 0 }
+            chosen.sumOf { it.value } <=
+                sources.sumOf { source ->
+                    val payable = chosen.filter { source.types and it.key != 0 }
+                    when {
+                        payable.isEmpty() -> 0
+                        source.oneColour -> payable.maxOf { minOf(it.value, source.colored) }
+                        else -> source.colored
+                    }
+                }
+        }
     }
 
     private fun shardTypes(shard: ManaCostShard): Int = shard.colorMask.toInt() or (if (shard.isColorless) ManaAtom.COLORLESS else 0)
@@ -146,6 +174,7 @@ internal object ManaAffordabilityBound {
                 live.maxOf { it.colored },
                 live.maxOf { it.net },
                 live.any { it.snow },
+                live.all { it.oneColour },
             )
         }
     }
@@ -175,7 +204,14 @@ internal object ManaAffordabilityBound {
             val payable = payableTypes(paying, card, types)
             val source =
                 if (payable != 0 && mana.meetsManaRestrictions(paying)) {
-                    Source(payable, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count, snow = card.isSnow)
+                    Source(
+                        payable,
+                        colored = gross,
+                        net = (perActivation - activationMana).coerceAtLeast(0) * count,
+                        snow = card.isSnow,
+                        // Several mana of one colour chosen as it is made; a combination may mix colours.
+                        oneColour = count == 1 && !mana.isComboMana && (mana.isAnyMana || "Chosen" in produced),
+                    )
                 } else {
                     Source(0, colored = 0, net = 0)
                 }
