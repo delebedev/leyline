@@ -13,6 +13,7 @@ import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.manaTokensToPairs
+import leyline.game.data.ModalAbilityInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Engine-thread capture for one immutable modal choice window. */
@@ -39,14 +40,27 @@ internal class ModalChoiceWindowCapture(
         sourceCard: Card,
         sourceAbility: SpellAbility,
     ): Boolean {
-        val repository = owner.bridge.cardRepository
-        val childGrpIds =
-            owner.bridge
-                .cardGrpId(sourceCard)
-                ?.let(repository::lookupModalOptions)
-                ?.childGrpIds ?: return false
+        val childGrpIds = modalOptions(sourceCard)?.childGrpIds ?: return false
         val fullList = sourceAbility.getAdditionalAbilityList("Choices")
         return childGrpIds.size == (fullList?.size ?: possible.size) && (fullList == null || fullList.containsAll(possible))
+    }
+
+    /**
+     * The client modal ability of [sourceCard]'s characteristics. A copy has the abilities
+     * of the card it copies, through a chain of copies, so that card's grpId answers; it
+     * differs from the copy's own when the copy keeps another name, as an effect that sets
+     * a new name does.
+     */
+    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
+        val visited = mutableSetOf<Int>()
+        var card = sourceCard
+        while (visited.add(card.id)) {
+            card = card.cloneStates
+                .maxByOrNull { it.key }
+                ?.value
+                ?.origin ?: break
+        }
+        return owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::lookupModalOptions)
     }
 
     /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
@@ -86,7 +100,7 @@ internal class ModalChoiceWindowCapture(
             owner.bridge.cardGrpId(sourceCard)
                 ?: error("ModalChoice source card '${sourceCard.name}' has no grpId")
         val modalInfo =
-            owner.bridge.cardRepository.lookupModalOptions(sourceCardGrpId)
+            modalOptions(sourceCard)
                 ?: error("ModalChoice source card grpId=$sourceCardGrpId has no modal options")
         val fullList = sourceAbility.getAdditionalAbilityList("Choices")
         val possibleSet = possible.toSet()

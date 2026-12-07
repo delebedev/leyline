@@ -1,0 +1,17 @@
+[metadata]
+Name:Copied Modal Enters Trigger
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Cast Chameleon, Master of Disguise as a copy of Trufflesnout. The copy's enters trigger asks for a mode.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Chameleon, Master of Disguise
+humanbattlefield=Island;Island;Island;Island;Trufflesnout
+humanlibrary=Island;Island;Island
+ailibrary=Swamp;Swamp;Swamp
