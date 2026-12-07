@@ -50,7 +50,7 @@ class CardNameInputGateTest :
                 cpp: Predicate<ICardFace>,
                 valid: String,
                 message: String,
-            ): String = gate.withValidityRetries { super.chooseCardName(sa, cpp, valid, message) }
+            ): String = gate.chooseValidName(sa, cpp, valid, message, player)
 
             override fun chooseSingleCardFace(
                 sa: SpellAbility,
