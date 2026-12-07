@@ -101,7 +101,7 @@ subprojects {
     tasks.withType<Detekt>().configureEach {
         when (name) {
             "detektMain" -> baseline.set(layout.projectDirectory.file("detekt-baseline-main.xml"))
-            // testSupport holds base classes moved out of src/test, so it shares the test baseline.
+            // testSupport holds spec bases whose findings are baselined with the tests.
             "detektTest", "detektTestSupport" -> baseline.set(layout.projectDirectory.file("detekt-baseline-test.xml"))
         }
     }
