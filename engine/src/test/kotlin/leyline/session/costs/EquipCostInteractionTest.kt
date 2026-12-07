@@ -4,12 +4,16 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.SessionTest
+import leyline.testkit.annotationsOfType
+import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
 class EquipCostInteractionTest :
@@ -32,6 +36,7 @@ class EquipCostInteractionTest :
             val checkpoints = mutableListOf<Pair<Set<Int>, Set<Int>>>()
             val lifetimes = mutableListOf<Set<Int>>()
             val membershipMismatches = mutableListOf<Int>()
+            val renamedEndedInstances = mutableListOf<Int>()
             for (target in listOf("Grizzly Bears", "Runeclaw Bear", "Grizzly Bears")) {
                 val activationStart = messageSnapshot()
                 activateAbility("Lightning Greaves").shouldBeTrue()
@@ -56,6 +61,12 @@ class EquipCostInteractionTest :
                         }.toSet()
                 checkpoints += published to retired
                 val activationFrames = messagesSince(activationStart).gameStateMessages()
+                val endedInstances = lifetimes.flatten().toSet()
+                renamedEndedInstances +=
+                    messagesSince(activationStart)
+                        .annotationsOfType(AnnotationType.ObjectIdChanged)
+                        .map { it.detailInt(DetailKeys.ORIG_ID) }
+                        .filter { it in endedInstances }
                 lifetimes +=
                     activationFrames
                         .flatMap { it.gameObjectsList }
@@ -81,6 +92,7 @@ class EquipCostInteractionTest :
                 lifetimes.map { it.size } shouldBe listOf(1, 1, 1)
                 lifetimes.flatten().distinct().size shouldBe 3
                 membershipMismatches shouldBe emptyList()
+                renamedEndedInstances shouldBe emptyList()
             }
         }
 

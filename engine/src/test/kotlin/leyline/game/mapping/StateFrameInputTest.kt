@@ -408,8 +408,8 @@ class StateFrameInputTest :
                     .nextState
                     .identities
                     .forgeIdToInstanceId shouldBe
+                    // The trigger resolved in this frame, so its key no longer names instance 100.
                     linkedMapOf(
-                        ForgeCardId(100041) to InstanceId(100),
                         ForgeCardId(100404) to InstanceId(101),
                         triggerSource to InstanceId(102),
                         triggeringObject to InstanceId(103),

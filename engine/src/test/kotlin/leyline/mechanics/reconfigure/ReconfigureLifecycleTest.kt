@@ -2,12 +2,14 @@ package leyline.mechanics.reconfigure
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
@@ -65,11 +67,35 @@ class ReconfigureLifecycleTest :
 
             rabbitActivations() shouldContainExactlyInAnyOrder listOf(attachOffer, KeywordAbilityIds.RECONFIGURE_UNATTACH)
 
-            after {
-                activateAbility("Rabbit Battery", abilityIndex = 0).shouldBeTrue()
-                selectTargets(listOf(goblinIid))
-            }
+            val firstAttachInstance =
+                attachSlice
+                    .annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                    .single { it.affectorId == rabbitIid }
+                    .affectedIdsList
+                    .single()
+            val moveSlice =
+                after {
+                    activateAbility("Rabbit Battery", abilityIndex = 0).shouldBeTrue()
+                    selectTargets(listOf(goblinIid))
+                }.messages
             accumulator.objects[rabbitIid].shouldNotBeNull().parentId shouldBe goblinIid
+            val moveInstance =
+                moveSlice
+                    .annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                    .single { it.affectorId == rabbitIid }
+                    .affectedIdsList
+                    .single()
+            assertSoftly {
+                moveInstance shouldNotBe firstAttachInstance
+                moveSlice
+                    .annotationsOfType(AnnotationType.ObjectIdChanged)
+                    .filter { it.detailInt(DetailKeys.ORIG_ID) == firstAttachInstance }
+                    .shouldBeEmpty()
+                moveSlice
+                    .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
+                    .filter { moveInstance in it.affectedIdsList }
+                    .shouldBeEmpty()
+            }
 
             val unattachSlice =
                 after {
