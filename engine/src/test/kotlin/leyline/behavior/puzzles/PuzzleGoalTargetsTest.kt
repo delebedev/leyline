@@ -32,7 +32,7 @@ class PuzzleGoalTargetsTest :
                                 p.extension == "pzl"
                             }.toList()
                     }.map { it to it.readText() } +
-                    listOf("test", "simClientTest", "forgeCatalogTest")
+                    listOf("test", "simClientTest", "forgeCatalogTest", "acceptanceTest")
                         .flatMap { sourceSet ->
                             Files.walk(root.resolve("engine/src/$sourceSet")).use { paths ->
                                 paths.filter { it.extension == "pzl" || it.extension == "kt" }.toList()

@@ -8,7 +8,7 @@ read_when:
 
 The acceptance run verifies authored YAML protocol obligations over the GRE stream
 each scenario emits. Every file under [`conformance/contracts/`](../conformance/contracts/)
-names an acceptance `scenario`. [`AcceptanceSuitesTest`](../engine/src/test/kotlin/leyline/acceptance/AcceptanceSuitesTest.kt)
+names an acceptance `scenario`. [`AcceptanceSuitesTest`](../engine/src/acceptanceTest/kotlin/leyline/acceptance/AcceptanceSuitesTest.kt)
 runs each scenario once and then checks each of its contracts as a separate test,
 `<suite> — <id> — contract: <name>`, against the messages that run produced. `<suite>`
 is the suite file name. A contract test is skipped when its scenario test did not complete.

@@ -10,6 +10,7 @@ Puzzle-backed deterministic acceptance tests for `MatchFlowHarness`.
 - Forge AI may solve a puzzle upstream or advise an autonomous run. It is not the acceptance executor.
 - Simclient is the synthetic discovery and fixed-seed proof lane. It does not replace a YAML acceptance contract.
 - Run with `just test-acceptance`.
+- `AcceptanceSuitesTest` lives in `engine/src/acceptanceTest/`, the executor and loader in `engine/src/testSupport/kotlin/leyline/acceptance/`; the specs here are gate unit specs of those helpers.
 
 `AcceptanceSuitesTest` discovers every `data/puzzles/sets/*.yaml` stem and runs it; a suite opts a runner out via top-level metadata (for example `web: {skip: reason}`) rather than by omission from a hard-coded list.
 

@@ -116,7 +116,7 @@ leyline:
     excludes: ['**/native/src/test/**']
   FunSpecMissingTags:
     active: true
-    includes: ['**/engine/src/test/**', '**/engine/src/simClientTest/**', '**/engine/src/forgeCatalogTest/**']
+    includes: ['**/engine/src/test/**', '**/engine/src/simClientTest/**', '**/engine/src/forgeCatalogTest/**', '**/engine/src/acceptanceTest/**']
   NoGameInMappers:
     active: true
   NoThreadSleepInTests:

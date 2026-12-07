@@ -202,8 +202,8 @@ private fun <T : Message> T.altered(
     when {
         remove && rest.isEmpty() && field.isRepeated && step.index != null -> {
             builder.clearField(field)
-            (0 until getRepeatedFieldCount(field)).filter { it != step.index }.forEach {
-                builder.addRepeatedField(field, getRepeatedField(field, it))
+            for (i in 0 until getRepeatedFieldCount(field)) {
+                if (i != step.index) builder.addRepeatedField(field, getRepeatedField(field, i))
             }
         }
         remove && rest.isEmpty() -> builder.clearField(field)
@@ -221,8 +221,8 @@ private fun <T : Message> T.altered(
                     rest.isNotEmpty() -> builder.setRepeatedField(field, index, (element as Message).altered(rest, remove))
                     element is Message -> {
                         builder.clearField(field)
-                        (0 until getRepeatedFieldCount(field)).filter { it != index }.forEach {
-                            builder.addRepeatedField(field, getRepeatedField(field, it))
+                        for (i in 0 until getRepeatedFieldCount(field)) {
+                            if (i != index) builder.addRepeatedField(field, getRepeatedField(field, i))
                         }
                     }
                     else -> builder.setRepeatedField(field, index, changed(field, element))

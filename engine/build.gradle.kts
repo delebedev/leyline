@@ -50,13 +50,15 @@ val testSupport = sourceSets.create("testSupport")
 val forgeCatalogTest = sourceSets.create("forgeCatalogTest")
 val simClientTest = sourceSets.create("simClientTest")
 simClientTest.resources.srcDir("src/test/resources")
+val acceptanceTest = sourceSets.create("acceptanceTest")
+acceptanceTest.resources.srcDir("src/test/resources")
 
-val testSourceSets = listOf(sourceSets.test.get(), forgeCatalogTest, simClientTest)
+val testSourceSets = listOf(sourceSets.test.get(), forgeCatalogTest, simClientTest, acceptanceTest)
 
 // `detektTest` is the test lint entry point (`just lint`, the gate, the pre-push hook),
 // so it also covers the specs and support code outside src/test.
 tasks.named("detektTest") {
-    dependsOn("detektTestSupport", "detektForgeCatalogTest", "detektSimClientTest")
+    dependsOn("detektTestSupport", "detektForgeCatalogTest", "detektSimClientTest", "detektAcceptanceTest")
 }
 
 // Test source sets also need harness's `internal` declarations (e.g. MatchFlowHarness.drainSink),
@@ -92,7 +94,6 @@ dependencies {
 }
 
 tasks.named<Test>("test") {
-    systemProperty("kotest.tags", "!AcceptanceTag")
     systemProperty("leyline.content.root", rootProject.projectDir.absolutePath)
 }
 
@@ -142,14 +143,14 @@ val testGate =
 
 val testIntegration =
     registerEngineTest("testIntegration") {
-        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag")
+        systemProperty("kotest.tags", "IntegrationTag")
         maxParallelForks = integrationForks
     }
 
 val testIntegrationStrict =
     registerEngineTest("testIntegrationStrict") {
         (project.findProperty("jfrFile") as String?)?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
-        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag")
+        systemProperty("kotest.tags", "IntegrationTag")
         maxParallelForks = integrationForks
         outputs.cacheIf { false }
         outputs.upToDateWhen { false }
@@ -172,7 +173,7 @@ registerEngineTest("testForgeCatalog", forgeCatalogTest) {
     inputs.dir(rootProject.layout.projectDirectory.dir("forge/forge-gui/res/tokenscripts"))
 }
 
-registerEngineTest("testAcceptance") {
+registerEngineTest("testAcceptance", acceptanceTest) {
     systemProperty("kotest.tags", "AcceptanceTag")
     (project.findProperty("acceptanceSuites") as String?)?.let { systemProperty("acceptance.suites", it) }
     (project.findProperty("acceptanceScenarios") as String?)?.let { systemProperty("acceptance.scenarios", it) }
