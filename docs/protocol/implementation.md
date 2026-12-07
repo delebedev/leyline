@@ -1983,16 +1983,20 @@ modes differ:
 - `Native` keeps the restricted enum list and leaves out the types without an
   enum value, which the player cannot choose.
 
-Under `Native` this is an accepted, permanent limit, and no fix is planned. A
-creature type choice offers only the types that have a `SubType` enum value:
-18 of Forge's creature types have none (Astartes, C'tan, Custodes, Cyberman,
-Dalek, Echidna, Employee, Gamer, Guest, Hedgehog, Inquisitor, Mindless-One,
-Necron, Primarch, Synth, Time Lord, Tyranid, Utrom). Each comes only from card
-sets the Arena client does not include, so no card that head can show has one
-of these types. Sending the choice as a label list instead would turn every
+Under `Native` this is an accepted limit, and no fix is planned. A creature
+type choice offers only the types that have a `SubType` enum value. 17 of
+Forge's creature types have none: Astartes, C'tan, Custodes, Cyberman, Dalek,
+Echidna, Employee, Gamer, Guest, Hedgehog, Inquisitor, Mindless-One, Necron,
+Primarch, Synth, Time Lord and Tyranid. Each comes only from card sets the
+Arena client does not include today, so no card that head can show has one of
+these types. Sending the choice as a label list instead would turn every
 unrestricted creature type choice into a list of every type, since the full
-list always includes these 18. The Web head uses `ForgeText` and offers every
+list always includes these 17. The Web head uses `ForgeText` and offers every
 type. The gate lines for the prompt option gap this leaves cite #937.
+
+Utrom has an enum value that Leyline's generated protocol code renames to a
+placeholder, so `Native` leaves it out too. That is a defect, not part of the
+accepted limit (#1198).
 
 A card type choice in either mode leaves out Forge's `Stickers` type, the
 type Forge gives sticker sheets. Sticker sheets are not cards and have no
