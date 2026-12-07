@@ -160,6 +160,23 @@ class SeatStateCheckTest :
             }
         }
 
+        test("submitted targets for an instance no live zone lists, though nothing deletes it, fail") {
+            // protocol: PlayerSubmittedTargets.object-held
+            val found =
+                violations(
+                    baseline,
+                    gsm(
+                        2,
+                        zones = listOf(zone(ZoneIds.STACK, ZoneType.Stack, 101), zone(ZoneIds.LIMBO, ZoneType.Limbo, 100)),
+                        annotations = listOf(submitted(100)),
+                    ),
+                )
+            assertSoftly {
+                found shouldHaveSize 1
+                found.first() shouldContain "submitted_targets_object: seat 1: PlayerSubmittedTargets names 100, but no live zone lists it"
+            }
+        }
+
         test("submitted targets for a stack object that stays on the stack pass") {
             // protocol: PlayerSubmittedTargets.object-held
             violations(baseline, gsm(2, annotations = listOf(submitted(100)))).shouldBeEmpty()

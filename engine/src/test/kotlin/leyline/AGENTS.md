@@ -28,6 +28,12 @@ failure it may have caused. A session that expects a gap, such as a client enum
 without a value for one of Forge's types, sets `allowPromptOptionGaps = true` and
 asserts the gap; a scenario lists it under `prompt_option_gaps`.
 
+A stream check a session or scenario is known to fail is relaxed for that
+check alone, with the issue that tracks it: a session passes
+`protocolFactsExcept("#<issue>: ...", check)`, a scenario lists
+`"<check id> #<issue>"` (quoted, since YAML reads ` #` as a comment) under
+`stream_check_gaps`.
+
 Every direct spec declares exactly one lane tag. `BoardTest` and `SessionTest`
 provide theirs automatically; semantic tags may be added separately. Do not
 mix Board and Integration tests in one file.

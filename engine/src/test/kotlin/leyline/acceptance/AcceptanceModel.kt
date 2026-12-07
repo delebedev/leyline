@@ -1,5 +1,6 @@
 package leyline.acceptance
 
+import leyline.game.bundle.InvariantCheck
 import leyline.game.data.KeywordAbilityIds
 
 data class AcceptanceSuite(
@@ -20,6 +21,8 @@ data class AcceptanceScenario(
     val fullControl: Boolean = false,
     /** Prompt option gaps the scenario expects, by gap name; any other gap fails it. */
     val promptOptionGaps: Set<String> = emptySet(),
+    /** Stream checks the scenario is known to fail, each to the reason naming its issue; every other check runs. */
+    val streamCheckGaps: Map<InvariantCheck, String> = emptyMap(),
 )
 
 sealed interface AcceptanceStep {
