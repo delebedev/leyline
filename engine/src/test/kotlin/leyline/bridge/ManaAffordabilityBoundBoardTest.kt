@@ -121,6 +121,24 @@ class ManaAffordabilityBoundBoardTest :
             }
         }
 
+        test("mana of a chosen colour does not pay {C}") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Thought-Knot Seer", player, ZoneType.Hand)
+                    addCard("Coldsteel Heart", player, ZoneType.Battlefield)
+                    repeat(3) { addCard("Forest", player, ZoneType.Battlefield) }
+                }
+            board.human.battlefield
+                .card("Coldsteel Heart")
+                .setChosenColors(listOf("green"))
+            val spell =
+                board.human.hand
+                    .card("Thought-Knot Seer")
+                    .firstSpellAbility
+            spell.activatingPlayer = board.human
+            ManaAffordabilityBound.allows(spell, board.human) shouldBe false
+        }
+
         for (
         case in
         listOf(
