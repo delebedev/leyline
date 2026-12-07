@@ -36,6 +36,7 @@ interface OwnerContext {
 class OptionalActionGate(
     private val actionBridge: GameActionBridge?,
     private val interactionRuntime: BlockingInteractionRuntime,
+    private val promptFailsafeMs: Long?,
 ) {
     /**
      * Post a pending optional-action prompt, block the engine thread until the
@@ -78,7 +79,7 @@ class OptionalActionGate(
                 sourceAbilityForgeId = sourceAbilityForgeId,
             ),
             sourceCard = hostCard,
-            timeoutMs = actionBridge?.getTimeoutMs(),
+            timeoutMs = blockingPromptTimeout(promptFailsafeMs, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
             defaultOnTimeout = defaultOnTimeout,
         )
     }

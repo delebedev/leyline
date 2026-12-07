@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory
 class DamageAssignmentGate(
     private val actionBridge: GameActionBridge,
     private val interactionRuntime: BlockingInteractionRuntime,
+    private val promptFailsafeMs: Long?,
 ) {
     private val log = LoggerFactory.getLogger(DamageAssignmentGate::class.java)
 
@@ -49,10 +50,8 @@ class DamageAssignmentGate(
             attacker = attacker,
             blockers = blockers,
             defender = defender,
-            timeoutMs = damageAssignmentTimeout(actionBridge.getTimeoutMs()),
+            timeoutMs = blockingPromptTimeout(promptFailsafeMs, actionBridge.getTimeoutMs(), GameActionBridge.DEFAULT_TIMEOUT_MS),
             fallback = fallback,
         )
     }
 }
-
-internal fun damageAssignmentTimeout(configured: Long?): Long = configured ?: GameActionBridge.DEFAULT_TIMEOUT_MS

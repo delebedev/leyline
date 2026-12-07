@@ -35,8 +35,9 @@
 # responses (ms). Unset = priority/action windows wait indefinitely.
 # bridge_timeout_ms = 45000
 
-# Prompt fail-safe — how long targeted/modal/search prompts wait before
-# defaulting (ms). Unset = no prompt timeout.
+# Prompt fail-safe — whether prompts that wait for the player (targets, modes,
+# searches, "you may" choices, numbers, damage assignment) default after a
+# deadline (ms). Unset = every such prompt waits for the player.
 # prompt_failsafe_ms = 45000
 
 # AI turn wait — how long the engine waits for the AI's turn to return
