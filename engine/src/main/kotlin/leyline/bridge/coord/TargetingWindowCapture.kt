@@ -51,9 +51,9 @@ internal class TargetingWindowCapture(
                     ?.first
                 ?: 0
         val shape = targetShape(targetingAbility, abilityIdentity, sourceGrpId, defaultTargetingGrpId, request.isTriggeredAbility)
-        val triggerRoot = triggerRoot(request, targetingAbility)
+        val stackRoot = stackRoot(request, targetingAbility)
         val stackIdentity =
-            triggerRoot?.let { root -> root.hostCard?.let { owner.bridge.resolveAbilityIdentity(it, root) } } ?: abilityIdentity
+            stackRoot?.let { root -> root.hostCard?.let { owner.bridge.resolveAbilityIdentity(it, root) } } ?: abilityIdentity
         val castRoot = targetingAbility?.rootAbility
         val castAlternateCostGrpId =
             castRoot
@@ -99,7 +99,7 @@ internal class TargetingWindowCapture(
                     }
                 },
             isTriggeredAbility = request.isTriggeredAbility,
-            forgeAbilityId = triggerRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId,
+            forgeAbilityId = stackRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId,
             isActivatedAbility = targetingAbility?.rootAbility?.isActivatedAbility == true,
             stackAbilityGrpId = stackIdentity?.abilityGrpId ?: 0,
             castAlternateCostGrpId = castAlternateCostGrpId,
@@ -109,17 +109,18 @@ internal class TargetingWindowCapture(
     }
 
     /**
-     * A trigger whose targets belong to a sub-ability, such as a chosen mode
-     * that Forge chains under the trigger, stays one stack object: the trigger
-     * itself, with its own grpId. Only the target request names the mode.
+     * A trigger or an activated ability whose targets belong to a sub-ability,
+     * such as a chosen mode that Forge chains under the trigger or a second
+     * target of an activation, stays one stack object: the root ability, with
+     * its own grpId. Only the target request names the sub-ability.
      */
-    private fun triggerRoot(
+    private fun stackRoot(
         request: PromptRequest,
         targetingAbility: SpellAbility?,
     ): SpellAbility? =
         targetingAbility
             ?.rootAbility
-            ?.takeIf { request.isTriggeredAbility && it !== targetingAbility && it.id != 0 }
+            ?.takeIf { (request.isTriggeredAbility || it.isActivatedAbility) && it !== targetingAbility && it.id != 0 }
 
     fun captureTransientSourceCard(
         value: TargetingWindowValue,

@@ -83,6 +83,7 @@ sealed interface ProjectionSupplement {
         val stackAbilityForgeId: Int? = null,
     ) : ProjectionSupplement
 
+    /** Keeps a stack ability of the previous snapshot listed while Forge's stack does not hold it. */
     data class ReserveTriggeredAbility(
         val forgeAbilityId: Int,
     ) : ProjectionSupplement

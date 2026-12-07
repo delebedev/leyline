@@ -154,7 +154,7 @@ Rows are grouped by family and sorted by entity name.
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler` | `implemented` |
 | [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `compat-only` |
 | [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `compat-only` |
-| [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `partial` |
+| [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `QualificationKind`, `QualificationType` | `partial` |
 | [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
@@ -1432,8 +1432,8 @@ grouped by family, then by entity.
 - **`diverges`** — [ObjectIdChanged.orig-not-ended](annotations/ObjectIdChanged.md#ObjectIdChanged.orig-not-ended) *(provisional statement)*
   - Contract: `orig_id` never names an instance an earlier GSM retired.
   - Leyline: renames a card from an id that already ended when a Paradigm
-    original moves after exiling itself (#1160), when a prepared copy is cast (#1161),
-    and, for the other seat, when a card cast from exile resolves (#1164).
+    original moves after exiling itself (#1160), and, for the other seat, when
+    a card cast from exile resolves (#1164).
   - Owner: `ZoneTransferDetector`, `StateProjectionCompiler`
 
 #### PhasedIn
@@ -1454,15 +1454,6 @@ grouped by family, then by entity.
     object with `zoneId` `12` while keeping it in the battlefield zone. The
     contract for this shape is not established.
   - Owner: `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection`
-
-#### PlayerSubmittedTargets
-
-- **`diverges`** — [PlayerSubmittedTargets.object-held](annotations/PlayerSubmittedTargets.md#PlayerSubmittedTargets.object-held) *(provisional statement)*
-  - Contract: the named stack object exists once the GSM is applied.
-  - Leyline: names a stack instance the same GSM deletes when a prepared
-    copy is cast (#1161), and the staged instance of some targeted
-    activations that the same GSM replaces (#1165).
-  - Owner: `StateProjectionCompiler`, `InstanceIdRegistry`
 
 #### Qualification
 

@@ -1,7 +1,5 @@
 # Play-probe findings the strict gate (just play-probe-gate) accepts. One sorted line per finding, ending in its issue.
 # Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.
-Altar of Bhaal | Battlefield | Activate Return target creature card from your graveyard to the battlefield. Activate only | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 173, but no live zone lists it #1165
-Altar of Bhaal | Hand | Cast | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 178, but no live zone lists it #1165
 # Accepted limit, no fix planned: docs/protocol/implementation.md, Forge-text choice labels.
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
 Bottomless Pool | Battlefield | CastLeftRoom | OfferAfterPlay | Bottomless Pool Battlefield OfferedNotInForge UnlockDoor Ability {4}{U} #1114
@@ -17,7 +15,3 @@ Cramped Vents | Hand | CastLeftRoom | OfferAfterPlay | Grizzly Bears Hand Projec
 Cramped Vents | Hand | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
 Crude Abattoir | Battlefield | CastLeftRoom | OfferAfterPlay | Crude Abattoir Battlefield OfferedNotInForge UnlockDoor Ability {2}{R} #1114
 Crude Abattoir | Battlefield | CastRightRoom | OfferAfterPlay | Unsavory Kitchen Battlefield OfferedNotInForge UnlockDoor Ability {R} #1114
-Goblin Welder | Battlefield with humangraveyard=Ornithopter | Activate Choose target artifact a player controls and target artifact card in that player' | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 174, but no live zone lists it #1165
-Jaxis, the Troublemaker | Battlefield | Activate Create a token that's a copy of another target creature you control. It gains has | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 172, but no live zone lists it #1165
-Jaxis, the Troublemaker | Command | Cast Blitz {1}{R} | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 177, but no live zone lists it #1165
-Jaxis, the Troublemaker | Hand | Cast alt Blitz {1}{R} | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 176, but no live zone lists it #1165

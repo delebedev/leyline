@@ -1,0 +1,30 @@
+# Design Narrative
+# Mechanic: A targeted activated ability whose cost is chosen after its target stays one stack object.
+# Forcing: Altar of Dementia is the only activation; Grizzly Bears is the only creature to sacrifice.
+# AI behavior: The opponent has no spells or abilities, so the ability resolves after the activation.
+# Failure modes:
+#   WIN = The opponent mills two cards and Grizzly Bears is in the graveyard.
+#   LOSE = The activation did not resolve before the turn limit.
+#   TIMEOUT = Cost payment stalled after the target was chosen.
+# Card roles:
+#   Altar of Dementia — targets a player first, then asks for the creature to sacrifice.
+#   Grizzly Bears — the sacrificed creature; its power sets the mill count.
+#   Swamp — keeps both libraries non-empty.
+# Protocol path: target request, sacrifice cost request, then the submission and resolution under one ability instance.
+
+[metadata]
+Name:Altar of Dementia Sacrifice Target
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Activate Altar of Dementia targeting the opponent and sacrifice Grizzly Bears.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Altar of Dementia;Grizzly Bears
+humanlibrary=Swamp;Swamp;Swamp
+ailibrary=Swamp;Swamp;Swamp;Swamp;Swamp
