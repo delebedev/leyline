@@ -17,7 +17,7 @@ internal fun charmAbilityText(
     keywords: Collection<String>,
     modes: (String) -> Map<String, String>?,
 ): String? {
-    if (listOf("AB", "SP", "DB").none { params[it] == "Charm" }) return null
+    if (listOf("AB", "SP").none { params[it] == "Charm" }) return null
     val choices = params["Choices"]?.split(',')?.map { modes(it.trim()) ?: return null } ?: return null
     val spree = "Spree" in keywords
     val tiered = "Tiered" in keywords

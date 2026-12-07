@@ -796,11 +796,7 @@ class ForgeCardRepository private constructor(
         val id = identityId("$identityPrefix:granted-ability:$variable")
         val mana = granted["AB"] in listOf("Mana", "ManaReflected")
         rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), 1, if (mana) 1 else 0))
-        val text =
-            granted["SpellDescription"]
-                ?: charmAbilityText(granted, emptyList()) { variables[it]?.let(::parseParams) }
-                ?: script
-        rows.registerAbilityLocalization(id, AbilityLocalization(text))
+        rows.registerAbilityLocalization(id, AbilityLocalization(granted["SpellDescription"] ?: script))
         return id to id
     }
 

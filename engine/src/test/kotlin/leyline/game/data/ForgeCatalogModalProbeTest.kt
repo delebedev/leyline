@@ -165,8 +165,25 @@ class ForgeCatalogModalProbeTest :
                     "+ {1} \u2014 Copy target instant spell, sorcery spell, activated ability, or triggered ability. " +
                     "You may choose new targets for the copy.\n" +
                     "+ {1} \u2014 Change the target of target spell or ability with a single target."
-                texts("Season of Gathering").single().lines().first() shouldBe
-                    "Choose up to five {P} worth of modes. You may choose the same mode more than once."
+                texts("Season of Gathering").single() shouldBe
+                    "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n" +
+                    "{P} \u2014 Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.\n" +
+                    "{P}{P} \u2014 Choose artifact or enchantment. Destroy all permanents of the chosen type.\n" +
+                    "{P}{P}{P} \u2014 Draw cards equal to the greatest power among creatures you control."
+                texts("Ice Magic").last() shouldBe
+                    "\u2022 Blizzard \u2014 {0} \u2014 Return target creature to its owner's hand.\n" +
+                    "\u2022 Blizzara \u2014 {2} \u2014 Target creature's owner puts it on the top or bottom of their library.\n" +
+                    "\u2022 Blizzaga \u2014 {5}{U} \u2014 Target creature's owner shuffles it into their library."
+                mapOf(
+                    "Kargan Intimidator" to "Choose one that hasn't been chosen this turn \u2014",
+                    "Fatal Lore" to "An opponent chooses one \u2014",
+                    "Aetheric Amplifier" to "Choose one. Activate only as a sorcery.",
+                    "Rain of Thorns" to "Choose one or more \u2014",
+                    "Reviving Melody" to "Choose one or both \u2014",
+                ).forEach { (name, clause) ->
+                    texts(name).filter { it.startsWith("Choose") || it.startsWith("An opponent") }.map { it.lines().first() } shouldBe
+                        listOf(clause)
+                }
             }
         }
 
@@ -180,12 +197,8 @@ class ForgeCatalogModalProbeTest :
             val scripts =
                 charmRows.mapNotNull { (key, id) ->
                     val name = key.substringBefore(":face:")
-                    repo.findDeckGrpIdByName(name)?.let(repo::findByGrpId)
-                    repo
-                        .findAbilityLocalization(id)
-                        ?.text
-                        ?.takeIf { "$ Charm" in it }
-                        ?.let { name to it }
+                    requireNotNull(repo.findGrpIdByName(name)) { key }
+                    requireNotNull(repo.findAbilityLocalization(id)) { key }.text.takeIf { "$ Charm" in it }?.let { name to it }
                 }
             scripts shouldBe emptyList()
         }
