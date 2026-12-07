@@ -168,6 +168,24 @@ class PriorityActionCandidatesTest :
                 candidates.forCard(control).casts.shouldHaveSize(1)
             }
         }
+        test("an X spell legal only at a middle X under two restrictions is offered") {
+            lateinit var fireball: forge.game.card.Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    fireball = addCard("Fireball", human, ZoneType.Hand)
+                    repeat(5) { addCard("Mountain", human, ZoneType.Battlefield) }
+                    addCard("Lavinia, Azorius Renegade", ai, ZoneType.Battlefield)
+                    // Brisela, Voice of Nightmares' restriction: mana value 3 or less can't be cast.
+                    addCard("Grizzly Bears", ai, ZoneType.Battlefield)
+                        .addStaticAbility("Mode\$ CantBeCast | ValidCard\$ Card.cmcLE3 | Caster\$ Opponent")
+                }
+            board.game.action.checkStaticAbilities()
+            PriorityActionCandidates
+                .query(board.game, board.human)
+                .forCard(fireball)
+                .casts
+                .shouldHaveSize(1)
+        }
         for (spell in listOf("Counterspell", "Murder", "Bone Splinters", "Run Away Together")) {
             test("unavailable targets or sacrifice material do not hold priority: $spell") {
                 val board =
