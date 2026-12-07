@@ -121,7 +121,7 @@ abandon the cast or activation, or `UndoReq`.
   `PlayerSelectingTargets` and `PlayerSubmittedTargets`, `MUST` name the
   instance the mode request's `affectedId` names.
 - <a id="CastingTimeOptionsReq.trigger-stays-listed"></a>**CastingTimeOptionsReq.trigger-stays-listed.** *(provisional: a triggered ability whose mode is chosen)*
-  No GSM before the ability's resolution `MUST` delete the instance the
+  A GSM before the ability's resolution `MUST NOT` delete the instance the
   mode request's `affectedId` names or list the stack without it.
 - <a id="CastingTimeOptionsReq.trigger-keeps-grpid"></a>**CastingTimeOptionsReq.trigger-keeps-grpid.** *(provisional: a triggered ability whose chosen mode targets)*
   The ability's game object `MUST` keep the triggered ability's `grpId`

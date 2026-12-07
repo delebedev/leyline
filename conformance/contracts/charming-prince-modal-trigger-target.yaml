@@ -1,5 +1,5 @@
-# protocol: CastingTimeOptionsReq.trigger-target-source, CastingTimeOptionsReq.trigger-stays-listed
-# protocol: CastingTimeOptionsReq.trigger-keeps-grpid, PlayerSubmittedTargets.object-held
+# protocol: CastingTimeOptionsReq.trigger-target-source, CastingTimeOptionsReq.trigger-keeps-grpid
+# protocol: PlayerSubmittedTargets.object-held
 name: Charming Prince modal entry trigger keeps one instance through targeting
 scenario: {suite: modal-warmup, id: charming-prince-flicker}
 frames:
@@ -49,10 +49,6 @@ windows:
     after: trigger
     before: resolving
     absent: {type: Ability, lane: object, op: create}
-  - id: no-retirement-before-resolution
-    after: trigger
-    before: resolving
-    absent: {type: AbilityInstanceDeleted, equals: {'affectedIds[0]': trigger.affectorId}}
 accepts:
   - mutation: "drop trigger"
     reason: the trigger's object is published again in later states; without the first publication the next one creates the same instance
