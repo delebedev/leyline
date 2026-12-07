@@ -83,6 +83,23 @@ class ManaAffordabilityBoundBoardTest :
             }
         }
 
+        for ((islands, allowed) in listOf(4 to false, 5 to true)) {
+            test("a suspend whose X can't be 0 with $islands Islands passes the bound: $allowed") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Aeon Chronicler", player, ZoneType.Hand)
+                        repeat(islands) { addCard("Island", player, ZoneType.Battlefield) }
+                    }
+                val suspend =
+                    board.human.hand
+                        .card("Aeon Chronicler")
+                        .spellAbilities
+                        .single { !it.isSpell }
+                suspend.activatingPlayer = board.human
+                ManaAffordabilityBound.allows(suspend, board.human) shouldBe allowed
+            }
+        }
+
         for ((land, allowed) in listOf("Forest" to true, "Temple Garden" to false)) {
             test("floating mana from $land counts under a basic-lands-only restriction: $allowed") {
                 val board =

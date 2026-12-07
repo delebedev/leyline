@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.game.snapshot.SnapshotCapture
@@ -82,11 +83,13 @@ class ActionAutoTapSupportBoardTest :
                         repeat(lands - 1) { addCard("Swamp", human) }
                     }
                 withClue("$lands lands") {
-                    val cast = castOffers(b, game, "Mind Grind").first.single()
+                    val (active, inactive) = castOffers(b, game, "Mind Grind")
                     if (taps == null) {
-                        cast.hasAutoTapSolution().shouldBeFalse()
+                        // Two lands cannot pay X = 1, so the cast is not offered at all.
+                        active.shouldBeEmpty()
+                        inactive.single().hasAutoTapSolution().shouldBeFalse()
                     } else {
-                        cast.autoTapSolution.autoTapActionsCount shouldBe taps
+                        active.single().autoTapSolution.autoTapActionsCount shouldBe taps
                     }
                 }
             }

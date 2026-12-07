@@ -27,8 +27,9 @@ import forge.game.zone.ZoneType
  * a paid ability counts only when other sources can pay its activation. The
  * total requirement is compared with the net mana those sources add. An announced
  * X is counted before cost reductions, as in payment; an unannounced X counts as
- * zero. Symbols payable with life count as paid while the player can pay 2 life
- * for each of them; any beyond that need mana of some colour.
+ * its minimum, usually zero. Symbols payable with life count as paid while the
+ * player can pay 2 life for each of them; any beyond that need mana of some
+ * colour.
  *
  * A failed bound proves the cost unaffordable; a passing bound proves nothing.
  */
@@ -76,6 +77,8 @@ internal object ManaAffordabilityBound {
                 }
             }
         }
+        // An unannounced X counts as its minimum, such as 1 for a suspend whose X can't be 0.
+        if (sa.xManaCostPaid == null) required += cost.countX() * minimumX(sa)
         return required <= sources.sumOf { it.net } &&
             snowShards <= sources.filter { it.snow }.sumOf { it.colored } &&
             coversColours(requiredByTypes, sources)
@@ -105,6 +108,8 @@ internal object ManaAffordabilityBound {
                 }
         }
     }
+
+    private fun minimumX(sa: SpellAbility): Int = maxOf(sa.payCosts?.costMana?.xMin ?: 0, sa.getParam("XMin")?.toIntOrNull() ?: 0)
 
     private fun shardTypes(shard: ManaCostShard): Int = shard.colorMask.toInt() or (if (shard.isColorless) ManaAtom.COLORLESS else 0)
 
