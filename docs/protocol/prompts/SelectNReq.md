@@ -106,7 +106,9 @@ Family-specific steps:
 - Zone choice: an effect that searches "your library and/or graveyard" (or
   hand) asks which of those zones to search before any card is offered. The
   search that follows covers exactly the selected zones; selecting none
-  searches nothing.
+  searches nothing. The Arena client shows one button per zone and submits
+  one zone per click, even when `maxSel` allows more; with `minSel` `0` it
+  also offers Decline, which sends an empty selection.
 
 ## Contract
 
@@ -162,11 +164,7 @@ The response rule shared by every request applies here:
   searcher's candidate zone IDs in `ids`, with outer prompt `111` carrying the
   source card as `CardId`. `minSel` `MUST` be `0` and `maxSel` the number of
   offered zones; an empty response declines the search. The server `MUST NOT`
-  ask a separate yes/no question for each zone. Observed: the Arena client
-  shows one button per zone and submits a single zone on the first click,
-  even when `maxSel` allows more; with `minSel` `0` it also offers Decline,
-  which sends an empty selection. A one-zone answer is therefore final, and
-  the search covers that zone only.
+  ask a separate yes/no question for each zone.
 - <a id="SelectNReq.weight-sentinels"></a>**SelectNReq.weight-sentinels.**
   *(provisional)* On resolution requests with no weight constraint,
   `minWeight` and `maxWeight` `MUST` be the signed 32-bit minimum and
