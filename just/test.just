@@ -40,7 +40,11 @@ test-many classes module='engine':
 
 # pre-commit gate: unit + board + fmt check + coverage (all modules)
 [group('test')]
-test-gate: docs-lint
+test-gate: test-gate-lint test-gate-tests
+
+# gate static checks: docs references, ktlint, detekt
+[group('test')]
+test-gate-lint: docs-lint
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
@@ -50,6 +54,13 @@ test-gate: docs-lint
         echo "⚠  pre-push hooks not installed — run 'just hooks-install' to enable fmt-check/detekt/docs-lint pre-push" >&2
     fi
     ./gradlew ktlintCheck detekt
+
+# gate tests: unit + board (all modules) with coverage
+[group('test')]
+test-gate-tests:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{project_dir}}"
     ./gradlew -PforceTests \
         :test \
         :domain:test \
