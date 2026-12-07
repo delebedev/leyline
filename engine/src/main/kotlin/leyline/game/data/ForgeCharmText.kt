@@ -35,8 +35,7 @@ internal fun charmAbilityText(
     return (listOf(chooseClause(params, choices.size)) + lines).joinToString("\n")
 }
 
-private fun modeCost(mode: Map<String, String>): String =
-    mode["ModeCost"]?.let { runCatching { Cost(it, false).toSimpleString() }.getOrNull() } ?: "0"
+private fun modeCost(mode: Map<String, String>): String = Cost(mode.getValue("ModeCost"), false).toSimpleString()
 
 private fun chooseClause(
     params: Map<String, String>,
