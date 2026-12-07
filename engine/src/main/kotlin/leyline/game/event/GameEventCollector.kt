@@ -69,6 +69,12 @@ class FrameEventLog(
  * close with no intervening engine event returns an empty log. The returned log
  * is immutable; subsequent events append to the replacement frame.
  *
+ * One exception edits the open frame: a battlefield `ComplexUpdate` withdraws
+ * any [GameEvent.CardTapped] tap whose permanent is in play and untapped again.
+ * Forge's mana refund undoes a rolled-back payment's taps without an untap event
+ * and then fires that update. `Zone.setCards` and `SubgameEffect` fire the same
+ * update; a withdrawal there only drops a tap that no longer holds.
+ *
  * ## Event ordering
  *
  * Events fire in Forge engine execution order, which may differ from the
@@ -105,7 +111,8 @@ class FrameEventLog(
  * **Adding new mechanics:** When upstream Forge events lack the granularity we need
  * (per-card IDs, zone-pair specificity), add a new event to our fork rather than
  * retroactively correlating events here. See [GameEventCardSurveiled] for the pattern:
- * fire per-card from `Player.surveil()`, handle with a simple visit override.
+ * fire per-card from `Player.surveil()`, handle with a simple visit override. The
+ * refund tap withdrawal above is the exception, kept until the fork fires a refund event.
  *
  * @param bridge used to resolve Player → seatId, access prompt bridge flags, and
  *   allocate stack iids for copy-cast events that can resolve before a snapshot
@@ -1025,6 +1032,21 @@ class GameEventCollector(
                 affectorSpellCardId = cause?.takeIf { it.isSpell }?.hostCard?.let { ForgeCardId(it.id) },
             ),
         )
+    }
+
+    /**
+     * Forge refunds a rolled-back payment by undoing its mana abilities, which untaps their sources
+     * without a tap event, then asks for a battlefield redraw. A tap still in this frame for a
+     * permanent that is now untapped was undone, so it is withdrawn rather than announced.
+     */
+    override fun visit(ev: GameEventZone) {
+        if (ev.zoneType() != ZoneType.Battlefield || ev.mode() != EventValueChangeType.ComplexUpdate) return
+        val game = bridge.getGame() ?: return
+        frame.removeAll { event ->
+            event is GameEvent.CardTapped &&
+                event.tapped &&
+                game.findById(event.cardId.value)?.let { it.isInPlay && !it.isTapped } == true
+        }
     }
 
     override fun visit(ev: GameEventCardTapped) {

@@ -36,7 +36,7 @@ internal object ActionAutoTapSupport {
         val color: ManaColor,
         val abilityGrpId: Int,
         val fromSnow: Boolean,
-        /** The mana one activation gives the plan to spend: what it makes, less any mana its activation costs. */
+        /** The mana one activation gives the plan to spend: what it makes less any mana its activation costs, and at least one. */
         val amount: Int = 1,
         /** All the mana one activation makes; above [amount] when the activation itself costs mana. */
         val produced: Int = amount,

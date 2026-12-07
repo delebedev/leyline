@@ -547,6 +547,17 @@ object StateProjectionCompiler {
         return added
     }
 
+    /**
+     * Whether [instanceId] was on the stack before this frame and is not after it, as when a cast is rolled
+     * back after its targets were submitted. Its submitted-target fact then retires unannounced, since the
+     * client cannot resolve the ended id.
+     */
+    private fun leftStack(
+        instanceId: InstanceId,
+        prior: ProjectionState,
+        editor: ProjectionState.Editor,
+    ): Boolean = prior.protoZones[instanceId.value] == ZoneIds.STACK && editor.protoZones[instanceId.value] != ZoneIds.STACK
+
     private fun projectSupplements(
         input: StateFrameInput,
         prior: ProjectionState,
@@ -628,7 +639,9 @@ object StateProjectionCompiler {
                     check(prior.viewerCursors[SeatId(input.viewingSeatId)]?.pendingSubmittedTargets == expected) {
                         "Submitted-target fact does not match the prior viewer cursor"
                     }
-                    annotations += AnnotationBuilder.playerSubmittedTargets(supplement.spellInstanceId, supplement.seatId)
+                    if (!leftStack(supplement.spellInstanceId, prior, editor)) {
+                        annotations += AnnotationBuilder.playerSubmittedTargets(supplement.spellInstanceId, supplement.seatId)
+                    }
                     submittedTargetsConsumed = true
                 }
 
