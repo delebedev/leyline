@@ -187,18 +187,29 @@ private fun additionalCostOptions(
  * Checks Forge makes only once a cast has started, so its castable lists skip them: a cast
  * permission valid only for some stack state (`ValidAfterStack`, such as a mana value condition)
  * and "can't be cast" restrictions, from the spell itself or any other permanent. A cast failing
- * either would be offered and then refused. Both read the spell as it would be on the stack, so
- * an X spell, whose mana value depends on the X still to be chosen, is left to Forge's own check
- * after X is announced.
+ * either would be offered and then refused. Both read the spell as it would be on the stack.
+ * An X spell's mana value there depends on the X still to be chosen: its permission is left to
+ * Forge's own check after X is announced, and it passes the restrictions when any of
+ * [SAMPLED_X_VALUES] does.
  */
 internal fun passesCastStartChecks(ability: SpellAbility): Boolean {
     val permission = ability.hasParam("ValidAfterStack")
     if (!ability.isSpell && !permission) return true
-    if (ability.hostCard.manaCost.countX() > 0 || ability.costHasManaX()) return true
+    val xCount = ability.hostCard.manaCost.countX()
+    val hasX = xCount > 0 || ability.costHasManaX()
     val host = stackCopyOfHost(ability)
-    return (!permission || ability.copy(host, true).isLegalAfterStack) &&
-        (!ability.isSpell || ability.checkRestrictions(host, ability.activatingPlayer))
+    if (permission && !hasX && !ability.copy(host, true).isLegalAfterStack) return false
+    if (!ability.isSpell) return true
+    if (!hasX) return ability.checkRestrictions(host, ability.activatingPlayer)
+    val xFreeManaValue = host.cmc
+    return SAMPLED_X_VALUES.any { x ->
+        host.setLKICMC(xFreeManaValue + x * xCount.coerceAtLeast(1))
+        ability.checkRestrictions(host, ability.activatingPlayer)
+    }
 }
+
+/** X values an X spell's restrictions are checked at: zero, both parities, and a large X. */
+private val SAMPLED_X_VALUES = listOf(0, 1, 2, 20)
 
 /**
  * The spell's host as it would be on the stack, as Forge's AI builds it before checking a cast:

@@ -152,6 +152,22 @@ class PriorityActionCandidatesTest :
                 .casts
                 .shouldHaveSize(1)
         }
+        test("an X spell a restriction forbids at every X is not offered") {
+            lateinit var fireball: forge.game.card.Card
+            lateinit var control: forge.game.card.Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    fireball = addCard("Fireball", human, ZoneType.Hand)
+                    control = addCard("Shock", human, ZoneType.Hand)
+                    repeat(3) { addCard("Mountain", human, ZoneType.Battlefield) }
+                    addCard("Gaddock Teeg", ai, ZoneType.Battlefield)
+                }
+            val candidates = PriorityActionCandidates.query(board.game, board.human)
+            assertSoftly {
+                candidates.forCard(fireball).casts.shouldHaveSize(0)
+                candidates.forCard(control).casts.shouldHaveSize(1)
+            }
+        }
         for (spell in listOf("Counterspell", "Murder", "Bone Splinters", "Run Away Together")) {
             test("unavailable targets or sacrifice material do not hold priority: $spell") {
                 val board =
