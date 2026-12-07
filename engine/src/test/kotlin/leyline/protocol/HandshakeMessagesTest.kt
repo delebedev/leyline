@@ -46,10 +46,11 @@ class HandshakeMessagesTest :
         fun extractDieRolls(
             b: GameBridge,
             winner: Int = 2,
+            seat: Int = 2,
         ): Map<Int, Int> {
             val bundle =
                 LifecycleMessageMaterializer.initialBundle(
-                    seatId = SeatId(2),
+                    seatId = SeatId(seat),
                     matchId = "test",
                     msgIdStart = 1,
                     gameStateId = 1,
@@ -68,29 +69,27 @@ class HandshakeMessagesTest :
             val b = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b
             b.start(seed = 1L)
-            repeat(10) { i ->
-                MyRandom.setRandom(Random(i.toLong()))
-                val rolls = extractDieRolls(b, winner = 2)
+            listOf(1, 2).forEach { winner ->
+                val rolls = extractDieRolls(b, winner)
                 assertSoftly {
                     rolls.getValue(1) shouldBeInRange 1..20
                     rolls.getValue(2) shouldBeInRange 1..20
-                    rolls.getValue(2) shouldBeGreaterThan rolls.getValue(1)
+                    rolls.getValue(winner) shouldBeGreaterThan rolls.getValue(3 - winner)
                 }
             }
         }
 
-        test("die roll deterministic with seed") {
+        test("both seats see the same die roll whatever Forge's shared generator holds") {
             val b = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b
             b.start(seed = 1L)
 
             MyRandom.setRandom(Random(42))
-            val first = extractDieRolls(b)
+            val seat2 = extractDieRolls(b, seat = 2)
+            MyRandom.setRandom(Random(43))
+            val seat1 = extractDieRolls(b, seat = 1)
 
-            MyRandom.setRandom(Random(42))
-            val second = extractDieRolls(b)
-
-            first shouldBe second
+            seat1 shouldBe seat2
         }
 
         test("initial bundle omits response requests for Observer seats") {

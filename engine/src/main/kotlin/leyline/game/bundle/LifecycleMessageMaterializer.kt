@@ -14,6 +14,7 @@ import leyline.game.mapping.StateProjectionCompiler
 import leyline.game.mapping.ViewerProjectionIntent
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.state.DieRoll
 import leyline.game.state.GameBridge
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition
@@ -133,7 +134,7 @@ object LifecycleMessageMaterializer {
         }
 
         // DieRollResults (both seats see this)
-        messages.add(buildDieRollResults(msgId++, dieRollWinner))
+        messages.add(buildDieRollResults(msgId++, dieRollWinner, bridge.dieRoll))
 
         // Full initial GameState
         val shouldSendStartingPlayerPrompt = includeStartingPlayerPrompt && seatId == SeatId(dieRollWinner)
@@ -251,7 +252,7 @@ object LifecycleMessageMaterializer {
                             ) {
                                 add(buildConnectResp(connectMsgId, seatId, deck, bridge.priorityPolicy.currentSettings()))
                             }
-                            add(buildDieRollResults(dieRollMsgId, dieRollWinner))
+                            add(buildDieRollResults(dieRollMsgId, dieRollWinner, bridge.dieRoll))
                             add(
                                 GREToClientMessage
                                     .newBuilder()
@@ -694,23 +695,14 @@ object LifecycleMessageMaterializer {
             }
         }
 
-    /** DieRollResults — [winner] seat rolls higher, random d20 values.
-     *  Uses [forge.util.MyRandom] so a seeded game produces deterministic rolls. */
+    /** DieRollResults: [winner] shows the higher of [roll]'s values. Every viewer sees the same values. */
     private fun buildDieRollResults(
         msgId: Int,
-        winner: Int = 2,
+        winner: Int,
+        roll: DieRoll,
     ): GREToClientMessage {
-        // Generate random d20 values; ensure winner > loser (re-roll on tie).
-        // MyRandom.getRandom() respects the seed set in GameBridge.start().
-        val rng = forge.util.MyRandom.getRandom()
-        var high: Int
-        var low: Int
-        do {
-            high = rng.nextInt(20) + 1
-            low = rng.nextInt(20) + 1
-        } while (high <= low)
-        val seat1Roll = if (winner == 1) high else low
-        val seat2Roll = if (winner == 2) high else low
+        val seat1Roll = if (winner == 1) roll.high else roll.low
+        val seat2Roll = if (winner == 2) roll.high else roll.low
         return GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.DieRollResultsResp_695e)
