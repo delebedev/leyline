@@ -310,7 +310,7 @@ class MatchModalChoiceRuntimeTest :
                 ) shouldBe false
             }
             assertSoftly {
-                accepted.afterEngineResume.shouldNotBeNull().invoke()
+                accepted.afterEngineResume.shouldBeNull()
                 board.bridge.resolvePendingTriggerAbilityIdentity(1, sa.rootAbility.id) { optionGrpIds[0] } shouldBe optionGrpIds[1]
             }
         }
@@ -415,7 +415,7 @@ class MatchModalChoiceRuntimeTest :
             }
         }
 
-        test("detaches a completed modal before the next window and releases cleanup by interaction") {
+        test("detaches a completed modal before the next window, and a chosen mode retires nothing") {
             val board = startPuzzleAtMain1FromResource("data/puzzles/modal-etb.pzl")
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
@@ -467,7 +467,7 @@ class MatchModalChoiceRuntimeTest :
             val secondFinished = CountDownLatch(1)
             val (second, secondGrpIds) = open(secondResult, secondFinished, drainBatch = false, fallbackGrpIds = firstGrpIds)
             assertSoftly {
-                firstAdmission.afterEngineResume.shouldNotBeNull().invoke()
+                firstAdmission.afterEngineResume.shouldBeNull()
                 coordinator.modalChoices
                     .current()
                     ?.interactionId shouldBe second.interactionId
@@ -475,13 +475,13 @@ class MatchModalChoiceRuntimeTest :
                     coordinator
                         .admitSettled(leyline.testkit.castingTimeOptionsResp(listOf(secondGrpIds[0])), second.gameStateId)
                         .shouldBeInstanceOf<SettledPromptAdmission.Accepted>()
-                secondAdmission.afterEngineResume.shouldNotBeNull().invoke()
+                secondAdmission.afterEngineResume.shouldBeNull()
                 secondFinished.await(3, TimeUnit.SECONDS) shouldBe true
                 (secondResult.get().handles.single() === options[0]) shouldBe true
 
-                val queued = coordinator.drain(SeatId(1))
-                queued.size shouldBe 3
-                queued.drop(1).all { it.single().type == GREMessageType.GameStateMessage_695e } shouldBe true
+                // Only the second window's prompt is queued: a trigger with a chosen mode keeps the
+                // instance its prompt staged, so no state retires it.
+                coordinator.drain(SeatId(1)).size shouldBe 1
             }
         }
 

@@ -114,9 +114,16 @@ internal class ModalChoiceWindowMaterializer(
         return Prepared(context.prepared(messages, awaitedRequest = messages.last()), sourceInstanceId)
     }
 
-    fun cleanup(
+    /**
+     * Retires the trigger a mode prompt staged when no mode was chosen, so the
+     * trigger never goes on the stack: deletes it and lists [stack], the
+     * seat's current stack, without it. A trigger with a chosen mode keeps its
+     * instance.
+     */
+    fun retireUnchosen(
         counter: LogicalSequencePlanner,
         abilityInstanceId: Int,
+        stack: List<Int>,
     ): GREToClientMessage {
         val link = counter.nextGameStateLink()
         return GREToClientMessage
@@ -139,6 +146,7 @@ internal class ModalChoiceWindowMaterializer(
                             .setZoneId(ZoneIds.STACK)
                             .setType(ZoneType.Stack)
                             .setVisibility(Visibility.Public)
+                            .addAllObjectInstanceIds(stack.filter { it != abilityInstanceId })
                             .build(),
                     ),
             ).build()

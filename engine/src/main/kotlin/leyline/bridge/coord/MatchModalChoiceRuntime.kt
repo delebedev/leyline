@@ -17,6 +17,7 @@ import leyline.game.bundle.ModalChoiceWindowMaterializer
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import java.util.concurrent.CompletableFuture
 
 /** Exact Forge-handle modal lifecycle beneath [MatchCutCoordinator]. */
@@ -38,7 +39,6 @@ internal class MatchModalChoiceRuntime(
 
     private data class CleanupReceipt(
         val sourceInstanceId: Int,
-        val triggered: Boolean,
         val cut: PendingPromptCut<ModalChoiceWindowValue>,
     )
 
@@ -111,7 +111,7 @@ internal class MatchModalChoiceRuntime(
         }
         val optionIndices = selectedGrpIds.map { pending.optionIndexByGrpId[it] ?: return null }
         if (pending.value.budget != null && optionIndices.sumOf { pending.value.possible[it].weight } > pending.value.budget) return null
-        val receipt = cleanupReceipt(pending)
+        val receipt = cleanupReceipt(pending, optionIndices)
         return SettledPromptOwner.SlotAdmission(
             ModalChoiceInteractionResult(
                 optionIndices = optionIndices,
@@ -120,9 +120,10 @@ internal class MatchModalChoiceRuntime(
                 cancelled = message.type == ClientMessageType.CancelActionReq_097b,
             ),
             beforeComplete = { recordSelection(pending, selectedGrpIds) },
-            afterEngineResume = {
-                synchronized(owner.feedLock) { queueCleanupLocked(receipt) }
-            },
+            afterEngineResume =
+                receipt?.let { unchosen ->
+                    { synchronized(owner.feedLock) { queueCleanupLocked(unchosen) } }
+                },
         )
     }
 
@@ -192,7 +193,7 @@ internal class MatchModalChoiceRuntime(
                     if (pending.value.isVote && pending.value.min == 0) emptyList() else listOf(pending.value.defaultOptionIndex)
                 val grpIds = fallback.map { pending.value.possible[it].grpId }
                 recordSelection(pending, grpIds)
-                val receipt = cleanupReceipt(pending)
+                val receipt = cleanupReceipt(pending, fallback)
                 slot.completeLocked(
                     pending,
                     ModalChoiceInteractionResult(
@@ -201,7 +202,7 @@ internal class MatchModalChoiceRuntime(
                         timedOut = true,
                     ),
                 )
-                queueCleanupLocked(receipt)
+                receipt?.let(::queueCleanupLocked)
             },
         )
 
@@ -217,19 +218,34 @@ internal class MatchModalChoiceRuntime(
         }
     }
 
-    private fun cleanupReceipt(pending: Window): CleanupReceipt =
-        CleanupReceipt(
-            pending.published.sourceInstanceId,
-            pending.value.triggered,
-            pending.cut,
-        )
+    /**
+     * A trigger whose mode prompt ends with no mode chosen never goes on the
+     * stack, so the instance the prompt staged must be retired. A chosen mode
+     * keeps that instance through targeting to resolution; nothing to retire.
+     */
+    private fun cleanupReceipt(
+        pending: Window,
+        chosenOptionIndices: List<Int>,
+    ): CleanupReceipt? =
+        CleanupReceipt(pending.published.sourceInstanceId, pending.cut)
+            .takeIf { pending.value.triggered && chosenOptionIndices.isEmpty() }
 
     private fun queueCleanupLocked(receipt: CleanupReceipt) {
-        if (!receipt.triggered) return
         val feed = owner.feed(owner.humanSeat)
         val prior = owner.bridge.projectionStateSnapshot()
         val planner = LogicalSequencePlanner(prior.sequence)
-        val cleanup = ModalChoiceWindowMaterializer(owner.humanSeat.value).cleanup(planner, receipt.sourceInstanceId)
+        // The stack this seat holds now, which may have gained objects since the mode request.
+        val stack =
+            prior.viewerCursors[owner.humanSeat]
+                ?.fullState
+                ?.zonesList
+                ?.firstOrNull { it.type == ZoneType.Stack }
+                ?.objectInstanceIdsList
+                .orEmpty()
+        val cleanup =
+            ModalChoiceWindowMaterializer(
+                owner.humanSeat.value,
+            ).retireUnchosen(planner, receipt.sourceInstanceId, stack)
         try {
             owner.cutInstaller.install(
                 feed,
