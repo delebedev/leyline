@@ -4,6 +4,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -453,5 +454,44 @@ class HonorboundPagePrepareTest :
                 copyAbilityIds shouldBe forumAbilityIds
                 copyAbilityIds.intersect(honorboundAbilityIds) shouldBe emptySet()
             }
+        }
+
+        session(
+            "the opponent's prepared copy appears on the stack in this seat's view",
+            puzzle =
+                """
+                ActivePlayer=AI
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanlibrary=Plains;Plains;Plains;Plains
+                aihand=Emeritus of Ideation
+                aibattlefield=Island;Island;Island;Island;Island;Island
+                ailibrary=Island;Island;Island;Island;Island;Island;Island;Island
+                """.trimIndent(),
+            turns = 3,
+        ) {
+            // The session's stream checks cover the copy's lifecycle in this seat's view.
+            // protocol: ObjectIdChanged.orig-not-ended
+            var wasPrepared = false
+            passUntil(maxPasses = 30) {
+                val emeritus = ai.getZone(ZoneType.Battlefield).cards.firstOrNull { it.name == "Emeritus of Ideation" }
+                if (emeritus?.isPrepared == true) wasPrepared = true
+                wasPrepared && emeritus?.isPrepared == false && ai.game.stack.isEmpty
+            }.shouldBe(true)
+
+            val states = allMessages.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val copyGrpIds =
+                states
+                    .flatMap { it.gameObjectsList }
+                    .filter { it.zoneId == ZoneIds.EXILE && it.ownerSeatId == 2 }
+                    .map { it.grpId }
+                    .toSet()
+            val stackedCopies =
+                states
+                    .flatMap { it.gameObjectsList }
+                    .filter { it.zoneId == ZoneIds.STACK && it.grpId in copyGrpIds }
+            stackedCopies.shouldNotBeEmpty()
         }
     })

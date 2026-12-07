@@ -1432,8 +1432,7 @@ grouped by family, then by entity.
 - **`diverges`** — [ObjectIdChanged.orig-not-ended](annotations/ObjectIdChanged.md#ObjectIdChanged.orig-not-ended) *(provisional statement)*
   - Contract: `orig_id` never names an instance an earlier GSM retired.
   - Leyline: renames a card from an id that already ended when a Paradigm
-    original moves after exiling itself (#1160), and, for the other seat, when
-    a card cast from exile resolves (#1164).
+    original moves after exiling itself (#1160).
   - Owner: `ZoneTransferDetector`, `StateProjectionCompiler`
 
 #### PhasedIn
