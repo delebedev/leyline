@@ -541,6 +541,23 @@ class GameBridgeTest :
             shouldNotThrowAny { b.teardownResources() }
         }
 
+        test("priority waits return at once once the bridge has shut down") {
+            val b = GameBridge(cardRepository = InMemoryCardRepository())
+            bridge = b
+            b.start(seed = 42L)
+            // The opening hand awaits its keep, so nothing can satisfy a priority wait.
+            val parked = WaitThread { b.awaitPriorityWithTimeout(SHUTDOWN_WAIT_GUARD_MS) }
+            parked.awaitParked()
+
+            b.shutdown()
+
+            assertSoftly {
+                parked.result() shouldBe false
+                WaitThread { b.awaitPriorityWithTimeout(SHUTDOWN_WAIT_GUARD_MS) }.result() shouldBe false
+                WaitThread { b.awaitSeatHorizonWithTimeout(SeatId(1), SHUTDOWN_WAIT_GUARD_MS) }.result() shouldBe false
+            }
+        }
+
         // --- Double-diff tests ---
 
         test("phase transition fallback emits compiled state before the five message pattern") {
@@ -821,3 +838,45 @@ class GameBridgeTest :
             b.resolvePendingTriggerAbilityIdentity(53, source) { 2003 } shouldBe 1002
         }
     })
+
+/** Deadlock guard for the shutdown waits: far above the time a stopped bridge needs to answer. */
+private const val SHUTDOWN_WAIT_GUARD_MS = 60_000L
+private const val WAIT_THREAD_JOIN_MS = 5_000L
+
+/** Runs one bridge wait on its own thread so the test can observe whether it returns. */
+private class WaitThread(
+    wait: () -> Boolean,
+) {
+    @Volatile private var value: Boolean? = null
+    private val thread =
+        Thread {
+            value =
+                try {
+                    wait()
+                } catch (_: InterruptedException) {
+                    null
+                }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+    /** Spin until the wait is parked on its timed signal. */
+    fun awaitParked() {
+        val deadline = System.nanoTime() + WAIT_THREAD_JOIN_MS * 1_000_000
+        while (thread.state != Thread.State.TIMED_WAITING) {
+            check(System.nanoTime() < deadline) { "Wait thread never parked" }
+            Thread.onSpinWait()
+        }
+    }
+
+    /** The wait's result, or null when it is still waiting after the join guard. */
+    fun result(): Boolean? {
+        thread.join(WAIT_THREAD_JOIN_MS)
+        if (thread.isAlive) {
+            thread.interrupt()
+            return null
+        }
+        return value
+    }
+}

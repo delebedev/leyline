@@ -282,6 +282,14 @@ class GameBridge(
     }
 
     private var game: Game? = null
+        set(value) {
+            field = value
+            if (value != null) stopped = false
+        }
+
+    /** Set by [shutdown] until the next game is attached; waits return at once while it holds. */
+    @Volatile
+    private var stopped = false
 
     /** True when the active game uses Commander/Brawl/Oathbreaker rules. */
     val isBrawlOrCommander: Boolean
@@ -1430,6 +1438,7 @@ class GameBridge(
         val actionBridge = seat(seatId).action
         while (true) {
             loopController?.throwIfFailed()
+            if (stopped) return false
             val g = game
             if (g != null && g.isGameOver) return false
             val pending = actionBridge.getPending()
@@ -1458,12 +1467,16 @@ class GameBridge(
      * their own publication contract.
      *
      * @param timeoutMs max wait time (use longer values for AI turns)
-     * @return true if priority was reached, false if timed out or game over
+     * @return true if priority was reached, false if timed out, game over, or the bridge shut down
      */
     override fun awaitPriorityWithTimeout(timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
             loopController?.throwIfFailed()
+            if (stopped) {
+                log.info("GameBridge: bridge shut down while waiting for priority")
+                return false
+            }
             // Check conditions first (handles already-pending case)
             val g = game
             if (g != null && g.isGameOver) {
@@ -1796,6 +1809,8 @@ class GameBridge(
      */
     fun shutdown() {
         log.info("GameBridge: shutting down")
+        // Before teardown: the coordinator's shutdown wakes parked waiters, which must see the stop.
+        stopped = true
         teardownResources()
         game = null
         players.clear()
