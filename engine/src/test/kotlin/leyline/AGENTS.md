@@ -62,7 +62,10 @@ covers, never for the fix, the branch, or the report that prompted it.
 
 ## Use the existing harness surface
 
-Test-only helpers live under `engine/src/test/kotlin/leyline/testkit/`.
+Test-only helpers live under `engine/src/test/kotlin/leyline/testkit/`;
+those the simclient and Forge catalog specs also use (`HeadlessAliases`,
+`MessageWalk`, `TestExtensions`) live under
+`engine/src/testSupport/kotlin/leyline/testkit/`.
 Shared headless runtime code lives under
 `engine/src/harness/kotlin/leyline/tooling/headless/`; tests import its aliases
 from `leyline.testkit` where provided.
@@ -155,8 +158,8 @@ ordinary engine test task excludes them. Simclient specs live in
 `engine/src/forgeCatalogTest/`, each lane compiling only its own specs; `just
 test-one` does not find them. Run one with
 `./gradlew :engine:testSimClient --tests <fully.qualified.Class>` or
-`:engine:testForgeCatalog`. Kotest's project config, the tags and the shared
-assertion helpers live in `engine/src/testSupport/`. Run engine
+`:engine:testForgeCatalog`. Kotest's project config and the tags live in
+`engine/src/testSupport/`. Run engine
 detekt and ktlint before push; repository hooks enforce them at pre-push.
 
 The console prints at most three lines of a failure. The full message and

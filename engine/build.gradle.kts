@@ -92,7 +92,7 @@ dependencies {
 }
 
 tasks.named<Test>("test") {
-    systemProperty("kotest.tags", "!SimClientTag & !AcceptanceTag & !ForgeCatalogTag")
+    systemProperty("kotest.tags", "!AcceptanceTag")
     systemProperty("leyline.content.root", rootProject.projectDir.absolutePath)
 }
 
@@ -132,7 +132,7 @@ registerEngineTest("testBoard") {
 
 val testGate =
     registerEngineTest("testGate") {
-        systemProperty("kotest.tags", "(UnitTag | BoardTag) & !SimClientTag")
+        systemProperty("kotest.tags", "UnitTag | BoardTag")
         // Default 1: measured on the ARM CI runners, parallelism=4 made this step
         // 37-66% slower (283-345s at 1 vs 444/535s at 4) — no in-JVM parallel
         // headroom under job co-tenancy. Override with -PkotestParallelism for
@@ -142,14 +142,14 @@ val testGate =
 
 val testIntegration =
     registerEngineTest("testIntegration") {
-        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag & !ForgeCatalogTag")
+        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag")
         maxParallelForks = integrationForks
     }
 
 val testIntegrationStrict =
     registerEngineTest("testIntegrationStrict") {
         (project.findProperty("jfrFile") as String?)?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
-        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag & !ForgeCatalogTag")
+        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag")
         maxParallelForks = integrationForks
         outputs.cacheIf { false }
         outputs.upToDateWhen { false }
