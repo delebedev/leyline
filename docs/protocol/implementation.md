@@ -801,6 +801,9 @@ grouped by family, then by entity.
     sum to. Whatever the client sends, a selection over the budget is never
     applied: the modal request refuses it and sends the request again, and
     the named label choice offers each pick only the modes that still fit.
+    The Arena client was seen to enforce a season's paw budget itself, with
+    or without the weighted fields, and to accept them unchanged, so what
+    `maxSel` means on a weighted request is unconfirmed either way.
   - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
 - **`compat`** — [Value of X](prompts/CastingTimeOptionsReq.md#families)
   - Contract: the value of X is a `ChooseX` row with `numericInputReq` in a
