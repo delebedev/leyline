@@ -110,13 +110,21 @@ class CombatQualificationSessionTest :
 
             val sectorChoice = pendingPrompt()
             val memniteSectorBeforeChoice = human.battlefield.card("Memnite").sector
-            respondToSelectN(listOf(1))
+            val runeclawSector = ai.battlefield.card("Runeclaw Bear").sector
+            val sectors = listOf("Alpha", "Beta", "Gamma")
+            val otherSector = sectors.first { it != runeclawSector }
+            val slice = after { respondToSelectN(listOf(sectors.indexOf(otherSector) + 1)) }
+            val memniteQualifications =
+                slice.messages.allPersistentAnnotations().qualificationsFor(human.battlefield.iid("Memnite"))
 
             assertSoftly {
                 sectorChoice?.hasSelectNReq() shouldBe true
                 memniteSectorBeforeChoice shouldBe null
                 isGameOver() shouldBe false
-                human.battlefield.card("Memnite").sector shouldBe "Alpha"
+                human.battlefield.card("Memnite").sector shouldBe otherSector
+                memniteQualifications
+                    .singleQualification(QualificationType.CantBeBlocked)
+                    .detailIntList(DetailKeys.CANT_BE_BLOCKED_BY_OBJECTS) shouldBe listOf(ai.battlefield.iid("Runeclaw Bear"))
             }
         }
     })
