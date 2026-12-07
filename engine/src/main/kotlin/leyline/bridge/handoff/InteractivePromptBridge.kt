@@ -620,7 +620,8 @@ class InteractivePromptBridge(
             prioritySignal?.markPromptResolved()
             result
         } catch (_: StaticChoiceInteractionTimeoutException) {
-            val fallback = listOf(request.defaultIndex)
+            // A choice that may select nothing ("you may") declines when unanswered.
+            val fallback = if (request.min == 0) emptyList() else listOf(request.defaultIndex)
             record(request, PromptCallStatus.TIMEOUT, fallback)
             prioritySignal?.signal()
             fallback

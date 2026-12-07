@@ -34,12 +34,17 @@ internal class SearchZoneRun {
         return ZoneType.Library in chosen
     }
 
-    /** The answer to a later question of the run of [sa], or null when it is not part of one. */
+    /**
+     * The answer to a later question of the run of [sa], or null when it is not part of one.
+     * The library question opens a new run, so a run never outlives the resolution that
+     * started it, even when Forge resolves the same ability object again.
+     */
     fun answer(
         sa: SpellAbility?,
         mode: PlayerActionConfirmMode?,
+        message: String?,
     ): Boolean? {
-        if (sa == null || sa !== ability) return null
+        if (sa == null || sa !== ability || ForgeMessages.isSearchLibrary(message)) return null
         return if (mode == PlayerActionConfirmMode.ChangeZoneFromAltSource) {
             alternativeAnswers.removeFirstOrNull()
         } else if (mode == PlayerActionConfirmMode.ChangeZoneGeneral) {

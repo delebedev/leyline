@@ -1,4 +1,4 @@
-# protocol: SelectNReq.search-zones, SelectNReq.resp-empty-ok
+# protocol: SelectNReq.search-zones
 name: Ral's Dispersal asks one zone choice over the library and graveyard
 scenario: {suite: resolution-choice, id: rals-dispersal-search-zones}
 frames:

@@ -310,10 +310,14 @@ class ConfirmActionPlannerTest :
                     val remaining = alternatives.toMutableList()
                     while (remaining.isNotEmpty() && origin.size + remaining.size != 1) {
                         val zone = remaining.removeAt(0)
-                        if (run.answer(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource) == true) origin += zone
+                        if (run.answer(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource, "Search your ${zone.name.lowercase()}?") ==
+                            true
+                        ) {
+                            origin += zone
+                        }
                     }
                     val searched = origin.ifEmpty { remaining }
-                    val searches = !optional || run.answer(sa, PlayerActionConfirmMode.ChangeZoneGeneral) == true
+                    val searches = !optional || run.answer(sa, PlayerActionConfirmMode.ChangeZoneGeneral, "Search your zones?") == true
                     withClue("optional=$optional chosen=$chosen") {
                         (if (searches) searched.toSet() else emptySet()) shouldBe chosen.toSet()
                     }
@@ -321,6 +325,11 @@ class ConfirmActionPlannerTest :
                 ConfirmActionPlanner
                     .plan(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource, "Search your graveyard?", null, null)
                     .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
+                // A required search keeps unasked alternative questions; the next resolution of
+                // the same ability must still open a new zone choice at its library question.
+                val run = SearchZoneRun()
+                run.start(sa, plan, setOf(ZoneType.Library))
+                run.answer(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource, firstQuestion) shouldBe null
             }
         }
     })

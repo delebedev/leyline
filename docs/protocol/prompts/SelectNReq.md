@@ -101,12 +101,12 @@ Family-specific steps:
 - Turn-based discard: the chosen hand objects move to the graveyard in the GSM
   after the response.
 - Resolution choices: private or revealed candidates are projected to the
-  chooser before the request.
+  chooser before the request. A look-and-pick effect can continue into
+  `OrderReq` for the cards not chosen.
 - Zone choice: an effect that searches "your library and/or graveyard" (or
   hand) asks which of those zones to search before any card is offered. The
   search that follows covers exactly the selected zones; selecting none
-  searches nothing. A look-and-pick effect can continue into
-  `OrderReq` for the cards not chosen.
+  searches nothing.
 
 ## Contract
 

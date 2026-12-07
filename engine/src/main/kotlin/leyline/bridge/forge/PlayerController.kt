@@ -562,7 +562,7 @@ class PlayerController(
         cardToShow: Card?,
         params: MutableMap<String, Any>?,
     ): Boolean {
-        searchZoneRun.answer(sa, mode)?.let { answer ->
+        searchZoneRun.answer(sa, mode, message)?.let { answer ->
             bridge.recordAutomaticAnswer(
                 PromptRequest(
                     promptType = "confirm",

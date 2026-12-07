@@ -15,9 +15,6 @@ import leyline.testkit.beMissingFrom
 import leyline.testkit.beOnBattlefieldOf
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
-import wotc.mtgo.gre.external.messaging.Messages.IdType
-import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
-import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 
 /**
  * "You may search your library and/or graveyard for a card named X" asks one zone choice
@@ -56,24 +53,6 @@ class AlternativeZoneSearchTest :
                 messagesSince(start).count { it.hasOptionalActionMessage() } shouldBe 0
             }
             return messagesSince(start).last { it.hasSelectNReq() }
-        }
-
-        session(
-            "the search asks one zone choice over the searcher's library and graveyard",
-            puzzle = puzzle("$ral;Island", ral),
-            fullControl = true,
-        ) {
-            val message = castUntilZoneChoice()
-            val req = message.selectNReq
-            assertSoftly {
-                message.prompt.promptId shouldBe PromptIds.SELECT_ZONES_TO_SEARCH
-                req.context shouldBe SelectionContext.Resolution_a163
-                req.listType shouldBe SelectionListType.Dynamic
-                req.idType shouldBe IdType.ZoneInstanceId
-                req.idsList shouldBe listOf(library, graveyard)
-                req.minSel shouldBe 0
-                req.maxSel shouldBe 2
-            }
         }
 
         session(
@@ -156,6 +135,7 @@ class AlternativeZoneSearchTest :
             ) {
                 castUntilZoneChoice()
                 val start = messageSnapshot()
+                // protocol: SelectNReq.resp-empty-ok. Choosing no zone is an answer that declines the search.
                 respondToSelectN(case.chosen)
                 passUntil(maxPasses = 5) { messagesSince(start).any { it.hasSearchReq() } || game().stack.size() == 0 }
                 withClue("a library search with a legal card opens one search") {
