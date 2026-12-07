@@ -86,6 +86,39 @@ class CombatQualificationSessionTest :
                 }
             }
         }
+
+        session(
+            "creature entering without a sector under a sector blocking restriction keeps the game running",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Memnite
+                humanbattlefield=Space Beleren|Counters:LOYALTY=3;Grizzly Bears
+                humanlibrary=Plains
+                aibattlefield=Runeclaw Bear
+                ailibrary=Island
+                """.trimIndent(),
+        ) {
+            activateAbility("Space Beleren", abilityIndex = 0) shouldBe true
+            passUntilResolved()
+            castSpellByName("Memnite") shouldBe true
+            passUntilResolved()
+
+            val sectorChoice = pendingPrompt()
+            val memniteSectorBeforeChoice = human.battlefield.card("Memnite").sector
+            respondToSelectN(listOf(1))
+
+            assertSoftly {
+                sectorChoice?.hasSelectNReq() shouldBe true
+                memniteSectorBeforeChoice shouldBe null
+                isGameOver() shouldBe false
+                human.battlefield.card("Memnite").sector shouldBe "Alpha"
+            }
+        }
     })
 
 private fun List<AnnotationInfo>.qualificationsFor(instanceId: Int): List<AnnotationInfo> =
