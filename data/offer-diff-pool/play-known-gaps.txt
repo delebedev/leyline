@@ -1,5 +1,6 @@
 # Play-probe findings the strict gate (just play-probe-gate) accepts. One sorted line per finding, ending in its issue.
 # Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.
+# Accepted limit, no fix planned: docs/protocol/implementation.md, Forge-text choice labels.
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
 Bottomless Pool | Battlefield | CastLeftRoom | OfferAfterPlay | Bottomless Pool Battlefield OfferedNotInForge UnlockDoor Ability {4}{U} #1114
 Bottomless Pool | Battlefield | CastRightRoom | OfferAfterPlay | Locker Room Battlefield OfferedNotInForge UnlockDoor Ability {U} #1114

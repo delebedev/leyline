@@ -61,6 +61,13 @@ class StaticChoiceCoordinatorTest :
                 ),
                 Case("Card", listOf("Land"), StaticList.CardTypes, listOf(5), optional = true),
                 Case("Creature", listOf("Goblin", "Human"), StaticList.SubTypes, listOf(34, 39)),
+                Case("Creature", listOf("Goblin", "Utrom"), StaticList.SubTypes, listOf(34, 470)),
+                Case(
+                    "Artifact",
+                    listOf("Food", "Mutagen"),
+                    StaticList.SubTypes,
+                    listOf(StaticChoiceIds.subtypeIdFor("Food")!!, 469),
+                ),
                 Case(
                     "Basic Land",
                     listOf("Forest", "Island"),

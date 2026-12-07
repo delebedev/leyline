@@ -14,6 +14,8 @@ import kotlin.system.exitProcess
  * `summary.json` (verdicts, gap counts by bucket and API type, coverage) and
  * `gaps.txt` (every gap in the [KnownGaps] line format).
  *
+ * `--affordability` replaces the offer diff with [CardPoolOfferDiff.runAffordability].
+ *
  * `--strict` fails the run on any gap. With `--known-gaps`, it fails only on a
  * gap the file does not list, on a listed gap that no longer reproduces, and
  * on a malformed file.
@@ -36,6 +38,7 @@ internal object CardPoolOfferDiffTool {
         options.outDir.mkdirs()
         val repository = openSimClientCardRepository(options.catalog, System.getenv("LEYLINE_CARD_DB"))
         val pool = CardPoolOfferDiff(repository, options.zones)
+        if (options.affordability) return runAffordability(pool, options)
         val started = System.nanoTime()
         val resultsFile = File(options.outDir, "results.jsonl")
         resultsFile.writeText("")
@@ -56,13 +59,73 @@ internal object CardPoolOfferDiffTool {
         return if (checkGaps(gaps, options.knownGaps)) 0 else 1
     }
 
+    /**
+     * The affordability mode: one `results.jsonl` line per card and zone, `summary.json`, and
+     * `gaps.txt` with every disagreement in the known-gaps line format.
+     */
+    private fun runAffordability(
+        pool: CardPoolOfferDiff,
+        options: Options,
+    ): Int {
+        val started = System.nanoTime()
+        val resultsFile = File(options.outDir, "results.jsonl")
+        resultsFile.writeText("")
+        val results =
+            pool.runAffordability(options.cards) { result ->
+                resultsFile.appendText(affordabilityToJson(result) + "\n")
+                val outcome =
+                    when {
+                        result.notPlaceable -> "NotPlaceable"
+                        result.error != null -> "Error ${result.error}"
+                        result.disagreements.isEmpty() -> "Agrees (${result.plays} plays)"
+                        else -> result.disagreements.joinToString("; ") { "${it.direction} ${it.play}" }
+                    }
+                println("[affordability] ${result.card} ${result.zone} $outcome")
+            }
+        val elapsedMs = (System.nanoTime() - started) / NANOS_PER_MILLI
+        val gaps = results.flatMapTo(sortedSetOf()) { KnownGaps.of(it) }
+        val compared = results.filter { it.error == null && !it.notPlaceable }
+        File(options.outDir, "summary.json").writeText(
+            "{\"cards\":${options.cards.size},\"states\":${results.size},\"comparedStates\":${compared.size}," +
+                "\"plays\":${compared.sumOf { it.plays }},\"bases\":${CardPoolOfferDiff.MANA_BASES.size}," +
+                "\"gaps\":${gaps.size},\"elapsedMs\":$elapsedMs}",
+        )
+        File(options.outDir, "gaps.txt").writeText(gaps.joinToString("") { "$it #?\n" })
+        println("\n=== affordability card pool ===")
+        println(
+            "cards: ${options.cards.size} states: ${results.size} compared: ${compared.size} " +
+                "plays: ${compared.sumOf { it.plays }} gaps: ${gaps.size} elapsedMs: $elapsedMs",
+        )
+        // A run that compared nothing is broken, not clean.
+        if (compared.isEmpty()) return 1
+        if (!options.strict) return 0
+        return if (checkGaps(gaps, options.knownGaps)) 0 else 1
+    }
+
+    private fun affordabilityToJson(result: CardPoolOfferDiff.AffordabilityResult): String =
+        buildString {
+            append('{')
+            append("\"card\":${simJsonString(result.card)},")
+            append("\"zone\":${simJsonString(result.zone.name)},")
+            append("\"plays\":${result.plays},")
+            append(
+                result.disagreements.joinToString(",", "\"disagreements\":[", "],") {
+                    "{\"direction\":${simJsonString(it.direction.name)},\"play\":${simJsonString(it.play)}," +
+                        "\"bases\":${it.bases.joinToString(",", "[", "]") { base -> simJsonString(base) }}}"
+                },
+            )
+            append("\"notPlaceable\":${result.notPlaceable},")
+            append("\"error\":${result.error?.let { simJsonString(it) } ?: "null"}")
+            append('}')
+        }
+
     /** Prints what a strict run found against the known gaps; true when the run passes. */
     private fun checkGaps(
         gaps: Set<String>,
         knownGaps: File?,
     ): Boolean {
         val comparison = KnownGaps.compare(gaps, knownGaps?.readLines().orEmpty())
-        println("\n=== strict offer diff: ${gaps.size} gap(s), known-gaps ${knownGaps ?: "none"} ===")
+        println("\n=== strict card pool: ${gaps.size} gap(s), known-gaps ${knownGaps ?: "none"} ===")
         comparison.malformed.forEach { println("  malformed known-gaps file: $it") }
         comparison.unlisted.forEach { println("  new gap, add it with its issue or fix it: $it #<issue>") }
         comparison.stale.forEach { println("  fixed gap, delete its line: ${it.key} #${it.issue}") }
@@ -83,14 +146,16 @@ internal object CardPoolOfferDiffTool {
         val outDir: File,
         val strict: Boolean = false,
         val knownGaps: File? = null,
+        val affordability: Boolean = false,
     )
 
     private fun parse(args: List<String>): Options? {
         var cards = emptyList<String>()
         var zones = CardPoolOfferDiff.DEFAULT_ZONES
         var catalog = SimClientCardCatalog.Client
-        var outDir = File("engine/build/offer-diff-pool")
+        var outDir: File? = null
         var strict = false
+        var affordability = false
         var knownGaps: File? = null
         var i = 0
         while (i < args.size) {
@@ -98,6 +163,11 @@ internal object CardPoolOfferDiffTool {
             when (args[i]) {
                 "--strict" -> {
                     strict = true
+                    i += 1
+                    continue
+                }
+                "--affordability" -> {
+                    affordability = true
                     i += 1
                     continue
                 }
@@ -120,7 +190,8 @@ internal object CardPoolOfferDiffTool {
             i += 2
         }
         require(cards.isNotEmpty()) { "no cards given: use --cards or --cards-file" }
-        return Options(cards.distinct(), zones, catalog, outDir, strict, knownGaps)
+        val out = outDir ?: File(if (affordability) "engine/build/affordability-pool" else "engine/build/offer-diff-pool")
+        return Options(cards.distinct(), zones, catalog, out, strict, knownGaps, affordability)
     }
 
     private fun readCardsFile(file: File): List<String> {
@@ -242,7 +313,9 @@ internal object CardPoolOfferDiffTool {
   --cards-file <path>       One card name per line; # starts a comment.
   --zones <hand,...>        Zones to place each card in; default hand,battlefield,graveyard,exile,command.
   --card-catalog <client|forge>  Card identities; defaults to the native client catalog.
-  --out-dir <path>          Output directory; default engine/build/offer-diff-pool.
+  --out-dir <path>          Output directory; default engine/build/offer-diff-pool, or engine/build/affordability-pool.
+  --affordability           Instead of the offer diff, compare the exact mana estimate with the affordability bound
+                            for each of the card's plays on several mana bases, and report every disagreement.
   --strict                  Fail on any gap: an unnamed difference, a failed comparison or an errored state.
   --known-gaps <path>       Strict, but accept the gaps the file lists; fail on a listed gap that no longer reproduces."""
 }

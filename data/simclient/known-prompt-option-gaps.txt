@@ -2,4 +2,5 @@
 # One sorted line per gap, ending in its issue. Fixing a gap fails the gate until its line is deleted;
 # a new gap fails it until fixed or listed with an issue. Copy a new line from gaps.txt in the run's output
 # and replace its "#?" with the issue number.
+# Accepted limit, no fix planned: docs/protocol/implementation.md, Forge-text choice labels.
 UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937

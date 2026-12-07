@@ -4,7 +4,8 @@ package leyline.tooling.offerdiff
  * The checked-in list of offer gaps a strict card-pool run accepts.
  *
  * One line per gap, sorted, each ending in the issue that tracks it:
- * `<card> | <zone> | <bucket> | <api type> | <ability> #<issue>`. Lines that
+ * `<card> | <zone> | <bucket> | <api type> | <ability> #<issue>`, or in the
+ * affordability mode the line [of] an [CardPoolOfferDiff.AffordabilityResult] gives. Lines that
  * start with `# ` are comments. A strict run fails on a gap the list does not
  * name and on a listed gap that no longer reproduces, so the list only shrinks
  * unless a change adds a gap together with its issue.
@@ -75,6 +76,18 @@ internal object KnownGaps {
         val failures = result.failures.keys.map { key(result.card, result.zone.name, "Failure", it, "") }
         val error = result.error?.let { key(result.card, result.zone.name, "Error", it.substringBefore(':'), "") }
         return (findings + failures + listOfNotNull(error)).toSet()
+    }
+
+    /**
+     * Every disagreement of one card-and-zone state in the affordability mode, as
+     * `<card> | <zone> | <direction> | <play> | <bases>`, and a state that threw.
+     */
+    fun of(result: CardPoolOfferDiff.AffordabilityResult): Set<String> {
+        if (result.notPlaceable) return emptySet()
+        val disagreements =
+            result.disagreements.map { key(result.card, result.zone.name, it.direction.name, it.play, it.bases.joinToString(", ")) }
+        val error = result.error?.let { key(result.card, result.zone.name, "Error", it.substringBefore(':'), "") }
+        return (disagreements + listOfNotNull(error)).toSet()
     }
 
     private fun key(vararg fields: String): String = fields.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ")

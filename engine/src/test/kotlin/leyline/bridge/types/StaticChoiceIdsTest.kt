@@ -29,6 +29,8 @@ class StaticChoiceIdsTest :
                 StaticChoiceIds.subtypeIdFor("Borg") shouldBe 496
                 StaticChoiceIds.subtypeIdFor("Officer") shouldBe 514
                 StaticChoiceIds.subtypeIdFor("Jem'Hadar") shouldBe 507
+                StaticChoiceIds.subtypeIdFor("Utrom") shouldBe 470
+                StaticChoiceIds.subtypeIdFor("Mutagen") shouldBe 469
                 StaticChoiceIds.subtypeIdFor("Dalek") shouldBe null
             }
         }

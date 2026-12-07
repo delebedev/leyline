@@ -223,7 +223,8 @@ internal object ActionAvailability {
 
     private const val MAX_PROBED_X = 99
 
-    private fun canPayMana(
+    /** The exact payment estimate that [affordability] tries before [ManaAffordabilityBound]. */
+    fun canPayMana(
         sa: SpellAbility,
         player: Player,
     ): Boolean {
