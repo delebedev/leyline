@@ -122,6 +122,11 @@ data class PendingSubmittedTargets(
     val spellInstanceId: InstanceId,
     val casterSeatId: SeatId,
     val version: Long,
+    /**
+     * False while the ability is held only because its mode request staged it: the state
+     * that consumes the hold announces no submitted targets until a target request sets this.
+     */
+    val targetsSubmitted: Boolean = true,
 )
 
 /** Shell work acknowledged only after the matching state transition installs. */

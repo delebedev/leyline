@@ -1960,7 +1960,7 @@ class BundleBuilder(
                         window.sourceForgeAbilityId
                             .takeIf { window.triggered && it != 0 }
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it) },
-                        stagedActivation(game, window),
+                        stagedActivation(window),
                     ),
             )
         val frame = prepareViewerPromptProjection(game, counter, routes, intent)
@@ -1975,25 +1975,20 @@ class BundleBuilder(
     /**
      * An activated ability whose modes are being chosen is staged on the stack as the target
      * request stages it, under the same identity, so its mode request, target request and
-     * admitted ability name one instance.
+     * admitted ability name one instance. It stays held until Forge admits or abandons it.
      */
-    private fun stagedActivation(
-        game: Game,
-        window: leyline.bridge.handoff.ModalChoiceWindowValue,
-    ): ProjectionSupplement.PreStackAbility? {
+    private fun stagedActivation(window: leyline.bridge.handoff.ModalChoiceWindowValue): ProjectionSupplement.PreStackAbility? {
         if (!window.activationModeChoice || window.sourceForgeAbilityId == 0) return null
-        val source =
-            bridge
-                .findCard(window.sourceForgeCardId)
-                ?.let { SnapshotCapture.captureBoundCard(it, game, bridge).snapshot }
-                ?: return null
+        val card = bridge.findCard(window.sourceForgeCardId) ?: return null
+        val ownerSeat = bridge.seatOf(card.owner) ?: return null
         return ProjectionSupplement.PreStackAbility(
             forgeAbilityId = window.sourceForgeAbilityId,
             sourceForgeCardId = window.sourceForgeCardId,
             abilityGrpId = window.parentGrpId,
-            sourceCardGrpId = source.grpId,
-            ownerSeatId = source.owner,
-            controllerSeatId = source.controller,
+            sourceCardGrpId = window.sourceCardGrpId,
+            ownerSeatId = ownerSeat,
+            controllerSeatId = bridge.seatOf(card.controller) ?: ownerSeat,
+            holdUntilAdmitted = true,
             targetForgeCardIds = emptyList(),
         )
     }

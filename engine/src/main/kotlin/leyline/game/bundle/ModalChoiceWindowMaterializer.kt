@@ -68,7 +68,7 @@ internal class ModalChoiceWindowMaterializer(
                 .toBuilder()
                 .setPendingMessageCount(1)
                 .also { builder ->
-                    if (staged) stageOnStack(builder, window, sourceInstanceId, sourceCardInstanceId, context)
+                    if (window.triggered) stageOnStack(builder, window, sourceInstanceId, sourceCardInstanceId, context)
                 }.build()
         val messages =
             listOf(
@@ -103,9 +103,10 @@ internal class ModalChoiceWindowMaterializer(
     }
 
     /**
-     * Retires the trigger a mode prompt staged when no mode was chosen, so the
-     * trigger never goes on the stack: deletes it and lists [stack], the
-     * seat's current stack, without it. A trigger with a chosen mode keeps its
+     * Retires the ability a mode prompt staged when no mode was chosen (an
+     * unchosen trigger, or an activation cancelled at its mode request), so it
+     * never goes on the stack: deletes it and lists [stack], the seat's
+     * current stack, without it. An ability with a chosen mode keeps its
      * instance.
      */
     fun retireUnchosen(
@@ -160,7 +161,7 @@ internal class ModalChoiceWindowMaterializer(
                     GameObjectInfo
                         .newBuilder()
                         .setInstanceId(instanceId)
-                        .setGrpId(window.parentGrpId)
+                        .setGrpId(window.ctoGrpId)
                         .setType(GameObjectType.Ability)
                         .setZoneId(ZoneIds.STACK)
                         .setVisibility(Visibility.Public)

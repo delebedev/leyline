@@ -221,6 +221,44 @@ class ActivatedAbilitySubmittedTargetsTest :
         }
 
         session(
+            "an untargeted mode with a cost after it keeps the activation one stack object",
+            puzzle = board("Lobelia, Defender of Bag End;Ornithopter"),
+        ) {
+            val from = allMessages.size
+            val source = human.battlefield.iid("Lobelia, Defender of Bag End")
+            activateAbility("Lobelia, Defender of Bag End")
+            val modeRow =
+                allMessages
+                    .last { it.hasCastingTimeOptionsReq() }
+                    .castingTimeOptionsReq.castingTimeOptionReqList
+                    .single()
+            val ability = modeRow.affectedId
+            respondModalChoice(
+                listOf(
+                    modeRow.modalReq.modalOptionsList
+                        .last()
+                        .grpId,
+                ),
+            )
+            allMessages.last().hasPayCostsReq() shouldBe true
+            respondToEffectCost(listOf(human.battlefield.iid("Ornithopter")))
+            passUntilResolved(maxPasses = 4)
+
+            val states = states(from)
+            val untilResolved = states.takeWhile { state -> state.rows(AnnotationType.ResolutionStart).none { it.affectorId == ability } }
+            assertSoftly {
+                ability shouldNotBe source
+                states.flatMap { it.rows(AnnotationType.AbilityInstanceCreated) }.filter { it.affectorId == source }.flatMap {
+                    it.affectedIdsList
+                } shouldContainExactly listOf(ability)
+                untilResolved.flatMap { it.diffDeletedInstanceIdsList } shouldNotContain ability
+                states.flatMap { it.rows(AnnotationType.PlayerSubmittedTargets) }.shouldBeEmpty()
+                states.flatMap { it.rows(AnnotationType.ResolutionStart) }.map { it.affectorId } shouldContainExactly listOf(ability)
+                "Ornithopter" should beInGraveyardOf(human)
+            }
+        }
+
+        session(
             "a cancel at the mode request retires the staged activation",
             puzzle = board("Goblin Cratermaker;Mountain", aiBattlefield = "Grizzly Bears"),
         ) {
