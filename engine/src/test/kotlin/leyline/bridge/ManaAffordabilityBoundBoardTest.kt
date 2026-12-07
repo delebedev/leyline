@@ -56,6 +56,33 @@ class ManaAffordabilityBoundBoardTest :
             }
         }
 
+        for (case in listOf(
+            SnowCase("Snow-Covered Forest", floating = false, allowed = true),
+            SnowCase("Snow-Covered Forest", floating = true, allowed = true),
+            SnowCase("Forest", floating = false, allowed = false),
+        )) {
+            test("a snow cost with two ${case.land}s${if (case.floating) " as floating mana" else ""} passes the bound: ${case.allowed}") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Icehide Troll", player, ZoneType.Battlefield)
+                        repeat(2) {
+                            val source = addCard(case.land, player, ZoneType.Battlefield)
+                            if (case.floating) {
+                                source.setTapped(true)
+                                player.manaPool.addMana(Mana(MagicColor.GREEN, source, null, player))
+                            }
+                        }
+                    }
+                val ability =
+                    board.human.battlefield
+                        .card("Icehide Troll")
+                        .spellAbilities
+                        .single { it.api == ApiType.Pump }
+                ability.activatingPlayer = board.human
+                ManaAffordabilityBound.allows(ability, board.human) shouldBe case.allowed
+            }
+        }
+
         for ((land, allowed) in listOf("Forest" to true, "Temple Garden" to false)) {
             test("floating mana from $land counts under a basic-lands-only restriction: $allowed") {
                 val board =
@@ -122,4 +149,10 @@ private data class BoundCase(
     val battlefield: List<String>,
     val allowed: Boolean,
     val life: Int = 20,
+)
+
+private data class SnowCase(
+    val land: String,
+    val floating: Boolean,
+    val allowed: Boolean,
 )

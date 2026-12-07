@@ -18,7 +18,8 @@ import forge.game.zone.ZoneType
  * Each colour requirement is compared with every source that could produce that
  * colour, and the same source may count toward several colours. A source adds
  * only the types the ability lets it pay, so mana a spending restriction excludes,
- * such as non-Treasure mana for Security Rhox's alternative cost, adds nothing. Sources are
+ * such as non-Treasure mana for Security Rhox's alternative cost, adds nothing.
+ * A {S} symbol needs mana from a snow source. Sources are
  * floating mana that may pay this ability, mana abilities on the battlefield
  * and in hand (including paid filters and sacrifice outlets), Convoke creatures
  * and Improvise artifacts. A card's tap abilities count once, as its best one, and
@@ -38,6 +39,7 @@ internal object ManaAffordabilityBound {
         val types: Int,
         val colored: Int,
         val net: Int = colored,
+        val snow: Boolean = false,
     )
 
     fun allows(
@@ -49,6 +51,7 @@ internal object ManaAffordabilityBound {
         var required = cost.genericCost
         val requiredByTypes = mutableMapOf<Int, Int>()
         var lifeShards = 0
+        var snowShards = 0
         for (shard in cost) {
             when {
                 shard == ManaCostShard.X -> Unit
@@ -56,6 +59,10 @@ internal object ManaAffordabilityBound {
                 // Once life runs out, the player still picks which symbols take life, so a
                 // remaining one needs some mana but no particular colour.
                 ActionManaCosts.isLifePayable(shard, player) -> required++
+                shard.isSnow -> {
+                    required++
+                    snowShards++
+                }
                 shard.isGeneric -> required++
                 else -> {
                     required++
@@ -64,6 +71,7 @@ internal object ManaAffordabilityBound {
             }
         }
         return required <= sources.sumOf { it.net } &&
+            snowShards <= sources.filter { it.snow }.sumOf { it.colored } &&
             requiredByTypes.all { (types, count) ->
                 count <= sources.filter { it.types and types != 0 }.sumOf { it.colored }
             }
@@ -80,7 +88,7 @@ internal object ManaAffordabilityBound {
             for (mana in player.manaPool) {
                 floating++
                 val types = payableTypes(sa, mana.sourceCard, mana.color.toInt().takeIf { it != 0 } ?: ManaAtom.COLORLESS)
-                if (types != 0 && mana.meetsManaRestrictions(sa)) add(Source(types, 1))
+                if (types != 0 && mana.meetsManaRestrictions(sa)) add(Source(types, 1, snow = mana.isSnow))
             }
             val options =
                 (player.getCardsIn(ZoneType.Battlefield) + player.getCardsIn(ZoneType.Hand)).flatMap { manaAbilityOptions(it, sa, player) }
@@ -133,7 +141,12 @@ internal object ManaAffordabilityBound {
             // Mana this payment cannot spend adds no colour, though it may pay an activation.
             val live = unitOptions.filter { it in usable && it.source.colored > 0 }.map { it.source }
             if (live.isEmpty()) return@mapNotNull null
-            Source(live.fold(0) { acc, source -> acc or source.types }, live.maxOf { it.colored }, live.maxOf { it.net })
+            Source(
+                live.fold(0) { acc, source -> acc or source.types },
+                live.maxOf { it.colored },
+                live.maxOf { it.net },
+                live.any { it.snow },
+            )
         }
     }
 
@@ -162,7 +175,7 @@ internal object ManaAffordabilityBound {
             val payable = payableTypes(paying, card, types)
             val source =
                 if (payable != 0 && mana.meetsManaRestrictions(paying)) {
-                    Source(payable, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count)
+                    Source(payable, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count, snow = card.isSnow)
                 } else {
                     Source(0, colored = 0, net = 0)
                 }
