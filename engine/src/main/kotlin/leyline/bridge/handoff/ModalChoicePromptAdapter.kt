@@ -84,7 +84,7 @@ internal class ModalChoicePromptAdapter(
             result.optionIndices,
         )
         if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()
-        if (result.cancelled && !sourceAbility.isTrigger) throw ModalCastCancelledException()
+        if (result.cancelled) throw ModalCastCancelledException()
         return result.handles
     }
 
@@ -113,7 +113,7 @@ internal class ModalChoicePromptAdapter(
         modalRuntime: ModalChoiceInteractionRuntime,
         weights: List<Int>,
     ): List<Int> {
-        val cancellable = !sourceAbility.isTrigger && modalRuntime.mayCancel(request.route.semantic, sourceAbility)
+        val cancellable = modalRuntime.mayCancel(request.route.semantic, sourceAbility)
         if (!request.allowRepeat || request.max <= 1) {
             return askByLabel(request.asNamedChoice(request.min, request.max, cancellable), fallback, timeoutMs) ?: fallback
         }

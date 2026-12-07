@@ -49,15 +49,25 @@ internal class ModalChoiceWindowCapture(
         return childGrpIds.size == (fullList?.size ?: possible.size) && (fullList == null || fullList.containsAll(possible))
     }
 
-    /** A mode choice may be cancelled by the player who activated it, or for a trigger; votes and effect choices may not. */
-    fun mayCancel(
+    /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
+    private fun isModeChoice(
         semantic: PromptSemantic,
         sourceAbility: SpellAbility,
     ): Boolean =
         semantic != PromptSemantic.VoteChoice &&
             sourceAbility.api != ApiType.GenericChoice &&
-            sourceAbility.api != ApiType.VillainousChoice &&
-            (sourceAbility.isTrigger || sourceAbility.activatingPlayer == owner.bridge.getPlayer(owner.humanSeat))
+            sourceAbility.api != ApiType.VillainousChoice
+
+    /** A mode choice may be cancelled only by the player casting or activating; triggers, votes and effect choices may not. */
+    fun mayCancel(
+        semantic: PromptSemantic,
+        sourceAbility: SpellAbility,
+    ): Boolean =
+        isModeChoice(semantic, sourceAbility) &&
+            // A triggered ability's modes are chosen as it goes on the stack and can't be declined;
+            // one that may choose nothing says so with a zero minimum, not with cancel.
+            !sourceAbility.isTrigger &&
+            sourceAbility.activatingPlayer == owner.bridge.getPlayer(owner.humanSeat)
 
     fun capture(
         request: PromptRequest,
@@ -129,6 +139,7 @@ internal class ModalChoiceWindowCapture(
                 triggered = sourceAbility.isTrigger,
                 isVote = request.route.semantic == PromptSemantic.VoteChoice,
                 allowCancel = mayCancel(request.route.semantic, sourceAbility),
+                triggerModeChoice = sourceAbility.isTrigger && isModeChoice(request.route.semantic, sourceAbility),
                 budget = ModeBudget.of(sourceAbility),
             ),
             handlesByOptionIndex = possible.indices.associateWith(possible::get),

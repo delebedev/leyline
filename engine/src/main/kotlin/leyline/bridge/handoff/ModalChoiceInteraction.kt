@@ -33,6 +33,11 @@ data class ModalChoiceWindowValue(
     val triggered: Boolean,
     val isVote: Boolean = false,
     val allowCancel: Boolean = !isVote,
+    /**
+     * A triggered ability's own mode choice, not a vote or an effect choice made while it
+     * resolves. Its request carries no cancellation policy.
+     */
+    val triggerModeChoice: Boolean = false,
     /** Total weight the chosen modes may spend, such as a season's paw budget; null when the choice is unweighted. */
     val budget: Int? = null,
 ) {

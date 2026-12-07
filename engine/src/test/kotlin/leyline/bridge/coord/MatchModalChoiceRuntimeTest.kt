@@ -8,6 +8,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -20,6 +21,7 @@ import leyline.bridge.handoff.PublishedModalChoiceInteraction
 import leyline.bridge.types.SeatId
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionResp
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsResp
@@ -356,6 +358,9 @@ class MatchModalChoiceRuntimeTest :
                     false
                 finished.await(3, TimeUnit.SECONDS) shouldBe true
                 result.get().timedOut shouldBe true
+                // The trigger's mode choice can't end empty: the timeout picks a mode.
+                result.get().optionIndices.shouldNotBeEmpty()
+                result.get().cancelled shouldBe false
                 coordinator.modalChoices
                     .current()
                     .shouldBeNull()
@@ -497,7 +502,7 @@ class MatchModalChoiceRuntimeTest :
             capture.capture(request(options, min = 3, max = 3).copy(allowRepeat = true), options, card, sa).value.allowCancel shouldBe false
         }
 
-        test("uncorrelated cancel completes empty without staging a modal selection") {
+        test("a trigger's mode request refuses a cancel and keeps waiting for a mode") {
             val board = startPuzzleAtMain1FromResource("data/puzzles/modal-etb.pzl")
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
@@ -515,24 +520,31 @@ class MatchModalChoiceRuntimeTest :
                 }
             }.start()
             val published = awaitPublished(coordinator)
-            coordinator.drain(SeatId(1))
+            val prompt = coordinator.drain(SeatId(1)).flatten().last { it.hasCastingTimeOptionsReq() }
 
-            val accepted =
+            assertSoftly {
+                sa.isTrigger shouldBe true
+                // protocol: CastingTimeOptionsReq.trigger-no-cancel
+                prompt.allowCancel shouldBe AllowCancel.None_a526
                 coordinator
                     .admitSettled(leyline.testkit.cancelActionReq(), published.gameStateId)
-                    .shouldBeInstanceOf<SettledPromptAdmission.Accepted>()
+                    .shouldBeInstanceOf<SettledPromptAdmission.Rejected>()
+                coordinator.modalChoices.current() shouldBe published
+                finished.count shouldBe 1L
+            }
+            val grpId =
+                prompt.castingTimeOptionsReq.castingTimeOptionReqList
+                    .single()
+                    .modalReq.modalOptionsList
+                    .first()
+                    .grpId
+            coordinator
+                .admitSettled(leyline.testkit.castingTimeOptionsResp(listOf(grpId)), published.gameStateId)
+                .shouldBeInstanceOf<SettledPromptAdmission.Accepted>()
             assertSoftly {
-                coordinator.acceptSettled(leyline.testkit.cancelActionReq(), published.gameStateId + 1) shouldBe false
                 finished.await(3, TimeUnit.SECONDS) shouldBe true
-                result.get().cancelled shouldBe true
-                result.get().optionIndices shouldBe emptyList()
-                result.get().handles shouldBe emptyList()
-                coordinator.modalChoices
-                    .current()
-                    .shouldBeNull()
-                accepted.afterEngineResume.shouldNotBeNull().invoke()
-                coordinator.acceptSettled(leyline.testkit.cancelActionReq(), published.gameStateId) shouldBe false
-                board.bridge.resolvePendingTriggerAbilityIdentity(1, sa.rootAbility.id) { 0 } shouldBe 0
+                result.get().cancelled shouldBe false
+                result.get().optionIndices shouldBe listOf(0)
             }
         }
     })
