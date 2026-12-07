@@ -567,17 +567,13 @@ class GameBridge(
         game: Game,
         seatId: SeatId,
         captureLocalActions: Boolean,
-        beforeMainLoop: Runnable? = null,
     ) {
         promptBridge(seatId).runtimeBindings = cutCoordinator.prompts.bindings(seatId)
         val collector = GameEventCollector(this)
         eventCollector = collector
         game.subscribeToEvents(collector)
         val playback = registerPlayback(game, seatId, captureLocalActions)
-        game.phaseHandler.setMainGameLoopStartedHook {
-            beforeMainLoop?.run()
-            playback.onMainGameLoopStarted()
-        }
+        game.phaseHandler.setMainGameLoopStartedHook(playback::onMainGameLoopStarted)
         game.phaseHandler.setMainLoopStepCompletionHook(playback::onMainLoopStepCompleted)
         game.phaseHandler.setAttackersDeclaredCompletionHook(playback::onAttackersDeclaredCompleted)
         game.phaseHandler.setBlockersDeclaredCompletionHook(playback::onBlockersDeclaredCompleted)
@@ -1163,8 +1159,7 @@ class GameBridge(
      * Initialize a native Forge AI-vs-AI game for spectator mode.
      *
      * No bridged [PlayerController] is installed; both seats keep Forge's AI
-     * controllers. [startGameHook] runs after opening-hand setup and before the
-     * main loop, giving the observer path a stable point to emit its initial GSM.
+     * controllers. [beforeStart] is as in the [DeckSource] overload.
      */
     fun startAiVsAi(
         seed: Long? = null,
@@ -1172,7 +1167,7 @@ class GameBridge(
         deckList1: String? = null,
         deckList2: String? = null,
         variant: String? = null,
-        startGameHook: Runnable? = null,
+        beforeStart: Runnable? = null,
     ) {
         val seat1Str = (deckList1 ?: deckList ?: FALLBACK_DECK).trimIndent()
         val seat2Str = (deckList2 ?: deckList ?: seat1Str).trimIndent()
@@ -1181,7 +1176,7 @@ class GameBridge(
             deck1 = DeckSource.ForgeText(seat1Str),
             deck2 = DeckSource.ForgeText(seat2Str),
             variant = variant,
-            startGameHook = startGameHook,
+            beforeStart = beforeStart,
         )
     }
 
@@ -1190,18 +1185,17 @@ class GameBridge(
      * through [DeckLoader] before Forge card-lookup-dependent construction runs.
      *
      * No bridged [PlayerController] is installed; both seats keep Forge's AI
-     * controllers. [startGameHook] runs after opening-hand setup and before the
-     * main loop, giving the observer path a stable point to emit its initial GSM.
-     * [beforeMainLoop] runs on the game thread just before the main loop, without
-     * Forge's start-game hook, which would give priority during the first untap.
+     * controllers. [beforeStart] runs on the game thread before Forge starts the
+     * game (before any shuffle or draw), giving an observer a fixed point to emit
+     * its initial GSM. Forge's start-game hook is deliberately not offered: passing
+     * one makes Forge give priority during the first untap, which changes play.
      */
     fun startAiVsAi(
         seed: Long? = null,
         deck1: DeckSource,
         deck2: DeckSource,
         variant: String? = null,
-        startGameHook: Runnable? = null,
-        beforeMainLoop: Runnable? = null,
+        beforeStart: Runnable? = null,
     ) {
         log.info("GameBridge: initializing AI-vs-AI spectator game")
         ForgeCatalog.awaitLoaded()
@@ -1231,12 +1225,12 @@ class GameBridge(
                 ProjectionViewer(SeatId(2), ProjectionViewerRole.SeatObserver),
             ),
         )
-        registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true, beforeMainLoop = beforeMainLoop)
+        registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true)
         log.info("GameBridge: registered spectator playback pipeline")
 
         val loop = GameLoopController(g, prioritySignal = prioritySignal)
         loopController = loop
-        loop.start(startGameHook)
+        loop.start(beforeStart = beforeStart)
 
         loop.awaitStarted()
     }

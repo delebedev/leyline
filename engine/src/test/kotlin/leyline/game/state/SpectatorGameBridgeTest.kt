@@ -3,7 +3,7 @@ package leyline.game.state
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeTrue
-import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
@@ -30,7 +30,7 @@ class SpectatorGameBridgeTest :
             bridge = null
         }
 
-        test("AI-vs-AI start hook exposes initial spectator snapshot before main loop") {
+        test("AI-vs-AI hold exposes the spectator snapshot before Forge shuffles or deals") {
             val reachedHook = CountDownLatch(1)
             val releaseHook = CountDownLatch(1)
             val b = GameBridge(cardRepository = TestCardRegistry.repo)
@@ -38,7 +38,7 @@ class SpectatorGameBridgeTest :
 
             b.startAiVsAi(
                 seed = 42,
-                startGameHook =
+                beforeStart =
                     Runnable {
                         reachedHook.countDown()
                         releaseHook.await(5, TimeUnit.SECONDS)
@@ -57,7 +57,7 @@ class SpectatorGameBridgeTest :
                 snap.seats.map { it.seatId }.toSet() shouldBe setOf(SeatId(1), SeatId(2))
                 snap.zones.values
                     .flatMap { it.contents }
-                    .shouldNotBeEmpty()
+                    .shouldBeEmpty()
             }
 
             releaseHook.countDown()

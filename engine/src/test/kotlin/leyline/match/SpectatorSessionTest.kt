@@ -42,7 +42,7 @@ class SpectatorSessionTest :
             bridge = b
             b.startAiVsAi(
                 seed = 42,
-                startGameHook =
+                beforeStart =
                     Runnable {
                         reachedHook.countDown()
                         releaseHook.await(5, TimeUnit.SECONDS)
@@ -73,7 +73,7 @@ class SpectatorSessionTest :
             bridge = b
             b.startAiVsAi(
                 seed = 42,
-                startGameHook =
+                beforeStart =
                     Runnable {
                         reachedHook.countDown()
                         releaseHook.await(5, TimeUnit.SECONDS)
@@ -108,7 +108,7 @@ class SpectatorSessionTest :
             bridge = b
             b.startAiVsAi(
                 seed = 42,
-                startGameHook =
+                beforeStart =
                     Runnable {
                         reachedStart.countDown()
                         releaseStart.await(5, TimeUnit.SECONDS)
@@ -155,7 +155,7 @@ class SpectatorSessionTest :
                 b.startAiVsAi(
                     seed = 42,
                     variant = "brawl",
-                    startGameHook =
+                    beforeStart =
                         Runnable {
                             reachedHook.countDown()
                             releaseHook.await(5, TimeUnit.SECONDS)

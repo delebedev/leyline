@@ -341,7 +341,7 @@ class InProcessMatchRuntimeTest :
             }
         }
 
-        test("a spectator's first bundle shows the dealt game whenever it connects") {
+        test("a spectator's first bundle comes before the game deals, whenever it connects") {
             val frames = CopyOnWriteArrayList<ByteArray>()
             val deck =
                 leyline.domain.deck.DeckSource
@@ -358,7 +358,9 @@ class InProcessMatchRuntimeTest :
             handle.receive(connect("spectator-start"))
 
             val connectResp = frames.greMessages().first { it.hasConnectResp() }.connectResp
-            connectResp.deckMessage.deckCardsCount shouldBe 60
+            // The game waits before Forge starts it, so the bundle (and the random
+            // values it draws) always comes before the shuffle and the deal.
+            connectResp.deckMessage.deckCardsCount shouldBe 0
             handle.close()
         }
 

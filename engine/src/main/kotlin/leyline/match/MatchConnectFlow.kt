@@ -88,7 +88,7 @@ internal class MatchConnectFlow(
                             deck1 = decks.first,
                             deck2 = decks.second,
                             variant = gameVariant,
-                            beforeMainLoop = newMatch.observerStart::holdGame,
+                            beforeStart = newMatch.observerStart::holdGame,
                         )
                     } else {
                         newMatch.start(
@@ -116,8 +116,8 @@ internal class MatchConnectFlow(
         attempt: ConnectAttempt,
         match: Match,
     ) {
-        // The game waits before its main loop until a connection has sent its
-        // initial bundle; a connection that comes later joins a running game.
+        // The game waits before it starts until a connection has sent its initial
+        // bundle; a connection that comes later joins a running game.
         // Only the primary streams gameplay.
         val spectator = createSpectatorSession(match.bridge)
         sendRoomState()
