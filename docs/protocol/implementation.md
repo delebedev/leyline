@@ -928,6 +928,14 @@ grouped by family, then by entity.
   - Leyline: adds a `Cost` parameter of type `NonLocalizedString` when the
     optional action is paying a mana cost to prevent an effect.
   - Owner: `BlockingInteractionMaterializer`, `PlayerController.payCostToPreventEffect`
+- **`diverges`** — [OptionalActionMessage.commander-recipient](prompts/OptionalActionMessage.md#OptionalActionMessage.commander-recipient)
+  - Contract: the request for a commander that went to a graveyard or exile
+    names its new instance there, already listed by that state.
+  - Leyline: does so for a graveyard. For exile, the move is not yet
+    published when the prompt is built, so the request names a separate
+    instance shown in exile until the answer; `sourceId` is that instance
+    too, and for a graveyard the recipient.
+  - Owner: `BlockingInteractionMaterializer.commanderOptional`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt)
   - Contract: the prompt ID is specific to the optional effect.
   - Leyline: uses one generic prompt, `1159`, for every optional effect that

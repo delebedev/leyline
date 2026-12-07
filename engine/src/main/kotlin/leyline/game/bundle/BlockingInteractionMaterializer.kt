@@ -312,9 +312,11 @@ internal class BlockingInteractionMaterializer(
                 .addAllTimers(PlayerMapper.buildTimers())
                 .setUpdate(GameStateUpdate.Send)
         val cardId = interaction.sourceId ?: error("Commander optional interaction requires a source")
-        // The state before the prompt already moved a commander that died or was sacrificed: the prompt names the
-        // card where it now is. A commander asked about before it moves (exile, hand, library) is shown in its
-        // destination under the prompt's own instance until the answer.
+        // A commander that died or was sacrificed is already published in the graveyard by the state before the
+        // prompt: the prompt names the card there. Otherwise the commander is still published under its old
+        // instance, because a hand or library move is asked as a replacement before it happens and an exile move
+        // is not yet published when the prompt is built; it is shown in its destination under the prompt's own
+        // instance until the answer.
         val moved =
             editor.identities
                 .getOrAlloc(cardId)

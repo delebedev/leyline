@@ -84,6 +84,8 @@ class BrawlCommanderPromptSessionTest :
             val transfer = promptMessages.lastGsmMatching { it.findZoneTransfer(recipientId) != null }?.findZoneTransfer(recipientId)
             transfer.shouldNotBeNull()
 
+            // protocol: OptionalActionMessage.commander-recipient, OptionalActionMessage.commander-parameters
+            // protocol: OptionalActionMessage.commander-accept
             assertSoftly {
                 optionalGre.prompt.promptId shouldBe PromptIds.COMMANDER_RETURN_TO_COMMAND
                 optional.optionalActionTypesList shouldContain CardMechanicType.ZoneTransfer_a57f
@@ -180,7 +182,7 @@ class BrawlCommanderPromptSessionTest :
             val transfer = promptMessages.lastGsmMatching { it.findZoneTransfer(recipientId) != null }?.findZoneTransfer(recipientId)
             transfer.shouldNotBeNull()
             assertSoftly {
-                // Exile asks before the commander moves: the prompt shows it in exile under the prompt's own instance.
+                // The exile is not yet published when the prompt is built: it shows the commander in exile under its own instance.
                 optionalGre.optionalActionMessage.sourceId shouldBe recipientId
                 accumulator.objects.getValue(recipientId).zoneId shouldBe ZoneIds.EXILE
                 optionalGre.prompt.parametersList.map { it.numberValue } shouldBe listOf(0, recipientId)
