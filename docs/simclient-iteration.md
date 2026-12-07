@@ -539,3 +539,4 @@ Keep commits shaped by failure class:
 - Puzzle fixture plus the code/logging behavior it verifies.
 
 Avoid bundling deck tuning with engine or prompt fixes. A better deck can hide a broken seam.
+
