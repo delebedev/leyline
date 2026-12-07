@@ -143,7 +143,7 @@ Rows are grouped by family and sorted by entity name.
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect` | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | — | `absent` |
-| [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `partial` |
+| [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `CombatAnnotations` | `partial` |
@@ -1358,14 +1358,6 @@ grouped by family, then by entity.
 - **`absent`** — [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md), the entity
   - Leyline: publishes no `LoyaltyActivationsRemaining` row for any
     planeswalker.
-
-#### ManaPaid
-
-- **`diverges`** — [ManaPaid.color-value](annotations/ManaPaid.md#ManaPaid.color-value) *(provisional statement)*
-  - Contract: `color` is a `ManaColor` value, `4` for red and `5` for green.
-  - Leyline: writes a color bit mask, `1`, `2`, `4`, `8` and `16` for white,
-    blue, black, red and green.
-  - Owner: `GameEventCollector`, `TransferAnnotations`
 
 #### MiscContinuousEffect
 

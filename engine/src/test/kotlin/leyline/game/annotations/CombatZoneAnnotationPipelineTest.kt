@@ -10,12 +10,14 @@ import leyline.game.annotations.AppliedTransfer
 import leyline.game.annotations.ManaPaymentRecord
 import leyline.game.annotations.TransferAnnotations
 import leyline.game.annotations.TransferCategory
+import leyline.game.codes.DetailKeys
 import leyline.game.iid
 import leyline.game.mapping.ZoneIds
 import leyline.game.sid
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * Combat/zone-category annotation pipeline tests — destroy, sacrifice, bounce,
@@ -85,7 +87,9 @@ class CombatZoneAnnotationPipelineTest :
                             ManaPaymentRecord(
                                 landInstanceId = 100,
                                 manaAbilityInstanceId = 200100,
-                                color = 8, // Red
+                                color =
+                                    forge.card.MagicColor.RED
+                                        .toInt(),
                                 abilityGrpId = 183,
                                 spellInstanceId = 300,
                             ),
@@ -107,6 +111,7 @@ class CombatZoneAnnotationPipelineTest :
                     )
                 annotations[5].affectorId shouldBe 100
                 annotations[5].affectedIdsList shouldContain 300
+                annotations[5].detailInt(DetailKeys.COLOR) shouldBe ManaColor.Red_afc9.number
             }
         }
 
