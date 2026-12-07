@@ -38,14 +38,13 @@ test-many classes module='engine':
     done
     ./gradlew :{{module}}:test "${args[@]}"
 
-# pre-commit gate: unit + board + fmt check + coverage (all modules)
-# Cheapest checks first, stopping at the first failure: docs lint, ktlint, detekt, then tests.
+# pre-commit gate: docs lint + fmt check + detekt + unit + board + coverage (all modules)
+# Docs lint and ktlint first, stopping at the first failure; then detekt and the
+# tests in one Gradle run that reports both.
 [group('test')]
 test-gate: test-gate-lint test-gate-tests
 
-# gate static checks: docs references, ktlint, detekt
-# ktlint runs alone first: in one Gradle run with detekt, a formatting failure
-# waits behind the compilation detekt's type resolution needs.
+# gate static checks without compilation: docs references, ktlint
 [group('test')]
 test-gate-lint: docs-lint
     #!/usr/bin/env bash
@@ -57,15 +56,17 @@ test-gate-lint: docs-lint
         echo "⚠  pre-push hooks not installed — run 'just hooks-install' to enable fmt-check/detekt/docs-lint pre-push" >&2
     fi
     ./gradlew ktlintCheck
-    ./gradlew detekt
 
-# gate tests: unit + board (all modules) with coverage
+# gate detekt and tests: unit + board (all modules) with coverage
+# One Gradle run, so detekt's type resolution and the tests share one compilation;
+# --continue keeps a detekt finding from cancelling the tests.
 [group('test')]
 test-gate-tests:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
-    ./gradlew -PforceTests \
+    ./gradlew -PforceTests --continue \
+        detektMain detektTest \
         :test \
         :domain:test \
         :engine:testGate \

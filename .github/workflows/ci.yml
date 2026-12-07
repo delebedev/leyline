@@ -1,7 +1,8 @@
 # The main ruleset requires the aggregate checks "Gate (fmt + unit + board + coverage)"
 # and "Extended (integration + simclient + acceptance)" by exact name: renaming either
-# job blocks every merge. Gate's two jobs run in parallel; the lint job is usually the
-# longer one, because detekt's type resolution compiles main, harness and test sources.
+# job blocks every merge. Gate's two jobs run in parallel. Detekt runs in the tests job:
+# its type resolution needs the main, harness and test compilation the tests already pay for.
+# Pull requests read the Gradle cache and never write it: only main's entries are reused.
 name: CI
 
 on:
@@ -126,7 +127,7 @@ jobs:
             core.info(`No successful PR run found for tree ${current.data.tree.sha}; run CI`)
 
   gate-lint:
-    name: Gate lint (docs + ktlint + detekt)
+    name: Gate lint (docs + ktlint)
     needs: plan
     # Docs-only PRs run only docs-lint here; annotation pages take the full Gate.
     # Forge is still checked out so forge/ references resolve as they do on main.
@@ -134,7 +135,6 @@ jobs:
     runs-on: ubuntu-24.04-arm
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
-      LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
     steps:
       - name: Generate app token
         id: app-token
@@ -159,13 +159,7 @@ jobs:
         if: needs.plan.outputs.run-heavy == 'true'
         uses: gradle/actions/setup-gradle@v5
         with:
-          cache-read-only: false
-
-      - name: Setup Maven
-        if: needs.plan.outputs.run-heavy == 'true'
-        uses: stCarolas/setup-maven@v5
-        with:
-          maven-version: 3.9.9
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Setup just
         uses: extractions/setup-just@v2
@@ -173,23 +167,7 @@ jobs:
       - name: Install ripgrep
         run: command -v rg || { sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep; }
 
-      - name: Read Forge revision
-        if: needs.plan.outputs.run-heavy == 'true'
-        id: forge-revision
-        run: echo "sha=$(git rev-parse HEAD:forge)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Forge Maven repository
-        if: needs.plan.outputs.run-heavy == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.LEYLINE_FORGE_M2_ROOT }}
-          key: forge-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.forge-revision.outputs.sha }}
-
-      - name: Install forge JARs
-        if: needs.plan.outputs.run-heavy == 'true'
-        run: just install-forge
-
-      - name: Lint (docs + ktlint + detekt)
+      - name: Lint (docs + ktlint)
         if: needs.plan.outputs.run-heavy == 'true'
         run: just test-gate-lint
 
@@ -198,7 +176,7 @@ jobs:
         run: just docs-lint
 
   gate-tests:
-    name: Gate tests (unit + board + coverage)
+    name: Gate tests (detekt + unit + board + coverage)
     needs: plan
     if: needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-24.04-arm
@@ -227,7 +205,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Setup Maven
         uses: stCarolas/setup-maven@v5
@@ -253,7 +231,7 @@ jobs:
       - name: Build
         run: just build
 
-      - name: Test (unit + board)
+      - name: Detekt and tests (unit + board)
         run: just test-gate-tests
 
       - name: Upload test results
@@ -336,7 +314,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Setup Maven
         uses: stCarolas/setup-maven@v5
