@@ -127,6 +127,9 @@ class ManaAffordabilityBoundBoardTest :
             BoundCase("Aang, Swift Savior", listOf("Gilded Lotus"), false),
             BoundCase("Aang, Swift Savior", listOf("Gilded Lotus", "Island"), true),
             BoundCase("Lurrus of the Dream-Den", listOf("Gilded Lotus"), true),
+            // Gilded Lotus taps once: three mana or one Improvise payment, not both.
+            BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite"), false),
+            BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite", "Ornithopter"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {

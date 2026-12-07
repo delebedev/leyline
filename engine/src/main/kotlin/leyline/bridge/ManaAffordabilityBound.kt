@@ -22,7 +22,8 @@ import forge.game.zone.ZoneType
  * A {S} symbol needs mana from a snow source. Sources are
  * floating mana that may pay this ability, mana abilities on the battlefield
  * and in hand (including paid filters and sacrifice outlets), Convoke creatures
- * and Improvise artifacts. A card's tap abilities count once, as its best one, and
+ * and Improvise artifacts; a card whose tap both makes mana and pays for the
+ * keyword counts once. A card's tap abilities count once, as its best one, and
  * a paid ability counts only when other sources can pay its activation. The
  * total requirement is compared with the net mana those sources add. An announced
  * X is counted before cost reductions, as in payment; an unannounced X counts as
@@ -120,15 +121,25 @@ internal object ManaAffordabilityBound {
             }
             val options =
                 (player.getCardsIn(ZoneType.Battlefield) + player.getCardsIn(ZoneType.Hand)).flatMap { manaAbilityOptions(it, sa, player) }
-            addAll(usableUnits(options, floating))
+            val units = usableUnits(options, floating).toMutableMap()
             val host = sa.hostCard
             val untapped = player.getCardsIn(ZoneType.Battlefield).filter { !it.isTapped }
-            if (host?.hasKeyword(Keyword.CONVOKE) == true) {
-                untapped.filter(Card::isCreature).forEach { add(Source(it.color.color.toInt(), 1)) }
+            val convoke = host?.hasKeyword(Keyword.CONVOKE) == true
+            val improvise = host?.hasKeyword(Keyword.IMPROVISE) == true
+            for (card in untapped) {
+                val tapTypes =
+                    when {
+                        convoke && card.isCreature -> card.color.color.toInt()
+                        improvise && card.isArtifact -> 0
+                        else -> continue
+                    }
+                // One tap pays either as mana or for the keyword, so a card that is also a mana
+                // source counts once, as the better of the two.
+                units.merge(card, Source(tapTypes, 1)) { mana, tap ->
+                    mana.copy(types = mana.types or tap.types, colored = maxOf(mana.colored, 1), net = maxOf(mana.net, 1))
+                }
             }
-            if (host?.hasKeyword(Keyword.IMPROVISE) == true) {
-                untapped.filter(Card::isArtifact).forEach { add(Source(0, 1)) }
-            }
+            addAll(units.values)
         }
 
     /**
@@ -152,7 +163,7 @@ internal object ManaAffordabilityBound {
     private fun usableUnits(
         options: List<Option>,
         floating: Int,
-    ): List<Source> {
+    ): Map<Any, Source> {
         val byUnit = options.groupBy { it.unit }
         val usable = options.filter { it.activationMana == 0 }.toMutableSet()
 
@@ -165,18 +176,20 @@ internal object ManaAffordabilityBound {
                 }
             usable += added
         } while (added.isNotEmpty())
-        return byUnit.values.mapNotNull { unitOptions ->
-            // Mana this payment cannot spend adds no colour, though it may pay an activation.
-            val live = unitOptions.filter { it in usable && it.source.colored > 0 }.map { it.source }
-            if (live.isEmpty()) return@mapNotNull null
-            Source(
-                live.fold(0) { acc, source -> acc or source.types },
-                live.maxOf { it.colored },
-                live.maxOf { it.net },
-                live.any { it.snow },
-                live.all { it.oneColour },
-            )
-        }
+        return byUnit
+            .mapNotNull { (unit, unitOptions) ->
+                // Mana this payment cannot spend adds no colour, though it may pay an activation.
+                val live = unitOptions.filter { it in usable && it.source.colored > 0 }.map { it.source }
+                if (live.isEmpty()) return@mapNotNull null
+                unit to
+                    Source(
+                        live.fold(0) { acc, source -> acc or source.types },
+                        live.maxOf { it.colored },
+                        live.maxOf { it.net },
+                        live.any { it.snow },
+                        live.all { it.oneColour },
+                    )
+            }.toMap()
     }
 
     private fun manaAbilityOptions(

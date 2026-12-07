@@ -4,10 +4,8 @@ Adipose Offspring | Hand | ExactOnly | Spell:Emerge {5}{W} (Adipose Offspring - 
 Aeon Chronicler | Hand | BoundOnly | Ability:Ability {X}{3}{U} (Suspend X—{X}{3}{U}. X can't be 0. (If you could begin to cast | Island, Island@1 #1205
 Angel of Salvation | Hand | BoundOnly | Spell:PermanentCreature {6}{W}{W} (Angel of Salvation - Creature 5 / 5) | no Plains, no Plains@1 #1207
 Appeal to Eirdu | Hand | BoundOnly | Spell:Pump {3}{W} (One or two target creatures each get +2/+1 until end of turn.) | Gilded Lotus, Gilded Lotus@1 #1207
-Arc Reactor | Hand | BoundOnly | Spell:PermanentNoncreature {5} (Arc Reactor) | Gilded Lotus, Gilded Lotus@1 #1203
 Axavar, Fate Thief | Hand | BoundOnly | Spell:Warp {B/R} (Warp  {B/R} (You may cast this card from your hand for its warp cost. Ex | Gilded Lotus, Gilded Lotus@1 #1207
 Become Immense | Hand | ExactOnly | Spell:Pump {5}{G} (Target creature gets +6/+6 until end of turn.) | Forest, Forest@1 #1206
-Bottle-Cap Blast | Hand | BoundOnly | Spell:DealDamage {4}{R} (CARDNAME deals 5 damage to any target.) | Gilded Lotus, Gilded Lotus@1 #1203
 Cactus Preserve | Battlefield | BoundOnly | Ability:Animate {3} ({3}: Until end of turn, CARDNAME becomes an X/X green Plant creature | Wastes, Wastes@1 #1207
 Catharsis | Hand | BoundOnly | Spell:Evoke {R/W}{R/W} (Evoke {R/W}{R/W} (You may cast this spell for its evoke cost. If y | Gilded Lotus, Gilded Lotus@1 #1207
 Crabomination | Hand | BoundOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | no Swamp, no Swamp@1 #1207
