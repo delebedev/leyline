@@ -16,7 +16,9 @@ import forge.game.zone.ZoneType
  * Generous upper bound on whether a player could pay an ability's mana cost.
  *
  * Each colour requirement is compared with every source that could produce that
- * colour, and the same source may count toward several colours. Sources are
+ * colour, and the same source may count toward several colours. A source adds
+ * only the types the ability lets it pay, so mana a spending restriction excludes,
+ * such as non-Treasure mana for Security Rhox's alternative cost, adds nothing. Sources are
  * floating mana that may pay this ability, mana abilities on the battlefield
  * and in hand (including paid filters and sacrifice outlets), Convoke creatures
  * and Improvise artifacts. A card's tap abilities count once, as its best one, and
@@ -77,7 +79,8 @@ internal object ManaAffordabilityBound {
             var floating = 0
             for (mana in player.manaPool) {
                 floating++
-                if (mana.meetsManaRestrictions(sa)) add(Source(mana.color.toInt().takeIf { it != 0 } ?: ManaAtom.COLORLESS, 1))
+                val types = payableTypes(sa, mana.sourceCard, mana.color.toInt().takeIf { it != 0 } ?: ManaAtom.COLORLESS)
+                if (types != 0 && mana.meetsManaRestrictions(sa)) add(Source(types, 1))
             }
             val options =
                 (player.getCardsIn(ZoneType.Battlefield) + player.getCardsIn(ZoneType.Hand)).flatMap { manaAbilityOptions(it, sa, player) }
@@ -156,9 +159,10 @@ internal object ManaAffordabilityBound {
             val activationMana = cost?.totalMana?.cmc ?: 0
             val count = activations(card, ability, player)
             val gross = perActivation.coerceAtLeast(1) * count
+            val payable = payableTypes(paying, card, types)
             val source =
-                if (mana.meetsManaRestrictions(paying)) {
-                    Source(types, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count)
+                if (payable != 0 && mana.meetsManaRestrictions(paying)) {
+                    Source(payable, colored = gross, net = (perActivation - activationMana).coerceAtLeast(0) * count)
                 } else {
                     Source(0, colored = 0, net = 0)
                 }
@@ -170,6 +174,16 @@ internal object ManaAffordabilityBound {
                 gross = gross,
                 activationMana = activationMana,
             )
+        }
+
+    /** The [types] of mana from [source] that [paying]'s spending restrictions let it spend. */
+    private fun payableTypes(
+        paying: SpellAbility,
+        source: Card,
+        types: Int,
+    ): Int =
+        ManaAtom.MANATYPES.fold(0) { acc, type ->
+            if (types and type.toInt() != 0 && paying.allowsPayingWithShard(source, type)) acc or type.toInt() else acc
         }
 
     /** Untapped repeatable sacrifice outlets may activate once per permanent they can sacrifice. */
