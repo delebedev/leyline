@@ -1,5 +1,6 @@
 package leyline.testkit
 
+import leyline.copilot.DefaultDecisions
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
@@ -110,3 +111,6 @@ fun List<GREToClientMessage>.stackDepartureRows(destZone: Int): List<String> {
 
 /** A resolved spell's departure from the Stack (protocol: ResolutionComplete.before-resolve-transfer). */
 val RESOLVED_SPELL_DEPARTURE = listOf("ResolutionStart", "ResolutionComplete", "ZoneTransfer:Resolve")
+
+/** A request to order simultaneous triggered abilities, as the automatic answers recognise it. */
+fun GREToClientMessage.isTriggerOrder(): Boolean = hasSelectNReq() && DefaultDecisions.isTriggerOrder(selectNReq)

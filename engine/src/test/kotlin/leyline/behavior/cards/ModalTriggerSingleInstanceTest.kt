@@ -13,12 +13,12 @@ import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
+import leyline.testkit.isTriggerOrder
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
-import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 
 /**
  * A modal triggered ability is one stack object from its mode choice to its
@@ -398,5 +398,3 @@ class ModalTriggerSingleInstanceTest :
             assertStaysOnStack(listed, trigger)
         }
     })
-
-private fun GREToClientMessage.isTriggerOrder(): Boolean = hasSelectNReq() && selectNReq.context == SelectionContext.TriggeredAbility_c799

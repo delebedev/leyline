@@ -457,12 +457,14 @@ grouped by family, then by entity.
     Mana activations produce no `Ability` object, and every other ability
     object is on the Stack.
   - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`, `SnapshotCapture.capturePending`
-- **`diverges`** — [Ability.created](object_types/Ability.md#Ability.created), modal triggered abilities
+- **`diverges`** — [Ability.created](object_types/Ability.md#Ability.created), modal triggered abilities not being ordered
   - Contract: the `AbilityInstanceCreated` row naming an `Ability` object
     is in the GSM where the object first appears.
-  - Leyline: a modal triggered ability's object first appears in the GSM of
-    its mode request without the row; the row comes in the GSM after the
-    mode is chosen.
+  - Leyline: a modal triggered ability that is not ordered with other
+    triggers first appears in the GSM of its mode request without the row;
+    the row comes in the GSM after the mode is chosen. One the player orders
+    is announced with its row in Pending, before its mode request, and gets
+    no second row.
   - Owner: `ModalChoiceWindowMaterializer`
 
 #### DisturbBack
@@ -800,6 +802,14 @@ grouped by family, then by entity.
   - Leyline: sends every optional cost other than kicker as
     `AdditionalCost`, including bargain, casualty, offspring and conspire.
   - Owner: `DeferredCastCostPlanMaterializer`
+- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a modal trigger ordered with another
+  - Contract: the request names the ability on top of the stack in the GSM
+    before it.
+  - Leyline: a modal triggered ability the player orders with other
+    simultaneous triggers gets its mode request while its object is still
+    in Pending; the request's GSM leaves it there (#1187). The Arena client
+    shows the chooser and plays on normally.
+  - Owner: `ModalChoiceWindowMaterializer`
 - **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), weighted mode choices
   - Contract: open; how a choice whose modes spend a budget is presented
     has not been seen.
@@ -1110,12 +1120,14 @@ grouped by family, then by entity.
     source card, so every activation of one land or creature names the same
     instance ID for the whole game.
   - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`
-- **`diverges`** — [Lifecycle](annotations/AbilityInstanceCreated.md#lifecycle), stack branch of a modal triggered ability
+- **`diverges`** — [Lifecycle](annotations/AbilityInstanceCreated.md#lifecycle), stack branch of a modal triggered ability not being ordered
   - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
     ability on the stack.
-  - Leyline: a modal triggered ability is put on the stack by the GSM before
-    its mode request without the row; the row comes in the GSM after the mode
-    is chosen.
+  - Leyline: a modal triggered ability that is not ordered with other
+    triggers is put on the stack by the GSM before its mode request without
+    the row; the row comes in the GSM after the mode is chosen. One the
+    player orders is announced with its row in Pending, before its mode
+    request, and gets no second row.
   - Owner: `ModalChoiceWindowMaterializer`
 
 #### AbilityWordActive

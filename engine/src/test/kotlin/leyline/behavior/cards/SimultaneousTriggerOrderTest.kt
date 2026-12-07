@@ -12,6 +12,7 @@ import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
+import leyline.testkit.isTriggerOrder
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -323,8 +324,6 @@ class SimultaneousTriggerOrderTest :
             }
         }
     })
-
-private fun GREToClientMessage.isTriggerOrder(): Boolean = hasSelectNReq() && selectNReq.context == SelectionContext.TriggeredAbility_c799
 
 /**
  * Each ordered ability is announced once, keeps its Pending instance ID on the stack, and
