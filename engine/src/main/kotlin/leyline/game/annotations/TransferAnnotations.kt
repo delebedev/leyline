@@ -321,7 +321,8 @@ object TransferAnnotations {
 
     /**
      * Cast-event annotations: one mana-ability bracket per mana source plus the cast-action UAT.
-     * A bracket is AbilityInstanceCreated, TappedUntappedPermanent, UserActionTaken,
+     * A bracket is AbilityInstanceCreated, TappedUntappedPermanent (only when a payment
+     * taps the source), one UserActionTaken per distinct mana ability of the source,
      * one ManaPaid per mana the source paid, then AbilityInstanceDeleted.
      *
      * Driven by [GameEvent.SpellCast] rather than [AppliedTransfer] so the bracket
