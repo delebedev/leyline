@@ -185,7 +185,7 @@ class CardPoolOfferDiff(
         /** The exact estimate pays and the bound refuses: the bound is not an upper bound here. */
         ExactOnly,
 
-        /** The exact estimate failed or threw and the bound failed or threw too, yet the play was offered. */
+        /** The play was offered as unsure, but a check threw or the bound failed too. */
         ProbeError,
     }
 
@@ -254,7 +254,11 @@ class CardPoolOfferDiff(
             )
         }
 
-    /** How [sa]'s two mana estimates disagree on the board as it stands, or null when they agree. */
+    /**
+     * How [sa]'s two mana estimates disagree on the board as it stands, or null when they agree.
+     * [Affordability.Unsure] also stands for a probe that threw, so an unsure play is [Disagreement.BoundOnly]
+     * only when the play's checks ran, the exact estimate returned false and the bound passed.
+     */
     private fun compare(
         sa: SpellAbility,
         player: Player,
@@ -262,13 +266,15 @@ class CardPoolOfferDiff(
         fun probe(check: () -> Boolean): Boolean? = runCatching { NonInteractiveScope.bestEffort(check) }.getOrNull()
         return when (ActionAvailability.affordability(sa, player)) {
             Affordability.Unaffordable -> null
-            Affordability.Unsure ->
-                if (probe { ManaAffordabilityBound.allows(sa, player) } == true) Disagreement.BoundOnly else Disagreement.ProbeError
+            Affordability.Unsure -> {
+                val checksRan = probe { sa.canPlay() } != null && probe { ActionAvailability.hasLegalTargetsAndModes(sa) } != null
+                val exact = probe { ActionAvailability.canPayMana(sa, player) }
+                val bound = probe { ManaAffordabilityBound.allows(sa, player) }
+                if (checksRan && exact == false && bound == true) Disagreement.BoundOnly else Disagreement.ProbeError
+            }
+            // An affordable verdict means the exact estimate paid.
             Affordability.Affordable ->
-                Disagreement.ExactOnly.takeIf {
-                    probe { ActionAvailability.canPayMana(sa, player) } == true &&
-                        probe { ManaAffordabilityBound.allows(sa, player) } == false
-                }
+                Disagreement.ExactOnly.takeIf { probe { ManaAffordabilityBound.allows(sa, player) } == false }
         }
     }
 

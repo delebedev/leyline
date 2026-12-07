@@ -1,5 +1,6 @@
 package leyline.tooling.offerdiff
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -36,8 +37,27 @@ class KnownGapsTest :
                 listOf("no issue link: $bolt", "gap lines are not sorted", "duplicate gap: $naiad")
         }
 
-        test("the checked-in known gaps are well formed") {
-            val lines = File("../data/offer-diff-pool/known-gaps.txt").readLines()
-            KnownGaps.parse(lines).second.shouldBeEmpty()
+        for (file in listOf("known-gaps.txt", "affordability-known-gaps.txt")) {
+            test("the checked-in $file is well formed") {
+                val lines = File("../data/offer-diff-pool/$file").readLines()
+                KnownGaps.parse(lines).second.shouldBeEmpty()
+            }
+        }
+
+        test("an affordability disagreement is one line naming its bases") {
+            val result =
+                CardPoolOfferDiff.AffordabilityResult(
+                    "Card",
+                    ZoneType.Hand,
+                    1,
+                    listOf(
+                        CardPoolOfferDiff.AffordabilityDisagreement(
+                            CardPoolOfferDiff.Disagreement.BoundOnly,
+                            "Spell:Draw {1}",
+                            listOf("Forest", "no Island@1"),
+                        ),
+                    ),
+                )
+            KnownGaps.of(result) shouldBe setOf("Card | Hand | BoundOnly | Spell:Draw {1} | Forest, no Island@1")
         }
     })

@@ -28,21 +28,4 @@ class CardPoolAffordabilityTest :
                 results.single { it.card == "Icehide Troll" && it.zone == ZoneType.Battlefield }.plays shouldBe 1
             }
         }
-
-        test("a disagreement is one known-gaps line naming its bases") {
-            val result =
-                CardPoolOfferDiff.AffordabilityResult(
-                    "Card",
-                    ZoneType.Hand,
-                    1,
-                    listOf(
-                        CardPoolOfferDiff.AffordabilityDisagreement(
-                            CardPoolOfferDiff.Disagreement.BoundOnly,
-                            "Spell:Draw {1}",
-                            listOf("Forest", "no Island@1"),
-                        ),
-                    ),
-                )
-            KnownGaps.of(result) shouldContainExactly setOf("Card | Hand | BoundOnly | Spell:Draw {1} | Forest, no Island@1")
-        }
     })
