@@ -155,6 +155,9 @@ class ManaAffordabilityBoundBoardTest :
             // A Spirit Guide cannot exile itself from hand to pay for its own cast.
             BoundCase("Elvish Spirit Guide", List(3) { "Plains" }, false),
             BoundCase("Elvish Spirit Guide", listOf("Plains", "Plains", "Forest"), true),
+            // Mana of any colour is never colourless: {C} needs a colourless source.
+            BoundCase("Thought-Knot Seer", listOf("Gilded Lotus", "Forest"), false),
+            BoundCase("Thought-Knot Seer", listOf("Gilded Lotus", "Wastes"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {

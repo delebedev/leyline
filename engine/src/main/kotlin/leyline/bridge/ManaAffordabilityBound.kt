@@ -37,6 +37,7 @@ import forge.game.zone.ZoneType
  */
 internal object ManaAffordabilityBound {
     private const val ALL_TYPES = ManaAtom.ALL_MANA_TYPES.toInt()
+    private const val ALL_COLOURS = ManaAtom.ALL_MANA_COLORS.toInt()
     private val COLOUR_BITS = ManaAtom.MANATYPES.map { it.toInt() }
 
     /**
@@ -222,10 +223,13 @@ internal object ManaAffordabilityBound {
             if (card.isTapped && cost?.hasTapCost() == true) return@mapNotNull null
             val produced = if (mana.isComboMana) mana.getComboColors(ability) else mana.origProduced
             val types =
-                if (ability.api == ApiType.ManaReflected || mana.isAnyMana || "Chosen" in produced) {
-                    ALL_TYPES
-                } else {
-                    produced.split(" ").fold(0) { acc, token -> acc or ManaAtom.fromName(token).toInt() }.takeIf { it != 0 } ?: ALL_TYPES
+                when {
+                    ability.api == ApiType.ManaReflected -> ALL_TYPES
+                    // Mana of any colour, or of a chosen colour, is never colourless.
+                    mana.isAnyMana || "Chosen" in produced -> ALL_COLOURS
+                    else ->
+                        produced.split(" ").fold(0) { acc, token -> acc or ManaAtom.fromName(token).toInt() }.takeIf { it != 0 }
+                            ?: ALL_TYPES
                 }
             val perActivation =
                 (if (mana.isComboMana || mana.isAnyMana) 1 else produced.split(" ").count { it.isNotBlank() }) *
