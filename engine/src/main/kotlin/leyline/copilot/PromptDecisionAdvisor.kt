@@ -494,9 +494,13 @@ internal object PromptDecisionValidator {
                                 ?: return@run false
                         val req = option.modalReq
                         val max = if (req.maxSel > 0) req.maxSel else req.minSel
-                        decision.selectedGrpIds.size in req.minSel..max &&
-                            decision.selectedGrpIds.distinct().size == decision.selectedGrpIds.size &&
-                            decision.selectedGrpIds.all { selected -> req.modalOptionsList.any { it.grpId == selected } }
+                        val selected = decision.selectedGrpIds
+                        val weights = req.modalOptionsList.associate { it.grpId to it.weight }
+                        // A weighted request bounds the chosen modes' summed weights by maxSel.
+                        selected.size in req.minSel..max &&
+                            (!req.isWeighted || selected.sumOf { weights[it] ?: 0 } <= max) &&
+                            (req.repeatedSelectAllowed || selected.distinct().size == selected.size) &&
+                            selected.all { it in weights }
                     }
             is SimDecision.ManaTypeChoices ->
                 prompt.hasCastingTimeOptionsReq() &&

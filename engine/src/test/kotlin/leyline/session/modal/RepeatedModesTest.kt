@@ -45,7 +45,6 @@ class RepeatedModesTest :
 
         session("a season states each mode's paw weight and spends at most its budget", puzzle = board("Season of Weaving", islands)) {
             val modal = castSpellUntilCastingTimeOptionsReq("Season of Weaving").getCastingTimeOptionReq(0).modalReq
-            // protocol: CastingTimeOptionsReq.modal-weighted
             assertSoftly {
                 modal.isWeighted shouldBe true
                 modal.repeatedSelectAllowed shouldBe true
@@ -60,7 +59,6 @@ class RepeatedModesTest :
 
         session("a selection over the budget is refused and asked again", puzzle = board("Season of Weaving", islands)) {
             val modal = castSpellUntilCastingTimeOptionsReq("Season of Weaving").getCastingTimeOptionReq(0).modalReq
-            // protocol: CastingTimeOptionsReq.resp-weight
             val asked = after { respondModalChoice(overBudget(modal)) }.expectOneCastingTimeOptionsReq()
             // Nothing is paid or put anywhere while the choice is open again.
             assertSoftly {

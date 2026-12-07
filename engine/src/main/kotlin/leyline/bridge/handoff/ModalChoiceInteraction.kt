@@ -123,10 +123,4 @@ object ModeBudget {
             forge.game.ability.AbilityUtils
                 .calculateAmount(mode.hostCard, it, mode)
         } ?: 0
-
-    /** True when [chosen] fits [budget]; any selection fits an unweighted choice. */
-    fun fits(
-        budget: Int?,
-        chosen: List<AbilitySub>,
-    ): Boolean = budget == null || chosen.sumOf(::weight) <= budget
 }

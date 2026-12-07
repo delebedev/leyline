@@ -111,12 +111,6 @@ abandon the cast or activation, or `UndoReq`.
   with `isRequired=true` and one `modalOptions` entry per mode that can be
   chosen now. A mode that cannot be chosen now `MUST NOT` be in
   `modalOptions`; when listed, it is in `excludedOptions`.
-- <a id="CastingTimeOptionsReq.modal-weighted"></a>**CastingTimeOptionsReq.modal-weighted.**
-  *(provisional)* A mode choice whose modes spend a budget `MUST` carry
-  `isWeighted=true`, each mode's share of the budget as its option's
-  `weight`, and the budget as `maxSel`. On a weighted request `maxSel` bounds
-  the sum of the chosen modes' weights, not the number of modes. Inferred from
-  the field names; no weighted request has been seen.
 - <a id="CastingTimeOptionsReq.mana-type-rows"></a>**CastingTimeOptionsReq.mana-type-rows.**
   A hybrid payment `MUST` carry one `ManaType` row per hybrid symbol, each with
   its own `ctoId` and a `selectManaTypeReq` listing the payment choices for
@@ -124,9 +118,6 @@ abandon the cast or activation, or `UndoReq`.
 - <a id="CastingTimeOptionsReq.resp-modes"></a>**CastingTimeOptionsReq.resp-modes.**
   The server `MUST NOT` apply a `chooseModalResp` naming a `grpId` outside
   `modalOptions` or a number of modes outside `minSel`–`maxSel`.
-- <a id="CastingTimeOptionsReq.resp-weight"></a>**CastingTimeOptionsReq.resp-weight.**
-  The server `MUST NOT` apply a `chooseModalResp` whose modes spend more than
-  the choice's budget; it sends the request again.
 - <a id="CastingTimeOptionsReq.resp-done"></a>**CastingTimeOptionsReq.resp-done.**
   The server `MUST` accept a `castingTimeOptionResp` of type `Done` as
   declining the optional cost when the request offers a `Done` row, and
@@ -150,11 +141,12 @@ abandon the cast or activation, or `UndoReq`.
 
 ## Open points
 
-- What `maxSel` means on a request with `isWeighted=true`: the budget the
-  chosen modes' weights sum to at most, as
-  [CastingTimeOptionsReq.modal-weighted](#CastingTimeOptionsReq.modal-weighted)
-  assumes, or a count of modes. This is the provisional part most likely to be
-  wrong.
+- How is a choice whose modes spend a budget, such as a season's paw points,
+  presented? The schema has `isWeighted` and a per-option `weight`; no such
+  request has been seen. In particular, does `maxSel` on a weighted request
+  bound the chosen modes' summed weights (the budget) or their number? That is
+  the part of Leyline's inferred shape most likely to be wrong; see
+  [the implementation map](../implementation.md#castingtimeoptionsreq).
 
 - Which object, if any, does the `ctoId` in a mode choice's response name? It
   need not equal the `Modal` row's `ctoId`.

@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -29,6 +30,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupSpecification
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
+import wotc.mtgo.gre.external.messaging.Messages.ModalOption
+import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -430,6 +433,49 @@ class PromptDecisionAdvisorTest :
                     }.build()
             DefaultDecisions.pileRows(faceDownSecond.groupReq, listOf(175)).rows.map { it.instanceIds } shouldBe
                 listOf(listOf(172, 176), listOf(175))
+        }
+
+        test("a mode choice validates repeats only when allowed and weights against a weighted budget") {
+            fun modal(build: ModalReq.Builder.() -> Unit) =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.CastingTimeOptionsReq_695e)
+                    .setCastingTimeOptionsReq(
+                        CastingTimeOptionsReq.newBuilder().addCastingTimeOptionReq(
+                            CastingTimeOptionReq
+                                .newBuilder()
+                                .setCtoId(2)
+                                .setCastingTimeOptionType(CastingTimeOptionType.Modal_a7b4)
+                                .setModalReq(ModalReq.newBuilder().apply(build)),
+                        ),
+                    ).build()
+
+            fun choice(vararg grpIds: Int) = SimDecision.ModalChoice(ctoId = 2, selectedGrpIds = grpIds.toList())
+            val two = { b: ModalReq.Builder ->
+                b.addModalOptions(ModalOption.newBuilder().setGrpId(42_001).setWeight(1))
+                b.addModalOptions(ModalOption.newBuilder().setGrpId(42_003).setWeight(3))
+            }
+            val repeatable =
+                modal {
+                    two(this)
+                    setMinSel(3).setMaxSel(3).repeatedSelectAllowed = true
+                }
+            val distinctOnly =
+                modal {
+                    two(this)
+                    setMinSel(2).maxSel = 2
+                }
+            val weighted =
+                modal {
+                    two(this)
+                    setMaxSel(5).setRepeatedSelectAllowed(true).isWeighted = true
+                }
+            assertSoftly {
+                PromptDecisionValidator.isValid(repeatable, DefaultDecisions.castingTimeOptions(repeatable)) shouldBe true
+                PromptDecisionValidator.isValid(distinctOnly, choice(42_001, 42_001)) shouldBe false
+                PromptDecisionValidator.isValid(weighted, choice(42_003, 42_001, 42_001)) shouldBe true
+                PromptDecisionValidator.isValid(weighted, choice(42_003, 42_003)) shouldBe false
+            }
         }
 
         test("group rows must partition the cards under each specification's labels and bounds") {

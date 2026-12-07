@@ -792,14 +792,16 @@ grouped by family, then by entity.
   - Leyline: sends every optional cost other than kicker as
     `AdditionalCost`, including bargain, casualty, offspring and conspire.
   - Owner: `DeferredCastCostPlanMaterializer`
-- **`compat`** — [CastingTimeOptionsReq.modal-weighted](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.modal-weighted), weighted mode choices
+- **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), weighted mode choices
   - Contract: open; how a choice whose modes spend a budget is presented
     has not been seen.
   - Leyline: infers it from the field names. A season's request carries
     `isWeighted=true`, each mode's paw count as its option's `weight`, and
-    the paw budget as `maxSel`. Whatever the client sends, a selection that
-    spends more than the budget is refused and asked again, on every route.
-  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModeBudget`
+    the paw budget as `maxSel`, read as the most the chosen modes' weights may
+    sum to. Whatever the client sends, a selection over the budget is never
+    applied: the modal request refuses it and sends the request again, and
+    the named label choice offers each pick only the modes that still fit.
+  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
 - **`compat`** — [Value of X](prompts/CastingTimeOptionsReq.md#families)
   - Contract: the value of X is a `ChooseX` row with `numericInputReq` in a
     `CastingTimeOptionsReq` with prompt `51`.
@@ -1950,6 +1952,8 @@ face the sacrifice or the discard, then asks for that payment. In this form:
 - a choice that may repeat a mode is asked one pick at a time, each pick
   required until the minimum is reached and optional after it, all within one
   timeout; once it passes, the remaining required picks take the default;
+- a choice whose modes spend a budget, such as a season's paw points, offers
+  each pick only the modes that still fit it, and stops once none does;
 - a cast-time choice by the player who cast it has `allowCancel=Abort`, and
   cancelling it backs out of the cast as on the modal request;
 - a vote carries no vote marker, and a timeout on an optional vote abstains;

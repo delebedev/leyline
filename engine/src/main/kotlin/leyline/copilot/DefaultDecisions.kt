@@ -336,7 +336,7 @@ internal object DefaultDecisions {
         return SimDecision.ModalChoice(ctoId = option.ctoId, selectedGrpIds = chosen.map { it.grpId })
     }
 
-    /** First [minSel] modal grpIds for callers that do not submit the response themselves. */
+    /** The grpIds [modalChoice] selects, for callers that do not submit the response themselves. */
     fun modalGrpIds(msg: GREToClientMessage): List<Int>? = modalChoice(msg)?.selectedGrpIds
 
     /**
