@@ -55,7 +55,6 @@ CastRight.accepted
 CastRight.face-cost
 CastRight.parent-instance
 CastRight.source-rail
-CastingTimeOptionsReq.affected-object
 CastingTimeOptionsReq.cost-type
 CastingTimeOptionsReq.mana-type-rows
 CastingTimeOptionsReq.optional-done
@@ -207,7 +206,6 @@ Harmonize.creature-choice
 Harmonize.offer
 IdentityAndZones.hidden-listing
 IdentityAndZones.limbo-retires
-IdentityAndZones.stack-top-first
 IdentityAndZones.zone-ids
 Impending.accepted
 Impending.enter-counters

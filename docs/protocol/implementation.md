@@ -802,14 +802,6 @@ grouped by family, then by entity.
   - Leyline: sends every optional cost other than kicker as
     `AdditionalCost`, including bargain, casualty, offspring and conspire.
   - Owner: `DeferredCastCostPlanMaterializer`
-- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a modal trigger ordered with another
-  - Contract: the request names the ability on top of the stack in the GSM
-    before it.
-  - Leyline: a modal triggered ability the player orders with other
-    simultaneous triggers gets its mode request while its object is still
-    in Pending; the request's GSM leaves it there (#1187). The Arena client
-    shows the chooser and plays on normally.
-  - Owner: `ModalChoiceWindowMaterializer`
 - **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), a cancel against a trigger's mode choice
   - Contract: open; what the server does with a `CancelActionReq` against a
     triggered ability's mode choice, which offers no cancel, is unknown.

@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -182,6 +183,21 @@ class ModalTriggerSingleInstanceTest :
                 }
                 live -= resolved.toSet()
             }
+        }
+
+        /**
+         * The client's view after these states: each object's zone, and each zone's listing,
+         * as the states replace them.
+         */
+        fun List<GREToClientMessage>.zoneView(): Pair<Map<Int, Int>, Map<Int, List<Int>>> {
+            val objectZones = mutableMapOf<Int, Int>()
+            val listings = mutableMapOf<Int, List<Int>>()
+            for (state in states()) {
+                state.diffDeletedInstanceIdsList.forEach(objectZones::remove)
+                state.gameObjectsList.forEach { objectZones[it.instanceId] = it.zoneId }
+                state.zonesList.forEach { listings[it.zoneId] = it.objectInstanceIdsList }
+            }
+            return objectZones to listings
         }
 
         /** The trigger the latest mode request names. */
@@ -446,11 +462,17 @@ class ModalTriggerSingleInstanceTest :
                 val from = allMessages.size
                 val trigger = modalTrigger()
                 val mode = modeGrpIds().first()
+                val (objectZones, listings) = allMessages.zoneView()
                 respondModalChoice(listOf(mode))
                 selectTargets(listOf(ai.battlefield.iid("Craw Wurm")))
                 passUntil(maxPasses = 12) { game().stack.isEmpty }
                 assertSoftly {
                     trigger shouldBe ghastPending
+                    // protocol: CastingTimeOptionsReq.affected-object
+                    // protocol: IdentityAndZones.stack-top-first
+                    objectZones[trigger] shouldBe ZoneIds.STACK
+                    listings[ZoneIds.STACK]?.firstOrNull() shouldBe trigger
+                    listings[ZoneIds.PENDING].orEmpty() shouldNotContain trigger
                     assertTargetingNames(from, trigger)
                     assertModeIdentity(from, trigger, mode)
                     assertStaysOnStack(from, trigger)

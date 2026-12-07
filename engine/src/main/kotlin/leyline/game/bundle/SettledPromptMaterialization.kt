@@ -1,11 +1,14 @@
 package leyline.game.bundle
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 
 /** Shared construction mechanics for one settled prompt projection. */
 internal class SettledPromptMaterializationContext(
@@ -20,6 +23,14 @@ internal class SettledPromptMaterializationContext(
         cardId: ForgeCardId,
         subject: String,
     ): Int = projection.identities.forgeIdToInstanceId[cardId]?.value ?: error("$subject ${cardId.value} has no projected instance id")
+
+    private val fullState: GameStateMessage? get() = projection.viewerCursors[SeatId(seatId)]?.fullState
+
+    /** [zoneId] as the viewer's full state after this projection lists it; null when it holds no such zone. */
+    fun projectedZone(zoneId: Int): ZoneInfo? = fullState?.zonesList?.firstOrNull { it.zoneId == zoneId }
+
+    /** Object [instanceId] in the viewer's full state after this projection; null when it holds none. */
+    fun projectedObject(instanceId: Int): GameObjectInfo? = fullState?.gameObjectsList?.firstOrNull { it.instanceId == instanceId }
 
     fun message(
         type: GREMessageType,

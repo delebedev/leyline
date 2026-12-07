@@ -66,26 +66,8 @@ internal class ModalChoiceWindowMaterializer(
             context.gameState
                 .toBuilder()
                 .setPendingMessageCount(1)
-                .let { builder ->
-                    if (!window.triggered || builder.gameObjectsList.any { it.instanceId == sourceInstanceId }) {
-                        builder
-                    } else {
-                        val ability =
-                            GameObjectInfo
-                                .newBuilder()
-                                .setInstanceId(sourceInstanceId)
-                                .setGrpId(window.ctoGrpId)
-                                .setType(GameObjectType.Ability)
-                                .setZoneId(ZoneIds.STACK)
-                                .setVisibility(Visibility.Public)
-                                .setOwnerSeatId(context.seatId)
-                                .setControllerSeatId(context.seatId)
-                                .setObjectSourceGrpId(window.sourceCardGrpId)
-                                .setParentId(sourceCardInstanceId)
-                                .build()
-                        builder.addGameObjects(ability)
-                        addToStack(builder, sourceInstanceId)
-                    }
+                .also { builder ->
+                    if (window.triggered) stageOnStack(builder, window, sourceInstanceId, sourceCardInstanceId, context)
                 }.build()
         val messages =
             listOf(
@@ -157,31 +139,76 @@ internal class ModalChoiceWindowMaterializer(
             ).build()
     }
 
-    private fun addToStack(
+    /**
+     * Shows the trigger whose modes are being chosen on top of the stack, as it is being put
+     * there. A trigger the viewer does not hold yet is added; one still waiting in Pending,
+     * as an ordered trigger is, moves to the stack under the same instance ID.
+     */
+    private fun stageOnStack(
         builder: GameStateMessage.Builder,
+        window: ModalChoiceWindowValue,
         instanceId: Int,
-    ): GameStateMessage.Builder {
-        val stackIndex = builder.zonesList.indexOfFirst { it.type == ZoneType.Stack }
-        if (stackIndex >= 0) {
-            builder.setZones(
-                stackIndex,
-                builder
-                    .getZones(stackIndex)
-                    .toBuilder()
-                    .addObjectInstanceIds(instanceId)
-                    .build(),
-            )
-        } else {
-            builder.addZones(
-                ZoneInfo
-                    .newBuilder()
-                    .setZoneId(ZoneIds.STACK)
-                    .setType(ZoneType.Stack)
-                    .setVisibility(Visibility.Public)
-                    .addObjectInstanceIds(instanceId)
-                    .build(),
-            )
-        }
-        return builder
+        sourceCardInstanceId: Int,
+        context: SettledPromptMaterializationContext,
+    ) {
+        val index = builder.gameObjectsList.indexOfFirst { it.instanceId == instanceId }
+        val held = if (index >= 0) builder.getGameObjects(index) else context.projectedObject(instanceId)
+        val staged =
+            when {
+                held == null ->
+                    GameObjectInfo
+                        .newBuilder()
+                        .setInstanceId(instanceId)
+                        .setGrpId(window.ctoGrpId)
+                        .setType(GameObjectType.Ability)
+                        .setZoneId(ZoneIds.STACK)
+                        .setVisibility(Visibility.Public)
+                        .setOwnerSeatId(context.seatId)
+                        .setControllerSeatId(context.seatId)
+                        .setObjectSourceGrpId(window.sourceCardGrpId)
+                        .setParentId(sourceCardInstanceId)
+                        .build()
+                held.zoneId == ZoneIds.PENDING -> held.toBuilder().setZoneId(ZoneIds.STACK).build()
+                else -> return
+            }
+        if (index >= 0) builder.setGameObjects(index, staged) else builder.addGameObjects(staged)
+        relist(builder, context, ZoneIds.PENDING) { it - instanceId }
+        relist(builder, context, ZoneIds.STACK) { listOf(instanceId) + (it - instanceId) }
     }
+
+    /**
+     * Writes [zoneId]'s listing as [edit] changes it into the state. A zone this state does
+     * not carry starts from the viewer's full state, so the listing stays whole.
+     */
+    private fun relist(
+        builder: GameStateMessage.Builder,
+        context: SettledPromptMaterializationContext,
+        zoneId: Int,
+        edit: (List<Int>) -> List<Int>,
+    ) {
+        val index = builder.zonesList.indexOfFirst { it.zoneId == zoneId }
+        val zone =
+            if (index >= 0) {
+                builder.getZones(index)
+            } else {
+                context.projectedZone(zoneId) ?: emptyZone(zoneId)
+            }
+        val listing = edit(zone.objectInstanceIdsList)
+        if (listing == zone.objectInstanceIdsList && index < 0) return
+        val relisted =
+            zone
+                .toBuilder()
+                .clearObjectInstanceIds()
+                .addAllObjectInstanceIds(listing)
+                .build()
+        if (index >= 0) builder.setZones(index, relisted) else builder.addZones(relisted)
+    }
+
+    private fun emptyZone(zoneId: Int): ZoneInfo =
+        ZoneInfo
+            .newBuilder()
+            .setZoneId(zoneId)
+            .setType(if (zoneId == ZoneIds.STACK) ZoneType.Stack else ZoneType.Pending)
+            .setVisibility(Visibility.Public)
+            .build()
 }

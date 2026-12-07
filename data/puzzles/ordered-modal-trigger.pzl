@@ -1,0 +1,18 @@
+[metadata]
+Name:Ordered Modal Dies Trigger
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Cast Pyroclasm. Shambling Ghast and Doomed Dissenter die together; order their triggers, then choose the Ghast's mode.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Pyroclasm
+humanbattlefield=Mountain;Mountain;Shambling Ghast;Doomed Dissenter
+humanlibrary=Swamp;Swamp;Swamp
+aibattlefield=Centaur Courser
+ailibrary=Swamp;Swamp
