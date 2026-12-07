@@ -213,8 +213,9 @@ tasks.register<JavaExec>("playProbe") {
 }
 
 // Catalog-load parity: the same fixed-seed games after the desktop-model load and
-// the core-only load, each in its own JVM (both loads are JVM-wide), then a byte
-// comparison of the frame streams. See leyline.tooling.parity.CatalogParityTool.
+// the core-only load, each in its own JVM (both loads are JVM-wide), then a
+// comparison of the frame streams that allows only the order (and so the ids) of
+// annotations Forge creates simultaneously. See leyline.tooling.parity.CatalogParityTool.
 val catalogParityDir = layout.buildDirectory.dir("catalog-parity")
 
 fun registerCatalogParity(

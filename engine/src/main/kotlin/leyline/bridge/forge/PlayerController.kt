@@ -2,6 +2,7 @@ package leyline.bridge.forge
 
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
+import forge.StaticData
 import forge.ai.LobbyPlayerAi
 import forge.card.ColorSet
 import forge.card.GamePieceType
@@ -20,6 +21,7 @@ import forge.game.card.CardCollection
 import forge.game.card.CardCollectionView
 import forge.game.card.CardFactoryUtil
 import forge.game.card.CardLists
+import forge.game.card.CardUtil
 import forge.game.card.CardView
 import forge.game.combat.Combat
 import forge.game.cost.Cost
@@ -1881,13 +1883,26 @@ class PlayerController(
         params: MutableMap<String, Any>?,
     ): List<SpellAbility> = chooseModeForAbility(sa, spells.map { it as AbilitySub }.toMutableList(), num, num, false)
 
-    /** Forge's inherited validity loop re-asks after a rejected face; the re-ask tells the player why. */
+    /**
+     * Forge's validity loop: re-asks after a rejected face, and the re-ask tells the player why.
+     * It reads the face's printing from `StaticData` rather than through Forge's desktop model,
+     * which a core catalog load never initializes.
+     */
     override fun chooseCardName(
         sa: SpellAbility,
         cpp: Predicate<ICardFace>,
         valid: String,
         message: String,
-    ): String = cardNameInputGate.withValidityRetries { super.chooseCardName(sa, cpp, valid, message) }
+    ): String =
+        cardNameInputGate.withValidityRetries {
+            val host = sa.hostCard
+            generateSequence { chooseSingleCardFace(sa, message, cpp, host.name) }
+                .first { face ->
+                    val candidate = Card.fromPaperCard(StaticData.instance().commonCards.getCard(face.name), player)
+                    CardUtil.turnToRightFace(face.name, candidate)
+                    candidate.isValid(valid.split(",").toTypedArray(), host.controller, host, sa)
+                }.name
+        }
 
     /**
      * Inherited unrestricted input materializes the catalog and defaults through the GUI.

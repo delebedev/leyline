@@ -352,6 +352,12 @@ play-probe *args:
 play-probe-gate:
     just play-probe --cards-file data/offer-diff-pool/cards.txt --states-file data/offer-diff-pool/play-states.txt --card-catalog forge --known-gaps data/offer-diff-pool/play-known-gaps.txt
 
+# Output: engine/build/catalog-parity/. Each load runs in its own JVM.
+# Same fixed-seed frames after the FModel catalog load and the core-only load
+[group('test')]
+catalog-parity:
+    ./gradlew :engine:catalogParity --console=plain
+
 # --- Serve ---
 
 # default dev mode: local FD + local MD. Ports and paths come from leyline.toml

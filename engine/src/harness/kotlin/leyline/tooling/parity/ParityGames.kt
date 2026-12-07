@@ -8,31 +8,30 @@ import leyline.domain.service.MatchCoordinator
 import leyline.game.data.CardRepository
 import leyline.match.InProcessMatchRuntime
 import leyline.match.MatchRuntimeLaunch
+import leyline.tooling.headless.cancelActionReq
+import leyline.tooling.headless.clientMessage
+import leyline.tooling.headless.declareAttackersResp
+import leyline.tooling.headless.optionalActionResp
+import leyline.tooling.headless.performAction
+import leyline.tooling.headless.selectNResp
+import leyline.tooling.headless.selectTargetsResp
+import leyline.tooling.headless.submitAttackersReq
+import leyline.tooling.headless.submitBlockersReq
+import leyline.tooling.headless.submitTargetsReq
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AuthenticateRequest
-import wotc.mtgo.gre.external.messaging.Messages.CancelActionReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchDoorConnectRequest
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessage
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessageType
-import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
-import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
-import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersResp
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomStateType
 import wotc.mtgo.gre.external.messaging.Messages.MatchServiceToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
-import wotc.mtgo.gre.external.messaging.Messages.OptionResponse
-import wotc.mtgo.gre.external.messaging.Messages.OptionalResp
-import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
-import wotc.mtgo.gre.external.messaging.Messages.SelectNResp
-import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsResp
-import wotc.mtgo.gre.external.messaging.Messages.Target
-import wotc.mtgo.gre.external.messaging.Messages.TargetSelection
 import java.io.File
 
 /** One fixed-seed game: decks by `data/decks` basename, or a puzzle from `data/puzzles`. */
@@ -260,28 +259,33 @@ internal class ScriptedSeat {
         return decide(prompt).also { lastPrompt = prompt.type }
     }
 
-    private fun reply(
+    /** Addresses a ProtoDsl message to [prompt]: seat 1, its game state and message id. */
+    private fun answer(
         prompt: GREToClientMessage,
-        type: ClientMessageType,
-    ) = ClientToGREMessage
-        .newBuilder()
-        .setSystemSeatId(1)
-        .setType(type)
-        .setGameStateId(prompt.gameStateId)
-        .setRespId(prompt.msgId)
+        message: ClientToGREMessage,
+    ): ClientToGREMessage =
+        message
+            .toBuilder()
+            .setSystemSeatId(1)
+            .setGameStateId(prompt.gameStateId)
+            .setRespId(prompt.msgId)
+            .build()
 
     private fun backOut(prompt: GREToClientMessage): ClientToGREMessage {
         backedOut.add(lastCast)
-        return reply(prompt, ClientMessageType.CancelActionReq_097b).setCancelActionReq(CancelActionReq.newBuilder()).build()
+        return answer(prompt, cancelActionReq())
     }
 
     @Suppress("CyclomaticComplexMethod")
     private fun decide(prompt: GREToClientMessage): ClientToGREMessage =
         when (prompt.type) {
             GREMessageType.MulliganReq_aa0d ->
-                reply(prompt, ClientMessageType.MulliganResp_097b)
-                    .setMulliganResp(MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand))
-                    .build()
+                answer(
+                    prompt,
+                    clientMessage(ClientMessageType.MulliganResp_097b) {
+                        setMulliganResp(MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand))
+                    },
+                )
             GREMessageType.ActionsAvailableReq_695e -> {
                 val actions = prompt.actionsAvailableReq.actionsList
                 val land = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
@@ -293,38 +297,20 @@ internal class ScriptedSeat {
                         cast != null -> cast.also { lastCast = it.grpId }
                         else -> pass.also { backedOut.clear() }
                     }
-                reply(
-                    prompt,
-                    ClientMessageType.PerformActionResp_097b,
-                ).setPerformActionResp(PerformActionResp.newBuilder().addActions(pick)).build()
+                answer(prompt, performAction(pick))
             }
             GREMessageType.DeclareAttackersReq_695e ->
                 if (lastPrompt == GREMessageType.DeclareAttackersReq_695e) {
-                    reply(prompt, ClientMessageType.SubmitAttackersReq).build()
+                    answer(prompt, submitAttackersReq())
                 } else {
-                    reply(prompt, ClientMessageType.DeclareAttackersResp_097b)
-                        .setDeclareAttackersResp(
-                            DeclareAttackersResp
-                                .newBuilder()
-                                .setAutoDeclare(true)
-                                .setAutoDeclareDamageRecipient(
-                                    DamageRecipient.newBuilder().setType(DamageRecType.Player_a0e5).setPlayerSystemSeatId(2),
-                                ),
-                        ).build()
+                    answer(prompt, declareAttackersResp(autoDeclare = true, autoDeclareTarget = 2))
                 }
-            GREMessageType.DeclareBlockersReq_695e -> reply(prompt, ClientMessageType.SubmitBlockersReq).build()
-            GREMessageType.SelectNreq ->
-                reply(prompt, ClientMessageType.SelectNresp)
-                    .setSelectNResp(SelectNResp.newBuilder().addAllIds(prompt.selectNReq.idsList.take(maxOf(prompt.selectNReq.minSel, 0))))
-                    .build()
-            GREMessageType.OptionalActionMessage_695e ->
-                reply(
-                    prompt,
-                    ClientMessageType.OptionalActionResp,
-                ).setOptionalResp(OptionalResp.newBuilder().setResponse(OptionResponse.CancelNo)).build()
+            GREMessageType.DeclareBlockersReq_695e -> answer(prompt, submitBlockersReq())
+            GREMessageType.SelectNreq -> answer(prompt, selectNResp(prompt.selectNReq.idsList.take(maxOf(prompt.selectNReq.minSel, 0))))
+            GREMessageType.OptionalActionMessage_695e -> answer(prompt, optionalActionResp(accept = false))
             GREMessageType.SelectTargetsReq_695e -> targets(prompt)
             GREMessageType.PayCostsReq_695e, GREMessageType.CastingTimeOptionsReq_695e -> backOut(prompt)
-            else -> reply(prompt, ClientMessageType.ConcedeReq_097b).build()
+            else -> answer(prompt, clientMessage(ClientMessageType.ConcedeReq_097b))
         }
 
     private fun targets(prompt: GREToClientMessage): ClientToGREMessage {
@@ -332,30 +318,25 @@ internal class ScriptedSeat {
         val groups = prompt.selectTargetsReq.targetsList
         val open =
             groups.firstOrNull {
-                it.selectedTargets < maxOf(it.minTargets, 1) &&
-                    it.targetsList.any { t ->
-                        t.legalAction == select
-                    }
+                it.selectedTargets < maxOf(it.minTargets, 1) && it.targetsList.any { t -> t.legalAction == select }
             }
-        if (open == null) {
-            return if (groups.any { it.selectedTargets < it.minTargets }) {
-                backOut(
+        return when {
+            open != null ->
+                answer(
                     prompt,
+                    selectTargetsResp(
+                        listOf(
+                            open.targetsList
+                                .first {
+                                    it.legalAction == select
+                                }.targetInstanceId,
+                        ),
+                        open.targetIdx,
+                    ),
                 )
-            } else {
-                reply(prompt, ClientMessageType.SubmitTargetsReq).build()
-            }
+            groups.any { it.selectedTargets < it.minTargets } -> backOut(prompt)
+            else -> answer(prompt, submitTargetsReq())
         }
-        val target = open.targetsList.first { it.legalAction == select }
-        return reply(prompt, ClientMessageType.SelectTargetsResp_097b)
-            .setSelectTargetsResp(
-                SelectTargetsResp.newBuilder().setTarget(
-                    TargetSelection
-                        .newBuilder()
-                        .setTargetIdx(open.targetIdx)
-                        .addTargets(Target.newBuilder().setTargetInstanceId(target.targetInstanceId).setLegalAction(select)),
-                ),
-            ).build()
     }
 
     private companion object {
