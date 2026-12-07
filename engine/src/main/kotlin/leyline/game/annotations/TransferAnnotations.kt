@@ -345,26 +345,32 @@ object TransferAnnotations {
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
     ): List<AnnotationInfo> {
         val annotations = mutableListOf<AnnotationInfo>()
-        for ((i, mp) in payments.withIndex()) {
-            val landIid = idResolver(mp.sourceCardId)
-            val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(mp.sourceCardId))
-            emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, mp.tapsSource)
+        // One bracket per source: an activation that makes several mana (Sol Ring, Phyrexian Tower)
+        // is created, tapped and deleted once, with one ManaPaid per mana inside it.
+        val bySource = payments.withIndex().groupBy { it.value.sourceCardId }
+        for ((sourceCardId, sourcePayments) in bySource) {
+            val first = sourcePayments.first().value
+            val landIid = idResolver(sourceCardId)
+            val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(sourceCardId))
+            emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, first.tapsSource)
             annotations.add(
                 AnnotationBuilder.userActionTaken(
                     instanceId = manaAbilityIid,
                     seatId = seatId,
                     actionType = ActionType.ActivateMana,
-                    abilityGrpId = MechanicSourceProjection.paymentAbilityGrpId(mp, manaAbilityGrpIdResolver),
+                    abilityGrpId = MechanicSourceProjection.paymentAbilityGrpId(first, manaAbilityGrpIdResolver),
                 ),
             )
-            annotations.add(
-                AnnotationBuilder.manaPaid(
-                    spellInstanceId = spellIid,
-                    landInstanceId = landIid,
-                    manaId = i + MANA_ID_BASE,
-                    color = mp.color,
-                ),
-            )
+            for ((i, mp) in sourcePayments) {
+                annotations.add(
+                    AnnotationBuilder.manaPaid(
+                        spellInstanceId = spellIid,
+                        landInstanceId = landIid,
+                        manaId = i + MANA_ID_BASE,
+                        color = mp.color,
+                    ),
+                )
+            }
             annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
         }
         return annotations
@@ -440,30 +446,15 @@ object TransferAnnotations {
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
         stackInstanceResolver: (GameEvent.SpellCast) -> InstanceId? = { null },
     ): List<AnnotationInfo> {
-        val annotations = mutableListOf<AnnotationInfo>()
         val abilityIid = stackInstanceResolver(ev) ?: ev.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: idResolver(ev.cardId)
-        for ((i, mp) in ev.manaPayments.withIndex()) {
-            val landIid = idResolver(mp.sourceCardId)
-            val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(mp.sourceCardId))
-            emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, mp.tapsSource)
-            annotations.add(
-                AnnotationBuilder.userActionTaken(
-                    instanceId = manaAbilityIid,
-                    seatId = ev.seatId,
-                    actionType = ActionType.ActivateMana,
-                    abilityGrpId = MechanicSourceProjection.paymentAbilityGrpId(mp, manaAbilityGrpIdResolver),
-                ),
-            )
-            annotations.add(
-                AnnotationBuilder.manaPaid(
-                    spellInstanceId = abilityIid,
-                    landInstanceId = landIid,
-                    manaId = i + MANA_ID_BASE,
-                    color = mp.color,
-                ),
-            )
-            annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
-        }
+        val annotations =
+            manaPaymentAnnotations(
+                ev.manaPayments,
+                ev.seatId,
+                abilityIid,
+                idResolver,
+                manaAbilityGrpIdResolver,
+            ).toMutableList()
         annotations.add(
             AnnotationBuilder.userActionTaken(
                 instanceId = abilityIid,
