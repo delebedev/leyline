@@ -2,7 +2,6 @@ package leyline.game.mapping
 
 import forge.card.mana.ManaCost
 import forge.game.spellability.SpellAbility
-import leyline.bridge.ActionManaCosts
 import leyline.bridge.getPlayableManaAbilities
 import leyline.bridge.types.ManaColorMapping
 import leyline.game.state.AbilityRegistry
@@ -20,17 +19,25 @@ import forge.game.zone.ZoneType as ForgeZoneType
  * Preserve the client-visible mana details here: predictive ids start at 10,
  * snow sources carry `FromSnow`, mana ability ids match the tapped source, and
  * two-generic hybrid costs may be paid either by color or by two generic mana,
- * and two-colour hybrid costs by either of their colours. An unchosen X is left
+ * and two-colour hybrid costs by either of their colours. One activation makes [ManaSource.amount] mana of its
+ * one colour, so a source such as Gilded Lotus can pay several symbols; its
+ * auto-tap action states everything the activation makes. An activation that
+ * costs mana counts only the mana it makes beyond that cost. An unchosen X is left
  * out, so a plan pays the rest of the cost and the smallest legal X.
  */
 internal object ActionAutoTapSupport {
     private const val INITIAL_MANA_ID = 10
 
+    /** One way to activate a source: the mana ability, its colour and the mana one activation makes. */
     internal data class ManaSource(
         val instanceId: Int,
         val color: ManaColor,
         val abilityGrpId: Int,
         val fromSnow: Boolean,
+        /** The mana one activation gives the plan to spend: what it makes, less any mana its activation costs. */
+        val amount: Int = 1,
+        /** All the mana one activation makes; above [amount] when the activation itself costs mana. */
+        val produced: Int = amount,
     )
 
     /**
@@ -50,59 +57,8 @@ internal object ActionAutoTapSupport {
         manaCost: ManaCost,
         context: ActionBuildContext,
     ): AutoTapSolution? =
-        if (manaCost.any { ManaColorMapping.fromOrTwoGenericShard(it) != null || ManaColorMapping.fromTwoColorHybridShard(it) != null }) {
-            buildHybridAutoTapSolution(manaCost, context)
-        } else {
-            // An X still in the cost is chosen during payment; planningCost adds any minimum X.
-            build(ActionManaCosts.forgeManaCostToPairs(manaCost).filter { it.first != ManaColor.X }, context)
-        }
-
-    @Suppress("CyclomaticComplexMethod")
-    private fun build(
-        manaCost: List<Pair<ManaColor, Int>>,
-        context: ActionBuildContext,
-    ): AutoTapSolution? {
-        if (manaCost.isEmpty()) return null
-        val sources = collectManaSources(context)
-
-        val usedSourceInstanceIds = mutableSetOf<Int>()
-        val matched = mutableListOf<Pair<ManaSource, ManaColor>>()
-        val coloredReqs = manaCost.filter { it.first != ManaColor.Generic }
-        val genericReqs = manaCost.filter { it.first == ManaColor.Generic }
-
-        for ((reqColor, reqCount) in coloredReqs) {
-            var remaining = reqCount
-            for (src in sources) {
-                if (remaining <= 0) break
-                if (src.instanceId in usedSourceInstanceIds) continue
-                if (canPayRequirement(src, reqColor)) {
-                    usedSourceInstanceIds.add(src.instanceId)
-                    matched.add(src to src.color)
-                    remaining--
-                }
-            }
-            if (remaining > 0) return null
-        }
-
-        for ((_, reqCount) in genericReqs) {
-            var remaining = reqCount
-            for (src in sources) {
-                if (remaining <= 0) break
-                if (src.instanceId in usedSourceInstanceIds) continue
-                usedSourceInstanceIds.add(src.instanceId)
-                matched.add(src to src.color)
-                remaining--
-            }
-            if (remaining > 0) return null
-        }
-
-        return buildAutoTapSolution(matched)
-    }
-
-    private fun buildHybridAutoTapSolution(
-        manaCost: ManaCost,
-        context: ActionBuildContext,
-    ): AutoTapSolution? = planHybridPayment(manaCost, collectManaSources(context))?.let(::buildAutoTapSolution)
+        // A cost that needs no source, such as {X} or Phyrexian symbols left to life, has no solution.
+        planPayment(manaCost, collectManaSources(context))?.takeIf { it.isNotEmpty() }?.let(::buildAutoTapSolution)
 
     /** One coloured or hybrid symbol: the colours that may pay it, and whether two generic mana may instead. */
     private data class SymbolRequirement(
@@ -130,80 +86,118 @@ internal object ActionAutoTapSupport {
     }
 
     /**
-     * Assigns whole source cards to a cost with hybrid symbols, or returns null when they cannot pay it.
+     * Chooses one activation per source card for [manaCost], or returns null when [sources] cannot pay it.
      *
-     * Each card pays one symbol. Only coloured and hybrid symbols are searched; generic mana is then taken
-     * from any unused cards. The search runs over distinct cards, never over a card's per-colour entries,
-     * takes cards in increasing order for identical consecutive symbols, and gives up at once when too few
-     * cards remain for the symbols still unpaid.
+     * Coloured and hybrid symbols are searched; generic mana is then taken from what the chosen
+     * activations have left, then from unused cards. A symbol is paid from an activation already chosen
+     * before a new card is tapped. The search runs over distinct cards, never over a card's per-colour
+     * entries, takes new cards in increasing order for identical consecutive symbols, and gives up at once
+     * when the mana still available is less than the symbols and generic mana still unpaid.
      */
-    internal fun planHybridPayment(
+    internal fun planPayment(
         manaCost: ManaCost,
         sources: List<ManaSource>,
-    ): List<Pair<ManaSource, ManaColor>>? {
+    ): List<ManaSource>? {
         val requirements = symbolRequirements(manaCost)
-        val cards = sources.groupBy { it.instanceId }.values.toList()
-        if (cards.size < requirements.size + manaCost.genericCost) return null
-        return HybridPaymentSearch(requirements, cards, manaCost.genericCost).run()
+        val cards = sources.groupBy { it.instanceId }.values.map { entries -> entries.sortedByDescending { it.amount } }
+        return PaymentSearch(requirements, cards, manaCost.genericCost).run()
     }
 
-    private class HybridPaymentSearch(
+    private class PaymentSearch(
         private val requirements: List<SymbolRequirement>,
         private val cards: List<List<ManaSource>>,
         private val generic: Int,
     ) {
-        private val used = BooleanArray(cards.size)
+        private val activation = arrayOfNulls<ManaSource>(cards.size)
+        private val left = IntArray(cards.size)
         private val chosen = IntArray(requirements.size) { -1 }
-        private val matched = mutableListOf<Pair<ManaSource, ManaColor>>()
-        private var unusedCount = cards.size
+        private val tapped = mutableListOf<Int>()
+        private val mostMana = IntArray(cards.size) { i -> cards[i].first().amount }
 
-        fun run(): List<Pair<ManaSource, ManaColor>>? = if (assign(0, 0)) matched else null
+        /** Mana still obtainable: what chosen activations have left plus the most each unused card can make. */
+        private var available = mostMana.sum()
+
+        fun run(): List<ManaSource>? = if (assign(0, 0)) tapped.map { checkNotNull(activation[it]) } else null
 
         private fun assign(
             index: Int,
             extraGeneric: Int,
         ): Boolean {
-            if (unusedCount < requirements.size - index + generic + extraGeneric) return false
+            if (available < requirements.size - index + generic + extraGeneric) return false
             if (index == requirements.size) return payGeneric(generic + extraGeneric)
             val requirement = requirements[index]
+            for (i in cards.indices) {
+                val current = activation[i] ?: continue
+                if (left[i] == 0 || !requirement.colors.any { canPayRequirement(current, it) }) continue
+                spend(i)
+                chosen[index] = -1
+                if (assign(index + 1, extraGeneric)) return true
+                unspend(i)
+            }
             val firstCard = if (index > 0 && requirements[index - 1] == requirement) chosen[index - 1] + 1 else 0
             for (i in firstCard until cards.size) {
-                if (used[i]) continue
-                val entry = cards[i].firstOrNull { src -> requirement.colors.any { canPayRequirement(src, it) } } ?: continue
-                take(i, entry)
-                chosen[index] = i
-                if (assign(index + 1, extraGeneric)) return true
-                release(i)
+                if (activation[i] != null) continue
+                for (entry in cards[i]) {
+                    if (!requirement.colors.any { canPayRequirement(entry, it) }) continue
+                    take(i, entry)
+                    chosen[index] = i
+                    if (assign(index + 1, extraGeneric)) return true
+                    release(i)
+                }
             }
             chosen[index] = -1
             // A two-generic hybrid may instead be paid with two generic mana.
             return requirement.orTwoGeneric && assign(index + 1, extraGeneric + 2)
         }
 
+        /** Leftover mana first, then new cards at their largest activation; [assign] ensured enough remains. */
         private fun payGeneric(needed: Int): Boolean {
             var remaining = needed
             for (i in cards.indices) {
-                if (remaining == 0) break
-                if (used[i]) continue
-                cards[i].first().let { take(i, it) }
-                remaining--
+                while (remaining > 0 && activation[i] != null && left[i] > 0) {
+                    spend(i)
+                    remaining--
+                }
             }
+            for (i in cards.indices) {
+                if (remaining <= 0) break
+                if (activation[i] != null) continue
+                take(i, cards[i].first())
+                remaining--
+                while (remaining > 0 && left[i] > 0) {
+                    spend(i)
+                    remaining--
+                }
+            }
+            check(remaining <= 0) { "generic mana exceeded the available mana the search checked" }
             return true
+        }
+
+        private fun spend(card: Int) {
+            left[card]--
+            available--
+        }
+
+        private fun unspend(card: Int) {
+            left[card]++
+            available++
         }
 
         private fun take(
             card: Int,
             entry: ManaSource,
         ) {
-            used[card] = true
-            unusedCount--
-            matched.add(entry to entry.color)
+            activation[card] = entry
+            left[card] = entry.amount - 1
+            available += left[card] - mostMana[card]
+            tapped.add(card)
         }
 
         private fun release(card: Int) {
-            matched.removeAt(matched.lastIndex)
-            unusedCount++
-            used[card] = false
+            tapped.removeAt(tapped.lastIndex)
+            available += mostMana[card] - left[card]
+            left[card] = 0
+            activation[card] = null
         }
     }
 
@@ -232,28 +226,38 @@ internal object ActionAutoTapSupport {
                             { context.cardData(context.grpId(it)) },
                             context::abilityRegistry,
                         )?.abilityGrpId ?: ActivatedActionEmitter.basicLandAbilityGrpId(card, sa)
+                // An activation that costs mana, such as Astrolabe's {1}, yields only what it makes beyond that.
+                val activationMana =
+                    sa.payCosts
+                        ?.totalMana
+                        ?.takeIf { !it.isNoCost }
+                        ?.cmc ?: 0
+                val produced = ActivatedActionEmitter.manaPerActivation(sa)
+                val amount = (produced - activationMana).coerceAtLeast(1)
                 for (color in colors) {
-                    sources.add(ManaSource(instanceId, color, abilityGrpId, fromSnow = card.type.isSnow))
+                    sources.add(
+                        ManaSource(instanceId, color, abilityGrpId, fromSnow = card.type.isSnow, amount = amount, produced = produced),
+                    )
                 }
             }
         }
         return sources
     }
 
-    private fun buildAutoTapSolution(matched: List<Pair<ManaSource, ManaColor>>): AutoTapSolution {
+    private fun buildAutoTapSolution(activations: List<ManaSource>): AutoTapSolution {
         val builder = AutoTapSolution.newBuilder()
         var manaIdCounter = INITIAL_MANA_ID
-        for ((src, payingColor) in matched) {
+        for (src in activations) {
             val manaId = manaIdCounter++
             val manaInfo =
                 ManaInfo
                     .newBuilder()
                     .setManaId(manaId)
-                    .setColor(payingColor)
+                    .setColor(src.color)
                     .setSrcInstanceId(src.instanceId)
                     .addSpecs(ManaInfo.Spec.newBuilder().setType(ManaSpecType.Predictive))
                     .setAbilityGrpId(src.abilityGrpId)
-                    .setCount(1)
+                    .setCount(src.produced)
             if (src.fromSnow) {
                 manaInfo.addSpecs(ManaInfo.Spec.newBuilder().setType(ManaSpecType.FromSnow))
             }

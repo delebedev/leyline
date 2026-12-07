@@ -1,5 +1,6 @@
 package leyline.board.mana
 
+import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -346,6 +347,113 @@ class LandManaTest :
                         .map { it.color to it.count } shouldBe mana
                 }
             }
+        }
+
+        // protocol: Activate_Mana.chosen-color-count
+        test("Gilded Lotus ActivateMana states all three mana on each colour option") {
+            TestCardRegistry.ensureCardRegistered("Gilded Lotus")
+            val board = startWithBoard { _, human, _ -> addCard("Gilded Lotus", human, ZoneType.Battlefield) }
+
+            val action =
+                ActionMapper
+                    .buildFromSnapshot(1, GsmSnapshot.capture(board.game, board.bridge, "test", 0), board.bridge)
+                    .ofType(ActionType.ActivateMana)
+                    .single()
+            val selection = action.manaSelectionsList.single()
+
+            assertSoftly {
+                action.manaPaymentOptionsList.map { it.manaList.single().count } shouldBe List(5) { 3 }
+                selection.selectionCount shouldBe 1
+                selection.optionsList.map { it.selectedColor to it.manaList.single().count } shouldBe
+                    action.manaPaymentOptionsList.map { it.manaList.single().color to 3 }
+            }
+        }
+
+        // Gilded Lotus makes three of one chosen colour; Sol Ring makes {C}{C}.
+        for ((source, spell, mana) in listOf(
+            Triple("Gilded Lotus", "Lightning Strike", ManaColor.Red_afc9 to 3),
+            Triple("Sol Ring", "Mind Stone", ManaColor.Colorless_afc9 to 2),
+        )) {
+            test("$spell is auto-tapped from one $source activation") {
+                TestCardRegistry.ensureCardRegistered(source)
+                val board =
+                    startWithBoard { _, human, _ ->
+                        addCard(source, human, ZoneType.Battlefield)
+                        addCard(spell, human, ZoneType.Hand)
+                    }
+
+                val cast =
+                    ActionMapper
+                        .buildFromSnapshot(1, GsmSnapshot.capture(board.game, board.bridge, "test", 0), board.bridge)
+                        .ofType(ActionType.Cast)
+                        .single()
+                val tap = cast.autoTapSolution.autoTapActionsList.single()
+
+                assertSoftly {
+                    tap.instanceId shouldBe
+                        board.instanceId(
+                            board.human.battlefield
+                                .card(source)
+                                .id,
+                        )
+                    tap.manaPaymentOption.manaList.map { it.color to it.count } shouldBe listOf(mana)
+                }
+            }
+        }
+
+        test("a source whose activation costs mana is auto-tapped with the land that pays that cost") {
+            TestCardRegistry.ensureCardRegistered("Astrolabe")
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Astrolabe", human, ZoneType.Battlefield)
+                    addCard("Island", human, ZoneType.Battlefield)
+                    addCard("Merfolk Looter", human, ZoneType.Hand)
+                }
+
+            val cast =
+                ActionMapper
+                    .buildFromSnapshot(1, GsmSnapshot.capture(board.game, board.bridge, "test", 0), board.bridge)
+                    .ofType(ActionType.Cast)
+                    .single()
+
+            val expected =
+                listOf("Astrolabe", "Island").map {
+                    board.instanceId(
+                        board.human.battlefield
+                            .card(it)
+                            .id,
+                    )
+                }
+            cast.autoTapSolution.autoTapActionsList
+                .map { it.instanceId }
+                .toSet() shouldBe expected.toSet()
+            cast.autoTapSolution.autoTapActionsList
+                .single { it.instanceId == expected.first() }
+                .manaPaymentOption.manaList
+                .single()
+                .count shouldBe 2
+        }
+
+        // protocol: Activate_Mana.chosen-color-count
+        test("Incubation Druid with a +1/+1 counter states three mana on each option") {
+            TestCardRegistry.ensureCardRegistered("Incubation Druid")
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Battlefield)
+                    addCard("Incubation Druid", human, ZoneType.Battlefield)
+                }
+            val druid = board.human.battlefield.card("Incubation Druid")
+            druid.setCounters(CounterEnumType.P1P1, 1)
+            druid.setSickness(false)
+
+            val action =
+                ActionMapper
+                    .buildFromSnapshot(1, GsmSnapshot.capture(board.game, board.bridge, "test", 0), board.bridge)
+                    .ofType(ActionType.ActivateMana)
+                    .single { it.instanceId == board.instanceId(druid.id) }
+
+            action.manaPaymentOptionsList.map { it.manaList.single().color to it.manaList.single().count } shouldBe
+                listOf(ManaColor.Green_afc9 to 3)
         }
 
         test("Cast action — manaCost, autoTapSolution with mana source details") {

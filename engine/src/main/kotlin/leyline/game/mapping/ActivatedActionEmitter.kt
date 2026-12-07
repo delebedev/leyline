@@ -258,6 +258,8 @@ internal object ActivatedActionEmitter {
                 return@mapNotNull ManaAction(actionBuilder.build(), abilityIndex, sa)
             }
 
+            // Each colour option of an "add N mana of any one color" ability carries all N mana.
+            val count = chosenColorAmount(sa)
             for ((idx, manaColor) in colors.withIndex()) {
                 val manaInfo =
                     ManaInfo
@@ -267,7 +269,7 @@ internal object ActivatedActionEmitter {
                         .setSrcInstanceId(instanceId)
                         .addSpecs(ManaInfo.Spec.newBuilder().setType(ManaSpecType.Predictive))
                         .setAbilityGrpId(abilityGrpId)
-                        .setCount(1)
+                        .setCount(count)
                 if (card.type.isSnow) {
                     manaInfo.addSpecs(ManaInfo.Spec.newBuilder().setType(ManaSpecType.FromSnow))
                 }
@@ -290,7 +292,7 @@ internal object ActivatedActionEmitter {
                             .newBuilder()
                             .setSelectedColor(manaColor)
                             .addMana(
-                                ManaColorCount.newBuilder().setColor(manaColor).setCount(1),
+                                ManaColorCount.newBuilder().setColor(manaColor).setCount(count),
                             ),
                     )
                 }
@@ -440,6 +442,28 @@ internal object ActivatedActionEmitter {
             }
         val amount = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa)
         return if (amount < 1) emptyList() else List(amount) { produced }.flatten()
+    }
+
+    /**
+     * How many mana of the one chosen color an activation makes, such as three for Gilded Lotus or for
+     * Incubation Druid with a +1/+1 counter. One for an ability that allocates its mana across colors.
+     */
+    private fun chosenColorAmount(sa: SpellAbility): Int {
+        if (sa.api != ApiType.ManaReflected && sa.manaPart?.isComboMana != false) return 1
+        return AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa).coerceAtLeast(1)
+    }
+
+    /**
+     * The mana one activation makes when it is all of one color: N for a chosen-color or fixed
+     * single-color ability, one otherwise, such as for a Signet's `{W}{B}`.
+     */
+    fun manaPerActivation(sa: SpellAbility): Int {
+        val fixed = fixedManaProduced(sa)
+        return when {
+            fixed.isEmpty() -> chosenColorAmount(sa)
+            fixed.distinct().size == 1 -> fixed.size
+            else -> 1
+        }
     }
 
     /** An unrestricted color choice publishes five colors, never generic or colorless mana. */
