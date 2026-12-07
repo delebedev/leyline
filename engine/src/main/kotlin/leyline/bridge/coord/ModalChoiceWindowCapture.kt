@@ -156,6 +156,7 @@ internal class ModalChoiceWindowCapture(
                 triggerModeChoice = sourceAbility.isTrigger && isModeChoice(request.route.semantic, sourceAbility),
                 activationModeChoice =
                     sourceAbility.isActivatedAbility &&
+                        !sourceAbility.isManaAbility() &&
                         sourceAbility === sourceAbility.rootAbility &&
                         isModeChoice(request.route.semantic, sourceAbility),
                 budget = ModeBudget.of(sourceAbility),
