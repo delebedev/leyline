@@ -631,7 +631,11 @@ private class ScenarioRun(
                 .firstOrNull {
                     it.actionType == ActionType.SpecialTurnFaceUp_add3 &&
                         it.instanceId == instanceId
-                } ?: error("$context no turn-face-up action for ${step.card} iid=$instanceId")
+                } ?: error(
+                "$context no turn-face-up action for ${step.card} iid=$instanceId; " +
+                    "turn=${harness.turn()} phase=${harness.phase()}; " +
+                    "actions=${harness.accumulator.actions?.actionsList.orEmpty().joinToString { actionSummary(it) }}",
+            )
         submitAction(action)
         require(!card.isFaceDown) {
             "$context turn-face-up action did not resolve; " +

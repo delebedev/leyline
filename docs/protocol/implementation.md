@@ -155,7 +155,7 @@ Rows are grouped by family and sorted by entity name.
 | [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `compat-only` |
 | [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `compat-only` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `QualificationKind`, `QualificationType` | `partial` |
-| [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `implemented` |
+| [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer` | `implemented` |
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
@@ -698,6 +698,14 @@ grouped by family, then by entity.
   - Leyline: sets `alternativeSourceZcid` to the permanent's own instance ID on
     every offer.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
+- **`compat`** — [Special_TurnFaceUp.offer](actions/Special_TurnFaceUp.md#Special_TurnFaceUp.offer), ordinary manifest
+  - Contract: `alternativeGrpId` names the per-card turn-face-up ability; the
+    ability that turns an ordinarily manifested creature card face up for its
+    mana cost is not known.
+  - Leyline: names the manifest dread ability (`351`) on that offer, as it
+    does for a manifest-dreaded card. A manifested card with morph gets a
+    second offer naming its own morph ability at its morph cost.
+  - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
 
 ### Designation exceptions
 
@@ -1201,6 +1209,13 @@ grouped by family, then by entity.
     megamorph. Its `isFacedown` object and `SpecialTurnFaceUp` offer carry
     the state.
   - Owner: `PersistentFeedBuilder`
+- **`compat`** — [Open points](annotations/FaceDown.md#open-points), manifest
+  - Contract: the ordinary manifest path's `REASON` and `abilityGrpId` are
+    unknown.
+  - Leyline: publishes no row for a permanent manifested by an effect other
+    than manifest dread. Its `isFacedown` object and `SpecialTurnFaceUp` offer
+    carry the state.
+  - Owner: `PersistentFeedBuilder`
 
 #### InstanceRevealedToOpponent
 
@@ -1358,6 +1373,17 @@ grouped by family, then by entity.
     `ReplacementEffect` row.
   - Owner: `PlayerController.confirmReplacementEffect`
 
+#### RemoveAbility
+
+- **`compat`** — [Open points](annotations/RemoveAbility.md#open-points), face-down permanent
+  - Contract: unknown whether a face-down permanent that loses its abilities
+    carries a row.
+  - Leyline: publishes the value `all` for a face-down permanent that loses
+    all abilities, and no row for one that loses named keywords, so the row
+    never names the hidden card's printed abilities. Grants older than the
+    removal leave the face-down object either way.
+  - Owner: `SnapshotCapture`, `StateMapper`
+
 #### ResolutionStart
 
 - **`diverges`** — [ResolutionStart.grpid](annotations/ResolutionStart.md#ResolutionStart.grpid)
@@ -1491,6 +1517,18 @@ grouped by family, then by entity.
     neither `TurnPermanent` nor the accepted `UserActionTaken`, as recorded
     under `Special_TurnFaceUp`.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
+- **`compat`** — [Disguise.envelope](mechanics/Disguise.md#Disguise.envelope), face-down permanent that loses its abilities
+  - Contract: a face-down disguised object carries exactly one
+    `uniqueAbilities` entry, `141939`; the branch where the permanent has lost
+    its abilities is not known.
+  - Leyline: omits the Ward {2} (`141939`) entry, as for a cloaked
+    permanent, while an all-abilities, all-nonmana or Ward removal applies.
+    Grants the removal does not hide still appear: grants newer than an
+    all-abilities removal, and grants of other keywords under a Ward-only
+    removal. It publishes `RemoveAbility` `all` for an
+    all-abilities removal and no row for a keyword removal, as recorded under
+    `RemoveAbility`.
+  - Owner: `ObjectMapper.buildFaceDownObject`
 
 #### EmpowerJace
 

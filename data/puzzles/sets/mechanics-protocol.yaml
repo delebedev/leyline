@@ -1237,6 +1237,42 @@ scenarios:
             - zone_contains: { side: ours, zone: battlefield, card: Centaur Courser }
             - battlefield_stats: { side: ours, card: Centaur Courser, power: 3, toughness: 3 }
             - stack_empty: true
+  - id: manifest-whisperwood-courser
+    puzzle: manifest-whisperwood-courser
+    web:
+      skip: Web runner does not yet activate this face-down action path.
+    run: let Whisperwood Elemental manifest Centaur Courser at the end step, then turn it face up for its mana cost
+    expect: Manifest resolves a face-down 2/2 and its creature turn-face-up action reveals Centaur Courser
+    steps:
+      - pass_until:
+          all:
+            - zone_count_at_least: { side: ours, zone: battlefield, count: 5 }
+            - stack_empty: true
+          max_passes: 8
+      - turn_face_up: Centaur Courser
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Centaur Courser }
+            - battlefield_stats: { side: ours, card: Centaur Courser, power: 3, toughness: 3 }
+            - stack_empty: true
+  - id: manifest-whisperwood-mystic
+    puzzle: manifest-whisperwood-mystic
+    web:
+      skip: Web runner does not yet activate this face-down action path.
+    run: let Whisperwood Elemental manifest Mystic of the Hidden Way at the end step, then turn it face up for its morph cost
+    expect: only the morph cost is affordable, and the morph turn-face-up action reveals Mystic of the Hidden Way
+    steps:
+      - pass_until:
+          all:
+            - zone_count_at_least: { side: ours, zone: battlefield, count: 5 }
+            - stack_empty: true
+          max_passes: 8
+      - turn_face_up: Mystic of the Hidden Way
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Mystic of the Hidden Way }
+            - battlefield_stats: { side: ours, card: Mystic of the Hidden Way, power: 3, toughness: 2 }
+            - stack_empty: true
   - id: cloak-cryptic-coat
     puzzle: cloak-cryptic-coat
     web:

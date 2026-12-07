@@ -1,0 +1,29 @@
+# Design Narrative
+# Mechanic: a manifested card with morph turns face up for its morph cost.
+# Forcing: Whisperwood Elemental's end-step trigger manifests Mystic of the Hidden Way; only {2}{U} is open,
+#   so the morph cost is the only affordable way up (its mana cost is {4}{U}).
+# AI behavior: the AI takes no action; the scenario ends in the human's end step.
+# Failure modes:
+#   PASS = the manifested 2/2 turns face up as a 3/2 Mystic of the Hidden Way.
+#   FAIL = no turn-face-up action was offered for the morph cost, or the card stayed face down.
+# Card roles:
+#   Whisperwood Elemental — manifests the top card of the library at the beginning of the end step.
+#   Mystic of the Hidden Way — top card with morph {2}{U}.
+# Protocol path: triggered Manifest, Library to Battlefield face down, SpecialTurnFaceUp action naming the morph ability.
+
+[metadata]
+Name:Manifest Whisperwood Mystic
+Goal:Demo
+Turns:3
+Difficulty:Easy
+Description:Whisperwood Elemental manifests Mystic of the Hidden Way; turn it face up for its morph cost.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main2
+HumanLife=20
+AILife=20
+
+humanbattlefield=Whisperwood Elemental;Island;Island;Island
+humanlibrary=Mystic of the Hidden Way;Plains;Plains
+ailibrary=Forest

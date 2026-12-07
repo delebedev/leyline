@@ -243,8 +243,13 @@ object ObjectMapper {
         val hasIntrinsicWard =
             when (cardSnap.faceDownKind) {
                 leyline.game.snapshot.FaceDownKind.Cloak, leyline.game.snapshot.FaceDownKind.Disguise -> true
-                leyline.game.snapshot.FaceDownKind.ManifestDread, leyline.game.snapshot.FaceDownKind.Morph, null -> false
-            }
+                leyline.game.snapshot.FaceDownKind.Manifest,
+                leyline.game.snapshot.FaceDownKind.ManifestDread,
+                leyline.game.snapshot.FaceDownKind.Morph,
+                null,
+                -> false
+            } &&
+                cardSnap.abilityRemovals.none { it.removesOwnKeyword("Ward") }
         return cardProto
             .buildFaceDownObjectInfo(cardSnap.grpId, hasIntrinsicWard, extrinsicKeywordGrpIds)
             .setInstanceId(instanceId)
@@ -350,7 +355,7 @@ object ObjectMapper {
                 ownerSeatId,
                 cardProto,
                 extrinsicKws,
-                grantedAbilitySnapshot[instanceId].orEmpty(),
+                cardSnap.survivingGrantedAbilities(grantedAbilitySnapshot[instanceId].orEmpty()),
                 withCombat = true,
             )
         }

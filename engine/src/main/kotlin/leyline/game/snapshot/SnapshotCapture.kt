@@ -623,17 +623,20 @@ object SnapshotCapture {
             }
 
         val emblem = EmblemSnapshot.capture(card, bridge)
+        // A face-down permanent's removals hide its grants but are never resolved against
+        // printed rows, which would name the hidden card's abilities.
         val abilityRemovals =
-            if (onBf && !card.isFaceDown) {
-                AbilityRemoval
-                    .read(card)
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { removals ->
-                        val printedRows = bridge.cardProto.staticAbilityGrpIds(grpId) + mergedState.componentAbilityGrpIds
-                        removals.map { it.resolvedAgainst(printedRows, bridge.cardRepository) }
-                    }.orEmpty()
-            } else {
-                emptyList()
+            when {
+                !onBf -> emptyList()
+                card.isFaceDown -> AbilityRemoval.read(card)
+                else ->
+                    AbilityRemoval
+                        .read(card)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { removals ->
+                            val printedRows = bridge.cardProto.staticAbilityGrpIds(grpId) + mergedState.componentAbilityGrpIds
+                            removals.map { it.resolvedAgainst(printedRows, bridge.cardRepository) }
+                        }.orEmpty()
             }
         return CardSnapshot(
             forgeCardId = ForgeCardId(card.id),

@@ -50,6 +50,13 @@ data class AbilityRemoval(
                 keyword != null && scope.names.any { sameKeyword(it, keyword) } && (cantHave || grantTimestamp < timestamp)
         }
 
+    /** Whether this removal hides the permanent's own nonmana keyword [keyword], whatever its timestamp. */
+    fun removesOwnKeyword(keyword: String): Boolean =
+        when (scope) {
+            Scope.All, Scope.NonMana -> true
+            is Scope.Keywords -> scope.names.any { sameKeyword(it, keyword) }
+        }
+
     /** This removal with the rows it hides among the permanent's printed and component [rows]. */
     fun resolvedAgainst(
         rows: List<Int>,
