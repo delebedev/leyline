@@ -1974,7 +1974,8 @@ exceptions in the same change.
 3. **Record only exceptions.** A statement the code meets needs no entry. A
    branch the code never produces is `absent`; a shape the contract rules out
    is `diverges`; a deliberate alternative is `compat`. Never delete a
-   protocol statement to clear an exception.
+   protocol statement to clear an exception. Name an exception's tracking
+   issue as `#<number>`, not a full URL; GitHub links the short form.
 4. **Cite proof where it exists.** Add `protocol: <ID>` to a test or
    conformance contract only when that check would fail if the statement were
    violated. Code reading is not proof; it leaves the statement uncovered.

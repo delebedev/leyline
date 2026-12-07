@@ -22,6 +22,10 @@ only inspects projected state, move it to Board. A `TierPlacementCheck`
 suppression requires `@Suppress("TierPlacementCheck")` plus a comment naming
 the loop behavior the rule cannot see.
 
+A session that inspects the stack or a step between actions sets
+`fullControl = true`; otherwise auto-pass carries the game on into the next
+step before the assertion runs.
+
 A `SessionTest` session and a headless acceptance scenario fail when a prompt
 hid or misfit a Forge option (`PromptOptionGap`), and report the gap before the
 failure it may have caused. A session that expects a gap, such as a client enum
@@ -83,7 +87,11 @@ local function or direct assertion.
 
 Session tests validate emitted streams by default. The sink runs every
 `InvariantCheck` on every message. A check's test cites the Contract
-statements the check enforces. Use `only(...)` to focus a unit test on one check, and
+statements the check enforces. A `// protocol:` line holds comma-separated
+statement IDs and nothing else, within the 140-column limit:
+`just protocol-docs-lint` stops reading at the first non-ID word and never
+reads a wrapped line, so split a long list over several `// protocol:` lines.
+Use `only(...)` to focus a unit test on one check, and
 `protocolFactsExcept(...)` with a reason only for a tracked limitation.
 
 For puzzle state limits and setup-action choices, read
@@ -134,5 +142,10 @@ already registered card into a live game; it returns
 - PR boundary: `just test-gate`
 
 Use dedicated acceptance and simclient tasks when those lanes change; the
-ordinary engine test task excludes them. Run engine detekt and ktlint before
-push; repository hooks enforce them at pre-push.
+ordinary engine test task excludes them, so `just test-one` on a
+`SimClientTag` class fails with "No tests found". Run one with
+`./gradlew :engine:testSimClient --tests <fully.qualified.Class>`. Run engine
+detekt and ktlint before push; repository hooks enforce them at pre-push.
+
+The console prints at most three lines of a failure. The full message and
+stack are in `engine/build/test-results/<task>/TEST-<fully.qualified.Class>.xml`.

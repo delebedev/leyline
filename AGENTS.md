@@ -52,6 +52,8 @@ just fmt          # apply Kotlin formatting (spotless/ktlint). Pre-push runs fmt
 
 **Worktrees need `just bootstrap` before anything else** — they don't share submodule checkouts, but forge jars are cached globally (`~/.cache/leyline/forge-m2/`) so `mvn install` is skipped if another worktree already built the same forge commit.
 
+**Set work aside as a `wip` commit or a `git diff --no-color` patch, never `git stash`:** every worktree of a clone shares one stash list, so a `pop` can apply another worktree's changes. Prove a test fails on the base in a throwaway `git worktree add --detach <path> <base>`.
+
 **Git hooks are repo-tracked.** `just bootstrap` installs them automatically unless the clone already has a custom hook path. Run `just hooks-install` to explicitly select the repository hooks.
 
 ## Testing

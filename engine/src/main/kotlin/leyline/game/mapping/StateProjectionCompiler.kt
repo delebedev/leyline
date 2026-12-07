@@ -564,7 +564,8 @@ object StateProjectionCompiler {
     /**
      * Whether [instanceId] was on the stack before this frame and is not after it, as when a cast is rolled
      * back after its targets were submitted. Its submitted-target fact then retires unannounced, since the
-     * client cannot resolve the ended id.
+     * client cannot resolve the ended id. The planned draft has already moved [editor]'s zone map to this frame,
+     * where an id that ended in it maps to Limbo, so only [prior] still records the stack.
      */
     private fun leftStack(
         instanceId: InstanceId,

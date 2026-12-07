@@ -28,7 +28,7 @@ Puzzle-backed deterministic acceptance tests for `MatchFlowHarness`.
 ## Scale cautions
 
 - If we start needing two `zone_contains` / `zone_not_contains` checks in the same block often, add an explicit list form like `all:` rather than relying on YAML duplicate-key tricks.
-- If `ability_index` starts to feel brittle, add label-based activation targeting before adding many more activated-ability scenarios.
+- `ability_index` counts the card's offered activations, so a change that adds or removes an offer shifts it and the scenario activates another ability without an error. Use `ability_grp_id` for `activate`; after an offer-filter change, check that each scenario using `ability_index` still picks the intended ability.
 - Keep optional-cost choice, modal choice, and payment selection distinct in YAML unless the game action is truly the same. They map to different prompt families in the live executor.
 - A set file becomes executable the moment it carries `steps`; runner-level opt-outs belong in suite metadata (`web: {skip: reason}`), not in a hand-maintained suite list.
 

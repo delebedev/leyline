@@ -405,6 +405,10 @@ catalog, then the mapping docs that describe the Forge callback to protocol
 prompt relation. Classifiers, builders, re-prompts, and response handlers
 consume the bound route rather than maintaining semantic lookup tables.
 
+`CardType.getAllCardTypes()` is a `HashMap` key set and iterates in hash order,
+not rules order. Effects such as `ChooseTypeEffect` pass its order through, so a
+prompt or test that needs a stable option order sorts the list itself.
+
 ## 10. Identity
 
 Forge card IDs are engine identity. Client instance IDs are protocol identity. Keep them separate.
