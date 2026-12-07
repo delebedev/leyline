@@ -32,10 +32,11 @@ class PuzzleGoalTargetsTest :
                                 p.extension == "pzl"
                             }.toList()
                     }.map { it to it.readText() } +
-                    Files
-                        .walk(root.resolve("engine/src/test"))
-                        .use { paths ->
-                            paths.filter { it.extension == "pzl" || it.extension == "kt" }.toList()
+                    listOf("test", "simClientTest", "forgeCatalogTest")
+                        .flatMap { sourceSet ->
+                            Files.walk(root.resolve("engine/src/$sourceSet")).use { paths ->
+                                paths.filter { it.extension == "pzl" || it.extension == "kt" }.toList()
+                            }
                         }.flatMap { path -> puzzleTexts(path.readText(), kotlin = path.extension == "kt").map { path to it } }
 
             puzzles.flatMap { (path, text) -> goalProblems(text).map { "${root.relativize(path)}: $it" } }.shouldBeEmpty()

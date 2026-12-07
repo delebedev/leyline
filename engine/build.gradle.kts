@@ -41,16 +41,31 @@ kotlin.target.compilations
     .getByName("harness")
     .associateWith(kotlin.target.compilations.getByName("main"))
 
-sourceSets.named("test") {
-    compileClasspath += harness.output
-    runtimeClasspath += harness.output
+// Kotest project config, tags and the assertion helpers that every engine test source set
+// shares. Kotest stays out of harness, so the harness JavaExec tools do not carry it.
+val testSupport = sourceSets.create("testSupport")
+
+// Spec source sets of the lanes that run outside the gate. Each lane compiles and
+// instantiates only its own specs, not every spec under src/test.
+val forgeCatalogTest = sourceSets.create("forgeCatalogTest")
+val simClientTest = sourceSets.create("simClientTest")
+simClientTest.resources.srcDir("src/test/resources")
+
+val testSourceSets = listOf(sourceSets.test.get(), forgeCatalogTest, simClientTest)
+
+// `detektTest` is the test lint entry point (`just lint`, the gate, the pre-push hook),
+// so it also covers the specs and support code outside src/test.
+tasks.named("detektTest") {
+    dependsOn("detektTestSupport", "detektForgeCatalogTest", "detektSimClientTest")
 }
 
-// Test also needs harness's `internal` declarations (e.g. MatchFlowHarness.drainSink),
+// Test source sets also need harness's `internal` declarations (e.g. MatchFlowHarness.drainSink),
 // same reason as the harness <-> main associate above.
-kotlin.target.compilations
-    .getByName("test")
-    .associateWith(kotlin.target.compilations.getByName("harness"))
+(listOf(testSupport) + testSourceSets).forEach { set ->
+    val compilation = kotlin.target.compilations.getByName(set.name)
+    compilation.associateWith(kotlin.target.compilations.getByName("harness"))
+    if (set != testSupport) compilation.associateWith(kotlin.target.compilations.getByName("testSupport"))
+}
 
 dependencies {
     implementation(platform(libs.netty.bom))
@@ -69,15 +84,15 @@ dependencies {
     api(libs.forge.ai)
     api(libs.forge.gui)
 
-    testImplementation(libs.kotest.runner)
-    testImplementation(libs.kotest.assertions)
+    "testSupportImplementation"(libs.kotest.runner)
+    "testSupportImplementation"(libs.kotest.assertions)
     testImplementation(libs.archunit)
     testImplementation(libs.kotlin.reflect)
     testImplementation(harness.output)
 }
 
 tasks.named<Test>("test") {
-    systemProperty("kotest.tags", "!SimClientTag & !AcceptanceTag & !ForgeCatalogTag")
+    systemProperty("kotest.tags", "!AcceptanceTag")
     systemProperty("leyline.content.root", rootProject.projectDir.absolutePath)
 }
 
@@ -95,12 +110,13 @@ val integrationForks =
 
 fun registerEngineTest(
     name: String,
+    specs: SourceSet = sourceSets.test.get(),
     configure: Test.() -> Unit,
 ) = tasks.register<Test>(name) {
     configureTestDefaults()
     systemProperty("leyline.content.root", rootProject.projectDir.absolutePath)
-    testClassesDirs = sourceSets["test"].output.classesDirs
-    classpath = sourceSets["test"].runtimeClasspath
+    testClassesDirs = specs.output.classesDirs
+    classpath = specs.runtimeClasspath
     configure()
 }
 
@@ -116,7 +132,7 @@ registerEngineTest("testBoard") {
 
 val testGate =
     registerEngineTest("testGate") {
-        systemProperty("kotest.tags", "(UnitTag | BoardTag) & !SimClientTag")
+        systemProperty("kotest.tags", "UnitTag | BoardTag")
         // Default 1: measured on the ARM CI runners, parallelism=4 made this step
         // 37-66% slower (283-345s at 1 vs 444/535s at 4) — no in-JVM parallel
         // headroom under job co-tenancy. Override with -PkotestParallelism for
@@ -126,14 +142,14 @@ val testGate =
 
 val testIntegration =
     registerEngineTest("testIntegration") {
-        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag & !ForgeCatalogTag")
+        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag")
         maxParallelForks = integrationForks
     }
 
 val testIntegrationStrict =
     registerEngineTest("testIntegrationStrict") {
         (project.findProperty("jfrFile") as String?)?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
-        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag & !ForgeCatalogTag")
+        systemProperty("kotest.tags", "IntegrationTag & !AcceptanceTag")
         maxParallelForks = integrationForks
         outputs.cacheIf { false }
         outputs.upToDateWhen { false }
@@ -147,11 +163,10 @@ listOf(tasks.named<Test>("test"), testIntegration, testIntegrationStrict).forEac
     }
 }
 
-registerEngineTest("testForgeCatalog") {
+registerEngineTest("testForgeCatalog", forgeCatalogTest) {
     systemProperty("kotest.tags", "ForgeCatalogTag")
     environment("LEYLINE_CARD_DB", rootProject.projectDir.absolutePath)
-    filter { includeTestsMatching("leyline.game.data.ForgeCatalog*ProbeTest") }
-    classpath = classpath.filter { !it.path.contains("/build/resources/test") && !it.name.contains("sqlite-jdbc") }
+    classpath = classpath.filter { !it.name.contains("sqlite-jdbc") }
     maxParallelForks = 1
     inputs.dir(rootProject.layout.projectDirectory.dir("forge/forge-gui/res/cardsfolder"))
     inputs.dir(rootProject.layout.projectDirectory.dir("forge/forge-gui/res/tokenscripts"))
@@ -168,7 +183,7 @@ registerEngineTest("testAcceptance") {
     inputs.dir(rootProject.layout.projectDirectory.dir("conformance/contracts"))
 }
 
-registerEngineTest("testSimClient") {
+registerEngineTest("testSimClient", simClientTest) {
     systemProperty("kotest.tags", "SimClientTag")
     systemProperty("kotest.framework.parallelism", (project.findProperty("kotestParallelism") as String? ?: "1"))
 }

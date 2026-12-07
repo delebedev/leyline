@@ -24,6 +24,21 @@ class TestLayoutCheckTest : FunSpec({
         rule.lint(code).shouldBeEmpty()
     }
 
+    test("flags a simclient lane spec outside its source set") {
+        val code = """
+            package leyline.tooling.simclient
+
+            object SimClientTag
+            class FooTest {
+                fun run() {
+                    tags(SimClientTag)
+                }
+            }
+            fun tags(tag: Any) {}
+        """.trimIndent()
+        rule.lint(code) shouldHaveSize 1
+    }
+
     test("flags board domain with session marker") {
         val code = """
             package leyline.board.actions

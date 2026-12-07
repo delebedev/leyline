@@ -289,8 +289,9 @@ protocol-docs-lint:
     # $ref_dir/uncovered.txt is the committed baseline of statements with no proof yet:
     # a statement must be covered or listed there, and a listed statement must still
     # exist and still be uncovered. PROTOCOL_UNCOVERED_WRITE=1 rewrites the baseline.
+    # Test source sets: src/test plus the lane sets such as src/simClientTest.
     baseline="$ref_dir/uncovered.txt"
-    awk -F'\t' '$2 ~ /(^|\/)src\/test\// || $2 ~ /^conformance\// { print $1 }' "$work/cites" | sort -u > "$work/proved"
+    awk -F'\t' '$2 ~ /(^|\/)src\/([a-zA-Z]+Test|test[a-zA-Z]*)\// || $2 ~ /^conformance\// { print $1 }' "$work/cites" | sort -u > "$work/proved"
     sort -u "$work/def-ids" > "$work/all-ids"
     comm -23 "$work/all-ids" "$work/proved" > "$work/uncovered"
     total="$(grep -c . "$work/all-ids" || true)"

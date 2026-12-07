@@ -10,7 +10,7 @@ Operational guidance for tests under `engine/src/test/kotlin/leyline/`. Read
 | Unit | bare `FunSpec` + `UnitTag` | Pure values and deterministic policy; no game or harness |
 | Board | `BoardTest` (`BoardTag`) | Direct bridge, mapper, annotation, action, or snapshot behavior |
 | Integration | `SessionTest` (`IntegrationTag`) | A real `MatchSession` must drive priority, prompts, combat, or resolution |
-| Simclient | bare `FunSpec` + `SimClientTag` | Simclient runtime behavior |
+| Simclient | bare `FunSpec` + `SimClientTag` in `engine/src/simClientTest/` | Simclient runtime behavior |
 
 `BoardTest` supports several setup depths. Prefer `startWithBoard`; use
 `startPuzzleAtMain1` for a rules-valid puzzle state and `startGameAtMain1` only
@@ -62,7 +62,10 @@ covers, never for the fix, the branch, or the report that prompted it.
 
 ## Use the existing harness surface
 
-Test-only helpers live under `engine/src/test/kotlin/leyline/testkit/`.
+Test-only helpers live under `engine/src/test/kotlin/leyline/testkit/`;
+those the simclient and Forge catalog specs also use (`HeadlessAliases`,
+`MessageWalk`, `TestExtensions`) live under
+`engine/src/testSupport/kotlin/leyline/testkit/`.
 Shared headless runtime code lives under
 `engine/src/harness/kotlin/leyline/tooling/headless/`; tests import its aliases
 from `leyline.testkit` where provided.
@@ -150,9 +153,13 @@ already registered card into a live game; it returns
 - PR boundary: `just test-gate`
 
 Use dedicated acceptance and simclient tasks when those lanes change; the
-ordinary engine test task excludes them, so `just test-one` on a
-`SimClientTag` class fails with "No tests found". Run one with
-`./gradlew :engine:testSimClient --tests <fully.qualified.Class>`. Run engine
+ordinary engine test task excludes them. Simclient specs live in
+`engine/src/simClientTest/` and Forge catalog probes in
+`engine/src/forgeCatalogTest/`, each lane compiling only its own specs; `just
+test-one` does not find them. Run one with
+`./gradlew :engine:testSimClient --tests <fully.qualified.Class>` or
+`:engine:testForgeCatalog`. Kotest's project config and the tags live in
+`engine/src/testSupport/`. Run engine
 detekt and ktlint before push; repository hooks enforce them at pre-push.
 
 The console prints at most three lines of a failure. The full message and
