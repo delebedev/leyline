@@ -47,8 +47,8 @@ internal object UnclassifiedEntityChoicePolicy {
         showable: List<Boolean>,
         selectable: List<Boolean>,
     ): Disposition? {
+        if (!applies(request)) return null
         val unclassified = request.route is ResolvedPromptRoute.UnclassifiedEntityChoice
-        if (!unclassified && !isUnnamedGenericEntityChoice(request)) return null
         require(showable.size == request.options.size && selectable.size == request.options.size) {
             "Every option needs a showable and selectable flag"
         }
@@ -72,6 +72,10 @@ internal object UnclassifiedEntityChoicePolicy {
         }
         return Disposition.Automatic(shown + hidden.take(required - shown.size), rule, hidden)
     }
+
+    /** Whether [request] is a choice this policy decides, rather than one with a typed route. */
+    fun applies(request: PromptRequest): Boolean =
+        request.route is ResolvedPromptRoute.UnclassifiedEntityChoice || isUnnamedGenericEntityChoice(request)
 
     /** A generic entity choice that no typed route or [leyline.bridge.handoff.AutomaticAnswerRule] covers. */
     private fun isUnnamedGenericEntityChoice(request: PromptRequest): Boolean {

@@ -1231,6 +1231,8 @@ class TargetingCoordinator(
         options: List<GameEntity>,
         optional: Boolean,
     ): List<Int>? {
+        if (!UnclassifiedEntityChoicePolicy.applies(request)) return null
+        chooseOutsideGameCards(request, options)?.let { return it }
         val disposition =
             UnclassifiedEntityChoicePolicy.decide(
                 request,
@@ -1238,7 +1240,6 @@ class TargetingCoordinator(
                 showable = options.map { it.isShowableToChooser() },
                 selectable = options.map { !it.isSectionHeader() },
             ) ?: return null
-        chooseOutsideGameCards(request, options)?.let { return it }
         return when (disposition) {
             is UnclassifiedEntityChoicePolicy.Disposition.Automatic -> {
                 val rule = disposition.rule
@@ -1293,11 +1294,6 @@ class TargetingCoordinator(
         val max = request.max.coerceIn(0, options.size)
         val min = request.min.coerceIn(0, max)
         if (max == 0) return emptyList()
-        // Like the dungeon choice, name the resolving stack object: a trigger by its ability.
-        val stack =
-            (options.first() as Card)
-                .game.stack
-                .firstOrNull()
         val chosen =
             bridge
                 .requestStaticChoice(
@@ -1309,8 +1305,9 @@ class TargetingCoordinator(
                         max = max,
                         route = PromptRouteResolver.resolve(PromptSemantic.OutsideGameCardChoice),
                         staticOptionIds = grpIds,
-                        sourceEntityId = request.sourceEntityId ?: stack?.sourceCard?.id,
-                        forgeAbilityId = stack?.takeUnless { it.isSpell }?.spellAbility?.id ?: 0,
+                        // Like the dungeon choice, name the resolving stack object: an ability by its instance.
+                        sourceEntityId = request.sourceEntityId ?: currentSourceEntityId()?.takeIf { it > 0 },
+                        forgeAbilityId = currentStackAbilityId(null) ?: 0,
                     ),
                 ).filter { it in options.indices }
                 .distinct()
