@@ -321,6 +321,19 @@ class DecklistTest :
                 listOf(DecklistEntry(DecklistSection.Main, 2, "Sol Ring"))
         }
 
+        test("a name that starts with a digit-grouped number is a card line, not a CSV row") {
+            parseDecklist("70,000 Light-Years from Home\n2 70,000 Light-Years from Home").entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 1, "70,000 Light-Years from Home"),
+                    DecklistEntry(DecklistSection.Main, 2, "70,000 Light-Years from Home"),
+                )
+            parseDecklist("4, Lightning Bolt\n1,\"70,000 Light-Years from Home\"").entries shouldBe
+                listOf(
+                    DecklistEntry(DecklistSection.Main, 4, "Lightning Bolt"),
+                    DecklistEntry(DecklistSection.Main, 1, "70,000 Light-Years from Home"),
+                )
+        }
+
         test("skips deck-name metadata and reads short sideboard markers") {
             val entries =
                 parseDecklist(
