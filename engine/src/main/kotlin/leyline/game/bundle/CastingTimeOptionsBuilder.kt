@@ -13,6 +13,7 @@ object CastingTimeOptionsBuilder {
     data class ModalOptionSpec(
         val grpId: Int,
         val cost: List<Pair<ManaColor, Int>> = emptyList(),
+        val weight: Int = 0,
     )
 
     /**
@@ -40,6 +41,7 @@ object CastingTimeOptionsBuilder {
         playerIdToPrompt: Int? = null,
         excludedOptions: List<ModalOptionSpec> = emptyList(),
         allowRepeat: Boolean = false,
+        weighted: Boolean = false,
     ): CastingTimeOptionsReq {
         val modalReq =
             ModalReq
@@ -48,16 +50,17 @@ object CastingTimeOptionsBuilder {
                 .setMinSel(minSel)
                 .setMaxSel(maxSel)
                 .setRepeatedSelectAllowed(allowRepeat)
+                .setIsWeighted(weighted)
         var modeCostId = 1
         for (option in modalOptions) {
-            val opt = ModalOption.newBuilder().setGrpId(option.grpId)
+            val opt = ModalOption.newBuilder().setGrpId(option.grpId).setWeight(option.weight)
             option.cost.forEach { (color, count) ->
                 opt.addModeCost(buildManaCost(color, count, modeCostId++))
             }
             modalReq.addModalOptions(opt)
         }
         for (option in excludedOptions) {
-            val opt = ModalOption.newBuilder().setGrpId(option.grpId)
+            val opt = ModalOption.newBuilder().setGrpId(option.grpId).setWeight(option.weight)
             option.cost.forEach { (color, count) ->
                 opt.addModeCost(buildManaCost(color, count, modeCostId++))
             }

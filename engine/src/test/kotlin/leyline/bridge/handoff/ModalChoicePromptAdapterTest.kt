@@ -183,6 +183,22 @@ class ModalChoicePromptAdapterTest :
             }
         }
 
+        test("a weighted choice offers each pick only the modes that still fit the budget") {
+            fun weighted(paw: String) = AbilitySub(ApiType.Charm, Card(7, null).also { it.name = "Host" }, null, mapOf("Pawprint" to paw))
+            val asked = mutableListOf<List<String>>()
+            val answers = ArrayDeque(listOf(listOf(1), listOf(0)))
+            val choices = listOf(weighted("2"), weighted("3"))
+
+            val result =
+                labelAdapter { request -> answers.removeFirst().also { asked += request.options } }
+                    .request(request().copy(min = 0, max = 5, allowRepeat = true), choices, choices[0].hostCard, weighted("5"))
+
+            assertSoftly {
+                result shouldBe listOf(choices[1], choices[0])
+                asked shouldBe listOf(listOf("one", "two"), listOf("one"))
+            }
+        }
+
         test("a label choice the player did not activate cannot be cancelled") {
             val asked = mutableListOf<PromptRequest>()
             val choices = listOf(handle(), handle())

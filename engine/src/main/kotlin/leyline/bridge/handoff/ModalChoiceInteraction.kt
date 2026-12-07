@@ -6,11 +6,12 @@ import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
-/** One modal option in the full Forge mode list. */
+/** One modal option in the full Forge mode list; [weight] is its share of a weighted choice's budget. */
 data class ModalChoiceOptionValue(
     val fullIndex: Int,
     val grpId: Int,
     val cost: List<Pair<ManaColor, Int>> = emptyList(),
+    val weight: Int = 0,
 )
 
 /** Immutable protocol input for one modal CastingTimeOptionsReq window. */
@@ -32,9 +33,12 @@ data class ModalChoiceWindowValue(
     val triggered: Boolean,
     val isVote: Boolean = false,
     val allowCancel: Boolean = !isVote,
+    /** Total weight the chosen modes may spend, such as a season's paw budget; null when the choice is unweighted. */
+    val budget: Int? = null,
 ) {
     init {
         require(min in 0..max)
+        require(budget == null || budget >= 0)
         require(allowRepeat || max <= possible.size)
         require(possible.map { it.grpId }.distinct().size == possible.size)
         require(possible.map { it.fullIndex }.distinct().size == possible.size)
@@ -94,4 +98,29 @@ interface ModalChoiceInteractionRuntime {
         sourceAbility: SpellAbility,
         timeoutMs: Long?,
     ): ModalChoiceInteractionResult
+}
+
+/**
+ * A choice whose modes each spend part of a budget, such as the paw points of a
+ * Bloomburrow season ("choose up to {P}{P}{P}{P}{P} worth of modes"). Forge
+ * states the budget as `Pawprint` on the charm and each mode's share as
+ * `Pawprint` on the mode, and refuses a mode once it no longer fits.
+ */
+object ModeBudget {
+    /** The budget [sourceAbility]'s modes spend, or null when its choice is unweighted. */
+    fun of(sourceAbility: SpellAbility): Int? =
+        sourceAbility
+            .getParam(
+                "Pawprint",
+            )?.let {
+                forge.game.ability.AbilityUtils
+                    .calculateAmount(sourceAbility.hostCard, it, sourceAbility)
+            }
+
+    /** [mode]'s share of the budget. */
+    fun weight(mode: AbilitySub): Int =
+        mode.getParam("Pawprint")?.let {
+            forge.game.ability.AbilityUtils
+                .calculateAmount(mode.hostCard, it, mode)
+        } ?: 0
 }

@@ -44,11 +44,19 @@ internal class ModalChoiceWindowMaterializer(
         val req =
             CastingTimeOptionsBuilder.buildModalCastingTimeOptionsReq(
                 parentGrpId = window.parentGrpId,
-                modalOptions = window.possible.map { option -> CastingTimeOptionsBuilder.ModalOptionSpec(option.grpId, option.cost) },
-                excludedOptions = window.excluded.map { option -> CastingTimeOptionsBuilder.ModalOptionSpec(option.grpId, option.cost) },
+                modalOptions =
+                    window.possible.map { option ->
+                        CastingTimeOptionsBuilder.ModalOptionSpec(option.grpId, option.cost, option.weight)
+                    },
+                excludedOptions =
+                    window.excluded.map { option ->
+                        CastingTimeOptionsBuilder.ModalOptionSpec(option.grpId, option.cost, option.weight)
+                    },
                 minSel = window.min,
-                maxSel = window.max,
+                // A weighted choice states its budget as the maximum: the chosen modes' weights sum to at most it.
+                maxSel = window.budget ?: window.max,
                 allowRepeat = window.allowRepeat,
+                weighted = window.budget != null,
                 sourceInstanceId = sourceInstanceId,
                 grpId = window.ctoGrpId,
                 ctoId = window.ctoId,

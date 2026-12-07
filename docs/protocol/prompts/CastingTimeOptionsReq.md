@@ -47,7 +47,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 | `playerIdToPrompt` | The choosing seat. |
 | `isRequired` | `true` on rows that must be answered: `Modal`, `ChooseX`, `ManaType`, `ChooseOrCost`, `Selection` and `Done`. Absent on optional cost rows. |
 | `manaCost` | The cost this row adds or, on `Done`, the cost without it. |
-| `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. |
+| `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. `repeatedSelectAllowed` lets the response name a mode more than once (CR 700.2d). A choice whose modes spend a budget, such as a Bloomburrow season's paw points, carries `isWeighted` and a `weight` on each option *(provisional)*. |
 | `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. |
 | `selectManaTypeReq` | `manaColors`, the ways to pay one symbol (for example `ManaColor_TwoGeneric` or a color), and `sourceId`. |
 | `selectNReq` | A [SelectNReq](SelectNReq.md)-shaped selection. `ChooseOrCost` uses `IdType_PromptParameterIndex` with one index per branch. `Selection` uses `SelectionContext_Resolution` with `OptionContext_ActivateCast` over instance IDs. |
@@ -66,7 +66,7 @@ correlated as in [the message stream](../stream/messages.md#Messages.resp-correl
 
 | Family | `castingTimeOptionsResp` payload |
 |---|---|
-| Modes | `castingTimeOptionResp` with `Modal` and `chooseModalResp.grpIds`, the chosen modes. An empty `chooseModalResp` chooses none. |
+| Modes | `castingTimeOptionResp` with `Modal` and `chooseModalResp.grpIds`, the chosen modes. An empty `chooseModalResp` chooses none. A mode chosen more than once is named once per choice. |
 | Optional cost | `castingTimeOptionResp` with the cost row's type and `ctoId` to pay the cost, or with `castingTimeOptionType=Done` alone to decline it. |
 | Value of X | `castingTimeOptionResp` with `ChooseX`, `ctoId` and `numericInputResp.numericInputValue`. |
 | Hybrid payment | `castingTimeOptionResps`: one entry per `ManaType` row, each with its `ctoId` and `selectManaTypeResp.manaColor`. |
@@ -140,6 +140,13 @@ abandon the cast or activation, or `UndoReq`.
   [CastingTimeOptionsReq.resp-done](#CastingTimeOptionsReq.resp-done).
 
 ## Open points
+
+- How is a choice whose modes spend a budget, such as a season's paw points,
+  presented? The schema has `isWeighted` and a per-option `weight`; no such
+  request has been seen. In particular, does `maxSel` on a weighted request
+  bound the chosen modes' summed weights (the budget) or their number? That is
+  the part of Leyline's inferred shape most likely to be wrong; see
+  [the implementation map](../implementation.md#castingtimeoptionsreq).
 
 - Which object, if any, does the `ctoId` in a mode choice's response name? It
   need not equal the `Modal` row's `ctoId`.
