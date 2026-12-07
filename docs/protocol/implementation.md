@@ -1521,9 +1521,11 @@ grouped by family, then by entity.
   - Contract: a face-down disguised object carries exactly one
     `uniqueAbilities` entry, `141939`; the branch where the permanent has lost
     its abilities is not known.
-  - Leyline: omits the Ward {2} entry, as for a cloaked permanent, while an
-    all-abilities, all-nonmana or Ward removal applies, so the object carries
-    no `uniqueAbilities` entry. It publishes `RemoveAbility` `all` for an
+  - Leyline: omits the Ward {2} (`141939`) entry, as for a cloaked
+    permanent, while an all-abilities, all-nonmana or Ward removal applies.
+    Grants the removal does not hide still appear: grants newer than an
+    all-abilities removal, and grants of other keywords under a Ward-only
+    removal. It publishes `RemoveAbility` `all` for an
     all-abilities removal and no row for a keyword removal, as recorded under
     `RemoveAbility`.
   - Owner: `ObjectMapper.buildFaceDownObject`
