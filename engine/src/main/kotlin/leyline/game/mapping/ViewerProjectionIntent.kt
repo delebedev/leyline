@@ -98,6 +98,11 @@ sealed interface ProjectionSupplement {
         val controllerSeatId: SeatId,
         val targetForgeCardIds: List<ForgeCardId>,
         val isActivatedAbility: Boolean = true,
+        /**
+         * Keep the ability listed in later states until Forge admits or abandons it, as a
+         * submitted target does; set by an activation's mode request.
+         */
+        val holdUntilAdmitted: Boolean = false,
     ) : ProjectionSupplement
 
     /** Copied spell visible on the client stack while Forge is choosing its new targets. */

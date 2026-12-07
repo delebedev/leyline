@@ -38,6 +38,11 @@ data class ModalChoiceWindowValue(
      * resolves. Its request carries no cancellation policy.
      */
     val triggerModeChoice: Boolean = false,
+    /**
+     * An activated ability's own mode choice, made while it is being put on the stack. Its
+     * request names the activation staged on the stack, as a trigger's does.
+     */
+    val activationModeChoice: Boolean = false,
     /** Total weight the chosen modes may spend, such as a season's paw budget; null when the choice is unweighted. */
     val budget: Int? = null,
 ) {

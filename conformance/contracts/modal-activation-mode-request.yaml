@@ -1,0 +1,19 @@
+# protocol: CastingTimeOptionsReq.affected-object
+name: A modal activated ability's mode request names it on the stack
+scenario: {suite: modal-warmup, id: goblin-cratermaker-cancel}
+frames:
+  - id: staged
+    events:
+      - id: activation
+        type: Ability
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+  - id: mode-request
+    events:
+      - id: request
+        type: CastingTimeOptionsReq
+        lane: prompt
+        equals:
+          gameStateId: activation.gameStateId
+          'raw.castingTimeOptionsReq.castingTimeOptionReq[0].affectedId': activation.raw.instanceId

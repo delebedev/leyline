@@ -1960,6 +1960,7 @@ class BundleBuilder(
                         window.sourceForgeAbilityId
                             .takeIf { window.triggered && it != 0 }
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it) },
+                        stagedActivation(window),
                     ),
             )
         val frame = prepareViewerPromptProjection(game, counter, routes, intent)
@@ -1968,6 +1969,27 @@ class BundleBuilder(
             counter,
             { context -> modalChoiceWindows.prepare(context, window) },
             { it.materialization.bundle.messages },
+        )
+    }
+
+    /**
+     * An activated ability whose modes are being chosen is staged on the stack as the target
+     * request stages it, under the same identity, so its mode request, target request and
+     * admitted ability name one instance. It stays held until Forge admits or abandons it.
+     */
+    private fun stagedActivation(window: leyline.bridge.handoff.ModalChoiceWindowValue): ProjectionSupplement.PreStackAbility? {
+        if (!window.activationModeChoice || window.sourceForgeAbilityId == 0) return null
+        val card = bridge.findCard(window.sourceForgeCardId) ?: return null
+        val ownerSeat = bridge.seatOf(card.owner) ?: return null
+        return ProjectionSupplement.PreStackAbility(
+            forgeAbilityId = window.sourceForgeAbilityId,
+            sourceForgeCardId = window.sourceForgeCardId,
+            abilityGrpId = window.parentGrpId,
+            sourceCardGrpId = window.sourceCardGrpId,
+            ownerSeatId = ownerSeat,
+            controllerSeatId = bridge.seatOf(card.controller) ?: ownerSeat,
+            holdUntilAdmitted = true,
+            targetForgeCardIds = emptyList(),
         )
     }
 

@@ -409,7 +409,7 @@ object StateProjectionCompiler {
                     ) {
                         null
                     } else {
-                        priorCursor.pendingSubmittedTargets
+                        priorCursor.pendingSubmittedTargets ?: stagedActivationHold(viewer, editor)
                     },
             )
         return viewerSeatId to
@@ -652,10 +652,11 @@ object StateProjectionCompiler {
                             supplement.seatId,
                             supplement.version,
                         )
-                    check(prior.viewerCursors[SeatId(input.viewingSeatId)]?.pendingSubmittedTargets == expected) {
+                    val pending = prior.viewerCursors[SeatId(input.viewingSeatId)]?.pendingSubmittedTargets
+                    check(pending?.copy(targetsSubmitted = true) == expected) {
                         "Submitted-target fact does not match the prior viewer cursor"
                     }
-                    if (!leftStack(supplement.spellInstanceId, prior, editor)) {
+                    if (pending.targetsSubmitted && !leftStack(supplement.spellInstanceId, prior, editor)) {
                         annotations += AnnotationBuilder.playerSubmittedTargets(supplement.spellInstanceId, supplement.seatId)
                     }
                     submittedTargetsConsumed = true
@@ -815,6 +816,26 @@ object StateProjectionCompiler {
                     ),
             )
         }
+    }
+
+    /**
+     * An activation its mode request staged is held like a submitted target from that request
+     * on, so a cost choice after an untargeted mode keeps it listed; no targets are announced
+     * for it unless a target request submits some.
+     */
+    private fun stagedActivationHold(
+        viewer: ViewerInput,
+        editor: ProjectionState.Editor,
+    ): PendingSubmittedTargets? {
+        // Only the player's cursor is handed the submission that ends the hold.
+        if (viewer.role != ProjectionViewerRole.Player) return null
+        val staged =
+            viewer.intent.supplements
+                .filterIsInstance<ProjectionSupplement.PreStackAbility>()
+                .singleOrNull { it.holdUntilAdmitted } ?: return null
+        val instanceId =
+            editor.identities.peek(FrameIdResolver.triggerStackAbilityForgeId(staged.forgeAbilityId)) ?: return null
+        return PendingSubmittedTargets(instanceId, staged.controllerSeatId, version = 1, targetsSubmitted = false)
     }
 
     private fun aliasAdmittedStackAbilities(

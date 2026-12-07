@@ -219,8 +219,9 @@ internal class MatchModalChoiceRuntime(
     }
 
     /**
-     * A trigger whose mode prompt ends with no mode chosen never goes on the
-     * stack, so the instance the prompt staged must be retired. A chosen mode
+     * A trigger whose mode prompt ends with no mode chosen, or an activation
+     * cancelled at its mode request, never goes on the stack, so the instance
+     * the prompt staged must be retired. A chosen mode
      * keeps that instance through targeting to resolution; nothing to retire.
      */
     private fun cleanupReceipt(
@@ -228,7 +229,7 @@ internal class MatchModalChoiceRuntime(
         chosenOptionIndices: List<Int>,
     ): CleanupReceipt? =
         CleanupReceipt(pending.published.sourceInstanceId, pending.cut)
-            .takeIf { pending.value.triggered && chosenOptionIndices.isEmpty() }
+            .takeIf { (pending.value.triggered || pending.value.activationModeChoice) && chosenOptionIndices.isEmpty() }
 
     private fun queueCleanupLocked(receipt: CleanupReceipt) {
         val feed = owner.feed(owner.humanSeat)

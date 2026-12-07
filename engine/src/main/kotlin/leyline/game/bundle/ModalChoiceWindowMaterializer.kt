@@ -32,8 +32,9 @@ internal class ModalChoiceWindowMaterializer(
         window: ModalChoiceWindowValue,
     ): Prepared {
         val sourceCardInstanceId = context.requiredInstanceId(window.sourceForgeCardId, "ModalChoice source")
+        val staged = window.triggered || window.activationModeChoice
         val sourceInstanceId =
-            if (window.triggered) {
+            if (staged) {
                 context.requiredInstanceId(
                     FrameIdResolver.triggerStackAbilityForgeId(window.sourceForgeAbilityId),
                     "ModalChoice source",
@@ -102,9 +103,10 @@ internal class ModalChoiceWindowMaterializer(
     }
 
     /**
-     * Retires the trigger a mode prompt staged when no mode was chosen, so the
-     * trigger never goes on the stack: deletes it and lists [stack], the
-     * seat's current stack, without it. A trigger with a chosen mode keeps its
+     * Retires the ability a mode prompt staged when no mode was chosen (an
+     * unchosen trigger, or an activation cancelled at its mode request), so it
+     * never goes on the stack: deletes it and lists [stack], the seat's
+     * current stack, without it. An ability with a chosen mode keeps its
      * instance.
      */
     fun retireUnchosen(

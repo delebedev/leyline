@@ -3,6 +3,7 @@ package leyline.behavior.cards
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
@@ -176,12 +177,13 @@ class ActivatedAbilitySubmittedTargetsTest :
             val from = allMessages.size
             val source = human.battlefield.iid("Goblin Cratermaker")
             activateAbility("Goblin Cratermaker")
-            val mode =
-                allMessages
-                    .last { it.hasCastingTimeOptionsReq() }
+            val modeRequestAt = allMessages.indexOfLast { it.hasCastingTimeOptionsReq() }
+            val modeRow =
+                allMessages[modeRequestAt]
                     .castingTimeOptionsReq.castingTimeOptionReqList
                     .single()
-                    .modalReq.modalOptionsList
+            val mode =
+                modeRow.modalReq.modalOptionsList
                     .single()
                     .grpId
             respondModalChoice(listOf(mode))
@@ -196,13 +198,89 @@ class ActivatedAbilitySubmittedTargetsTest :
                     .filter { it.instanceId == ability }
                     .map { it.grpId }
                     .distinct()
+            val stackBeforeMode =
+                allMessages
+                    .take(modeRequestAt)
+                    .last { message ->
+                        message.hasGameStateMessage() &&
+                            message.gameStateMessage.zonesList.any { it.zoneId == ZoneIds.STACK }
+                    }.gameStateMessage.zonesList
+                    .single { it.zoneId == ZoneIds.STACK }
             assertSoftly {
+                // protocol: CastingTimeOptionsReq.affected-object
+                modeRow.affectedId shouldBe ability
+                modeRow.affectorId shouldBe ability
+                stackBeforeMode.objectInstanceIdsList shouldContain ability
                 requests.flatMap { it.targetsList }.map { it.targetingAbilityGrpId }.distinct() shouldContainExactly listOf(mode)
                 // The stack object is the activation, with its own grpId; only the target request names the mode.
                 abilityGrpIds.size shouldBe 1
                 abilityGrpIds.single() shouldNotBe mode
                 assertOneInstance(from, source, ability)
                 "Grizzly Bears" should beInGraveyardOf(ai)
+            }
+        }
+
+        session(
+            "an untargeted mode with a cost after it keeps the activation one stack object",
+            puzzle = board("Lobelia, Defender of Bag End;Ornithopter"),
+        ) {
+            val from = allMessages.size
+            val source = human.battlefield.iid("Lobelia, Defender of Bag End")
+            activateAbility("Lobelia, Defender of Bag End")
+            val modeRow =
+                allMessages
+                    .last { it.hasCastingTimeOptionsReq() }
+                    .castingTimeOptionsReq.castingTimeOptionReqList
+                    .single()
+            val ability = modeRow.affectedId
+            respondModalChoice(
+                listOf(
+                    modeRow.modalReq.modalOptionsList
+                        .last()
+                        .grpId,
+                ),
+            )
+            allMessages.last().hasPayCostsReq() shouldBe true
+            respondToEffectCost(listOf(human.battlefield.iid("Ornithopter")))
+            passUntilResolved(maxPasses = 4)
+
+            val states = states(from)
+            val untilResolved = states.takeWhile { state -> state.rows(AnnotationType.ResolutionStart).none { it.affectorId == ability } }
+            assertSoftly {
+                ability shouldNotBe source
+                states.flatMap { it.rows(AnnotationType.AbilityInstanceCreated) }.filter { it.affectorId == source }.flatMap {
+                    it.affectedIdsList
+                } shouldContainExactly listOf(ability)
+                untilResolved.flatMap { it.diffDeletedInstanceIdsList } shouldNotContain ability
+                states.flatMap { it.rows(AnnotationType.PlayerSubmittedTargets) }.shouldBeEmpty()
+                states.flatMap { it.rows(AnnotationType.ResolutionStart) }.map { it.affectorId } shouldContainExactly listOf(ability)
+                "Ornithopter" should beInGraveyardOf(human)
+            }
+        }
+
+        session(
+            "a cancel at the mode request retires the staged activation",
+            puzzle = board("Goblin Cratermaker;Mountain", aiBattlefield = "Grizzly Bears"),
+        ) {
+            val from = allMessages.size
+            activateAbility("Goblin Cratermaker")
+            val ability =
+                allMessages
+                    .last { it.hasCastingTimeOptionsReq() }
+                    .castingTimeOptionsReq.castingTimeOptionReqList
+                    .single()
+                    .affectedId
+            cancelAction()
+
+            val lastListing = states(from).last { state -> state.zonesList.any { it.zoneId == ZoneIds.STACK } }
+            assertSoftly {
+                ability shouldNotBe human.battlefield.iid("Goblin Cratermaker")
+                // The staged instance retires once Forge has taken the cancel and given priority back.
+                allMessages.drop(from).any { it.hasActionsAvailableReq() } shouldBe true
+                lastListing.zonesList.single { it.zoneId == ZoneIds.STACK }.objectInstanceIdsList shouldNotContain ability
+                states(from).flatMap { it.diffDeletedInstanceIdsList } shouldContain ability
+                "Grizzly Bears" should beOnBattlefieldOf(ai)
+                "Goblin Cratermaker" should beOnBattlefieldOf(human)
             }
         }
 
