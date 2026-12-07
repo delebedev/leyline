@@ -115,6 +115,45 @@ test-simclient:
 simclient-gate:
     cd "{{project_dir}}" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(paste -sd, data/simclient/simclient-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --known-gaps data/simclient/known-annotation-detail-keys.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
 
+# Plays the fixed-seed matrix (greedy policy, Forge catalog, every data/decks deck,
+# seed 1) on <base> in a temporary worktree and on the working tree, then lists
+# the games whose logs differ with the first differing message of each.
+# Exit 0: no game differs; 1: a game differs; 2: a run failed.
+# Output: engine/build/seed-diff/{base,head}/ and one log per run.
+# Games whose fixed-seed logs differ between <base> and the working tree
+[group('test')]
+seed-diff base="origin/main":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{project_dir}}"
+    sha=$(git rev-parse --verify "{{base}}^{commit}")
+    out="$PWD/engine/build/seed-diff"
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/leyline-seed-diff.XXXXXX")/base"
+    if [ -d "$out" ]; then trash "$out"; fi
+    mkdir -p "$out"
+    trap 'git worktree remove --force "$tree" >/dev/null 2>&1 || true; rmdir "$(dirname "$tree")" 2>/dev/null || true' EXIT
+    run() {
+        local dir="$1" name="$2"
+        local decks
+        decks=$(cd "$dir/data/decks" && ls *.txt | sed 's/\.txt$//' | paste -sd, -)
+        echo "seed-diff: playing the matrix on $name"
+        if ! (cd "$dir" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$decks" ./gradlew :engine:simclient --console=plain \
+            --args="--seeds 1 --policy greedy --card-catalog forge --max-turns 20 --continue-on-exception --no-exclude-cards-file --no-offer-diff --out-dir $out/$name") \
+            > "$out/$name.log" 2>&1; then
+            echo "seed-diff: the $name run failed; see $out/$name.log" >&2
+            exit 2
+        fi
+    }
+    echo "seed-diff: preparing $sha in $tree"
+    git worktree add --detach "$tree" "$sha" > "$out/base-setup.log" 2>&1
+    if ! (cd "$tree" && just bootstrap) >> "$out/base-setup.log" 2>&1; then
+        echo "seed-diff: preparing the base failed; see $out/base-setup.log" >&2
+        exit 2
+    fi
+    run "$tree" base
+    run "$PWD" head
+    python3 gradle/scripts/seed-diff.py "$out/base" "$out/head"
+
 # strict integration test for slice verification — bypasses gradle's test
 # build cache (which serves stale PASS results when forge jar inputs match
 # a prior cached run, hiding regressions across forge submodule pointer

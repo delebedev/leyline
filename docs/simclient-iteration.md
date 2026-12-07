@@ -537,12 +537,20 @@ depend on wall-clock time or thread scheduling:
 Forge applies the AI's parallel forced-attack checks in attacker order and
 orders simultaneous triggers deterministically, so neither depends on load.
 
-For a before/after comparison:
+Two runs of one commit give byte-identical game logs for the greedy policy on
+the Forge catalog, every `data/decks` deck at seed 1. Forge reports some
+simultaneous changes in an order that changes between JVM runs; the frame
+collector puts them in an order the game defines, and a seeded match draws its
+die roll from its own seed.
 
-- Run the base and the branch one after the other. Do not run another
-  simclient sweep, Gradle test task or other heavy JVM process at the same time.
-- Run the base twice and compare only rows that match across both base runs. A
-  row that differs between two base runs is noise, not a result of the change.
+`just seed-diff <base>` shows whether a change, such as a refactor, alters
+fixed-seed games. It plays that matrix on `<base>` (default `origin/main`) in
+a temporary worktree and then on the working tree, one after the other, and
+prints each game whose log differs with its first differing message. It exits
+0 when no game differs, 1 when one does and 2 when a run fails. Logs stay under
+`engine/build/seed-diff/`. Run it with no other simclient sweep, Gradle test
+task or heavy JVM process at the same time; the Forge AI on seat 2 still stops
+its searches on a wall-clock limit.
 
 ### Open work
 
