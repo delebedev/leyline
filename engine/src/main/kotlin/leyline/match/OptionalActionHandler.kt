@@ -41,8 +41,6 @@ class OptionalActionHandler(
             prompt.sourceId ?: "unknown",
         )
 
-        if (!bridge.cutCoordinator.submitOptionalAnswer(pending.interactionId, greMsg.gameStateId, accepted)) return false
-        bridge.prioritySignal.markPromptResolved()
-        return true
+        return bridge.cutCoordinator.submitOptionalAnswer(pending.interactionId, greMsg.gameStateId, accepted)
     }
 }

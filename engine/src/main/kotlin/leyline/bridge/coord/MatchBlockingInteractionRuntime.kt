@@ -117,7 +117,11 @@ internal class MatchBlockingInteractionRuntime(
                 feed.builder.generalOptionalInteractionBundle(planner, interaction)
             }
         return try {
-            (await(pending, timeoutMs) as Answer.Optional).accepted
+            val accepted = (await(pending, timeoutMs) as Answer.Optional).accepted
+            // Marked here, on the engine thread, so the next priority check always sees the answer;
+            // a mark from the session thread could land after that check.
+            owner.bridge.prioritySignal.markPromptResolved()
+            accepted
         } catch (_: TimeoutException) {
             defaultOnTimeout
         } finally {

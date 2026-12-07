@@ -90,7 +90,6 @@ internal class ActionPerformer(
                 if (action.actionType == ActionType.Cast && !accepted) return
                 if (accepted) bridge.cutCoordinator.recordAcceptedAction(counters.seatId, greMsg)
                 if (!bridge.cutCoordinator.submitOptionalAnswer(blocking.interactionId, clientGsId, accepted)) return
-                bridge.prioritySignal.markPromptResolved()
                 continuation.awaitHorizon(completedActionId)
                 return
             }
