@@ -70,13 +70,15 @@ private fun engineSettings() =
 
 private val runtimeMatchConfigs = RuntimeMatchConfigRegistry()
 
-private fun handler(registry: MatchRegistry) =
-    MatchHandler(
-        registry = registry,
-        engineSettings = engineSettings(),
-        cardRepository = TestCardRegistry.repo,
-        runtimeMatchConfigs = runtimeMatchConfigs,
-    )
+private fun handler(
+    registry: MatchRegistry,
+    settings: EngineSettings = engineSettings(),
+) = MatchHandler(
+    registry = registry,
+    engineSettings = settings,
+    cardRepository = TestCardRegistry.repo,
+    runtimeMatchConfigs = runtimeMatchConfigs,
+)
 
 private fun serviceMessage(
     type: ClientToMatchServiceMessageType,
@@ -159,6 +161,7 @@ private fun connectPair(
     gameVariant: String? = null,
     familiarFirst: Boolean = false,
     drainInitial: Boolean = true,
+    settings: EngineSettings = engineSettings(),
 ): Pair<EmbeddedChannel, EmbeddedChannel> {
     runtimeMatchConfigs.put(
         RuntimeMatchConfig(
@@ -168,8 +171,8 @@ private fun connectPair(
             gameVariant = gameVariant,
         ),
     )
-    val local = EmbeddedChannel(handler(registry))
-    val familiar = EmbeddedChannel(handler(registry))
+    val local = EmbeddedChannel(handler(registry, settings))
+    val familiar = EmbeddedChannel(handler(registry, settings))
 
     local.writeInbound(auth("local-player", 1))
     familiar.writeInbound(auth("local-player_Familiar", 2))
@@ -463,7 +466,16 @@ class MatchDoorMulliganFlowTest :
             TestCardRegistry.ensureCardRegistered("Leyline Axe")
             val registry = MatchRegistry()
             val matchId = "opening-hand-lifecycle-both-seats"
-            val (local, familiar) = connectPair(registry, matchId, deckList = "60 Leyline Axe", drainInitial = false)
+            // No land in either deck: seat 1 never gets a stop of its own, so the keep's drain plays
+            // the whole game to the first cleanup discard. Unpaced AI turns keep that drain short.
+            val (local, familiar) =
+                connectPair(
+                    registry,
+                    matchId,
+                    deckList = "60 Leyline Axe",
+                    drainInitial = false,
+                    settings = engineSettings().copy(aiSpeed = 0.0),
+                )
 
             try {
                 greOutbound(local)
