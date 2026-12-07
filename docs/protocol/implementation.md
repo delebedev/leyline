@@ -1103,6 +1103,13 @@ grouped by family, then by entity.
     source card, so every activation of one land or creature names the same
     instance ID for the whole game.
   - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`
+- **`diverges`** — [Lifecycle](annotations/AbilityInstanceCreated.md#lifecycle), stack branch of a modal triggered ability
+  - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
+    ability on the stack.
+  - Leyline: a modal triggered ability is put on the stack by the GSM before
+    its mode request without the row; the row comes in the GSM after the mode
+    is chosen.
+  - Owner: `ModalChoiceWindowMaterializer`
 
 #### AbilityWordActive
 
@@ -1408,10 +1415,8 @@ grouped by family, then by entity.
 - **`diverges`** — [PlayerSubmittedTargets.object-held](annotations/PlayerSubmittedTargets.md#PlayerSubmittedTargets.object-held) *(provisional statement)*
   - Contract: the named stack object exists once the GSM is applied.
   - Leyline: names a stack instance the same GSM deletes when a prepared
-    copy is cast (#1161), and an instance the stack no longer lists for a
-    dies trigger staged while a cost sacrifices its source (#1163), and the
-    staged instance of some targeted activations that the same GSM replaces
-    (#1165).
+    copy is cast (#1161), and the staged instance of some targeted
+    activations that the same GSM replaces (#1165).
   - Owner: `StateProjectionCompiler`, `InstanceIdRegistry`
 
 #### Qualification

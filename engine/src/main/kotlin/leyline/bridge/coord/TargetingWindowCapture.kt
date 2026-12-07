@@ -51,6 +51,9 @@ internal class TargetingWindowCapture(
                     ?.first
                 ?: 0
         val shape = targetShape(targetingAbility, abilityIdentity, sourceGrpId, defaultTargetingGrpId, request.isTriggeredAbility)
+        val triggerRoot = triggerRoot(request, targetingAbility)
+        val stackIdentity =
+            triggerRoot?.let { root -> root.hostCard?.let { owner.bridge.resolveAbilityIdentity(it, root) } } ?: abilityIdentity
         val castRoot = targetingAbility?.rootAbility
         val castAlternateCostGrpId =
             castRoot
@@ -96,14 +99,27 @@ internal class TargetingWindowCapture(
                     }
                 },
             isTriggeredAbility = request.isTriggeredAbility,
-            forgeAbilityId = targetingAbility?.id ?: request.forgeAbilityId,
+            forgeAbilityId = triggerRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId,
             isActivatedAbility = targetingAbility?.rootAbility?.isActivatedAbility == true,
-            stackAbilityGrpId = abilityIdentity?.abilityGrpId ?: 0,
+            stackAbilityGrpId = stackIdentity?.abilityGrpId ?: 0,
             castAlternateCostGrpId = castAlternateCostGrpId,
             castAbilityGrpId = if (SpellAbilityShapes.usesCostOnlyCastingOption(targetingAbility)) 0 else castAlternateCostGrpId,
             allowCancel = !(request.route is ResolvedPromptRoute.Targeting && request.isTriggeredAbility),
         )
     }
+
+    /**
+     * A trigger whose targets belong to a sub-ability, such as a chosen mode
+     * that Forge chains under the trigger, stays one stack object: the trigger
+     * itself, with its own grpId. Only the target request names the mode.
+     */
+    private fun triggerRoot(
+        request: PromptRequest,
+        targetingAbility: SpellAbility?,
+    ): SpellAbility? =
+        targetingAbility
+            ?.rootAbility
+            ?.takeIf { request.isTriggeredAbility && it !== targetingAbility && it.id != 0 }
 
     fun captureTransientSourceCard(
         value: TargetingWindowValue,

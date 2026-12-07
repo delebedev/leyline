@@ -262,26 +262,42 @@ class ModalETBFlowTest :
         }
 
         session(
-            "synthesized ability cleaned up after modal resolves",
+            "the mode-prompt ability leaves the stack when the trigger resolves",
             puzzleFile = "data/puzzles/modal-etb.pzl",
         ) {
             castSpellUntilCastingTimeOptionsReq("Trufflesnout")
+            val trigger =
+                allMessages
+                    .last { it.hasCastingTimeOptionsReq() }
+                    .castingTimeOptionsReq
+                    .getCastingTimeOptionReq(0)
+                    .affectedId
 
-            val msgs = after { respondModalChoice(listOf(lifeModeGrpId)) }.messages
-
-            val gsms = msgs.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val gsms =
+                after {
+                    respondModalChoice(
+                        listOf(lifeModeGrpId),
+                    )
+                }.messages.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
             gsms.shouldNotBeEmpty()
 
-            // Empty echoes don't count; cleanup must be an explicit stack-zone
-            // replacement or object deletion in the post-response batch.
-            val cleaned =
-                gsms.any { gs ->
-                    val stackZone = gs.zonesList.find { it.type == ZoneType.Stack }
-                    val stackExplicitlyEmpty = stackZone != null && stackZone.objectInstanceIdsList.isEmpty()
-                    val abilityDeleted = gs.diffDeletedInstanceIdsList.isNotEmpty()
-                    stackExplicitlyEmpty || abilityDeleted
+            // The ability the mode request names is the trigger itself: it resolves and
+            // is retired under that ID, and no later stack listing keeps it.
+            val resolution =
+                gsms.indexOfFirst { gs ->
+                    gs.annotationsList.any {
+                        AnnotationType.ResolutionStart in it.typeList &&
+                            it.affectorId == trigger
+                    }
                 }
-            cleaned shouldBe true
+            assertSoftly {
+                resolution shouldBeGreaterThan -1
+                gsms.any { trigger in it.diffDeletedInstanceIdsList } shouldBe true
+                gsms
+                    .mapNotNull { gs -> gs.zonesList.find { it.type == ZoneType.Stack }?.objectInstanceIdsList }
+                    .lastOrNull()
+                    ?.contains(trigger) shouldBe false
+            }
         }
 
         session("Charming Prince gain 3 life mode resolves", puzzleFile = "test-puzzles/prince-etb.pzl") {
