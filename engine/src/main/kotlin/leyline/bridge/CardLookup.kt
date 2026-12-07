@@ -142,14 +142,20 @@ fun getAllCastableAbilities(
 /** A card whose additional cost is a choice of options, such as "discard a card or pay {2}". */
 internal fun hasAdditionalCostChoice(card: Card): Boolean = card.keywords.any { it.original.startsWith("AlternateAdditionalCost") }
 
-/** [sa] followed by its alternative costs and cast permissions; one strictly cheaper in mana alone comes first. */
+/**
+ * [sa] followed by its alternative costs and cast permissions; one strictly cheaper in mana alone,
+ * with no spending restriction, comes first.
+ */
 private fun withAlternativeCosts(
     sa: SpellAbility,
     player: Player,
 ): List<SpellAbility> {
+    // A strictly cheaper mana-only alternative stands in for the printed cost, unless it restricts the
+    // mana that may pay it: Security Rhox's {R}{G} needs Treasure mana, so its printed cost stays first.
     val (priority, other) =
         GameActionUtil.getAlternativeCosts(sa, player, false).partition { altSa ->
-            sa.payCosts != null &&
+            !altSa.hasParam("ManaRestriction") &&
+                sa.payCosts != null &&
                 sa.payCosts.isOnlyManaCost &&
                 altSa.payCosts != null &&
                 altSa.payCosts.isOnlyManaCost &&
