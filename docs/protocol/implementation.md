@@ -928,6 +928,14 @@ grouped by family, then by entity.
   - Leyline: adds a `Cost` parameter of type `NonLocalizedString` when the
     optional action is paying a mana cost to prevent an effect.
   - Owner: `BlockingInteractionMaterializer`, `PlayerController.payCostToPreventEffect`
+- **`diverges`** — [OptionalActionMessage.source-card](prompts/OptionalActionMessage.md#OptionalActionMessage.source-card)
+  - Contract: the first `CardId` parameter equals `sourceId` when `sourceId`
+    names a card.
+  - Leyline: the command-zone request (prompt `144`) sets `sourceId` to the
+    commander it names, while its first `CardId` parameter is `0` as
+    `commander-parameters` requires. What that request's `sourceId`
+    identifies is an open point on the page.
+  - Owner: `BlockingInteractionMaterializer.commanderOptional`
 - **`diverges`** — [OptionalActionMessage.commander-accept](prompts/OptionalActionMessage.md#OptionalActionMessage.commander-accept)
   - Contract: accepting the request renames the recipient into the command
     zone.
