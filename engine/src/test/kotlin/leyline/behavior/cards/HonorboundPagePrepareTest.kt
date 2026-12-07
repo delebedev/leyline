@@ -4,7 +4,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -472,8 +472,9 @@ class HonorboundPagePrepareTest :
                 """.trimIndent(),
             turns = 3,
         ) {
-            // The session's stream checks cover the copy's lifecycle in this seat's view.
-            // protocol: ObjectIdChanged.orig-not-ended
+            // The stream checks reject a rename from an ended id; the assertions below cover
+            // the copy's stack listing and its resolution rename out of the stack.
+            // protocol: ObjectIdChanged.orig-not-ended, ObjectIdChanged.resolve-elsewhere-renames
             var wasPrepared = false
             passUntil(maxPasses = 30) {
                 val emeritus = ai.getZone(ZoneType.Battlefield).cards.firstOrNull { it.name == "Emeritus of Ideation" }
@@ -488,10 +489,31 @@ class HonorboundPagePrepareTest :
                     .filter { it.zoneId == ZoneIds.EXILE && it.ownerSeatId == 2 }
                     .map { it.grpId }
                     .toSet()
-            val stackedCopies =
+            val stackIds =
                 states
                     .flatMap { it.gameObjectsList }
                     .filter { it.zoneId == ZoneIds.STACK && it.grpId in copyGrpIds }
-            stackedCopies.shouldNotBeEmpty()
+                    .map { it.instanceId }
+                    .distinct()
+            stackIds shouldHaveSize 1
+            val stackId = stackIds.single()
+            val annotations = states.flatMap { it.annotationsList }
+
+            fun AnnotationInfo.int(key: String) = detailsList.firstOrNull { it.key == key }?.valueInt32List?.firstOrNull()
+
+            val rename =
+                annotations.singleOrNull {
+                    AnnotationType.ObjectIdChanged in it.typeList && it.int(DetailKeys.ORIG_ID) == stackId
+                }
+            assertSoftly {
+                rename.shouldNotBeNull()
+                val renamed = rename.int(DetailKeys.NEW_ID)
+                annotations.any { transfer ->
+                    AnnotationType.ZoneTransfer_af5a in transfer.typeList &&
+                        renamed in transfer.affectedIdsList &&
+                        transfer.int(DetailKeys.ZONE_SRC) == ZoneIds.STACK &&
+                        transfer.detailsList.any { it.key == DetailKeys.CATEGORY && it.valueStringList == listOf("Resolve") }
+                } shouldBe true
+            }
         }
     })
