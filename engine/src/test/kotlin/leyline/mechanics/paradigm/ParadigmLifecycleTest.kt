@@ -5,6 +5,8 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.MatchFlowHarness
@@ -68,6 +70,11 @@ class ParadigmLifecycleTest :
         session(
             "untargeted Paradigm original self-exiles, creates Main1 trigger, and casts copy for free",
             puzzle = GERMINATION_PUZZLE,
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1160: a later move renames the original from its ended id",
+                    InvariantCheck.ObjectIdChangedOrigin,
+                ),
         ) {
             resolveSpell("Germination Practicum").shouldBeTrue()
             human
