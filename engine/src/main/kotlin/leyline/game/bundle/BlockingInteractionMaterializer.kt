@@ -312,9 +312,9 @@ internal class BlockingInteractionMaterializer(
                 .addAllTimers(PlayerMapper.buildTimers())
                 .setUpdate(GameStateUpdate.Send)
         val cardId = interaction.sourceId ?: error("Commander optional interaction requires a source")
-        // The state before the prompt already moved a commander that died or was exiled: the prompt names the
-        // card where it now is. A commander a replacement asks about before it moves is shown in its destination
-        // under the prompt's own instance until the answer.
+        // The state before the prompt already moved a commander that died or was sacrificed: the prompt names the
+        // card where it now is. A commander asked about before it moves (exile, hand, library) is shown in its
+        // destination under the prompt's own instance until the answer.
         val moved =
             editor.identities
                 .getOrAlloc(cardId)
@@ -330,7 +330,7 @@ internal class BlockingInteractionMaterializer(
         val optional =
             OptionalActionMessage
                 .newBuilder()
-                .setSourceId(context.promptInstanceId)
+                .setSourceId(recipientId)
                 .addOptionalActionTypes(CardMechanicType.ZoneTransfer_a57f)
                 .addRecipientIds(recipientId)
                 .build()

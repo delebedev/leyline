@@ -7,13 +7,14 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.assertAccumulatorConsistent
+import leyline.testkit.detail
 import leyline.testkit.findZoneTransfer
 import leyline.testkit.lastGsmMatching
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardMechanicType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
@@ -87,17 +88,26 @@ class BrawlCommanderPromptSessionTest :
                 optionalGre.prompt.promptId shouldBe PromptIds.COMMANDER_RETURN_TO_COMMAND
                 optional.optionalActionTypesList shouldContain CardMechanicType.ZoneTransfer_a57f
                 optional.recipientIdsList shouldHaveSize 1
-                // The source names no object; the recipient is the card the death moved to the graveyard.
-                optional.sourceId shouldNotBe recipientId
+                // The prompt names the card the death moved to the graveyard.
+                optional.sourceId shouldBe recipientId
+                accumulator.objects.getValue(recipientId).zoneId shouldBe ZoneIds.P1_GRAVEYARD
                 optionalGre.prompt.parametersList.map { it.numberValue } shouldBe listOf(0, recipientId)
                 transfer.category shouldBe "SBA_Damage"
                 transfer.zoneSrc shouldBe ZoneIds.BATTLEFIELD
                 transfer.zoneDest shouldBe ZoneIds.P1_GRAVEYARD
                 human.getZone(ZoneType.Command).cards.count { it.name == commanderName } shouldBe 1
-                accumulator.objects
-                    .values
-                    .single { it.zoneId == ZoneIds.COMMAND }
-                    .instanceId shouldNotBe recipientId
+                val commandId =
+                    accumulator.objects.values
+                        .single { it.zoneId == ZoneIds.COMMAND }
+                        .instanceId
+                val move = messagesSince(beforeResolve).lastGsmMatching { it.findZoneTransfer(commandId) != null }
+                move.shouldNotBeNull()
+                val moveTransfer = move.findZoneTransfer(commandId).shouldNotBeNull()
+                moveTransfer.zoneSrc shouldBe ZoneIds.P1_GRAVEYARD
+                moveTransfer.zoneDest shouldBe ZoneIds.COMMAND
+                val rename = move.annotationsList.single { AnnotationType.ObjectIdChanged in it.typeList }
+                rename.detail("orig_id")?.getValueInt32(0) shouldBe recipientId
+                rename.detail("new_id")?.getValueInt32(0) shouldBe commandId
                 assertAccumulatorConsistent("after accepted commander return prompt")
             }
         }
@@ -169,6 +179,12 @@ class BrawlCommanderPromptSessionTest :
             val recipientId = optionalGre.optionalActionMessage.recipientIdsList.single()
             val transfer = promptMessages.lastGsmMatching { it.findZoneTransfer(recipientId) != null }?.findZoneTransfer(recipientId)
             transfer.shouldNotBeNull()
+            assertSoftly {
+                // Exile asks before the commander moves: the prompt shows it in exile under the prompt's own instance.
+                optionalGre.optionalActionMessage.sourceId shouldBe recipientId
+                accumulator.objects.getValue(recipientId).zoneId shouldBe ZoneIds.EXILE
+                optionalGre.prompt.parametersList.map { it.numberValue } shouldBe listOf(0, recipientId)
+            }
             respondToOptionalAction(accept = true)
 
             assertSoftly {
