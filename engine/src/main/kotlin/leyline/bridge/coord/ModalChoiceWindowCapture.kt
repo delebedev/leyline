@@ -154,6 +154,10 @@ internal class ModalChoiceWindowCapture(
                 isVote = request.route.semantic == PromptSemantic.VoteChoice,
                 allowCancel = mayCancel(request.route.semantic, sourceAbility),
                 triggerModeChoice = sourceAbility.isTrigger && isModeChoice(request.route.semantic, sourceAbility),
+                activationModeChoice =
+                    sourceAbility.isActivatedAbility &&
+                        sourceAbility === sourceAbility.rootAbility &&
+                        isModeChoice(request.route.semantic, sourceAbility),
                 budget = ModeBudget.of(sourceAbility),
             ),
             handlesByOptionIndex = possible.indices.associateWith(possible::get),

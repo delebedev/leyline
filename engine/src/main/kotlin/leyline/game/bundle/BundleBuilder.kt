@@ -1960,6 +1960,7 @@ class BundleBuilder(
                         window.sourceForgeAbilityId
                             .takeIf { window.triggered && it != 0 }
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it) },
+                        stagedActivation(game, window),
                     ),
             )
         val frame = prepareViewerPromptProjection(game, counter, routes, intent)
@@ -1968,6 +1969,32 @@ class BundleBuilder(
             counter,
             { context -> modalChoiceWindows.prepare(context, window) },
             { it.materialization.bundle.messages },
+        )
+    }
+
+    /**
+     * An activated ability whose modes are being chosen is staged on the stack as the target
+     * request stages it, under the same identity, so its mode request, target request and
+     * admitted ability name one instance.
+     */
+    private fun stagedActivation(
+        game: Game,
+        window: leyline.bridge.handoff.ModalChoiceWindowValue,
+    ): ProjectionSupplement.PreStackAbility? {
+        if (!window.activationModeChoice || window.sourceForgeAbilityId == 0) return null
+        val source =
+            bridge
+                .findCard(window.sourceForgeCardId)
+                ?.let { SnapshotCapture.captureBoundCard(it, game, bridge).snapshot }
+                ?: return null
+        return ProjectionSupplement.PreStackAbility(
+            forgeAbilityId = window.sourceForgeAbilityId,
+            sourceForgeCardId = window.sourceForgeCardId,
+            abilityGrpId = window.parentGrpId,
+            sourceCardGrpId = source.grpId,
+            ownerSeatId = source.owner,
+            controllerSeatId = source.controller,
+            targetForgeCardIds = emptyList(),
         )
     }
 

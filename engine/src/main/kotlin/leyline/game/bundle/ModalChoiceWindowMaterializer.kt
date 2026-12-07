@@ -32,8 +32,9 @@ internal class ModalChoiceWindowMaterializer(
         window: ModalChoiceWindowValue,
     ): Prepared {
         val sourceCardInstanceId = context.requiredInstanceId(window.sourceForgeCardId, "ModalChoice source")
+        val staged = window.triggered || window.activationModeChoice
         val sourceInstanceId =
-            if (window.triggered) {
+            if (staged) {
                 context.requiredInstanceId(
                     FrameIdResolver.triggerStackAbilityForgeId(window.sourceForgeAbilityId),
                     "ModalChoice source",
@@ -67,7 +68,7 @@ internal class ModalChoiceWindowMaterializer(
                 .toBuilder()
                 .setPendingMessageCount(1)
                 .also { builder ->
-                    if (window.triggered) stageOnStack(builder, window, sourceInstanceId, sourceCardInstanceId, context)
+                    if (staged) stageOnStack(builder, window, sourceInstanceId, sourceCardInstanceId, context)
                 }.build()
         val messages =
             listOf(
@@ -159,7 +160,7 @@ internal class ModalChoiceWindowMaterializer(
                     GameObjectInfo
                         .newBuilder()
                         .setInstanceId(instanceId)
-                        .setGrpId(window.ctoGrpId)
+                        .setGrpId(window.parentGrpId)
                         .setType(GameObjectType.Ability)
                         .setZoneId(ZoneIds.STACK)
                         .setVisibility(Visibility.Public)

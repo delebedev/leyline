@@ -228,7 +228,7 @@ internal class MatchModalChoiceRuntime(
         chosenOptionIndices: List<Int>,
     ): CleanupReceipt? =
         CleanupReceipt(pending.published.sourceInstanceId, pending.cut)
-            .takeIf { pending.value.triggered && chosenOptionIndices.isEmpty() }
+            .takeIf { (pending.value.triggered || pending.value.activationModeChoice) && chosenOptionIndices.isEmpty() }
 
     private fun queueCleanupLocked(receipt: CleanupReceipt) {
         val feed = owner.feed(owner.humanSeat)
