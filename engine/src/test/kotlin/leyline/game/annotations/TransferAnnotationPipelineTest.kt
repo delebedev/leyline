@@ -301,6 +301,62 @@ class TransferAnnotationPipelineTest :
             }
         }
 
+        // protocol: ManaPaid.color-value
+        for ((name, forgeColor, manaColor) in listOf(
+            Triple(
+                "white",
+                forge.card.MagicColor.WHITE
+                    .toInt(),
+                wotc.mtgo.gre.external.messaging.Messages.ManaColor.White_afc9,
+            ),
+            Triple(
+                "blue",
+                forge.card.MagicColor.BLUE
+                    .toInt(),
+                wotc.mtgo.gre.external.messaging.Messages.ManaColor.Blue_afc9,
+            ),
+            Triple(
+                "black",
+                forge.card.MagicColor.BLACK
+                    .toInt(),
+                wotc.mtgo.gre.external.messaging.Messages.ManaColor.Black_afc9,
+            ),
+            Triple(
+                "red",
+                forge.card.MagicColor.RED
+                    .toInt(),
+                wotc.mtgo.gre.external.messaging.Messages.ManaColor.Red_afc9,
+            ),
+            Triple(
+                "green",
+                forge.card.MagicColor.GREEN
+                    .toInt(),
+                wotc.mtgo.gre.external.messaging.Messages.ManaColor.Green_afc9,
+            ),
+            Triple("colorless", forge.card.mana.ManaAtom.COLORLESS, wotc.mtgo.gre.external.messaging.Messages.ManaColor.Colorless_afc9),
+        )) {
+            test("ManaPaid for $name mana carries the ManaColor value ${manaColor.number}") {
+                val ev =
+                    leyline.game.event.GameEvent.SpellCast(
+                        cardId = leyline.bridge.types.ForgeCardId(42),
+                        seatId = 1.sid,
+                        manaPayments =
+                            listOf(
+                                leyline.game.event.GameEvent
+                                    .ManaPayment(leyline.bridge.types.ForgeCardId(43), forgeColor),
+                            ),
+                    )
+                TransferAnnotations
+                    .castSpellEventAnnotations(
+                        ev,
+                        idResolver = { leyline.bridge.types.InstanceId(it.value) },
+                        manaAbilityGrpIdResolver = { leyline.bridge.types.GrpId(0) },
+                        stackInstanceResolver = { leyline.bridge.types.InstanceId(99) },
+                    ).single { AnnotationType.ManaPaid in it.typeList }
+                    .detailInt(DetailKeys.COLOR) shouldBe manaColor.number
+            }
+        }
+
         test("castSpellEventAnnotations skips triggered abilities") {
             val ev =
                 leyline.game.event.GameEvent.SpellCast(

@@ -127,6 +127,8 @@ seed-diff base="origin/main":
     set -euo pipefail
     cd "{{project_dir}}"
     sha=$(git rev-parse --verify "{{base}}^{commit}")
+    echo "seed-diff: base {{base}} is $sha; merge-base with HEAD is $(git merge-base "$sha" HEAD)"
+    git merge-base --is-ancestor "$sha" HEAD || echo "seed-diff: warning: $sha is not an ancestor of HEAD, so its own changes count as differences; pass the merge-base to compare this branch alone" >&2
     out="$PWD/engine/build/seed-diff"
     tree="$(mktemp -d "${TMPDIR:-/tmp}/leyline-seed-diff.XXXXXX")/base"
     if [ -d "$out" ]; then trash "$out"; fi

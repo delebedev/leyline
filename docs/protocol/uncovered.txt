@@ -249,7 +249,6 @@ Madness.accepted
 Madness.decline
 Madness.discard-to-exile
 Madness.trigger-zone
-ManaPaid.color-value
 ManaPaid.substitution-keys
 ManifestDread.choice
 ManifestDread.manifest-transfer

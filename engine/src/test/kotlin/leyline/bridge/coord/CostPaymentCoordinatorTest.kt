@@ -249,4 +249,26 @@ class CostPaymentCoordinatorTest :
                 game().stackZone.single().name shouldBe "Dig Through Time"
             }
         }
+        // protocol: ManaPaid.color-value
+        session(
+            "a Swamp paying a black-red hybrid cost pays black",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Swamp
+                humanhand=Rakdos Cackler
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            castSpellByName("Rakdos Cackler").shouldBeTrue()
+            allMessages
+                .filter { it.hasGameStateMessage() }
+                .flatMap { it.gameStateMessage.annotationsList }
+                .single { AnnotationType.ManaPaid in it.typeList }
+                .detailInt(DetailKeys.COLOR) shouldBe ManaColor.Black_afc9.number
+        }
     })
