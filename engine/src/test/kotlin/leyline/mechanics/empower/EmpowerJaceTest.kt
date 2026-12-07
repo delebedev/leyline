@@ -24,10 +24,12 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardColor
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SubType
 
 /**
@@ -283,7 +285,8 @@ class EmpowerJaceTest :
             val start = messageSnapshot()
             castSpellByName("Celebrate the Mountain-king").shouldBeTrue()
             passUntil(maxPasses = 20) {
-                val pendingDiscard = latestMessage { it.hasSelectNReq() }
+                // The trigger-order request is left to the harness, which lets the game order it.
+                val pendingDiscard = latestMessage { it.hasSelectNReq() && it.selectNReq.context != SelectionContext.TriggeredAbility_c799 }
                 if (pendingDiscard != null && human.getZone(ZoneType.Hand).cards.any { it.name == "Grizzly Bears" }) {
                     respondToSelectN(listOf(human.hand.iid("Grizzly Bears")))
                 }
@@ -292,6 +295,10 @@ class EmpowerJaceTest :
             val soldierIid = human.battlefield.iid(SOLDIER_TOKEN)
             val messages = messagesSince(start)
             assertSoftly {
+                withClue("the simultaneous triggers were offered for ordering once and ordered automatically") {
+                    messages.count { it.hasSelectNReq() && it.selectNReq.context == SelectionContext.TriggeredAbility_c799 } shouldBe 1
+                    messages.none { it.type == GREMessageType.IllegalRequest } shouldBe true
+                }
                 messages.annotationsOfType(AnnotationType.TokenCreated).map { it.affectedIdsList } shouldContainExactly
                     listOf(listOf(soldierIid))
                 messages.lastObject(soldierIid).colorList shouldContainExactly listOf(CardColor.White_a3b0)

@@ -179,17 +179,22 @@ class SagaFinalChapterTest :
             respondModalChoice(listOf(modal.getModalOptions(1).grpId))
             passUntil(maxPasses = 10) { bridge.cutCoordinator.targeting.current() != null }.shouldBeTrue()
             selectTargets(listOf(sagaIid))
+
+            // Chapters II and III trigger together: they wait in Pending to be ordered, then reach the stack.
+            fun chapterObjects(zoneId: Int) =
+                allMessages
+                    .allGameObjects()
+                    .filter {
+                        it.type == GameObjectType.Ability &&
+                            it.parentId == sagaIid &&
+                            it.grpId in laterChapterGrpIds &&
+                            it.zoneId == zoneId
+                    }.map { it.instanceId }
+                    .toSet()
             passUntil(maxPasses = 15) {
-                saga.getCounters(CounterEnumType.LORE) == 3 &&
-                    allMessages
-                        .allGameObjects()
-                        .count {
-                            it.type == GameObjectType.Ability &&
-                                it.parentId == sagaIid &&
-                                it.grpId in laterChapterGrpIds
-                        } >=
-                    2
+                saga.getCounters(CounterEnumType.LORE) == 3 && chapterObjects(ZoneIds.STACK).size >= 2
             }.shouldBeTrue()
+            chapterObjects(ZoneIds.PENDING) shouldBe chapterObjects(ZoneIds.STACK)
 
             val messages = allMessages.gameStateMessages()
             val increment =
