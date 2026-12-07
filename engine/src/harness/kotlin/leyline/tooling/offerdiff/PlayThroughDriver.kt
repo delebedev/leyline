@@ -1,5 +1,6 @@
 package leyline.tooling.offerdiff
 
+import leyline.bridge.types.SeatId
 import leyline.copilot.SimDecision
 import leyline.tooling.headless.MatchFlowHarness
 import leyline.tooling.offerdiff.CardPoolPlayProbe.Companion.isPlay
@@ -7,12 +8,14 @@ import leyline.tooling.simclient.ActionAttemptLedger
 import leyline.tooling.simclient.ActivePrompt
 import leyline.tooling.simclient.SimDecisionSubmitter
 import leyline.tooling.simclient.SimPromptLedger
+import leyline.tooling.simclient.SimPromptResponse
 import leyline.tooling.simclient.SimPromptResponseValue
 import leyline.tooling.simclient.SimSubmitResult
 import leyline.tooling.simclient.aarActions
 import leyline.tooling.simclient.auditDigest
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
@@ -30,11 +33,13 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
  * family below read only the request and the client's own view of the game, and
  * take the first legal option. The driver never reads Forge or bridge state to
  * build an answer: a prompt of a family outside [ANSWERABLE] is a failure, as is a
- * request that comes back unchanged twice in a row after its answer ([RequestJudge]).
+ * request that keeps coming back unchanged after its answer ([RequestJudge]).
  */
 internal class PlayThroughDriver(
     private val harness: MatchFlowHarness,
     private val maxSteps: Int = MAX_STEPS,
+    /** Which legal answers to take; see [PlayThroughPolicy]. */
+    variant: Int = 0,
 ) {
     data class Failure(
         val kind: CardPoolPlayProbe.Kind,
@@ -48,12 +53,19 @@ internal class PlayThroughDriver(
     )
 
     private val ledger = SimPromptLedger(harness)
-    private val policy = PlayThroughPolicy(harness)
+    private val policy = PlayThroughPolicy(harness, variant)
     private var fallback: Throwable? = null
     private val submitter = SimDecisionSubmitter(harness) { fallback = it }
     private val judge = RequestJudge()
     private val attempts = ActionAttemptLedger { runCatching { harness.turn() }.getOrNull() }
     private val answers = mutableListOf<String>()
+
+    // Held from the start: the bridge drops its game once the game ends.
+    private val player = runCatching { harness.bridge.getPlayer(SeatId(SEAT)) }.getOrNull()
+    private val opponent = runCatching { harness.bridge.getPlayer(SeatId(OPPONENT)) }.getOrNull()
+
+    /** Whether any answer differed from the first legal one; see [PlayThroughPolicy.varied]. */
+    val varied: Boolean get() = policy.varied
 
     /** Each prompt the driver answered, as `<prompt type> <answer>`, in order. */
     val trail: List<String> get() = answers.toList()
@@ -93,10 +105,25 @@ internal class PlayThroughDriver(
         val window = checkNotNull(ledger.activePrompt()) { "no priority window to take a play from" }
         val startTurn = harness.turn()
         ledger.markHandled(window)
+        judge.stepStarted()
+        val sent = harness.allMessages.size
         harness.submitAction(action)
-        val failure = settle(startTurn) ?: noChange(action, first, before, ClientView.capture(harness.accumulator))
+        val failure =
+            settle(startTurn)
+                ?: noChange(action, first, before, ClientView.capture(harness.accumulator)).takeUnless { countersChanged(sent) }
         return StepResult(failure, before)
     }
+
+    /**
+     * Counters are not part of [ClientView]: the client learns of a change from
+     * the counter annotations of the messages sent since [sent].
+     */
+    private fun countersChanged(sent: Int): Boolean =
+        harness.allMessages
+            .drop(sent)
+            .filter { it.hasGameStateMessage() }
+            .flatMap { it.gameStateMessage.annotationsList }
+            .any { annotation -> annotation.typeList.any { it == AnnotationType.CounterAdded || it == AnnotationType.CounterRemoved } }
 
     /**
      * A settled play that changed nothing the client sees. A mana ability's effect
@@ -142,7 +169,7 @@ internal class PlayThroughDriver(
     ): Failure? {
         var idle = 0
         repeat(maxSteps) {
-            if (harness.isGameOver()) return Failure(CardPoolPlayProbe.Kind.GameOver)
+            if (harness.isGameOver()) return gameOver()
             val turn = harness.turn()
             // A play that ends the turn has settled; nothing of this turn is left to answer.
             if (settled == null && turn != startTurn) return null
@@ -157,6 +184,7 @@ internal class PlayThroughDriver(
                 return@repeat
             }
             idle = 0
+            if (prompt.type == GREMessageType.IntermissionReq_695e) return gameOver()
             if (prompt.type == GREMessageType.ActionsAvailableReq_695e) {
                 recordDuplicates(prompt.aarActions())
                 if (stackEmpty() && (settled == null || settled(turn))) return null
@@ -165,6 +193,17 @@ internal class PlayThroughDriver(
         }
         return Failure(CardPoolPlayProbe.Kind.Stall, "step limit at ${lastMessageType()}")
     }
+
+    /**
+     * The game ended: a failure unless the opponent lost and the player did not. A play that wins by its own
+     * effect, such as a player losing or drawing from an empty library, has
+     * settled with nothing left to check.
+     */
+    private fun gameOver(): Failure? =
+        Failure(CardPoolPlayProbe.Kind.GameOver).takeUnless {
+            opponent?.hasLost() == true &&
+                player?.hasLost() == false
+        }
 
     private fun stallDetail(): String =
         if (harness.hasPendingAction()) "engine waits with no request after ${lastMessageType()}" else "idle after ${lastMessageType()}"
@@ -179,7 +218,6 @@ internal class PlayThroughDriver(
                 }
                 GREMessageType.DeclareAttackersReq_695e -> SimDecision.DeclareAttackers(emptyList())
                 GREMessageType.DeclareBlockersReq_695e -> SimDecision.DeclareNoBlockers
-                GREMessageType.IntermissionReq_695e -> return Failure(CardPoolPlayProbe.Kind.GameOver)
                 else -> null
             }
         if (decision != null) {
@@ -187,8 +225,14 @@ internal class PlayThroughDriver(
             submitter.submit(SimPromptResponseValue.Decision(decision))
             return null
         }
-        judge.judge(prompt.type, contentFingerprint(prompt), promptName(prompt))?.let { return it }
-        val response = policy.respondToPrompt(prompt, attempts)
+        val fingerprint = contentFingerprint(prompt)
+        judge.judge(prompt.type, fingerprint, promptName(prompt))?.let { return it }
+        val response =
+            if (prompt.type == GREMessageType.OptionalActionMessage_695e && !judge.accepts(fingerprint)) {
+                SimPromptResponse(SimDecision.OptionalAction(false))
+            } else {
+                policy.respondToPrompt(prompt, attempts)
+            }
         answers += "${promptName(prompt)} ${response.value.auditDigest(prompt)}"
         fallback = null
         when (submitter.submit(response.value)) {
@@ -240,6 +284,7 @@ internal class PlayThroughDriver(
 
         const val MAX_STEPS = 120
         private const val SEAT = 1
+        private const val OPPONENT = 2
         private const val MAX_IDLE = 2
         private val ENUM_TAG_SUFFIX = Regex("_[a-f0-9]{4}$")
 
@@ -268,17 +313,35 @@ internal class PlayThroughDriver(
  * Judges a request before the policy answers it: a family outside
  * [PlayThroughDriver.ANSWERABLE] has no request-only answer, and a request asked
  * again unchanged [maxRepeats] times straight after its answer was rejected. A
- * priority window answered in between starts the count over.
+ * priority window answered in between starts the count over. One effect may ask
+ * the same question several times in a row, such as a colour for each mana of
+ * "any combination of colors", so the count allows a few.
+ *
+ * A yes/no request is never rejected: yes is always legal. Within one step it is
+ * accepted [maxYes] times, and yes/no requests together [maxYesInStep] times, and
+ * then declined ([accepts]), which ends a legal loop such as "you may repeat this
+ * process" or a copy that may copy itself. Asked again after it was declined, it
+ * is [CardPoolPlayProbe.Kind.Repeated].
  */
 internal class RequestJudge(
-    private val maxRepeats: Int = 2,
+    private val maxRepeats: Int = 8,
+    private val maxYes: Int = 3,
+    private val maxYesInStep: Int = 12,
 ) {
     private var lastAnswered: String? = null
     private var repeats = 0
+    private val yeses = mutableMapOf<String, Int>()
+    private val declined = mutableSetOf<String>()
 
     fun windowAnswered() {
         lastAnswered = null
         repeats = 0
+    }
+
+    /** A new step starts: its yes/no requests are counted afresh. */
+    fun stepStarted() {
+        yeses.clear()
+        declined.clear()
     }
 
     /** [fingerprint] is the request's own contents; [name] names its family in a failure. */
@@ -288,10 +351,20 @@ internal class RequestJudge(
         name: String,
     ): PlayThroughDriver.Failure? {
         if (type !in PlayThroughDriver.ANSWERABLE) return PlayThroughDriver.Failure(CardPoolPlayProbe.Kind.Unanswerable, name)
+        if (type == GREMessageType.OptionalActionMessage_695e) {
+            return PlayThroughDriver.Failure(CardPoolPlayProbe.Kind.Repeated, name).takeIf { fingerprint in declined }
+        }
         repeats = if (fingerprint == lastAnswered) repeats + 1 else 0
         if (repeats >= maxRepeats) return PlayThroughDriver.Failure(CardPoolPlayProbe.Kind.Rejected, name)
         lastAnswered = fingerprint
         return null
+    }
+
+    /** Whether to accept the yes/no request [fingerprint]: yes until the step's limits are reached. */
+    fun accepts(fingerprint: String): Boolean {
+        val accepted = yeses.merge(fingerprint, 1, Int::plus)!! <= maxYes && yeses.values.sum() <= maxYesInStep
+        if (!accepted) declined += fingerprint
+        return accepted
     }
 }
 

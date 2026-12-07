@@ -66,7 +66,7 @@ class PlayProbeStateTest :
                     .size shouldBe 20
                 lines shouldContain "aihand=Shock"
                 lines.single { it.startsWith("humanhand=") } shouldContain "Imposter Mech"
-                lines.single { it.startsWith("Turns:") } shouldBe "Turns:4"
+                lines.single { it.startsWith("Turns:") } shouldBe "Turns:20"
             }
         }
 

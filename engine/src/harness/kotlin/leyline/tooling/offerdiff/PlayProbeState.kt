@@ -46,7 +46,8 @@ internal data class PlayProbeState(
             CardPoolOfferDiff
                 .puzzle(spec, zone, counters)
                 .lines()
-                // The puzzle goal ends the game after its last turn; the probe plays into its next own turn.
+                // The puzzle goal ends the game after its last turn. A row plays into its next own turn and may take
+                // a follow-up there, so the limit stays well clear of every row.
                 .map { if (it.startsWith("Turns:")) "Turns:$TURNS" else it }
                 .toMutableList()
         for ((key, entries) in companions) {
@@ -70,7 +71,7 @@ internal data class PlayProbeState(
 
     companion object {
         private const val FIELD = "::"
-        private const val TURNS = 4
+        private const val TURNS = 20
         private const val LIBRARY_SIZE = 20
         private val LIBRARIES = listOf("humanlibrary", "ailibrary")
 
