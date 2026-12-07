@@ -230,12 +230,13 @@ class ZoneTransferTest :
             gsm.hasEnteredZoneThisTurn(newId).shouldBeTrue()
         }
 
-        test("a creature given to the opponent before its enters trigger is checked still triggers") {
+        test("a creature given to the opponent before its enters trigger is checked triggers for its controller as it entered") {
             val board =
-                startWithBoard { game, human, _ ->
+                startWithBoard { game, human, ai ->
                     game.age = GameStage.Play
                     game.phaseHandler.devModeSet(PhaseType.MAIN1, human)
-                    addCard("Soul Warden", human, ZoneType.Battlefield)
+                    addCard("Impassioned Orator", human, ZoneType.Battlefield)
+                    addCard("Impassioned Orator", ai, ZoneType.Battlefield)
                     addCard("Grizzly Bears", human, ZoneType.Graveyard)
                 }
             val game = board.game
@@ -255,9 +256,7 @@ class ZoneTransferTest :
                 checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "Return"
                 board.ai.battlefield.card("Grizzly Bears")
                 game.stack.size() shouldBe 1
-                game.stack
-                    .peekAbility()
-                    .hostCard.name shouldBe "Soul Warden"
+                game.stack.peekAbility().hostCard shouldBe board.human.battlefield.card("Impassioned Orator")
             }
         }
 
