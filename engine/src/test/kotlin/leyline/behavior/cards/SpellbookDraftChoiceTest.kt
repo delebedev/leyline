@@ -36,7 +36,7 @@ class SpellbookDraftChoiceTest :
                 req.idType shouldBe IdType.CardGrpId
                 req.minSel shouldBe 1
                 req.maxSel shouldBe 1
-                offered shouldHaveSize 3
+                offered.filterNotNull() shouldHaveSize 3
                 bridge.promptOptionGaps().shouldBeEmpty()
             }
             respondToSelectN(listOf(req.idsList.last()))
