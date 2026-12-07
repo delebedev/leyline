@@ -477,6 +477,19 @@ class ModalTriggerSingleInstanceTest :
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
+        val copiedOriginChangesBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Clone;Cytoshape
+            humanbattlefield=Island;Island;Island;Island;Island;Forest;Forest;Fervor;Grizzly Bears;Elder Gargaroth
+            humanlibrary=Island;Island;Island
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
         val copiedEntersTriggerBoard =
             """
             ActivePlayer=Human
@@ -505,6 +518,30 @@ class ModalTriggerSingleInstanceTest :
                 assertStaysOnStack(from, trigger)
                 human.life shouldBe 24
             }
+        }
+
+        session(
+            "a copy asks the modes it copied after the original becomes a copy of another creature",
+            puzzle = copiedOriginChangesBoard,
+            fullControl = true,
+        ) {
+            castSpellByName("Clone")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Elder Gargaroth")))
+            passUntil(maxPasses = 4) { human.getZone(ZoneType.Battlefield).cards.count { it.name == "Elder Gargaroth" } == 2 }
+            val original = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Elder Gargaroth" && !it.isCloned }
+            val clone = human.getZone(ZoneType.Battlefield).cards.single { it.isCloned }
+            castSpellByName("Cytoshape")
+            selectTargets(listOf(bridge.instanceId(original)))
+            passUntil(maxPasses = 4) { allMessages.last().hasSelectNReq() }
+            respondToSelectN(listOf(human.battlefield.iid("Grizzly Bears")))
+            passUntil(maxPasses = 4) { original.name == "Grizzly Bears" }
+            passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
+            declareAttackers(listOf(bridge.instanceId(clone)))
+            passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+
+            modeGrpIds() shouldHaveSize 3
         }
 
         session(

@@ -46,22 +46,20 @@ internal class ModalChoiceWindowCapture(
     }
 
     /**
-     * The client modal ability of [sourceCard]'s characteristics. A copy has the abilities
-     * of the card it copies, through a chain of copies, so that card's grpId answers; it
-     * differs from the copy's own when the copy keeps another name, as an effect that sets
-     * a new name does.
+     * The client modal ability of [sourceCard]. A copy that keeps its own name, such as one
+     * made by an effect that sets a new name, has its own grpId but the copied card's modes:
+     * when its grpId lists none, the card it copies answers. The copy's own grpId comes first
+     * because the card it copies is the live card, which may since have become a copy of
+     * something else. Forge records a copy of a copy as a copy of the first card's origin.
      */
-    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
-        val visited = mutableSetOf<Int>()
-        var card = sourceCard
-        while (visited.add(card.id)) {
-            card = card.cloneStates
+    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? =
+        listOfNotNull(
+            sourceCard,
+            sourceCard.cloneStates
                 .maxByOrNull { it.key }
                 ?.value
-                ?.origin ?: break
-        }
-        return owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::lookupModalOptions)
-    }
+                ?.origin,
+        ).firstNotNullOfOrNull { card -> owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::lookupModalOptions) }
 
     /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
     private fun isModeChoice(
