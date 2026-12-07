@@ -4,6 +4,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
@@ -62,7 +63,8 @@ class RoomActionTest :
 
             val offers = roomOffersForIid(actions.actionsList, iid)
             // protocol: Rooms.door-offer, Rooms.door-discriminator
-            offers.map { it.actionType } shouldContainExactlyInAnyOrder
+            // The left door comes first on every run, whatever order Forge's door set iterates in.
+            offers.map { it.actionType } shouldContainExactly
                 listOf(ActionType.CastLeftRoom, ActionType.CastRightRoom)
             assertSoftly {
                 offers.forEach { offer ->

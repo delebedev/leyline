@@ -1755,7 +1755,8 @@ object ActionMapper {
         onInactive: (SpellAbility) -> Unit = {},
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
-        for (state in card.lockedRooms) {
+        // Forge returns the locked doors as a hash set; the left door comes first.
+        for (state in card.lockedRooms.sorted()) {
             val descriptor = RoomDoorCastDescriptors.forState(state) ?: continue
             val abilityIndex = castable.indexOfFirst { it.cardStateName == state }
             val sa = castable.getOrNull(abilityIndex) ?: continue

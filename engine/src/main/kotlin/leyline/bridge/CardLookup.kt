@@ -293,7 +293,8 @@ private fun appendRoomDoorSAs(
     expanded: MutableList<SpellAbility>,
 ) {
     if (!card.isRoom) return
-    for (lockedState in card.lockedRooms) {
+    // Forge returns the locked doors as a hash set; the left door comes first.
+    for (lockedState in card.lockedRooms.sorted()) {
         val unlockSa = card.getUnlockAbility(lockedState) ?: continue
         unlockSa.setActivatingPlayer(player)
         expanded.add(unlockSa)
