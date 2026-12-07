@@ -268,13 +268,15 @@ sealed interface GameEvent {
     ) : GameEvent
 
     /** Damage was dealt to a creature. [deathtouch] = source had deathtouch,
-     *  so any nonzero amount marks the target for the deathtouch destroy SBA. */
+     *  so any nonzero amount marks the target for the deathtouch destroy SBA.
+     *  [fromBlocker] = combat damage a blocking creature dealt. */
     data class DamageDealtToCard(
         val sourceCardId: ForgeCardId,
         val targetCardId: ForgeCardId,
         val amount: Int,
         val deathtouch: Boolean = false,
         val sourceKind: DamageSourceKind,
+        val fromBlocker: Boolean = false,
     ) : GameEvent
 
     /** Damage was dealt to a player. */

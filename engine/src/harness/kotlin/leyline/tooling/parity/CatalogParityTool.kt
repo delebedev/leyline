@@ -3,7 +3,6 @@ package leyline.tooling.parity
 import leyline.bridge.bootstrap.CoreCatalog
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.game.data.ForgeCardRepository
-import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MatchServiceToClientMessage
 import java.io.DataInputStream
@@ -115,12 +114,7 @@ private fun readFrames(file: File): List<ByteArray> =
         }
     }
 
-/**
- * Compares frame streams game by game. Frames must match byte for byte, except
- * for the order of annotations within one game-state message and the ids that
- * order assigns: Forge fires some simultaneous events in hash order, which
- * changes between runs of the same load. Any other difference fails.
- */
+/** Compares frame streams game by game; frames must match byte for byte. */
 private fun compare(
     a: File,
     b: File,
@@ -129,17 +123,9 @@ private fun compare(
     for (game in GAMES) {
         val left = readFrames(File(a, "${game.name}.frames"))
         val right = readFrames(File(b, "${game.name}.frames"))
-        val exact = left.size == right.size && left.indices.all { left[it].contentEquals(right[it]) }
-        if (exact) {
-            println("${game.name}: identical, ${left.size} frames, ${left.sumOf { it.size }} bytes")
-            continue
-        }
-        val reordered = left.indices.filter { it < right.size && !left[it].contentEquals(right[it]) }
-        val l = Normalizer()
-        val r = Normalizer()
-        val first = (0 until maxOf(left.size, right.size)).firstOrNull { l.frame(left.getOrNull(it)) != r.frame(right.getOrNull(it)) }
+        val first = (0 until maxOf(left.size, right.size)).firstOrNull { !(left.getOrNull(it) contentEquals right.getOrNull(it)) }
         if (first == null) {
-            println("${game.name}: identical up to annotation order and ids in frames $reordered, ${left.size} frames")
+            println("${game.name}: identical, ${left.size} frames, ${left.sumOf { it.size }} bytes")
             continue
         }
         same = false
@@ -148,57 +134,6 @@ private fun compare(
         println("--- ${b.name}\n${right.getOrNull(first)?.let(::describe) ?: "<end>"}")
     }
     return same
-}
-
-/**
- * Puts one game's frames in a canonical form: annotations in each game-state
- * message sorted and without ids, and deleted persistent annotations named by
- * their content, since ids follow the order annotations were created in.
- */
-private class Normalizer {
-    private val persistent = HashMap<Int, String>()
-
-    /** The canonical frame, and the content of the persistent annotations each of its messages deletes. */
-    fun frame(frame: ByteArray?): Pair<MatchServiceToClientMessage, List<List<String>>>? {
-        if (frame == null) return null
-        val message = MatchServiceToClientMessage.parseFrom(frame).toBuilder()
-        val deletions = ArrayList<List<String>>()
-        for (gre in message.greToClientEventBuilder.greToClientMessagesBuilderList) {
-            if (!gre.hasGameStateMessage()) continue
-            val state = gre.gameStateMessageBuilder
-            deletions.add(state.diffDeletedPersistentAnnotationIdsList.map { persistent[it] ?: "unknown $it" }.sorted())
-            state.persistentAnnotationsList.forEach { persistent[it.id] = key(it) }
-            val annotations = canonical(state.annotationsList)
-            val kept = canonical(state.persistentAnnotationsList)
-            state.clearAnnotations().addAllAnnotations(annotations)
-            state.clearPersistentAnnotations().addAllPersistentAnnotations(kept)
-            state.clearDiffDeletedPersistentAnnotationIds()
-        }
-        return message.build() to deletions
-    }
-
-    private fun canonical(annotations: List<AnnotationInfo>): List<AnnotationInfo> =
-        annotations
-            .map {
-                it
-                    .toBuilder()
-                    .clearId()
-                    .clearAffectedIds()
-                    .addAllAffectedIds(
-                        it.affectedIdsList.sorted(),
-                    ).build()
-            }.sortedBy(::key)
-
-    private fun key(annotation: AnnotationInfo): String =
-        annotation
-            .toBuilder()
-            .clearId()
-            .clearAffectedIds()
-            .addAllAffectedIds(
-                annotation.affectedIdsList.sorted(),
-            ).build()
-            .toByteString()
-            .toStringUtf8()
 }
 
 private fun describe(frame: ByteArray): String {

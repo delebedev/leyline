@@ -92,8 +92,7 @@ first catalog reader runs the desktop-model load itself.
 `CatalogInitBoundaryTest` keeps `FModel` and Forge's preferences out of every
 Leyline class `InProcessMatchRuntime` and the catalog services reach. The
 `:engine:catalogParity` task plays fixed-seed games after each load, in
-separate JVMs, and requires the same frame streams up to the order of
-annotations Forge creates simultaneously.
+separate JVMs, and requires byte-identical frame streams.
 
 Some of Forge's GUI module stays reachable: `GuiBase`, which Leyline's
 `HeadlessGuiBase` implements and from which Forge's constants read the

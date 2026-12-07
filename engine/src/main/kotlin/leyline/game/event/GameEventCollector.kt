@@ -176,7 +176,8 @@ class GameEventCollector(
 
     /**
      * Close the current frame: returns events accumulated since the last
-     * close in engine firing order, and starts a fresh empty frame.
+     * close in engine firing order, with simultaneous changes in the order
+     * [SimultaneousEventOrder] defines, and starts a fresh empty frame.
      *
      * Called by the projection shell at journal boundaries and engine safe
      * points. An immediate second call with no intervening event returns an
@@ -187,7 +188,7 @@ class GameEventCollector(
         val outMoves = zoneMoves
         frame = mutableListOf()
         zoneMoves = mutableListOf()
-        return FrameEventLog(outEvents, outMoves)
+        return FrameEventLog(SimultaneousEventOrder.canonical(outEvents), outMoves)
     }
 
     /** Peek at the current open frame without closing it (for tests). */
@@ -1101,15 +1102,27 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventCardDamaged) {
+        val sourceKind = ev.sourceKind().toLeyline()
+        val sourceCardId = ForgeCardId(ev.source().id)
         frame.add(
             GameEvent.DamageDealtToCard(
-                sourceCardId = ForgeCardId(ev.source().id),
+                sourceCardId = sourceCardId,
                 targetCardId = ForgeCardId(ev.card().id),
                 amount = ev.amount(),
                 deathtouch = ev.type() == GameEventCardDamaged.DamageType.Deathtouch,
-                sourceKind = ev.sourceKind().toLeyline(),
+                sourceKind = sourceKind,
+                fromBlocker = sourceKind == DamageSourceKind.Combat && isBlocking(sourceCardId),
             ),
         )
+    }
+
+    private fun isBlocking(cardId: ForgeCardId): Boolean {
+        val card = bridge.findCard(cardId) ?: return false
+        return bridge
+            .getGame()
+            ?.phaseHandler
+            ?.combat
+            ?.isBlocking(card) == true
     }
 
     override fun visit(ev: GameEventPlayerDamaged) {
