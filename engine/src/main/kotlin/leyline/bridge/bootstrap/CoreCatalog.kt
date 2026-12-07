@@ -77,7 +77,6 @@ object CoreCatalog {
                 ForgeConstants.SETLOOKUP_DIR,
                 CardDb.CardArtPreference.LATEST_ART_ALL_EDITIONS.name,
                 true, // load unknown cards
-                true, // load non-legal cards
                 false, // custom cards in deck conformance
                 true, // smart card art
                 null, // preferred-language printings: off for English
