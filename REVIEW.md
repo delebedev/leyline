@@ -26,6 +26,9 @@ playable behavior, then protocol fidelity, then broader conformance.
   proves nothing. Restate the source and the code as one concrete before/after
   and compare them. Small wording changes invert behavior: actor versus target,
   "can't act" versus "can't be acted on", may versus must.
+- A pull request labelled `refactoring` states the result of
+  `just seed-diff` against its base: no game differs, or each differing game
+  is explained. A difference the description does not explain is a finding.
 - Read whole changed files plus their callers, twins and tests. Do not infer a
   bug from a suspicious shape; trace the failing path and state the consequence.
 - Read the `AGENTS.md` nearest each changed file, then the authority for the
