@@ -189,8 +189,8 @@ private fun additionalCostOptions(
  * and "can't be cast" restrictions, from the spell itself or any other permanent. A cast failing
  * either would be offered and then refused. Both read the spell as it would be on the stack.
  * An X spell's mana value there depends on the X still to be chosen: its permission is left to
- * Forge's own check after X is announced, and it passes the restrictions when any of
- * [SAMPLED_X_VALUES] does.
+ * Forge's own check after X is announced, and it passes the restrictions when any X up to
+ * [MAX_CHECKED_X] does.
  */
 internal fun passesCastStartChecks(ability: SpellAbility): Boolean {
     val permission = ability.hasParam("ValidAfterStack")
@@ -202,14 +202,17 @@ internal fun passesCastStartChecks(ability: SpellAbility): Boolean {
     if (!ability.isSpell) return true
     if (!hasX) return ability.checkRestrictions(host, ability.activatingPlayer)
     val xFreeManaValue = host.cmc
-    return SAMPLED_X_VALUES.any { x ->
+    return (0..MAX_CHECKED_X).any { x ->
         host.setLKICMC(xFreeManaValue + x * xCount.coerceAtLeast(1))
         ability.checkRestrictions(host, ability.activatingPlayer)
     }
 }
 
-/** X values an X spell's restrictions are checked at: zero, both parities, and a large X. */
-private val SAMPLED_X_VALUES = listOf(0, 1, 2, 20)
+/**
+ * The largest X an X spell's restrictions are checked at. Mana value restrictions can combine to
+ * leave only a window of X legal (Brisela with Lavinia), so every X up to it is checked.
+ */
+private const val MAX_CHECKED_X = 20
 
 /**
  * The spell's host as it would be on the stack, as Forge's AI builds it before checking a cast:
