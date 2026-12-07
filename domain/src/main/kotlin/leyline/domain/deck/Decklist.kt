@@ -81,6 +81,9 @@ private val DECK_NAME_LINE_REGEX = Regex("""^Name\s+\S.*$""")
 private val SIDEBOARD_PREFIX_REGEX = Regex("""^SB:\s*""", RegexOption.IGNORE_CASE)
 private val SIGNED_NUMBER_REGEX = Regex("""^[-+]?\d""")
 private val CSV_ROW_REGEX = Regex("""^"?\d+"?\s*,""")
+
+// A name such as `70,000 Light-Years from Home`: thousands groups then a space, not a quantity or CSV row.
+private val DIGIT_GROUPED_NAME_REGEX = Regex("""^\d{1,3}(?:,\d{3})+\s""")
 private val SECTION_LABEL_REGEX =
     Regex(
         """^(Deck|Main|Mainboard|Side|Sideboard|Commanders?|Companions?|Maybeboard)$""",
@@ -116,8 +119,9 @@ private class DecklistReader {
             csvColumns = it
             return
         }
+        val csvRow = CSV_ROW_REGEX.containsMatchIn(line) && !DIGIT_GROUPED_NAME_REGEX.containsMatchIn(line)
         val parsed =
-            if (csvColumns != null || CSV_ROW_REGEX.containsMatchIn(line)) {
+            if (csvColumns != null || csvRow) {
                 parseCsvRow(line, rawLine, csvColumns ?: CsvColumns(0, 1), errors)
             } else {
                 parseCardLine(line, rawLine, errors)
@@ -183,7 +187,8 @@ private fun DecklistSection.isCommandBlock() = this == DecklistSection.Commander
  *
  * Card lines are `N Name` or `Nx Name`. A line with no quantity is one copy, so
  * a name typed alone still reaches card resolution and fails there by name when
- * it is not a card. Accepted decorations:
+ * it is not a card; a name that opens with a digit-grouped number such as
+ * `70,000 Light-Years from Home` is a name, not a quantity or CSV row. Accepted decorations:
  * - printing suffixes: `(SET)`, a collector number (`146`, `18a`, `C17-222`,
  *   `1492★`, `1p`) with or without space after the set code, and foil/etched
  *   markers (`*F*`, `*E*`);
@@ -306,7 +311,7 @@ private fun parseCardLine(
         body = "${tagged.groupValues[2]} [${tagged.groupValues[1]}]"
     }
     val match = LINE_REGEX.matchEntire(body)
-    if (match == null && SIGNED_NUMBER_REGEX.containsMatchIn(body)) {
+    if (match == null && SIGNED_NUMBER_REGEX.containsMatchIn(body) && !DIGIT_GROUPED_NAME_REGEX.containsMatchIn(body)) {
         errors += "Invalid quantity on line: $rawLine"
         return null
     }
