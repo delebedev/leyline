@@ -1073,9 +1073,9 @@ class BundleBuilder(
     internal fun damageInteractionBundle(
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Damage,
-        blockerToughness: Map<ForgeCardId, Int>,
+        blockerLethal: Map<ForgeCardId, Int>,
     ): BlockingInteractionMaterializer.Prepared =
-        blockingInteractions.damage(bridge.projectionStateSnapshot(), counter, interaction, blockerToughness)
+        blockingInteractions.damage(bridge.projectionStateSnapshot(), counter, interaction, blockerLethal)
 
     internal fun damageAssignmentConfirmation(counter: LogicalSequencePlanner): BundleResult =
         blockingInteractions.damageConfirmation(counter)

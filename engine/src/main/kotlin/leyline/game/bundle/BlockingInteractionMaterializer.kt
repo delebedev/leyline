@@ -442,14 +442,15 @@ internal class BlockingInteractionMaterializer(
         prior: ProjectionState,
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Damage,
-        blockerToughness: Map<ForgeCardId, Int>,
+        /** Each blocker's lethal damage, deathtouch included (Forge's `getExcessDamageValue`). */
+        blockerLethal: Map<ForgeCardId, Int>,
     ): Prepared =
         edit(prior) { editor ->
             val attackerId = editor.identities.getOrAlloc(interaction.attackerId).value
             val assignments = mutableListOf<DamageAssignment>()
             var remaining = interaction.damageDealt.coerceAtLeast(0)
             for (blockerId in interaction.blockerIds) {
-                val lethal = if (interaction.hasDeathtouch) 1 else maxOf(0, blockerToughness[blockerId] ?: 0)
+                val lethal = maxOf(0, blockerLethal[blockerId] ?: 0)
                 val assigned = lethal.coerceAtMost(remaining)
                 remaining -= assigned
                 assignments +=

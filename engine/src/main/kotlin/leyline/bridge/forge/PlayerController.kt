@@ -2159,7 +2159,7 @@ class PlayerController(
         damageDealt: Int,
     ): MutableMap<Card?, Int>? {
         val blocker = blockers.singleOrNull() ?: return null
-        val lethal = maxOf(0, blocker.lethalDamage).let { if (attacker.hasKeyword(Keyword.DEATHTOUCH)) minOf(1, it) else it }
+        val lethal = blocker.getExcessDamageValue(attacker.hasKeyword(Keyword.DEATHTOUCH))
         return if (damageDealt <= lethal) mutableMapOf(blocker to damageDealt) else null
     }
 

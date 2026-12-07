@@ -26,7 +26,7 @@ class BlockingInteractionMaterializerTest :
                             hasTrample = true,
                             hasDefender = true,
                         ),
-                    blockerToughness = mapOf(ForgeCardId(2) to 5),
+                    blockerLethal = mapOf(ForgeCardId(2) to 5),
                 )
 
             val assigner =

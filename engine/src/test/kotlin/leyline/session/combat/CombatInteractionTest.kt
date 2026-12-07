@@ -1143,7 +1143,6 @@ class CombatInteractionTest :
             validation = combatValidation,
             aiScript =
                 listOf(
-                    ScriptedAction.DeclareNoAttackers,
                     ScriptedAction.Block(mapOf("Colossal Dreadmaw" to "Charging Monstrosaur")),
                     ScriptedAction.PassPriority,
                 ),
@@ -1165,6 +1164,52 @@ class CombatInteractionTest :
                 allMessages.firstOrNull { it.hasAssignDamageReq() }.shouldBeNull()
                 attackerDamage.map { it.affectedIdsList.single() to it.detailInt("damage") } shouldBe listOf(blockerIid to 5)
                 ai.life shouldBe 20
+            }
+        }
+
+        // A lone blocker whose lethal damage is below the trampler's damage leaves a choice: still asked.
+        for ((attackers, blocker, lethal) in listOf(
+            Triple("Charging Monstrosaur", "Grizzly Bears", 2),
+            Triple("Charging Monstrosaur|Id:501;Basilisk Collar|AttachedTo:501", "Colossal Dreadmaw", 1),
+        )) {
+            session(
+                "trampler ($attackers) blocked only by $blocker is asked to divide its damage",
+                puzzle = """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanbattlefield=$attackers
+                    humanlibrary=Island;Island;Island
+                    aibattlefield=$blocker
+                    ailibrary=Forest;Forest;Forest
+                    """,
+                validation = combatValidation,
+                aiScript =
+                    listOf(
+                        ScriptedAction.Block(mapOf(blocker to "Charging Monstrosaur")),
+                        ScriptedAction.PassPriority,
+                    ),
+            ) {
+                val attackerIid = humanBattlefieldCreatures().single().first
+
+                passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+                declareAttackers(listOf(attackerIid))
+                passUntil(maxPasses = 4) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
+
+                val assigner =
+                    allMessages
+                        .last { it.hasAssignDamageReq() }
+                        .assignDamageReq.damageAssignersList
+                        .single()
+                assertSoftly {
+                    assigner.assignmentsList.map { it.minDamage to it.maxDamage } shouldBe listOf(lethal to 0, 0 to 5 - lethal)
+                    assigner.assignmentsList.last().instanceId shouldBe OPPONENT_SEAT
+                }
+                assignDamage(listOf(assigner.instanceId to assigner.assignmentsList.map { it.instanceId to it.assignedDamage }))
+                passThroughCombat()
+                ai.life shouldBe 20 - (5 - lethal)
             }
         }
 

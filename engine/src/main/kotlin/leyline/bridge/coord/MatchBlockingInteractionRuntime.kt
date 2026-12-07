@@ -166,10 +166,10 @@ internal class MatchBlockingInteractionRuntime(
             damageCache.clear()
         }
         val cards = (listOf(attacker) + blockers).associateBy { ForgeCardId(it.id) }
-        val toughness = blockers.associate { ForgeCardId(it.id) to maxOf(0, it.netToughness - it.damage) }
+        val lethal = blockers.associate { ForgeCardId(it.id) to it.getExcessDamageValue(interaction.hasDeathtouch) }
         val pending =
             publish(interaction, cards) { feed, _, planner ->
-                feed.builder.damageInteractionBundle(planner, interaction, toughness)
+                feed.builder.damageInteractionBundle(planner, interaction, lethal)
             }
         return try {
             val answer = await(pending, timeoutMs) as Answer.Damage
