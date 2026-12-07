@@ -19,6 +19,9 @@ class Match(
     private val log = LoggerFactory.getLogger(Match::class.java)
     private val stateRef = AtomicReference(MatchState.WAITING)
 
+    /** Holds an AI-vs-AI game before its main loop until an observer has its initial bundle. */
+    internal val observerStart = ObserverStart()
+
     /** Current lifecycle state. */
     val state: MatchState get() = stateRef.get()
 
@@ -95,9 +98,10 @@ class Match(
         deck2: DeckSource,
         variant: String? = null,
         startGameHook: Runnable? = null,
+        beforeMainLoop: Runnable? = null,
     ) {
         if (stateRef.get() != MatchState.WAITING) return
-        bridge.startAiVsAi(seed, deck1, deck2, variant, startGameHook)
+        bridge.startAiVsAi(seed, deck1, deck2, variant, startGameHook, beforeMainLoop)
         markStarted()
     }
 
