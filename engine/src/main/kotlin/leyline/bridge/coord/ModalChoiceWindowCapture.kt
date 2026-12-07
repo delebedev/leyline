@@ -13,6 +13,7 @@ import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.manaTokensToPairs
+import leyline.game.data.ModalAbilityInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Engine-thread capture for one immutable modal choice window. */
@@ -39,14 +40,27 @@ internal class ModalChoiceWindowCapture(
         sourceCard: Card,
         sourceAbility: SpellAbility,
     ): Boolean {
-        val repository = owner.bridge.cardRepository
-        val childGrpIds =
-            owner.bridge
-                .cardGrpId(sourceCard)
-                ?.let(repository::lookupModalOptions)
-                ?.childGrpIds ?: return false
+        val childGrpIds = modalOptions(sourceCard)?.childGrpIds ?: return false
         val fullList = sourceAbility.getAdditionalAbilityList("Choices")
         return childGrpIds.size == (fullList?.size ?: possible.size) && (fullList == null || fullList.containsAll(possible))
+    }
+
+    /**
+     * The client modal ability of [sourceCard]. A copy that keeps its own name, such as one
+     * made by an effect that sets a new name, has its own grpId but the copied card's modes:
+     * when a card's grpId lists none, the card it copies answers, through a chain of copies.
+     * The copy's own grpId comes first because the card it copies is the live card, which may
+     * since have become a copy of something else.
+     */
+    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
+        val visited = mutableSetOf<Int>()
+        return generateSequence(sourceCard) { card ->
+            card.cloneStates
+                .maxByOrNull { it.key }
+                ?.value
+                ?.origin
+        }.takeWhile { visited.add(it.id) }
+            .firstNotNullOfOrNull { card -> owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::lookupModalOptions) }
     }
 
     /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
@@ -86,7 +100,7 @@ internal class ModalChoiceWindowCapture(
             owner.bridge.cardGrpId(sourceCard)
                 ?: error("ModalChoice source card '${sourceCard.name}' has no grpId")
         val modalInfo =
-            owner.bridge.cardRepository.lookupModalOptions(sourceCardGrpId)
+            modalOptions(sourceCard)
                 ?: error("ModalChoice source card grpId=$sourceCardGrpId has no modal options")
         val fullList = sourceAbility.getAdditionalAbilityList("Choices")
         val possibleSet = possible.toSet()

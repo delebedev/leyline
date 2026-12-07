@@ -17,6 +17,7 @@ import leyline.testkit.isTriggerOrder
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -460,6 +461,156 @@ class ModalTriggerSingleInstanceTest :
                         .single { it.name == "Craw Wurm" }
                         .netPower shouldBe 5
                 }
+            }
+        }
+
+        val copiedModalTriggerBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Chameleon, Master of Disguise
+            humanbattlefield=Island;Island;Island;Island;Grizzly Bears;Jin Sakai, Ghost of Tsushima
+            humanlibrary=Island;Island;Island
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
+        val copyOfCopyBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Chameleon, Master of Disguise;Sakashima the Impostor
+            humanbattlefield=Island;Island;Island;Island;Island;Island;Island;Island;Trufflesnout
+            humanlibrary=Island;Island;Island
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
+        val copiedOriginChangesBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Clone;Cytoshape
+            humanbattlefield=Island;Island;Island;Island;Island;Forest;Forest;Fervor;Grizzly Bears;Elder Gargaroth
+            humanlibrary=Island;Island;Island
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
+        val copiedEntersTriggerBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Chameleon, Master of Disguise
+            humanbattlefield=Island;Island;Island;Island;Trufflesnout
+            humanlibrary=Island;Island;Island
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
+        session("a copy's modal enters trigger asks the modes of the card it copies", puzzle = copiedEntersTriggerBoard) {
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Trufflesnout")))
+            passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+            val from = allMessages.size
+            val trigger = modalTrigger()
+            respondModalChoice(listOf(modeGrpIds().last()))
+            passUntilResolved(maxPasses = 8)
+
+            assertSoftly {
+                assertStaysOnStack(from, trigger)
+                human.life shouldBe 24
+            }
+        }
+
+        session(
+            "a renamed copy of a renamed copy asks the modes of the card at the end of the chain",
+            puzzle = copyOfCopyBoard,
+            fullControl = true,
+        ) {
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Trufflesnout")))
+            passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+            respondModalChoice(listOf(modeGrpIds().last()))
+            passUntil(maxPasses = 8) { game().stack.isEmpty }
+            castSpellByName("Sakashima the Impostor")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Chameleon, Master of Disguise")))
+            passUntil(maxPasses = 4) { allMessages.count { it.hasCastingTimeOptionsReq() } == 2 }
+            // Sakashima copies Chameleon, which copies Trufflesnout; neither copy's grpId lists modes.
+            val from = allMessages.size
+            val trigger = modalTrigger()
+            respondModalChoice(listOf(modeGrpIds().last()))
+            passUntil(maxPasses = 8) { game().stack.isEmpty }
+
+            assertSoftly {
+                assertStaysOnStack(from, trigger)
+                human.life shouldBe 28
+            }
+        }
+
+        session(
+            "a copy asks the modes it copied after the original becomes a copy of another creature",
+            puzzle = copiedOriginChangesBoard,
+            fullControl = true,
+        ) {
+            castSpellByName("Clone")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Elder Gargaroth")))
+            passUntil(maxPasses = 4) { human.getZone(ZoneType.Battlefield).cards.count { it.name == "Elder Gargaroth" } == 2 }
+            val original = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Elder Gargaroth" && !it.isCloned }
+            val clone = human.getZone(ZoneType.Battlefield).cards.single { it.isCloned }
+            castSpellByName("Cytoshape")
+            selectTargets(listOf(bridge.instanceId(original)))
+            passUntil(maxPasses = 4) { allMessages.last().hasSelectNReq() }
+            respondToSelectN(listOf(human.battlefield.iid("Grizzly Bears")))
+            passUntil(maxPasses = 4) { original.name == "Grizzly Bears" }
+            passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
+            declareAttackers(listOf(bridge.instanceId(clone)))
+            passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+
+            modeGrpIds() shouldHaveSize 3
+        }
+
+        session(
+            "a copy's modal trigger asks its modes like the original's, and both triggers keep one instance",
+            puzzle = copiedModalTriggerBoard,
+            fullControl = true,
+        ) {
+            // Chameleon enters as a copy of Jin Sakai under its own name, so its trigger's modes are Jin Sakai's.
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Jin Sakai, Ghost of Tsushima")))
+            passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
+            declareAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            val from = allMessages.size
+            val first = modalTrigger()
+            val standoff = modeGrpIds().first()
+            respondModalChoice(listOf(standoff))
+            passUntil(maxPasses = 4) { allMessages.drop(from).count { it.hasCastingTimeOptionsReq() } == 2 }
+            val second = modalTrigger()
+            respondModalChoice(listOf(modeGrpIds().first()))
+            passUntil(maxPasses = 12) { game().stack.isEmpty }
+
+            assertSoftly {
+                listOf(first, second).distinct() shouldHaveSize 2
+                assertStaysOnStack(from, first, second)
+                human.battlefield.card("Grizzly Bears").hasDoubleStrike() shouldBe true
             }
         }
 
