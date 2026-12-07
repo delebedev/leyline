@@ -36,7 +36,7 @@ class ForgeAiModalChoicePolicyTest :
             modalGrpIds shouldContain decision.selectedGrpIds.single()
         }
 
-        test("session CancelActionReq retires the correlated modal and sends cleanup") {
+        test("session CancelActionReq against a trigger's mode choice leaves the modal standing") {
             val harness = MatchFlowHarness(responseMode = HeadlessResponseMode.PolicyVisible)
             harness.connectAndKeepPuzzle("data/puzzles/modal-etb.pzl")
             val before = harness.allMessages.size
@@ -47,21 +47,19 @@ class ForgeAiModalChoicePolicyTest :
                     .last { it.hasCastingTimeOptionsReq() }
                     .castingTimeOptionsReq
                     .getCastingTimeOptionReq(0)
-            val syntheticAbilityIid = modalReq.affectedId
+            val triggerIid = modalReq.affectedId
             harness.cancelAction()
 
             harness
                 .bridge
                 .cutCoordinator
                 .modalChoices
-                .current() shouldBe null
-            val cleanup =
-                harness
-                    .allMessages
-                    .drop(before)
-                    .single { message ->
-                        message.hasGameStateMessage() && message.gameStateMessage.diffDeletedInstanceIdsCount > 0
-                    }
-            cleanup.gameStateMessage.diffDeletedInstanceIdsList shouldBe listOf(syntheticAbilityIid)
+                .current()
+                ?.sourceInstanceId shouldBe triggerIid
+            harness
+                .allMessages
+                .drop(before)
+                .filter { it.hasGameStateMessage() }
+                .none { triggerIid in it.gameStateMessage.diffDeletedInstanceIdsList } shouldBe true
         }
     })
