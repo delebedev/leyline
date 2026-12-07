@@ -86,6 +86,47 @@ class CombatQualificationSessionTest :
                 }
             }
         }
+
+        session(
+            "creature entering without a sector under a sector blocking restriction keeps the game running",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Memnite
+                humanbattlefield=Space Beleren|Counters:LOYALTY=3;Grizzly Bears
+                humanlibrary=Plains
+                aibattlefield=Runeclaw Bear
+                ailibrary=Island
+                """.trimIndent(),
+        ) {
+            activateAbility("Space Beleren", abilityIndex = 0) shouldBe true
+            passUntilResolved()
+            castSpellByName("Memnite") shouldBe true
+            passUntilResolved()
+
+            val sectorChoice = pendingPrompt()
+            val memniteSectorBeforeChoice = human.battlefield.card("Memnite").sector
+            val runeclawSector = ai.battlefield.card("Runeclaw Bear").sector
+            val sectors = listOf("Alpha", "Beta", "Gamma")
+            val otherSector = sectors.first { it != runeclawSector }
+            val slice = after { respondToSelectN(listOf(sectors.indexOf(otherSector) + 1)) }
+            val memniteQualifications =
+                slice.messages.allPersistentAnnotations().qualificationsFor(human.battlefield.iid("Memnite"))
+
+            assertSoftly {
+                sectorChoice?.hasSelectNReq() shouldBe true
+                memniteSectorBeforeChoice shouldBe null
+                isGameOver() shouldBe false
+                human.battlefield.card("Memnite").sector shouldBe otherSector
+                memniteQualifications
+                    .singleQualification(QualificationType.CantBeBlocked)
+                    .detailIntList(DetailKeys.CANT_BE_BLOCKED_BY_OBJECTS) shouldBe listOf(ai.battlefield.iid("Runeclaw Bear"))
+            }
+        }
     })
 
 private fun List<AnnotationInfo>.qualificationsFor(instanceId: Int): List<AnnotationInfo> =

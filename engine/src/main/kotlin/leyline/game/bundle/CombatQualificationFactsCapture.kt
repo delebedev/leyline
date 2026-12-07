@@ -14,9 +14,20 @@ import leyline.game.mapping.ProjectionCardReferences
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.GameBridge
 import leyline.game.state.PersistentFeedFacts
+import org.slf4j.LoggerFactory
 
-/** Shell materializer for live combat restrictions observed at one closed snapshot cut. */
+/**
+ * Shell materializer for live combat restrictions observed at one closed snapshot cut.
+ *
+ * Forge checks these restrictions when attackers and blockers are declared; this scan checks them at
+ * every cut, where a restriction can read state that is not set yet. A creature that has just entered
+ * has no sector until the state-based action assigns one, so Space Beleren's sector restriction cannot
+ * be evaluated for it. A check that fails that way is not a restriction at this cut and must not end
+ * the game; the next cut evaluates it again.
+ */
 internal object CombatQualificationFactsCapture {
+    private val log = LoggerFactory.getLogger(CombatQualificationFactsCapture::class.java)
+
     private data class RowKey(
         val affectorId: Int,
         val affectedId: Int,
@@ -88,7 +99,11 @@ internal object CombatQualificationFactsCapture {
         for (creature in creatures) {
             val targets = attackTargets(game, creature)
             if (targets.isEmpty()) continue
-            if (targets.any { StaticAbilityCantAttackBlock.applyCantAttackAbility(staticAbility, creature, it) }) {
+            val restricted =
+                targets.any { target ->
+                    applies(staticAbility) { StaticAbilityCantAttackBlock.applyCantAttackAbility(staticAbility, creature, target) }
+                }
+            if (restricted) {
                 addRow(staticAbility, creature, QualificationType.CantAttack, snap, bridge, references, rows)
             }
         }
@@ -103,7 +118,7 @@ internal object CombatQualificationFactsCapture {
         rows: MutableMap<RowKey, Row>,
     ) {
         for (blocker in creatures) {
-            if (StaticAbilityCantAttackBlock.applyCantBlockAbility(staticAbility, blocker)) {
+            if (applies(staticAbility) { StaticAbilityCantAttackBlock.applyCantBlockAbility(staticAbility, blocker) }) {
                 addRow(staticAbility, blocker, QualificationType.CantBlock, snap, bridge, references, rows)
             }
         }
@@ -125,7 +140,9 @@ internal object CombatQualificationFactsCapture {
 
             for (blocker in creatures) {
                 if (blocker.controller == attacker.controller) continue
-                if (!StaticAbilityCantAttackBlock.applyCantBlockByAbility(staticAbility, attacker, blocker)) continue
+                val restricted =
+                    applies(staticAbility) { StaticAbilityCantAttackBlock.applyCantBlockByAbility(staticAbility, attacker, blocker) }
+                if (!restricted) continue
 
                 if (isBlockerCentric(staticAbility, blocker)) {
                     val row = addRow(staticAbility, blocker, QualificationType.CantBlock, snap, bridge, references, rows) ?: continue
@@ -226,8 +243,19 @@ internal object CombatQualificationFactsCapture {
         if (staticAbility.hasParam("ValidBlockerRelative")) return false
         if (staticAbility.hasParam("ValidDefender")) return false
         if (staticAbility.hasParam("ValidAttackerRelative")) return false
-        return staticAbility.matchesValidParam("ValidAttacker", attacker)
+        return applies(staticAbility) { staticAbility.matchesValidParam("ValidAttacker", attacker) }
     }
+
+    private inline fun applies(
+        staticAbility: StaticAbility,
+        check: () -> Boolean,
+    ): Boolean =
+        try {
+            check()
+        } catch (e: RuntimeException) {
+            log.warn("Combat restriction not evaluable at this cut: {} on {}", staticAbility, staticAbility.hostCard, e)
+            false
+        }
 
     private fun isBlockerCentric(
         staticAbility: StaticAbility,
