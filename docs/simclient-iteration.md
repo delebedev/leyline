@@ -357,7 +357,7 @@ while the estimate fails), `ExactOnly` (the bound refuses a cost the estimate
 pays) or `ProbeError`. `just affordability-gate` runs it over
 `data/offer-diff-pool/cards.txt` against
 `data/offer-diff-pool/affordability-known-gaps.txt`; CI runs it in the Extended
-`integration` suite job.
+`play-probe` suite job, next to the offer diff over the same pool.
 
 `just play-probe` takes the plays the offer diff only compares. For each state
 of a card list, plus the companion states in a `--states-file`, it takes every
