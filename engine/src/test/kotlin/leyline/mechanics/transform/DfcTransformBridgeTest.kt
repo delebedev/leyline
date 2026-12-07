@@ -54,9 +54,12 @@ class DfcTransformBridgeTest :
                     PlayerAction.PassPriority,
                 ).shouldBeTrue()
 
-            awaitFreshPending(b, pending2.actionId) shouldBe null
+            // The transform trigger's target request is the engine's next stop: no priority
+            // is offered while it is open.
+            b.awaitSeatHorizonWithTimeout(SeatId(1), 15_000, ignoredActionId = pending2.actionId).shouldBeTrue()
             val targeting = b.cutCoordinator.targeting
             val targetPrompt = targeting.current().shouldNotBeNull()
+            b.actionBridge(SeatId(1)).getPending()?.takeUnless { it.future.isDone } shouldBe null
             val selected =
                 targeting
                     .submitToggle(
