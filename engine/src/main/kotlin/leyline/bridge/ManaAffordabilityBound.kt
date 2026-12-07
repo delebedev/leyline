@@ -18,7 +18,8 @@ import forge.game.zone.ZoneType
  * Every set of colour requirements is compared with the sources that could pay
  * one of them, and a source may count toward several requirements, except one
  * whose output is all one colour chosen as it is made (Gilded Lotus), which
- * covers only the requirements that one colour pays. A source adds
+ * covers only the requirements that one colour pays, and one with a fixed output
+ * (a Signet's one white and one black), which covers at most its count of each type. A source adds
  * only the types the ability lets it pay, so mana a spending restriction excludes,
  * such as non-Treasure mana for Security Rhox's alternative cost, adds nothing.
  * A {S} symbol needs mana from a snow source. Sources are
@@ -44,6 +45,8 @@ internal object ManaAffordabilityBound {
      * [colored] is gross output for colour needs; [net] subtracts activation mana for the total.
      * [oneColour] marks output that is all one colour, chosen as it is made, such as Gilded Lotus's
      * three mana of any one colour: it pays only the requirements that one colour pays.
+     * [perType] is a fixed output's count of each type, such as one white and one black for a Signet:
+     * it pays at most that many of the requirements each type pays.
      */
     private data class Source(
         val types: Int,
@@ -51,6 +54,7 @@ internal object ManaAffordabilityBound {
         val net: Int = colored,
         val snow: Boolean = false,
         val oneColour: Boolean = false,
+        val perType: Map<Int, Int>? = null,
     )
 
     fun allows(
@@ -119,6 +123,14 @@ internal object ManaAffordabilityBound {
                             COLOUR_BITS.filter { source.types and it != 0 }.maxOfOrNull { bit ->
                                 minOf(source.colored, payable.filter { it.key and bit != 0 }.sumOf { it.value })
                             } ?: 0
+                        source.perType != null ->
+                            minOf(
+                                source.colored,
+                                source.perType
+                                    .filterKeys { bit -> payable.any { it.key and bit != 0 } }
+                                    .values
+                                    .sum(),
+                            )
                         else -> source.colored
                     }
                 }
@@ -156,7 +168,7 @@ internal object ManaAffordabilityBound {
                 // One tap pays either as mana or for the keyword, so a card that is also a mana
                 // source counts once, as the better of the two.
                 units.merge(card, Source(tapTypes, 1)) { mana, tap ->
-                    mana.copy(types = mana.types or tap.types, colored = maxOf(mana.colored, 1), net = maxOf(mana.net, 1))
+                    mana.copy(types = mana.types or tap.types, colored = maxOf(mana.colored, 1), net = maxOf(mana.net, 1), perType = null)
                 }
             }
             addAll(units.values)
@@ -208,6 +220,18 @@ internal object ManaAffordabilityBound {
                         live.maxOf { it.net },
                         live.any { it.snow },
                         live.all { it.oneColour },
+                        // Per type, the most any one option makes; unbounded when any option is.
+                        live
+                            .map { it.perType }
+                            .takeIf { types -> types.all { it != null } }
+                            ?.fold(emptyMap<Int, Int>()) { acc, types ->
+                                (acc.keys + types!!.keys).associateWith {
+                                    maxOf(
+                                        acc[it] ?: 0,
+                                        types[it] ?: 0,
+                                    )
+                                }
+                            },
                     )
             }.toMap()
     }
@@ -222,6 +246,7 @@ internal object ManaAffordabilityBound {
             val cost = ability.payCosts
             if (card.isTapped && cost?.hasTapCost() == true) return@mapNotNull null
             val produced = if (mana.isComboMana) mana.getComboColors(ability) else mana.origProduced
+            val fixed = ability.api != ApiType.ManaReflected && !mana.isAnyMana && !mana.isComboMana && "Chosen" !in produced
             val types =
                 when {
                     ability.api == ApiType.ManaReflected -> ALL_TYPES
@@ -231,13 +256,25 @@ internal object ManaAffordabilityBound {
                         produced.split(" ").fold(0) { acc, token -> acc or ManaAtom.fromName(token).toInt() }.takeIf { it != 0 }
                             ?: ALL_TYPES
                 }
+            val amount = AbilityUtils.calculateAmount(card, ability.getParamOrDefault("Amount", "1"), ability)
             val perActivation =
-                (if (mana.isComboMana || mana.isAnyMana) 1 else produced.split(" ").count { it.isNotBlank() }) *
-                    AbilityUtils.calculateAmount(card, ability.getParamOrDefault("Amount", "1"), ability)
+                (if (mana.isComboMana || mana.isAnyMana) 1 else produced.split(" ").count { it.isNotBlank() }) * amount
             val activationMana = cost?.totalMana?.cmc ?: 0
             val count = activations(card, ability, player)
             val gross = perActivation.coerceAtLeast(1) * count
             val payable = payableTypes(paying, card, types)
+            val perType =
+                if (fixed && types != ALL_TYPES && perActivation > 0) {
+                    produced
+                        .split(" ")
+                        .filter { it.isNotBlank() }
+                        .groupingBy { ManaAtom.fromName(it).toInt() and payable }
+                        .eachCount()
+                        .filterKeys { it != 0 }
+                        .mapValues { it.value * amount * count }
+                } else {
+                    null
+                }
             val source =
                 if (payable != 0 && mana.meetsManaRestrictions(paying)) {
                     Source(
@@ -247,6 +284,7 @@ internal object ManaAffordabilityBound {
                         snow = card.isSnow,
                         // Several mana of one colour chosen as it is made; a combination may mix colours.
                         oneColour = count == 1 && !mana.isComboMana && (mana.isAnyMana || "Chosen" in produced),
+                        perType = perType,
                     )
                 } else {
                     Source(0, colored = 0, net = 0)

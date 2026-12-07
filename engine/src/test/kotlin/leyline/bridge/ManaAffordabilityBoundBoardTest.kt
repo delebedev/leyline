@@ -176,6 +176,10 @@ class ManaAffordabilityBoundBoardTest :
             // Mana of any colour is never colourless: {C} needs a colourless source.
             BoundCase("Thought-Knot Seer", listOf("Gilded Lotus", "Forest"), false),
             BoundCase("Thought-Knot Seer", listOf("Gilded Lotus", "Wastes"), true),
+            // A Signet makes one white and one black: it pays one {B}, not two.
+            BoundCase("Necropotence", listOf("Orzhov Signet", "Swamp", "Plains"), false),
+            BoundCase("Necropotence", listOf("Orzhov Signet", "Swamp", "Swamp", "Plains"), true),
+            BoundCase("Vindicate", listOf("Orzhov Signet", "Wastes", "Wastes"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {
