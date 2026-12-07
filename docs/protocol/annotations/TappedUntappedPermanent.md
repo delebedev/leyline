@@ -8,9 +8,9 @@ entity: annotation/TappedUntappedPermanent
 
 `TappedUntappedPermanent` reports that a permanent changed between tapped and
 untapped (CR 110.5). The permanent's game object carries the resulting
-`isTapped` state; this row is the event. The two agree: a row never
-announces a tap the permanent does not keep, such as a payment taken back in
-the same GSM.
+`isTapped` state; this row is the event. The permanent's last row in a GSM
+matches the `isTapped` its game object is left with, so a payment taken back
+in the same GSM announces no tap.
 
 ## Variants
 

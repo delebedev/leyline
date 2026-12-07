@@ -46,8 +46,9 @@ defined to hold an earlier identity, such as `ReplacementSourceZcid` on
 3. Later rows in that GSM name the object by `new_id`. A dependent
    `ZoneTransfer` follows the `ObjectIdChanged` in `annotations`.
 
-`orig_id` names an object the recipient still holds when the GSM arrives. An
-ID that has been retired stays retired: a later use of the same source, such
+`orig_id` never names an ID that an earlier GSM to the recipient retired;
+within one GSM a chain may rename an ID that the same GSM introduced. An ID
+that has been retired stays retired: a later use of the same source, such
 as a second activation of one ability, is a new object with a new ID and no
 `ObjectIdChanged` from the ended one.
 

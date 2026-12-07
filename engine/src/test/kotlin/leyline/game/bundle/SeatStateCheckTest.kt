@@ -188,4 +188,25 @@ class SeatStateCheckTest :
                 violations(landBaseline, gsm(2, annotations = listOf(tap(1), tap(0)))).shouldBeEmpty()
             }
         }
+
+        test("a rename from a permanent whose id an earlier state moved to Limbo without resending it fails") {
+            // protocol: ObjectIdChanged.orig-not-ended
+            violations(
+                landBaseline,
+                gsm(2, zones = listOf(zone(ZoneIds.BATTLEFIELD, ZoneType.Battlefield), zone(ZoneIds.LIMBO, ZoneType.Limbo, 200))),
+                gsm(3, annotations = listOf(renamed(200, 201))),
+            ) shouldHaveSize 1
+        }
+
+        test("a tap for a permanent the same state moves to Limbo is not judged against its old object") {
+            // protocol: TappedUntappedPermanent.agrees-with-object
+            violations(
+                landBaseline,
+                gsm(
+                    2,
+                    zones = listOf(zone(ZoneIds.BATTLEFIELD, ZoneType.Battlefield), zone(ZoneIds.LIMBO, ZoneType.Limbo, 200)),
+                    annotations = listOf(tap(1), renamed(200, 201)),
+                ),
+            ).shouldBeEmpty()
+        }
     })
