@@ -109,10 +109,10 @@ class LeylineServer(
         // Initialize dev-time strict checking from config
         DevCheck.init(engineSettings.dev.strict, engineSettings.dev.strictPass)
 
-        // Initialize engine card DB on a background thread — server accepts connections
-        // immediately while the ~2s card parse runs. GameBridge.start() calls
-        // initializeCardDatabase() again (idempotent) and blocks until ready; failures
-        // propagate via awaitAndRethrow on any subsequent caller.
+        // Load the engine card DB on a background thread — the server accepts connections
+        // immediately while the ~2s card parse runs. A catalog reader that arrives first
+        // runs the same load itself; later readers wait for it, and see its failure.
+        GameBootstrap.loadCardDatabaseOnDemand()
         Thread({ GameBootstrap.initializeCardDatabase() }, "forge-init").apply {
             isDaemon = true
             setUncaughtExceptionHandler { _, e ->

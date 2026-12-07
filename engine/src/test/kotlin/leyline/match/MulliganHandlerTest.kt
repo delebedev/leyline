@@ -185,7 +185,7 @@ class MulliganHandlerTest :
                     engineSettings = EngineSettings(mulliganWaitMs = 0L),
                 )
             bridge.wrapGame(
-                leyline.bridge.bootstrap.GameBootstrap
+                leyline.bridge.bootstrap.ForgeGames
                     .createGame(),
             )
             val handoff = bridge.mulliganBridge(SeatId(1))
@@ -236,7 +236,7 @@ class MulliganHandlerTest :
                     },
                 )
             bridge.wrapGame(
-                leyline.bridge.bootstrap.GameBootstrap
+                leyline.bridge.bootstrap.ForgeGames
                     .createGame(),
             )
             val match = registry.getOrCreateMatch("mulligan-handler-test") { Match("mulligan-handler-test", bridge) }

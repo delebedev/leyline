@@ -5,7 +5,7 @@ import forge.card.CardRules
 import forge.card.ICardFace
 import forge.game.keyword.Keyword
 import forge.localinstance.properties.ForgeConstants
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.InMemoryCardRepository
@@ -96,7 +96,7 @@ class ForgeCardRepository private constructor(
         private val MULTI_FACE_SEPARATOR_REGEX = Regex("""\s*//?\s*""")
         private val ELLIPSIS_REGEX = Regex("""\s*\.(?:\s*\.)+""")
         private val descriptor: ForgeCatalogDescriptor by lazy {
-            GameBootstrap.initializeCardDatabase(quiet = true)
+            ForgeCatalog.awaitLoaded()
             StaticData.instance().ensureAllCardsLoaded()
             val names =
                 StaticData
@@ -134,7 +134,10 @@ class ForgeCardRepository private constructor(
             )
         }
 
-        /** Materializes the complete catalog before deriving its identity set. */
+        /**
+         * Materializes the complete catalog the host loaded through [leyline.bridge.bootstrap.ForgeCatalog]
+         * before deriving its identity set.
+         */
         fun open(): ForgeCardRepository = create(descriptor)
 
         /**
@@ -147,7 +150,7 @@ class ForgeCardRepository private constructor(
             resourceSha256: String,
         ): ForgeCardRepository = create(ForgeCatalogIndex.read(indexPath, resourceSha256))
 
-        /** Export from an eagerly loaded catalog using the exact packaged resource hash. */
+        /** Export from the host-loaded catalog, fully materialized, using the exact packaged resource hash. */
         fun writeCatalogIndex(
             path: Path,
             resourceSha256: String,

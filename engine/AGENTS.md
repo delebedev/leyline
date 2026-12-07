@@ -2,7 +2,7 @@
 
 Forge bridge and GRE match-session engine. Native TCP and external in-process hosts feed parsed GRE messages into the transport-neutral runtime; ports and byte framing live outside this module.
 
-- **Forge coupling is structural:** `PlayerController` extends `PlayerControllerHuman`; `GameBootstrap` constructs Forge `Match`, `Game`, and `Deck`.
+- **Forge coupling is structural:** `PlayerController` extends `PlayerControllerHuman`; `ForgeGames` constructs Forge `Match`, `Game`, and `Deck`.
 - **Proto pervasive:** GRE protobuf is the output format, not an anti-corruption boundary.
 
 ## Packages

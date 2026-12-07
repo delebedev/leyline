@@ -211,3 +211,49 @@ tasks.register<JavaExec>("playProbe") {
     outputs.upToDateWhen { false }
     outputs.cacheIf { false }
 }
+
+// Catalog-load parity: the same fixed-seed games after the desktop-model load and
+// the core-only load, each in its own JVM (both loads are JVM-wide), then a byte
+// comparison of the frame streams. See leyline.tooling.parity.CatalogParityTool.
+val catalogParityDir = layout.buildDirectory.dir("catalog-parity")
+
+fun registerCatalogParity(
+    name: String,
+    vararg command: String,
+    configure: JavaExec.() -> Unit = {},
+) = tasks.register<JavaExec>(name) {
+    group = "verification"
+    dependsOn(tasks.named("harnessClasses"))
+    classpath = sourceSets["harness"].runtimeClasspath
+    mainClass.set("leyline.tooling.parity.CatalogParityToolKt")
+    workingDir = rootProject.projectDir
+    val dir = catalogParityDir.get().asFile
+    // A fresh Forge profile, so neither load reads this machine's Forge preferences.
+    systemProperty("user.home", dir.resolve("home").absolutePath)
+    jvmArgs("--add-opens", "java.base/java.lang=ALL-UNNAMED")
+    args(command.map { it.replace("{dir}", dir.absolutePath) })
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
+    configure()
+}
+
+val catalogParityIndex = registerCatalogParity("catalogParityIndex", "index", "{dir}/catalog-index.json")
+val catalogParityDesktop =
+    registerCatalogParity("catalogParityDesktop", "play", "desktop", "{dir}/catalog-index.json", "{dir}/desktop") {
+        dependsOn(catalogParityIndex)
+    }
+// A second desktop-model run shows what differs between two runs of the same load.
+val catalogParityDesktopRepeat =
+    registerCatalogParity("catalogParityDesktopRepeat", "play", "desktop", "{dir}/catalog-index.json", "{dir}/desktop-repeat") {
+        dependsOn(catalogParityIndex)
+        mustRunAfter(catalogParityDesktop)
+    }
+val catalogParityCore =
+    registerCatalogParity("catalogParityCore", "play", "core", "{dir}/catalog-index.json", "{dir}/core") {
+        dependsOn(catalogParityIndex)
+        mustRunAfter(catalogParityDesktopRepeat)
+    }
+registerCatalogParity("catalogParity", "compare", "{dir}/desktop", "{dir}/desktop-repeat", "{dir}/core") {
+    description = "Play fixed-seed games after each catalog load and compare their frame streams"
+    dependsOn(catalogParityDesktop, catalogParityDesktopRepeat, catalogParityCore)
+}

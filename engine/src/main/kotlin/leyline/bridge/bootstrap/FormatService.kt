@@ -2,7 +2,6 @@ package leyline.bridge.bootstrap
 
 import forge.deck.Deck
 import forge.game.GameFormat
-import forge.model.FModel
 import org.slf4j.LoggerFactory
 
 /**
@@ -24,7 +23,7 @@ object FormatService {
      */
     fun resolve(formatId: String?): GameFormat? {
         if (formatId.isNullOrBlank()) return null
-        val collection = FModel.getFormats()
+        val collection = ForgeCatalog.formats
         return collection.get(formatId)
             ?: collection.get(formatId.replaceFirstChar { it.uppercase() })
             ?: error("Forge format '$formatId' not found -- check EventRegistry/FormatService mapping")

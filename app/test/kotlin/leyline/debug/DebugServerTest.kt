@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.types.SeatId
 import leyline.game.InMemoryCardRepository
 import leyline.game.state.GameBridge
@@ -76,7 +76,7 @@ class DebugServerTest :
 
         test("reports offered and accepted response identities") {
             val port = ServerSocket(0).use { it.localPort }
-            val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(GameBootstrap.createGame()) }
+            val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(ForgeGames.createGame()) }
             val session =
                 MatchSession(
                     ConnectionState(SeatId(1), "test-match", ListMessageSink(), MatchRegistry()),
@@ -120,7 +120,7 @@ class DebugServerTest :
 
         test("refuses to realize a supplied decision for a prompt that is not outstanding") {
             val port = ServerSocket(0).use { it.localPort }
-            val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(GameBootstrap.createGame()) }
+            val bridge = GameBridge(cardRepository = InMemoryCardRepository()).also { it.wrapGame(ForgeGames.createGame()) }
             val session =
                 MatchSession(
                     ConnectionState(SeatId(1), "test-match", ListMessageSink(), MatchRegistry()),

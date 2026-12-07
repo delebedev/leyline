@@ -1,5 +1,6 @@
 package leyline.game.generator
 
+import forge.StaticData
 import forge.deck.Deck
 import forge.deck.DeckSection
 import forge.gamemodes.limited.BoosterDraft
@@ -9,7 +10,6 @@ import forge.gamemodes.limited.LimitedPlayerAI
 import forge.gamemodes.limited.LimitedPoolType
 import forge.item.PaperCard
 import forge.item.generation.UnOpenedProduct
-import forge.model.FModel
 
 /**
  * BoosterDraft variant that constructs without going through Forge's GUI-coupled
@@ -24,7 +24,7 @@ class HeadlessBoosterDraft(
 ) : BoosterDraft(LimitedPoolType.Full, POD_SIZE, draftPickStrategy) {
     init {
         val booster =
-            FModel.getMagicDb().getBoosters().get(setCode)
+            StaticData.instance().getBoosters().get(setCode)
                 ?: error("No booster template for set: $setCode")
         val supplier = UnOpenedProduct(booster)
         repeat(PACK_COUNT) { product.add(supplier) }

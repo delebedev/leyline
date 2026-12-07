@@ -7,7 +7,7 @@ import forge.game.combat.Combat
 import forge.game.keyword.Keyword
 import forge.game.phase.PhaseType
 import forge.gamemodes.puzzle.Puzzle
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
@@ -89,7 +89,7 @@ object SnapshotHydration {
         val library = SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository)
         val lines = projection.lines + puzzleLibraryLines(library)
         log.info("Hydrating snapshot from {} state lines", lines.size)
-        GameBootstrap.initializeLocalization()
+        ForgeCatalog.initializeLocalization()
         val bridge =
             GameBridge(
                 engineSettings = engineSettings,

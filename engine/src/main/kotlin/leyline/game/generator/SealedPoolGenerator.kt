@@ -1,8 +1,8 @@
 package leyline.game.generator
 
+import forge.StaticData
 import forge.item.generation.UnOpenedProduct
-import forge.model.FModel
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import org.slf4j.LoggerFactory
 
 /**
@@ -31,11 +31,11 @@ class SealedPoolGenerator(
      * Falls back to FDN if the set has no booster template.
      */
     fun generate(setCode: String): GeneratedPool {
-        GameBootstrap.initializeCardDatabase()
+        ForgeCatalog.awaitLoaded()
 
         val effectiveSet = resolveSet(setCode)
         val boosterTemplate =
-            FModel.getMagicDb().getBoosters().get(effectiveSet)
+            StaticData.instance().getBoosters().get(effectiveSet)
                 ?: error("No booster template for set: $effectiveSet")
 
         val supplier = UnOpenedProduct(boosterTemplate)
@@ -71,7 +71,7 @@ class SealedPoolGenerator(
     }
 
     private fun resolveSet(setCode: String): String {
-        val boosters = FModel.getMagicDb().getBoosters()
+        val boosters = StaticData.instance().getBoosters()
         if (boosters.get(setCode) != null) return setCode
         log.warn("No booster template for '{}', falling back to FDN", setCode)
         return "FDN"
@@ -114,8 +114,8 @@ class SealedPoolGenerator(
          * edition metadata rather than a second hand-maintained list.
          */
         fun supportedSets(): List<SupportedSealedSet> {
-            GameBootstrap.initializeCardDatabase()
-            val editions = FModel.getMagicDb().getEditions()
+            ForgeCatalog.awaitLoaded()
+            val editions = StaticData.instance().getEditions()
             return COLLATION_IDS.keys.map { code ->
                 val edition = editions.get(code)
                 SupportedSealedSet(

@@ -5,7 +5,7 @@ import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
@@ -18,7 +18,7 @@ class SnapshotSeatMappingTest :
         test("all-AI games preserve protocol seats in snapshots") {
             val bridge = GameBridge(cardRepository = TestCardRegistry.repo)
             useBridge(bridge)
-            val game = GameBootstrap.createAiVsAiGame(Deck(), Deck())
+            val game = ForgeGames.createAiVsAiGame(Deck(), Deck())
             bridge.wrapGame(game)
 
             val seat1 = game.players[0]

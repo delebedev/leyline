@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.netty.channel.embedded.EmbeddedChannel
 import leyline.UnitTag
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.types.SeatId
 import leyline.game.InMemoryCardRepository
 import leyline.game.state.GameBridge
@@ -45,7 +45,7 @@ class MatchRegistryTest :
         // for the lock that MatchRegistryTest can't share).
         fun stubBridge(): GameBridge =
             GameBridge(cardRepository = InMemoryCardRepository()).also {
-                it.wrapGame(GameBootstrap.createGame())
+                it.wrapGame(ForgeGames.createGame())
             }
 
         fun session(

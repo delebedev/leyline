@@ -23,7 +23,8 @@ import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
 import leyline.bridge.OfferDiffDiagnostics
 import leyline.bridge.bootstrap.DeckLoader
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.coord.GameLoopController
 import leyline.bridge.coord.MatchCutCoordinator
 import leyline.bridge.coord.PriorityPolicyRuntime
@@ -1096,8 +1097,8 @@ class GameBridge(
         deck2: DeckSource,
         variant: String? = null,
     ) {
-        log.info("GameBridge: initializing card database")
-        GameBootstrap.initializeCardDatabase()
+        log.info("GameBridge: waiting for the card database")
+        ForgeCatalog.awaitLoaded()
         seedRandom(seed)
         val realizedDeck1 = DeckLoader.load(deck1, cardRepository::findNameByGrpId)
         val realizedDeck2 = DeckLoader.load(deck2, cardRepository::findNameByGrpId)
@@ -1110,9 +1111,9 @@ class GameBridge(
         val g =
             if (variant != null && isCommanderVariantName(variant)) {
                 log.info("GameBridge: creating commander-variant game (variant={})", variant)
-                GameBootstrap.createCommanderGame(realizedDeck1, realizedDeck2, variant)
+                ForgeGames.createCommanderGame(realizedDeck1, realizedDeck2, variant)
             } else {
-                GameBootstrap.createConstructedGame(realizedDeck1, realizedDeck2)
+                ForgeGames.createConstructedGame(realizedDeck1, realizedDeck2)
             }
         game = g
         applyAiTimeout(g)
@@ -1196,16 +1197,16 @@ class GameBridge(
         startGameHook: Runnable? = null,
     ) {
         log.info("GameBridge: initializing AI-vs-AI spectator game")
-        GameBootstrap.initializeCardDatabase()
+        ForgeCatalog.awaitLoaded()
         seedRandom(seed)
         val realizedDeck1 = DeckLoader.load(deck1, cardRepository::findNameByGrpId)
         val realizedDeck2 = DeckLoader.load(deck2, cardRepository::findNameByGrpId)
 
         val g =
             if (variant != null && isCommanderVariantName(variant)) {
-                GameBootstrap.createAiVsAiCommanderGame(realizedDeck1, realizedDeck2, variant)
+                ForgeGames.createAiVsAiCommanderGame(realizedDeck1, realizedDeck2, variant)
             } else {
-                GameBootstrap.createAiVsAiGame(realizedDeck1, realizedDeck2)
+                ForgeGames.createAiVsAiGame(realizedDeck1, realizedDeck2)
             }
         game = g
         applyAiTimeout(g)
@@ -1594,7 +1595,7 @@ class GameBridge(
         startRuntime: Boolean,
     ) {
         log.info("GameBridge: starting puzzle mode")
-        GameBootstrap.initializeCardDatabase()
+        ForgeCatalog.awaitLoaded()
 
         if (seed != null) {
             log.info("GameBridge: using deterministic seed={}", seed)
@@ -1602,7 +1603,7 @@ class GameBridge(
         }
         configureInteractiveSeat(controlledSeat)
 
-        val g = GameBootstrap.createPuzzleGame(controlledSeat)
+        val g = ForgeGames.createPuzzleGame(controlledSeat)
         game = g
         applyAiTimeout(g)
         populateSeatMap(g)
@@ -1625,7 +1626,7 @@ class GameBridge(
         }
 
         // Finalize: set age=Play, position at MAIN1 turn 1
-        GameBootstrap.finalizeForPuzzle(g)
+        ForgeGames.finalizeForPuzzle(g)
         log.info("GameBridge: puzzle applied, game at {} turn {}", g.phaseHandler.phase, g.phaseHandler.turn)
 
         beforeRuntimeStart?.invoke(g)

@@ -9,7 +9,7 @@ import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.UnitTag
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
@@ -47,7 +47,7 @@ class StateProjectionCompilerTest :
     FunSpec({
         tags(UnitTag)
 
-        beforeSpec { GameBootstrap.initializeLocalization() }
+        beforeSpec { ForgeCatalog.initializeLocalization() }
 
         test("resolution choices retain exact ability identity across repeated prompts and completion") {
             val source = ForgeCardId(10)

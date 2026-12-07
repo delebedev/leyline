@@ -114,7 +114,7 @@ class BundleBuilderTest :
 
         test("granted cycling alternatives retain their occurrence domain and distinct backed handles without printed slots") {
             val game =
-                leyline.bridge.bootstrap.GameBootstrap
+                leyline.bridge.bootstrap.ForgeGames
                     .createGame()
             val bridge = GameBridge(cardRepository = ForgeCardRepository.open())
             bridge.wrapGame(game)
@@ -205,7 +205,7 @@ class BundleBuilderTest :
 
             fun equipCatalog(paladins: Int): EquipCatalog {
                 val game =
-                    leyline.bridge.bootstrap.GameBootstrap
+                    leyline.bridge.bootstrap.ForgeGames
                         .createGame()
                 val bridge = GameBridge(cardRepository = ForgeCardRepository.open())
                 bridge.wrapGame(game)
@@ -278,7 +278,7 @@ class BundleBuilderTest :
 
         test("equal grants without occurrence handles reach the request and the state actions as one counted offer") {
             val game =
-                leyline.bridge.bootstrap.GameBootstrap
+                leyline.bridge.bootstrap.ForgeGames
                     .createGame()
             val bridge = GameBridge(cardRepository = ForgeCardRepository.open())
             bridge.wrapGame(game)

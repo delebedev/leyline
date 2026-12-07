@@ -7,7 +7,7 @@ import forge.game.player.Player
 import forge.game.zone.ZoneType
 import leyline.bridge.OfferDiffEntry
 import leyline.bridge.PriorityActionCandidates
-import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.coord.OfferDiffProbe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
@@ -214,7 +214,7 @@ class Board(
             val counter = LogicalSequencePlanner(initialGsId = 20, initialMsgId = 0)
             val b = GameBridge(initialSequence = counter.snapshot(), cardRepository = TestCardRegistry.repo)
 
-            val game = GameBootstrap.createGame()
+            val game = ForgeGames.createGame()
             b.wrapGame(game)
 
             board(game, game.humanPlayer, game.aiPlayer)
