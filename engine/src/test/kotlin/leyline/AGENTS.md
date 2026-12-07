@@ -79,6 +79,9 @@ from `leyline.testkit` where provided.
   `detail*()` helpers, and actions with `ActionMatchers`. `beInZoneOf` and its
   wrappers mean *exactly* `count` copies and default to 1, so assert absence
   with `beMissingFrom(zone, player)` rather than negating a count.
+- `aiScript` is consumed in order: a leading `DeclareNoAttackers` on the
+  human's turn stays at the head, so a later `Block` never runs and the AI
+  blocks on its own. Start the script with the first action the AI will take.
 - Build client messages through the proto DSL. Do not duplicate inline proto
   builders or private message walkers.
 - Put read-only helpers on message types. Put helpers requiring live state on
