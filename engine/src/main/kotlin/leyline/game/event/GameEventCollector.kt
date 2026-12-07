@@ -33,6 +33,7 @@ import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.AbilityIdentityLedger
+import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
@@ -511,11 +512,10 @@ class GameEventCollector(
                 altCostAbilityGrpId = altCostAbilityGrpId,
                 castAbilityGrpId = castAbilityGrpId,
                 activationActionGrpId =
-                    if (SpellAbilityShapes.isReconfigureAttach(eventSa)) {
-                        KeywordAbilityIds.RECONFIGURE_ATTACH
-                    } else {
-                        0
-                    },
+                    eventSa
+                        ?.takeIf { isAbility && !isTrigger }
+                        ?.let { sa -> AbilityRegistry.activationOfferGrpId(sa, 0) }
+                        ?: 0,
                 stackInstanceId = paradigmCopyStackIid,
                 sourceInstanceIdAtCast = if (isAbility) bridge.peekInstanceId(cardId) else null,
                 isAbility = isAbility,

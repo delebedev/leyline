@@ -299,7 +299,7 @@ Leyline cannot play at all is `absent`.
 | [PowerUp](mechanics/PowerUp.md) | `AbilityExhaustionFactsCapture` | `implemented` |
 | Proliferate | `ChooseEntitiesPlanner` | `implemented` |
 | [Prowess](mechanics/Prowess.md) | `AnnotationPipeline`, `EffectTracker` | `partial` |
-| [Reconfigure](mechanics/Reconfigure.md) | `AbilityRegistry`, `TargetingWindowCapture`, `GameEventCollector` | `partial` |
+| [Reconfigure](mechanics/Reconfigure.md) | `AbilityRegistry`, `ActivatedActionEmitter`, `TargetingWindowCapture`, `GameEventCollector` | `implemented` |
 | Renew | `ActionMapper` | `implemented` |
 | Retrace | `CastRails`, `ActionPerformer` | `implemented` |
 | [Saddle](mechanics/Saddle.md) | `TapPaymentDescriptor`, `OneShotPayCostsMaterializer`, `AnnotationPipeline`, `CardStateDesignations` | `implemented` |
@@ -1759,25 +1759,6 @@ grouped by family, then by entity.
   - Leyline: emits `ResolutionStart` before `ResolutionComplete` for every
     resolving triggered ability, prowess included.
   - Owner: `AnnotationPipeline`
-
-#### Reconfigure
-
-- **`diverges`** — [Reconfigure.mode-offers](mechanics/Reconfigure.md#Reconfigure.mode-offers)
-  - Contract: the attach offer carries `abilityGrpId` `243`.
-  - Leyline: the attach offer carries the card's own reconfigure ability,
-    before and after the permanent is attached. The unattach offer carries
-    `244` as the contract requires. `ActivatedActionEmitter` takes both ids
-    from `AbilityRegistry`, and an activation is admitted only when its
-    `abilityGrpId` matches the offer.
-  - Owner: `AbilityRegistry`, `ActivatedActionEmitter`
-  - Tracked in issue #1130.
-- **`diverges`** — [Reconfigure.shared-stack-ability](mechanics/Reconfigure.md#Reconfigure.shared-stack-ability)
-  - Contract: attach and unattach put a stack `Ability` with the same `grpId`,
-    the card's reconfigure ability.
-  - Leyline: the attach `Ability` carries the card's reconfigure ability; the
-    unattach `Ability` carries `244`, the same registry id its offer uses.
-  - Owner: `AbilityRegistry`
-  - Tracked in issue #1130.
 
 #### Sneak
 

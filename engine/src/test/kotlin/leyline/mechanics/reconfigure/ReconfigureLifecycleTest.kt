@@ -12,6 +12,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.allPersistentAnnotations
@@ -20,10 +21,13 @@ import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
 class ReconfigureLifecycleTest :
     SessionTest({
-        // protocol: ModifiedType.persistent, Reconfigure.attached-not-creature, Reconfigure.unattach-rows
+        // protocol: Reconfigure.mode-offers, Reconfigure.shared-stack-ability, ModifiedType.persistent
+        // protocol: Reconfigure.attached-not-creature, Reconfigure.unattach-rows
         session(
             "Rabbit Battery attaches, moves to another creature and unattaches through Reconfigure",
             puzzleFile = "data/puzzles/reconfigure-rabbit-battery.pzl",
@@ -38,7 +42,14 @@ class ReconfigureLifecycleTest :
                     .actionsAvailableReq.actionsList
                     .filter { it.actionType == ActionType.Activate_add3 && it.instanceId == rabbitIid }
                     .map { it.abilityGrpId }
-            val attachOffer = rabbitActivations().single()
+
+            fun stackAbilityGrpIds(messages: List<GREToClientMessage>): Set<Int> =
+                messages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .filter { it.type == GameObjectType.Ability && it.zoneId == ZoneIds.STACK }
+                    .mapTo(mutableSetOf()) { it.grpId }
+            rabbitActivations() shouldBe listOf(KeywordAbilityIds.RECONFIGURE_ATTACH)
 
             val attachSlice =
                 after {
@@ -65,7 +76,10 @@ class ReconfigureLifecycleTest :
                     }.shouldBeTrue()
             }
 
-            rabbitActivations() shouldContainExactlyInAnyOrder listOf(attachOffer, KeywordAbilityIds.RECONFIGURE_UNATTACH)
+            rabbitActivations() shouldContainExactlyInAnyOrder
+                listOf(KeywordAbilityIds.RECONFIGURE_ATTACH, KeywordAbilityIds.RECONFIGURE_UNATTACH)
+            val reconfigureAbility = stackAbilityGrpIds(attachSlice).single()
+            reconfigureAbility shouldNotBe KeywordAbilityIds.RECONFIGURE_ATTACH
 
             val firstAttachInstance =
                 attachSlice
@@ -113,6 +127,8 @@ class ReconfigureLifecycleTest :
                     .values
 
             assertSoftly {
+                stackAbilityGrpIds(moveSlice) shouldBe setOf(reconfigureAbility)
+                stackAbilityGrpIds(unattachSlice) shouldBe setOf(reconfigureAbility)
                 unattachedObject.cardTypesList shouldContain CardType.Artifact_a80b
                 unattachedObject.cardTypesList shouldContain CardType.Creature
                 unattachedObject.parentId shouldBe 0

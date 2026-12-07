@@ -43,6 +43,7 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.CounterTypes
+import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -384,7 +385,11 @@ class ForgeAiPolicy(
 
         val hostCard = sa.hostCard ?: return null
         val cardData = bridge.cardRepository.findByGrpId(grpId) ?: return null
-        val abilityGrpId = bridge.abilityRegistryFor(hostCard, cardData)?.forSpellAbility(sa.id) ?: return null
+        val abilityGrpId =
+            bridge
+                .abilityRegistryFor(hostCard, cardData)
+                ?.forSpellAbility(sa.id)
+                ?.let { AbilityRegistry.activationOfferGrpId(sa, it) } ?: return null
         return promptActions.firstOrNull {
             it.actionType == ActionType.Activate_add3 &&
                 it.instanceId == mappedInstanceId &&

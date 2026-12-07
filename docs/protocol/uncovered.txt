@@ -356,8 +356,6 @@ Qualification.object-list-type
 Qualification.source-parent
 Reconfigure.attach-rows
 Reconfigure.attach-target-spec
-Reconfigure.mode-offers
-Reconfigure.shared-stack-ability
 RemoveAbility.expiry-restores
 RemoveAbility.instance-keys
 RemoveAbility.loses-all-projection

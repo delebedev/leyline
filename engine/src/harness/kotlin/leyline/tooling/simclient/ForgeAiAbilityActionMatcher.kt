@@ -12,7 +12,7 @@ internal fun chooseActivatedAction(
     promptActions: List<Action>,
     skipFingerprints: Set<String>,
 ): Action? {
-    val abilityGrpId = registry.forSpellAbility(ability) ?: return null
+    val abilityGrpId = registry.forSpellAbility(ability)?.let { AbilityRegistry.activationOfferGrpId(ability, it) } ?: return null
     return promptActions.firstOrNull {
         it.actionType == ActionType.Activate_add3 &&
             it.instanceId == mappedInstanceId &&

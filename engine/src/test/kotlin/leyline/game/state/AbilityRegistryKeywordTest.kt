@@ -13,6 +13,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.bridge.coord.resolveActionOffer
 import leyline.bridge.handoff.ActionResponseKey
 import leyline.bridge.handoff.GameActionBridge
@@ -38,7 +39,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 class AbilityRegistryKeywordTest :
     BoardTest({
 
-        test("attached reconfigure override never aliases the printed attach object row") {
+        test("attached reconfigure offers both modes on the card reconfigure ability row") {
             val board =
                 startWithBoard { game, human, _ ->
                     val bearer = addCard("Grizzly Bears", human, ZoneType.Battlefield)
@@ -56,10 +57,14 @@ class AbilityRegistryKeywordTest :
             val offers = projection.offers.filter { it.action.instanceId == iid && it.action.actionType == ActionType.Activate_add3 }
             val objectRows = handshakeFull(game, bridge, 1).gameObjectsList.single { it.instanceId == iid }.uniqueAbilitiesList
             val unattach = offers.single { (it.command as PlayerAction.ActivateAbility).ability?.api == ApiType.Unattach }
+            val attach = offers.single { (it.command as PlayerAction.ActivateAbility).ability?.api == ApiType.Attach }
+            val reconfigureRow = objectRows.single { it.id == attach.action.uniqueAbilityId }
             assertSoftly {
+                attach.action.abilityGrpId shouldBe KeywordAbilityIds.RECONFIGURE_ATTACH
                 unattach.action.abilityGrpId shouldBe KeywordAbilityIds.RECONFIGURE_UNATTACH
-                unattach.action.uniqueAbilityId shouldBe 0
-                for (offer in offers.filter { it.action.uniqueAbilityId != 0 }) {
+                unattach.action.uniqueAbilityId shouldBe attach.action.uniqueAbilityId
+                reconfigureRow.grpId shouldNotBe KeywordAbilityIds.RECONFIGURE_ATTACH
+                for (offer in offers.filter { it.action.uniqueAbilityId != 0 && it.action.uniqueAbilityId != reconfigureRow.id }) {
                     objectRows.single { it.id == offer.action.uniqueAbilityId }.grpId shouldBe offer.action.abilityGrpId
                 }
             }

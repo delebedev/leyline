@@ -9,6 +9,7 @@ import forge.game.card.CardTraitChanges
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.spellability.SpellAbility
+import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityKeywordFamily
@@ -603,10 +604,8 @@ class AbilityRegistry private constructor(
             var idx = 0
             for (sa in candidates) {
                 if (!sa.isActivatedAbility || (sa.isManaAbility() && !(includesDeferredMana && sa.manaPart == null))) continue
-                if (isReconfigureUnattach(sa)) {
-                    saMap[sa.definitionId] = KeywordAbilityIds.RECONFIGURE_UNATTACH
-                    continue
-                }
+                // mapReconfigureUnattachAbilities owns the unattach row; it takes no printed activated slot.
+                if (isReconfigureUnattach(sa)) continue
                 if (idx >= activatedSlotIndices.size) {
                     idx++
                     continue
@@ -630,12 +629,17 @@ class AbilityRegistry private constructor(
             return abilities
         }
 
+        /** Unattach shares the card's reconfigure ability row with attach; only its offer carries the mode id. */
         private fun mapReconfigureUnattachAbilities(
             card: Card,
             saMap: MutableMap<Int, Int>,
         ) {
-            for (sa in card.allSpellAbilities.orEmpty()) {
-                if (isReconfigureUnattach(sa)) saMap[sa.definitionId] = KeywordAbilityIds.RECONFIGURE_UNATTACH
+            val abilities = card.allSpellAbilities.orEmpty()
+            val attachRow =
+                abilities.firstNotNullOfOrNull { sa -> saMap[sa.definitionId]?.takeIf { SpellAbilityShapes.isReconfigureAttach(sa) } }
+                    ?: KeywordAbilityIds.RECONFIGURE_UNATTACH
+            for (sa in abilities) {
+                if (isReconfigureUnattach(sa)) saMap[sa.definitionId] = attachRow
             }
         }
 
@@ -792,6 +796,23 @@ class AbilityRegistry private constructor(
 
         private fun isReconfigureUnattach(sa: SpellAbility): Boolean =
             sa.api == ApiType.Unattach && sa.getParam("PrecostDesc") == "Reconfigure"
+
+        /**
+         * The `abilityGrpId` an `Activate` offer of [ability] carries, given its ability [row].
+         * Reconfigure's two modes are offered under their keyword ids while both put the card's
+         * reconfigure ability on the stack (protocol: Reconfigure.mode-offers, Reconfigure.shared-stack-ability).
+         */
+        fun activationOfferGrpId(
+            ability: SpellAbility,
+            row: Int,
+        ): Int {
+            val original = generateSequence(ability) { it.originalAbility }.last()
+            return when {
+                SpellAbilityShapes.isReconfigureAttach(original) -> KeywordAbilityIds.RECONFIGURE_ATTACH
+                isReconfigureUnattach(original) -> KeywordAbilityIds.RECONFIGURE_UNATTACH
+                else -> row
+            }
+        }
 
         private const val STATION_THRESHOLD_ABILITY_ID_FLOOR = 60_000
         internal const val TRIGGER_CATEGORY = 2

@@ -1,7 +1,15 @@
-# protocol: LayeredEffectCreated.no-details
-name: Rabbit Battery — attach and move
+# protocol: LayeredEffectCreated.no-details, Reconfigure.mode-offers, Reconfigure.shared-stack-ability
+name: Rabbit Battery — attach, move and unattach
 scenario: {suite: mechanics-warmup, id: reconfigure-attach-unattach}
 frames:
+- id: attach-offer
+  events:
+  - id: attach-offered
+    type: Action
+    lane: action
+    op: offer
+    where: {fields: {raw.actionType: Activate, raw.abilityGrpId: 243}}
+    fields: {raw.actionType: Activate, raw.abilityGrpId: 243}
 - id: ability-object
   events:
   - id: ability
@@ -94,6 +102,30 @@ frames:
     lane: transient
     keys: []
     equals: {'affectedIds[0]': 'move-created.affectedIds[0]'}
+- id: unattach-offer
+  events:
+  - id: unattach-offered
+    type: Action
+    lane: action
+    op: offer
+    where: {fields: {raw.actionType: Activate, raw.abilityGrpId: 244}}
+    fields: {raw.actionType: Activate, raw.abilityGrpId: 244}
+    equals: {raw.instanceId: attach-offered.raw.instanceId}
+- id: unattach
+  events:
+  - id: unattach-action
+    type: UserActionTaken
+    lane: transient
+    keys: [actionType, abilityGrpId]
+    where: {fields: {details.abilityGrpId: [244]}}
+    fields:
+      details.actionType: [2]
+      details.abilityGrpId: [244]
+  - id: unattach-ability
+    type: Ability
+    lane: object
+    fields: {raw.zoneId: 27}
+    equals: {affectorId: 'unattach-action.affectedIds[0]', raw.grpId: ability.raw.grpId}
 windows:
   - id: ended-attach-not-renamed
     after: resolved
