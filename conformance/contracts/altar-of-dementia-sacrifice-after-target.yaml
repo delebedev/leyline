@@ -1,0 +1,41 @@
+# protocol: PlayerSubmittedTargets.object-held
+name: Altar of Dementia keeps one ability instance through a sacrifice cost chosen after its target
+scenario: {suite: cost-selection-warmup, id: sacrifice-after-target}
+frames:
+  - id: staged
+    events:
+      - id: ability
+        type: Ability
+        lane: object
+        op: create
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+  - id: target-prompt
+    events:
+      - id: prompt
+        type: SelectTargetsReq
+        lane: prompt
+        equals:
+          raw.selectTargetsReq.sourceId: ability.affectorId
+  - id: target-submitted
+    events:
+      - id: submitted
+        type: PlayerSubmittedTargets
+        lane: transient
+        keys: []
+        fields: {affectedIds.length: 1}
+        equals: {'affectedIds[0]': ability.affectorId}
+  - id: resolution
+    events:
+      - id: resolving
+        type: ResolutionStart
+        lane: transient
+        keys: [grpid]
+        equals: {affectorId: ability.affectorId, 'details.grpid[0]': ability.raw.grpId}
+windows:
+  - id: no-second-instance
+    after: ability
+    before: resolving
+    absent: {type: Ability, lane: object, op: create}
+accepts:
+  - mutation: "drop prompt"
+    reason: the target request is sent again after the selection with the same source

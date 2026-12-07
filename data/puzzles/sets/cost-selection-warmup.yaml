@@ -145,6 +145,22 @@ scenarios:
             - zone_contains: { side: ours, zone: graveyard, card: Mountain }
             - zone_contains: { side: ours, zone: hand, card: Lightning Bolt }
             - stack_empty: true
+  - id: sacrifice-after-target
+    puzzle: altar-of-dementia-sacrifice-target
+    run: activate Altar of Dementia targeting the opponent, then sacrifice Grizzly Bears
+    expect: the activation keeps one stack object through its sacrifice cost and mills the opponent
+    steps:
+      - expect:
+          action: { type: activate, card: Altar of Dementia }
+      - activate: Altar of Dementia
+      - target: opponent
+      - select_cost: { zone: battlefield, cards: [Grizzly Bears] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Grizzly Bears }
+            - zone_contains: { side: opponent, zone: graveyard, card: Swamp }
+            - stack_empty: true
   - id: jump-start-radical-idea
     puzzle: jump-start-radical-idea
     run: expose Radical Idea's Jump-start cast from the graveyard

@@ -92,10 +92,11 @@ object StateProjectionCompiler {
     fun compileViewers(
         environment: StateProjectionEnvironment,
         prior: ProjectionState,
-        viewers: List<ViewerInput>,
+        requested: List<ViewerInput>,
     ): FoldResult {
-        require(viewers.isNotEmpty()) { "Projection requires at least one viewer" }
-        require(viewers.map { it.input.viewingSeatId }.distinct().size == viewers.size) { "Viewer seats must be unique" }
+        require(requested.isNotEmpty()) { "Projection requires at least one viewer" }
+        require(requested.map { it.input.viewingSeatId }.distinct().size == requested.size) { "Viewer seats must be unique" }
+        val viewers = holdStagedActivations(prior, requested)
         val editor = prior.editor()
         val canonical =
             viewers.firstOrNull { viewer ->
@@ -769,6 +770,69 @@ object StateProjectionCompiler {
                 ?.let { stack = stack.withTop(it) }
         }
         return input.copy(snapshot = copySnapshot(input.snapshot, zones = zones, boundCards = boundCards, stack = stack))
+    }
+
+    /**
+     * An activated ability staged for its target request stays one stack object until Forge
+     * admits it: every state between its target submission and the state that announces the
+     * submission (cost choices, further target requests) keeps listing it under its staged
+     * instance, so the admitted ability takes that instance over in
+     * [aliasAdmittedStackAbilities]. A rolled-back activation is dropped by the state that
+     * consumes the submission, as [leftStack] describes.
+     */
+    private fun holdStagedActivations(
+        prior: ProjectionState,
+        viewers: List<ViewerInput>,
+    ): List<ViewerInput> {
+        if (viewers.any { viewer -> viewer.intent.supplements.any { it is ProjectionSupplement.SubmitPendingTargets } }) return viewers
+        val held =
+            viewers
+                .mapNotNull { viewer ->
+                    val cursor = prior.viewerCursors[SeatId(viewer.input.viewingSeatId)] ?: return@mapNotNull null
+                    val pending = cursor.pendingSubmittedTargets ?: return@mapNotNull null
+                    cursor.previousSnapshot?.stack?.entries?.singleOrNull { entry ->
+                        entry.isActivatedAbility &&
+                            !entry.isSpell &&
+                            entry.forgeAbilityId != 0 &&
+                            prior.identities.forgeIdToInstanceId[FrameIdResolver.triggerStackAbilityForgeId(entry.forgeAbilityId)] ==
+                            pending.spellInstanceId
+                    }
+                }.distinctBy { it.forgeAbilityId }
+        if (held.isEmpty()) return viewers
+        return viewers.map { viewer ->
+            val supplements = viewer.intent.supplements
+            val admitted =
+                viewer.input.events.events
+                    .filterIsInstance<GameEvent.SpellCast>()
+                    .mapTo(mutableSetOf()) { it.rootAbilityForgeId }
+            val missing =
+                held.filter { entry ->
+                    entry.forgeAbilityId !in admitted &&
+                        viewer.input.snapshot.stack.entries
+                            .none { it.forgeAbilityId == entry.forgeAbilityId } &&
+                        supplements.none { it is ProjectionSupplement.PreStackAbility && it.forgeAbilityId == entry.forgeAbilityId }
+                }
+            if (missing.isEmpty()) return@map viewer
+            viewer.copy(
+                intent =
+                    ViewerProjectionIntent.of(
+                        supplements +
+                            missing.map { entry ->
+                                ProjectionSupplement.PreStackAbility(
+                                    forgeAbilityId = entry.forgeAbilityId,
+                                    sourceForgeCardId = entry.forgeCardId,
+                                    abilityGrpId = entry.grpId,
+                                    sourceCardGrpId = entry.sourceCardGrpId,
+                                    ownerSeatId = entry.owner,
+                                    controllerSeatId = entry.controller,
+                                    targetForgeCardIds = entry.targets,
+                                )
+                            },
+                        viewer.intent.privateCardPrompt,
+                        viewer.intent.orderPrompt,
+                    ),
+            )
+        }
     }
 
     private fun aliasAdmittedStackAbilities(

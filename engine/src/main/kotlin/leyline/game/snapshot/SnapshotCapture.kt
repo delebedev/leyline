@@ -421,9 +421,28 @@ object SnapshotCapture {
     ): List<Card> =
         if (fz == ForgeZoneType.Battlefield || fz == ForgeZoneType.Exile) {
             game.registeredPlayers.flatMap { it.getCardsIn(fz, false) }
+        } else if (fz == ForgeZoneType.Stack) {
+            stackZoneCards(game)
         } else {
             game.getCardsIncludePhasingIn(fz).toList()
         }
+
+    /**
+     * The stack zone's cards, with every spell Forge's stack holds. Forge models a prepared
+     * spell's copy as a token, and its token rule takes the cast copy off the stack zone's card
+     * list while the spell stays on the stack and resolves; the copy still names the stack as
+     * its zone.
+     */
+    private fun stackZoneCards(game: Game): List<Card> {
+        val listed = game.getCardsIncludePhasingIn(ForgeZoneType.Stack).toList()
+        val listedIds = listed.mapTo(HashSet()) { it.id }
+        val held =
+            game.stack
+                .filter { it.isSpell }
+                .mapNotNull { it.sourceCard }
+                .filter { it.id !in listedIds && it.isInZone(ForgeZoneType.Stack) }
+        return if (held.isEmpty()) listed else listed + held
+    }
 
     /** Forge effect helpers model delayed/resolution machinery, not client-visible cards. */
     internal fun isSnapshotVisibleCard(card: Card): Boolean = card.isEmblem || !card.isImmutable() || card.getEffectSource() == null
