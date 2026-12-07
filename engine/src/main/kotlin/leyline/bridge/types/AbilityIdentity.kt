@@ -107,13 +107,20 @@ enum class AbilityIdentitySource(
     /** The first printed slot carrying the resolved row. */
     PrintedSlot("printed-slot"),
 
+    /** The card of a spell on the stack: a spell is identified by its card, not by an ability row. */
+    SpellCard("spell-card"),
+
     /** The caller's fallback row, such as a basic land's mana row. */
     CallerFallback("caller-fallback"),
 }
 
-/** Why an identity lookup found no row. */
+/**
+ * Why an identity lookup found no row. An [expected] reason names an absence the catalog has by design; the
+ * ledger counts it apart from real misses.
+ */
 enum class AbilityLookupMiss(
     val label: String,
+    val expected: Boolean = false,
 ) {
     /** The source card has no catalog data. */
     NoCardData("no-card-data"),
@@ -129,4 +136,7 @@ enum class AbilityLookupMiss(
 
     /** An alternative cast has no cast rail, so its offer falls back to the ability's own keyword row. */
     NoRail("no-rail"),
+
+    /** A spell whose card has no spell-effect row, such as a creature spell: the card itself identifies it. */
+    NoSpellEffectRow("no-spell-effect-row", expected = true),
 }

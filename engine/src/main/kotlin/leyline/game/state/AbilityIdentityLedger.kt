@@ -6,6 +6,7 @@ import leyline.bridge.handoff.forgeAbility
 import leyline.bridge.offerShape
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
+import leyline.bridge.types.AbilityLookupMiss
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -69,6 +70,7 @@ class AbilityIdentityLedger(
 
     private val resolved = ConcurrentHashMap<String, AtomicInteger>()
     private val missed = ConcurrentHashMap<String, AtomicInteger>()
+    private val absent = ConcurrentHashMap<String, AtomicInteger>()
     private val mismatches = ConcurrentHashMap<String, AtomicInteger>()
     private val ambiguousCatalogs = ConcurrentHashMap<String, AtomicInteger>()
 
@@ -78,7 +80,7 @@ class AbilityIdentityLedger(
     ): AbilityLookup<T> {
         when (lookup) {
             is AbilityLookup.Resolved -> increment(resolved, "${site.label}/${lookup.via.label}")
-            is AbilityLookup.Missing -> increment(missed, "${site.label}/${lookup.reason.label}")
+            is AbilityLookup.Missing -> increment(if (lookup.reason.expected) absent else missed, "${site.label}/${lookup.reason.label}")
         }
         return lookup
     }
@@ -125,8 +127,11 @@ class AbilityIdentityLedger(
     /** Resolved lookups keyed `site/source`. */
     fun resolvedBySource(): Map<String, Int> = resolved.snapshot()
 
-    /** Missed lookups keyed `site/reason`. */
+    /** Missed lookups keyed `site/reason`, without expected absences. */
     fun missedByReason(): Map<String, Int> = missed.snapshot()
+
+    /** Lookups that found an absence the catalog has by design ([AbilityLookupMiss.expected]), keyed `site/reason`. */
+    fun absentByReason(): Map<String, Int> = absent.snapshot()
 
     /** Resolved rows that disagree with their Forge ability, keyed `site/card: disagreement`. */
     fun rowMismatches(): Map<String, Int> = mismatches.snapshot()
