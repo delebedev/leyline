@@ -21,7 +21,7 @@ import java.util.Collections
 
 /**
  * A cast whose automatic mana payment fails puts mana sources and floating mana back as they were:
- * the Signet's floating mana it spent, and a land it tapped before it stopped.
+ * the Signet's floating mana it spent, and lands it tapped before it stopped.
  */
 class ManaPaymentRollbackTest :
     SessionTest({
@@ -68,19 +68,19 @@ class ManaPaymentRollbackTest :
             }
         }
 
-        // Necropotence costs {B}{B}{B}; the offer counts both Signet mana toward black, but the Signet makes one
-        // (#1231). Automatic payment taps the Swamp for the first {B}, finds no source for the next, and stops.
+        // Necropotence costs {B}{B}{B}. The bound counts both Swamps and the Signet's black, but the Signet's {1}
+        // needs one of the Swamps, so at most two black can be made. Automatic payment taps both Swamps and stops.
         val necropotence =
             puzzle
                 .replace("humanhand=Divination", "humanhand=Necropotence")
-                .replace("humanbattlefield=Orzhov Signet;Plains;Plains;Flooded Grove", "humanbattlefield=Orzhov Signet;Swamp;Plains")
-        session("a failed cast untaps the land it tapped before it stopped", puzzle = necropotence, fullControl = true) {
+                .replace("humanbattlefield=Orzhov Signet;Plains;Plains;Flooded Grove", "humanbattlefield=Orzhov Signet;Swamp;Swamp")
+        session("a failed cast untaps the lands it tapped before it stopped", puzzle = necropotence, fullControl = true) {
             castIsOffered("Necropotence") shouldBe true
             val taps = TapProbe().also { game().subscribeToEvents(it) }
             check(castSpellByName("Necropotence"))
 
             assertSoftly {
-                taps.tapped shouldContainExactly listOf("Swamp")
+                taps.tapped shouldContainExactly listOf("Swamp", "Swamp")
                 human.hand.card("Necropotence")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.totalMana() shouldBe 0
