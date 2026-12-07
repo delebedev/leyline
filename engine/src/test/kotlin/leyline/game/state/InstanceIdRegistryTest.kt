@@ -3,6 +3,7 @@ package leyline.game.state
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
@@ -67,6 +68,19 @@ class InstanceIdRegistryTest :
                     prior.forgeIdToInstanceId[root] shouldBe rootId
                     prior.forgeIdToInstanceId[admitted] shouldBe rootId
                 }
+            }
+        }
+
+        test("released instance gives its accepted keys a new lifetime and keeps reverse history") {
+            val editor = InstanceIdRegistry.Planner(InstanceIdRegistry.initialState())
+            val root = ForgeCardId(1)
+            val admitted = ForgeCardId(2)
+            val ended = editor.alias(root, admitted)
+            editor.release(setOf(ended)) { it == root }
+            assertSoftly {
+                editor.getOrAlloc(root) shouldNotBe ended
+                editor.getOrAlloc(admitted) shouldBe ended
+                editor.getForgeCardId(ended) shouldBe admitted
             }
         }
 

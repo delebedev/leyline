@@ -187,6 +187,20 @@ object StateProjectionCompiler {
                     editor,
                 )
             }
+        // An ended stack ability keeps no surrogate key, so the next activation of the same Forge
+        // ability is announced as a new instance rather than the ended one returning from Limbo.
+        // Keys of entries Forge's stack still carries stay bound until Forge drops the entry.
+        val liveStackKeys =
+            stagedCanonical.snapshot.stack.entries.mapTo(mutableSetOf()) { entry ->
+                if (entry.forgeAbilityId != 0) {
+                    FrameIdResolver.triggerStackAbilityForgeId(entry.forgeAbilityId)
+                } else {
+                    FrameIdResolver.stackAbilityForgeId(entry.forgeCardId)
+                }
+            }
+        editor.identities.release(
+            (editor.limboInstanceIds.map(::InstanceId) + shared.output.diffDeletedInstanceIds).toSet(),
+        ) { FrameIdResolver.isStackAbilityForgeId(it) && it !in liveStackKeys }
         val next = editor.freeze()
         val acknowledgements = mergeAcknowledgements(projected.map { it.second })
         val transition = ProjectionTransition(prior.revision, next, acknowledgements)

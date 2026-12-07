@@ -123,8 +123,8 @@ scenarios:
     puzzle: reconfigure-rabbit-battery
     web:
       skip: Browser runner does not reach the expected board state for this mechanic — deterministic gap on the per-mechanic ledger.
-    run: attach Rabbit Battery to Grizzly Bears, then unattach it
-    expect: Grizzly Bears is 3/3 while equipped and returns to 2/2 after unattach
+    run: attach Rabbit Battery to Grizzly Bears, move it to Raging Goblin, then unattach it
+    expect: each creature gets +1/+1 while equipped and returns to its printed size after
     steps:
       - wait:
           action: { type: activate, card: Rabbit Battery }
@@ -136,8 +136,17 @@ scenarios:
             - stack_empty: true
       - wait:
           action: { type: activate, card: Rabbit Battery }
+      - activate: { card: Rabbit Battery, ability_index: 0 }
+      - target: { side: ours, zone: battlefield, card: Raging Goblin }
+      - expect:
+          all:
+            - battlefield_stats: { side: ours, card: Grizzly Bears, power: 2, toughness: 2 }
+            - battlefield_stats: { side: ours, card: Raging Goblin, power: 2, toughness: 2 }
+            - stack_empty: true
+      - wait:
+          action: { type: activate, card: Rabbit Battery }
       - activate: { card: Rabbit Battery, ability_index: 1 }
       - resolve_stack: {}
       - expect:
           all:
-            - battlefield_stats: { side: ours, card: Grizzly Bears, power: 2, toughness: 2 }
+            - battlefield_stats: { side: ours, card: Raging Goblin, power: 1, toughness: 1 }

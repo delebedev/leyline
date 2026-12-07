@@ -68,6 +68,19 @@ object InstanceIdRegistry {
             return reallocTo(forgeCardId, reserve())
         }
 
+        /**
+         * Ends the lifetime of [instanceIds] for every forward key [isReleasable] accepts,
+         * so the next lookup of such a key allocates a new instance. Reverse lookup keeps
+         * naming the ended instances for rows that still refer to them.
+         */
+        fun release(
+            instanceIds: Set<InstanceId>,
+            isReleasable: (ForgeCardId) -> Boolean,
+        ) {
+            if (instanceIds.isEmpty()) return
+            forward.entries.removeIf { (key, id) -> id in instanceIds && isReleasable(key) }
+        }
+
         fun retire(forgeCardIds: Set<ForgeCardId>): List<InstanceId> {
             val retired = forgeCardIds.mapNotNull(forward::remove).toSet()
             retired.forEach(reverse::remove)

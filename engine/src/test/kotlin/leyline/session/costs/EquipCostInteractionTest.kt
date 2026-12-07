@@ -4,12 +4,16 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.SessionTest
+import leyline.testkit.annotationsOfType
+import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
 class EquipCostInteractionTest :
@@ -32,6 +36,9 @@ class EquipCostInteractionTest :
             val checkpoints = mutableListOf<Pair<Set<Int>, Set<Int>>>()
             val lifetimes = mutableListOf<Set<Int>>()
             val membershipMismatches = mutableListOf<Int>()
+            val renamedEndedInstances = mutableListOf<Int>()
+            val announcements = mutableListOf<List<Int>>()
+            val transferredAbilities = mutableListOf<Int>()
             for (target in listOf("Grizzly Bears", "Runeclaw Bear", "Grizzly Bears")) {
                 val activationStart = messageSnapshot()
                 activateAbility("Lightning Greaves").shouldBeTrue()
@@ -56,12 +63,30 @@ class EquipCostInteractionTest :
                         }.toSet()
                 checkpoints += published to retired
                 val activationFrames = messagesSince(activationStart).gameStateMessages()
-                lifetimes +=
+                val endedInstances = lifetimes.flatten().toSet()
+                renamedEndedInstances +=
+                    messagesSince(activationStart)
+                        .annotationsOfType(AnnotationType.ObjectIdChanged)
+                        .map { it.detailInt(DetailKeys.ORIG_ID) }
+                        .filter { it in endedInstances }
+                val lifetime =
                     activationFrames
                         .flatMap { it.gameObjectsList }
                         .filter { it.type == GameObjectType.Ability && it.zoneId == ZoneIds.STACK }
                         .map { it.instanceId }
                         .toSet()
+                lifetimes += lifetime
+                val activationMessages = messagesSince(activationStart)
+                announcements +=
+                    activationMessages
+                        .annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                        .filter { it.affectorId == bridge.instanceId(equipment) }
+                        .map { it.affectedIdsList.single() }
+                transferredAbilities +=
+                    activationMessages
+                        .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
+                        .flatMap { it.affectedIdsList }
+                        .filter { it in lifetime }
                 for (frame in activationFrames) {
                     val stackZone = frame.zonesList.singleOrNull { it.zoneId == ZoneIds.STACK } ?: continue
                     membershipMismatches +=
@@ -81,6 +106,9 @@ class EquipCostInteractionTest :
                 lifetimes.map { it.size } shouldBe listOf(1, 1, 1)
                 lifetimes.flatten().distinct().size shouldBe 3
                 membershipMismatches shouldBe emptyList()
+                renamedEndedInstances shouldBe emptyList()
+                announcements shouldBe lifetimes.map { it.toList() }
+                transferredAbilities shouldBe emptyList()
             }
         }
 

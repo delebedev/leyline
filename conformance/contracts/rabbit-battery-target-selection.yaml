@@ -64,9 +64,9 @@ frames:
 counts:
   - match: {type: AbilityInstanceCreated, lane: transient, equals: {affectedIds: created.affectedIds}}
     exactly: 1
-  - match: {type: PlayerSelectingTargets, lane: transient}
+  - match: {type: PlayerSelectingTargets, lane: transient, equals: {affectedIds: created.affectedIds}}
     exactly: 1
-  - match: {type: PlayerSubmittedTargets, lane: transient}
+  - match: {type: PlayerSubmittedTargets, lane: transient, equals: {affectedIds: created.affectedIds}}
     exactly: 1
   - match: {type: TargetSpec, lane: persistent, op: create, sameRow: target}
     exactly: 1
