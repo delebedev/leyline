@@ -391,6 +391,7 @@ class SimClientRunner internal constructor(
         return withGaps.copy(
             abilityLookupsBySource = ledger.resolvedBySource(),
             abilityLookupMisses = ledger.missedByReason(),
+            abilityLookupAbsences = ledger.absentByReason(),
             abilityRowMismatches = ledger.rowMismatches(),
             ambiguousActionCatalogs = ledger.ambiguousCatalogs(),
         )
@@ -455,6 +456,7 @@ class SimClientRunner internal constructor(
         println("abilityLookups: ${lookups.bySource.values.sum()} resolved, ${lookups.misses.values.sum()} missed")
         lookups.bySource.forEach { (key, count) -> println("  resolved $key = $count") }
         lookups.misses.forEach { (key, count) -> println("  missed $key = $count") }
+        lookups.absences.forEach { (key, count) -> println("  absent $key = $count") }
         println(
             "abilityRowMismatches: ${lookups.rowMismatches.values.sum()} in ${rows.count {
                 it.stats.abilityRowMismatches.isNotEmpty()

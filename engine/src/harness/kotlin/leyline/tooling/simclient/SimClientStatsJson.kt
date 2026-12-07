@@ -74,6 +74,7 @@ fun statsToJson(
         append("\"offeredThenPaymentFailedByCard\":${mapToJson(stats.offeredThenPaymentFailedByCard)},")
         append("\"abilityLookupsBySource\":${mapToJson(stats.abilityLookupsBySource)},")
         append("\"abilityLookupMisses\":${mapToJson(stats.abilityLookupMisses)},")
+        append("\"abilityLookupAbsences\":${mapToJson(stats.abilityLookupAbsences)},")
         append("\"abilityRowMismatches\":${mapToJson(stats.abilityRowMismatches)},")
         append("\"ambiguousActionCatalogs\":${mapToJson(stats.ambiguousActionCatalogs)},")
         append("\"connectMs\":${stats.connectMs},")
@@ -259,11 +260,14 @@ private fun simFindingsToJson(values: List<SimClientFinding>): String =
 internal data class AbilityLookupTotals(
     val bySource: Map<String, Int>,
     val misses: Map<String, Int>,
+    val absences: Map<String, Int>,
     val rowMismatches: Map<String, Int>,
     val ambiguousCatalogs: Map<String, Int>,
 ) {
     fun toJson(): String =
-        "{\"bySource\":${mapToJson(bySource)},\"misses\":${mapToJson(misses)},\"rowMismatches\":${mapToJson(rowMismatches)}," +
+        "{\"bySource\":${mapToJson(
+            bySource,
+        )},\"misses\":${mapToJson(misses)},\"absences\":${mapToJson(absences)},\"rowMismatches\":${mapToJson(rowMismatches)}," +
             "\"ambiguousCatalogs\":${mapToJson(ambiguousCatalogs)}}"
 
     companion object {
@@ -271,6 +275,7 @@ internal data class AbilityLookupTotals(
             AbilityLookupTotals(
                 AffordabilityTotals.sumByKey(stats.map { it.abilityLookupsBySource }),
                 AffordabilityTotals.sumByKey(stats.map { it.abilityLookupMisses }),
+                AffordabilityTotals.sumByKey(stats.map { it.abilityLookupAbsences }),
                 AffordabilityTotals.sumByKey(stats.map { it.abilityRowMismatches }),
                 AffordabilityTotals.sumByKey(stats.map { it.ambiguousActionCatalogs }),
             )

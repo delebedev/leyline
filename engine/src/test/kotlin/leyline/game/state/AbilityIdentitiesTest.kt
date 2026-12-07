@@ -165,17 +165,20 @@ class AbilityIdentitiesTest :
         test("a spell whose card has no spell-effect row is an expected absence; an instant's missing row stays a miss") {
             val (bridge, _, _) = startWithBoard { _, _, _ -> }
             val bears = TestCardInjector.inject(bridge, 1, "Grizzly Bears", ZoneType.Hand).card
+            val angel = TestCardInjector.inject(bridge, 1, "Serra Angel", ZoneType.Hand).card
             val shock = TestCardInjector.inject(bridge, 1, "Shock", ZoneType.Hand).card
             val identities = bridge.abilityIdentities
 
             val creatureSpell = identities.lookupPrompt(bears, bears.firstSpellAbility)
+            val keywordCreatureSpell = identities.lookupPrompt(angel, angel.firstSpellAbility)
             val instantSpell = identities.lookupPrompt(shock, shock.firstSpellAbility)
 
             assertSoftly {
                 creatureSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
+                keywordCreatureSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
                 instantSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoRow)
                 identities.ledger.absentByReason() shouldBe
-                    mapOf("prompt/no-spell-effect-row" to 1, "spell-ability/no-spell-effect-row" to 1)
+                    mapOf("prompt/no-spell-effect-row" to 2, "spell-ability/no-spell-effect-row" to 2)
                 identities.ledger.missedByReason() shouldBe mapOf("prompt/no-row" to 1, "spell-ability/no-row" to 1)
             }
         }
