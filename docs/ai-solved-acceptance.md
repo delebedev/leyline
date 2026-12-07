@@ -134,7 +134,7 @@ Example:
         max_passes: 8
 ```
 
-If the YAML needs a concept the loader cannot express, add the smallest backend-neutral verb or condition to `engine/src/test/kotlin/leyline/acceptance/` rather than inventing ad-hoc keys.
+If the YAML needs a concept the loader cannot express, add the smallest backend-neutral verb or condition to `engine/src/testSupport/kotlin/leyline/acceptance/` rather than inventing ad-hoc keys.
 
 `attack.target` selects a battlefield permanent from the offered damage
 recipients, including a controlled Siege protected by the opponent. Use

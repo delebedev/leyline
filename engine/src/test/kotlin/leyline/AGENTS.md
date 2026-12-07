@@ -63,9 +63,11 @@ covers, never for the fix, the branch, or the report that prompted it.
 ## Use the existing harness surface
 
 Test-only helpers live under `engine/src/test/kotlin/leyline/testkit/`;
-those the simclient and Forge catalog specs also use (`HeadlessAliases`,
-`MessageWalk`, `TestExtensions`) live under
-`engine/src/testSupport/kotlin/leyline/testkit/`.
+those another lane's specs also use live under
+`engine/src/testSupport/kotlin/leyline/`: `HeadlessAliases`, `MessageWalk` and
+`TestExtensions` for simclient and Forge catalog, and the acceptance runner's
+closure (`Board`, `BoardTest`, `SessionTest`, `ProtocolContract*`, the
+`acceptance/` executor and loader) for acceptance.
 Shared headless runtime code lives under
 `engine/src/harness/kotlin/leyline/tooling/headless/`; tests import its aliases
 from `leyline.testkit` where provided.
@@ -154,11 +156,12 @@ already registered card into a live game; it returns
 
 Use dedicated acceptance and simclient tasks when those lanes change; the
 ordinary engine test task excludes them. Simclient specs live in
-`engine/src/simClientTest/` and Forge catalog probes in
-`engine/src/forgeCatalogTest/`, each lane compiling only its own specs; `just
+`engine/src/simClientTest/`, Forge catalog probes in
+`engine/src/forgeCatalogTest/` and `AcceptanceSuitesTest` in
+`engine/src/acceptanceTest/`, each lane compiling only its own specs; `just
 test-one` does not find them. Run one with
-`./gradlew :engine:testSimClient --tests <fully.qualified.Class>` or
-`:engine:testForgeCatalog`. Kotest's project config and the tags live in
+`./gradlew :engine:testSimClient --tests <fully.qualified.Class>`,
+`:engine:testForgeCatalog` or `just test-acceptance`. Kotest's project config and the tags live in
 `engine/src/testSupport/`. Run engine
 detekt and ktlint before push; repository hooks enforce them at pre-push.
 

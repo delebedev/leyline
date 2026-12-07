@@ -101,7 +101,8 @@ subprojects {
     tasks.withType<Detekt>().configureEach {
         when (name) {
             "detektMain" -> baseline.set(layout.projectDirectory.file("detekt-baseline-main.xml"))
-            "detektTest" -> baseline.set(layout.projectDirectory.file("detekt-baseline-test.xml"))
+            // testSupport holds spec bases whose findings are baselined with the tests.
+            "detektTest", "detektTestSupport" -> baseline.set(layout.projectDirectory.file("detekt-baseline-test.xml"))
         }
     }
     dependencies {

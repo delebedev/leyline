@@ -14,7 +14,7 @@ import org.jetbrains.kotlin.psi.KtFile
  * - session/<domain> files do not use Board-tier markers
  * - mechanics tests live under mechanics/<mechanic>
  * - mixed BoardTag + IntegrationTag files stay out of domain packages
- * - simclient and Forge catalog specs live in their own source sets, whose
+ * - simclient, Forge catalog and acceptance specs live in their own source sets, whose
  *   lanes are the only ones that run them
  *
  * `conformance/` is retired: old mixed files must be split by tier before
@@ -89,7 +89,11 @@ class TestLayoutCheck(config: Config) : Rule(
 
     private companion object {
         private const val MECHANIC_PACKAGE_PARTS = 3
-        private val LANE_SOURCE_SETS = mapOf("SimClientTag" to "simClientTest", "ForgeCatalogTag" to "forgeCatalogTest")
+        private val LANE_SOURCE_SETS = mapOf(
+                "SimClientTag" to "simClientTest",
+                "ForgeCatalogTag" to "forgeCatalogTest",
+                "AcceptanceTag" to "acceptanceTest",
+            )
         private val BLOCK_COMMENT = Regex("""/\*[\s\S]*?\*/""")
         private val LINE_COMMENT = Regex("""//.*""")
     }
