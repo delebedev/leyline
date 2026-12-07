@@ -166,7 +166,7 @@ internal class StaticChoiceWindowMaterializer {
                     idType =
                         when (window.kind.takeUnless { byLabel }) {
                             null, StaticChoiceKind.Named -> IdType.PromptParameterIndex
-                            StaticChoiceKind.Dungeon -> IdType.CardGrpId
+                            StaticChoiceKind.Dungeon, StaticChoiceKind.CardDefinition -> IdType.CardGrpId
                             StaticChoiceKind.Zone -> IdType.ZoneInstanceId
                             StaticChoiceKind.TriggerOrder -> error("Trigger order is built by buildTriggerOrderRequest")
                             StaticChoiceKind.DungeonRoom,
@@ -192,6 +192,7 @@ internal class StaticChoiceWindowMaterializer {
             StaticChoiceKind.TriggerOrder -> PromptIds.ORDER_TRIGGERED_ABILITIES
             StaticChoiceKind.Named,
             StaticChoiceKind.Dungeon,
+            StaticChoiceKind.CardDefinition,
             StaticChoiceKind.DungeonRoom,
             StaticChoiceKind.Subtype,
             StaticChoiceKind.CardType,

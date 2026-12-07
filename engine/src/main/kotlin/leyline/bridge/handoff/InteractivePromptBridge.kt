@@ -958,6 +958,9 @@ enum class PromptSemantic {
 
     DungeonChoice,
     DungeonRoomChoice,
+
+    /** A card chosen from cards outside the game, such as a spellbook draft, by card definition. */
+    OutsideGameCardChoice,
 }
 
 /**

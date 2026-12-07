@@ -1220,8 +1220,9 @@ class TargetingCoordinator(
     private fun buildCandidateRefs(entities: Iterable<GameEntity>): List<PromptCandidateRefDto> = entities.toCandidateRefs()
 
     /**
-     * Answers a resolution choice outside a typed route: asks over the options the
-     * chooser can be shown through the entity-selection route, or records the
+     * Answers a resolution choice outside a typed route: a choice among cards outside the
+     * game is asked by card definition ([chooseOutsideGameCards]); any other asks over the
+     * options the chooser can be shown through the entity-selection route, or records the
      * automatic answer when the shown options leave nothing to choose. Returns original
      * option indices, or null when [request] has a typed route.
      */
@@ -1230,6 +1231,8 @@ class TargetingCoordinator(
         options: List<GameEntity>,
         optional: Boolean,
     ): List<Int>? {
+        if (!UnclassifiedEntityChoicePolicy.applies(request)) return null
+        chooseOutsideGameCards(request, options)?.let { return it }
         val disposition =
             UnclassifiedEntityChoicePolicy.decide(
                 request,
@@ -1274,6 +1277,43 @@ class TargetingCoordinator(
                 if (missing <= 0) chosen else chosen + (shown - chosen.toSet()).take(missing)
             }
         }
+    }
+
+    /**
+     * Asks a choice among cards outside the game, such as a spellbook draft, by card
+     * definition: those cards have no object the chooser could be shown. Returns original
+     * option indices, or null when some option is in a zone or two share a definition.
+     */
+    private fun chooseOutsideGameCards(
+        request: PromptRequest,
+        options: List<GameEntity>,
+    ): List<Int>? {
+        if (options.isEmpty() || options.any { it !is Card || it.zone != null }) return null
+        val grpIds = options.map { bridge.resolveCardGrpId(it as Card) }
+        if (grpIds.any { it == 0 } || grpIds.distinct().size != grpIds.size) return null
+        val max = request.max.coerceIn(0, options.size)
+        val min = request.min.coerceIn(0, max)
+        if (max == 0) return emptyList()
+        val chosen =
+            bridge
+                .requestStaticChoice(
+                    PromptRequest(
+                        promptType = request.promptType,
+                        message = request.message,
+                        options = request.options,
+                        min = min,
+                        max = max,
+                        route = PromptRouteResolver.resolve(PromptSemantic.OutsideGameCardChoice),
+                        staticOptionIds = grpIds,
+                        // Like the dungeon choice, name the resolving stack object: an ability by its instance.
+                        sourceEntityId = request.sourceEntityId ?: currentSourceEntityId()?.takeIf { it > 0 },
+                        forgeAbilityId = currentStackAbilityId(null) ?: 0,
+                    ),
+                ).filter { it in options.indices }
+                .distinct()
+        // A timed-out or non-interactive prompt may answer short; a mandatory choice still needs its count.
+        val missing = min - chosen.size
+        return if (missing <= 0) chosen else chosen + (options.indices - chosen.toSet()).take(missing)
     }
 
     /**

@@ -130,6 +130,8 @@ class PromptRouteMatrixTest :
                     PromptSemantic.LearnLesson to
                         cardSelect(PromptSemantic.LearnLesson, CardSelectKind.Learn),
                     PromptSemantic.DungeonChoice to staticChoice(PromptSemantic.DungeonChoice, StaticChoiceKind.Dungeon),
+                    PromptSemantic.OutsideGameCardChoice to
+                        staticChoice(PromptSemantic.OutsideGameCardChoice, StaticChoiceKind.CardDefinition),
                     PromptSemantic.NamedChoice to staticChoice(PromptSemantic.NamedChoice, StaticChoiceKind.Named),
                     PromptSemantic.DungeonRoomChoice to staticChoice(PromptSemantic.DungeonRoomChoice, StaticChoiceKind.DungeonRoom),
                     PromptSemantic.StaticColorChoice to staticChoice(PromptSemantic.StaticColorChoice, StaticChoiceKind.Color),

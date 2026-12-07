@@ -199,6 +199,9 @@ data class SelectNShape(
 enum class StaticChoiceKind {
     Named,
     Dungeon,
+
+    /** Cards outside the game, such as a spellbook's, offered by their card grpIds. */
+    CardDefinition,
     DungeonRoom,
     Color,
     Subtype,
@@ -352,6 +355,7 @@ object PromptRouteResolver {
             PromptSemantic.LearnLesson -> cardSelect(semantic, CardSelectKind.Learn)
             PromptSemantic.NamedChoice -> staticChoice(semantic, StaticChoiceKind.Named)
             PromptSemantic.DungeonChoice -> staticChoice(semantic, StaticChoiceKind.Dungeon)
+            PromptSemantic.OutsideGameCardChoice -> staticChoice(semantic, StaticChoiceKind.CardDefinition)
             PromptSemantic.DungeonRoomChoice -> staticChoice(semantic, StaticChoiceKind.DungeonRoom)
             PromptSemantic.StaticColorChoice ->
                 staticChoice(semantic, StaticChoiceKind.Color)
