@@ -427,22 +427,9 @@ internal object ActivatedActionEmitter {
 
     private fun Map<String, String>.withoutSecondaryMarker(): Map<String, String> = this - "Secondary"
 
-    /**
-     * Every mana a fixed-output ability makes, such as `{W}{B}` for a Signet or `{C}{C}` for Sol Ring.
-     * Empty when the ability chooses its color.
-     */
-    private fun fixedManaProduced(sa: SpellAbility): List<ManaColor> {
-        if (sa.api == ApiType.ManaReflected) return emptyList()
-        val mana = sa.manaPart ?: return emptyList()
-        if (mana.isComboMana || mana.origProduced == "Any") return emptyList()
-        val produced =
-            mana.origProduced.split(" ").filter { it.isNotBlank() }.map {
-                ActionManaCosts.producedToManaColor(it)
-                    ?: return emptyList()
-            }
-        val amount = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa)
-        return if (amount < 1) emptyList() else List(amount) { produced }.flatten()
-    }
+    /** Every mana a fixed-output ability makes, such as `{W}{B}` for a Signet; empty when it chooses its color. */
+    private fun fixedManaProduced(sa: SpellAbility): List<ManaColor> =
+        ActionManaCosts.fixedManaTokens(sa)?.mapNotNull(ActionManaCosts::producedToManaColor).orEmpty()
 
     /**
      * How many mana of the one chosen color an activation makes, such as three for Gilded Lotus or for

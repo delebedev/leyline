@@ -4,6 +4,8 @@ import forge.ai.ComputerUtilMana
 import forge.card.MagicColor
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
+import forge.game.ability.AbilityUtils
+import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCopyService
@@ -534,4 +536,18 @@ internal object ActionManaCosts {
     }
 
     fun producedToManaColor(produced: String): ManaColor? = ManaColorMapping.fromProduced(produced)
+
+    /**
+     * Every mana one activation of a fixed-output ability makes, as produced tokens, such as `W B` for a
+     * Signet or `C C` for Sol Ring. Null when the ability chooses or reflects its colour.
+     */
+    fun fixedManaTokens(sa: SpellAbility): List<String>? {
+        if (sa.api == ApiType.ManaReflected) return null
+        val mana = sa.manaPart ?: return null
+        if (mana.isComboMana || mana.isAnyMana) return null
+        val tokens = mana.origProduced.split(" ").filter { it.isNotBlank() }
+        if (tokens.isEmpty() || tokens.any { producedToManaColor(it) == null }) return null
+        val amount = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa)
+        return if (amount < 1) null else List(amount) { tokens }.flatten()
+    }
 }
