@@ -344,6 +344,21 @@ new gap's line from `gaps.txt`. The gate covers single-window states only:
 plays that need a stack, combat, a prior game action or another player's
 permanents are outside it.
 
+`--affordability` replaces the diff with a check of offer affordability. An
+action is offered unless the exact mana estimate (`ActionAvailability.canPayMana`)
+and `ManaAffordabilityBound` both fail it, so a play the bound passes and the
+estimate fails is offered and its payment fails. The mode adds a Gilded Lotus
+to each state and, for each of the card's plays, compares the two on the mana
+bases in `CardPoolOfferDiff.MANA_BASES`: every source, one kind of source
+alone, every source but one kind, each at the board's life and at 1 life. A
+base taps the other sources in the one game. Each disagreeing play is one line,
+`<card> | <zone> | <direction> | <play> | <bases> #<issue>`: `BoundOnly` (offered
+while the estimate fails), `ExactOnly` (the bound refuses a cost the estimate
+pays) or `ProbeError`. `just affordability-gate` runs it over
+`data/offer-diff-pool/cards.txt` against
+`data/offer-diff-pool/affordability-known-gaps.txt`; CI runs it in the Extended
+`integration` suite job.
+
 `just play-probe` takes the plays the offer diff only compares. For each state
 of a card list, plus the companion states in a `--states-file`, it takes every
 play the state's first window offers for the card under test, in a fixed

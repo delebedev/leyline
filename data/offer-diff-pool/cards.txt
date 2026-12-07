@@ -420,3 +420,9 @@ There's Coffee in that Nebula
 Transporter Malfunction
 Torrent Elemental
 Mister Immortal
+# Mana shapes the affordability gate (just affordability-gate) checks: a spending-restricted
+# alternative cost, snow, colourless and Phyrexian symbols.
+Security Rhox
+Icehide Troll
+Thought-Knot Seer
+Gitaxian Probe
