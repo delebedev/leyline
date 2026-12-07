@@ -66,10 +66,14 @@ class MatchActionWindowRuntimeTest :
                         windowRuntime = coordinator.actionWindowRuntime(SeatId(1)),
                     ),
                 )
+            // The startup window turns visible inside the publication lock before it is
+            // counted; holding the lock waits until the engine thread has counted it.
             val before =
-                board.bridge.offerDiffDiagnostics
-                    .snapshot()
-                    .windows
+                synchronized(coordinator.feedLock) {
+                    board.bridge.offerDiffDiagnostics
+                        .snapshot()
+                        .windows
+                }
             publish("counted")
             val published =
                 board.bridge.offerDiffDiagnostics
