@@ -180,6 +180,10 @@ class ManaAffordabilityBoundBoardTest :
             BoundCase("Necropotence", listOf("Orzhov Signet", "Swamp", "Plains"), false),
             BoundCase("Necropotence", listOf("Orzhov Signet", "Swamp", "Swamp", "Plains"), true),
             BoundCase("Vindicate", listOf("Orzhov Signet", "Wastes", "Wastes"), true),
+            // A land with a tap ability for each colour pays either one.
+            BoundCase("Duress", listOf("Godless Shrine"), true),
+            // A creature that taps for white still pays {G} by Convoke.
+            BoundCase("Selfless Safewright", listOf("Avacyn's Pilgrim", "Avacyn's Pilgrim", "Plains", "Plains", "Plains"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {

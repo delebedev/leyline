@@ -102,7 +102,8 @@ internal object ManaAffordabilityBound {
     /**
      * Every set of colour requirements is covered by the sources that can pay one of them. A source
      * counts its whole output toward the set, except a [Source.oneColour] one, which covers only the
-     * requirements its one chosen colour pays. Checking every set, not each requirement alone, keeps
+     * requirements its one chosen colour pays, and a [Source.perType] one, which covers at most its count
+     * of each type, so a Signet pays one `{B}`, not two. Checking every set, not each requirement alone, keeps
      * Gilded Lotus from paying both `{W}` and `{U}`; a set of single requirements is the per-colour
      * check.
      */
@@ -246,7 +247,6 @@ internal object ManaAffordabilityBound {
             val cost = ability.payCosts
             if (card.isTapped && cost?.hasTapCost() == true) return@mapNotNull null
             val produced = if (mana.isComboMana) mana.getComboColors(ability) else mana.origProduced
-            val fixed = ability.api != ApiType.ManaReflected && !mana.isAnyMana && !mana.isComboMana && "Chosen" !in produced
             val types =
                 when {
                     ability.api == ApiType.ManaReflected -> ALL_TYPES
@@ -256,25 +256,20 @@ internal object ManaAffordabilityBound {
                         produced.split(" ").fold(0) { acc, token -> acc or ManaAtom.fromName(token).toInt() }.takeIf { it != 0 }
                             ?: ALL_TYPES
                 }
-            val amount = AbilityUtils.calculateAmount(card, ability.getParamOrDefault("Amount", "1"), ability)
             val perActivation =
-                (if (mana.isComboMana || mana.isAnyMana) 1 else produced.split(" ").count { it.isNotBlank() }) * amount
+                (if (mana.isComboMana || mana.isAnyMana) 1 else produced.split(" ").count { it.isNotBlank() }) *
+                    AbilityUtils.calculateAmount(card, ability.getParamOrDefault("Amount", "1"), ability)
             val activationMana = cost?.totalMana?.cmc ?: 0
             val count = activations(card, ability, player)
             val gross = perActivation.coerceAtLeast(1) * count
             val payable = payableTypes(paying, card, types)
             val perType =
-                if (fixed && types != ALL_TYPES && perActivation > 0) {
-                    produced
-                        .split(" ")
-                        .filter { it.isNotBlank() }
-                        .groupingBy { ManaAtom.fromName(it).toInt() and payable }
-                        .eachCount()
-                        .filterKeys { it != 0 }
-                        .mapValues { it.value * amount * count }
-                } else {
-                    null
-                }
+                ActionManaCosts
+                    .fixedManaTokens(ability)
+                    ?.groupingBy { ManaAtom.fromName(it).toInt() and payable }
+                    ?.eachCount()
+                    ?.filterKeys { it != 0 }
+                    ?.mapValues { it.value * count }
             val source =
                 if (payable != 0 && mana.meetsManaRestrictions(paying)) {
                     Source(
