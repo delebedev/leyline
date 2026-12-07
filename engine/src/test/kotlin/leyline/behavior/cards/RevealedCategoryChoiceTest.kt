@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
+import leyline.testkit.beOnBattlefieldOf
 
 /**
  * "Reveal the top N cards; choose a creature card and/or a land card from among them" asks
@@ -46,6 +47,40 @@ class RevealedCategoryChoiceTest :
                 "Grizzly Bears" should beInHandOf(human)
                 "Mountain" should beInHandOf(human)
                 listOf("Lightning Bolt", "Shock", "Relentless Pursuit").forEach { it should beInGraveyardOf(human) }
+            }
+        }
+
+        session(
+            "Ojer Kaslem's combat damage trigger offers each revealed category and puts the chosen cards onto the battlefield",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Ojer Kaslem, Deepest Growth
+                humanlibrary=Grizzly Bears;Forest;Lightning Bolt;Shock;Island;Mountain;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            passUntil(maxPasses = 10) { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val start = messageSnapshot()
+            declareAttackers(listOf(human.battlefield.iid("Ojer Kaslem, Deepest Growth")))
+            val categories = mutableListOf<List<String>>()
+            repeat(2) { index ->
+                passUntil(maxPasses = 10) { messagesSince(start).count { it.hasSelectNReq() } > index } shouldBe true
+                val req = messagesSince(start).last { it.hasSelectNReq() }.selectNReq
+                categories += req.idsList.map { checkNotNull(cardByIid(it)).name }
+                req.minSel shouldBe 0
+                respondToSelectN(req.idsList.take(1))
+            }
+            passUntil(maxPasses = 10) { game().stack.isEmpty } shouldBe true
+
+            assertSoftly {
+                categories.map { it.first() } shouldContainExactlyInAnyOrder listOf("Grizzly Bears", "Forest")
+                "Grizzly Bears" should beOnBattlefieldOf(human)
+                "Forest" should beOnBattlefieldOf(human)
             }
         }
 
