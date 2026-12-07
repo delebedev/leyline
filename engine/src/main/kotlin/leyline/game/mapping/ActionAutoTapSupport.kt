@@ -21,8 +21,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
  * two-generic hybrid costs may be paid either by color or by two generic mana,
  * and two-colour hybrid costs by either of their colours. A Phyrexian symbol is
  * planned with mana of one of its colours while a source is left for it and is
- * otherwise left to life. One activation makes [ManaSource.amount] mana of its
- * one colour, so a source such as Gilded Lotus can pay several symbols; its
+ * otherwise left to life. One activation gives the plan [ManaSource.amount] mana
+ * of its one colour, so a source such as Gilded Lotus can pay several symbols; its
  * auto-tap action states everything the activation makes. An activation that
  * costs mana counts only the mana it makes beyond that cost. An unchosen X is left
  * out, so a plan pays the rest of the cost and the smallest legal X.
@@ -30,7 +30,7 @@ import forge.game.zone.ZoneType as ForgeZoneType
 internal object ActionAutoTapSupport {
     private const val INITIAL_MANA_ID = 10
 
-    /** One way to activate a source: the mana ability, its colour and the mana one activation makes. */
+    /** One way to activate a source: the mana ability, its colour, and the mana one activation gives the plan and makes. */
     internal data class ManaSource(
         val instanceId: Int,
         val color: ManaColor,
