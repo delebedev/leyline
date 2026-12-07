@@ -119,9 +119,6 @@ abandon the cast or activation, or `UndoReq`.
 - <a id="CastingTimeOptionsReq.trigger-no-cancel"></a>**CastingTimeOptionsReq.trigger-no-cancel.**
   A triggered ability's mode choice `MUST NOT` carry `allowCancel` or
   `allowUndo`. A trigger that may choose no mode says so with `minSel=0`.
-- <a id="CastingTimeOptionsReq.trigger-cancel-refused"></a>**CastingTimeOptionsReq.trigger-cancel-refused.** *(provisional)*
-  The server `MUST NOT` apply a `CancelActionReq` against a triggered
-  ability's mode choice.
 - <a id="CastingTimeOptionsReq.trigger-target-source"></a>**CastingTimeOptionsReq.trigger-target-source.** *(provisional: a triggered ability whose chosen mode targets)*
   The target request's `sourceId`, and the `affectedIds` of
   `PlayerSelectingTargets` and `PlayerSubmittedTargets`, `MUST` name the
@@ -170,6 +167,8 @@ abandon the cast or activation, or `UndoReq`.
 
 - Which object, if any, does the `ctoId` in a mode choice's response name? It
   need not equal the `Modal` row's `ctoId`.
+- What does the server do with a `CancelActionReq` sent against a triggered
+  ability's mode choice, which offers no cancel?
 - How are several optional costs on one spell, such as kicker with a second
   kicker cost, offered: in one request or one request each?
 - Which casts use the `Selection` family, and what do prompts `183` and

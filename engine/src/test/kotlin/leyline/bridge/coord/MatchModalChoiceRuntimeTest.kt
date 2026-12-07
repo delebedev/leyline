@@ -526,7 +526,6 @@ class MatchModalChoiceRuntimeTest :
                 sa.isTrigger shouldBe true
                 // protocol: CastingTimeOptionsReq.trigger-no-cancel
                 prompt.allowCancel shouldBe AllowCancel.None_a526
-                // protocol: CastingTimeOptionsReq.trigger-cancel-refused
                 coordinator
                     .admitSettled(leyline.testkit.cancelActionReq(), published.gameStateId)
                     .shouldBeInstanceOf<SettledPromptAdmission.Rejected>()

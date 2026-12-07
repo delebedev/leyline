@@ -98,6 +98,19 @@ class ModalTriggerSingleInstanceTest :
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
+        val anthropedeBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Anthropede;Forest
+            humanbattlefield=Forest;Forest;Forest;Forest;Forest;Forest
+            humanlibrary=Swamp;Swamp;Swamp
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
         val opponentTriggerBoard =
             """
             ActivePlayer=Human
@@ -322,6 +335,16 @@ class ModalTriggerSingleInstanceTest :
             assertSoftly {
                 vote.allowCancel shouldBe AllowCancel.No_a526
                 vote.allowUndo shouldBe false
+            }
+        }
+
+        session("an effect choice a trigger makes keeps an explicit no-cancel", puzzle = anthropedeBoard) {
+            castSpellByName("Anthropede")
+            passUntil(maxPasses = 6) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+            val choice = allMessages.last { it.hasCastingTimeOptionsReq() }
+            assertSoftly {
+                choice.allowCancel shouldBe AllowCancel.No_a526
+                choice.allowUndo shouldBe false
             }
         }
 

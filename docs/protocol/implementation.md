@@ -810,6 +810,11 @@ grouped by family, then by entity.
     in Pending; the request's GSM leaves it there (#1187). The Arena client
     shows the chooser and plays on normally.
   - Owner: `ModalChoiceWindowMaterializer`
+- **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), a cancel against a trigger's mode choice
+  - Contract: open; what the server does with a `CancelActionReq` against a
+    triggered ability's mode choice, which offers no cancel, is unknown.
+  - Leyline: refuses it and keeps waiting for a mode choice.
+  - Owner: `ModalChoiceWindowCapture.mayCancel`, `MatchModalChoiceRuntime.admitLocked`
 - **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), weighted mode choices
   - Contract: open; how a choice whose modes spend a budget is presented
     has not been seen.
