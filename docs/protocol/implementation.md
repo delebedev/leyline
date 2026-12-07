@@ -1378,7 +1378,9 @@ grouped by family, then by entity.
   - Contract: the named stack object exists once the GSM is applied.
   - Leyline: names a stack instance the same GSM deletes when a prepared
     copy is cast (#1161), and an instance the stack no longer lists for a
-    dies trigger staged while a cost sacrifices its source (#1163).
+    dies trigger staged while a cost sacrifices its source (#1163), and the
+    staged instance of some targeted activations that the same GSM replaces
+    (#1165).
   - Owner: `StateProjectionCompiler`, `InstanceIdRegistry`
 
 #### Qualification
