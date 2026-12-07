@@ -7,11 +7,13 @@
 # On a pull request, Extended runs only while it carries the ci:extended label. Review
 # fixes push in quick succession and each push cancels the run before it: about a third
 # of pull request runner time went to runs cancelled that way, most of it Extended.
-# Gate still runs on every push. Without the label the Extended check fails with a message, so the pull
-# request cannot merge until it has passed one labelled run. Adding the label starts a
-# run; adding any other label starts one that skips every job, under its own concurrency
-# group so it cancels nothing, and with the required check names changed so its skipped
-# jobs do not count as passed checks. Pushes to main and manual runs run everything.
+# Gate still runs on every push. Without the label the Extended check fails with a
+# message, so the pull request cannot merge until it has passed one labelled run.
+# Adding the label starts a run; adding any other label starts one that skips every
+# job, under its own concurrency group so it cancels nothing. The Gate and Extended
+# names are expressions on purpose: a skipped job reports its name unevaluated, so the
+# skipped jobs of that run never report under, and pass, a required check name.
+# Pushes to main and manual runs run everything.
 name: CI
 
 on:
