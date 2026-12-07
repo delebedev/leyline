@@ -82,6 +82,20 @@ class ModalTriggerSingleInstanceTest :
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
+        val harpoonerBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Kraul Harpooner
+            humanbattlefield=Forest;Forest
+            humanlibrary=Forest;Forest;Forest
+            aibattlefield=Wind Drake
+            ailibrary=Island;Island
+            """.trimIndent()
+
         fun List<GREToClientMessage>.states(): List<GameStateMessage> = filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
 
         fun GameStateMessage.stackListing(): List<Int>? = zonesList.firstOrNull { it.zoneId == ZoneIds.STACK }?.objectInstanceIdsList
@@ -244,6 +258,27 @@ class ModalTriggerSingleInstanceTest :
                     .cards
                     .map { it.name }
                     .sorted() shouldBe listOf("Centaur Courser", "Grizzly Bears")
+            }
+        }
+
+        session("a trigger whose target belongs to its sub-ability keeps one instance", puzzle = harpoonerBoard) {
+            // Kraul Harpooner: the trigger's own effect (+X/+0) has no target; its fight sub-ability does.
+            castSpellByName("Kraul Harpooner")
+            passUntil(maxPasses = 6) { allMessages.any { it.hasSelectTargetsReq() } }
+            val from = allMessages.indexOfFirst { it.hasSelectTargetsReq() }
+            val trigger = allMessages[from].selectTargetsReq.sourceId
+            selectTargets(listOf(ai.battlefield.iid("Wind Drake")))
+            passUntilResolved(maxPasses = 8)
+
+            val listed =
+                allMessages.indexOfFirst {
+                    it.hasGameStateMessage() &&
+                        it.gameStateMessage.stackListing()?.contains(trigger) == true
+                }
+            assertSoftly {
+                assertTargetingNames(listed, trigger)
+                assertStaysOnStack(listed, trigger)
+                "Wind Drake" should beInGraveyardOf(ai)
             }
         }
 
