@@ -160,6 +160,25 @@ class SeatStateCheckTest :
             }
         }
 
+        test("submitted targets for a stack object the stack stops listing, still held and not deleted, fail") {
+            // protocol: PlayerSubmittedTargets.object-held
+            val stackObject =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(100)
+                    .setZoneId(ZoneIds.STACK)
+                    .build()
+            val found =
+                violations(
+                    gsm(1, GameStateType.Full, listOf(zone(ZoneIds.STACK, ZoneType.Stack, 100)), objects = listOf(stackObject)),
+                    gsm(2, zones = listOf(zone(ZoneIds.STACK, ZoneType.Stack)), annotations = listOf(submitted(100))),
+                )
+            assertSoftly {
+                found shouldHaveSize 1
+                found.first() shouldContain "submitted_targets_object: seat 1: PlayerSubmittedTargets names 100, but no live zone lists it"
+            }
+        }
+
         test("submitted targets for an instance no live zone lists, though nothing deletes it, fail") {
             // protocol: PlayerSubmittedTargets.object-held
             val found =

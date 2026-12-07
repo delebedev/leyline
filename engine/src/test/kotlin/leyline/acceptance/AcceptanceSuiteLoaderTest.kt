@@ -5,7 +5,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.game.bundle.InvariantCheck
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 class AcceptanceSuiteLoaderTest :
@@ -275,5 +277,61 @@ class AcceptanceSuiteLoaderTest :
                     )
                 }
             exception.message shouldBe "step[0].cast.zone must be a string"
+        }
+        test("a stream check gap parses to its check and the issue as the reason") {
+            val scenario =
+                AcceptanceSuiteLoader
+                    .loadFromText(
+                        """
+                        name: gaps
+                        scenarios:
+                          - id: gap
+                            puzzle: any
+                            stream_check_gaps:
+                              - "object_id_changed_origin #1160"
+                            steps:
+                              - resolve_stack: {}
+                        """.trimIndent(),
+                    ).scenarios
+                    .single()
+            scenario.streamCheckGaps shouldBe mapOf(InvariantCheck.ObjectIdChangedOrigin to "#1160: known object_id_changed_origin gap")
+        }
+
+        test("rejects a stream check gap naming no stream check") {
+            val exception =
+                shouldThrow<IllegalStateException> {
+                    AcceptanceSuiteLoader.loadFromText(
+                        """
+                        name: gaps
+                        scenarios:
+                          - id: gap
+                            puzzle: any
+                            stream_check_gaps:
+                              - "no_such_check #1"
+                            steps:
+                              - resolve_stack: {}
+                        """.trimIndent(),
+                    )
+                }
+            exception.message.orEmpty() shouldContain "names no stream check"
+        }
+
+        test("rejects an unquoted stream check gap, whose issue YAML drops as a comment") {
+            val exception =
+                shouldThrow<IllegalArgumentException> {
+                    AcceptanceSuiteLoader.loadFromText(
+                        """
+                        name: gaps
+                        scenarios:
+                          - id: gap
+                            puzzle: any
+                            stream_check_gaps:
+                              - object_id_changed_origin #1160
+                            steps:
+                              - resolve_stack: {}
+                        """.trimIndent(),
+                    )
+                }
+            exception.message.orEmpty() shouldContain "must end in its issue"
         }
     })
