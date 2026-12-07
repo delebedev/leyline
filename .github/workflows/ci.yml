@@ -270,11 +270,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Keeps the required check name; passes only when lint and tests passed.
-  # A docs-only pull request runs lint alone, so tests may be skipped there.
+  # Keeps the required check name and runs whenever Plan ran, so it always reports;
+  # another label's run skips it under a different name (see the header). Passes when
+  # the run needs no Gate (fork pull request, tree already passed); otherwise lint must
+  # pass, and tests must pass or, on a docs-only pull request, be skipped.
   gate:
-    # Runs whenever Plan ran, so the required check always reports; another label's run
-    # skips it under a different name (see the header).
     name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:extended') && 'Gate (skipped for this label)' || 'Gate (fmt + unit + board + coverage)' }}
     needs: [plan, gate-lint, gate-tests]
     if: always() && needs.plan.result == 'success'
