@@ -2143,9 +2143,24 @@ class PlayerController(
             super.assignCombatDamage(attacker, blockers, remaining, damageDealt, defender, overrideOrder)
         }
         if (!needsManualAssign) return fallback()
+        forcedSingleBlockerDivision(attacker, blockers, damageDealt)?.let { return it }
 
         val coord = priorityLoopCoordinator ?: return fallback()
         return coord.promptForCombatDamage(attacker, blockers, damageDealt, defender, fallback)
+    }
+
+    /**
+     * A lone blocker whose lethal damage absorbs all of the attacker's damage leaves one legal division
+     * (CR 510.1c): everything to that blocker. Not a choice, so no prompt.
+     */
+    private fun forcedSingleBlockerDivision(
+        attacker: Card,
+        blockers: CardCollectionView,
+        damageDealt: Int,
+    ): MutableMap<Card?, Int>? {
+        val blocker = blockers.singleOrNull() ?: return null
+        val lethal = maxOf(0, blocker.lethalDamage).let { if (attacker.hasKeyword(Keyword.DEATHTOUCH)) minOf(1, it) else it }
+        return if (damageDealt <= lethal) mutableMapOf(blocker to damageDealt) else null
     }
 
     override fun notifyStateChanged() {

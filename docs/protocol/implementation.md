@@ -789,10 +789,13 @@ grouped by family, then by entity.
     and sends the same request again under a fresh `msgId`; only that
     `msgId` answers it.
   - Owner: `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.resendDamage`
-- **`diverges`** — [Request `canIgnoreBlockers`](prompts/AssignDamageReq.md#request)
-  - Contract: trample assigners carry no `canIgnoreBlockers`.
-  - Leyline: sets `canIgnoreBlockers` on every trample assigner.
-  - Owner: `BlockingInteractionMaterializer.damage`
+- **`compat`** — [Open points](prompts/AssignDamageReq.md#open-points), when the division is asked
+  - Contract: open; when the server makes the division itself rather than
+    asking is unknown.
+  - Leyline: asks only when there are several blockers, or a trampler's
+    damage exceeds its lone blocker's lethal damage; otherwise it assigns all
+    the damage to the lone blocker without a request.
+  - Owner: `PlayerController.assignCombatDamage`
 
 #### CastingTimeOptionsReq
 

@@ -1050,6 +1050,7 @@ class CombatInteractionTest :
 
             val assigner = req.damageAssignersList.first()
             assigner.totalDamage shouldBe 5 // Charging Monstrosaur 5/5
+            withClue("trample assigners carry no canIgnoreBlockers") { assigner.canIgnoreBlockers.shouldBeFalse() }
 
             // Blocker slots: minDamage=lethal(2), assignedDamage=lethal(2)
             // Defender slot: no minDamage, maxDamage=overflow(1), assignedDamage=overflow(1)
@@ -1124,6 +1125,47 @@ class CombatInteractionTest :
             assignReq.shouldBeNull()
 
             isGameOver().shouldBeFalse()
+        }
+
+        session(
+            "trampler blocked by one creature it cannot kill deals all its damage to it without AssignDamageReq",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Charging Monstrosaur
+                humanlibrary=Island;Island;Island
+                aibattlefield=Colossal Dreadmaw
+                ailibrary=Forest;Forest;Forest
+                """,
+            validation = combatValidation,
+            aiScript =
+                listOf(
+                    ScriptedAction.DeclareNoAttackers,
+                    ScriptedAction.Block(mapOf("Colossal Dreadmaw" to "Charging Monstrosaur")),
+                    ScriptedAction.PassPriority,
+                ),
+        ) {
+            val attackerIid = humanBattlefieldCreatures().single().first
+            val blockerIid = instanceIdOf("Colossal Dreadmaw", ai)
+
+            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            declareAttackers(listOf(attackerIid))
+            passThroughCombat()
+
+            // 5 damage cannot reach the 6/6's lethal damage, so the only legal division is all of it to the blocker.
+            val attackerDamage =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { AnnotationType.DamageDealt_af5a in it.typeList && it.affectorId == attackerIid }
+            assertSoftly {
+                allMessages.firstOrNull { it.hasAssignDamageReq() }.shouldBeNull()
+                attackerDamage.map { it.affectedIdsList.single() to it.detailInt("damage") } shouldBe listOf(blockerIid to 5)
+                ai.life shouldBe 20
+            }
         }
 
         // ─── Zero-blocker runtime continuation ───────────────────────────────

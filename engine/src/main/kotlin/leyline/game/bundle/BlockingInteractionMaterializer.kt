@@ -481,7 +481,6 @@ internal class BlockingInteractionMaterializer(
                     .setInstanceId(attackerId)
                     .setTotalDamage(interaction.damageDealt)
                     .addAllAssignments(assignments)
-                    .setCanIgnoreBlockers(interaction.hasTrample)
                     .setDecisionPrompt(
                         Prompt.newBuilder().setPromptId(PromptIds.ASSIGN_DAMAGE).addParameters(cardIdPromptParameter(attackerId)),
                     ).build()
