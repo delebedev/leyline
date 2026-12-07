@@ -1,16 +1,24 @@
 package leyline.bridge.handoff
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PrioritySignal
 import leyline.bridge.types.ResolvedAbilityIdentity
+import org.slf4j.LoggerFactory
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class InteractivePromptBridgeTest :
     FunSpec({
@@ -248,5 +256,49 @@ class InteractivePromptBridgeTest :
             bridge.consumePendingTargetSpecEntries(listOf(observed))
 
             bridge.snapshotPendingTargetSpecs() shouldContainExactly listOf(target)
+        }
+
+        test("a stopped bridge ends its engine thread at the next answer it records, and a repeated gap logs once") {
+            val bridge = InteractivePromptBridge(timeoutMs = null)
+            val request =
+                PromptRequest(
+                    promptType = "choose_cards",
+                    message = "Choose cards (Land)",
+                    options = listOf("Island"),
+                    route = ResolvedPromptRoute.ModalChoice(PromptSemantic.Generic),
+                )
+            val ended = AtomicReference<Throwable?>()
+            val recorded = AtomicInteger()
+            // An effect that re-asks forever, answered with nothing each time, as a hidden-candidate gap is.
+            val engine =
+                Thread({
+                    try {
+                        while (true) {
+                            bridge.recordGapAnswer(request, PromptOptionGap.HiddenCandidates, listOf(0), emptyList())
+                            recorded.incrementAndGet()
+                        }
+                    } catch (ex: Throwable) {
+                        ended.set(ex)
+                    }
+                }, "game-loop-test")
+            val logger = LoggerFactory.getLogger(PromptHistory::class.java) as Logger
+            val warnings = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(warnings)
+            try {
+                engine.start()
+                while (recorded.get() < 3) Thread.onSpinWait()
+                bridge.stop(engine)
+                engine.join(2_000)
+            } finally {
+                logger.detachAppender(warnings)
+            }
+
+            assertSoftly {
+                engine.isAlive shouldBe false
+                ended.get().shouldBeInstanceOf<CancellationException>()
+                warnings.list.count { it.formattedMessage.startsWith("prompt option gap") } shouldBe 1
+                // Any other thread, such as the next game's engine thread, still records.
+                bridge.recordOptionGap(request, PromptOptionGap.HiddenCandidates, listOf(0))
+            }
         }
     })

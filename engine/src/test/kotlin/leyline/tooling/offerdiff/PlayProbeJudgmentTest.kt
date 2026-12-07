@@ -88,4 +88,19 @@ class PlayProbeJudgmentTest :
             val board = GameSignals(mapOf(Kind.PromptOptionGap to mapOf("gap" to 3)))
             board.since(board).shouldBeEmpty()
         }
+
+        test("a stream check violation carries the first message the play caused") {
+            val baseline =
+                GameSignals(
+                    mapOf(Kind.Validation to mapOf("annotation_ordering" to 1)),
+                    mapOf("annotation_ordering" to listOf("on the board")),
+                )
+            val after =
+                GameSignals(
+                    mapOf(Kind.Validation to mapOf("annotation_ordering" to 2)),
+                    mapOf("annotation_ordering" to listOf("on the board", "moved [A]|[B]\n here")),
+                )
+            after.since(baseline) shouldContainExactly
+                listOf(Finding(Step.Game, Kind.Validation, "annotation_ordering: moved [A]/[B] here"))
+        }
     })

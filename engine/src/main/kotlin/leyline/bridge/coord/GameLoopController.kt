@@ -148,6 +148,7 @@ class GameLoopController(
 
         actionBridges.forEach { it.cancelPending() }
         mulliganBridges.forEach { it.cancelPending() }
+        promptBridges.forEach { it.stop(gameThread) }
         gameThread?.interrupt()
 
         try {
@@ -155,6 +156,7 @@ class GameLoopController(
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
+        if (gameThread?.isAlive == true) log.warn("Game loop thread for game ${game.id} still running after shutdown")
         gameThread = null
     }
 

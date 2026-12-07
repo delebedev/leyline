@@ -219,6 +219,14 @@ class InteractivePromptBridge(
         outcome: PromptCallStatus,
         result: List<Int>,
     ) = promptHistory.record(request, outcome, result)
+
+    /**
+     * Ends [engineThread] at its next prompt call or recorded answer on this bridge.
+     * Called when its game loop shuts down: an engine thread busy inside Forge
+     * does not see an interrupt, and an effect Forge re-asks forever would
+     * otherwise keep it running. Other threads are unaffected.
+     */
+    fun stop(engineThread: Thread?) = promptHistory.stop(engineThread)
     // ────────────────────────────────────────────────────────────────────────
 
     // -- Diagnostic context (set by GameLoopController after thread launch) --
@@ -300,6 +308,7 @@ class InteractivePromptBridge(
         request: PromptRequest,
         targetingSa: SpellAbility? = null,
     ): List<Int> {
+        promptHistory.checkNotStopped()
         askAsLabelChoice(request)?.let { return it }
         resolvePromptPolicyDefault(request) { indices ->
             record(request, PromptCallStatus.DEFAULTED_POLICY, indices)
