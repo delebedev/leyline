@@ -926,6 +926,9 @@ enum class PromptSemantic {
     /** Static enum choice: choose odd or even via `StaticList_Parities`. */
     StaticParityChoice,
 
+    /** Which of the searcher's zones a "search your library and/or graveyard" effect searches. */
+    SearchZoneChoice,
+
     DungeonChoice,
     DungeonRoomChoice,
 }

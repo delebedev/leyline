@@ -8,6 +8,7 @@ import forge.game.spellability.AbilitySub
 import forge.game.zone.ZoneType
 import forge.util.Localizer
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.bridge.handoff.AutomaticAnswerRule
@@ -285,4 +286,48 @@ class ConfirmActionPlannerTest :
                     .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
             }
         }
+
+        test("a search with alternative zones searches exactly the zones chosen in its one zone choice") {
+            val alternatives = listOf(ZoneType.Graveyard, ZoneType.Hand)
+            val firstQuestion = Localizer.getInstance().getMessage("lblSearchLibrary") + " 1 cards match"
+            for (optional in listOf(true, false)) {
+                val params =
+                    mapOf("Origin" to "Library", "OriginAlternative" to "Graveyard,Hand") +
+                        if (optional) mapOf("Optional" to "True") else emptyMap()
+                val sa = confirmAbility(ApiType.ChangeZone, params)
+                val plan =
+                    ConfirmActionPlanner
+                        .plan(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource, firstQuestion, null, null)
+                        .shouldBeInstanceOf<ConfirmActionPlan.SearchZones>()
+                plan shouldBe ConfirmActionPlan.SearchZones(alternatives, optional, sourceEntityId = 1)
+                val choices =
+                    plan.zones.indices.flatMap { size -> plan.zones.combinations(size + 1) } +
+                        if (optional) listOf(emptyList()) else emptyList()
+                for (chosen in choices) {
+                    // Forge's question order for an `OriginAlternative$` search, answered by the run.
+                    val run = SearchZoneRun()
+                    val origin = if (run.start(sa, plan, chosen.toSet())) mutableListOf(ZoneType.Library) else mutableListOf()
+                    val remaining = alternatives.toMutableList()
+                    while (remaining.isNotEmpty() && origin.size + remaining.size != 1) {
+                        val zone = remaining.removeAt(0)
+                        if (run.answer(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource) == true) origin += zone
+                    }
+                    val searched = origin.ifEmpty { remaining }
+                    val searches = !optional || run.answer(sa, PlayerActionConfirmMode.ChangeZoneGeneral) == true
+                    withClue("optional=$optional chosen=$chosen") {
+                        (if (searches) searched.toSet() else emptySet()) shouldBe chosen.toSet()
+                    }
+                }
+                ConfirmActionPlanner
+                    .plan(sa, PlayerActionConfirmMode.ChangeZoneFromAltSource, "Search your graveyard?", null, null)
+                    .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
+            }
+        }
     })
+
+private fun <T> List<T>.combinations(size: Int): List<List<T>> =
+    if (size == 0) {
+        listOf(emptyList())
+    } else {
+        indices.flatMap { i -> drop(i + 1).combinations(size - 1).map { listOf(this[i]) + it } }
+    }

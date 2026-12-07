@@ -94,6 +94,7 @@ import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.interaction.ConfirmActionPlanner
+import leyline.bridge.interaction.SearchZoneRun
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
@@ -284,6 +285,7 @@ class PlayerController(
     override fun isGuiPlayer(): Boolean = viewerSeatId == seating.humanSeat
 
     private val staticChoiceCoordinator = StaticChoiceCoordinator(bridge)
+    private val searchZoneRun = SearchZoneRun()
     private var activeSpellSourceId: Int? = null
     private var activeSourceIsSpell: Boolean = false
     private var activeStackTargetingAbility: SpellAbility? = null
@@ -559,8 +561,22 @@ class PlayerController(
         options: MutableList<String>?,
         cardToShow: Card?,
         params: MutableMap<String, Any>?,
-    ): Boolean =
-        when (val plan = ConfirmActionPlanner.plan(sa, mode, message, options, cardToShow)) {
+    ): Boolean {
+        searchZoneRun.answer(sa, mode)?.let { answer ->
+            bridge.recordAutomaticAnswer(
+                PromptRequest(
+                    promptType = "confirm",
+                    message = message ?: "Confirm action?",
+                    options = listOf("Yes", "No"),
+                    route = PromptRouteResolver.resolve(PromptSemantic.Generic),
+                    sourceEntityId = sa?.hostCard?.id?.takeIf { it > 0 },
+                ),
+                AutomaticAnswerRule.SearchZonesChosen,
+                listOf(if (answer) 0 else 1),
+            )
+            return answer
+        }
+        return when (val plan = ConfirmActionPlanner.plan(sa, mode, message, options, cardToShow)) {
             is ConfirmActionPlan.Automatic -> {
                 bridge.recordAutomaticAnswer(
                     plan.rule,
@@ -579,8 +595,17 @@ class PlayerController(
                     logContext = plan.logContext,
                     customPromptId = plan.customPromptId,
                 )
+            is ConfirmActionPlan.SearchZones ->
+                searchZoneRun.start(
+                    checkNotNull(sa) { "A zone search confirmation has an ability" },
+                    plan,
+                    staticChoiceCoordinator.chooseSearchZones(plan, playerSeat()),
+                )
             is ConfirmActionPlan.Choice -> staticChoiceCoordinator.confirmAction(plan, message ?: "Confirm action?")
         }
+    }
+
+    private fun playerSeat(): SeatId = if (player.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat
 
     /** Replaces PCHuman's desktop InputConfirm for each life-bidding round. */
     override fun confirmBidAction(

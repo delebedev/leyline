@@ -22,6 +22,7 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import java.nio.file.Files
@@ -539,8 +540,13 @@ private class ScenarioRun(
             "$context expected latest prompt SelectNReq"
         }
         val req = prompt.selectNReq
-        require(req.listType == SelectionListType.Static || req.listType == SelectionListType.StaticSubset) {
-            "$context expected static SelectNReq, got listType=${req.listType}"
+        // Zone IDs are a fixed value domain like an enum list, offered as a dynamic list.
+        require(
+            req.listType == SelectionListType.Static ||
+                req.listType == SelectionListType.StaticSubset ||
+                req.idType == IdType.ZoneInstanceId,
+        ) {
+            "$context expected static or zone SelectNReq, got listType=${req.listType}"
         }
         require(req.idsList.isEmpty() || step.id in req.idsList) {
             "$context static choice id=${step.id} not in SelectNReq ids ${req.idsList}"

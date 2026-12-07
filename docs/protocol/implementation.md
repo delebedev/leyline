@@ -1011,6 +1011,19 @@ grouped by family, then by entity.
     owner's comment says the protocol has no prompt for this decision, which
     the contract contradicts.
   - Owner: `ClientGuiGame.order`
+- **`diverges`** — [SelectNReq.search-zones](prompts/SelectNReq.md#SelectNReq.search-zones) *(provisional statement)*
+  - Contract: a "may search" over several zones is one zone choice with
+    `minSel` `0`.
+  - Leyline: when the "may" belongs to a triggered ability (Fang-Druid
+    Summoner, Agency Outfitter), the trigger's yes/no `OptionalActionMessage`
+    comes first and the zone choice follows; when the search effect itself is
+    not optional, as on Agency Outfitter, the zone choice has `minSel` `1`.
+  - Owner: `PlayerController.confirmTrigger`, `StaticChoiceCoordinator.chooseSearchZones`
+- **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a search the player must make over several zones
+  - Contract: unknown whether the zone choice requires a zone.
+  - Leyline: asks the zone choice with `minSel` `1`, so at least one zone is
+    searched (Say Its Name).
+  - Owner: `StaticChoiceCoordinator.chooseSearchZones`
 - **`diverges`** — [SelectNReq.mana-color](prompts/SelectNReq.md#SelectNReq.mana-color) *(provisional statement)*
   - Contract: a color choice made while a mana ability resolves uses
     `ManaFromAbility` with `Resolution`.

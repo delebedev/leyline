@@ -40,6 +40,23 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: graveyard, card: Alter Reality }
             - stack_empty: true
+  - id: rals-dispersal-search-zones
+    puzzle: rals-dispersal-search-zones
+    headless: { full_control: true }
+    run: cast Ral's Dispersal on Grizzly Bears, then choose to search only the graveyard
+    expect: one zone choice replaces the per-zone questions, and the graveyard copy of Ral reaches hand while the library copy stays
+    steps:
+      - cast: Ral's Dispersal
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - static_choice: { id: 33 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: "Ral, Caller of Storms" }
+            - zone_contains: { side: ours, zone: library, card: "Ral, Caller of Storms" }
+            - zone_contains: { side: opponent, zone: hand, card: Grizzly Bears }
+            - stack_empty: true
   - id: atraxa-enter-card-per-type
     puzzle: atraxa-enter-reveal-types
     headless: { full_control: true }
