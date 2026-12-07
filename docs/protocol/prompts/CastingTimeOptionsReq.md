@@ -83,7 +83,7 @@ abandon the cast or activation, or `UndoReq`.
    [the message stream](../stream/messages.md).
 3. The client answers.
 4. The cast continues (for a triggered ability, on the same instance; see
-   [CastingTimeOptionsReq.trigger-keeps-instance](#CastingTimeOptionsReq.trigger-keeps-instance)): targets ([SelectTargetsReq](SelectTargetsReq.md)),
+   [CastingTimeOptionsReq.trigger-target-source](#CastingTimeOptionsReq.trigger-target-source)): targets ([SelectTargetsReq](SelectTargetsReq.md)),
    costs ([PayCostsReq](PayCostsReq.md)), or another
    `CastingTimeOptionsReq` for the next choice. A paid optional cost or a chosen
    X appears as a persistent `CastingTimeOption` annotation on
@@ -116,14 +116,19 @@ abandon the cast or activation, or `UndoReq`.
   A hybrid payment `MUST` carry one `ManaType` row per hybrid symbol, each with
   its own `ctoId` and a `selectManaTypeReq` listing the payment choices for
   that symbol.
-- <a id="CastingTimeOptionsReq.trigger-keeps-instance"></a>**CastingTimeOptionsReq.trigger-keeps-instance.** *(provisional)*
-  After a triggered ability's mode is chosen, the ability `MUST` stay the
-  instance the request's `affectedId` names until it resolves: the target
-  request's `sourceId`, `PlayerSelectingTargets` and `PlayerSubmittedTargets`
-  name that instance, its game object keeps the triggered ability's `grpId`,
-  and no GSM before its resolution deletes it or lists the stack without it.
-  The chosen mode's `grpId` appears in the target request's `abilityGrpId`
-  and `targetingAbilityGrpId`.
+- <a id="CastingTimeOptionsReq.trigger-target-source"></a>**CastingTimeOptionsReq.trigger-target-source.** *(provisional: a triggered ability whose chosen mode targets)*
+  The target request's `sourceId`, and the `affectedIds` of
+  `PlayerSelectingTargets` and `PlayerSubmittedTargets`, `MUST` name the
+  instance the mode request's `affectedId` names.
+- <a id="CastingTimeOptionsReq.trigger-stays-listed"></a>**CastingTimeOptionsReq.trigger-stays-listed.** *(provisional: a triggered ability whose mode is chosen)*
+  No GSM before the ability's resolution `MUST` delete the instance the
+  mode request's `affectedId` names or list the stack without it.
+- <a id="CastingTimeOptionsReq.trigger-keeps-grpid"></a>**CastingTimeOptionsReq.trigger-keeps-grpid.** *(provisional: a triggered ability whose chosen mode targets)*
+  The ability's game object `MUST` keep the triggered ability's `grpId`
+  through targeting and submission.
+- <a id="CastingTimeOptionsReq.trigger-target-mode-grpid"></a>**CastingTimeOptionsReq.trigger-target-mode-grpid.** *(provisional: a triggered ability whose chosen mode targets)*
+  The target request's `abilityGrpId` and each target's
+  `targetingAbilityGrpId` `MUST` be the chosen mode's `grpId`.
 - <a id="CastingTimeOptionsReq.resp-modes"></a>**CastingTimeOptionsReq.resp-modes.**
   The server `MUST NOT` apply a `chooseModalResp` naming a `grpId` outside
   `modalOptions` or a number of modes outside `minSel`–`maxSel`.

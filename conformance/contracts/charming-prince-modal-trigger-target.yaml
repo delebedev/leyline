@@ -1,0 +1,58 @@
+# protocol: CastingTimeOptionsReq.trigger-target-source, CastingTimeOptionsReq.trigger-stays-listed
+# protocol: CastingTimeOptionsReq.trigger-keeps-grpid, PlayerSubmittedTargets.object-held
+name: Charming Prince modal entry trigger keeps one instance through targeting
+scenario: {suite: modal-warmup, id: charming-prince-flicker}
+frames:
+  - id: staged
+    events:
+      - id: trigger
+        type: Ability
+        lane: object
+        op: create
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+  - id: selecting
+    events:
+      - id: selecting
+        type: PlayerSelectingTargets
+        lane: transient
+        keys: []
+        equals: {'affectedIds[0]': trigger.affectorId}
+  - id: target-prompt
+    events:
+      - id: prompt
+        type: SelectTargetsReq
+        lane: prompt
+        fields:
+          raw.selectTargetsReq.targets.length: 1
+          'raw.selectTargetsReq.targets[0].minTargets': 1
+          'raw.selectTargetsReq.targets[0].maxTargets': 1
+        equals:
+          gameStateId: selecting.gameStateId
+          raw.selectTargetsReq.sourceId: trigger.affectorId
+  - id: target-submitted
+    events:
+      - id: submitted
+        type: PlayerSubmittedTargets
+        lane: transient
+        keys: []
+        fields: {affectedIds.length: 1}
+        equals: {'affectedIds[0]': trigger.affectorId}
+  - id: resolution
+    events:
+      - id: resolving
+        type: ResolutionStart
+        lane: transient
+        keys: [grpid]
+        equals: {affectorId: trigger.affectorId, 'details.grpid[0]': trigger.raw.grpId}
+windows:
+  - id: no-second-instance
+    after: trigger
+    before: resolving
+    absent: {type: Ability, lane: object, op: create}
+  - id: no-retirement-before-resolution
+    after: trigger
+    before: resolving
+    absent: {type: AbilityInstanceDeleted, equals: {'affectedIds[0]': trigger.affectorId}}
+accepts:
+  - mutation: "drop trigger"
+    reason: the trigger's object is published again in later states; without the first publication the next one creates the same instance

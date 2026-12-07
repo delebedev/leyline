@@ -25,8 +25,6 @@ internal class ModalChoiceWindowMaterializer(
     data class Prepared(
         val materialization: SettledPromptMaterialization,
         val sourceInstanceId: Int,
-        /** The stack the prompt's state lists, without the trigger the prompt stages. */
-        val stackBeforePrompt: List<Int> = emptyList(),
     )
 
     fun prepare(
@@ -113,24 +111,19 @@ internal class ModalChoiceWindowMaterializer(
                     it.allowUndo = window.allowCancel
                 },
             )
-        val stackBeforePrompt =
-            state.zonesList
-                .firstOrNull { it.type == ZoneType.Stack }
-                ?.objectInstanceIdsList
-                .orEmpty()
-                .filter { it != sourceInstanceId }
-        return Prepared(context.prepared(messages, awaitedRequest = messages.last()), sourceInstanceId, stackBeforePrompt)
+        return Prepared(context.prepared(messages, awaitedRequest = messages.last()), sourceInstanceId)
     }
 
     /**
      * Retires the trigger a mode prompt staged when no mode was chosen, so the
-     * trigger never goes on the stack: deletes it and restores the stack the
-     * prompt's state listed. A trigger with a chosen mode keeps its instance.
+     * trigger never goes on the stack: deletes it and lists [stack], the
+     * seat's current stack, without it. A trigger with a chosen mode keeps its
+     * instance.
      */
     fun retireUnchosen(
         counter: LogicalSequencePlanner,
         abilityInstanceId: Int,
-        stackBeforePrompt: List<Int>,
+        stack: List<Int>,
     ): GREToClientMessage {
         val link = counter.nextGameStateLink()
         return GREToClientMessage
@@ -153,7 +146,7 @@ internal class ModalChoiceWindowMaterializer(
                             .setZoneId(ZoneIds.STACK)
                             .setType(ZoneType.Stack)
                             .setVisibility(Visibility.Public)
-                            .addAllObjectInstanceIds(stackBeforePrompt)
+                            .addAllObjectInstanceIds(stack.filter { it != abilityInstanceId })
                             .build(),
                     ),
             ).build()

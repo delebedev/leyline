@@ -457,6 +457,13 @@ grouped by family, then by entity.
     Mana activations produce no `Ability` object, and every other ability
     object is on the Stack.
   - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`, `SnapshotCapture.capturePending`
+- **`diverges`** — [Ability.created](object_types/Ability.md#Ability.created), modal triggered abilities
+  - Contract: the `AbilityInstanceCreated` row naming an `Ability` object
+    is in the GSM where the object first appears.
+  - Leyline: a modal triggered ability's object first appears in the GSM of
+    its mode request without the row; the row comes in the GSM after the
+    mode is chosen.
+  - Owner: `ModalChoiceWindowMaterializer`
 
 #### DisturbBack
 

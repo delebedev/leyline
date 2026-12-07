@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
@@ -118,6 +119,7 @@ class ModalTriggerSingleInstanceTest :
                 val resolved = live.filter(state::resolves)
                 val held = live - resolved.toSet()
                 assertSoftly {
+                    // protocol: CastingTimeOptionsReq.trigger-stays-listed
                     state.diffDeletedInstanceIdsList.filter { it in held }.shouldBeEmpty()
                     state.stackListing()?.let { listing -> held.filter { it !in listing }.shouldBeEmpty() }
                 }
@@ -156,7 +158,7 @@ class ModalTriggerSingleInstanceTest :
                 requests.shouldNotBeEmpty()
                 requests.map { it.selectTargetsReq.sourceId }.distinct() shouldContainExactly listOf(trigger)
                 // protocol: PlayerSubmittedTargets.object-held
-                // protocol: CastingTimeOptionsReq.trigger-keeps-instance
+                // protocol: CastingTimeOptionsReq.trigger-target-source
                 submissions.flatMap { it.affectedIdsList } shouldContainExactly listOf(trigger)
                 selecting.flatMap { it.affectedIdsList }.distinct() shouldContainExactly listOf(trigger)
                 since
@@ -165,6 +167,39 @@ class ModalTriggerSingleInstanceTest :
                     .filter { AnnotationType.AbilityInstanceCreated in it.typeList }
                     .flatMap { it.affectedIdsList }
                     .filter { it == trigger } shouldHaveSize 1
+            }
+        }
+
+        /**
+         * From [from] on, the trigger's stack object keeps the grpId the mode request's state gave it,
+         * and every target request names the chosen mode by [modeGrpId].
+         */
+        fun MatchFlowHarness.assertModeIdentity(
+            from: Int,
+            trigger: Int,
+            modeGrpId: Int,
+        ) {
+            val triggerGrpId =
+                allMessages
+                    .take(from)
+                    .states()
+                    .flatMap { it.gameObjectsList }
+                    .last { it.instanceId == trigger }
+                    .grpId
+            val requests = allMessages.drop(from).filter { it.hasSelectTargetsReq() }.map { it.selectTargetsReq }
+            assertSoftly {
+                triggerGrpId shouldNotBe modeGrpId
+                // protocol: CastingTimeOptionsReq.trigger-keeps-grpid
+                allMessages
+                    .drop(from)
+                    .states()
+                    .flatMap { it.gameObjectsList }
+                    .filter { it.instanceId == trigger }
+                    .map { it.grpId }
+                    .distinct() shouldContainExactly listOf(triggerGrpId)
+                // protocol: CastingTimeOptionsReq.trigger-target-mode-grpid
+                requests.map { it.abilityGrpId }.distinct() shouldContainExactly listOf(modeGrpId)
+                requests.flatMap { it.targetsList }.map { it.targetingAbilityGrpId }.distinct() shouldContainExactly listOf(modeGrpId)
             }
         }
 
@@ -188,11 +223,13 @@ class ModalTriggerSingleInstanceTest :
             val spell = castDisputeSacrificingGhast()
             val from = allMessages.size
             val trigger = modalTrigger()
-            respondModalChoice(listOf(modeGrpIds().first()))
+            val mode = modeGrpIds().first()
+            respondModalChoice(listOf(mode))
             selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
             passUntilResolved(maxPasses = 8)
 
             assertSoftly {
+                assertModeIdentity(from, trigger, mode)
                 assertTargetingNames(from, trigger)
                 assertStaysOnStack(from, trigger, spell)
                 "Raging Goblin" should beInGraveyardOf(ai)
@@ -230,11 +267,13 @@ class ModalTriggerSingleInstanceTest :
             selectTargets(listOf(human.battlefield.iid("Shambling Ghast")))
             val from = allMessages.size
             val trigger = modalTrigger()
-            respondModalChoice(listOf(modeGrpIds().first()))
+            val mode = modeGrpIds().first()
+            respondModalChoice(listOf(mode))
             selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
             passUntilResolved(maxPasses = 8)
 
             assertSoftly {
+                assertModeIdentity(from, trigger, mode)
                 assertTargetingNames(from, trigger)
                 assertStaysOnStack(from, trigger)
                 "Raging Goblin" should beInGraveyardOf(ai)
@@ -245,12 +284,14 @@ class ModalTriggerSingleInstanceTest :
             castSpellUntilCastingTimeOptionsReq("Qutrub Forayer")
             val from = allMessages.size
             val trigger = modalTrigger()
-            respondModalChoice(listOf(modeGrpIds().last()))
+            val mode = modeGrpIds().last()
+            respondModalChoice(listOf(mode))
             val graveyard = ai.getZone(ZoneType.Graveyard).cards.map { ai.graveyard.iid(it.name) }
             selectTargets(graveyard)
             passUntilResolved(maxPasses = 8)
 
             assertSoftly {
+                assertModeIdentity(from, trigger, mode)
                 assertTargetingNames(from, trigger)
                 assertStaysOnStack(from, trigger)
                 ai
