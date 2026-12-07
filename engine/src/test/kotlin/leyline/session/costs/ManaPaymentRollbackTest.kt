@@ -10,13 +10,14 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.gameStateMessages
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
 
 /**
  * A cast whose automatic mana payment fails puts mana sources and floating mana back as they were,
- * including mana abilities that cost mana (a Signet) and filters paid with their mana.
+ * including a mana ability that costs mana (a Signet) and the land that paid for it.
  */
 class ManaPaymentRollbackTest :
     SessionTest({
@@ -24,12 +25,13 @@ class ManaPaymentRollbackTest :
             GameBootstrap.initializeCardDatabase(quiet = true)
             TestCardRegistry.ensureRegistered()
             TestCardRegistry.ensureCardRegistered("Orzhov Signet")
-            TestCardRegistry.ensureCardRegistered("Fetid Heath")
-            TestCardRegistry.ensureCardRegistered("Savage Lands")
-            TestCardRegistry.ensureCardRegistered("Ghor-Clan Rampager")
+            TestCardRegistry.ensureCardRegistered("Gilded Lotus")
+            TestCardRegistry.ensureCardRegistered("Thought-Knot Seer")
         }
 
-        // Ghor-Clan Rampager costs {2}{R}{G}; Savage Lands is the only red or green source, but the offer stays open.
+        // Thought-Knot Seer costs {3}{C} and nothing here makes colourless mana, but the offer stays open: the
+        // affordability bound counts Gilded Lotus toward {C} (#1154). When that is fixed, this fixture needs another
+        // cast that is offered and whose automatic payment fails.
         val puzzle =
             """
             ActivePlayer=Human
@@ -37,40 +39,49 @@ class ManaPaymentRollbackTest :
             HumanLife=20
             AILife=20
 
-            humanhand=Ghor-Clan Rampager
-            humanbattlefield=Orzhov Signet;Wastes;Fetid Heath;Savage Lands
+            humanhand=Thought-Knot Seer
+            humanbattlefield=Orzhov Signet;Plains;Plains;Gilded Lotus
             humanlibrary=Plains;Plains;Plains
             ailibrary=Mountain;Mountain;Mountain
             """.trimIndent()
 
         session("a failed cast keeps both Signet mana floating from the Signet", puzzle = puzzle, fullControl = true) {
             val signetIid = instanceIdOf("Orzhov Signet")
-            check(activateMana("Wastes"))
+            check(activateMana("Plains"))
             check(activateMana("Orzhov Signet"))
 
-            check(castSpellByName("Ghor-Clan Rampager"))
+            seerCastIsOffered() shouldBe true
+            check(castSpellByName("Thought-Knot Seer"))
 
             assertSoftly {
-                human.hand.card("Ghor-Clan Rampager")
+                human.hand.card("Thought-Knot Seer")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.map { it.sourceCard.name } shouldBe listOf("Orzhov Signet", "Orzhov Signet")
                 allMessages.latestHumanManaPool().map { it.srcInstanceId to it.color } shouldContainExactlyInAnyOrder
                     listOf(signetIid to ManaColor.White_afc9, signetIid to ManaColor.Black_afc9)
-                tappedNames() shouldContainExactlyInAnyOrder listOf("Wastes", "Orzhov Signet")
+                tappedNames() shouldContainExactlyInAnyOrder listOf("Plains", "Orzhov Signet")
             }
         }
 
         session("a failed cast untaps the Signet and the land that paid for it", puzzle = puzzle, fullControl = true) {
-            check(castSpellByName("Ghor-Clan Rampager"))
+            seerCastIsOffered() shouldBe true
+            check(castSpellByName("Thought-Knot Seer"))
 
             assertSoftly {
-                human.hand.card("Ghor-Clan Rampager")
+                human.hand.card("Thought-Knot Seer")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.totalMana() shouldBe 0
                 tappedNames().shouldBeEmpty()
             }
         }
     })
+
+/** The fixture's premise: the cast is offered active although its payment will fail. */
+private fun MatchFlowHarness.seerCastIsOffered(): Boolean =
+    allMessages
+        .last { it.hasActionsAvailableReq() }
+        .actionsAvailableReq.actionsList
+        .any { it.actionType == ActionType.Cast && it.instanceId == bridge.instanceId(human.hand.card("Thought-Knot Seer")) }
 
 private fun MatchFlowHarness.tappedNames(): List<String> =
     human
