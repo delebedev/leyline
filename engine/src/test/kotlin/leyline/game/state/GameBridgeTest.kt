@@ -9,6 +9,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
@@ -486,19 +487,21 @@ class GameBridgeTest :
 
         // --- Die roll winner randomization ---
 
-        test("dieRollWinner uses RNG when config unset") {
-            MyRandom.setRandom(Random(42))
-            val b1 = GameBridge(cardRepository = InMemoryCardRepository())
-            val r1 = b1.dieRollWinner
-            listOf(1, 2) shouldContain r1
+        test("a match started with a seed draws the same die roll whatever Forge's shared generator holds") {
+            val rolls =
+                // Consecutive small seeds give java.util.Random the same first draws; spread them.
+                (1L..8L).map { state ->
+                    val bridge = GameBridge(cardRepository = InMemoryCardRepository())
+                    try {
+                        bridge.start(seed = 7L)
+                        MyRandom.setRandom(Random(Random(state).nextLong()))
+                        bridge.dieRoll
+                    } finally {
+                        bridge.shutdown()
+                    }
+                }
 
-            // Same seed produces same result (deterministic)
-            MyRandom.setRandom(Random(42))
-            val b2 = GameBridge(cardRepository = InMemoryCardRepository())
-            b2.dieRollWinner shouldBe r1
-
-            // Lazy val is stable across accesses
-            b1.dieRollWinner shouldBe r1
+            rolls.distinct() shouldHaveSize 1
         }
 
         test("dieRollWinner respects config override") {

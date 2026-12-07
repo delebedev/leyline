@@ -380,14 +380,23 @@ class GameBridge(
     /** Shared signal — bridges notify when they have a pending item, replacing poll loops. */
     val prioritySignal = PrioritySignal()
 
+    /** Seed of the current match; [start] and the puzzle start set it. */
+    @Volatile
+    private var matchSeed: Long? = engineSettings.seed
+
     /**
-     * Resolved die roll winner for this match.
-     * Uses config override if set, otherwise randomizes (1 or 2) via Forge RNG.
-     * Lazy — evaluated once, after [start] seeds the RNG.
+     * The die roll that decides who chooses the starting player, drawn once per
+     * match. A seeded match draws it from its own generator seeded by the match
+     * seed, never from Forge's process-wide one, so earlier games in the process
+     * and the order viewers connect in leave it unchanged. The configured winner
+     * fixes the winner; the values are still drawn.
      */
-    val dieRollWinner: Int by lazy {
-        engineSettings.dieRollWinner ?: (MyRandom.getRandom().nextInt(2) + 1)
+    val dieRoll: DieRoll by lazy {
+        DieRoll.draw(matchSeed?.let(::Random) ?: Random(), engineSettings.dieRollWinner)
     }
+
+    /** Seat that won [dieRoll]. */
+    val dieRollWinner: Int get() = dieRoll.winner
 
     // --- Per-seat bridge maps ---
 
@@ -1017,6 +1026,7 @@ class GameBridge(
     }
 
     private fun seedRandom(seed: Long?) {
+        matchSeed = seed
         if (seed != null) {
             log.info("GameBridge: using deterministic seed={}", seed)
             MyRandom.setRandom(Random(seed))
@@ -1598,10 +1608,7 @@ class GameBridge(
         log.info("GameBridge: starting puzzle mode")
         ForgeCatalog.awaitLoaded()
 
-        if (seed != null) {
-            log.info("GameBridge: using deterministic seed={}", seed)
-            MyRandom.setRandom(Random(seed))
-        }
+        seedRandom(seed)
         configureInteractiveSeat(controlledSeat)
 
         val g = ForgeGames.createPuzzleGame(controlledSeat)

@@ -1,8 +1,8 @@
 package leyline.protocol
 
-import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
@@ -21,7 +21,6 @@ import leyline.game.state.ProjectionViewerRole
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.DeckMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
-import java.util.Random
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -68,29 +67,39 @@ class HandshakeMessagesTest :
             val b = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b
             b.start(seed = 1L)
-            repeat(10) { i ->
-                MyRandom.setRandom(Random(i.toLong()))
-                val rolls = extractDieRolls(b, winner = 2)
+            listOf(1, 2).forEach { winner ->
+                val rolls = extractDieRolls(b, winner)
                 assertSoftly {
                     rolls.getValue(1) shouldBeInRange 1..20
                     rolls.getValue(2) shouldBeInRange 1..20
-                    rolls.getValue(2) shouldBeGreaterThan rolls.getValue(1)
+                    rolls.getValue(winner) shouldBeGreaterThan rolls.getValue(3 - winner)
                 }
             }
         }
 
-        test("die roll deterministic with seed") {
+        test("an unseeded match shows every viewer the same die roll") {
             val b = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b
-            b.start(seed = 1L)
+            b.start()
+            val bundle =
+                LifecycleMessageMaterializer.initialBundles(
+                    viewers =
+                        listOf(
+                            ProjectionViewer(SeatId(1), ProjectionViewerRole.Player),
+                            ProjectionViewer(SeatId(2), ProjectionViewerRole.Player),
+                        ),
+                    matchId = "test",
+                    gameStateId = 1,
+                    planner = LogicalSequencePlanner(b.projectionStateSnapshot().sequence),
+                    bridge = b,
+                    dieRollWinner = b.dieRollWinner,
+                )
 
-            MyRandom.setRandom(Random(42))
-            val first = extractDieRolls(b)
-
-            MyRandom.setRandom(Random(42))
-            val second = extractDieRolls(b)
-
-            first shouldBe second
+            val rolls =
+                bundle.viewers.map { (_, messages) ->
+                    messages.single { it.type == GREMessageType.DieRollResultsResp_695e }.dieRollResultsResp.playerDieRollsList
+                }
+            rolls.distinct() shouldHaveSize 1
         }
 
         test("initial bundle omits response requests for Observer seats") {
