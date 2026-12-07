@@ -119,8 +119,9 @@ internal object ManaAffordabilityBound {
                 val types = payableTypes(sa, mana.sourceCard, mana.color.toInt().takeIf { it != 0 } ?: ManaAtom.COLORLESS)
                 if (types != 0 && mana.meetsManaRestrictions(sa)) add(Source(types, 1, snow = mana.isSnow))
             }
-            val options =
-                (player.getCardsIn(ZoneType.Battlefield) + player.getCardsIn(ZoneType.Hand)).flatMap { manaAbilityOptions(it, sa, player) }
+            // A spell's own card leaves the hand when cast, so its hand mana abilities cannot pay for it.
+            val hand = player.getCardsIn(ZoneType.Hand).filter { !(sa.isSpell && it == sa.hostCard) }
+            val options = (player.getCardsIn(ZoneType.Battlefield) + hand).flatMap { manaAbilityOptions(it, sa, player) }
             val units = usableUnits(options, floating).toMutableMap()
             val host = sa.hostCard
             val untapped = player.getCardsIn(ZoneType.Battlefield).filter { !it.isTapped }

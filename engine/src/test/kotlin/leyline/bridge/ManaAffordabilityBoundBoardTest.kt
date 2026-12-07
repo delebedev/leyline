@@ -130,6 +130,9 @@ class ManaAffordabilityBoundBoardTest :
             // Gilded Lotus taps once: three mana or one Improvise payment, not both.
             BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite"), false),
             BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite", "Ornithopter"), true),
+            // A Spirit Guide cannot exile itself from hand to pay for its own cast.
+            BoundCase("Elvish Spirit Guide", List(3) { "Plains" }, false),
+            BoundCase("Elvish Spirit Guide", listOf("Plains", "Plains", "Forest"), true),
         )
         ) {
             test("${case.spell} with ${case.battlefield.joinToString()} at ${case.life} life passes the bound: ${case.allowed}") {
