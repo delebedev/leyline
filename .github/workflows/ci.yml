@@ -231,9 +231,9 @@ jobs:
           - group: simclient-matrix
             suites: [simclient_gate, forge_catalog]
           - group: play-probe
-            suites: [play_probe, simclient]
+            suites: [play_probe, simclient, offer_diff]
           - group: acceptance
-            suites: [acceptance, offer_diff]
+            suites: [acceptance]
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
