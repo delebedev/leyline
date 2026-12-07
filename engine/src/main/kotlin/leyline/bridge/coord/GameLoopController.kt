@@ -58,12 +58,15 @@ class GameLoopController(
     /**
      * Start the full game via the engine's [forge.game.Match.startGame].
      * Handles zone setup, coin flip, mulligan, opening hand actions, and
-     * the main game loop — all on the game thread.
+     * the main game loop — all on the game thread. [beforeStart] runs there
+     * first, before any shuffle or draw. No Forge start-game hook is passed:
+     * Forge gives priority during the first untap when one is.
      */
-    fun start(startGameHook: Runnable? = null) {
+    fun start(beforeStart: Runnable? = null) {
         launchGameThread("game-loop-${game.id}") {
+            beforeStart?.run()
             log.info("Game loop started for game ${game.id}, running match.startGame()")
-            game.match.startGame(game, startGameHook)
+            game.match.startGame(game)
         }
     }
 
