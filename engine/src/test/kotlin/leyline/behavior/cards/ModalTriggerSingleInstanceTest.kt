@@ -477,6 +477,19 @@ class ModalTriggerSingleInstanceTest :
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
+        val copyOfCopyBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Chameleon, Master of Disguise;Sakashima the Impostor
+            humanbattlefield=Island;Island;Island;Island;Island;Island;Island;Island;Trufflesnout
+            humanlibrary=Island;Island;Island
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
         val copiedOriginChangesBoard =
             """
             ActivePlayer=Human
@@ -517,6 +530,35 @@ class ModalTriggerSingleInstanceTest :
             assertSoftly {
                 assertStaysOnStack(from, trigger)
                 human.life shouldBe 24
+            }
+        }
+
+        session(
+            "a renamed copy of a renamed copy asks the modes of the card at the end of the chain",
+            puzzle = copyOfCopyBoard,
+            fullControl = true,
+        ) {
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Trufflesnout")))
+            passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+            respondModalChoice(listOf(modeGrpIds().last()))
+            passUntil(maxPasses = 8) { game().stack.isEmpty }
+            castSpellByName("Sakashima the Impostor")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(human.battlefield.iid("Chameleon, Master of Disguise")))
+            passUntil(maxPasses = 4) { allMessages.count { it.hasCastingTimeOptionsReq() } == 2 }
+            // Sakashima copies Chameleon, which copies Trufflesnout; neither copy's grpId lists modes.
+            val from = allMessages.size
+            val trigger = modalTrigger()
+            respondModalChoice(listOf(modeGrpIds().last()))
+            passUntil(maxPasses = 8) { game().stack.isEmpty }
+
+            assertSoftly {
+                assertStaysOnStack(from, trigger)
+                human.life shouldBe 28
             }
         }
 
