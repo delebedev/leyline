@@ -8,12 +8,24 @@ internal const val UNREADABLE_GRP_ID = 990_101
 
 /**
  * The shared test catalog, except that naming [failingGrpId] throws: a board holding that card
- * is one the consult cannot rebuild.
+ * is one the consult cannot rebuild, and hydration fails while projecting it.
  */
 internal fun cardRepositoryFailingOn(failingGrpId: Int = UNREADABLE_GRP_ID): CardRepository =
     object : CardRepository by TestCardRegistry.repo {
         override fun findNameByGrpId(grpId: Int): String? {
             check(grpId != failingGrpId) { "card catalog unavailable for grpId $grpId" }
             return TestCardRegistry.repo.findNameByGrpId(grpId)
+        }
+    }
+
+/**
+ * The shared test catalog, except that looking up [cardName] by name throws. Projection names
+ * cards by grpId, so the throw comes from the game thread while Forge applies the board.
+ */
+internal fun cardRepositoryFailingOnName(cardName: String): CardRepository =
+    object : CardRepository by TestCardRegistry.repo {
+        override fun findGrpIdByName(name: String): Int? {
+            check(name != cardName) { "card catalog unavailable for $name" }
+            return TestCardRegistry.repo.findGrpIdByName(name)
         }
     }

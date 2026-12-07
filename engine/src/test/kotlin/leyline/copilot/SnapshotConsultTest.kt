@@ -11,6 +11,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import leyline.bridge.types.StaticChoiceIds
+import leyline.game.data.CardRepository
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.SessionTest
@@ -80,61 +81,73 @@ private fun decodeSingle(hex: String): ClientToGREMessage {
 class SnapshotConsultTest :
     SessionTest({
 
-        test("a board the consult cannot rebuild answers unrealizable and unsafe instead of throwing") {
-            val repo = cardRepositoryFailingOn()
-            val gsm =
-                GameStateMessage
-                    .newBuilder()
-                    .setGameStateId(40)
-                    .setTurnInfo(
-                        TurnInfo
-                            .newBuilder()
-                            .setPhase(Phase.Main1_a549)
-                            .setActivePlayer(1)
-                            .setTurnNumber(5),
-                    ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
-                    .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
-                    .addZones(
-                        ZoneInfo
-                            .newBuilder()
-                            .setZoneId(7)
-                            .setType(ZoneType.Battlefield)
-                            .addObjectInstanceIds(101),
-                    ).addGameObjects(
-                        GameObjectInfo
-                            .newBuilder()
-                            .setInstanceId(101)
-                            .setGrpId(UNREADABLE_GRP_ID)
-                            .setType(GameObjectType.Card)
-                            .setZoneId(7)
-                            .setOwnerSeatId(1)
-                            .setControllerSeatId(1)
-                            .addCardTypes(wotc.mtgo.gre.external.messaging.Messages.CardType.Enchantment),
-                    ).build()
-            val prompt =
-                GREToClientMessage
-                    .newBuilder()
-                    .setType(GREMessageType.ActionsAvailableReq_695e)
-                    .setGameStateId(40)
-                    .setMsgId(41)
-                    .setActionsAvailableReq(
-                        ActionsAvailableReq.newBuilder().addActions(Action.newBuilder().setActionType(ActionType.Pass)),
-                    ).build()
+        // The catalog fails before the game exists, or on the game thread while Forge applies the board.
+        for (board in listOf(
+            UnbuildableBoard("projecting it", cardRepositoryFailingOn(), UNREADABLE_GRP_ID, "project"),
+            UnbuildableBoard(
+                "applying it",
+                cardRepositoryFailingOnName("Grizzly Bears"),
+                TestCardRegistry.ensureCardRegistered("Grizzly Bears"),
+                "puzzle_application",
+            ),
+        )) {
+            test("a board the consult cannot rebuild while ${board.where} answers unrealizable and unsafe instead of throwing") {
+                val gsm =
+                    GameStateMessage
+                        .newBuilder()
+                        .setGameStateId(40)
+                        .setTurnInfo(
+                            TurnInfo
+                                .newBuilder()
+                                .setPhase(Phase.Main1_a549)
+                                .setActivePlayer(1)
+                                .setTurnNumber(5),
+                        ).addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(1).setLifeTotal(20))
+                        .addPlayers(PlayerInfo.newBuilder().setSystemSeatNumber(2).setLifeTotal(20))
+                        .addZones(
+                            ZoneInfo
+                                .newBuilder()
+                                .setZoneId(7)
+                                .setType(ZoneType.Battlefield)
+                                .addObjectInstanceIds(101),
+                        ).addGameObjects(
+                            GameObjectInfo
+                                .newBuilder()
+                                .setInstanceId(101)
+                                .setGrpId(board.grpId)
+                                .setType(GameObjectType.Card)
+                                .setZoneId(7)
+                                .setOwnerSeatId(1)
+                                .setControllerSeatId(1)
+                                .addCardTypes(wotc.mtgo.gre.external.messaging.Messages.CardType.Enchantment),
+                        ).build()
+                val prompt =
+                    GREToClientMessage
+                        .newBuilder()
+                        .setType(GREMessageType.ActionsAvailableReq_695e)
+                        .setGameStateId(40)
+                        .setMsgId(41)
+                        .setActionsAvailableReq(
+                            ActionsAvailableReq.newBuilder().addActions(Action.newBuilder().setActionType(ActionType.Pass)),
+                        ).build()
 
-            val response = SnapshotConsult.consult(gsm, prompt, 1, repo)
-            val decision = SnapshotConsult.decide(gsm, prompt, 1, repo)
+                val response = SnapshotConsult.consult(gsm, prompt, 1, board.repo)
+                val decision = SnapshotConsult.decide(gsm, prompt, 1, board.repo)
 
-            assertSoftly {
-                response.proposal.intent shouldBe "unrealizable"
-                response.proposal.reason
-                    .shouldNotBeNull()
-                    .shouldStartWith("snapshot unavailable: hydration failed at project: IllegalStateException: card catalog unavailable")
-                response.eval shouldBe null
-                response.fidelity.grade shouldBe "unsafe"
-                response.fidelity.delivery shouldBe "unavailable"
-                response.fidelity.unavailableReasons shouldBe listOf("hydration:project:IllegalStateException")
-                (decision.result as PromptDecisionResult.Unavailable).detail shouldBe response.proposal.reason
-                decision.fidelity shouldBe response.fidelity
+                assertSoftly {
+                    response.proposal.intent shouldBe "unrealizable"
+                    response.proposal.reason
+                        .shouldNotBeNull()
+                        .shouldStartWith(
+                            "snapshot unavailable: hydration failed at ${board.stage}: IllegalStateException: card catalog unavailable",
+                        )
+                    response.eval shouldBe null
+                    response.fidelity.grade shouldBe "unsafe"
+                    response.fidelity.delivery shouldBe "unavailable"
+                    response.fidelity.unavailableReasons shouldBe listOf("hydration:${board.stage}:IllegalStateException")
+                    (decision.result as PromptDecisionResult.Unavailable).detail shouldBe response.proposal.reason
+                    decision.fidelity shouldBe response.fidelity
+                }
             }
         }
 
@@ -1990,3 +2003,11 @@ private val KICKER_COST_CONSULT_PUZZLE =
     aibattlefield=Centaur Courser
     ailibrary=Mountain
     """.trimIndent()
+
+/** A board whose catalog fails while hydration is [where], and the hydration [stage] that reports it. */
+private data class UnbuildableBoard(
+    val where: String,
+    val repo: CardRepository,
+    val grpId: Int,
+    val stage: String,
+)
