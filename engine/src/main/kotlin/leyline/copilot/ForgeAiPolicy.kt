@@ -521,7 +521,8 @@ class ForgeAiPolicy(
     fun canChooseStaticColorSelectN(msg: GREToClientMessage): Boolean {
         if (!msg.hasSelectNReq()) return false
         val req = msg.selectNReq
-        return req.staticList == StaticList.Colors && selectNCount(req) > 0
+        val colorList = req.staticList == StaticList.Colors || (req.staticList == StaticList.CardColors && req.idsCount > 0)
+        return colorList && selectNCount(req) > 0
     }
 
     fun chooseStaticColorSelectN(msg: GREToClientMessage): List<Int>? {

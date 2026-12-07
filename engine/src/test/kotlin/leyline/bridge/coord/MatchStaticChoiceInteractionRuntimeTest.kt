@@ -77,8 +77,8 @@ class MatchStaticChoiceInteractionRuntimeTest :
                     StaticChoiceKind.Color,
                     listOf("Red", "Blue"),
                     listOf(StaticChoiceIds.colorIdForName("Red")!!, StaticChoiceIds.colorIdForName("Blue")!!),
-                    StaticList.Colors,
-                    SelectionListType.Static,
+                    StaticList.CardColors,
+                    SelectionListType.StaticSubset,
                     PromptIds.CHOOSE_COLOR,
                 ),
                 Case(
@@ -196,7 +196,7 @@ class MatchStaticChoiceInteractionRuntimeTest :
                     req.minWeight shouldBe Int.MIN_VALUE
                     req.maxWeight shouldBe Int.MAX_VALUE
                     req.prompt.parametersList.shouldBeEmpty()
-                    req.idsList shouldBe if (case.kind == StaticChoiceKind.Subtype) case.values else emptyList()
+                    req.idsList shouldBe if (case.listType == SelectionListType.StaticSubset) case.values else emptyList()
                     req.sourceId shouldBe sourceInstanceId
                     message.prompt.promptId shouldBe case.outerPromptId
                     sourceParameter.parameterName shouldBe "CardId"
@@ -357,6 +357,45 @@ class MatchStaticChoiceInteractionRuntimeTest :
                 finished.await(3, TimeUnit.SECONDS) shouldBe true
                 failure.get().shouldBeNull()
                 result.get() shouldBe MagicColor.COLORLESS
+            }
+        }
+
+        test("color callback over some colors offers only those colors and returns the selected color mask") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val controller = board.human.controller as PlayerController
+            val result = AtomicReference<Byte>()
+            val failure = AtomicReference<Throwable?>()
+            val finished = CountDownLatch(1)
+            Thread {
+                try {
+                    board.bridge.promptBridge(SeatId(1)).setDiagnosticContext(board.game, Thread.currentThread())
+                    result.set(controller.chooseColor("Choose a new color", null, ColorSet.fromMask(MagicColor.WHITE.toInt()).inverse()))
+                } catch (error: Throwable) {
+                    failure.set(error)
+                } finally {
+                    finished.countDown()
+                }
+            }.start()
+
+            val published = awaitPublished(coordinator)
+            val req =
+                coordinator
+                    .drain(SeatId(1))
+                    .flatten()
+                    .single { it.hasSelectNReq() }
+                    .selectNReq
+            val black = checkNotNull(StaticChoiceIds.colorIdForName("Black"))
+
+            assertSoftly {
+                req.listType shouldBe SelectionListType.StaticSubset
+                req.staticList shouldBe StaticList.CardColors
+                req.idsList shouldContainExactly listOf("Blue", "Black", "Red", "Green").map { StaticChoiceIds.colorIdForName(it) }
+                coordinator.acceptSettled(leyline.testkit.selectNResp(listOf(black)), published.gameStateId) shouldBe true
+                finished.await(3, TimeUnit.SECONDS) shouldBe true
+                failure.get().shouldBeNull()
+                result.get() shouldBe MagicColor.BLACK
             }
         }
 

@@ -14,6 +14,7 @@ import leyline.testkit.SessionTest
 import leyline.testkit.after
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
 class ManaAbilityInteractionTest :
@@ -100,6 +101,40 @@ class ManaAbilityInteractionTest :
                 human.manaPool.getAmountOfColor(MagicColor.GREEN) shouldBe 1
                 human.manaPool.getAmountOfColor(MagicColor.BLUE) shouldBe 1
                 human.manaPool.totalMana() shouldBe 2
+            }
+        }
+
+        session(
+            "a mana trigger's color choice offers only the colors the tapped permanent produced",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Kinnan, Bonder Prodigy;Faeburrow Elder
+                humanlibrary=Forest;Forest
+                ailibrary=Mountain;Mountain
+            """,
+        ) {
+            val choice = after { activateMana("Faeburrow Elder").shouldBeTrue() }.expectOneSelectNReq()
+            val white = checkNotNull(StaticChoiceIds.colorIdForMask(MagicColor.WHITE))
+            assertSoftly {
+                choice.listType shouldBe SelectionListType.StaticSubset
+                choice.staticList shouldBe StaticList.CardColors
+                choice.idsList.sorted() shouldBe
+                    listOf(
+                        MagicColor.WHITE,
+                        MagicColor.BLUE,
+                        MagicColor.GREEN,
+                    ).map { checkNotNull(StaticChoiceIds.colorIdForMask(it)) }.sorted()
+            }
+            respondToSelectN(listOf(white))
+            assertSoftly {
+                human.manaPool.getAmountOfColor(MagicColor.WHITE) shouldBe 2
+                human.manaPool.getAmountOfColor(MagicColor.BLUE) shouldBe 1
+                human.manaPool.getAmountOfColor(MagicColor.GREEN) shouldBe 1
+                human.manaPool.totalMana() shouldBe 4
             }
         }
 

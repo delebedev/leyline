@@ -1016,8 +1016,14 @@ grouped by family, then by entity.
     `ManaFromAbility` with `Resolution`.
   - Leyline: every static choice uses `Resolution` for both contexts,
     including the color choice of a triggered mana ability such as Fertile
-    Ground's additional mana.
-  - Owner: `StaticChoiceWindowMaterializer.buildRequest`
+    Ground's additional mana. A mana-ability color choice over fewer than five
+    colors is sent as `listType=StaticSubset` with `StaticList_CardColors` and
+    the allowed ids, not `Static` with `StaticList_Colors`, so the client
+    cannot pick a color Forge refuses. The Arena client presents and accepts
+    that restricted list for a mana ability's color choice, such as Kinnan,
+    Bonder Prodigy's added mana when Faeburrow Elder is tapped.
+  - Owner: `StaticChoiceWindowMaterializer.buildRequest`,
+    `StaticChoiceCoordinator.chooseColor`, `StaticChoiceCoordinator.chooseColors`
 
 #### SelectReplacementReq
 

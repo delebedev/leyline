@@ -400,7 +400,6 @@ SearchFromGroupsReq.resp-find-nothing
 SearchReq.no-cancel
 SearchReq.source-card
 SelectNReq.cleanup-discard
-SelectNReq.enum-complete
 SelectNReq.filtered-reveal
 SelectNReq.follows-state
 SelectNReq.mana-color

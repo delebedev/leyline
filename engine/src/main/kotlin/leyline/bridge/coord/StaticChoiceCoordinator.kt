@@ -211,6 +211,11 @@ class StaticChoiceCoordinator(
         return result.firstOrNull() == 0
     }
 
+    /**
+     * Asks for one of Forge's offered [colors]. All five are the complete color list;
+     * fewer, such as every color but one already chosen, are a restricted card-color
+     * list, so the player cannot pick a color Forge would not take.
+     */
     fun chooseColor(
         message: String,
         sa: SpellAbility?,
@@ -236,7 +241,7 @@ class StaticChoiceCoordinator(
                     defaultIndex = 0,
                     route = PromptRouteResolver.resolve(PromptSemantic.StaticColorChoice),
                     sourceEntityId = sourceEntityId(sa),
-                    staticList = StaticList.Colors,
+                    staticList = if (colors.isAllColors) StaticList.Colors else StaticList.CardColors,
                     staticOptionIds = colorChoices.mapNotNull { StaticChoiceIds.colorIdForMask(it.colorMask) },
                 ),
             )

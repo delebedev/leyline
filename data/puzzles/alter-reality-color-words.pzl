@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: Alter Reality's two color-word choices at resolution; the replacement word excludes the word being replaced.
+# Forcing: Alter Reality is the only hand card and White Knight is the only permanent whose text names a color.
+# AI behavior: Opponent has no hand or mana; the scripted player casts the spell and answers both color prompts.
+# Failure modes:
+#   WIN = not a goal here: the scenario reads the board after Alter Reality resolves, so the game keeps running.
+#   LOSE = the spell could not be cast or did not resolve within the turn budget.
+#   TIMEOUT = a color prompt repeated or its answer did not unblock resolution.
+# Card roles:
+#   Alter Reality - changes one color word on its target to another.
+#   White Knight - target; its protection from black carries the color word being replaced.
+#   Islands - pay {1}{U}.
+# Protocol path: Cast -> SelectTargetsReq -> SelectNReq over every color -> SelectNReq over the four other colors -> resolution.
+
+[metadata]
+Name:Alter Reality Color Words
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Cast Alter Reality on White Knight and replace black with red.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Island;Island
+humanhand=Alter Reality
+humanlibrary=Island
+aibattlefield=White Knight
+ailibrary=Plains
