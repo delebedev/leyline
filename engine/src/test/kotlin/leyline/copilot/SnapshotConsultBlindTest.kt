@@ -102,9 +102,10 @@ class SnapshotConsultBlindTest :
                 .setControllerSeatId(seat)
                 .addCardTypes(type)
 
-        // Placing this enchantment notes a creature type from a library the snapshot fills with lands; Forge throws.
-        fun unbuildableBoard(): GameStateMessage =
-            board(permanent(101, TestCardRegistry.ensureCardRegistered("Favored Enemy"), 1, CardType.Enchantment)).build()
+        // The catalog throws naming this permanent, so hydration fails.
+        val repo = cardRepositoryFailingOn()
+
+        fun unbuildableBoard(): GameStateMessage = board(permanent(101, UNREADABLE_GRP_ID, 1, CardType.Enchantment)).build()
 
         // An aura attached to a permanent the card catalog cannot name: verification grades the attachment a mismatch.
         fun unverifiableBoard(): GameStateMessage =
@@ -407,12 +408,12 @@ class SnapshotConsultBlindTest :
             )
 
         for ((boardName, board, reasonPrefix) in listOf(
-            Triple("a board that fails hydration", ::unbuildableBoard, "snapshot unavailable: hydration failed at card_placement"),
+            Triple("a board that fails hydration", ::unbuildableBoard, "snapshot unavailable: hydration failed at project"),
             Triple("a board verification grades unsafe", ::unverifiableBoard, "snapshot unavailable: attachments:mismatch"),
         )) {
             for (family in families.filter { board == ::unbuildableBoard || !it.onlyWhenHydrationFails }) {
                 test("$boardName: ${family.name} blind") {
-                    val response = SnapshotConsult.consult(board(), family.prompt, 1, TestCardRegistry.repo)
+                    val response = SnapshotConsult.consult(board(), family.prompt, 1, repo)
 
                     assertSoftly {
                         response.proposal.intent shouldBe "unrealizable"
@@ -447,14 +448,14 @@ class SnapshotConsultBlindTest :
                                 ),
                         ).build()
 
-                val response = SnapshotConsult.consult(board(), targets, 1, TestCardRegistry.repo)
+                val response = SnapshotConsult.consult(board(), targets, 1, repo)
 
                 response.fidelity.grade shouldBe "unsafe"
                 response.blind.shouldBeNull()
             }
 
             test("$boardName: a counter selection the request lets the seat decline gets no blind answer") {
-                SnapshotConsult.consult(board(), counterPrompt(AllowCancel.Continue), 1, TestCardRegistry.repo).blind.shouldBeNull()
+                SnapshotConsult.consult(board(), counterPrompt(AllowCancel.Continue), 1, repo).blind.shouldBeNull()
             }
 
             test("$boardName: a selection with a choice gets no blind answer") {
@@ -469,7 +470,7 @@ class SnapshotConsultBlindTest :
                                 .addIds(101),
                         ).build()
 
-                SnapshotConsult.consult(board(), selection, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                SnapshotConsult.consult(board(), selection, 1, repo).blind.shouldBeNull()
             }
 
             for ((case, attackers) in listOf(
@@ -485,7 +486,7 @@ class SnapshotConsultBlindTest :
                 "a declaration the request does not let submit" to attackPrompt(attackRow(502, declared = true), canSubmit = false),
             )) {
                 test("$boardName: $case gets no blind answer") {
-                    SnapshotConsult.consult(board(), attackers, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                    SnapshotConsult.consult(board(), attackers, 1, repo).blind.shouldBeNull()
                 }
             }
 
@@ -500,7 +501,7 @@ class SnapshotConsultBlindTest :
                         }.build(),
             )) {
                 test("$boardName: $case gets no blind answer") {
-                    SnapshotConsult.consult(board(), blockers, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                    SnapshotConsult.consult(board(), blockers, 1, repo).blind.shouldBeNull()
                 }
             }
 
@@ -517,7 +518,7 @@ class SnapshotConsultBlindTest :
                             ),
                         ).build()
 
-                SnapshotConsult.consult(board(), unassigned, 1, TestCardRegistry.repo).blind.shouldBeNull()
+                SnapshotConsult.consult(board(), unassigned, 1, repo).blind.shouldBeNull()
             }
         }
     })

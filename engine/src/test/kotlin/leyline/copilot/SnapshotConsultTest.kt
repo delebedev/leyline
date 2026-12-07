@@ -80,10 +80,8 @@ private fun decodeSingle(hex: String): ClientToGREMessage {
 class SnapshotConsultTest :
     SessionTest({
 
-        test("a board Forge cannot rebuild answers unrealizable and unsafe instead of throwing") {
-            // Placing this enchantment notes a creature type from an opponent's library; the
-            // snapshot's placeholder library has none, and Forge's choice throws.
-            val enchantmentGrpId = TestCardRegistry.ensureCardRegistered("Favored Enemy")
+        test("a board the consult cannot rebuild answers unrealizable and unsafe instead of throwing") {
+            val repo = cardRepositoryFailingOn()
             val gsm =
                 GameStateMessage
                     .newBuilder()
@@ -106,7 +104,7 @@ class SnapshotConsultTest :
                         GameObjectInfo
                             .newBuilder()
                             .setInstanceId(101)
-                            .setGrpId(enchantmentGrpId)
+                            .setGrpId(UNREADABLE_GRP_ID)
                             .setType(GameObjectType.Card)
                             .setZoneId(7)
                             .setOwnerSeatId(1)
@@ -123,18 +121,18 @@ class SnapshotConsultTest :
                         ActionsAvailableReq.newBuilder().addActions(Action.newBuilder().setActionType(ActionType.Pass)),
                     ).build()
 
-            val response = SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo)
-            val decision = SnapshotConsult.decide(gsm, prompt, 1, TestCardRegistry.repo)
+            val response = SnapshotConsult.consult(gsm, prompt, 1, repo)
+            val decision = SnapshotConsult.decide(gsm, prompt, 1, repo)
 
             assertSoftly {
                 response.proposal.intent shouldBe "unrealizable"
                 response.proposal.reason
                     .shouldNotBeNull()
-                    .shouldStartWith("snapshot unavailable: hydration failed at card_placement: RuntimeException: Favored Enemy")
+                    .shouldStartWith("snapshot unavailable: hydration failed at project: IllegalStateException: card catalog unavailable")
                 response.eval shouldBe null
                 response.fidelity.grade shouldBe "unsafe"
                 response.fidelity.delivery shouldBe "unavailable"
-                response.fidelity.unavailableReasons shouldBe listOf("hydration:card_placement:RuntimeException")
+                response.fidelity.unavailableReasons shouldBe listOf("hydration:project:IllegalStateException")
                 (decision.result as PromptDecisionResult.Unavailable).detail shouldBe response.proposal.reason
                 decision.fidelity shouldBe response.fidelity
             }
