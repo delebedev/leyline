@@ -129,14 +129,8 @@ internal class PromptHistory(
         }
     }
 
-    private fun PromptOptionGapRecord.sameGap(other: PromptOptionGapRecord): Boolean =
-        gap == other.gap &&
-            promptType == other.promptType &&
-            semantic == other.semantic &&
-            message == other.message &&
-            options == other.options &&
-            optionIndices == other.optionIndices &&
-            detail == other.detail
+    /** Two gaps are the same when they differ at most in caller frames. */
+    private fun PromptOptionGapRecord.sameGap(other: PromptOptionGapRecord): Boolean = copy(callerFrames = other.callerFrames) == other
 
     fun clear() {
         synchronized(entries) {

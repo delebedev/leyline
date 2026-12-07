@@ -384,8 +384,7 @@ internal class CardPoolPlayProbe(
             )
         return parts
             .joinToString(" ")
-            .replace('|', '/')
-            .replace(WHITESPACE, " ")
+            .let(::keyField)
             .trim()
             .take(LABEL_LENGTH)
             .trim()
@@ -408,6 +407,9 @@ internal class CardPoolPlayProbe(
 
         /** Lambda indices, inline-class mangling and module suffixes, which vary between builds. */
         private val SYNTHETIC_SUFFIX = Regex("""\$\d+(?=[.$]|$)|-[A-Za-z0-9_-]{7}(?=[.$]|$)|\$[a-z_]+_engine(?=[.$]|$)""")
+
+        /** [text] as one known-gaps key field: no field separator, on one line. */
+        internal fun keyField(text: String): String = text.replace('|', '/').replace(WHITESPACE, " ")
 
         /** A play is any offered action but passing priority and floating mana. */
         internal fun Action.isPlay(): Boolean = actionType != ActionType.Pass && actionType != ActionType.FloatMana
@@ -484,8 +486,7 @@ internal data class GameSignals(
                             validationMessages[key]
                                 ?.getOrNull(before[key] ?: 0)
                                 ?.takeIf { kind == CardPoolPlayProbe.Kind.Validation }
-                                ?.replace('|', '/')
-                                ?.replace(Regex("\\s+"), " ")
+                                ?.let(CardPoolPlayProbe::keyField)
                         CardPoolPlayProbe.Finding(CardPoolPlayProbe.Step.Game, kind, listOfNotNull(key, message).joinToString(": "))
                     }
             }

@@ -82,7 +82,8 @@ class GameLoopController(
         }
     }
 
-    private fun launchGameThread(
+    /** Runs [block] as this game's engine thread; internal so tests can run a loop of their own. */
+    internal fun launchGameThread(
         name: String,
         block: () -> Unit,
     ) {
