@@ -153,7 +153,7 @@ sealed interface GameEvent {
         /**
          * True when the stack item is an Ability gameObject (triggered OR
          * activated), not a player-cast spell. The SpellCast-driven
-         * cast-action UAT and per-payment mana bracket emission gates on
+         * cast-action UAT and per-source mana bracket emission gates on
          * `!isAbility` so activated abilities don't pick up a `Cast` UAT
          * against the source card's battlefield iid.
          */
