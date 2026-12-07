@@ -41,8 +41,9 @@ kotlin.target.compilations
     .getByName("harness")
     .associateWith(kotlin.target.compilations.getByName("main"))
 
-// Kotest project config, tags and the assertion helpers that every engine test source set
-// shares. Kotest stays out of harness, so the harness JavaExec tools do not carry it.
+// Kotest project config, tags, and the helpers that specs in more than one engine test
+// source set use: assertion helpers, the Board/Session test bases and the acceptance runner.
+// Kotest stays out of harness, so the harness JavaExec tools do not carry it.
 val testSupport = sourceSets.create("testSupport")
 
 // Spec source sets of the lanes that run outside the gate. Each lane compiles and
