@@ -29,11 +29,14 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
  * from the request's own contents and passes priority until a priority window
  * with an empty stack comes back.
  *
- * Answers come from the simclient greedy policy, whose answers for every prompt
- * family below read only the request and the client's own view of the game, and
- * take the first legal option. The driver never reads Forge or bridge state to
- * build an answer: a prompt of a family outside [ANSWERABLE] is a failure, as is a
- * request that keeps coming back unchanged after its answer ([RequestJudge]).
+ * Answers come from [PlayThroughPolicy], built on the simclient greedy policy,
+ * whose answers for every prompt family below read only the request and the
+ * client's own view of the game, and take the first legal option; a retry's
+ * variant takes another legal one. [RequestJudge] may decline a yes/no request
+ * that was accepted often enough this step. The driver never reads Forge or
+ * bridge state to build an answer: a prompt of a family outside [ANSWERABLE] is
+ * a failure, as is a request that keeps coming back unchanged after its answer
+ * ([RequestJudge]). Only whether the game was won is read from Forge.
  */
 internal class PlayThroughDriver(
     private val harness: MatchFlowHarness,

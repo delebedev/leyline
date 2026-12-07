@@ -5,6 +5,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.bridge.types.StaticChoiceIds
 import leyline.copilot.DefaultDecisions
 import leyline.copilot.SimDecision
 import leyline.testkit.MatchFlowHarness
@@ -13,6 +14,9 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
+import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.StringInputReq
 
 class GreedyPromptPolicyTest :
@@ -88,5 +92,25 @@ class GreedyPromptPolicyTest :
                 ledger.markHandled(2)
                 ledger.activePrompt() shouldBe null
             }
+        }
+
+        test("a single pick from a static odd-or-even list sent without ids takes the list's default") {
+            val harness = MatchFlowHarness()
+            val msg =
+                GREToClientMessage
+                    .newBuilder()
+                    .setMsgId(1)
+                    .setGameStateId(1)
+                    .setType(GREMessageType.SelectNreq)
+                    .setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setListType(SelectionListType.Static)
+                            .setStaticList(StaticList.Parities)
+                            .setMinSel(1)
+                            .setMaxSel(1),
+                    ).build()
+            harness.answer(msg) shouldBe
+                SimPromptResponseValue.Decision(SimDecision.SelectN(listOfNotNull(StaticChoiceIds.parityIdForName("even"))))
         }
     })

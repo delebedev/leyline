@@ -54,7 +54,7 @@ class PlayProbeStateTest :
                             "humanlibrary" to listOf("Lightning Bolt"),
                             "aihand" to listOf("Shock"),
                         ),
-                ).puzzle(counters = null)
+                ).puzzle()
                     .lines()
             assertSoftly {
                 lines.single { it.startsWith("humanlibrary=") }.substringAfter('=').split(';') shouldBe
@@ -73,7 +73,7 @@ class PlayProbeStateTest :
         test("modifiers stay on the card under test and a fixture of the same name steps aside") {
             val battlefield =
                 PlayProbeState("Forest", ZoneType.Battlefield, cardTags = listOf("Id:900"))
-                    .puzzle(counters = null)
+                    .puzzle()
                     .lines()
                     .single { it.startsWith("humanbattlefield=") }
                     .substringAfter('=')

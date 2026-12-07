@@ -40,7 +40,7 @@ internal data class PlayProbeState(
         }
 
     /** The card-pool board for this state, with the card's modifiers and the companions added. */
-    fun puzzle(counters: String?): String {
+    fun puzzle(counters: Map<String, Int> = emptyMap()): String {
         val spec = (listOf(card) + cardTags).joinToString("|")
         val lines =
             CardPoolOfferDiff

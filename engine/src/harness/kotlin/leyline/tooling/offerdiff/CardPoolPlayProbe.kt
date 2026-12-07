@@ -1,6 +1,7 @@
 package leyline.tooling.offerdiff
 
 import forge.StaticData
+import forge.game.card.CounterType
 import forge.game.zone.ZoneType
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.InteractivePromptBridge
@@ -60,7 +61,11 @@ internal class CardPoolPlayProbe(
         /** An AI decision of the opponent ran out of time and was defaulted. */
         AiTimeout,
 
-        /** The match ended. Every state starts at 40 life with nothing that ends the game. */
+        /**
+         * The match ended other than by the play winning it. Every state starts at
+         * 40 life with full libraries, so a play that ends the game by making the
+         * opponent lose has settled and is no finding.
+         */
         GameOver,
 
         /** A prompt no request-only answer exists for. */
@@ -209,8 +214,9 @@ internal class CardPoolPlayProbe(
      * Takes [play] with the first legal answers. A play that then changes nothing
      * is taken again, each time in a fresh game, with up to [MAX_VARIANTS] other
      * answers ([PlayThroughPolicy]): a legal first answer can do nothing, such as
-     * X = 3 with no card of mana value 3 to return. The first variant that changes
-     * something is the row's result; when none does, the first answers' result is.
+     * X = 3 with no card of mana value 3 to return. The first variant that finds
+     * nothing is the row's result; when none does, the first answers' result is,
+     * so a retry that skipped the failed step or failed another way hides nothing.
      */
     private fun runPlay(
         state: PlayProbeState,
@@ -222,7 +228,7 @@ internal class CardPoolPlayProbe(
         for (variant in 1..MAX_VARIANTS) {
             val (result, varied) = runVariant(state, play, label, variant)
             if (!varied) break
-            if (result.findings.none { it.kind == Kind.NoChange }) return result.copy(variant = variant)
+            if (result.findings.isEmpty()) return result.copy(variant = variant)
         }
         return first
     }
@@ -234,23 +240,20 @@ internal class CardPoolPlayProbe(
         label: String,
         variant: Int,
     ): Pair<PlayResult, Boolean> {
-        val varied =
-            java.util.concurrent.atomic
-                .AtomicBoolean()
         val executor = Executors.newSingleThreadExecutor { Thread(it, "play-probe").apply { isDaemon = true } }
         // Written on the row's thread and read here, so a timed-out row's game is still shut down.
         val harness = AtomicReference<MatchFlowHarness?>()
         val aiTimeouts = AiTimeoutCounter().apply { start() }
-        val result =
+        val (result, varied) =
             try {
                 executor
-                    .submit<PlayResult> {
-                        playThrough(newHarness().also(harness::set), state, play, label, variant, varied)
+                    .submit<Pair<PlayResult, Boolean>> {
+                        playThrough(newHarness().also(harness::set), state, play, label, variant)
                     }.get(rowTimeoutMs, TimeUnit.MILLISECONDS)
             } catch (_: TimeoutException) {
-                PlayResult(label, listOf(Finding(Step.Game, Kind.Timeout, "")))
+                PlayResult(label, listOf(Finding(Step.Game, Kind.Timeout, ""))) to false
             } catch (ex: java.util.concurrent.ExecutionException) {
-                PlayResult(label, listOf(Finding(Step.Game, Kind.Exception, exceptionDetail(ex.cause ?: ex))))
+                PlayResult(label, listOf(Finding(Step.Game, Kind.Exception, exceptionDetail(ex.cause ?: ex)))) to false
             } finally {
                 aiTimeouts.stop()
                 executor.shutdownNow()
@@ -261,7 +264,7 @@ internal class CardPoolPlayProbe(
             findings =
                 result.findings + aiTimeouts.counts().keys.map { Finding(Step.Game, Kind.AiTimeout, it) } +
                     listOfNotNull(runaway),
-        ) to varied.get()
+        ) to varied
     }
 
     /**
@@ -282,8 +285,7 @@ internal class CardPoolPlayProbe(
         play: Action,
         label: String,
         variant: Int,
-        varied: java.util.concurrent.atomic.AtomicBoolean,
-    ): PlayResult {
+    ): Pair<PlayResult, Boolean> {
         harness.connect(puzzleText = puzzle(state))
         val driver = PlayThroughDriver(harness, maxSteps, variant)
         setUp(harness, driver, state)
@@ -343,9 +345,8 @@ internal class CardPoolPlayProbe(
         }
         findings += driver.duplicateOffers.map { Finding(Step.Game, Kind.DuplicateOffer, it) }
         findings += GameSignals.capture(harness).since(baseline)
-        varied.set(driver.varied)
         val lookups = lookupNotes(harness).mapValues { (key, n) -> n - (lookupsBefore[key] ?: 0) }.filterValues { it > 0 }
-        return PlayResult(label, findings.distinct(), followSteps, driver.trail, lookups = lookups)
+        return PlayResult(label, findings.distinct(), followSteps, driver.trail, lookups = lookups) to driver.varied
     }
 
     /**
@@ -372,16 +373,15 @@ internal class CardPoolPlayProbe(
 
     /**
      * The ability identity ledger's outcomes that are not a clean answer, as
-     * counts: each missed lookup (`missed <site>/<reason>`), each lookup a
-     * fallback source answered (`fallback <site>/<source>`), and each offer
-     * dropped because the client could not tell it from an earlier one
-     * (`kept-first <action>`).
+     * counts: each missed lookup (`missed <site>/<reason>`),
+     * and each lookup a fallback source answered (`fallback <site>/<source>`).
+     * An offer kept over an indistinguishable one is an [Kind.AmbiguousActionCatalog]
+     * finding already.
      */
     private fun lookupNotes(harness: MatchFlowHarness): Map<String, Int> {
         val ledger = runCatching { harness.bridge.abilityIdentities.ledger }.getOrNull() ?: return emptyMap()
         return ledger.missedByReason().mapKeys { "missed ${it.key}" } +
-            ledger.resolvedBySource().filterKeys { key -> FALLBACK_SOURCES.any { key.endsWith("/$it") } }.mapKeys { "fallback ${it.key}" } +
-            ledger.ambiguousCatalogs().mapKeys { "kept-first ${it.key}" }
+            ledger.resolvedBySource().filterKeys { key -> FALLBACK_SOURCES.any { key.endsWith("/$it") } }.mapKeys { "fallback ${it.key}" }
     }
 
     private fun newHarness(): MatchFlowHarness =
@@ -399,19 +399,12 @@ internal class CardPoolPlayProbe(
      * The state's board. A permanent whose ability costs removing counters starts
      * with enough of them to pay it, unless the state sets its counters itself.
      */
-    private fun puzzle(state: PlayProbeState): String {
-        val pool = CardPoolOfferDiff(cardRepository).startingCounters(state.card)
+    internal fun puzzle(state: PlayProbeState): String {
         val own = state.cardTags.any { it.startsWith("Counters:") }
         val cost = if (state.zone == ZoneType.Battlefield && !own) costCounters(state.card) else emptyMap()
-        val counters =
-            (
-                pool
-                    ?.split(',')
-                    .orEmpty()
-                    .associate { it.substringBefore('=') to it.substringAfter('=').toInt() }
-                    .toMutableMap()
-            ).apply { cost.forEach { (type, n) -> merge(type, n, ::maxOf) } }
-        return state.puzzle(counters.entries.joinToString(",") { "${it.key}=${it.value}" }.ifEmpty { null })
+        val counters = CardPoolOfferDiff(cardRepository).startingCounters(state.card).toMutableMap()
+        cost.forEach { (type, n) -> counters.merge(type, n, ::maxOf) }
+        return state.puzzle(counters)
     }
 
     /** The card under test's instance id, or null when it is not in its zone at the window. */
@@ -484,7 +477,9 @@ internal class CardPoolPlayProbe(
             return listOfNotNull(rules.mainPart, rules.otherPart)
                 .flatMap { it.abilities }
                 .flatMap { SUB_COUNTER.findAll(it).toList() }
-                .groupBy({ it.groupValues[2].uppercase() }, { it.groupValues[1].toIntOrNull() ?: 0 })
+                // As written: a keyword counter's name is matched case and all. `Any` names no one type.
+                .filter { CounterType.getType(it.groupValues[2]) != null }
+                .groupBy({ it.groupValues[2] }, { it.groupValues[1].toIntOrNull() ?: 0 })
                 .mapValues { (_, amounts) -> maxOf(COST_COUNTERS, amounts.max()) }
                 .toSortedMap()
         }

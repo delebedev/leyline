@@ -354,7 +354,7 @@ state sets counters itself. The probe answers every prompt from the request
 alone with the greedy policy's first legal answer, answering what the request
 states in full: a selection that allows none takes its first option, a cost
 selection takes as many as it allows, and a static list sent without ids takes
-the list's default. It passes priority until the stack is empty. Then it
+the list's default (as the greedy policy does everywhere). It passes priority until the stack is empty. Then it
 takes the same play again, on the player's next turn when a permanent's play
 is not offered again this turn, and the first play offered on an object the
 play created or changed. A play that wins the game has settled there.
@@ -376,15 +376,15 @@ few times in a step and then declined, which ends a legal loop such as "you
 may repeat this process"; asked again after that, it is `Repeated`. A play
 that changed nothing is retried in fresh games with up to three other answers
 (another number, more targets or selections, the next option); the first that
-changes something is the row's result, and the row's `variant` names it. A
+finds nothing is the row's result, and the row's `variant` names it. A
 stream check violation's detail is the checker's message. Each row shuts its
 game down and waits for the engine thread to end; one still running is a
 `Runaway` finding. A play Forge allows that the window does not offer is the
 offer diff's finding. The run logs at WARN unless `--verbose`. Results go to
 `engine/build/play-probe/`. Each row of `results.jsonl` and `summary.json`'s
 `abilityLookups` also list the ability identity lookups the play caused that
-were not a clean answer (a missed lookup, a fallback source, an offer kept
-over an indistinguishable one), as information, not findings.
+were not a clean answer (a missed lookup, a fallback source), as information,
+not findings.
 
 A companion state is one line, `<card>[|<modifier>...] :: <zone>`, followed by
 `:: <puzzle key>=<card>;<card>` fields that put cards before the board's own

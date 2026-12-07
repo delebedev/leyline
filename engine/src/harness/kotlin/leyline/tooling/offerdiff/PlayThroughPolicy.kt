@@ -1,6 +1,5 @@
 package leyline.tooling.offerdiff
 
-import leyline.copilot.DefaultDecisions
 import leyline.copilot.SimDecision
 import leyline.tooling.headless.MatchFlowHarness
 import leyline.tooling.simclient.ActionAttemptLedger
@@ -19,9 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
  * - a selection that allows none takes its first option, since choosing nothing
  *   exercises nothing, as declining an optional action would;
  * - a cost selection (a payment that allows none, such as "discard two cards")
- *   takes as many as it allows, since the cost is paid in full or not at all;
- * - a static list sent without ids, such as odd or even, takes the list's own
- *   default ([DefaultDecisions.staticListFallback]).
+ *   takes as many as it allows, since the cost is paid in full or not at all.
  *
  * [variant] above 0 takes another legal answer, for a row whose first answers
  * changed nothing: targets, selections and numbers each take their [variant]th
@@ -49,7 +46,6 @@ internal class PlayThroughPolicy(
     private fun firstAnswer(prompt: ActivePrompt): SimPromptResponse? {
         if (prompt.type != GREMessageType.SelectNreq) return null
         val req = prompt.msg.selectNReq
-        DefaultDecisions.staticListFallback(prompt.msg)?.let { return SimPromptResponse(SimDecision.SelectN(it)) }
         if (req.minSel > 0 || req.maxSel <= 0 || req.idsCount == 0) return null
         val count = if (req.optionContext == OptionContext.Payment) req.maxSel else 1
         return SimPromptResponse(SimDecision.SelectN(req.idsList.take(count)))

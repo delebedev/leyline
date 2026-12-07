@@ -74,7 +74,8 @@ class PlayProbeJudgmentTest :
         }
 
         test("a request with other contents, or one after a priority window, starts the count over") {
-            val judge = RequestJudge()
+            // Rejected on the third unchanged asking, so only a missing reset reaches it.
+            val judge = RequestJudge(maxRepeats = 2)
             val asked = { contents: String -> judge.judge(GREMessageType.NumericInputReq_695e, contents, "NumericInputReq") }
             val verdicts = listOf(asked("x=1"), asked("x=1"), judge.windowAnswered().let { asked("x=1") }, asked("x=2"), asked("x=1"))
             verdicts shouldContainExactly listOf(null, null, null, null, null)

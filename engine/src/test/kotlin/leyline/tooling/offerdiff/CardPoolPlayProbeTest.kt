@@ -180,4 +180,68 @@ class CardPoolPlayProbeTest :
                 play.followSteps shouldContainExactly listOf("game over")
             }
         }
+
+        test("a play that ends the game with the player losing fails as GameOver") {
+            // Each land it puts onto the battlefield draws a card, until the player draws from an empty library.
+            val play =
+                probe
+                    .runAll(listOf(PlayProbeState("Cultivator Colossus", ZoneType.Hand)))
+                    .single()
+                    .plays
+                    .single { it.play == "Cast" }
+            play.findings shouldContainExactly
+                listOf(CardPoolPlayProbe.Finding(CardPoolPlayProbe.Step.Play, CardPoolPlayProbe.Kind.GameOver, ""))
+        }
+
+        test("a yes/no request that would loop is declined, and the play settles") {
+            // Each copy may be copied again; the player's targets keep the copies coming back to it.
+            val play =
+                probe
+                    .runAll(listOf(PlayProbeState("Chain of Smog", ZoneType.Hand)))
+                    .single()
+                    .plays
+                    .single()
+            assertSoftly {
+                play.findings.shouldBeEmpty()
+                play.trail.last() shouldBe "OptionalActionMessage optional-action:no"
+            }
+        }
+
+        test("a play whose only visible change is to counters is not NoChange") {
+            // Removing 121 charge counters takes the extra turn, which nothing else shows before the turn ends.
+            val play =
+                probe
+                    .runAll(listOf(PlayProbeState("Aetherflux Car", ZoneType.Battlefield)))
+                    .single()
+                    .plays
+                    .single { it.play.contains("extra turn") }
+            play.findings.shouldBeEmpty()
+        }
+
+        test("a state that sets its own counters gets no cost counters") {
+            fun tag(state: PlayProbeState): String? = Regex("""Relic Amulet\|Counters:[A-Za-z0-9=,]*""").find(probe.puzzle(state))?.value
+            assertSoftly {
+                tag(PlayProbeState("Relic Amulet", ZoneType.Battlefield)) shouldBe "Relic Amulet|Counters:CHARGE=3"
+                tag(PlayProbeState("Relic Amulet", ZoneType.Battlefield, cardTags = listOf("Counters:CHARGE=1"))) shouldBe
+                    "Relic Amulet|Counters:CHARGE=1"
+            }
+        }
+
+        test("a row and the summary list the ability identity lookups that were not a clean answer") {
+            val dir = Files.createTempDirectory("play-probe").toFile()
+            CardPoolPlayProbeTool.run(
+                listOf("--cards", "Quantum Riddler", "--zones", "hand", "--card-catalog", "forge", "--out-dir", dir.path),
+            )
+            val warp =
+                dir
+                    .resolve("results.jsonl")
+                    .readLines()
+                    .single { it.contains("Cast alt Warp") }
+            val summary = dir.resolve("summary.json").readText()
+            val key = "fallback spawning-trigger/spawning-sole-trigger"
+            assertSoftly {
+                Regex(""""$key":(\d+)""").find(warp)?.groupValues?.get(1) shouldBe "1"
+                Regex(""""$key":\{[^}]*}""").find(summary)?.value shouldBe "\"$key\":{\"count\":1,\"cards\":[\"Quantum Riddler\"]}"
+            }
+        }
     })
