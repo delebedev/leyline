@@ -337,7 +337,15 @@ class StateFrameInputTest :
                             cardId = spell,
                             seatId = SeatId(1),
                             spellGrpId = 4040,
-                            manaPayments = listOf(GameEvent.ManaPayment(forest, color = 5)),
+                            manaPayments =
+                                listOf(
+                                    GameEvent.ManaPayment(
+                                        forest,
+                                        color =
+                                            forge.card.MagicColor.GREEN
+                                                .toInt(),
+                                    ),
+                                ),
                         ),
                         GameEvent.TokenCreated(token, SeatId(1)),
                     ),
