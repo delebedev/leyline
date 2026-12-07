@@ -567,13 +567,17 @@ class GameBridge(
         game: Game,
         seatId: SeatId,
         captureLocalActions: Boolean,
+        beforeMainLoop: Runnable? = null,
     ) {
         promptBridge(seatId).runtimeBindings = cutCoordinator.prompts.bindings(seatId)
         val collector = GameEventCollector(this)
         eventCollector = collector
         game.subscribeToEvents(collector)
         val playback = registerPlayback(game, seatId, captureLocalActions)
-        game.phaseHandler.setMainGameLoopStartedHook(playback::onMainGameLoopStarted)
+        game.phaseHandler.setMainGameLoopStartedHook {
+            beforeMainLoop?.run()
+            playback.onMainGameLoopStarted()
+        }
         game.phaseHandler.setMainLoopStepCompletionHook(playback::onMainLoopStepCompleted)
         game.phaseHandler.setAttackersDeclaredCompletionHook(playback::onAttackersDeclaredCompleted)
         game.phaseHandler.setBlockersDeclaredCompletionHook(playback::onBlockersDeclaredCompleted)
@@ -1188,6 +1192,8 @@ class GameBridge(
      * No bridged [PlayerController] is installed; both seats keep Forge's AI
      * controllers. [startGameHook] runs after opening-hand setup and before the
      * main loop, giving the observer path a stable point to emit its initial GSM.
+     * [beforeMainLoop] runs on the game thread just before the main loop, without
+     * Forge's start-game hook, which would give priority during the first untap.
      */
     fun startAiVsAi(
         seed: Long? = null,
@@ -1195,6 +1201,7 @@ class GameBridge(
         deck2: DeckSource,
         variant: String? = null,
         startGameHook: Runnable? = null,
+        beforeMainLoop: Runnable? = null,
     ) {
         log.info("GameBridge: initializing AI-vs-AI spectator game")
         ForgeCatalog.awaitLoaded()
@@ -1224,7 +1231,7 @@ class GameBridge(
                 ProjectionViewer(SeatId(2), ProjectionViewerRole.SeatObserver),
             ),
         )
-        registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true)
+        registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true, beforeMainLoop = beforeMainLoop)
         log.info("GameBridge: registered spectator playback pipeline")
 
         val loop = GameLoopController(g, prioritySignal = prioritySignal)
