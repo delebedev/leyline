@@ -44,18 +44,38 @@ class PlayProbeJudgmentTest :
                 PlayThroughDriver.Failure(Kind.Unanswerable, "SelectNgroupReq")
         }
 
-        test("a request asked again unchanged straight after its answer is rejected on its third asking") {
+        test("a request asked again unchanged straight after its answer is rejected on its ninth asking") {
             val judge = RequestJudge()
+            val verdicts = List(9) { judge.judge(GREMessageType.SelectNreq, "same", "SelectNreq") }
             assertSoftly {
-                judge.judge(GREMessageType.SelectNreq, "same", "SelectNreq").shouldBeNull()
-                judge.judge(GREMessageType.SelectNreq, "same", "SelectNreq").shouldBeNull()
-                judge.judge(GREMessageType.SelectNreq, "same", "SelectNreq") shouldBe
-                    PlayThroughDriver.Failure(Kind.Rejected, "SelectNreq")
+                verdicts.take(8).forEach { it.shouldBeNull() }
+                verdicts.last() shouldBe PlayThroughDriver.Failure(Kind.Rejected, "SelectNreq")
             }
         }
 
-        test("a request with other contents, or one after a priority window, starts the count over") {
+        test("a yes/no request is accepted three times in a step, then declined, and asked again after that it is repeated") {
             val judge = RequestJudge()
+            val optional = GREMessageType.OptionalActionMessage_695e
+            val accepted = List(4) { judge.judge(optional, "copy?", "OptionalActionMessage").shouldBeNull().let { judge.accepts("copy?") } }
+            val again = judge.judge(optional, "copy?", "OptionalActionMessage")
+            judge.stepStarted()
+            assertSoftly {
+                accepted shouldContainExactly listOf(true, true, true, false)
+                again shouldBe PlayThroughDriver.Failure(Kind.Repeated, "OptionalActionMessage")
+                judge.judge(optional, "copy?", "OptionalActionMessage").shouldBeNull()
+                judge.accepts("copy?") shouldBe true
+            }
+        }
+
+        test("yes/no requests whose contents differ are declined once the step accepted twelve") {
+            val judge = RequestJudge()
+            List(12) { judge.accepts("copy $it") }.all { it } shouldBe true
+            judge.accepts("copy 12") shouldBe false
+        }
+
+        test("a request with other contents, or one after a priority window, starts the count over") {
+            // Rejected on the third unchanged asking, so only a missing reset reaches it.
+            val judge = RequestJudge(maxRepeats = 2)
             val asked = { contents: String -> judge.judge(GREMessageType.NumericInputReq_695e, contents, "NumericInputReq") }
             val verdicts = listOf(asked("x=1"), asked("x=1"), judge.windowAnswered().let { asked("x=1") }, asked("x=2"), asked("x=1"))
             verdicts shouldContainExactly listOf(null, null, null, null, null)

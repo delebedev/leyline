@@ -189,7 +189,12 @@ internal object CardPoolPlayProbeTool {
                 }
             "{$head,\"play\":${simJsonString(play.play)},\"verdict\":${simJsonString(if (play.passed) "Passed" else "Failed")}," +
                 "\"followSteps\":${play.followSteps.joinToString(",", "[", "]") { simJsonString(it) }}," +
-                "\"trail\":${play.trail.joinToString(",", "[", "]") { simJsonString(it) }},\"findings\":$findings}\n"
+                "\"trail\":${play.trail.joinToString(
+                    ",",
+                    "[",
+                    "]",
+                ) { simJsonString(it) }},\"variant\":${play.variant},\"lookups\":${mapToJson(play.lookups.toSortedMap())}," +
+                "\"findings\":$findings}\n"
         }
     }
 
@@ -223,8 +228,30 @@ internal object CardPoolPlayProbeTool {
                         .toSortedMap(),
                 )},",
             )
-            append("\"failedPlaysByKind\":${mapToJson(failuresByKind(results))}")
+            append("\"failedPlaysByKind\":${mapToJson(failuresByKind(results))},")
+            append("\"abilityLookups\":${lookupsJson(results)}")
             append('}')
+        }
+    }
+
+    /**
+     * Ability identity lookups that were not a clean answer, by ledger key, with
+     * the count over all plays and the cards whose plays caused them. Information
+     * only: they are not findings.
+     */
+    private fun lookupsJson(results: List<CardPoolPlayProbe.StateResult>): String {
+        val byKey = sortedMapOf<String, Pair<Int, java.util.SortedSet<String>>>()
+        for (result in results) {
+            for (play in result.plays) {
+                for ((key, n) in play.lookups) {
+                    val (count, cards) = byKey.getOrPut(key) { 0 to sortedSetOf() }
+                    cards += result.state.card
+                    byKey[key] = (count + n) to cards
+                }
+            }
+        }
+        return byKey.entries.joinToString(",", "{", "}") { (key, value) ->
+            "${simJsonString(key)}:{\"count\":${value.first},\"cards\":${value.second.joinToString(",", "[", "]") { simJsonString(it) }}}"
         }
     }
 

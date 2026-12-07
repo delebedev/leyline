@@ -1,9 +1,13 @@
 package leyline.tooling.offerdiff
 
+import forge.StaticData
+import forge.game.card.CounterType
+import forge.game.zone.ZoneType
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.handoff.optionGaps
+import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.SeatId
 import leyline.game.bundle.InvariantSelection
 import leyline.game.data.CardRepository
@@ -57,19 +61,24 @@ internal class CardPoolPlayProbe(
         /** An AI decision of the opponent ran out of time and was defaulted. */
         AiTimeout,
 
-        /** The match ended. Every state starts at 40 life with nothing that ends the game. */
+        /**
+         * The match ended other than by the play winning it. Every state starts at
+         * 40 life with full libraries, so a play that ends the game by making the
+         * opponent lose has settled and is no finding.
+         */
         GameOver,
 
         /** A prompt no request-only answer exists for. */
         Unanswerable,
 
         /**
-         * The engine threw on an answer, or the same request came back unchanged twice
-         * in a row straight after its answer. One repeat is tolerated: one effect can
-         * ask two questions whose requests are identical, such as the two colour
-         * words of a text change.
+         * The engine threw on an answer, or the same request kept coming back
+         * unchanged straight after its answer ([RequestJudge]).
          */
         Rejected,
+
+        /** A yes/no request was asked again unchanged after the probe declined it ([RequestJudge]). */
+        Repeated,
 
         /** No priority window with an empty stack came back. */
         Stall,
@@ -126,6 +135,10 @@ internal class CardPoolPlayProbe(
         val followSteps: List<String> = emptyList(),
         /** Each prompt answered during the row, as `<prompt type> <answer>`. */
         val trail: List<String> = emptyList(),
+        /** The answers the result came from: 0 for the first legal ones, else the retry's [PlayThroughPolicy] variant. */
+        val variant: Int = 0,
+        /** Ability identity lookups the play caused that are not a clean answer; information, not findings. See [lookupNotes]. */
+        val lookups: Map<String, Int> = emptyMap(),
     ) {
         val passed: Boolean get() = findings.isEmpty()
     }
@@ -197,25 +210,50 @@ internal class CardPoolPlayProbe(
         }
     }
 
+    /**
+     * Takes [play] with the first legal answers. A play that then changes nothing
+     * is taken again, each time in a fresh game, with up to [MAX_VARIANTS] other
+     * answers ([PlayThroughPolicy]): a legal first answer can do nothing, such as
+     * X = 3 with no card of mana value 3 to return. The first variant that finds
+     * nothing is the row's result; when none does, the first answers' result is,
+     * so a retry that skipped the failed step or failed another way hides nothing.
+     */
     private fun runPlay(
         state: PlayProbeState,
         play: Action,
         label: String,
     ): PlayResult {
+        val (first, _) = runVariant(state, play, label, 0)
+        if (first.findings.none { it.kind == Kind.NoChange }) return first
+        for (variant in 1..MAX_VARIANTS) {
+            val (result, varied) = runVariant(state, play, label, variant)
+            if (!varied) break
+            if (result.findings.isEmpty()) return result.copy(variant = variant)
+        }
+        return first
+    }
+
+    /** One game of [play] with the answers of [variant], and whether any answer differed from the first legal one. */
+    private fun runVariant(
+        state: PlayProbeState,
+        play: Action,
+        label: String,
+        variant: Int,
+    ): Pair<PlayResult, Boolean> {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "play-probe").apply { isDaemon = true } }
         // Written on the row's thread and read here, so a timed-out row's game is still shut down.
         val harness = AtomicReference<MatchFlowHarness?>()
         val aiTimeouts = AiTimeoutCounter().apply { start() }
-        val result =
+        val (result, varied) =
             try {
                 executor
-                    .submit<PlayResult> {
-                        playThrough(newHarness().also(harness::set), state, play, label)
+                    .submit<Pair<PlayResult, Boolean>> {
+                        playThrough(newHarness().also(harness::set), state, play, label, variant)
                     }.get(rowTimeoutMs, TimeUnit.MILLISECONDS)
             } catch (_: TimeoutException) {
-                PlayResult(label, listOf(Finding(Step.Game, Kind.Timeout, "")))
+                PlayResult(label, listOf(Finding(Step.Game, Kind.Timeout, ""))) to false
             } catch (ex: java.util.concurrent.ExecutionException) {
-                PlayResult(label, listOf(Finding(Step.Game, Kind.Exception, exceptionDetail(ex.cause ?: ex))))
+                PlayResult(label, listOf(Finding(Step.Game, Kind.Exception, exceptionDetail(ex.cause ?: ex)))) to false
             } finally {
                 aiTimeouts.stop()
                 executor.shutdownNow()
@@ -226,7 +264,7 @@ internal class CardPoolPlayProbe(
             findings =
                 result.findings + aiTimeouts.counts().keys.map { Finding(Step.Game, Kind.AiTimeout, it) } +
                     listOfNotNull(runaway),
-        )
+        ) to varied
     }
 
     /**
@@ -246,11 +284,13 @@ internal class CardPoolPlayProbe(
         state: PlayProbeState,
         play: Action,
         label: String,
-    ): PlayResult {
+        variant: Int,
+    ): Pair<PlayResult, Boolean> {
         harness.connect(puzzleText = puzzle(state))
-        val driver = PlayThroughDriver(harness, maxSteps)
+        val driver = PlayThroughDriver(harness, maxSteps, variant)
         setUp(harness, driver, state)
         val baseline = GameSignals.capture(harness)
+        val lookupsBefore = lookupNotes(harness)
         val logs = GameLogCollector().apply { start() }
         val findings = mutableListOf<Finding>()
         val followSteps = mutableListOf<String>()
@@ -264,7 +304,8 @@ internal class CardPoolPlayProbe(
             first.failure?.let { findings += Finding(Step.Play, it.kind, it.detail) }
             // What the play created or changed, before later turns add draws and the opponent's plays.
             val created = first.before.newOrChangedObjects(ClientView.capture(harness.accumulator))
-            if (first.failure == null) {
+            if (first.failure == null && harness.isGameOver()) followSteps += "game over"
+            if (first.failure == null && !harness.isGameOver()) {
                 step = Step.Again
                 val now = driver.windowActions().firstOrNull { it.actionFingerprint() == play.actionFingerprint() }
                 // A permanent's play that is not offered again this turn, such as a tap ability, is tried on the
@@ -279,7 +320,7 @@ internal class CardPoolPlayProbe(
                     driver.take(again).failure?.let { findings += Finding(Step.Again, it.kind, it.detail) }
                 }
             }
-            if (findings.isEmpty()) {
+            if (findings.isEmpty() && !harness.isGameOver()) {
                 step = Step.FollowUp
                 val followUp =
                     driver
@@ -304,7 +345,8 @@ internal class CardPoolPlayProbe(
         }
         findings += driver.duplicateOffers.map { Finding(Step.Game, Kind.DuplicateOffer, it) }
         findings += GameSignals.capture(harness).since(baseline)
-        return PlayResult(label, findings.distinct(), followSteps, driver.trail)
+        val lookups = lookupNotes(harness).mapValues { (key, n) -> n - (lookupsBefore[key] ?: 0) }.filterValues { it > 0 }
+        return PlayResult(label, findings.distinct(), followSteps, driver.trail, lookups = lookups) to driver.varied
     }
 
     /**
@@ -329,6 +371,19 @@ internal class CardPoolPlayProbe(
         }
     }
 
+    /**
+     * The ability identity ledger's outcomes that are not a clean answer, as
+     * counts: each missed lookup (`missed <site>/<reason>`),
+     * and each lookup a fallback source answered (`fallback <site>/<source>`).
+     * An offer kept over an indistinguishable one is an [Kind.AmbiguousActionCatalog]
+     * finding already.
+     */
+    private fun lookupNotes(harness: MatchFlowHarness): Map<String, Int> {
+        val ledger = runCatching { harness.bridge.abilityIdentities.ledger }.getOrNull() ?: return emptyMap()
+        return ledger.missedByReason().mapKeys { "missed ${it.key}" } +
+            ledger.resolvedBySource().filterKeys { key -> FALLBACK_SOURCES.any { key.endsWith("/$it") } }.mapKeys { "fallback ${it.key}" }
+    }
+
     private fun newHarness(): MatchFlowHarness =
         MatchFlowHarness(
             seed = SEED,
@@ -340,7 +395,17 @@ internal class CardPoolPlayProbe(
                 MatchFlowHarness.headlessEngineSettings().let { it.copy(dev = it.dev.copy(offerDiff = true)) },
         )
 
-    private fun puzzle(state: PlayProbeState): String = state.puzzle(CardPoolOfferDiff(cardRepository).startingCounters(state.card))
+    /**
+     * The state's board. A permanent whose ability costs removing counters starts
+     * with enough of them to pay it, unless the state sets its counters itself.
+     */
+    internal fun puzzle(state: PlayProbeState): String {
+        val own = state.cardTags.any { it.startsWith("Counters:") }
+        val cost = if (state.zone == ZoneType.Battlefield && !own) costCounters(state.card) else emptyMap()
+        val counters = CardPoolOfferDiff(cardRepository).startingCounters(state.card).toMutableMap()
+        cost.forEach { (type, n) -> counters.merge(type, n, ::maxOf) }
+        return state.puzzle(counters)
+    }
 
     /** The card under test's instance id, or null when it is not in its zone at the window. */
     private fun cardUnderTest(
@@ -392,6 +457,35 @@ internal class CardPoolPlayProbe(
 
     companion object {
         private const val SEED = 7L
+
+        /** Identity sources that answer only when the ability's own row could not be found. */
+        private val FALLBACK_SOURCES =
+            listOf(AbilityIdentitySource.SpawningSoleTrigger, AbilityIdentitySource.CallerFallback).map { it.label }
+
+        /** Counters of each type a counter-removal cost may ask for at least. */
+        private const val COST_COUNTERS = 3
+        private val SUB_COUNTER = Regex("""SubCounter<(\w+)/(\w+)""")
+
+        /** The counters the card's activated abilities remove as a cost, each type at least [COST_COUNTERS]. */
+        internal fun costCounters(card: String): Map<String, Int> {
+            val rules =
+                StaticData
+                    .instance()
+                    .commonCards
+                    .getCard(card)
+                    ?.rules ?: return emptyMap()
+            return listOfNotNull(rules.mainPart, rules.otherPart)
+                .flatMap { it.abilities }
+                .flatMap { SUB_COUNTER.findAll(it).toList() }
+                // As written: a keyword counter's name is matched case and all. `Any` names no one type.
+                .filter { CounterType.getType(it.groupValues[2]) != null }
+                .groupBy({ it.groupValues[2] }, { it.groupValues[1].toIntOrNull() ?: 0 })
+                .mapValues { (_, amounts) -> maxOf(COST_COUNTERS, amounts.max()) }
+                .toSortedMap()
+        }
+
+        /** Other answers a play that changed nothing is retried with. */
+        private const val MAX_VARIANTS = 3
         private const val ERROR_LENGTH = 200
         private const val LABEL_LENGTH = 90
 

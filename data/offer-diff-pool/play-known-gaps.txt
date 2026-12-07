@@ -3,9 +3,6 @@
 Altar of Bhaal | Battlefield | Activate Return target creature card from your graveyard to the battlefield. Activate only | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 173, but no live zone lists it #1165
 Altar of Bhaal | Hand | Cast | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 178, but no live zone lists it #1165
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
-Aphetto Alchemist | Battlefield | Activate Untap target artifact or creature. | NoChange #1111
-Arcee, Sharpshooter | Battlefield | Activate It deals that much damage to target creature. | Again NoChange #1110
-Autarch Mammoth | Hand | Cast | FollowUp NoChange #1111
 Borg Cube | Hand | Cast | Validation | submitted_targets_object: seat 1: PlayerSubmittedTargets names 180, but no live zone lists it #1165
 Bottomless Pool | Battlefield | CastLeftRoom | OfferAfterPlay | Bottomless Pool Battlefield OfferedNotInForge UnlockDoor Ability {4}{U} #1114
 Bottomless Pool | Battlefield | CastRightRoom | OfferAfterPlay | Locker Room Battlefield OfferedNotInForge UnlockDoor Ability {U} #1114

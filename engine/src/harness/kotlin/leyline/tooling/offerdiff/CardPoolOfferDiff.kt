@@ -180,19 +180,19 @@ class CardPoolOfferDiff(
      * planeswalker, defense for a battle, and +1/+1 counters for a creature with
      * zero toughness.
      */
-    internal fun startingCounters(card: String): String? {
+    internal fun startingCounters(card: String): Map<String, Int> {
         val rules =
             StaticData
                 .instance()
                 .commonCards
                 .getCard(card)
-                ?.rules ?: return null
+                ?.rules ?: return emptyMap()
         val type = rules.type
         return listOfNotNull(
-            "LOYALTY=$SURVIVAL_COUNTERS".takeIf { type.isPlaneswalker },
-            "DEFENSE=$SURVIVAL_COUNTERS".takeIf { type.isBattle },
-            "P1P1=$SURVIVAL_COUNTERS".takeIf { type.isCreature && rules.mainPart.toughness == "0" },
-        ).joinToString(",").ifEmpty { null }
+            "LOYALTY".takeIf { type.isPlaneswalker },
+            "DEFENSE".takeIf { type.isBattle },
+            "P1P1".takeIf { type.isCreature && rules.mainPart.toughness == "0" },
+        ).associateWith { SURVIVAL_COUNTERS }
     }
 
     private fun describe(sa: SpellAbility): String {
@@ -248,14 +248,16 @@ class CardPoolOfferDiff(
         internal fun puzzle(
             card: String,
             zone: ZoneType,
-            counters: String? = null,
+            counters: Map<String, Int> = emptyMap(),
         ): String {
             fun with(target: ZoneType): List<String> {
                 if (zone != target) return emptyList()
                 val tags =
                     listOfNotNull(
                         "IsCommander".takeIf { target == ZoneType.Command },
-                        counters?.takeIf { target == ZoneType.Battlefield }?.let { "Counters:$it" },
+                        counters
+                            .takeIf { target == ZoneType.Battlefield && it.isNotEmpty() }
+                            ?.let { c -> "Counters:" + c.entries.joinToString(",") { "${it.key}=${it.value}" } },
                     )
                 return listOf((listOf(card) + tags).joinToString("|"))
             }

@@ -348,28 +348,43 @@ permanents are outside it.
 of a card list, plus the companion states in a `--states-file`, it takes every
 play the state's first window offers for the card under test, in a fixed
 order, one game per play, through the match connection, with both libraries
-padded to 20 cards. It answers every prompt from the request alone with the
-greedy policy's first legal answer, except that a selection that allows none
-takes its first option, and passes priority until the stack is empty. Then it
+padded to 20 cards and a turn limit far past every row. A permanent whose
+ability removes counters as a cost starts with enough of them, unless its
+state sets counters itself. The probe answers every prompt from the request
+alone with the greedy policy's first legal answer, answering what the request
+states in full: a selection that allows none takes its first option, a cost
+selection takes as many as it allows, and a static list sent without ids takes
+the list's default (as the greedy policy does everywhere). It passes priority until the stack is empty. Then it
 takes the same play again, on the player's next turn when a permanent's play
 is not offered again this turn, and the first play offered on an object the
-play created or changed. A play fails on an exception, a wall timeout, the
-game ending, a prompt family the policy cannot answer from the request, an
-answer the engine threw on, a request that comes back unchanged twice in a row
-straight after its answer (one effect can ask two identical questions, such as
-the two colour words of a text change), a stall (including an engine that waits with no request out), a play
-that changed nothing the client sees (on the state as built, a mana ability
-that added no mana), a window that offers two plays with one identity, an AI
-decision that ran out of time, and on each stream check violation, logged
-error, unnamed automatic answer (a policy default, or a fallback outside the
-game thread or inside a non-interactive scope, that no rule names), prompt
-option gap or ability identity mismatch whose count grew after the first
-window, and on an unnamed offer difference the first window did not have. A
+play created or changed. A play that wins the game has settled there.
+
+A play fails on an exception, a wall timeout, the game ending other than by
+the play winning it, a prompt family the policy cannot answer from the
+request, an answer the engine threw on, a request that keeps coming back
+unchanged straight after its answer (`Rejected`; one effect may ask the same
+question a few times, such as a colour for each mana), a stall (including an
+engine that waits with no request out), a play that changed nothing the client
+sees (on the state as built, a mana ability that added no mana), a window that
+offers two plays with one identity, an AI decision that ran out of time, and
+on each stream check violation, logged error, unnamed automatic answer (a
+policy default, or a fallback outside the game thread or inside a
+non-interactive scope, that no rule names), prompt option gap or ability
+identity mismatch whose count grew after the first window, and on an unnamed
+offer difference the first window did not have. A yes/no request is accepted a
+few times in a step and then declined, which ends a legal loop such as "you
+may repeat this process"; asked again after that, it is `Repeated`. A play
+that changed nothing is retried in fresh games with up to three other answers
+(another number, more targets or selections, the next option); the first that
+finds nothing is the row's result, and the row's `variant` names it. A
 stream check violation's detail is the checker's message. Each row shuts its
 game down and waits for the engine thread to end; one still running is a
-`Runaway` finding. A play Forge allows that the window does not
-offer is the offer diff's finding. The run logs at WARN unless `--verbose`.
-Results go to `engine/build/play-probe/`.
+`Runaway` finding. A play Forge allows that the window does not offer is the
+offer diff's finding. The run logs at WARN unless `--verbose`. Results go to
+`engine/build/play-probe/`. Each row of `results.jsonl` and `summary.json`'s
+`abilityLookups` also list the ability identity lookups the play caused that
+were not a clean answer (a missed lookup, a fallback source), as information,
+not findings.
 
 A companion state is one line, `<card>[|<modifier>...] :: <zone>`, followed by
 `:: <puzzle key>=<card>;<card>` fields that put cards before the board's own
