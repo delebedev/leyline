@@ -15,8 +15,10 @@ import forge.game.zone.ZoneType
 /**
  * Generous upper bound on whether a player could pay an ability's mana cost.
  *
- * Each colour requirement is compared with every source that could produce that
- * colour, and the same source may count toward several colours. A source adds
+ * Every set of colour requirements is compared with the sources that could pay
+ * one of them, and a source may count toward several requirements, except one
+ * whose output is all one colour chosen as it is made (Gilded Lotus), which
+ * covers only the requirements that one colour pays. A source adds
  * only the types the ability lets it pay, so mana a spending restriction excludes,
  * such as non-Treasure mana for Security Rhox's alternative cost, adds nothing.
  * A {S} symbol needs mana from a snow source. Sources are
@@ -35,11 +37,12 @@ import forge.game.zone.ZoneType
  */
 internal object ManaAffordabilityBound {
     private const val ALL_TYPES = ManaAtom.ALL_MANA_TYPES.toInt()
+    private val COLOUR_BITS = ManaAtom.MANATYPES.map { it.toInt() }
 
     /**
      * [colored] is gross output for colour needs; [net] subtracts activation mana for the total.
      * [oneColour] marks output that is all one colour, chosen as it is made, such as Gilded Lotus's
-     * three mana of any one colour: it pays at most one colour requirement.
+     * three mana of any one colour: it pays only the requirements that one colour pays.
      */
     private data class Source(
         val types: Int,
@@ -53,7 +56,16 @@ internal object ManaAffordabilityBound {
         sa: SpellAbility,
         player: Player,
     ): Boolean {
-        val cost = ActionManaCosts.computeEffectiveCost(sa, player, expandAnnouncedX = true) ?: return true
+        // An unannounced X counts as its minimum, such as 1 for a suspend whose X can't be 0. It is set
+        // on an untracked copy before cost reductions, as payment sets it.
+        val minimumX = ActionManaCosts.minimumX(sa)
+        val costed =
+            if (sa.xManaCostPaid == null && minimumX > 0) {
+                sa.copy(sa.hostCard, player, true).also { it.xManaCostPaid = minimumX }
+            } else {
+                sa
+            }
+        val cost = ActionManaCosts.computeEffectiveCost(costed, player, expandAnnouncedX = true) ?: return true
         val sources = sources(sa, player)
         var required = cost.genericCost
         val requiredByTypes = mutableMapOf<Int, Int>()
@@ -77,8 +89,6 @@ internal object ManaAffordabilityBound {
                 }
             }
         }
-        // An unannounced X counts as its minimum, such as 1 for a suspend whose X can't be 0.
-        if (sa.xManaCostPaid == null) required += cost.countX() * minimumX(sa)
         return required <= sources.sumOf { it.net } &&
             snowShards <= sources.filter { it.snow }.sumOf { it.colored } &&
             coversColours(requiredByTypes, sources)
@@ -86,9 +96,10 @@ internal object ManaAffordabilityBound {
 
     /**
      * Every set of colour requirements is covered by the sources that can pay one of them. A source
-     * counts its whole output toward the set, except a [Source.oneColour] one, which covers at most
-     * one requirement of the set. Checking every set, not each requirement alone, keeps Gilded Lotus
-     * from paying both `{W}` and `{U}`; a set of single requirements is the per-colour check.
+     * counts its whole output toward the set, except a [Source.oneColour] one, which covers only the
+     * requirements its one chosen colour pays. Checking every set, not each requirement alone, keeps
+     * Gilded Lotus from paying both `{W}` and `{U}`; a set of single requirements is the per-colour
+     * check.
      */
     private fun coversColours(
         requiredByTypes: Map<Int, Int>,
@@ -102,7 +113,11 @@ internal object ManaAffordabilityBound {
                     val payable = chosen.filter { source.types and it.key != 0 }
                     when {
                         payable.isEmpty() -> 0
-                        source.oneColour -> payable.maxOf { minOf(it.value, source.colored) }
+                        // One chosen colour pays every requirement of the set that colour can pay.
+                        source.oneColour ->
+                            COLOUR_BITS.filter { source.types and it != 0 }.maxOfOrNull { bit ->
+                                minOf(source.colored, payable.filter { it.key and bit != 0 }.sumOf { it.value })
+                            } ?: 0
                         else -> source.colored
                     }
                 }

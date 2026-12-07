@@ -113,6 +113,12 @@ internal object ActionManaCosts {
     }
 
     /**
+     * The smallest X [sa] may announce: 1 when X can't be 0. Same precedence as Forge's
+     * `AbilityUtils.getAnnouncementBounds`: an `XMin` parameter, else the mana cost's `XMin`.
+     */
+    fun minimumX(sa: SpellAbility): Int = sa.getParam("XMin")?.toIntOrNull() ?: sa.payCosts?.costMana?.xMin ?: 0
+
+    /**
      * A symbol the player may pay with 2 life: Phyrexian mana (CR 107.4f), or {B} while a
      * static grants `PayLifeInsteadOf:B` (K'rrik, Son of Yawgmoth).
      */

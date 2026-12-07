@@ -144,6 +144,11 @@ class ManaAffordabilityBoundBoardTest :
             BoundCase("Aang, Swift Savior", listOf("Gilded Lotus"), false),
             BoundCase("Aang, Swift Savior", listOf("Gilded Lotus", "Island"), true),
             BoundCase("Lurrus of the Dream-Den", listOf("Gilded Lotus"), true),
+            // One chosen colour pays every symbol it can: white for {W} and {W/B}, black for {B}.
+            BoundCase("Shadewing Laureate", listOf("Gilded Lotus", "Gilded Lotus"), true),
+            BoundCase("Essenceknit Scholar", listOf("Gilded Lotus", "Forest"), true),
+            // X can't be 0: X = 1 is counted before Goblin Electromancer's reduction takes it off.
+            BoundCase("Mind Grind", listOf("Goblin Electromancer", "Island", "Swamp"), true),
             // Gilded Lotus taps once: three mana or one Improvise payment, not both.
             BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite"), false),
             BoundCase("Arc Reactor", listOf("Gilded Lotus", "Memnite", "Ornithopter"), true),

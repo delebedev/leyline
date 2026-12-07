@@ -2,6 +2,7 @@ package leyline.game.mapping
 
 import forge.card.mana.ManaCost
 import forge.game.spellability.SpellAbility
+import leyline.bridge.ActionManaCosts
 import leyline.bridge.getPlayableManaAbilities
 import leyline.bridge.types.ManaColorMapping
 import leyline.game.state.AbilityRegistry
@@ -44,13 +45,14 @@ internal object ActionAutoTapSupport {
 
     /**
      * The cost a plan for [ability] must cover: [cost] with each X at its smallest legal value.
-     * An X that may be 0 adds nothing; "X can't be 0" adds one generic mana per X.
+     * An X that may be 0 adds nothing; "X can't be 0" adds one generic mana per X
+     * ([ActionManaCosts.minimumX]).
      */
     fun planningCost(
         cost: ManaCost,
         ability: SpellAbility,
     ): ManaCost {
-        val xMin = ability.payCosts?.costMana?.xMin ?: 0
+        val xMin = ActionManaCosts.minimumX(ability)
         val xCount = cost.countX()
         return if (xMin > 0 && xCount > 0) ManaCost.combine(cost, ManaCost.get(xMin * xCount)) else cost
     }
