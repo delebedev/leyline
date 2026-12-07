@@ -51,6 +51,14 @@ def games(directory):
 
 def describe(name, base, head):
     a, b = messages(base), messages(head)
+    if a == b:
+        # Same messages, grouped into log events differently: show the first differing log line.
+        a, b = base.read_text().splitlines(), head.read_text().splitlines()
+        first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        print(f"{name}: same messages, log differs at line {first + 1} ({len(a)} base, {len(b)} head lines)")
+        for side, lines_ in (("base", a), ("head", b)):
+            print(f"    {side}: " + (lines_[first][:400] if first < len(lines_) else "<end of log>"))
+        return
     first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     print(f"{name}: differs at message {first} ({len(a)} base, {len(b)} head messages)")
     left = a[first].splitlines() if first < len(a) else ["<end of game>"]
