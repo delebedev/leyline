@@ -36,6 +36,7 @@ class InvariantChecker(
     private var messageIndex = 0
     private val aicAffectorByAbilityIid = mutableMapOf<Int, Int>()
     private val viewerIdentity = ViewerIdentityCheck()
+    private val seatState = SeatStateCheck()
     private val detailKeys = lazy { AnnotationDetailKeyCheck() }
 
     /** Known-gap lines for annotation detail keys the stream emitted; see [KnownAnnotationDetailKeys]. */
@@ -60,6 +61,9 @@ class InvariantChecker(
         }
         if (selection.includes(InvariantCheck.ViewerIdentity)) {
             viewerIdentity.check(msg) { atGsId, message -> record(atGsId, InvariantCheck.ViewerIdentity.id, message) }
+        }
+        if (SEAT_STATE_CHECKS.any(selection::includes)) {
+            seatState.check(msg) { check, atGsId, message -> record(atGsId, check.id, message) }
         }
 
         if (msg.hasGameStateMessage()) {
@@ -115,6 +119,7 @@ class InvariantChecker(
     ) {
         accumulator.seedFull(gsm)
         viewerIdentity.seed(gsm, seatIds)
+        seatState.seed(gsm, seatIds)
         val gsId = gsm.gameStateId
         seenGsIds.add(gsId)
         if (gsId > highWaterGsId) highWaterGsId = gsId
@@ -126,6 +131,9 @@ class InvariantChecker(
     // --- GsId chain validation (static, no accumulator needed) ---
 
     companion object {
+        private val SEAT_STATE_CHECKS =
+            listOf(InvariantCheck.ObjectIdChangedOrigin, InvariantCheck.SubmittedTargetsObject, InvariantCheck.TappedStateAgrees)
+
         /**
          * Validate hard gsId facts across a message sequence.
          * Returns violations list (empty = all hard gsId facts hold).
