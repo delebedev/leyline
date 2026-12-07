@@ -273,10 +273,11 @@ jobs:
   # Keeps the required check name; passes only when lint and tests passed.
   # A docs-only pull request runs lint alone, so tests may be skipped there.
   gate:
-    # Another label's run skips this job under a different name (see the header).
+    # Runs whenever Plan ran, so the required check always reports; another label's run
+    # skips it under a different name (see the header).
     name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:extended') && 'Gate (skipped for this label)' || 'Gate (fmt + unit + board + coverage)' }}
     needs: [plan, gate-lint, gate-tests]
-    if: always() && (needs.plan.outputs.run-heavy == 'true' || needs.plan.outputs.docs-only == 'true')
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Require lint and tests
@@ -284,7 +285,12 @@ jobs:
           LINT: ${{ needs.gate-lint.result }}
           TESTS: ${{ needs.gate-tests.result }}
           RUN_HEAVY: ${{ needs.plan.outputs.run-heavy }}
+          DOCS_ONLY: ${{ needs.plan.outputs.docs-only }}
         run: |
+          if [ "$RUN_HEAVY" != true ] && [ "$DOCS_ONLY" != true ]; then
+            echo "Gate not needed: fork pull request or tree already passed"
+            exit 0
+          fi
           echo "lint: $LINT, tests: $TESTS"
           test "$LINT" = success
           if [ "$RUN_HEAVY" = true ]; then test "$TESTS" = success; else test "$TESTS" = skipped; fi
@@ -454,19 +460,25 @@ jobs:
            steps.catalog_parity.outcome == 'failure')
         run: exit 1
 
-  # Keeps the required check name; passes only when every Extended suite group passed,
-  # and fails on a pull request without the ci:extended label.
+  # Keeps the required check name and runs whenever Plan ran, so it always reports.
+  # Passes when the run needs no Extended (docs-only or fork pull request, tree already
+  # passed) or every suite group passed; fails on a pull request without ci:extended.
   extended:
     name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:extended') && 'Extended (skipped for this label)' || 'Extended (integration + simclient + acceptance)' }}
     needs: [plan, extended-suite]
-    if: always() && needs.plan.outputs.run-heavy == 'true'
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Require every suite group
         env:
+          RUN_HEAVY: ${{ needs.plan.outputs.run-heavy }}
           RUN_EXTENDED: ${{ needs.plan.outputs.run-extended }}
           RESULT: ${{ needs.extended-suite.result }}
         run: |
+          if [ "$RUN_HEAVY" != true ]; then
+            echo "Extended not needed: docs-only or fork pull request, or tree already passed"
+            exit 0
+          fi
           if [ "$RUN_EXTENDED" != true ]; then
             echo "::error::Extended not run: add the ci:extended label"
             exit 1
