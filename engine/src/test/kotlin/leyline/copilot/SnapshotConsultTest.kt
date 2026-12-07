@@ -81,11 +81,11 @@ private fun decodeSingle(hex: String): ClientToGREMessage {
 class SnapshotConsultTest :
     SessionTest({
 
-        // The catalog fails before the game exists, or on the game thread while Forge applies the board.
+        // The catalog fails before the game exists, or after Forge applies the board, while the bridge registers its cards.
         for (board in listOf(
             UnbuildableBoard("projecting it", cardRepositoryFailingOn(), UNREADABLE_GRP_ID, "project"),
             UnbuildableBoard(
-                "applying it",
+                "registering its cards",
                 cardRepositoryFailingOnName("Grizzly Bears"),
                 TestCardRegistry.ensureCardRegistered("Grizzly Bears"),
                 "puzzle_application",

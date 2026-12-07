@@ -20,7 +20,8 @@ internal fun cardRepositoryFailingOn(failingGrpId: Int = UNREADABLE_GRP_ID): Car
 
 /**
  * The shared test catalog, except that looking up [cardName] by name throws. Projection names
- * cards by grpId, so the throw comes from the game thread while Forge applies the board.
+ * cards by grpId, so the throw comes after Forge applies the board, when the bridge registers
+ * the placed cards by name.
  */
 internal fun cardRepositoryFailingOnName(cardName: String): CardRepository =
     object : CardRepository by TestCardRegistry.repo {
