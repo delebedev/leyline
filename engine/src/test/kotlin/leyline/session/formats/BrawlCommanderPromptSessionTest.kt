@@ -2,14 +2,12 @@ package leyline.session.formats
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
+import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
@@ -66,13 +64,8 @@ private val COMMANDER_RETURN_SWORDS_PUZZLE =
 class BrawlCommanderPromptSessionTest :
     SessionTest({
         session(
-            "commander return prompt uses zone-transfer optional action and cleans up accepted prompt object",
+            "a commander that dies is offered the command zone under its graveyard instance and moves from there",
             puzzleFile = "data/puzzles/commander-return-self-bolt.pzl",
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1160: the return renames the commander from its ended id",
-                    InvariantCheck.ObjectIdChangedOrigin,
-                ),
         ) {
             val commanderName = "Arabella, Abandoned Doll"
             val oldIid = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
@@ -94,27 +87,24 @@ class BrawlCommanderPromptSessionTest :
                 optionalGre.prompt.promptId shouldBe PromptIds.COMMANDER_RETURN_TO_COMMAND
                 optional.optionalActionTypesList shouldContain CardMechanicType.ZoneTransfer_a57f
                 optional.recipientIdsList shouldHaveSize 1
-                optional.sourceId shouldBe recipientId
+                // The source names no object; the recipient is the card the death moved to the graveyard.
+                optional.sourceId shouldNotBe recipientId
                 optionalGre.prompt.parametersList.map { it.numberValue } shouldBe listOf(0, recipientId)
-                transfer.category shouldBe "Destroy"
+                transfer.category shouldBe "SBA_Damage"
                 transfer.zoneSrc shouldBe ZoneIds.BATTLEFIELD
                 transfer.zoneDest shouldBe ZoneIds.P1_GRAVEYARD
                 human.getZone(ZoneType.Command).cards.count { it.name == commanderName } shouldBe 1
                 accumulator.objects
-                    .containsKey(recipientId)
-                    .shouldBeFalse()
+                    .values
+                    .single { it.zoneId == ZoneIds.COMMAND }
+                    .instanceId shouldNotBe recipientId
                 assertAccumulatorConsistent("after accepted commander return prompt")
             }
         }
 
         session(
-            "commander return prompt retires the temporary prompt object after a declined response",
+            "a declined commander return leaves the commander in the graveyard under the instance the prompt named",
             puzzleFile = "data/puzzles/commander-return-self-bolt.pzl",
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1160: the return renames the commander from its ended id",
-                    InvariantCheck.ObjectIdChangedOrigin,
-                ),
         ) {
             val commanderName = "Arabella, Abandoned Doll"
             val oldIid = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
@@ -132,9 +122,7 @@ class BrawlCommanderPromptSessionTest :
             assertSoftly {
                 optionalGre.prompt.promptId shouldBe PromptIds.COMMANDER_RETURN_TO_COMMAND
                 human.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContain commanderName
-                accumulator.objects
-                    .containsKey(recipientId)
-                    .shouldBeFalse()
+                accumulator.objects.getValue(recipientId).zoneId shouldBe ZoneIds.P1_GRAVEYARD
                 assertAccumulatorConsistent("after declined commander return prompt")
             }
         }

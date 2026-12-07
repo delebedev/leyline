@@ -27,8 +27,6 @@ scenarios:
     puzzle: commander-return-self-bolt
     run: destroy Arabella, accept the state-based command-zone move, and verify the commander returns
     expect: a commander reaches the graveyard before the optional command-zone move completes
-    stream_check_gaps:
-      - "object_id_changed_origin #1160"
     steps:
       - expect:
           action: { type: cast, card: Lightning Bolt }
