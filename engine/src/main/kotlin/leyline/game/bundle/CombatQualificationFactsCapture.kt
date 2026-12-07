@@ -20,10 +20,9 @@ import org.slf4j.LoggerFactory
  * Shell materializer for live combat restrictions observed at one closed snapshot cut.
  *
  * Forge checks these restrictions when attackers and blockers are declared; this scan checks them at
- * every cut, where a restriction can read state that is not set yet. A creature that has just entered
- * has no sector until the state-based action assigns one, so Space Beleren's sector restriction cannot
- * be evaluated for it. A check that fails that way is not a restriction at this cut and must not end
- * the game; the next cut evaluates it again.
+ * every cut, where a restriction can read state that is not set yet, such as the sector of a creature
+ * that has just entered, before the state-based action assigns one. A check that fails on such state
+ * is not a restriction at this cut and must not end the game; the next cut evaluates it again.
  */
 internal object CombatQualificationFactsCapture {
     private val log = LoggerFactory.getLogger(CombatQualificationFactsCapture::class.java)

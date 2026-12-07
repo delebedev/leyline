@@ -16,6 +16,7 @@ import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
+import wotc.mtgo.gre.external.messaging.Messages.Step
 
 class CombatQualificationSessionTest :
     SessionTest({
@@ -125,6 +126,54 @@ class CombatQualificationSessionTest :
                 memniteQualifications
                     .singleQualification(QualificationType.CantBeBlocked)
                     .detailIntList(DetailKeys.CANT_BE_BLOCKED_BY_OBJECTS) shouldBe listOf(ai.battlefield.iid("Runeclaw Bear"))
+            }
+        }
+
+        session(
+            "creature entering after Space Beleren left attacks through a sector blocking restriction",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Vindicate;Raging Goblin
+                humanbattlefield=Space Beleren|Counters:LOYALTY=3;Grizzly Bears;Plains;Swamp;Swamp;Mountain
+                humanlibrary=Plains
+                aibattlefield=Runeclaw Bear
+                ailibrary=Island
+                """.trimIndent(),
+            turns = 3,
+        ) {
+            activateAbility("Space Beleren", abilityIndex = 0) shouldBe true
+            passUntilResolved()
+            castSpellByName("Vindicate") shouldBe true
+            selectTargets(listOf(human.battlefield.iid("Space Beleren")))
+            passUntilResolved()
+            castSpellByName("Raging Goblin") shouldBe true
+            passUntilResolved()
+            val goblinSector = human.battlefield.card("Raging Goblin").sector
+            val startTurn = turn()
+
+            var turnEnded = false
+            val combat =
+                after {
+                    declareAttackers(listOf(human.battlefield.iid("Raging Goblin")))
+                    turnEnded = passUntil { turn() > startTurn }
+                }
+            val combatSteps =
+                combat.messages
+                    .gameStateMessages()
+                    .filter { it.turnInfo.turnNumber == startTurn }
+                    .map { it.turnInfo.step }
+
+            assertSoftly {
+                goblinSector shouldBe null
+                combatSteps shouldContain Step.DeclareBlock_a2cb
+                combatSteps shouldContain Step.CombatDamage_a2cb
+                turnEnded shouldBe true
+                isGameOver() shouldBe false
             }
         }
     })
