@@ -798,10 +798,6 @@ class InteractivePromptBridge(
 }
 
 /**
- * Describes an interactive prompt the engine needs answered.
- */
-
-/**
  * The answer to an unanswered static choice: an optional zone search ("you may search")
  * declines, a trigger order is left to the game, and any other choice takes its default.
  */
@@ -812,6 +808,9 @@ private fun StaticChoiceKind.timeoutAnswer(request: PromptRequest): List<Int> =
         listOf(request.defaultIndex)
     }
 
+/**
+ * Describes an interactive prompt the engine needs answered.
+ */
 enum class PromptSemantic {
     Generic,
 

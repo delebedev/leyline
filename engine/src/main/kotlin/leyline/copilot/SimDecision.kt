@@ -6,6 +6,7 @@ import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
 import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -61,8 +62,10 @@ internal sealed interface SimDecision {
         override val kind: String = "submit-targets"
     }
 
+    /** [useArbitrary] other than `None` asks the game to order triggers itself, with `ids=[0]`. */
     data class SelectN(
         val selectedInstanceIds: List<Int>,
+        val useArbitrary: OrderingType = OrderingType.None_a754,
     ) : SimDecision {
         override val kind: String = "select-n"
     }

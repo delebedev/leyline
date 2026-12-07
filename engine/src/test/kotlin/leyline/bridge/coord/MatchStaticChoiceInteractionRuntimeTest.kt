@@ -655,7 +655,8 @@ class MatchStaticChoiceInteractionRuntimeTest :
 
             assertSoftly {
                 ordered shouldContainExactly triggers
-                prompt.orderingTriggers.shouldBeEmpty()
+                // Held in Pending until Forge places them.
+                prompt.orderingTriggers shouldContainExactly triggers
                 coordinator.staticChoices
                     .current()
                     .shouldBeNull()

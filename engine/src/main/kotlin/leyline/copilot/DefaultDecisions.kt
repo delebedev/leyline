@@ -9,7 +9,11 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -272,9 +276,20 @@ internal object DefaultDecisions {
             },
         )
 
-    /** Select the minimum required entries. */
+    /** A request to order simultaneous triggered abilities. */
+    fun isTriggerOrder(req: SelectNReq): Boolean =
+        req.context == SelectionContext.TriggeredAbility_c799 && req.optionContext == OptionContext.Stacking
+
+    /** Lets the game order the triggers itself, keeping its own stack order. */
+    val automaticTriggerOrder = SimDecision.SelectN(listOf(0), OrderingType.OrderArbitraryOnce)
+
+    /**
+     * Select the minimum required entries. A trigger order has no minimum to take: picking an
+     * ability is a manual order, so it is left to the game.
+     */
     fun selectN(msg: GREToClientMessage): SimDecision {
         val req = msg.selectNReq
+        if (isTriggerOrder(req)) return automaticTriggerOrder
         val min = req.minSel.coerceAtLeast(0)
         val max = if (req.maxSel > 0) req.maxSel else min
         return SimDecision.SelectN(req.idsList.take(min.coerceAtMost(max)))

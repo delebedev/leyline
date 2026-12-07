@@ -16,6 +16,7 @@ import leyline.config.CostChoicePresentation
 import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
 import leyline.config.RuntimeMatchConfigRegistry
+import leyline.copilot.DefaultDecisions
 import leyline.domain.deck.DeckSource
 import leyline.game.bundle.InvariantSelection
 import leyline.game.data.CardRepository
@@ -640,7 +641,12 @@ class MatchFlowHarness(
         when {
             unanswered != null ->
                 submitPromptResponse(
-                    selectNResp(ids = unanswered.ids.take(unanswered.count)),
+                    // A trigger order is left to the game, keeping its own stack order.
+                    if (unanswered.triggerOrder) {
+                        selectNResp(ids = listOf(0), useArbitrary = OrderingType.OrderArbitraryOnce)
+                    } else {
+                        selectNResp(ids = unanswered.ids.take(unanswered.count))
+                    },
                     "selection response",
                     completeWhen,
                 )
@@ -689,12 +695,17 @@ class MatchFlowHarness(
             }
         if (laterPrompts) return null
         val req = allMessages[index].selectNReq
-        return PendingSelectN(ids = req.idsList.map { it.toInt() }, count = req.minSel.coerceAtLeast(0))
+        return PendingSelectN(
+            ids = req.idsList.map { it.toInt() },
+            count = req.minSel.coerceAtLeast(0),
+            triggerOrder = DefaultDecisions.isTriggerOrder(req),
+        )
     }
 
     private data class PendingSelectN(
         val ids: List<Int>,
         val count: Int,
+        val triggerOrder: Boolean,
     )
 
     /**

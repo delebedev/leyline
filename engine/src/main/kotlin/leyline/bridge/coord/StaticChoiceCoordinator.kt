@@ -190,6 +190,7 @@ class StaticChoiceCoordinator(
         val placed = mutableListOf<SpellAbility>()
         val remaining = abilities.toMutableList()
         bridge.orderingTriggers = abilities
+        var ordered = false
         try {
             while (remaining.size > 1) {
                 val picks =
@@ -210,11 +211,18 @@ class StaticChoiceCoordinator(
                 placed += picks
                 remaining.removeAll(picks.toSet())
             }
+            ordered = true
         } finally {
-            bridge.orderingTriggers = emptyList()
+            if (!ordered) bridge.orderingTriggers = emptyList()
         }
-        // Forge puts its list onto the stack last entry first.
+        // Forge puts its list onto the stack last entry first. Until [triggersPlaced], the abilities
+        // it has not placed yet stay in Pending.
         return remaining + placed.reversed()
+    }
+
+    /** Forge has put this seat's ordered triggers on the stack, or dropped those it could not place. */
+    fun triggersPlaced() {
+        bridge.orderingTriggers = emptyList()
     }
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only these zones are searched alongside the library.

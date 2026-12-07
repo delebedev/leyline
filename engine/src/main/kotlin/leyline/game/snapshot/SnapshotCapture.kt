@@ -303,10 +303,16 @@ object SnapshotCapture {
             )
         }
         val resolvingAbilityId = stack.takeIf { it.isResolving }?.peekAbility()?.id
-        return StackSnapshot(entries, entries.firstOrNull { it.forgeAbilityId == resolvingAbilityId }, pending)
+        // An ordered trigger leaves Pending once Forge puts it on the stack.
+        val placed = entries.mapTo(HashSet()) { it.forgeAbilityId }
+        return StackSnapshot(
+            entries,
+            entries.firstOrNull { it.forgeAbilityId == resolvingAbilityId },
+            pending.filterNot { it.forgeAbilityId in placed },
+        )
     }
 
-    /** The triggered abilities each seat is ordering; they have no targets yet. */
+    /** The triggered abilities each seat has ordered or is ordering and Forge has not yet placed; no targets yet. */
     private fun capturePending(bridge: GameBridge): List<StackEntry> =
         bridge.allSeatIds().flatMap { seat ->
             bridge.promptBridge(SeatId(seat)).orderingTriggers.mapNotNull { sa ->

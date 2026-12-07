@@ -235,6 +235,7 @@ internal open class GreedyPromptPolicy(
     private fun respondSelectN(msg: GREToClientMessage): SimDecision {
         DefaultDecisions.staticListFallback(msg)?.let { return SimDecision.SelectN(it) }
         val req = msg.selectNReq
+        if (DefaultDecisions.isTriggerOrder(req)) return DefaultDecisions.selectN(msg)
         if (msg.prompt.promptId == PromptIds.LEARN_LESSON_OR_DISCARD || msg.prompt.promptId == PromptIds.LEARN_LESSON_ONLY) {
             return SimDecision.SelectN(learnLessonIds(req).take(1))
         }

@@ -168,7 +168,7 @@ internal class StaticChoiceWindowMaterializer {
                             null, StaticChoiceKind.Named -> IdType.PromptParameterIndex
                             StaticChoiceKind.Dungeon -> IdType.CardGrpId
                             StaticChoiceKind.Zone -> IdType.ZoneInstanceId
-                            StaticChoiceKind.TriggerOrder -> IdType.InstanceId_ab2c
+                            StaticChoiceKind.TriggerOrder -> error("Trigger order is built by buildTriggerOrderRequest")
                             StaticChoiceKind.DungeonRoom,
                             StaticChoiceKind.Color,
                             StaticChoiceKind.Subtype,

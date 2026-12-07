@@ -453,9 +453,10 @@ grouped by family, then by entity.
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
-  - Leyline: places every `Ability` object on the Stack and never uses
-    Pending.
-  - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`
+  - Leyline: uses Pending only for triggered abilities a player is ordering;
+    every other `Ability` object, such as a mana activation, goes straight to
+    the Stack.
+  - Owner: `ZoneMapper.addStackAbilitiesFromSnapshot`, `SnapshotCapture.capturePending`
 
 #### DisturbBack
 
@@ -1028,9 +1029,11 @@ grouped by family, then by entity.
 - **`diverges`** — [SelectNReq.trigger-order-pick](prompts/SelectNReq.md#SelectNReq.trigger-order-pick) *(provisional statement)*
   - Contract: each picked ability goes onto the stack before the next request.
   - Leyline: every ability being ordered stays in the Pending zone until the
-    last pick, then all of them move to the stack together, in the chosen
-    order. A response that selects several abilities places them in the order
-    given. An unanswered request leaves the order to the game.
+    last pick; then each moves to the stack as the game places it, in the
+    chosen order. One that cannot be placed, such as a trigger with no legal
+    target, is deleted from Pending. A response that selects several
+    abilities places them in the order given. An unanswered request leaves
+    the order to the game.
   - Owner: `PlayerController.orderSimultaneousSa`, `StaticChoiceCoordinator.orderTriggers`
 - **`compat`** — [Open points](prompts/SelectNReq.md#open-points), `OrderArbitraryAlways`
   - Contract: unknown how `OrderArbitraryAlways` differs from `OrderArbitraryOnce`.

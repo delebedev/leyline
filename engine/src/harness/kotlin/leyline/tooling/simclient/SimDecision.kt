@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 
 internal sealed interface SimPromptResponseValue {
     val kind: String
@@ -57,7 +58,9 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
                     }
         is SimDecision.UnselectTargets -> "unselect-targets:${targetInstanceIds.sorted().joinToString("+")}"
         SimDecision.SubmitTargets -> "submit-targets"
-        is SimDecision.SelectN -> "select-n:${selectedInstanceIds.sorted().joinToString("+")}"
+        is SimDecision.SelectN ->
+            "select-n:${selectedInstanceIds.sorted().joinToString("+")}" +
+                if (useArbitrary == OrderingType.None_a754) "" else ":${useArbitrary.name}"
         is SimDecision.Order -> "order:${orderedInstanceIds.joinToString("+")}"
         is SimDecision.Search -> "search:${itemsFound.sorted().joinToString("+")}"
         is SimDecision.GroupedSearch -> "grouped-search:$groupId:${itemsFound.sorted().joinToString("+")}"
@@ -168,7 +171,14 @@ internal class SimDecisionSubmitter(
             SimDecision.SubmitTargets -> submitted { harness.submitTargets() }
             // Consult/live-client path only; simclient uses full-list SelectTargets.
             is SimDecision.UnselectTargets -> SimSubmitResult.NotSubmitted
-            is SimDecision.SelectN -> submitted { harness.respondToSelectN(decision.selectedInstanceIds) }
+            is SimDecision.SelectN ->
+                submitted {
+                    if (decision.useArbitrary == OrderingType.None_a754) {
+                        harness.respondToSelectN(decision.selectedInstanceIds)
+                    } else {
+                        harness.respondToTriggerOrderAutomatically(decision.useArbitrary)
+                    }
+                }
             is SimDecision.Order -> submitted { harness.respondToOrder(decision.orderedInstanceIds) }
             is SimDecision.Distribution -> submitted { harness.respondToDistribution(decision.amountsByInstanceId.toList()) }
             is SimDecision.Search -> submitted { harness.respondToSearch(decision.itemsFound) }

@@ -11,7 +11,11 @@ data class StackSnapshot(
     val resolvingEntry: StackEntry? = null,
     /** Simultaneous triggered abilities a player is ordering, shown in the Pending zone. */
     val pending: List<StackEntry> = emptyList(),
-)
+) {
+    /** This stack with [entry] on top; a pending ability placed there leaves Pending. */
+    fun withTop(entry: StackEntry): StackSnapshot =
+        StackSnapshot(listOf(entry) + entries, pending = pending.filterNot { it.forgeAbilityId == entry.forgeAbilityId })
+}
 
 /**
  * Immutable snapshot of a single stack item for the [addStackAbilitiesFromSnapshot] path.

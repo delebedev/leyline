@@ -621,6 +621,15 @@ class PlayerController(
         return if (asks) staticChoiceCoordinator.orderTriggers(activePlayerSAs) else super.orderSimultaneousSa(activePlayerSAs)
     }
 
+    /** Ordered triggers leave Pending one by one as Forge places them; any it could not place leave at the end. */
+    override fun orderAndPlaySimultaneousSa(activePlayerSAs: List<SpellAbility>) {
+        try {
+            super.orderAndPlaySimultaneousSa(activePlayerSAs)
+        } finally {
+            staticChoiceCoordinator.triggersPlaced()
+        }
+    }
+
     private fun playerSeat(): SeatId = if (player.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat
 
     /** Replaces PCHuman's desktop InputConfirm for each life-bidding round. */

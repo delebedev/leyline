@@ -195,7 +195,12 @@ internal object CopilotProposalRealizer {
                     ),
                     listOf(
                         message(ClientMessageType.SelectNresp, gsId, seat, respId) {
-                            setSelectNResp(SelectNResp.newBuilder().apply { decision.selectedInstanceIds.forEach(::addIds) })
+                            setSelectNResp(
+                                SelectNResp.newBuilder().apply {
+                                    decision.selectedInstanceIds.forEach(::addIds)
+                                    useArbitrary = decision.useArbitrary
+                                },
+                            )
                         },
                     ),
                 )

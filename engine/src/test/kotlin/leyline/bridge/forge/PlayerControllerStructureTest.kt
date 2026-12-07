@@ -83,6 +83,7 @@ class PlayerControllerStructureTest :
                 "isAI",
                 "isGuiPlayer",
                 "mulliganKeepHand",
+                "orderAndPlaySimultaneousSa",
                 "orderMoveToZoneList",
                 "orderSimultaneousSa",
                 "payCostToPreventEffect",

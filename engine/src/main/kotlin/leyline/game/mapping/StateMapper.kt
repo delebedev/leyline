@@ -688,8 +688,10 @@ object StateMapper {
                     ),
                 holderBatch = holderBatch,
                 diffDeletedInstanceIds =
-                    (stackTransferDeletedIds(transferResult) + resolvedStackAbilityIids)
-                        .distinct()
+                    (
+                        stackTransferDeletedIds(transferResult) + resolvedStackAbilityIids +
+                            transferResult.stackAbilityDisappearances.filter { it.fromPending }.map { it.abilityInstanceId }
+                    ).distinct()
                         .map { InstanceId(it) },
                 openingHandAbilityDeletedInstanceIds =
                     transferResult.transfers

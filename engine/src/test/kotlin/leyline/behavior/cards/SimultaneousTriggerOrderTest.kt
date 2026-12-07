@@ -6,6 +6,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -163,7 +164,6 @@ class SimultaneousTriggerOrderTest :
         }
 
         // Battle cry pumps the Soldier tokens only when the token trigger resolves first.
-        val tokenPowerByTop = mutableMapOf<ApiType, Int>()
         for (pick in 0..1) {
             session(
                 "Hero of Bladehold's attack triggers resolve in the chosen order (pick ${pick + 1})",
@@ -177,22 +177,130 @@ class SimultaneousTriggerOrderTest :
                 )
                 passUntil(maxPasses = 5) { messagesSince(start).any { it.isTriggerOrder() } } shouldBe true
                 val request = messagesSince(start).last { it.isTriggerOrder() }
-                respondToSelectN(listOf(request.selectNReq.getIds(pick)))
+                val picked = request.selectNReq.getIds(pick)
+                respondToSelectN(listOf(picked))
                 passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
-                val top =
-                    game()
-                        .stack
-                        .first()
-                        .spellAbility.api
+                val top = game().stack.first()
+                val stackIds =
+                    messagesSince(start)
+                        .filter { it.hasGameStateMessage() }
+                        .flatMap { it.gameStateMessage.zonesList }
+                        .last { it.zoneId == ZoneIds.STACK && it.objectInstanceIdsCount == 2 }
+                        .objectInstanceIdsList
                 passUntil(maxPasses = 10) { game().stack.isEmpty } shouldBe true
                 val tokens = human.getZone(ZoneType.Battlefield).cards.filter { it.isToken }
-                tokens.size shouldBe 2
-                tokenPowerByTop[top] = tokens.maxOf { it.netPower }
-                assertAnnouncedOnceWithOneId(start, request.selectNReq.idsList.toSet())
+                assertSoftly {
+                    withClue("the picked ability goes beneath the other") { stackIds.last() shouldBe picked }
+                    tokens.size shouldBe 2
+                    tokens.maxOf { it.netPower } shouldBe if (top.spellAbility.api == ApiType.Token) 2 else 1
+                    assertAnnouncedOnceWithOneId(start, request.selectNReq.idsList.toSet())
+                }
             }
         }
-        test("each Hero of Bladehold order was reachable and changed the tokens' power") {
-            tokenPowerByTop shouldBe mapOf(ApiType.Token to 2, ApiType.PumpAll to 1)
+
+        session(
+            "a response naming several abilities places them in that order without another request",
+            puzzleFile = "data/puzzles/three-trigger-order.pzl",
+            fullControl = true,
+        ) {
+            val start = messageSnapshot()
+            val request = castUntilTriggerOrder("Elvish Visionary")
+            val byHost = hostsOf(request, start).entries.associate { (id, host) -> host to id }
+            respondToSelectN(listOf(byHost.getValue("Soul Warden"), byHost.getValue("Elvish Visionary")))
+            passUntil(maxPasses = 3) { stackHosts().size == 3 } shouldBe true
+            assertSoftly {
+                stackHosts() shouldContainExactly listOf("Impassioned Orator", "Elvish Visionary", "Soul Warden")
+                messagesSince(start).count { it.isTriggerOrder() } shouldBe 1
+                assertAnnouncedOnceWithOneId(start, byHost.values.toSet())
+            }
+        }
+
+        session(
+            "identical triggers that allow ordering duplicates are asked",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Opt
+                humanbattlefield=Island;Arcane Bombardment;Arcane Bombardment
+                humangraveyard=Opt
+                humanlibrary=Island;Island;Island;Island
+                ailibrary=Forest;Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val request = castUntilTriggerOrder("Opt")
+            request.selectNReq.idsCount shouldBe 2
+        }
+
+        session(
+            "an ordered ability waits in Pending while the one placed before it chooses targets",
+            puzzle = puzzle("Soul Warden;Mountain", hand = "Flametongue Kavu"),
+            fullControl = true,
+        ) {
+            val start = messageSnapshot()
+            val request = castUntilTriggerOrder("Flametongue Kavu")
+            val byHost = hostsOf(request, start).entries.associate { (id, host) -> host to id }
+            respondToSelectN(listOf(byHost.getValue("Flametongue Kavu")))
+            passUntil(maxPasses = 3) { allMessages.last().hasSelectTargetsReq() } shouldBe true
+            val messages = messagesSince(start)
+            val targeting = messages.last { it.hasSelectTargetsReq() }
+            val state = messages.last { it.hasGameStateMessage() && it.gameStateMessage.gameStateId == targeting.gameStateId }
+            withClue("Soul Warden's ability stays in Pending until Forge places it") {
+                state.gameStateMessage.zonesList
+                    .single { it.zoneId == ZoneIds.PENDING }
+                    .objectInstanceIdsList shouldContainExactly listOf(byHost.getValue("Soul Warden"))
+            }
+            val target =
+                targeting.selectTargetsReq.targetsList
+                    .first()
+                    .targetsList
+                    .first()
+                    .targetInstanceId
+            selectTargets(listOf(target))
+            passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
+            assertSoftly {
+                stackHosts() shouldContainExactly listOf("Soul Warden", "Flametongue Kavu")
+                assertAnnouncedOnceWithOneId(start, byHost.values.toSet())
+            }
+        }
+
+        session(
+            "an ordered ability that cannot be put on the stack is deleted from Pending",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Ravenous Chupacabra
+                humanbattlefield=Swamp;Swamp;Swamp;Swamp;Soul Warden
+                humanlibrary=Swamp;Swamp;Swamp;Swamp
+                ailibrary=Forest;Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val start = messageSnapshot()
+            val request = castUntilTriggerOrder("Ravenous Chupacabra")
+            val byHost = hostsOf(request, start).entries.associate { (id, host) -> host to id }
+            respondToSelectN(listOf(byHost.getValue("Soul Warden")))
+            passUntil(maxPasses = 3) { stackHosts().isNotEmpty() } shouldBe true
+            val states = messagesSince(start).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val chupacabra = byHost.getValue("Ravenous Chupacabra")
+            assertSoftly {
+                stackHosts() shouldContainExactly listOf("Soul Warden")
+                states.any { chupacabra in it.diffDeletedInstanceIdsList } shouldBe true
+                states
+                    .flatMap { it.annotationsList }
+                    .any { AnnotationType.AbilityInstanceDeleted in it.typeList && chupacabra in it.affectedIdsList } shouldBe true
+                states
+                    .last { state -> state.zonesList.any { it.zoneId == ZoneIds.PENDING } }
+                    .zonesList
+                    .single { it.zoneId == ZoneIds.PENDING }
+                    .objectInstanceIdsCount shouldBe 0
+            }
         }
 
         session("identical triggers are not asked", puzzle = puzzle("Soul Warden;Soul Warden"), fullControl = true) {
@@ -236,6 +344,14 @@ private fun MatchFlowHarness.assertAnnouncedOnceWithOneId(
         }
         withClue("ability $id reaches the stack under its Pending ID") {
             states.flatMap { it.gameObjectsList }.any { it.instanceId == id && it.zoneId == ZoneIds.STACK } shouldBe true
+        }
+        withClue("ability $id has at most one TriggeringObject") {
+            states
+                .flatMap { it.persistentAnnotationsList }
+                .filter { AnnotationType.TriggeringObject in it.typeList && it.affectorId == id }
+                .map { it.id }
+                .distinct()
+                .size shouldBeLessThanOrEqual 1
         }
     }
     withClue("Pending is empty once the abilities are placed") {
