@@ -120,10 +120,6 @@ s/\tRequirementViolated = 16;/\tRequirementViolated_a500 = 16;/
 # --- AbilityType collision ---
 s/\tTriggeredAbility = 4;/\tTriggeredAbility_c799 = 4;/
 
-# --- SubType placeholders (upstream has names we don't recognize) ---
-s/\tMutagen = 469;/\tPlaceholderSubType469 = 469;/
-s/\tUtrom = 470;/\tPlaceholderSubType470 = 470;/
-
 # --- Keyword ability collision ---
 s/\tSneak = 55;/\tPlaceholder55 = 55;/
 

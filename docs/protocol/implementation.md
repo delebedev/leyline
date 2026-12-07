@@ -1994,10 +1994,6 @@ unrestricted creature type choice into a list of every type, since the full
 list always includes these 17. The Web head uses `ForgeText` and offers every
 type. The gate lines for the prompt option gap this leaves cite #937.
 
-Utrom has an enum value that Leyline's generated protocol code renames to a
-placeholder, so `Native` leaves it out too. That is a defect, not part of the
-accepted limit (#1198).
-
 A card type choice in either mode leaves out Forge's `Stickers` type, the
 type Forge gives sticker sheets. Sticker sheets are not cards and have no
 characteristics (CR 123.2), so no object has that type and no choice is lost.
