@@ -1,0 +1,22 @@
+# Mechanic: A spell's two black Phyrexian symbols ({1}{B/P}{B/P}) paid with black mana.
+# Forcing: Three Swamps pay the whole cost, so choosing black for both symbols taps all three and leaves life untouched.
+# AI behavior: Grizzly Bears is the only target; the AI has no responses.
+# Failure modes: A black choice for a Phyrexian symbol spends life, or the cast paid with black mana does not resolve.
+# Card roles: Dismember carries the Phyrexian symbols; the Swamps pay them; Grizzly Bears is the target.
+# Protocol path: Cast with a Phyrexian requirement and an auto-tap solution, CastingTimeOptionsReq ManaType, targeting, resolution.
+[metadata]
+Name:Phyrexian spell mana payment
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Cast Dismember on Grizzly Bears paying both Phyrexian symbols with black mana.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Dismember
+humanbattlefield=Swamp;Swamp;Swamp
+humanlibrary=Island;Island
+aibattlefield=Grizzly Bears
+ailibrary=Forest;Forest

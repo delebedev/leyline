@@ -24,7 +24,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
  * Shared mana-cost support for action emission.
  *
  * Owns affordability helpers, two-generic hybrid fallback, effective-cost
- * calculation, and proto mana-requirement conversion. Cost adjustment may
+ * calculation, and proto mana-requirement conversion, which keeps hybrid and
+ * Phyrexian symbols. Cost adjustment may
  * temporarily seed Forge activation context; [computeEffectiveCost] restores
  * those fields before returning.
  */
@@ -56,6 +57,28 @@ internal object ActionManaCosts {
             fallback = { canPayOrTwoGenericManaCost(sa, player) || canPayManaCostWithLife(sa, player) },
         )
 
+    /** Whether [remaining] can be paid with mana alone, no symbol paid with life; leaves no payment state behind. */
+    internal fun canPayWithManaOnly(
+        remaining: ManaCostBeingPaid,
+        sa: SpellAbility,
+        player: Player,
+        effect: Boolean = false,
+    ): Boolean =
+        preservingPaymentProbeState(sa, player) {
+            val priorPolicy = sa.getParam("AIPhyrexianPayment")
+            sa.putParam("AIPhyrexianPayment", "Never")
+            try {
+                NonInteractiveScope.bestEffort {
+                    affordabilityProbe(
+                        probe = { ComputerUtilMana.canPayManaCost(remaining, sa, player, effect) },
+                        fallback = { false },
+                    )
+                }
+            } finally {
+                if (priorPolicy == null) sa.removeParam("AIPhyrexianPayment") else sa.putParam("AIPhyrexianPayment", priorPolicy)
+            }
+        }
+
     private fun canPayManaCostWithLife(
         sa: SpellAbility,
         player: Player,
@@ -77,22 +100,7 @@ internal object ActionManaCosts {
             life: Int,
         ): Boolean {
             if (!player.canPayLife(life, false, sa)) return false
-            if (index == lifePayable.size) {
-                return preservingPaymentProbeState(sa, player) {
-                    val priorPolicy = sa.getParam("AIPhyrexianPayment")
-                    sa.putParam("AIPhyrexianPayment", "Never")
-                    try {
-                        NonInteractiveScope.bestEffort {
-                            affordabilityProbe(
-                                probe = { ComputerUtilMana.canPayManaCost(remaining, sa, player, false) },
-                                fallback = { false },
-                            )
-                        }
-                    } finally {
-                        if (priorPolicy == null) sa.removeParam("AIPhyrexianPayment") else sa.putParam("AIPhyrexianPayment", priorPolicy)
-                    }
-                }
-            }
+            if (index == lifePayable.size) return canPayWithManaOnly(remaining, sa, player)
             val (shard, count) = lifePayable[index]
             return (0..count).any { paidWithLife ->
                 val candidate = ManaCostBeingPaid(remaining)
@@ -463,23 +471,23 @@ internal object ActionManaCosts {
             return aggregatedManaRequirements(manaCost, abilityGrpId)
         }
         val result = mutableListOf<ManaRequirement.Builder>()
-        // Identical two-colour hybrid symbols share one requirement, at the first symbol's position.
-        val twoColorHybrids = mutableMapOf<List<ManaColor>, ManaRequirement.Builder>()
+        // Identical two-colour hybrid or Phyrexian symbols share one requirement, at the first symbol's position.
+        val shared = mutableMapOf<List<ManaColor>, ManaRequirement.Builder>()
         for (shard in manaCost) {
-            val twoColorHybrid = ManaColorMapping.fromTwoColorHybridShard(shard)
-            val existing = twoColorHybrid?.let(twoColorHybrids::get)
+            val sharedColors = ManaColorMapping.fromTwoColorHybridShard(shard) ?: ManaColorMapping.fromPhyrexianShard(shard)
+            val existing = sharedColors?.let(shared::get)
             if (existing != null) {
                 existing.setCount(existing.count + 1)
                 continue
             }
             val colors =
                 ManaColorMapping.fromOrTwoGenericShard(shard)?.let { listOf(ManaColor.TwoGeneric, it) }
-                    ?: twoColorHybrid
+                    ?: sharedColors
                     ?: ManaColorMapping.fromShard(shard)?.let(::listOf)
                     ?: continue
             val req = ManaRequirement.newBuilder().setCount(1).addAllColor(colors)
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
-            if (twoColorHybrid != null) twoColorHybrids[twoColorHybrid] = req
+            if (sharedColors != null) shared[sharedColors] = req
             result.add(req)
         }
         val generic = manaCost.genericCost
@@ -501,9 +509,11 @@ internal object ActionManaCosts {
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
             result.add(req.build())
         }
-        // One requirement per two-colour hybrid symbol kind, carrying both colours.
+        // One requirement per two-colour hybrid symbol kind, carrying both colours, then one per Phyrexian
+        // symbol kind, carrying its colours followed by Phyrexian.
         val hybrids = manaCost.mapNotNull(ManaColorMapping::fromTwoColorHybridShard).groupingBy { it }.eachCount()
-        for ((colors, count) in hybrids) {
+        val phyrexian = manaCost.mapNotNull(ManaColorMapping::fromPhyrexianShard).groupingBy { it }.eachCount()
+        for ((colors, count) in hybrids + phyrexian) {
             val req = ManaRequirement.newBuilder().addAllColor(colors).setCount(count)
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
             result.add(req.build())

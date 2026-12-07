@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.GameBridge
@@ -43,6 +44,29 @@ class ActionAutoTapSupportBoardTest :
                             .flatMap { it.manaPaymentOption.manaList }
                             .all { it.color == ManaColor.Red_afc9 }
                             .shouldBeTrue()
+                    }
+                }
+            }
+        }
+
+        test("a Phyrexian symbol is in the offered cost and is auto-tapped with mana while a source is left for it") {
+            for ((lands, taps) in listOf(listOf("Forest", "Forest", "Plains", "Plains") to 4, listOf("Forest", "Forest", "Plains") to 3)) {
+                val (b, game, _) =
+                    startWithBoard { _, human, _ ->
+                        // Ajani, Sleeper Agent {1}{G}{G/W/P}{W}; Gut Shot {R/P}.
+                        addCard("Ajani, Sleeper Agent", human, ZoneType.Hand)
+                        addCard("Gut Shot", human, ZoneType.Hand)
+                        lands.forEach { addCard(it, human) }
+                    }
+                withClue("${lands.size} lands") {
+                    val ajani = castOffers(b, game, "Ajani, Sleeper Agent").first.single()
+                    val gutShot = castOffers(b, game, "Gut Shot").first.single()
+                    assertSoftly {
+                        ajani.manaCostList.map { it.colorList to it.count } shouldContain
+                            (listOf(ManaColor.Green_afc9, ManaColor.White_afc9, ManaColor.Phyrexian_afc9) to 1)
+                        ajani.autoTapSolution.autoTapActionsCount shouldBe taps
+                        gutShot.manaCostList.map { it.colorList to it.count } shouldBe
+                            listOf(listOf(ManaColor.Red_afc9, ManaColor.Phyrexian_afc9) to 1)
                     }
                 }
             }

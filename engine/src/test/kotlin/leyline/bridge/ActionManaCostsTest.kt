@@ -4,6 +4,7 @@ import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostParser
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.handoff.StrictPromptRefusalException
@@ -46,6 +47,28 @@ class ActionManaCostsTest :
                     listOf(ManaColor.Black_afc9, ManaColor.Green_afc9) to 2,
                     listOf(ManaColor.Green_afc9, ManaColor.Blue_afc9) to 1,
                     listOf(ManaColor.Generic) to 3,
+                )
+        }
+
+        test("each Phyrexian symbol kind is one requirement carrying its colours then Phyrexian") {
+            // protocol: Cast.phyrexian
+            val requirements = ActionManaCosts.forgeManaCostToRequirements(ManaCost(ManaCostParser("1 B/P B/P G/W/P")))
+
+            requirements.map { it.colorList to it.count } shouldBe
+                listOf(
+                    listOf(ManaColor.Black_afc9, ManaColor.Phyrexian_afc9) to 2,
+                    listOf(ManaColor.Green_afc9, ManaColor.White_afc9, ManaColor.Phyrexian_afc9) to 1,
+                    listOf(ManaColor.Generic) to 1,
+                )
+        }
+
+        test("a Phyrexian symbol beside a two-generic hybrid is its own requirement") {
+            val requirements = ActionManaCosts.forgeManaCostToRequirements(ManaCost(ManaCostParser("2/W R/P")))
+
+            requirements.map { it.colorList to it.count } shouldContainExactlyInAnyOrder
+                listOf(
+                    listOf(ManaColor.TwoGeneric, ManaColor.White_afc9) to 1,
+                    listOf(ManaColor.Red_afc9, ManaColor.Phyrexian_afc9) to 1,
                 )
         }
 

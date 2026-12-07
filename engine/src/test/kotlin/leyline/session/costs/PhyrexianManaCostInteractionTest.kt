@@ -32,6 +32,22 @@ class PhyrexianManaCostInteractionTest :
             ailibrary=Forest
             """.trimIndent()
 
+        // Ajani, Sleeper Agent costs {1}{G}{G/W/P}{W}.
+        for ((lands, life) in listOf("Forest;Forest;Plains;Plains" to 20, "Forest;Forest;Plains" to 18)) {
+            session(
+                "a hybrid Phyrexian symbol is paid with mana while a land is left for it, otherwise with life: $lands",
+                puzzle = puzzle(hand = "Ajani, Sleeper Agent", battlefield = lands),
+            ) {
+                castSpellByName("Ajani, Sleeper Agent").shouldBeTrue()
+                passUntilResolved()
+                assertSoftly {
+                    human.battlefield.card("Ajani, Sleeper Agent")
+                    human.life shouldBe life
+                    human.getZone(ZoneType.Battlefield).cards.count { it.isLand && !it.isTapped } shouldBe 0
+                }
+            }
+        }
+
         session(
             "flashback black mana offers life payment on the selected alternate cost",
             puzzle =
