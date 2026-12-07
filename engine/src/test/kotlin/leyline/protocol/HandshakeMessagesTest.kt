@@ -77,10 +77,10 @@ class HandshakeMessagesTest :
             }
         }
 
-        test("every viewer's initial bundle shows the same die roll") {
+        test("an unseeded match shows every viewer the same die roll") {
             val b = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b
-            b.start(seed = 1L)
+            b.start()
             val bundle =
                 LifecycleMessageMaterializer.initialBundles(
                     viewers =
