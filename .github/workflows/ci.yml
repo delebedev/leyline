@@ -304,7 +304,7 @@ jobs:
       matrix:
         include:
           - group: integration
-            suites: [integration]
+            suites: [integration, affordability]
           - group: simclient-matrix
             suites: [simclient_gate, forge_catalog]
           - group: play-probe
@@ -398,6 +398,12 @@ jobs:
         run: just offer-diff-gate
         continue-on-error: true
 
+      - name: Affordability bound (strict card pool)
+        id: affordability
+        if: contains(matrix.suites, 'affordability')
+        run: just affordability-gate
+        continue-on-error: true
+
       - name: Play probe (strict card pool)
         id: play_probe
         if: contains(matrix.suites, 'play_probe')
@@ -446,6 +452,7 @@ jobs:
            steps.simclient_gate.outcome == 'failure' ||
            steps.acceptance.outcome == 'failure' ||
            steps.offer_diff.outcome == 'failure' ||
+           steps.affordability.outcome == 'failure' ||
            steps.play_probe.outcome == 'failure' ||
            steps.catalog_parity.outcome == 'failure')
         run: exit 1

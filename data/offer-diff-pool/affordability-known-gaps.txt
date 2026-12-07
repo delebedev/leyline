@@ -1,0 +1,65 @@
+# Affordability disagreements the strict gate (just affordability-gate) accepts. One sorted line per play, ending in its issue.
+# Fixing a disagreement fails the gate until its line is deleted; a new one fails it until fixed or listed with an issue.
+Aang, Swift Savior | Command | BoundOnly | Spell:PermanentCreature {1}{W}{U} (Aang, Swift Savior - Creature 2 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Aang, Swift Savior | Hand | BoundOnly | Spell:PermanentCreature {1}{W}{U} (Aang, Swift Savior - Creature 2 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Adipose Offspring | Hand | ExactOnly | Spell:Emerge {5}{W} (Adipose Offspring - Creature 2 / 2 (Emerge)) | Plains, Plains@1 #1206
+Aeon Chronicler | Hand | BoundOnly | Ability:Ability {X}{3}{U} (Suspend X—{X}{3}{U}. X can't be 0. (If you could begin to cast | Island, Island@1 #1205
+Albiorix, Goose Tyrant | Command | BoundOnly | Spell:Draw {U}{G} (Draw two cards, then discard two cards.) | Gilded Lotus, Gilded Lotus@1 #1202
+Albiorix, Goose Tyrant | Command | BoundOnly | Spell:PermanentCreature {1}{G}{U} (Albiorix, Goose Tyrant - Creature 3 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Albiorix, Goose Tyrant | Hand | BoundOnly | Spell:Draw {U}{G} (Draw two cards, then discard two cards.) | Gilded Lotus, Gilded Lotus@1 #1202
+Albiorix, Goose Tyrant | Hand | BoundOnly | Spell:PermanentCreature {1}{G}{U} (Albiorix, Goose Tyrant - Creature 3 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Anathemancer | Hand | BoundOnly | Spell:PermanentCreature {1}{B}{R} (Anathemancer - Creature 2 / 2) | Gilded Lotus, Gilded Lotus@1 #1202
+Angel of Salvation | Hand | BoundOnly | Spell:PermanentCreature {6}{W}{W} (Angel of Salvation - Creature 5 / 5) | no Plains, no Plains@1 #1207
+Appeal to Eirdu | Hand | BoundOnly | Spell:Pump {3}{W} (One or two target creatures each get +2/+1 until end of turn.) | Gilded Lotus, Gilded Lotus@1 #1207
+Arc Reactor | Hand | BoundOnly | Spell:PermanentNoncreature {5} (Arc Reactor) | Gilded Lotus, Gilded Lotus@1 #1203
+Arcee, Sharpshooter | Command | BoundOnly | Spell:MTMtE {R}{W} (Arcee, Acrobatic Coupe (You may cast this card converted for {R}{W}.)) | Gilded Lotus, Gilded Lotus@1 #1202
+Arcee, Sharpshooter | Command | BoundOnly | Spell:PermanentCreature {1}{R}{W} (Arcee, Sharpshooter - Creature 2 / 2) | Gilded Lotus, Gilded Lotus@1 #1202
+Arcee, Sharpshooter | Hand | BoundOnly | Spell:MTMtE {R}{W} (Arcee, Acrobatic Coupe (You may cast this card converted for {R}{W}.)) | Gilded Lotus, Gilded Lotus@1 #1202
+Arcee, Sharpshooter | Hand | BoundOnly | Spell:PermanentCreature {1}{R}{W} (Arcee, Sharpshooter - Creature 2 / 2) | Gilded Lotus, Gilded Lotus@1 #1202
+Audacious Knuckleblade | Hand | BoundOnly | Spell:PermanentCreature {G}{U}{R} (Audacious Knuckleblade - Creature 4 / 4) | Gilded Lotus, Gilded Lotus@1 #1202
+Axavar, Fate Thief | Hand | BoundOnly | Spell:Warp {B/R} (Warp  {B/R} (You may cast this card from your hand for its warp cost. Ex | Gilded Lotus, Gilded Lotus@1 #1207
+Beacon Bolt | Hand | BoundOnly | Spell:DealDamage {1}{U}{R} (CARDNAME deals damage to target creature equal to the total nu | Gilded Lotus, Gilded Lotus@1 #1202
+Beck | Hand | BoundOnly | Spell:Effect {G}{U} (Whenever a creature enters this turn, you may draw a card.) | Gilded Lotus, Gilded Lotus@1 #1202
+Become Immense | Hand | ExactOnly | Spell:Pump {5}{G} (Target creature gets +6/+6 until end of turn.) | Forest, Forest@1 #1206
+Bitter Work | Hand | BoundOnly | Spell:PermanentNoncreature {1}{R}{G} (Bitter Work) | Gilded Lotus, Gilded Lotus@1 #1202
+Blaster, Combat DJ | Command | BoundOnly | Spell:MTMtE {1}{R}{G} (Blaster, Morale Booster (You may cast this card converted for {1}{R | Gilded Lotus, Gilded Lotus@1 #1202
+Blaster, Combat DJ | Hand | BoundOnly | Spell:MTMtE {1}{R}{G} (Blaster, Morale Booster (You may cast this card converted for {1}{R | Gilded Lotus, Gilded Lotus@1 #1202
+Boom Scholar | Hand | BoundOnly | Spell:PermanentCreature {1}{R}{G} (Boom Scholar - Creature 3 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Bottle-Cap Blast | Hand | BoundOnly | Spell:DealDamage {4}{R} (CARDNAME deals 5 damage to any target.) | Gilded Lotus, Gilded Lotus@1 #1203
+Breaking | Hand | BoundOnly | Spell:Mill {U}{B} (Target player mills eight cards.) | Gilded Lotus, Gilded Lotus@1 #1202
+Brine Comber | Hand | BoundOnly | Spell:PermanentCreature {1}{W}{U} (Brine Comber - Creature 1 / 1) | Gilded Lotus, Gilded Lotus@1 #1202
+Cactus Preserve | Battlefield | BoundOnly | Ability:Animate {3} ({3}: Until end of turn, CARDNAME becomes an X/X green Plant creature | Wastes, Wastes@1 #1207
+Catch | Hand | BoundOnly | Spell:GainControl {1}{U}{R} (Gain control of target permanent until end of turn. Untap it. | Gilded Lotus, Gilded Lotus@1 #1202
+Catharsis | Hand | BoundOnly | Spell:Evoke {R/W}{R/W} (Evoke {R/W}{R/W} (You may cast this spell for its evoke cost. If y | Gilded Lotus, Gilded Lotus@1 #1207
+Chemister's Trick | Hand | BoundOnly | Spell:Pump {U}{R} (Target creature you don't control gets -2/-0 until end of turn and atta | Gilded Lotus, Gilded Lotus@1 #1202
+Chun-Li, Countless Kicks | Command | BoundOnly | Spell:PermanentCreature {1}{W}{U} (Chun-Li, Countless Kicks - Creature 3 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Chun-Li, Countless Kicks | Hand | BoundOnly | Spell:PermanentCreature {1}{W}{U} (Chun-Li, Countless Kicks - Creature 3 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Clutch of the Undercity | Hand | BoundOnly | Ability:ChangeZone {1}{U}{B}, Discard CARDNAME (Transmute {1}{U}{B} ({1}{U}{B}, Discard th | Gilded Lotus, Gilded Lotus@1 #1202
+Corporeal Projection | Hand | BoundOnly | Spell:Pump {U}{R} (Target creature you control gains myriad until end of turn. (Whenever i | Gilded Lotus, Gilded Lotus@1 #1202
+Crabomination | Hand | BoundOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | no Swamp, no Swamp@1 #1207
+Crabomination | Hand | ExactOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | Swamp, Swamp@1 #1206
+Dark Leo & Shredder | Command | BoundOnly | Spell:PermanentCreature {W}{B} (Dark Leo & Shredder - Creature 1 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Dark Leo & Shredder | Hand | BoundOnly | Spell:PermanentCreature {W}{B} (Dark Leo & Shredder - Creature 1 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Death Rattle | Hand | ExactOnly | Spell:Destroy {5}{B} (Destroy target non-green creature. It can't be regenerated.) | Swamp, Swamp@1 #1206
+Dihada's Ploy | Hand | BoundOnly | Spell:Draw {1}{U}{B} (Draw two cards, then discard a card. You gain life equal to the numb | Gilded Lotus, Gilded Lotus@1 #1202
+Dimir Infiltrator | Hand | BoundOnly | Ability:ChangeZone {1}{U}{B}, Discard CARDNAME (Transmute {1}{U}{B} ({1}{U}{B}, Discard th | Gilded Lotus, Gilded Lotus@1 #1202
+Dimir Infiltrator | Hand | BoundOnly | Spell:PermanentCreature {U}{B} (Dimir Infiltrator - Creature 1 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Dreg Mangler | Hand | BoundOnly | Spell:PermanentCreature {1}{B}{G} (Dreg Mangler - Creature 3 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Effluence Devourer | Hand | BoundOnly | Spell:Blitz {B}{R}{G} (Blitz {B}{R}{G} (If you cast this spell for its blitz cost, it gain | Gilded Lotus, Gilded Lotus@1 #1202
+Effluence Devourer | Hand | BoundOnly | Spell:PermanentCreature {B}{R}{G} (Effluence Devourer - Creature 4 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Elvish Spirit Guide | Hand | BoundOnly | Spell:PermanentCreature {2}{G} (Elvish Spirit Guide - Creature 2 / 2) | Plains, Island, Swamp, Mountain, Wastes, Plains@1, Island@1, Swamp@1, Mountain@1, Wastes@1 #1204
+Flamewar, Brash Veteran | Command | BoundOnly | Spell:MTMtE {B}{R} (Flamewar, Streetwise Operative (You may cast this card converted for { | Gilded Lotus, Gilded Lotus@1 #1202
+Flamewar, Brash Veteran | Command | BoundOnly | Spell:PermanentCreature {1}{B}{R} (Flamewar, Brash Veteran - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1202
+Flamewar, Brash Veteran | Hand | BoundOnly | Spell:MTMtE {B}{R} (Flamewar, Streetwise Operative (You may cast this card converted for { | Gilded Lotus, Gilded Lotus@1 #1202
+Flamewar, Brash Veteran | Hand | BoundOnly | Spell:PermanentCreature {1}{B}{R} (Flamewar, Brash Veteran - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1202
+Gitaxian Probe | Hand | BoundOnly | Spell:RevealHand {U/P} (Look at target player's hand.) | Plains@1, Swamp@1, Mountain@1, Forest@1, Wastes@1 #1116
+Glacial Dragonhunt | Hand | BoundOnly | Spell:Draw {U}{R} (Draw a card, then you may discard a card.) | Gilded Lotus, Gilded Lotus@1 #1202
+Hackrobat | Hand | BoundOnly | Spell:PermanentCreature {1}{B}{R} (Hackrobat - Creature 2 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Lurrus of the Dream-Den | Command | BoundOnly | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1207
+Lurrus of the Dream-Den | Hand | BoundOnly | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1207
+Monk Class | Battlefield | BoundOnly | Ability:ClassLevelUp {W}{U} ({W}{U}: Level 2) | Gilded Lotus, Gilded Lotus@1 #1202
+Monk Class | Hand | BoundOnly | Spell:PermanentNoncreature {W}{U} (Monk Class) | Gilded Lotus, Gilded Lotus@1 #1202
+Scarlet Spider, Ben Reilly | Command | BoundOnly | Spell:PermanentCreature {1}{R}{G} (Scarlet Spider, Ben Reilly - Creature 4 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Scarlet Spider, Ben Reilly | Hand | BoundOnly | Spell:PermanentCreature {1}{R}{G} (Scarlet Spider, Ben Reilly - Creature 4 / 3) | Gilded Lotus, Gilded Lotus@1 #1202
+Simian Spirit Guide | Hand | BoundOnly | Spell:PermanentCreature {2}{R} (Simian Spirit Guide - Creature 2 / 2) | Plains, Island, Swamp, Forest, Wastes, Plains@1, Island@1, Swamp@1, Forest@1, Wastes@1 #1204
+Thought-Knot Seer | Hand | BoundOnly | Spell:PermanentCreature {3}{C} (Thought-Knot Seer - Creature 4 / 4) | no Wastes, no Wastes@1 #1154
