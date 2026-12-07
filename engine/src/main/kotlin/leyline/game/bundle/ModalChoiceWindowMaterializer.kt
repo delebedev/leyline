@@ -107,7 +107,11 @@ internal class ModalChoiceWindowMaterializer(
                                     )
                                 }
                             }.build()
-                    it.allowCancel = if (window.allowCancel) AllowCancel.Abort else AllowCancel.No_a526
+                    // A triggered ability's mode request carries no cancellation policy.
+                    when {
+                        window.allowCancel -> it.allowCancel = AllowCancel.Abort
+                        !window.triggered -> it.allowCancel = AllowCancel.No_a526
+                    }
                     it.allowUndo = window.allowCancel
                 },
             )

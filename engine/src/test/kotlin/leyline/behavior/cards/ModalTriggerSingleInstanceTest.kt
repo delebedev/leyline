@@ -15,6 +15,7 @@ import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.isTriggerOrder
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -67,6 +68,20 @@ class ModalTriggerSingleInstanceTest :
             humanbattlefield=Mountain;Mountain;Shambling Ghast;Doomed Dissenter
             humanlibrary=Swamp;Swamp;Swamp
             aibattlefield=Craw Wurm
+            ailibrary=Swamp;Swamp
+            """.trimIndent()
+
+        val hullbreakerBoard =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Shock
+            humanbattlefield=Mountain;Hullbreaker Horror
+            humanlibrary=Swamp;Swamp;Swamp
+            aibattlefield=Raging Goblin
             ailibrary=Swamp;Swamp
             """.trimIndent()
 
@@ -219,6 +234,14 @@ class ModalTriggerSingleInstanceTest :
             }
         }
 
+        /** The spell the latest state shows on the stack. */
+        fun MatchFlowHarness.spellOnStack(): Int =
+            allMessages
+                .states()
+                .flatMap { it.gameObjectsList }
+                .last { it.type == GameObjectType.Card && it.zoneId == ZoneIds.STACK }
+                .instanceId
+
         fun MatchFlowHarness.castDisputeSacrificingGhast(): Int {
             val dispute = human.hand.iid("Deadly Dispute")
             submitAction(
@@ -228,11 +251,7 @@ class ModalTriggerSingleInstanceTest :
                     .first { it.actionType == ActionType.Cast && it.instanceId == dispute },
             )
             respondToEffectCost(listOf(human.battlefield.iid("Shambling Ghast")))
-            return allMessages
-                .states()
-                .flatMap { it.gameObjectsList }
-                .last { it.type == GameObjectType.Card && it.zoneId == ZoneIds.STACK }
-                .instanceId
+            return spellOnStack()
         }
 
         session("a targeted mode of a trigger from a creature sacrificed for a cost keeps one instance", puzzle = disputeBoard) {
@@ -265,11 +284,32 @@ class ModalTriggerSingleInstanceTest :
             }
         }
 
-        session("a cancelled mode choice retires the trigger and keeps the spell on the stack", puzzle = disputeBoard) {
-            val spell = castDisputeSacrificingGhast()
-            val from = allMessages.size
+        session("a mandatory trigger's mode request offers no cancel, and a cancel is refused", puzzle = disputeBoard) {
+            castDisputeSacrificingGhast()
+            val request = allMessages.last { it.hasCastingTimeOptionsReq() }
             val trigger = modalTrigger()
             cancelAction()
+            val afterCancel = allMessages.size
+            respondModalChoice(listOf(modeGrpIds().last()))
+            passUntilResolved(maxPasses = 8)
+
+            assertSoftly {
+                // protocol: CastingTimeOptionsReq.trigger-no-cancel
+                request.allowCancel shouldBe AllowCancel.None_a526
+                request.allowUndo shouldBe false
+                allMessages.take(afterCancel).states().none { trigger in it.diffDeletedInstanceIdsList } shouldBe true
+                human.getZone(ZoneType.Battlefield).cards.count { it.name == "Treasure Token" } shouldBe 2
+            }
+        }
+
+        session("a trigger that may choose nothing retires and keeps the spell on the stack", puzzle = hullbreakerBoard) {
+            castSpellByName("Shock")
+            selectTargets(listOf(ai.battlefield.iid("Raging Goblin")))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+            val spell = spellOnStack()
+            val from = allMessages.size
+            val trigger = modalTrigger()
+            respondModalChoice(emptyList())
 
             val retired = allMessages.drop(from).states().first { trigger in it.diffDeletedInstanceIdsList }
             assertSoftly {

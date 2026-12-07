@@ -36,7 +36,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the choice is made against. |
 | `prompt` | `promptId=23` or `51`, with no parameters. |
-| `allowCancel`, `allowUndo` | `Abort` with `allowUndo=true` while a cast or activation can still be abandoned. Some triggered abilities' mode choices carry neither; see Open points. |
+| `allowCancel`, `allowUndo` | `Abort` with `allowUndo=true` while a cast or activation can still be abandoned. A triggered ability's mode choice carries neither; see [CastingTimeOptionsReq.trigger-no-cancel](#CastingTimeOptionsReq.trigger-no-cancel). |
 
 | Row field | Role |
 |---|---|
@@ -116,6 +116,12 @@ abandon the cast or activation, or `UndoReq`.
   A hybrid payment `MUST` carry one `ManaType` row per hybrid symbol, each with
   its own `ctoId` and a `selectManaTypeReq` listing the payment choices for
   that symbol.
+- <a id="CastingTimeOptionsReq.trigger-no-cancel"></a>**CastingTimeOptionsReq.trigger-no-cancel.**
+  A triggered ability's mode choice `MUST NOT` carry `allowCancel` or
+  `allowUndo`. A trigger that may choose no mode says so with `minSel=0`.
+- <a id="CastingTimeOptionsReq.trigger-cancel-refused"></a>**CastingTimeOptionsReq.trigger-cancel-refused.** *(provisional)*
+  The server `MUST NOT` apply a `CancelActionReq` against a triggered
+  ability's mode choice.
 - <a id="CastingTimeOptionsReq.trigger-target-source"></a>**CastingTimeOptionsReq.trigger-target-source.** *(provisional: a triggered ability whose chosen mode targets)*
   The target request's `sourceId`, and the `affectedIds` of
   `PlayerSelectingTargets` and `PlayerSubmittedTargets`, `MUST` name the
@@ -164,9 +170,6 @@ abandon the cast or activation, or `UndoReq`.
 
 - Which object, if any, does the `ctoId` in a mode choice's response name? It
   need not equal the `Modal` row's `ctoId`.
-- When does a triggered ability's mode choice carry `allowCancel=Abort`, and
-  when does it carry no cancellation policy?
-- What does `CancelActionReq` do against a triggered ability's mode choice?
 - How are several optional costs on one spell, such as kicker with a second
   kicker cost, offered: in one request or one request each?
 - Which casts use the `Selection` family, and what do prompts `183` and

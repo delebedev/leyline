@@ -49,7 +49,7 @@ internal class ModalChoiceWindowCapture(
         return childGrpIds.size == (fullList?.size ?: possible.size) && (fullList == null || fullList.containsAll(possible))
     }
 
-    /** A mode choice may be cancelled by the player who activated it, or for a trigger; votes and effect choices may not. */
+    /** A mode choice may be cancelled only by the player casting or activating; triggers, votes and effect choices may not. */
     fun mayCancel(
         semantic: PromptSemantic,
         sourceAbility: SpellAbility,
@@ -57,7 +57,10 @@ internal class ModalChoiceWindowCapture(
         semantic != PromptSemantic.VoteChoice &&
             sourceAbility.api != ApiType.GenericChoice &&
             sourceAbility.api != ApiType.VillainousChoice &&
-            (sourceAbility.isTrigger || sourceAbility.activatingPlayer == owner.bridge.getPlayer(owner.humanSeat))
+            // A triggered ability's modes are chosen as it goes on the stack and can't be declined;
+            // one that may choose nothing says so with a zero minimum, not with cancel.
+            !sourceAbility.isTrigger &&
+            sourceAbility.activatingPlayer == owner.bridge.getPlayer(owner.humanSeat)
 
     fun capture(
         request: PromptRequest,
