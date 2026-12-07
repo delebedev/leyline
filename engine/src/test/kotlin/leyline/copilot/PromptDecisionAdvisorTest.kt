@@ -33,6 +33,8 @@ import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.StringInputReq
 import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -55,6 +57,26 @@ class PromptDecisionAdvisorTest :
             val unavailable = result.shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
             unavailable.reason shouldBe PromptUnavailableReason.UnsupportedPrompt
             unavailable.detail shouldBe "no advisor route for None_aa0d"
+        }
+
+        test("Forge AI weighs a restricted card-color list like the complete color list") {
+            val policy = ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1))
+
+            fun prompt(ids: List<Int>): GREToClientMessage =
+                GREToClientMessage
+                    .newBuilder()
+                    .setSelectNReq(
+                        SelectNReq
+                            .newBuilder()
+                            .setListType(SelectionListType.StaticSubset)
+                            .setStaticList(StaticList.CardColors)
+                            .setMinSel(1)
+                            .setMaxSel(1)
+                            .addAllIds(ids),
+                    ).build()
+
+            policy.canChooseStaticColorSelectN(prompt(listOf(2, 3, 4, 5))) shouldBe true
+            policy.canChooseStaticColorSelectN(prompt(emptyList())) shouldBe false
         }
 
         test("card-name prompt names the first candidate and leaves a rejected name to the host") {

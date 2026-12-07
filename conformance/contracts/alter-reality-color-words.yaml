@@ -1,0 +1,32 @@
+# protocol: SelectNReq.enum-complete, SelectNReq.enum-subset, SelectNReq.card-colors
+name: Alter Reality offers the replacement color word from the other four colors
+scenario: {suite: resolution-choice, id: alter-reality-color-words}
+frames:
+  - id: replaced
+    events:
+      - id: replaced
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.selectNReq.listType: Static
+          raw.selectNReq.staticList: Colors
+          raw.selectNReq.ids.length: 0
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 1
+  - id: replacement
+    events:
+      - id: replacement
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.selectNReq.listType: StaticSubset
+          raw.selectNReq.staticList: CardColors
+          raw.selectNReq.ids: [4, 5, 1, 2]
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 1
+        equals: {raw.selectNReq.sourceId: replaced.raw.selectNReq.sourceId}
+counts:
+  - match: {type: SelectNReq, fields: {raw.selectNReq.staticList: CardColors}}
+    exactly: 1
+  - match: {type: SelectNReq, fields: {raw.selectNReq.staticList: Colors}}
+    exactly: 1

@@ -25,6 +25,21 @@ scenarios:
             - zone_contains: { side: ours, zone: battlefield, card: Healer's Hawk }
             - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
             - stack_empty: true
+  - id: alter-reality-color-words
+    puzzle: alter-reality-color-words
+    run: cast Alter Reality on White Knight, replace black, then choose red from the remaining colors
+    expect: the second color prompt offers only the colors other than black, and Alter Reality resolves after two answers
+    steps:
+      - cast: Alter Reality
+      - target: { side: opponent, zone: battlefield, card: White Knight }
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - static_choice: { id: 3, label: Black }
+      - static_choice: { id: 4, label: Red }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Alter Reality }
+            - stack_empty: true
   - id: atraxa-enter-card-per-type
     puzzle: atraxa-enter-reveal-types
     headless: { full_control: true }

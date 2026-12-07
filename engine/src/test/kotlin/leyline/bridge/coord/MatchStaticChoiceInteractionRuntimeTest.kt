@@ -77,8 +77,8 @@ class MatchStaticChoiceInteractionRuntimeTest :
                     StaticChoiceKind.Color,
                     listOf("Red", "Blue"),
                     listOf(StaticChoiceIds.colorIdForName("Red")!!, StaticChoiceIds.colorIdForName("Blue")!!),
-                    StaticList.Colors,
-                    SelectionListType.Static,
+                    StaticList.CardColors,
+                    SelectionListType.StaticSubset,
                     PromptIds.CHOOSE_COLOR,
                 ),
                 Case(
@@ -196,7 +196,7 @@ class MatchStaticChoiceInteractionRuntimeTest :
                     req.minWeight shouldBe Int.MIN_VALUE
                     req.maxWeight shouldBe Int.MAX_VALUE
                     req.prompt.parametersList.shouldBeEmpty()
-                    req.idsList shouldBe if (case.kind == StaticChoiceKind.Subtype) case.values else emptyList()
+                    req.idsList shouldBe if (case.listType == SelectionListType.StaticSubset) case.values else emptyList()
                     req.sourceId shouldBe sourceInstanceId
                     message.prompt.promptId shouldBe case.outerPromptId
                     sourceParameter.parameterName shouldBe "CardId"
