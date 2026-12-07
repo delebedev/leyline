@@ -630,12 +630,17 @@ class AbilityRegistry private constructor(
             return abilities
         }
 
+        /** Unattach shares the card's reconfigure ability row with attach; only its offer carries the mode id. */
         private fun mapReconfigureUnattachAbilities(
             card: Card,
             saMap: MutableMap<Int, Int>,
         ) {
-            for (sa in card.allSpellAbilities.orEmpty()) {
-                if (isReconfigureUnattach(sa)) saMap[sa.definitionId] = KeywordAbilityIds.RECONFIGURE_UNATTACH
+            val abilities = card.allSpellAbilities.orEmpty()
+            val attachRow =
+                abilities.firstNotNullOfOrNull { sa -> saMap[sa.definitionId]?.takeIf { isReconfigureAttach(sa) } }
+                    ?: KeywordAbilityIds.RECONFIGURE_UNATTACH
+            for (sa in abilities) {
+                if (isReconfigureUnattach(sa)) saMap[sa.definitionId] = attachRow
             }
         }
 
@@ -792,6 +797,25 @@ class AbilityRegistry private constructor(
 
         private fun isReconfigureUnattach(sa: SpellAbility): Boolean =
             sa.api == ApiType.Unattach && sa.getParam("PrecostDesc") == "Reconfigure"
+
+        private fun isReconfigureAttach(sa: SpellAbility): Boolean = sa.api == ApiType.Attach && sa.getParam("PrecostDesc") == "Reconfigure"
+
+        /**
+         * The `abilityGrpId` an `Activate` offer of [ability] carries, given its ability [row].
+         * Reconfigure's two modes are offered under their keyword ids while both put the card's
+         * reconfigure ability on the stack (protocol: Reconfigure.mode-offers, Reconfigure.shared-stack-ability).
+         */
+        fun activationOfferGrpId(
+            ability: SpellAbility,
+            row: Int,
+        ): Int {
+            val original = generateSequence(ability) { it.originalAbility }.last()
+            return when {
+                isReconfigureAttach(original) -> KeywordAbilityIds.RECONFIGURE_ATTACH
+                isReconfigureUnattach(original) -> KeywordAbilityIds.RECONFIGURE_UNATTACH
+                else -> row
+            }
+        }
 
         private const val STATION_THRESHOLD_ABILITY_ID_FLOOR = 60_000
         internal const val TRIGGER_CATEGORY = 2

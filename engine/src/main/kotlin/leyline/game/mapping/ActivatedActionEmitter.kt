@@ -112,7 +112,7 @@ internal object ActivatedActionEmitter {
                 builder = builder,
                 instanceId = actionInstanceId,
                 grpId = actionGrpId,
-                abilityGrpId = abilityGrpId,
+                abilityGrpId = AbilityRegistry.activationOfferGrpId(ability, abilityGrpId),
                 uniqueAbilityId = occurrence?.uniqueAbilityId ?: identity?.uniqueAbilityId,
                 abilityCost = abilityCost,
                 autoTapSolution = autoTap,

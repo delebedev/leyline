@@ -27,6 +27,7 @@ import leyline.game.codes.SlotKind
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.ForgeCardRepository
+import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.testkit.BoardTest
@@ -216,7 +217,7 @@ class AbilityRegistryTest :
             registry.slotLayout.forgeIndexFor(5341) shouldBe 0
         }
 
-        test("Reconfigure attach and unattach map to distinct activated slots") {
+        test("Reconfigure attach and unattach share the card ability row and offer distinct mode ids") {
             val cardName = "Rabbit Battery"
             val (b, _, _) = startWithBoard { _, _, _ -> }
             val injected = TestCardInjector.inject(b, 1, cardName, ZoneType.Battlefield)
@@ -231,7 +232,9 @@ class AbilityRegistryTest :
 
             assertSoftly {
                 registry.forSpellAbility(attach.id) shouldBe 147974
-                registry.forSpellAbility(unattach.id) shouldBe 244
+                registry.forSpellAbility(unattach.id) shouldBe 147974
+                AbilityRegistry.activationOfferGrpId(attach, 147974) shouldBe KeywordAbilityIds.RECONFIGURE_ATTACH
+                AbilityRegistry.activationOfferGrpId(unattach, 147974) shouldBe KeywordAbilityIds.RECONFIGURE_UNATTACH
                 registry.slotLayout.forgeIndexFor(147974) shouldBe 0
                 registry.slotLayout.forgeIndexFor(244) shouldBe 1
             }
@@ -240,7 +243,7 @@ class AbilityRegistryTest :
             val renamedRegistry = AbilityRegistry.build(injected.card, CardDataDeriver.fromForgeCard(injected.card, cardName))
             assertSoftly {
                 renamedRegistry.forSpellAbility(attach.id) shouldBe 147974
-                renamedRegistry.forSpellAbility(unattach.id) shouldBe 244
+                renamedRegistry.forSpellAbility(unattach.id) shouldBe 147974
             }
         }
 

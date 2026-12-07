@@ -20,6 +20,7 @@ import leyline.domain.deck.DeckSource
 import leyline.game.bundle.InvariantSelection
 import leyline.game.data.CardRepository
 import leyline.game.generator.PuzzleSource
+import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import leyline.infra.ListMessageSink
 import leyline.infra.MatchOutput
@@ -1589,7 +1590,10 @@ class MatchFlowHarness(
         val ability = bridge.getPlayer(seatId)?.let { getNonManaActivatedAbilities(card, it).getOrNull(abilityIndex) }
         val abilityGrpId =
             if (cardData != null && ability != null) {
-                bridge.abilityRegistryFor(card, cardData)?.forSpellAbility(ability) ?: 0
+                bridge
+                    .abilityRegistryFor(card, cardData)
+                    ?.forSpellAbility(ability)
+                    ?.let { AbilityRegistry.activationOfferGrpId(ability, it) } ?: 0
             } else {
                 0
             }

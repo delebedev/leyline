@@ -486,7 +486,10 @@ object SnapshotCapture {
                     val occurrences =
                         abilities.mapIndexed { index, ability ->
                             val identity = AbilityRegistry.resolveActivated(card, ability, dataLookup, registryLookup)
-                            val first = seen.add(identity.abilityGrpId to identity.uniqueAbilityId)
+                            val first =
+                                seen.add(
+                                    AbilityRegistry.activationOfferGrpId(ability, identity.abilityGrpId) to identity.uniqueAbilityId,
+                                )
                             // A repeated resolved identity needs its own handle: generated alternative costs, and
                             // equal grants from several copies of one static (two Puresteel Paladins' equip {0}).
                             ActivatedAbilityOccurrence(
