@@ -131,13 +131,13 @@ slice-verify:
     # separately below.
     leyline_dirty=$(git status --porcelain | grep -v '^?? ' | grep -v ' forge$' || true)
     if [ -n "$leyline_dirty" ]; then
-        echo "✗ leyline working tree dirty — commit or stash first" >&2
+        echo "✗ leyline working tree dirty — commit (a wip commit is fine) or save a git diff patch first" >&2
         echo "$leyline_dirty" >&2
         fail=1
     fi
     forge_dirty=$(git -C forge status --porcelain | grep -vE '^\?\? \.m2-local(\.worktree)?($|/)' || true)
     if [ -n "$forge_dirty" ]; then
-        echo "✗ forge submodule working tree dirty — commit, stash, or reset first" >&2
+        echo "✗ forge submodule working tree dirty — commit or reset first" >&2
         echo "$forge_dirty" >&2
         fail=1
     fi

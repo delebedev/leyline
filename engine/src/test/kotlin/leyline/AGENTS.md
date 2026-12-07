@@ -87,10 +87,9 @@ local function or direct assertion.
 
 Session tests validate emitted streams by default. The sink runs every
 `InvariantCheck` on every message. A check's test cites the Contract
-statements the check enforces. A `// protocol:` line holds comma-separated
-statement IDs and nothing else, within the 140-column limit:
-`just protocol-docs-lint` stops reading at the first non-ID word and never
-reads a wrapped line, so split a long list over several `// protocol:` lines.
+statements the check enforces. A `// protocol:` line holds IDs only and stays
+within the 140-column limit; split a long list over several lines
+([citation format](../../../../../docs/protocol/README.md#citing-a-statement)).
 Use `only(...)` to focus a unit test on one check, and
 `protocolFactsExcept(...)` with a reason only for a tracked limitation.
 
