@@ -135,7 +135,6 @@ jobs:
     runs-on: ubuntu-24.04-arm
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
-      LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
     steps:
       - name: Generate app token
         id: app-token
@@ -162,33 +161,11 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Setup Maven
-        if: needs.plan.outputs.run-heavy == 'true'
-        uses: stCarolas/setup-maven@v5
-        with:
-          maven-version: 3.9.9
-
       - name: Setup just
         uses: extractions/setup-just@v2
 
       - name: Install ripgrep
         run: command -v rg || { sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep; }
-
-      - name: Read Forge revision
-        if: needs.plan.outputs.run-heavy == 'true'
-        id: forge-revision
-        run: echo "sha=$(git rev-parse HEAD:forge)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Forge Maven repository
-        if: needs.plan.outputs.run-heavy == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.LEYLINE_FORGE_M2_ROOT }}
-          key: forge-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.forge-revision.outputs.sha }}
-
-      - name: Install forge JARs
-        if: needs.plan.outputs.run-heavy == 'true'
-        run: just install-forge
 
       - name: Lint (docs + ktlint)
         if: needs.plan.outputs.run-heavy == 'true'

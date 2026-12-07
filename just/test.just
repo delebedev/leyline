@@ -39,8 +39,8 @@ test-many classes module='engine':
     ./gradlew :{{module}}:test "${args[@]}"
 
 # pre-commit gate: docs lint + fmt check + detekt + unit + board + coverage (all modules)
-# Cheapest checks first, stopping at the first failure: docs lint and ktlint, then
-# detekt and tests in one Gradle run.
+# Docs lint and ktlint first, stopping at the first failure; then detekt and the
+# tests in one Gradle run that reports both.
 [group('test')]
 test-gate: test-gate-lint test-gate-tests
 
@@ -58,13 +58,14 @@ test-gate-lint: docs-lint
     ./gradlew ktlintCheck
 
 # gate detekt and tests: unit + board (all modules) with coverage
-# One Gradle run, so detekt's type resolution and the tests share one compilation.
+# One Gradle run, so detekt's type resolution and the tests share one compilation;
+# --continue keeps a detekt finding from cancelling the tests.
 [group('test')]
 test-gate-tests:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
-    ./gradlew -PforceTests \
+    ./gradlew -PforceTests --continue \
         detektMain detektTest \
         :test \
         :domain:test \
