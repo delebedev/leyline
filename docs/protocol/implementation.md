@@ -929,6 +929,28 @@ grouped by family, then by entity.
   - Leyline: adds a `Cost` parameter of type `NonLocalizedString` when the
     optional action is paying a mana cost to prevent an effect.
   - Owner: `BlockingInteractionMaterializer`, `PlayerController.payCostToPreventEffect`
+- **`diverges`** — [OptionalActionMessage.source-card](prompts/OptionalActionMessage.md#OptionalActionMessage.source-card)
+  - Contract: the first `CardId` parameter equals `sourceId` when `sourceId`
+    names a card.
+  - Leyline: the command-zone request (prompt `144`) sets `sourceId` to the
+    commander it names, while its first `CardId` parameter is `0` as
+    `commander-parameters` requires. What that request's `sourceId`
+    identifies is an open point on the page.
+  - Owner: `BlockingInteractionMaterializer.commanderOptional`
+- **`diverges`** — [OptionalActionMessage.commander-accept](prompts/OptionalActionMessage.md#OptionalActionMessage.commander-accept)
+  - Contract: accepting the request renames the recipient into the command
+    zone.
+  - Leyline: for a commander exiled from the battlefield, the exile is not
+    yet published when the prompt is built, so the request names a separate
+    instance shown in exile. The answer deletes that instance and the move
+    to the command zone renames from another id. A commander that died or
+    was sacrificed is renamed from the recipient.
+  - Owner: `BlockingInteractionMaterializer.commanderOptional`, `BundleBuilder.commanderPromptCleanup`
+- **`compat`** — [Open points](prompts/OptionalActionMessage.md#open-points)
+  - Leyline: also sends prompt `144` for a commander a replacement would put
+    into a hand or a library, naming a separate instance shown in that zone
+    until the answer.
+  - Owner: `BlockingInteractionMaterializer.commanderOptional`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt)
   - Contract: the prompt ID is specific to the optional effect.
   - Leyline: uses one generic prompt, `1159`, for every optional effect that
@@ -1378,9 +1400,8 @@ grouped by family, then by entity.
 
 - **`diverges`** — [ObjectIdChanged.orig-not-ended](annotations/ObjectIdChanged.md#ObjectIdChanged.orig-not-ended) *(provisional statement)*
   - Contract: `orig_id` never names an instance an earlier GSM retired.
-  - Leyline: renames a card from an id that already ended when a commander
-    returns to the command zone after dying and when a Paradigm original
-    moves after exiling itself (#1160), when a prepared copy is cast (#1161),
+  - Leyline: renames a card from an id that already ended when a Paradigm
+    original moves after exiling itself (#1160), when a prepared copy is cast (#1161),
     and, for the other seat, when a card cast from exile resolves (#1164).
   - Owner: `ZoneTransferDetector`, `StateProjectionCompiler`
 

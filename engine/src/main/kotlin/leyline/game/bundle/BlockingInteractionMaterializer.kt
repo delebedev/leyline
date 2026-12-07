@@ -311,7 +311,19 @@ internal class BlockingInteractionMaterializer(
                 .setTurnInfo(GsmFrame.from(snapshot).turnInfo())
                 .addAllTimers(PlayerMapper.buildTimers())
                 .setUpdate(GameStateUpdate.Send)
-        addCommanderContext(pending, snapshot, interaction.sourceId, context, editor, cardProto)
+        val cardId = interaction.sourceId ?: error("Commander optional interaction requires a source")
+        // A commander that died or was sacrificed is already published in the graveyard by the state before the
+        // prompt: the prompt names the card there. Otherwise the commander is still published under its old
+        // instance, because a hand or library move is asked as a replacement before it happens and an exile move
+        // is not yet published when the prompt is built; it is shown in its destination under the prompt's own
+        // instance until the answer.
+        val moved =
+            editor.identities
+                .getOrAlloc(cardId)
+                .value
+                .takeIf { it != context.oldInstanceId }
+        if (moved == null) addCommanderContext(pending, snapshot, cardId, context, editor, cardProto)
+        val recipientId = moved ?: context.promptInstanceId
         actions.actionsList.forEach { action ->
             pending.addActions(
                 ActionInfo.newBuilder().setSeatId(seatId).setAction(ActionMapper.stripActionForGsm(action)),
@@ -320,18 +332,18 @@ internal class BlockingInteractionMaterializer(
         val optional =
             OptionalActionMessage
                 .newBuilder()
-                .setSourceId(context.promptInstanceId)
+                .setSourceId(recipientId)
                 .addOptionalActionTypes(CardMechanicType.ZoneTransfer_a57f)
-                .addRecipientIds(context.promptInstanceId)
+                .addRecipientIds(recipientId)
                 .build()
         val prompt =
             Prompt
                 .newBuilder()
                 .setPromptId(interaction.customPromptId ?: PromptIds.OPTIONAL_ACTION)
                 .addParameters(cardIdPromptParameter(0))
-                .addParameters(cardIdPromptParameter(context.promptInstanceId))
+                .addParameters(cardIdPromptParameter(recipientId))
                 .build()
-        editor.limboInstanceIds += context.promptInstanceId
+        if (moved == null) editor.limboInstanceIds += context.promptInstanceId
         return BundleBuilder.BundleResult(
             stateMessages +
                 listOf(
@@ -356,6 +368,8 @@ internal class BlockingInteractionMaterializer(
         context: CommanderReturnPromptContext,
     ): Prepared =
         edit(prior) { editor ->
+            // Only a prompt shown under its own instance has one to delete.
+            val shown = context.promptInstanceId in editor.limboInstanceIds
             editor.limboInstanceIds -= context.promptInstanceId
             val destinationZoneId = protocolZoneId(context.destinationZone, context.ownerSeatId)
             val destinationZone = snapshot.zones[destinationZoneId]
@@ -375,7 +389,7 @@ internal class BlockingInteractionMaterializer(
                     .setGameStateId(link.gsId)
                     .setPrevGameStateId(link.prevGsId)
                     .setUpdate(GameStateUpdate.Send)
-                    .addDiffDeletedInstanceIds(context.promptInstanceId)
+                    .apply { if (shown) addDiffDeletedInstanceIds(context.promptInstanceId) }
                     .addZones(zoneInfo)
                     .build()
             BundleBuilder.BundleResult(
@@ -502,12 +516,11 @@ internal class BlockingInteractionMaterializer(
     private fun addCommanderContext(
         builder: GameStateMessage.Builder,
         snapshot: GsmSnapshot,
-        sourceId: ForgeCardId?,
+        cardId: ForgeCardId,
         context: CommanderReturnPromptContext,
         editor: ProjectionState.Editor,
         cardProto: CardProtoBuilder,
     ) {
-        val cardId = sourceId ?: error("Commander optional interaction requires a source")
         val bound = snapshot.boundCards[cardId] ?: error("Commander source is absent from the interaction snapshot")
         val originZoneId = protocolZoneId(context.originZone, context.ownerSeatId)
         val destinationZoneId = protocolZoneId(context.destinationZone, context.ownerSeatId)

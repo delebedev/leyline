@@ -88,6 +88,17 @@ The response does not repeat the source or the hints.
 - <a id="OptionalActionMessage.ability-source"></a>**OptionalActionMessage.ability-source.**
   When the optional effect belongs to a resolving triggered or activated
   ability, `sourceId` `MUST` be the instance ID of that ability on the stack.
+- <a id="OptionalActionMessage.commander-recipient"></a>**OptionalActionMessage.commander-recipient.**
+  When prompt `144` asks whether to move a commander that has gone to a
+  graveyard or exile into the command zone, the state that carries the request
+  `MUST` already list the commander in that graveyard or exile under its new
+  instance ID, and `recipientIds` `MUST` be exactly that instance ID.
+- <a id="OptionalActionMessage.commander-parameters"></a>**OptionalActionMessage.commander-parameters.**
+  For that request the `CardId` parameters `MUST` be `0` followed by the
+  recipient's instance ID.
+- <a id="OptionalActionMessage.commander-accept"></a>**OptionalActionMessage.commander-accept.**
+  When that request is accepted, the next state `MUST` move the commander to
+  the command zone with an `ObjectIdChanged` whose `orig_id` is the recipient.
 - <a id="OptionalActionMessage.resp-binary"></a>**OptionalActionMessage.resp-binary.**
   The server `MUST` treat `Allow_Yes` as accepting the effect and
   `OptionResponse_Cancel_No` as declining it, and `MUST NOT` treat a decline
@@ -102,3 +113,7 @@ The response does not repeat the source or the hints.
   no hint?
 - When the source card is no longer in a tracked zone, which object does the
   first `CardId` parameter name?
+- For the commander request (prompt `144`), `sourceId` names no object any
+  state lists. What does it identify?
+- Is prompt `144` also sent for a commander that would go to a hand or a
+  library, and what does it name there?
