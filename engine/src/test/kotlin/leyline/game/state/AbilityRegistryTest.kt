@@ -33,6 +33,9 @@ import leyline.game.event.Zone
 import leyline.testkit.BoardTest
 import leyline.testkit.CardDataDeriver
 import leyline.testkit.TestCardInjector
+import leyline.tooling.simclient.chooseActivatedAction
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 class AbilityRegistryTest :
     BoardTest({
@@ -235,6 +238,17 @@ class AbilityRegistryTest :
                 registry.forSpellAbility(unattach.id) shouldBe 147974
                 AbilityRegistry.activationOfferGrpId(attach, 147974) shouldBe KeywordAbilityIds.RECONFIGURE_ATTACH
                 AbilityRegistry.activationOfferGrpId(unattach, 147974) shouldBe KeywordAbilityIds.RECONFIGURE_UNATTACH
+                val offers =
+                    listOf(KeywordAbilityIds.RECONFIGURE_ATTACH, KeywordAbilityIds.RECONFIGURE_UNATTACH).map {
+                        Action
+                            .newBuilder()
+                            .setActionType(ActionType.Activate_add3)
+                            .setInstanceId(injected.instanceId)
+                            .setAbilityGrpId(it)
+                            .build()
+                    }
+                chooseActivatedAction(attach, registry, injected.instanceId, offers, emptySet()) shouldBe offers[0]
+                chooseActivatedAction(unattach, registry, injected.instanceId, offers, emptySet()) shouldBe offers[1]
                 registry.slotLayout.forgeIndexFor(147974) shouldBe 0
                 registry.slotLayout.forgeIndexFor(244) shouldBe 1
             }

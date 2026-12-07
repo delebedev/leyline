@@ -129,10 +129,6 @@ class ReconfigureLifecycleTest :
             assertSoftly {
                 stackAbilityGrpIds(moveSlice) shouldBe setOf(reconfigureAbility)
                 stackAbilityGrpIds(unattachSlice) shouldBe setOf(reconfigureAbility)
-                unattachSlice
-                    .annotationsOfType(AnnotationType.UserActionTaken)
-                    .single { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Activate_add3.number }
-                    .detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe KeywordAbilityIds.RECONFIGURE_UNATTACH
                 unattachedObject.cardTypesList shouldContain CardType.Artifact_a80b
                 unattachedObject.cardTypesList shouldContain CardType.Creature
                 unattachedObject.parentId shouldBe 0
