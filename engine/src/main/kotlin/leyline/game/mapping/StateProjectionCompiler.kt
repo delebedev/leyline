@@ -800,34 +800,16 @@ object StateProjectionCompiler {
                 }.distinctBy { it.forgeAbilityId }
         if (held.isEmpty()) return viewers
         return viewers.map { viewer ->
-            val supplements = viewer.intent.supplements
             val admitted =
                 viewer.input.events.events
                     .filterIsInstance<GameEvent.SpellCast>()
                     .mapTo(mutableSetOf()) { it.rootAbilityForgeId }
-            val missing =
-                held.filter { entry ->
-                    entry.forgeAbilityId !in admitted &&
-                        viewer.input.snapshot.stack.entries
-                            .none { it.forgeAbilityId == entry.forgeAbilityId } &&
-                        supplements.none { it is ProjectionSupplement.PreStackAbility && it.forgeAbilityId == entry.forgeAbilityId }
-                }
-            if (missing.isEmpty()) return@map viewer
+            val reserved = held.filter { it.forgeAbilityId !in admitted }
+            if (reserved.isEmpty()) return@map viewer
             viewer.copy(
                 intent =
                     ViewerProjectionIntent.of(
-                        supplements +
-                            missing.map { entry ->
-                                ProjectionSupplement.PreStackAbility(
-                                    forgeAbilityId = entry.forgeAbilityId,
-                                    sourceForgeCardId = entry.forgeCardId,
-                                    abilityGrpId = entry.grpId,
-                                    sourceCardGrpId = entry.sourceCardGrpId,
-                                    ownerSeatId = entry.owner,
-                                    controllerSeatId = entry.controller,
-                                    targetForgeCardIds = entry.targets,
-                                )
-                            },
+                        viewer.intent.supplements + reserved.map { ProjectionSupplement.ReserveTriggeredAbility(it.forgeAbilityId) },
                         viewer.intent.privateCardPrompt,
                         viewer.intent.orderPrompt,
                     ),

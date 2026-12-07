@@ -29,6 +29,7 @@ class ActivatedAbilitySubmittedTargetsTest :
             battlefield: String,
             graveyard: String = "",
             hand: String = "",
+            aiBattlefield: String = "Centaur Courser",
         ) = """
             ActivePlayer=Human
             ActivePhase=Main1
@@ -39,6 +40,7 @@ class ActivatedAbilitySubmittedTargetsTest :
             humanbattlefield=$battlefield
             humangraveyard=$graveyard
             humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+            aibattlefield=$aiBattlefield
             ailibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
             """.trimIndent()
 
@@ -164,6 +166,43 @@ class ActivatedAbilitySubmittedTargetsTest :
                 abilityGrpIds.single() shouldNotBe 0
                 assertOneInstance(from, human.battlefield.iid("Goblin Welder"), ability)
                 human.getZone(ZoneType.Battlefield).cards.map { it.name } shouldContainExactly listOf("Goblin Welder", "Memnite")
+            }
+        }
+
+        session(
+            "a targeted mode of an activated ability keeps the activation one stack object",
+            puzzle = board("Goblin Cratermaker;Mountain", aiBattlefield = "Grizzly Bears"),
+        ) {
+            val from = allMessages.size
+            val source = human.battlefield.iid("Goblin Cratermaker")
+            activateAbility("Goblin Cratermaker")
+            val mode =
+                allMessages
+                    .last { it.hasCastingTimeOptionsReq() }
+                    .castingTimeOptionsReq.castingTimeOptionReqList
+                    .single()
+                    .modalReq.modalOptionsList
+                    .single()
+                    .grpId
+            respondModalChoice(listOf(mode))
+            val ability = stagedAbility(from)
+            selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
+            passUntilResolved(maxPasses = 4)
+
+            val requests = allMessages.drop(from).filter { it.hasSelectTargetsReq() }.map { it.selectTargetsReq }
+            val abilityGrpIds =
+                states(from)
+                    .flatMap { it.gameObjectsList }
+                    .filter { it.instanceId == ability }
+                    .map { it.grpId }
+                    .distinct()
+            assertSoftly {
+                requests.flatMap { it.targetsList }.map { it.targetingAbilityGrpId }.distinct() shouldContainExactly listOf(mode)
+                // The stack object is the activation, with its own grpId; only the target request names the mode.
+                abilityGrpIds.size shouldBe 1
+                abilityGrpIds.single() shouldNotBe mode
+                assertOneInstance(from, source, ability)
+                "Grizzly Bears" should beInGraveyardOf(ai)
             }
         }
 
