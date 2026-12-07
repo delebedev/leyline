@@ -827,6 +827,8 @@ object StateProjectionCompiler {
         viewer: ViewerInput,
         editor: ProjectionState.Editor,
     ): PendingSubmittedTargets? {
+        // Only the player's cursor is handed the submission that ends the hold.
+        if (viewer.role != ProjectionViewerRole.Player) return null
         val staged =
             viewer.intent.supplements
                 .filterIsInstance<ProjectionSupplement.PreStackAbility>()
