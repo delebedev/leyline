@@ -2110,17 +2110,27 @@ class PlayerController(
      * Forge's desktop UI offers this as a convenience shortcut, but we suppress it
      * to keep the prompt shape consistent.
      */
+
+    /**
+     * Optional statics (`Optional$ True` surveil counts, mana-type conversion) arrive with no
+     * mode and ask the player through the optional-action gate; PCHuman's desktop InputConfirm
+     * has no headless route. Declining, also on timeout, leaves the static unapplied.
+     */
     override fun confirmStaticApplication(
         hostCard: Card,
-        mode: PlayerActionConfirmMode,
-        message: String,
+        mode: PlayerActionConfirmMode?,
+        message: String?,
         logic: String?,
     ): Boolean {
         if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment) {
             log.info("confirmStaticApplication: auto-declining AlternativeDamageAssignment for {}", hostCard.name)
             return false
         }
-        return super.confirmStaticApplication(hostCard, mode, message, logic.orEmpty())
+        return optionalActionGate.await(
+            hostCard = hostCard,
+            defaultOnTimeout = false,
+            logContext = "confirmStaticApplication",
+        )
     }
 
     // ═══════════════════════════════════════════════════════════════════
