@@ -19,13 +19,9 @@ class ListMessageSink : MessageSink {
     val messages = mutableListOf<GREToClientMessage>()
     val rawMessages = mutableListOf<MatchServiceToClientMessage>()
 
-    /** Each `send` call's messages, one `greToClientMessages` array apiece. */
-    val batches = mutableListOf<List<GREToClientMessage>>()
-
     @Synchronized
     override fun send(messages: List<GREToClientMessage>) {
         this.messages.addAll(messages)
-        batches.add(messages.toList())
     }
 
     @Synchronized
@@ -37,7 +33,6 @@ class ListMessageSink : MessageSink {
     fun clear() {
         messages.clear()
         rawMessages.clear()
-        batches.clear()
     }
 }
 
