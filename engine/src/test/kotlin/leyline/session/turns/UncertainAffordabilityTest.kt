@@ -215,6 +215,19 @@ class UncertainAffordabilityTest :
                 human.battlefield.card("Grizzly Bears")
             }
         }
+
+        session("a declined optional mana conversion leaves the spell unpaid", puzzle = northStar) {
+            check(activateAbility("North Star"))
+            passUntilResolved()
+            declineNextOptionalAction()
+            check(castSpellByName("Grizzly Bears"))
+            drainSink()
+
+            assertSoftly {
+                allMessages.count { it.hasOptionalActionMessage() } shouldBe 1
+                human.hand.card("Grizzly Bears")
+            }
+        }
     })
 
 /** Index of the single rejection telling the player the chosen action could not be paid. */

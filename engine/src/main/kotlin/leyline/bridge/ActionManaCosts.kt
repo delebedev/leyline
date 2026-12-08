@@ -10,11 +10,13 @@ import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCopyService
 import forge.game.cost.CostAdjustment
+import forge.game.mana.ManaConversionMatrix
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.spellability.TargetChoices
 import forge.game.staticability.StaticAbilityLayer
+import forge.game.staticability.StaticAbilityMode
 import leyline.bridge.handoff.StrictPromptRefusalException
 import leyline.bridge.types.ManaColorMapping
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -445,10 +447,25 @@ internal object ActionManaCosts {
             player.game
                 .getCardsIn(ForgeZoneType.Battlefield)
                 .associateWith(Card::isUsedToPay)
+        // A probe may accept an optional mana conversion: Forge then widens the live pool's
+        // matrix and remembers the spell on the static's host. The real payment asks again.
+        val conversion = ManaConversionMatrix().apply { restoreColorReplacements() }
+        conversion.applyCardMatrix(player.manaPool)
+        val conversionHosts =
+            player.game
+                .getCardsIn(ForgeZoneType.STATIC_ABILITIES_SOURCE_ZONES)
+                .filter { card -> card.staticAbilities.any { it.checkMode(StaticAbilityMode.ManaConvert) && it.hasParam("Optional") } }
+                .associateWith { it.remembered.toList() }
 
         try {
             return block()
         } finally {
+            player.manaPool.restoreColorReplacements()
+            player.manaPool.applyCardMatrix(conversion)
+            conversionHosts.forEach { (card, remembered) ->
+                card.clearRemembered()
+                card.addRemembered(remembered)
+            }
             if (sacrificedAsOffering == null) sa.resetSacrificedAsOffering() else sa.setSacrificedAsOffering(sacrificedAsOffering)
             if (sacrificedAsEmerge == null) sa.resetSacrificedAsEmerge() else sa.setSacrificedAsEmerge(sacrificedAsEmerge)
             sa.clearTappedForConvoke()

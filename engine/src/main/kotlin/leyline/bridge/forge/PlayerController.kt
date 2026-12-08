@@ -1426,7 +1426,7 @@ class PlayerController(
         prompt: String?,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean = costPaymentCoordinator.applyManaToCost(toPay, ability, effect)
+    ): Boolean = costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
 
     override fun chooseCardsForCost(
         optionList: CardCollectionView,

@@ -11,6 +11,7 @@ import forge.game.cost.Cost
 import forge.game.cost.CostPartMana
 import forge.game.cost.CostPayLife
 import forge.game.cost.CostPayment
+import forge.game.mana.ManaConversionMatrix
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
@@ -202,6 +203,7 @@ class CostPaymentCoordinator(
     fun applyManaToCost(
         toPay: ManaCostBeingPaid,
         ability: SpellAbility,
+        matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
         if (cancelledManaPayment) return false
@@ -211,7 +213,7 @@ class CostPaymentCoordinator(
         val previousPolicy = ability.getParam("AIPhyrexianPayment")
         if (lifePayment.explicit) ability.putParam("AIPhyrexianPayment", "Never")
         return try {
-            val paid = payAutomaticMana(toPay, ability, effect)
+            val paid = payAutomaticMana(toPay, ability, matrix, effect)
             if (paid && lifePayment.amount > 0) {
                 if (!player.payLife(lifePayment.amount, ability, false)) return false
                 repeat(lifePayment.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
@@ -231,11 +233,18 @@ class CostPaymentCoordinator(
     private fun payAutomaticMana(
         toPay: ManaCostBeingPaid,
         ability: SpellAbility,
+        matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
         if (player.controller is PlayerControllerAi) {
             return ComputerUtilMana.payManaCost(toPay, ability, player, effect)
         }
+        // Under a controlling layer ComputerUtilMana skips the mana conversions Forge already
+        // gathered into [matrix] (statics, play options); apply them as the desktop input does.
+        val pool = player.manaPool
+        val conversion = ManaConversionMatrix().apply { restoreColorReplacements() }
+        conversion.applyCardMatrix(pool)
+        matrix?.let(pool::applyCardMatrix)
         // ComputerUtilMana requires an AI controller while paying non-mana
         // costs of selected sources. The temporary layer outranks active
         // player-control effects and leaves their controller layers intact.
@@ -249,6 +258,8 @@ class CostPaymentCoordinator(
             ComputerUtilMana.payManaCost(toPay, ability, player, effect)
         } finally {
             player.removeController(Long.MAX_VALUE, false)
+            pool.restoreColorReplacements()
+            pool.applyCardMatrix(conversion)
         }
     }
 
@@ -475,7 +486,7 @@ class CostPaymentCoordinator(
             return false
         }
         val toPay = ManaCostBeingPaid(manaPart.mana)
-        val paid = applyManaToCost(toPay, sa, effect = true)
+        val paid = applyManaToCost(toPay, sa, matrix = null, effect = true)
         if (!paid) {
             log.warn("Optional mana cost: auto-tap could not pay {} for {}", cost, hostCard?.name)
         }
