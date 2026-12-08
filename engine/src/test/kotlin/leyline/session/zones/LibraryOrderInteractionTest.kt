@@ -125,6 +125,40 @@ class LibraryOrderInteractionTest :
             assertAccumulatorConsistent("after surveil to graveyard")
         }
 
+        // --- Optional surveil static (Enhanced Surveillance: may look at two more) ---
+
+        val enhancedSurveillanceState =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanbattlefield=Forest;Forest;Enhanced Surveillance
+            humanhand=Wary Thespian
+            humanlibrary=Grizzly Bears;Mountain;Island;Forest;Forest
+            aibattlefield=Mountain
+            ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+            """.trimIndent()
+
+        session("optional surveil static asks from its host, then surveils three when accepted", puzzle = enhancedSurveillanceState) {
+            val req = castSpellUntilGroupReq("Wary Thespian")
+            val optional = allMessages.last { it.hasOptionalActionMessage() }.optionalActionMessage
+
+            assertSoftly {
+                optional.sourceId shouldBe instanceIdOf("Enhanced Surveillance")
+                req.instanceIdsList.map(::cardName) shouldBe listOf("Grizzly Bears", "Mountain", "Island")
+            }
+        }
+
+        session("optional surveil static declined surveils the printed one", puzzle = enhancedSurveillanceState) {
+            declineNextOptionalAction()
+            val req = castSpellUntilGroupReq("Wary Thespian")
+
+            allMessages.any { it.hasOptionalActionMessage() } shouldBe true
+            req.instanceIdsList.map(::cardName) shouldBe listOf("Grizzly Bears")
+        }
+
         // --- Surveil 2 (Sterling Hound: ETB surveil 2) ---
 
         session(

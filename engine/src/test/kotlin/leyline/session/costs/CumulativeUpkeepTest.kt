@@ -75,6 +75,19 @@ class CumulativeUpkeepTest :
             }
         }
 
+        session(
+            "accept pays a coloured upkeep with off-colour mana under a static conversion",
+            puzzle =
+                puzzle(islands = 0)
+                    .replace("humanbattlefield=Mystic Remora", "humanbattlefield=Breath of Dreams;Chromatic Orrery;Mountain"),
+        ) {
+            reachUpkeepPayment()
+            respondToOptionalAction(accept = true)
+
+            val breath = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Breath of Dreams" }
+            breath.getCounters(CounterEnumType.AGE) shouldBe 1
+        }
+
         session("accept cannot preserve Mystic Remora when the cost is unpayable", puzzle = puzzle(islands = 0)) {
             reachUpkeepPayment()
             respondToOptionalAction(accept = true)

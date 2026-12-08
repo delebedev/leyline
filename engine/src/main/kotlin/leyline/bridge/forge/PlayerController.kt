@@ -1426,7 +1426,7 @@ class PlayerController(
         prompt: String?,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean = costPaymentCoordinator.applyManaToCost(toPay, ability, effect)
+    ): Boolean = costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
 
     override fun chooseCardsForCost(
         optionList: CardCollectionView,
@@ -2109,18 +2109,28 @@ class PlayerController(
      * The compatibility flow uses AssignDamageReq for manual damage distribution.
      * Forge's desktop UI offers this as a convenience shortcut, but we suppress it
      * to keep the prompt shape consistent.
+     *
+     * Optional statics (`Optional$ True` surveil counts, mana-type conversion) arrive with no
+     * mode and ask the player through the optional-action gate; PCHuman's desktop InputConfirm
+     * has no headless route. Declining, also on timeout, leaves the static unapplied.
+     * Payability probes ask about mana conversion too; they answer from the active policy.
      */
     override fun confirmStaticApplication(
         hostCard: Card,
-        mode: PlayerActionConfirmMode,
-        message: String,
+        mode: PlayerActionConfirmMode?,
+        message: String?,
         logic: String?,
     ): Boolean {
         if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment) {
             log.info("confirmStaticApplication: auto-declining AlternativeDamageAssignment for {}", hostCard.name)
             return false
         }
-        return super.confirmStaticApplication(hostCard, mode, message, logic.orEmpty())
+        NonInteractiveScope.active?.let { policy -> return policy == NonInteractiveScope.Policy.BEST_EFFORT }
+        return optionalActionGate.await(
+            hostCard = hostCard,
+            defaultOnTimeout = false,
+            logContext = "confirmStaticApplication",
+        )
     }
 
     // ═══════════════════════════════════════════════════════════════════
