@@ -246,11 +246,15 @@ It does not duplicate a batch already queued or install another projection
 transition.
 
 After any later output commits, reconnect instead installs one new cut for only
-the returning viewer. That cut carries a current Full state and, when one is
-published, the retained exact action horizon with fresh monotonic message and
-game-state identifiers. The action runtime rebinds response correlation only
-after a replacement horizon installs. Other viewer feeds are not rebuilt or
-redelivered.
+the returning viewer. That cut carries a current Full state and at most one
+decision, re-sent with fresh monotonic message and game-state identifiers: the
+mulligan request; otherwise the innermost pending prompt request, chosen across
+the `PromptReconnectOwner` runtimes by `PromptTerminalPriority`; otherwise the
+retained exact action horizon. The owning runtime rebinds response correlation
+only after the replacement cut installs: the action runtime through
+`bindReconnectHorizon`, a prompt runtime through
+`PromptReconnectHorizon.bindLocked` under `feedLock`. Other viewer feeds are not
+rebuilt or redelivered.
 
 Mulligan remains a pre-game execution-domain exception: it drives an engine
 interaction outside `sessionLock`. Redraw identity and lifecycle output commit

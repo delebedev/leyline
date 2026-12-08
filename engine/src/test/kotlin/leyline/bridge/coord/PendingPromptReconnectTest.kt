@@ -33,19 +33,20 @@ class PendingPromptReconnectTest :
         // protocol: Messages.pending-count
         fun MatchFlowHarness.reconnectResends(isRequest: (GREToClientMessage) -> Boolean): GREToClientMessage {
             val stale = allMessages.last(isRequest)
-            val before = allMessages.size
+            val before = allBatches.size
             reconnectLocalSeat()
-            val resync = allMessages.drop(before)
-            val full = resync.single { it.hasGameStateMessage() }.gameStateMessage
+            val resync = allBatches.drop(before).single { batch -> batch.any { it.hasGameStateMessage() } }
+            val fullAt = resync.indexOfFirst { it.hasGameStateMessage() }
+            val full = resync[fullAt].gameStateMessage
             val resent = resync.single(isRequest)
             assertSoftly {
                 resent.msgId shouldNotBe stale.msgId
                 resent.gameStateId shouldNotBe stale.gameStateId
                 full.type shouldBe GameStateType.Full
                 full.gameStateId shouldBe resent.gameStateId
+                // The announced request follows the GSM in the same array and ends it.
                 full.pendingMessageCount shouldBe 1
-                resync.takeLast(2).first().hasGameStateMessage() shouldBe true
-                resync.last() shouldBe resent
+                resync.drop(fullAt + 1) shouldBe listOf(resent)
             }
             return resent
         }

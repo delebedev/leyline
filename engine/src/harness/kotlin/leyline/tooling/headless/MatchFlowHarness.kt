@@ -129,6 +129,9 @@ class MatchFlowHarness(
 
     val accumulator = ClientAccumulator()
     val allMessages = mutableListOf<GREToClientMessage>()
+
+    /** [allMessages] as delivered: one entry per `greToClientMessages` array. */
+    val allBatches = mutableListOf<List<GREToClientMessage>>()
     private val messageLog = MatchFlowMessageLog(allMessages)
 
     private val combatDriver =
@@ -2052,6 +2055,7 @@ class MatchFlowHarness(
     private fun collectSinkMessages() {
         synchronized(sink) {
             allMessages.addAll(sink.messages)
+            allBatches.addAll(sink.batches)
             allRawMessages.addAll(sink.rawMessages)
             accumulator.processAll(sink.messages)
             sink.clear()
