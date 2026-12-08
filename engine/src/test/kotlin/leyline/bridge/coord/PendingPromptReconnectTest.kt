@@ -1,10 +1,13 @@
 package leyline.bridge.coord
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.performAction
 import leyline.tooling.headless.MatchFlowHarness
@@ -98,6 +101,44 @@ class PendingPromptReconnectTest :
                 human.life shouldBe 18
                 human.battlefield.card("Temple Garden").isTapped shouldBe false
             }
+        }
+
+        session(
+            "Optional action: the commander-return choice is re-sent over a Full state that holds the commander",
+            puzzle =
+                """
+                [metadata]
+                Name:Commander Return Reconnect
+                Goal:Reconnect while the exiled commander's return choice is pending.
+                Turns:3
+                Difficulty:Tutorial
+                Description:Arabella is the human commander; Swords to Plowshares exiles it.
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=25
+                AILife=25
+                humanhand=Swords to Plowshares
+                humanbattlefield=Arabella, Abandoned Doll|IsCommander;Plains;Plains
+                humanlibrary=Plains;Plains;Plains;Plains;Plains
+                aibattlefield=Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val commander = "Arabella, Abandoned Doll"
+            holdNextOptionalAction()
+            castSpellByName("Swords to Plowshares").shouldBeTrue()
+            selectTargets(listOf(instanceIdOf(commander, zone = ZoneType.Battlefield)))
+            val (full, resent) = reconnectResync { it.hasOptionalActionMessage() }
+            val recipientId = resent.optionalActionMessage.recipientIdsList.single()
+            // The commander the re-sent prompt names is on the client's board, in exile.
+            assertSoftly {
+                full.gameObjectsList.single { it.instanceId == recipientId }.zoneId shouldBe ZoneIds.EXILE
+                full.zonesList.single { it.zoneId == ZoneIds.EXILE }.objectInstanceIdsList shouldContain recipientId
+            }
+            respondToOptionalAction(accept = true)
+            human.getZone(ZoneType.Command).cards.map { it.name } shouldContain commander
         }
 
         session(

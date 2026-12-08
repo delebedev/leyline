@@ -346,11 +346,14 @@ internal class BlockingInteractionMaterializer(
                 .addParameters(cardIdPromptParameter(recipientId))
                 .build()
         if (moved == null) editor.limboInstanceIds += context.promptInstanceId
+        // Only the deciding seat receives this GSM; its reconnect Full state must still show the commander.
+        val gsm = pending.build()
+        editor.viewerCursors.computeIfPresent(SeatId(seatId)) { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(gsm)) }
         return BundleBuilder.BundleResult(
             stateMessages +
                 listOf(
                     makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                        it.gameStateMessage = pending.build()
+                        it.gameStateMessage = gsm
                     },
                     makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
                         it.optionalActionMessage = optional
