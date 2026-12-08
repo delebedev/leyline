@@ -7,6 +7,7 @@ import leyline.bridge.handoff.TargetToggleValue
 import leyline.bridge.handoff.TargetingCommandReceipt
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.types.InstanceId
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.util.concurrent.CompletableFuture
 
 internal sealed interface TargetingCommand {
@@ -49,4 +50,6 @@ internal data class TargetingWindow(
     val exchange: InteractiveCommandExchange<TargetingCommand, TargetingCommandReceipt>,
     val selectedOptionIndices: MutableList<Int> = mutableListOf(),
     var published: PublishedTargetingInteraction,
+    /** The request the player is answering; a reconnect re-sends it. */
+    var request: GREToClientMessage?,
 )

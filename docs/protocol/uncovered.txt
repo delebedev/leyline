@@ -261,11 +261,9 @@ Messages.action-rail-envelope
 Messages.action-rail-opponent
 Messages.connect-seat
 Messages.hifi-no-pending
-Messages.pending-count
 Messages.queued-closure
 Messages.queued-other-seat
 Messages.queued-shape
-Messages.resp-correlates
 Messages.undo-full
 MiscContinuousEffect.hand-size-layered
 MiscContinuousEffect.land-qualification

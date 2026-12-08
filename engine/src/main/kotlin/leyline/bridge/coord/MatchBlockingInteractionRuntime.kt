@@ -29,7 +29,8 @@ data class PublishedBlockingInteraction(
 internal class MatchBlockingInteractionRuntime(
     private val owner: MatchCutCoordinator,
 ) : BlockingInteractionRuntime,
-    PromptTerminalCutOwner {
+    PromptTerminalCutOwner,
+    PromptReconnectOwner {
     private sealed interface Answer {
         data class CardName(
             val value: String,
@@ -202,34 +203,14 @@ internal class MatchBlockingInteractionRuntime(
     override fun current(): PublishedBlockingInteraction? =
         synchronized(owner.feedLock) { window?.takeUnless { it.future.isDone }?.published }
 
-    data class CardNameReconnectHorizon(
-        val interactionId: String,
-        val decisionMessage: wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage,
-        val publishedBatch: List<wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage>,
-    )
-
-    fun cardNameReconnectHorizon(seatId: leyline.bridge.types.SeatId): CardNameReconnectHorizon? =
-        synchronized(owner.feedLock) {
-            if (seatId != owner.humanSeat) return null
-            val pending = window?.takeUnless { it.future.isDone } ?: return null
-            if (pending.published.interaction !is BlockingInteraction.CardName) return null
-            CardNameReconnectHorizon(
-                pending.published.interactionId,
-                pending.cut.messages.single { it.hasStringInputReq() },
-                pending.cut.messages,
-            )
-        }
-
-    fun bindCardNameReconnect(
-        horizon: CardNameReconnectHorizon,
-        gameStateId: Int,
-        messages: List<wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage>,
-    ) {
-        synchronized(owner.feedLock) {
-            val pending = checkNotNull(window) { "Card-name window is unavailable" }
-            check(!pending.future.isDone && pending.published.interactionId == horizon.interactionId)
-            pending.published = pending.published.copy(gameStateId = gameStateId)
-            pending.cut = pending.cut.copy(gameStateId = gameStateId, messages = messages, transition = null)
+    override fun reconnectHorizonLocked(): PromptReconnectHorizon? {
+        val pending = window?.takeUnless { it.future.isDone } ?: return null
+        val request = promptRequest(pending.cut.messages, owner.humanSeat) ?: return null
+        return PromptReconnectHorizon(PromptTerminalPriority.Blocking, request) { resent, batch ->
+            check(window === pending && !pending.future.isDone) { "Blocking interaction changed during reconnect" }
+            pending.published = pending.published.copy(gameStateId = resent.gameStateId)
+            pending.cut = pending.cut.copy(gameStateId = resent.gameStateId, messages = batch, transition = null)
+            pending.restartDeadline()
         }
     }
 

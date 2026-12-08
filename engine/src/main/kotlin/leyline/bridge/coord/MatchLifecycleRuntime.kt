@@ -90,7 +90,8 @@ internal class MatchLifecycleRuntime(
                     owner.bridge
                         .projectionStateSnapshot()
                         .sequence.committedOutputOrdinal > publication.outputOrdinal
-                if (horizon != null || mulliganPrompt != null || hasProgressed) {
+                val promptPending = owner.prompts.reconnectHorizonLocked(seatId) != null
+                if (horizon != null || mulliganPrompt != null || promptPending || hasProgressed) {
                     return@synchronized publishReconnect(seatId, publication, horizon, mulliganPrompt)
                 }
                 val viewerIndex = publication.outputs.indexOfFirst { it.seatId == seatId }
@@ -163,7 +164,7 @@ internal class MatchLifecycleRuntime(
     private fun publishReconnect(
         seatId: SeatId,
         initial: InitialPublication,
-        horizon: MatchActionWindowRuntime.ReconnectHorizon?,
+        actionHorizon: MatchActionWindowRuntime.ReconnectHorizon?,
         mulliganPrompt: MulliganBridge.PendingPrompt?,
     ): Int {
         owner.ensureOpen()
@@ -192,7 +193,9 @@ internal class MatchLifecycleRuntime(
                 .firstOrNull { it.zoneId == ZoneIds.handOf(seatId.value) }
                 ?.objectInstanceIdsList
                 .orEmpty()
-        val nameInput = owner.interactions.cardNameReconnectHorizon(seatId)
+        // A pending prompt is the innermost decision: the action window that led to it is no longer open.
+        val prompt = owner.prompts.reconnectHorizonLocked(seatId).takeIf { mulliganPrompt == null }
+        val horizon = actionHorizon.takeIf { prompt == null }
         val horizonMessage =
             mulliganPrompt?.let {
                 LifecycleMessageMaterializer.mulliganRequest(
@@ -204,7 +207,7 @@ internal class MatchLifecycleRuntime(
                     handInstanceIds = handInstanceIds,
                     keepRequest = currentKeepRequest,
                 )
-            } ?: nameInput?.decisionMessage ?: horizon?.decisionMessage
+            } ?: prompt?.request ?: horizon?.decisionMessage
         val gsm =
             horizonMessage?.takeIf { it.hasActionsAvailableReq() }?.let {
                 GsmBuilder.embedActions(rebasedFull, it.actionsAvailableReq, GsmFrame.from(rebasedSnapshot), seatId.value)
@@ -245,16 +248,9 @@ internal class MatchLifecycleRuntime(
         owner.cutInstaller.install(
             feed,
             PreparedCut.prepare(prior, planner, messages, transition, closesPlaybackFrame = false),
-            replaces =
-                nameInput?.publishedBatch?.takeIf { batch -> feed.queue.any { it.messages === batch } }
-                    ?: horizon
-                        ?.publishedBatch
-                        ?.takeIf { batch -> feed.queue.any { it.messages === batch } }
-                    ?: currentMulliganBatch
-                        ?.takeIf { batch -> feed.queue.any { it.messages === batch } }
-                        .orEmpty(),
+            replaces = undeliveredDecisionBatch(feed, prompt, horizon),
             onInstalled = {
-                nameInput?.let { owner.interactions.bindCardNameReconnect(it, gameStateId, messages) }
+                prompt?.let { pending -> pending.bindLocked(messages.last(), messages) }
                 horizon?.let { owner.actions.bindReconnectHorizon(it, gameStateId, messages) }
                 if (mulliganPrompt != null) {
                     currentMulliganBatch = messages
@@ -265,6 +261,22 @@ internal class MatchLifecycleRuntime(
         )
         return gameStateId
     }
+
+    /** The still-queued batch carrying the decision a reconnect re-sends, retired in favour of the re-sent copy. */
+    private fun undeliveredDecisionBatch(
+        feed: MatchCutCoordinator.ViewerFeed,
+        prompt: PromptReconnectHorizon?,
+        horizon: MatchActionWindowRuntime.ReconnectHorizon?,
+    ): List<GREToClientMessage> =
+        prompt
+            ?.let { pending -> feed.queue.firstOrNull { batch -> batch.messages.any { it.msgId == pending.request.msgId } } }
+            ?.messages
+            ?: horizon
+                ?.publishedBatch
+                ?.takeIf { batch -> feed.queue.any { it.messages === batch } }
+            ?: currentMulliganBatch
+                ?.takeIf { batch -> feed.queue.any { it.messages === batch } }
+                .orEmpty()
 
     /** Claim the automatic Familiar startup transition once both match seats are connected. */
     fun claimFamiliarStartup(): Boolean =
