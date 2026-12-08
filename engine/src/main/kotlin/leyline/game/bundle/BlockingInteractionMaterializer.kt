@@ -127,6 +127,8 @@ internal class BlockingInteractionMaterializer(
                             .setControllerSeatId(seatId),
                     ).addPersistentAnnotations(replacement)
                     .build()
+            // Every seat receives this GSM; a reconnect's Full state must still hold the pending entry.
+            editor.viewerCursors.replaceAll { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(pending)) }
             val optional = OptionalActionMessage.newBuilder().setSourceId(replacementId.value).build()
             val prompt =
                 Prompt

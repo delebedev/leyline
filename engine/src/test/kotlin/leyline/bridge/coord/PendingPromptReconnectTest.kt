@@ -1,6 +1,8 @@
 package leyline.bridge.coord
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.testkit.SessionTest
@@ -10,6 +12,7 @@ import leyline.tooling.headless.selectNResp
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 
 /** A reconnect while a decision is pending re-sends that request, and its answer still resolves the game. */
@@ -29,9 +32,9 @@ class PendingPromptReconnectTest :
             ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
             """.trimIndent()
 
-        /** Reconnects and returns the re-sent request after checking the resync around it. */
+        /** Reconnects, checks the resync around the re-sent request, and returns its Full state and request. */
         // protocol: Messages.pending-count
-        fun MatchFlowHarness.reconnectResends(isRequest: (GREToClientMessage) -> Boolean): GREToClientMessage {
+        fun MatchFlowHarness.reconnectResync(isRequest: (GREToClientMessage) -> Boolean): Pair<GameStateMessage, GREToClientMessage> {
             val stale = allMessages.last(isRequest)
             val before = allRawMessages.size
             reconnectLocalSeat()
@@ -53,8 +56,11 @@ class PendingPromptReconnectTest :
                 full.pendingMessageCount shouldBe 1
                 resync.drop(fullAt + 1) shouldBe listOf(resent)
             }
-            return resent
+            return full to resent
         }
+
+        fun MatchFlowHarness.reconnectResends(isRequest: (GREToClientMessage) -> Boolean): GREToClientMessage =
+            reconnectResync(isRequest).second
 
         session(
             "Optional action: the shock-land payment is re-sent and accepting it still pays",
@@ -71,7 +77,22 @@ class PendingPromptReconnectTest :
                 ),
             )
             drainSink()
-            reconnectResends { it.hasOptionalActionMessage() }
+            val pending = allMessages.last { it.hasGameStateMessage() }.gameStateMessage
+            val (full, resent) = reconnectResync { it.hasOptionalActionMessage() }
+            // protocol: ReplacementEffect.etb-choice-source
+            // The Full state is the client's whole board, so it keeps the pending entry the
+            // re-sent prompt names: the incoming land and its persistent replacement row.
+            val incomingId =
+                resent.prompt.parametersList
+                    .single()
+                    .numberValue
+            assertSoftly {
+                full.gameObjectsList.map { it.instanceId } shouldContain incomingId
+                full.persistentAnnotationsList shouldContainAll pending.persistentAnnotationsList
+                full.persistentAnnotationsList
+                    .single { it.affectorId == resent.optionalActionMessage.sourceId }
+                    .affectedIdsList shouldBe listOf(incomingId)
+            }
             respondToOptionalAction(true)
             assertSoftly {
                 human.life shouldBe 18
