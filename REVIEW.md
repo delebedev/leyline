@@ -93,6 +93,10 @@ valid review.
   acceptance runner and the timeout path. The PR says which consumers outside
   this repository answer requests automatically (the browser host's journey
   support) and that they need the same default before the change reaches them.
+- **A removed or redefined field.** A change that stops sending a field, or
+  changes what it means, names every reader of it, the browser host's views
+  included, in the PR. A reader the change leaves dead or wrong is a coupled
+  change in that consumer, made before the change reaches it.
 - **Disabled stream invariants.** A test that turns off a
   `ValidatingMessageSink` invariant without saying why that invariant is out of
   scope.
