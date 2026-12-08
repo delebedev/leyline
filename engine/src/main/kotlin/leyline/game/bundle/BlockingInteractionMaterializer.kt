@@ -397,6 +397,9 @@ internal class BlockingInteractionMaterializer(
                     .apply { if (shown) addDiffDeletedInstanceIds(context.promptInstanceId) }
                     .addZones(zoneInfo)
                     .build()
+            editor.viewerCursors.computeIfPresent(
+                SeatId(seatId),
+            ) { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(cleanup)) }
             BundleBuilder.BundleResult(
                 listOf(makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) { it.gameStateMessage = cleanup }),
                 actionGameStateId = link.gsId,

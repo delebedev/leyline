@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.ZoneIds
@@ -139,6 +140,9 @@ class PendingPromptReconnectTest :
             }
             respondToOptionalAction(accept = true)
             human.getZone(ZoneType.Command).cards.map { it.name } shouldContain commander
+            // Once answered, the prompt's exile instance is gone from a later reconnect's board too.
+            val (after, _) = reconnectResync { it.hasActionsAvailableReq() }
+            after.gameObjectsList.map { it.instanceId } shouldNotContain recipientId
         }
 
         session(
