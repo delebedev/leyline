@@ -1,7 +1,6 @@
 package leyline.mechanics.cascade
 
 import io.kotest.matchers.shouldBe
-import leyline.BoardTag
 import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 
@@ -34,8 +33,6 @@ private fun puzzle(
  */
 class GrantedCascadeTest :
     SessionTest({
-
-        tags(BoardTag)
 
         session(
             "Farseek with granted cascade offers the cheaper card and casts it",
