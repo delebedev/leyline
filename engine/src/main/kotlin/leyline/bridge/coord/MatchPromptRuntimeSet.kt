@@ -54,6 +54,14 @@ internal class MatchPromptRuntimeSet(
 
     fun currentOneShotPayCosts(): PublishedOneShotPayCostsInteraction? = oneShotPayCosts.current()
 
+    /** The innermost pending request [seatId] must answer, which a reconnect re-sends. */
+    fun reconnectHorizonLocked(seatId: SeatId): PromptReconnectHorizon? =
+        lifecycle
+            .takeIf { seatId == owner.humanSeat }
+            ?.filterIsInstance<PromptReconnectOwner>()
+            ?.mapNotNull(PromptReconnectOwner::reconnectHorizonLocked)
+            ?.minByOrNull { it.priority }
+
     fun terminate(cause: Throwable) = lifecycle.forEach { it.terminate(cause) }
 
     fun reset() = lifecycle.forEach { it.reset() }

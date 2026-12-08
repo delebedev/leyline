@@ -21,7 +21,8 @@ import java.util.concurrent.TimeoutException
 internal class SettledPromptOwner(
     private val owner: MatchCutCoordinator,
 ) : PromptLifecycle,
-    PromptTerminalCutOwner {
+    PromptTerminalCutOwner,
+    PromptReconnectOwner {
     private val log = LoggerFactory.getLogger(SettledPromptOwner::class.java)
     private val slots = mutableListOf<MountedSlot>()
 
@@ -93,6 +94,9 @@ internal class SettledPromptOwner(
         afterDeliveryCutLookup?.invoke()
         return candidate
     }
+
+    override fun reconnectHorizonLocked(): PromptReconnectHorizon? =
+        slots.mapNotNull(MountedSlot::reconnectHorizonLocked).minByOrNull { it.priority }
 
     internal interface Window<R> {
         val interactionId: String
@@ -249,6 +253,17 @@ internal class SettledPromptOwner(
             return true
         }
 
+        override fun reconnectHorizonLocked(): PromptReconnectHorizon? {
+            val pending = currentLocked() ?: return null
+            val request = awaitedRequest ?: return null
+            return PromptReconnectHorizon(terminalPriority, request) { resent, _ ->
+                check(currentLocked() === pending && awaitedRequest === request) { "Settled prompt changed during reconnect" }
+                retireLocked()
+                correlation = SettledPromptCorrelation(gameStateId = resent.gameStateId, requestMsgId = resent.msgId)
+                awaitedRequest = resent
+            }
+        }
+
         override fun terminateLocked(cause: Throwable) {
             val pending = window
             onTerminateLocked(pending, cause)
@@ -314,6 +329,8 @@ internal class SettledPromptOwner(
         fun admitLocked(message: ClientToGREMessage): SettledPromptAdmission
 
         fun resendLocked(): Boolean
+
+        fun reconnectHorizonLocked(): PromptReconnectHorizon?
 
         fun terminateLocked(cause: Throwable)
 

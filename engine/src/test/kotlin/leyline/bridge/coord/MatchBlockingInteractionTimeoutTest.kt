@@ -191,4 +191,40 @@ class MatchBlockingInteractionTimeoutTest :
 
             returned.get()?.get(blocker) shouldBe 2
         }
+        test("a request re-sent on reconnect restarts the engine's wait for an answer") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val rebound = AtomicReference<Int>()
+            // The first deadline passes; a reconnect re-send before the engine claims it must keep the window open.
+            coordinator.beforeBlockingTimeoutClaim = {
+                if (rebound.get() == null) {
+                    synchronized(coordinator.feedLock) {
+                        val horizon = checkNotNull(coordinator.prompts.reconnectHorizonLocked(SeatId(1)))
+                        val resent =
+                            horizon.request
+                                .toBuilder()
+                                .setMsgId(horizon.request.msgId + 100)
+                                .setGameStateId(horizon.request.gameStateId + 100)
+                                .build()
+                        horizon.bindLocked(resent, listOf(resent))
+                        rebound.set(resent.gameStateId)
+                    }
+                }
+            }
+            val returned = AtomicReference<Int>()
+            val engine = Thread { returned.set(coordinator.awaitNumeric(numeric(board), 1_000)) }.also { it.start() }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (rebound.get() == null && System.nanoTime() < deadline) Thread.onSpinWait()
+            val open = checkNotNull(coordinator.currentBlockingInteraction())
+
+            assertSoftly {
+                open.gameStateId shouldBe rebound.get()
+                coordinator.submitNumericAnswer(open.interactionId, open.gameStateId, 2) shouldBe true
+            }
+            engine.join(3_000)
+            coordinator.beforeBlockingTimeoutClaim = null
+
+            returned.get() shouldBe 2
+        }
     })

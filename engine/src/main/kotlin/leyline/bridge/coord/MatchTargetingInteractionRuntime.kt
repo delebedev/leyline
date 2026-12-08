@@ -25,7 +25,8 @@ import java.util.concurrent.atomic.AtomicLong
 internal class MatchTargetingInteractionRuntime(
     private val owner: MatchCutCoordinator,
 ) : TargetingInteractionRuntime,
-    PromptLifecycle {
+    PromptLifecycle,
+    PromptReconnectOwner {
     internal var beforeInstall: (() -> Unit)? = null
     internal var beforeTimeoutClaim: (() -> Unit)? = null
     internal var afterCommandClaim: (() -> Unit)? = null
@@ -119,6 +120,16 @@ internal class MatchTargetingInteractionRuntime(
         return true
     }
 
+    override fun reconnectHorizonLocked(): PromptReconnectHorizon? {
+        val pending = window?.takeIf { it.exchange.inFlight == null && it.exchange.delivery == null } ?: return null
+        val request = pending.request ?: return null
+        return PromptReconnectHorizon(PromptTerminalPriority.Targeting, request) { resent, _ ->
+            check(window === pending && pending.exchange.inFlight == null) { "Targeting window changed during reconnect" }
+            pending.published = pending.published.copy(gameStateId = resent.gameStateId)
+            pending.request = resent
+        }
+    }
+
     override fun terminate(cause: Throwable) {
         synchronized(owner.feedLock) {
             val pending = window ?: return
@@ -195,6 +206,7 @@ internal class MatchTargetingInteractionRuntime(
                                 replyOf = TargetingCommand::reply,
                             ),
                         published = published,
+                        request = promptRequest(prepared.player.bundle.messages, owner.humanSeat),
                     )
                 window = created
                 created
@@ -281,6 +293,7 @@ internal class MatchTargetingInteractionRuntime(
                 publishPrepared(feed, prior, planner, value)
                 current.published =
                     current.published.copy(gameStateId = checkNotNull(value.bundle.actionGameStateId))
+                current.request = promptRequest(value.bundle.messages, owner.humanSeat)
                 beginDelivery(current, command, completed = false)
                 value
             }

@@ -26,7 +26,8 @@ import java.util.concurrent.atomic.AtomicLong
 internal class MatchManaSourcePaymentRuntime(
     private val owner: MatchCutCoordinator,
 ) : ManaSourcePaymentRuntime,
-    PromptTerminalCutOwner {
+    PromptTerminalCutOwner,
+    PromptReconnectOwner {
     private sealed interface Command {
         val reply: CompletableFuture<ManaSourcePaymentCommandReceipt>
 
@@ -182,6 +183,16 @@ internal class MatchManaSourcePaymentRuntime(
             ?.cut
             ?.let { PromptTerminalCutCandidate(PromptTerminalPriority.ManaSourcePayment, it) }
             .also { afterDeliveryCutLookup?.invoke() }
+
+    override fun reconnectHorizonLocked(): PromptReconnectHorizon? {
+        val pending = window?.takeIf { it.exchange.inFlight == null && it.exchange.delivery == null } ?: return null
+        val request = promptRequest(pending.cut.messages, owner.humanSeat) ?: return null
+        return PromptReconnectHorizon(PromptTerminalPriority.ManaSourcePayment, request) { resent, batch ->
+            check(window === pending && pending.exchange.inFlight == null) { "Mana-source payment changed during reconnect" }
+            pending.published = pending.published.copy(gameStateId = resent.gameStateId)
+            pending.cut = pending.cut.copy(gameStateId = resent.gameStateId, messages = batch, transition = null)
+        }
+    }
 
     override fun terminate(cause: Throwable) {
         synchronized(owner.feedLock) {
