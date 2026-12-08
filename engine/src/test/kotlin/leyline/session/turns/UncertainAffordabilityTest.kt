@@ -179,6 +179,42 @@ class UncertainAffordabilityTest :
                     unsureOffers.getValue("Savannah Lions")
             }
         }
+
+        // North Star's effect: one spell may be paid as though its mana were of any type. Forge asks
+        // about that optional conversion while probing affordability as well as while paying.
+        val northStar =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Grizzly Bears
+            humanbattlefield=North Star;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+            humanlibrary=Mountain;Mountain;Mountain
+            ailibrary=Mountain;Mountain;Mountain
+            """.trimIndent()
+
+        session("an optional mana conversion keeps the spell offered without asking while probing", puzzle = northStar) {
+            check(activateAbility("North Star"))
+            passUntilResolved()
+
+            assertSoftly {
+                offersCast("Grizzly Bears") shouldBe true
+                allMessages.none { it.hasOptionalActionMessage() } shouldBe true
+            }
+        }
+
+        session("an optional mana conversion asks once when paying and pays when accepted", puzzle = northStar) {
+            check(activateAbility("North Star"))
+            passUntilResolved()
+            check(resolveSpell("Grizzly Bears"))
+
+            assertSoftly {
+                allMessages.count { it.hasOptionalActionMessage() } shouldBe 1
+                human.battlefield.card("Grizzly Bears")
+            }
+        }
     })
 
 /** Index of the single rejection telling the player the chosen action could not be paid. */
