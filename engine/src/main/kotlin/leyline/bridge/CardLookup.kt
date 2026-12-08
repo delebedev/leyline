@@ -354,7 +354,10 @@ fun getNonManaActivatedAbilities(
             sourceIds.add(ability.id)
         }
     }
-    for (ability in card.getAllPossibleAbilities(player, false)) {
+    // Turning face up exists only for a face-down permanent. Any other card is not asked: for a spell
+    // on the stack Forge's lookahead would treat the stack as the zone it was cast from.
+    val faceUpAbilities = if (card.isFaceDown && card.isInPlay) card.getAllPossibleAbilities(player, false) else emptyList()
+    for (ability in faceUpAbilities) {
         if (ability.id !in sourceIds && ability.isTurnFaceUp) {
             sourceAbilities.add(ability)
             sourceIds.add(ability.id)
