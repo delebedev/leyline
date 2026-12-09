@@ -107,4 +107,16 @@ class AutomaticManaPaymentTest :
                 human.manaPool.totalMana() shouldBe 0
             }
         }
+
+        val sculptingSteel = PuzzleSource.definitionFromResource("data/puzzles/sculpting-steel-copy.pzl").content
+
+        session("a commander-colour source with no commander is not tapped", puzzle = sculptingSteel) {
+            castSpellByName("Sculpting Steel").shouldBeTrue()
+
+            assertSoftly {
+                human.battlefield.card("Arcane Signet").isTapped shouldBe false
+                human.manaPool.totalMana() shouldBe 0
+            }
+        }
+
     })
