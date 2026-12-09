@@ -3,7 +3,7 @@
 Forge bridge and GRE match-session engine. Native TCP and external in-process hosts feed parsed GRE messages into the transport-neutral runtime; ports and byte framing live outside this module.
 
 - **Forge coupling is structural:** `PlayerController` extends `PlayerControllerHuman`; `ForgeGames` constructs Forge `Match`, `Game`, and `Deck`.
-- **Forge is the engine:** engine translates Forge's answers and keeps no parallel math (payment plans, affordability, cost and rules checks). When Leyline and Forge disagree, read Forge's answer and fix Forge's bug in `forge/`. See `docs/forge-api-concepts.md` §1.
+- **Forge is the engine:** engine translates Forge's answers; new code adds no parallel math (payment plans, affordability, cost and rules checks). When Leyline and Forge disagree, read Forge's answer and fix Forge's bug in `forge/`. Known exceptions, to be removed under #1311: `ActionAutoTapSupport`'s source search, `ManaAffordabilityBound`, and the Kotlin fallbacks in `ActionManaCosts` (two-generic hybrid, life-payable symbols). See `docs/forge-api-concepts.md` §1.
 - **Proto pervasive:** GRE protobuf is the output format, not an anti-corruption boundary.
 
 ## Packages
