@@ -23,6 +23,9 @@ internal fun GameStateMessage.applyDiff(diff: GameStateMessage): GameStateMessag
     val objects = gameObjectsList.associateBy { it.instanceId }.toMutableMap()
     deletedIds.forEach(objects::remove)
     diff.gameObjectsList.forEach { objects[it.instanceId] = it }
+    val persistent = persistentAnnotationsList.associateBy { it.id }.toMutableMap()
+    diff.diffDeletedPersistentAnnotationIdsList.forEach(persistent::remove)
+    diff.persistentAnnotationsList.forEach { persistent[it.id] = it }
     return toBuilder()
         .apply {
             if (diff.hasGameInfo()) gameInfo = diff.gameInfo
@@ -34,6 +37,9 @@ internal fun GameStateMessage.applyDiff(diff: GameStateMessage): GameStateMessag
         .addAllZones(zones.values)
         .clearGameObjects()
         .addAllGameObjects(objects.values)
+        .clearPersistentAnnotations()
+        .addAllPersistentAnnotations(persistent.values)
+        .clearDiffDeletedPersistentAnnotationIds()
         .setType(GameStateType.Full)
         .setGameStateId(diff.gameStateId)
         .clearPrevGameStateId()

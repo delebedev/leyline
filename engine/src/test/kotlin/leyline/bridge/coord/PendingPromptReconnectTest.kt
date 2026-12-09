@@ -1,8 +1,14 @@
 package leyline.bridge.coord
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.performAction
 import leyline.tooling.headless.MatchFlowHarness
@@ -10,6 +16,7 @@ import leyline.tooling.headless.selectNResp
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 
 /** A reconnect while a decision is pending re-sends that request, and its answer still resolves the game. */
@@ -29,9 +36,9 @@ class PendingPromptReconnectTest :
             ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
             """.trimIndent()
 
-        /** Reconnects and returns the re-sent request after checking the resync around it. */
+        /** Reconnects, checks the resync around the re-sent request, and returns its Full state and request. */
         // protocol: Messages.pending-count
-        fun MatchFlowHarness.reconnectResends(isRequest: (GREToClientMessage) -> Boolean): GREToClientMessage {
+        fun MatchFlowHarness.reconnectResync(isRequest: (GREToClientMessage) -> Boolean): Pair<GameStateMessage, GREToClientMessage> {
             val stale = allMessages.last(isRequest)
             val before = allRawMessages.size
             reconnectLocalSeat()
@@ -53,8 +60,11 @@ class PendingPromptReconnectTest :
                 full.pendingMessageCount shouldBe 1
                 resync.drop(fullAt + 1) shouldBe listOf(resent)
             }
-            return resent
+            return full to resent
         }
+
+        fun MatchFlowHarness.reconnectResends(isRequest: (GREToClientMessage) -> Boolean): GREToClientMessage =
+            reconnectResync(isRequest).second
 
         session(
             "Optional action: the shock-land payment is re-sent and accepting it still pays",
@@ -71,12 +81,68 @@ class PendingPromptReconnectTest :
                 ),
             )
             drainSink()
-            reconnectResends { it.hasOptionalActionMessage() }
+            val pending = allMessages.last { it.hasGameStateMessage() }.gameStateMessage
+            val (full, resent) = reconnectResync { it.hasOptionalActionMessage() }
+            // protocol: ReplacementEffect.etb-choice-source
+            // The Full state is the client's whole board, so it keeps the pending entry the
+            // re-sent prompt names: the incoming land and its persistent replacement row.
+            val incomingId =
+                resent.prompt.parametersList
+                    .single()
+                    .numberValue
+            assertSoftly {
+                full.gameObjectsList.map { it.instanceId } shouldContain incomingId
+                full.persistentAnnotationsList shouldContainAll pending.persistentAnnotationsList
+                full.persistentAnnotationsList
+                    .single { it.affectorId == resent.optionalActionMessage.sourceId }
+                    .affectedIdsList shouldBe listOf(incomingId)
+            }
             respondToOptionalAction(true)
             assertSoftly {
                 human.life shouldBe 18
                 human.battlefield.card("Temple Garden").isTapped shouldBe false
             }
+        }
+
+        session(
+            "Optional action: the commander-return choice is re-sent over a Full state that holds the commander",
+            puzzle =
+                """
+                [metadata]
+                Name:Commander Return Reconnect
+                Goal:Reconnect while the exiled commander's return choice is pending.
+                Turns:3
+                Difficulty:Tutorial
+                Description:Arabella is the human commander; Swords to Plowshares exiles it.
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=25
+                AILife=25
+                humanhand=Swords to Plowshares
+                humanbattlefield=Arabella, Abandoned Doll|IsCommander;Plains;Plains
+                humanlibrary=Plains;Plains;Plains;Plains;Plains
+                aibattlefield=Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val commander = "Arabella, Abandoned Doll"
+            holdNextOptionalAction()
+            castSpellByName("Swords to Plowshares").shouldBeTrue()
+            selectTargets(listOf(instanceIdOf(commander, zone = ZoneType.Battlefield)))
+            val (full, resent) = reconnectResync { it.hasOptionalActionMessage() }
+            val recipientId = resent.optionalActionMessage.recipientIdsList.single()
+            // The commander the re-sent prompt names is on the client's board, in exile.
+            assertSoftly {
+                full.gameObjectsList.single { it.instanceId == recipientId }.zoneId shouldBe ZoneIds.EXILE
+                full.zonesList.single { it.zoneId == ZoneIds.EXILE }.objectInstanceIdsList shouldContain recipientId
+            }
+            respondToOptionalAction(accept = true)
+            human.getZone(ZoneType.Command).cards.map { it.name } shouldContain commander
+            // Once answered, the prompt's exile instance is gone from a later reconnect's board too.
+            val (after, _) = reconnectResync { it.hasActionsAvailableReq() }
+            after.gameObjectsList.map { it.instanceId } shouldNotContain recipientId
         }
 
         session(

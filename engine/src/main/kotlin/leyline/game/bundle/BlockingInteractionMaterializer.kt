@@ -127,6 +127,8 @@ internal class BlockingInteractionMaterializer(
                             .setControllerSeatId(seatId),
                     ).addPersistentAnnotations(replacement)
                     .build()
+            // Every seat receives this GSM; a reconnect's Full state must still hold the pending entry.
+            editor.viewerCursors.replaceAll { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(pending)) }
             val optional = OptionalActionMessage.newBuilder().setSourceId(replacementId.value).build()
             val prompt =
                 Prompt
@@ -344,11 +346,14 @@ internal class BlockingInteractionMaterializer(
                 .addParameters(cardIdPromptParameter(recipientId))
                 .build()
         if (moved == null) editor.limboInstanceIds += context.promptInstanceId
+        // Only the deciding seat receives this GSM; its reconnect Full state must still show the commander.
+        val gsm = pending.build()
+        editor.viewerCursors.computeIfPresent(SeatId(seatId)) { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(gsm)) }
         return BundleBuilder.BundleResult(
             stateMessages +
                 listOf(
                     makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                        it.gameStateMessage = pending.build()
+                        it.gameStateMessage = gsm
                     },
                     makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
                         it.optionalActionMessage = optional
@@ -392,6 +397,9 @@ internal class BlockingInteractionMaterializer(
                     .apply { if (shown) addDiffDeletedInstanceIds(context.promptInstanceId) }
                     .addZones(zoneInfo)
                     .build()
+            editor.viewerCursors.computeIfPresent(
+                SeatId(seatId),
+            ) { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(cleanup)) }
             BundleBuilder.BundleResult(
                 listOf(makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) { it.gameStateMessage = cleanup }),
                 actionGameStateId = link.gsId,
