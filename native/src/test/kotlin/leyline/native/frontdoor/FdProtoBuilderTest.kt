@@ -7,6 +7,8 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.native.NativeTag
 
+private val nativeSets = "HOB HOC FRA FRC FDC TRK TRC SDS SPM MAR MSH MSC SOS SOA TMT TMC".split(" ")
+
 class FdProtoBuilderTest :
     FunSpec({
 
@@ -39,7 +41,7 @@ class FdProtoBuilderTest :
                     .lengthDelimitedList
                     .flatMap { UnknownFieldSet.parseFrom(it).getField(3).lengthDelimitedList }
                     .map { it.toStringUtf8() }
-            setCodes shouldContainAll listOf("HOB", "HOC", "FRA", "FRC", "FDC", "TRK", "TRC", "SDS")
+            setCodes shouldContainAll nativeSets
         }
 
         test("buildSetsProto produces valid Any-wrapped proto with sets and groups") {
@@ -73,13 +75,13 @@ class FdProtoBuilderTest :
                             .single()
                             .toStringUtf8()
                     }
-            setCodes shouldContainAll listOf("HOB", "HOC", "FRA", "FRC", "FDC", "TRK", "TRC", "SDS")
+            setCodes shouldContainAll nativeSets
             val filterCodes =
                 UnknownFieldSet
                     .parseFrom(inner.getField(2).lengthDelimitedList.single())
                     .getField(2)
                     .lengthDelimitedList
                     .map { it.toStringUtf8() }
-            filterCodes shouldContainAll listOf("HOB", "HOC", "FRA", "FRC", "FDC", "TRK", "TRC", "SDS")
+            filterCodes shouldContainAll nativeSets
         }
     })

@@ -41,6 +41,46 @@
       "active": 1
     },
     {
+      "code": "MSH",
+      "releaseTs": 1782432000,
+      "active": 1
+    },
+    {
+      "code": "MSC",
+      "releaseTs": 1782432000,
+      "active": 1
+    },
+    {
+      "code": "SOS",
+      "releaseTs": 1776988800,
+      "active": 1
+    },
+    {
+      "code": "SOA",
+      "releaseTs": 1776988800,
+      "active": 1
+    },
+    {
+      "code": "TMT",
+      "releaseTs": 1772755200,
+      "active": 1
+    },
+    {
+      "code": "TMC",
+      "releaseTs": 1772755200,
+      "active": 1
+    },
+    {
+      "code": "SPM",
+      "releaseTs": 1758844800,
+      "active": 1
+    },
+    {
+      "code": "MAR",
+      "releaseTs": 1758844800,
+      "active": 1
+    },
+    {
       "code": "AA4",
       "digitalOnly": 4,
       "releaseTs": 1758616200,
@@ -1249,12 +1289,18 @@
         "FDC",
         "HOB",
         "HOC",
+        "MSH",
+        "MSC",
         "SOS",
+        "SOA",
         "TMT",
+        "TMC",
         "ECL",
         "Y26_ECL",
         "TLE",
         "TLA",
+        "SPM",
+        "MAR",
         "OMB",
         "OM1",
         "EOS",
