@@ -211,7 +211,8 @@ internal class CardPoolPaymentParity(
             val paid =
                 ActionManaCosts.preservingPaymentProbeState(sa, player) {
                     NonInteractiveScope.bestEffort {
-                        val cost = ComputerUtilMana.calculateManaCost(sa.payCosts, sa, player, true, 0, false)
+                        // Quiet: best effort would take the largest Convoke, Improvise or Delve reduction.
+                        val cost = NonInteractiveScope.quiet { ComputerUtilMana.calculateManaCost(sa.payCosts, sa, player, true, 0, false) }
                         if (cost.isPaid) return@bestEffort null
                         player.controller.applyManaToCost(cost, sa, null, null, false)
                     }
@@ -247,7 +248,7 @@ internal class CardPoolPaymentParity(
                 "Orzhov Signet",
                 "Ancient Tomb",
                 "Terrain Generator",
-                "Gavony Township",
+                "Kessig Wolf Run",
                 "Gilded Lotus",
             )
 
@@ -260,7 +261,7 @@ internal class CardPoolPaymentParity(
                 "islands+rocks" to mapOf("Island" to 3, "Sol Ring" to 1, "Arcane Signet" to 1),
                 "elves" to mapOf("Forest" to 1, "Mountain" to 1, "Island" to 1, "Llanowar Elves" to 1),
                 "tomb" to mapOf("Mountain" to 1, "Forest" to 1, "Swamp" to 1, "Terrain Generator" to 1, "Ancient Tomb" to 1),
-                "township" to mapOf("Forest" to 1, "Plains" to 1, "Wastes" to 1, "Gavony Township" to 1),
+                "wolf-run" to mapOf("Forest" to 1, "Mountain" to 1, "Wastes" to 1, "Kessig Wolf Run" to 1),
                 "lotus" to mapOf("Gilded Lotus" to 1, "Forest" to 1, "Island" to 1),
                 "signet" to mapOf("Orzhov Signet" to 1, "Swamp" to 1, "Plains" to 1, "Mountain" to 1, "Island" to 1),
             )
