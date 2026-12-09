@@ -149,6 +149,9 @@ class GameEventCollector(
      */
     private val pendingStackAbilities = PendingStackAbilityRegistry()
 
+    /** Sources whose latest mana activation floated its mana; their payments are [GameEvent.ManaPayment.fromPool]. */
+    private val floatedSources: MutableSet<ForgeCardId> = ConcurrentHashMap.newKeySet()
+
     /** Stack iids for Paradigm copy casts, keyed by Forge SpellAbility id until resolution. */
     private val pendingParadigmCopyStackIids = ConcurrentHashMap<Int, Int>()
 
@@ -228,7 +231,7 @@ class GameEventCollector(
                         ForgeCardId(source.id),
                         mana.color.toInt() and 0xff,
                         abilityGrpId,
-                        fromPool = !producedThisFrame(ForgeCardId(source.id)),
+                        fromPool = ForgeCardId(source.id) in floatedSources,
                     )
                 },
             ),
@@ -286,7 +289,7 @@ class GameEventCollector(
                     color = mp.color().toInt() and 0xFF,
                     abilityGrpId = abilityGrpId,
                     tapsSource = sourceAbility?.payCosts?.hasTapCost() ?: true,
-                    fromPool = !producedThisFrame(sourceCardId),
+                    fromPool = sourceCardId in floatedSources,
                 )
             }
         val realCard = eventSa?.hostCard ?: bridge.findCard(ForgeCardId(card.id))
@@ -1100,14 +1103,15 @@ class GameEventCollector(
         }
     }
 
-    /** Whether [sourceCardId] made mana in the current frame, rather than mana floated earlier. */
-    private fun producedThisFrame(sourceCardId: ForgeCardId): Boolean =
-        frame.any { it is GameEvent.ManaAbilityActivated && it.cardId == sourceCardId }
-
     override fun visit(ev: GameEventManaAbilityActivated) {
         val card = ev.source()
         val seat = seatOf(card.controller) ?: return
-        frame.add(GameEvent.ManaAbilityActivated(ForgeCardId(card.id), seat, ev.produced()))
+        val cardId = ForgeCardId(card.id)
+        // Forge holds a cost-payment entry while any cost is paid, a spell's mana cost included, so
+        // an activation with none open floats its mana for later.
+        val floated = bridge.getGame()?.costPaymentStack?.peek() == null
+        if (floated) floatedSources.add(cardId) else floatedSources.remove(cardId)
+        frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated))
         log.debug("event: ManaAbilityActivated card={} seat={} produced={}", card.name, seat, ev.produced())
     }
 

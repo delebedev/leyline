@@ -3,13 +3,17 @@ package leyline.session.costs
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.ForgeCardId
+import leyline.game.codes.DetailKeys
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.SessionTest
 import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
 import leyline.testkit.after
 import leyline.testkit.annotationsOfType
+import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
@@ -122,19 +126,71 @@ class AutomaticManaPaymentTest :
             }
         }
 
-        session("floated mana pays without a second activation of its source", puzzle = sculptingSteel) {
+        // protocol: Activate_Mana.bracket
+        session("floated mana is reported when it is made and pays with ManaPaid only", puzzle = sculptingSteel) {
             val solRingIid = human.battlefield.iid("Sol Ring")
-            activateMana("Sol Ring").shouldBeTrue()
-            val messages = after { castSpellByName("Sculpting Steel").shouldBeTrue() }.messages
-            val solRingRows = { type: AnnotationType -> messages.annotationsOfType(type).filter { it.affectorId == solRingIid } }
+            val floatMessages = after { activateMana("Sol Ring").shouldBeTrue() }.messages
+            val castMessages = after { castSpellByName("Sculpting Steel").shouldBeTrue() }.messages
+            val bracket =
+                listOf(
+                    AnnotationType.AbilityInstanceCreated,
+                    AnnotationType.TappedUntappedPermanent,
+                    AnnotationType.UserActionTaken,
+                    AnnotationType.AbilityInstanceDeleted,
+                )
+            val floatRows =
+                floatMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { it.typeList.first() in bracket }
 
             assertSoftly {
-                solRingRows(AnnotationType.ManaPaid).size shouldBe 2
-                solRingRows(AnnotationType.AbilityInstanceCreated).size shouldBe 0
-                solRingRows(AnnotationType.AbilityInstanceDeleted).size shouldBe 0
-                messages.annotationsOfType(AnnotationType.TappedUntappedPermanent).count { solRingIid in it.affectedIdsList } shouldBe 0
+                floatRows.map { it.typeList.first() } shouldBe bracket
+                floatRows.first().affectorId shouldBe solRingIid
+                floatRows[1].affectedIdsList shouldBe listOf(solRingIid)
+                castMessages.annotationsOfType(AnnotationType.ManaPaid).count { it.affectorId == solRingIid } shouldBe 2
+                castMessages.annotationsOfType(AnnotationType.AbilityInstanceCreated).count { it.affectorId == solRingIid } shouldBe 0
+                castMessages.annotationsOfType(AnnotationType.TappedUntappedPermanent).count { solRingIid in it.affectedIdsList } shouldBe 0
                 human.battlefield.card("Arcane Signet").isTapped shouldBe false
                 human.manaPool.totalMana() shouldBe 0
+            }
+        }
+
+        session(
+            "mana tapped before an additional cost's prompt is reported with the spell",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Tormenting Voice;Plains;Plains
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val messages =
+                after {
+                    castSpellByName("Tormenting Voice").shouldBeTrue()
+                    val discard = allMessages.last { it.hasSelectNReq() }.selectNReq
+                    respondToSelectN(listOf(discard.idsList.first()))
+                }.messages
+            val tapped =
+                human
+                    .getZone(
+                        ZoneType.Battlefield,
+                    ).cards
+                    .filter { it.isTapped }
+                    .map { bridge.getOrAllocInstanceId(ForgeCardId(it.id)).value }
+
+            assertSoftly {
+                tapped.size shouldBe 2
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).map { it.affectorId } shouldContainAll tapped
+                messages
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .count { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number } shouldBe 2
+                messages.annotationsOfType(AnnotationType.ManaPaid).map { it.affectorId } shouldContainAll tapped
             }
         }
     })

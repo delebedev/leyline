@@ -571,14 +571,16 @@ grouped by family, then by entity.
     battlefield; sends `manaSelections` for every ability that names its
     colors, including single-color ones.
   - Owner: `ActivatedActionEmitter`
-- **`diverges`** — [Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket), mana floated before it pays
-  - Contract: an activation whose mana floats and later pays for a spell is
-    reported by `AbilityInstanceCreated`, the tap and `UserActionTaken` when
-    it is made, and by `ManaPaid` and `AbilityInstanceDeleted` when the mana
-    is spent.
-  - Leyline: reports only the tap when the mana is made, naming an ability
-    instance no `AbilityInstanceCreated` announces; when the floated mana
-    pays, adds only `ManaPaid`, with no second bracket for the source.
+- **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
+  - Contract: when an activation's mana pays for a spell being cast,
+    `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The
+    order of the rows for an activation that only floats mana is an open
+    point on the page.
+  - Leyline: reports a floated activation's whole bracket, including
+    `AbilityInstanceDeleted`, in the frame that makes the mana; the spell
+    that later spends it adds only `ManaPaid`. An activation that floats
+    mana by sacrificing its source (a Treasure) reports no
+    `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`
 
 #### Cast

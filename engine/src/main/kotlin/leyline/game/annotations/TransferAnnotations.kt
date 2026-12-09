@@ -390,6 +390,33 @@ object TransferAnnotations {
         return annotations
     }
 
+    /**
+     * The bracket for an activation that floats its mana: AbilityInstanceCreated, the tap when
+     * [tapsSource], UserActionTaken and AbilityInstanceDeleted. The spell that later spends the
+     * mana adds only its ManaPaid rows ([GameEvent.ManaPayment.fromPool]).
+     */
+    internal fun floatedManaAnnotations(
+        ev: GameEvent.ManaAbilityActivated,
+        tapsSource: Boolean,
+        idResolver: (ForgeCardId) -> InstanceId,
+        manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
+    ): List<AnnotationInfo> {
+        val annotations = mutableListOf<AnnotationInfo>()
+        val sourceIid = idResolver(ev.cardId)
+        val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(ev.cardId))
+        emitManaTap(annotations, manaAbilityIid, sourceIid, ZoneIds.BATTLEFIELD, tapsSource)
+        annotations.add(
+            AnnotationBuilder.userActionTaken(
+                instanceId = manaAbilityIid,
+                seatId = ev.seatId,
+                actionType = ActionType.ActivateMana,
+                abilityGrpId = manaAbilityGrpIdResolver(ev.cardId),
+            ),
+        )
+        annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, sourceIid))
+        return annotations
+    }
+
     internal fun companionPaymentAnnotations(
         event: GameEvent.CompanionToHand,
         idResolver: (ForgeCardId) -> InstanceId,

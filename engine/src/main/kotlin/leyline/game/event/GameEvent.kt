@@ -110,8 +110,10 @@ sealed interface GameEvent {
      * One mana globe spent to pay for a spell. [color] is Forge's colour byte for the mana, not a
      * `ManaColor`; converge reads it as a mask, and `ManaPaid` maps it through `WubrgColorMapping`.
      * [tapsSource] is false when the producing mana ability has no {T} cost. [fromPool] is true
-     * when the mana was made by an activation in an earlier frame (floated mana): that activation
-     * was already published, so the payment adds only its `ManaPaid`.
+     * when the source's latest activation was floated ([ManaAbilityActivated.floated]): that
+     * activation was published when it was made, so the payment adds only its `ManaPaid`. It is
+     * decided per source: once the source is activated again during a payment, all of its
+     * payments count as activated then.
      */
     data class ManaPayment(
         val sourceCardId: ForgeCardId,
@@ -429,11 +431,14 @@ sealed interface GameEvent {
 
     /** A mana ability was activated and produced mana.
      *  Wired from GameEventManaAbilityActivated (fires in AbilityManaPart.produceMana).
-     *  Used to attach mana-ability annotations to Sacrifice zone transfers (Treasure tokens). */
+     *  Used to attach mana-ability annotations to Sacrifice zone transfers (Treasure tokens).
+     *  [floated] is true when no cost was being paid at the time, so the mana went to the pool
+     *  for later; such an activation is reported in its own frame. */
     data class ManaAbilityActivated(
         val cardId: ForgeCardId,
         val seatId: SeatId,
         val produced: String,
+        val floated: Boolean = false,
     ) : GameEvent
 
     /** Counters added or removed on a card (+1/+1, loyalty, poison, stun, etc.). */

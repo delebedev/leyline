@@ -201,6 +201,18 @@ object MechanicAnnotations {
                             GrpId(CompanionAction.ABILITY_GRP_ID),
                         ),
                     )
+                // A sacrificed source (Treasure) is reported with its zone transfer instead.
+                is GameEvent.ManaAbilityActivated ->
+                    if (ev.floated && events.none { it is GameEvent.CardSacrificed && it.cardId == ev.cardId }) {
+                        annotations.addAll(
+                            TransferAnnotations.floatedManaAnnotations(
+                                ev,
+                                tapsSource = events.any { it is GameEvent.CardTapped && it.cardId == ev.cardId && it.tapped },
+                                idResolver,
+                                manaAbilityGrpIdResolver,
+                            ),
+                        )
+                    }
                 is GameEvent.SpellCast -> {
                     annotations.addAll(
                         TransferAnnotations.castSpellEventAnnotations(
