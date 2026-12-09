@@ -82,7 +82,9 @@ families and shuffle-only identity changes remain outside this check.
 
 The default validator also enforces annotation order. `AnnotationOrdering`
 rejects a frame `AnnotationOrderEnforcer` would reorder, which covers
-`AnnotationOrdering.identity-first`. It is stricter than the Contract where
+`AnnotationOrdering.identity-first`, and a frame whose ordering rules
+contradict each other (form a cycle), which the enforcer leaves in its
+original order in live play. It is stricter than the Contract where
 `docs/protocol/implementation.md` lists the enforcer's divergences.
 `PhaseFirst` places a frame's leading phase markers first
 (`AnnotationOrdering.draw-block`). `ResolutionTransferOrdering` keeps each
