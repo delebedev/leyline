@@ -34,11 +34,13 @@ class PriorityActionCandidates internal constructor(
         player: Player,
         isOwnTurn: Boolean = player.game.phaseHandler.playerTurn == player,
     ): Boolean =
-        byCardId.values.any { candidate ->
-            candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
-                candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
-                (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(candidate.card, false, it) } == true) ||
-                (isOwnTurn && candidate.mdfcLandAbility?.canPlay() == true)
+        ActionAvailability.stableTapChecks(player.game) {
+            byCardId.values.any { candidate ->
+                candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
+                    candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
+                    (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(candidate.card, false, it) } == true) ||
+                    (isOwnTurn && candidate.mdfcLandAbility?.canPlay() == true)
+            }
         }
 
     companion object {
@@ -48,8 +50,10 @@ class PriorityActionCandidates internal constructor(
         ): PriorityActionCandidates {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
             return PriorityActionCandidates(
-                candidateCards(game, player).associate { card ->
-                    card.id to buildCandidate(card, player, handIds)
+                ActionAvailability.stableTapChecks(game) {
+                    candidateCards(game, player).associate { card ->
+                        card.id to buildCandidate(card, player, handIds)
+                    }
                 },
             )
         }
@@ -60,12 +64,14 @@ class PriorityActionCandidates internal constructor(
             isOwnTurn: Boolean = game.phaseHandler.playerTurn == player,
         ): Boolean {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
-            return candidateCards(game, player).any { card ->
-                val candidate = buildCandidate(card, player, handIds, includeMana = false)
-                candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
-                    candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
-                    (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(card, false, it) } == true) ||
-                    (isOwnTurn && candidate.mdfcLandAbility?.canPlay() == true)
+            return ActionAvailability.stableTapChecks(game) {
+                candidateCards(game, player).any { card ->
+                    val candidate = buildCandidate(card, player, handIds, includeMana = false)
+                    candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
+                        candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
+                        (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(card, false, it) } == true) ||
+                        (isOwnTurn && candidate.mdfcLandAbility?.canPlay() == true)
+                }
             }
         }
 
