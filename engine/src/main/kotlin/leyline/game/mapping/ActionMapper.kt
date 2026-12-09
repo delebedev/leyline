@@ -560,6 +560,26 @@ object ActionMapper {
                 continue
             }
             val sa = choosePrimaryHandCastAbility(forgeCard, castable)
+            val instanceId = bridge.getOrAllocInstanceId(fid).value
+            // Adventure and Omen faces are offered whether or not the card itself can be cast or paid for.
+            val addLinkedFaceCasts = {
+                addSecondaryFaceCastActions(
+                    forgeCard,
+                    player,
+                    instanceId,
+                    cardSnap.grpId,
+                    cardSnap,
+                    builder,
+                    castable,
+                    accounting,
+                ) { action, index, ability ->
+                    bindOffer(
+                        action,
+                        PlayerAction.CastSpell(fid, index, ability = ability),
+                        spellGrpId = linkedFaceGrpId(snap.boundCards[fid], action.actionType),
+                    )
+                }
+            }
             val choices = AdditionalCostChoices.of(forgeCard, castable, player)
             choices.foldedInHand.forEach { accounting.suppress(it, OfferSuppression.AdditionalCostChoice) }
             if (sa == null) {
@@ -569,7 +589,7 @@ object ActionMapper {
                     bridge = bridge,
                     card = forgeCard,
                     player = player,
-                    instanceId = bridge.getOrAllocInstanceId(fid).value,
+                    instanceId = instanceId,
                     grpId = cardSnap.grpId,
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
                     builder = builder,
@@ -581,13 +601,14 @@ object ActionMapper {
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
+                // Outside the card's own timing, such as an instant Adventure on the opponent's turn.
+                addLinkedFaceCasts()
                 continue
             }
             // The offer shows the printed option and submits one the player can pay; see AdditionalCostChoices.
             val submitted = choices.wayOf(sa)?.submitted ?: sa
             val abilityIndex = castable.indexOfFirst { it === submitted }
             val canPay = canExecute(submitted, player)
-            val instanceId = bridge.getOrAllocInstanceId(fid).value
             val grpId = cardSnap.grpId
             val preferAltCostFirst = castable.any { it.isCastFaceDown }
             val displayedManaCost = displayedHandCastCost(forgeCard, sa, player, snap.boundCards[fid]?.data)
@@ -644,24 +665,7 @@ object ActionMapper {
                         },
                     )
                 }
-                // Adventure / Omen offers are independent of the main face's
-                // payability — emit them even when the main cast is unaffordable.
-                addSecondaryFaceCastActions(
-                    forgeCard,
-                    player,
-                    instanceId,
-                    grpId,
-                    cardSnap,
-                    builder,
-                    castable,
-                    accounting,
-                ) { action, index, ability ->
-                    bindOffer(
-                        action,
-                        PlayerAction.CastSpell(fid, index, ability = ability),
-                        spellGrpId = linkedFaceGrpId(snap.boundCards[fid], action.actionType),
-                    )
-                }
+                addLinkedFaceCasts()
                 continue
             }
 
@@ -701,22 +705,7 @@ object ActionMapper {
                 )
             }
 
-            addSecondaryFaceCastActions(
-                forgeCard,
-                player,
-                instanceId,
-                grpId,
-                cardSnap,
-                builder,
-                castable,
-                accounting,
-            ) { action, index, ability ->
-                bindOffer(
-                    action,
-                    PlayerAction.CastSpell(fid, index, ability = ability),
-                    spellGrpId = linkedFaceGrpId(snap.boundCards[fid], action.actionType),
-                )
-            }
+            addLinkedFaceCasts()
         }
 
         // --- Hand: modal DFC back-face actions (spell and land faces) ---
@@ -899,8 +888,8 @@ object ActionMapper {
         card: Card,
         allCastable: List<SpellAbility>,
     ): SpellAbility? {
-        // Hand special actions (suspend) are not casts of the card.
-        val castable = allCastable.filterNot(::isSuspendHandAction)
+        // Hand special actions (suspend) are not casts of the card, and a linked face has its own action.
+        val castable = allCastable.filterNot { isSuspendHandAction(it) || isLinkedFaceCast(it) }
         castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
         if (!hasAdditionalCostChoice(card)) {
             return castable.firstOrNull()
@@ -1648,8 +1637,9 @@ object ActionMapper {
     /**
      * Emit Adventure / Omen offers for a hand card. Both ride a Secondary
      * state (subtype "Adventure" or "Omen") and are independent of the main
-     * face's payability. Called from both the affordable and unaffordable
-     * main-cast branches so the secondary face surfaces regardless.
+     * face's castability. Called on every hand-cast path (affordable,
+     * unaffordable, and no castable main face, such as an instant face on the
+     * opponent's turn) so the secondary face surfaces regardless.
      *
      * Per-action-type field divergence: CastAdventure carries `grpId =
      * creature face` (the client rejects unknown grpIds on IsPrimaryCard=0
@@ -2092,9 +2082,10 @@ object ActionMapper {
         sa !== primary &&
             sa.isSpell &&
             (sa.alternativeCost != null || sa.keyword != null) &&
-            !sa.isAdventure &&
-            !sa.isOmen &&
-            !isMdfcBackSpell(sa)
+            !isLinkedFaceCast(sa)
+
+    /** A cast of an Adventure or Omen face or a modal double-faced back face, each offered by its own action. */
+    private fun isLinkedFaceCast(sa: SpellAbility): Boolean = sa.isAdventure || sa.isOmen || isMdfcBackSpell(sa)
 
     /** A zone cast: the ability it submits, at [index] of the card's casts, and the option whose cost it shows. */
     private data class ZoneCast(

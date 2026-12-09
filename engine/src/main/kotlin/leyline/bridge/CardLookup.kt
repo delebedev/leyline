@@ -136,7 +136,11 @@ fun getAllCastableAbilities(
     appendRoomDoorSAs(card, player, expanded)
 
     if (!checkTiming) return expanded
-    return expanded.filter { it.canPlay() && it.canCastTiming(player) && passesCastStartChecks(it) }
+    // Timing is judged on the face being cast, as Forge's own cast check does: the instant
+    // Adventure, omen, back face or split half of a card shown as a creature has instant timing.
+    return expanded.filter {
+        it.canPlay() && it.canCastTiming(it.getAlternateHost(it.hostCard) ?: it.hostCard, player) && passesCastStartChecks(it)
+    }
 }
 
 /** A card whose additional cost is a choice of options, such as "discard a card or pay {2}". */
