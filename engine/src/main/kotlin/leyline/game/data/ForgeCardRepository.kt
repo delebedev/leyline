@@ -223,19 +223,19 @@ class ForgeCardRepository private constructor(
                     addFaceKeys(face, "${rules.name}:face:$faceIndex")
                 }
                 rules.tokens.distinct().forEachIndexed { tokenIndex, script ->
-                    val token = StaticData.instance().allTokens.getToken(script) ?: return@forEachIndexed
+                    val token = StaticData.instance().allTokens.getTokenRules(script) ?: return@forEachIndexed
                     add("token:${rules.name}:$tokenIndex:$script")
-                    addFaceKeys(token.rules.mainPart, "${rules.name}:token:$tokenIndex:$script")
+                    addFaceKeys(token.mainPart, "${rules.name}:token:$tokenIndex:$script")
                     add("${rules.name}:token-source:$tokenIndex:$script")
                 }
             }
         }
 
         private fun tokenDefinitionKeys(script: String): List<String> {
-            val token = StaticData.instance().allTokens.getToken(script) ?: return emptyList()
+            val token = StaticData.instance().allTokens.getTokenRules(script) ?: return emptyList()
             return buildList {
                 add("token-script:$script")
-                addFaceKeys(token.rules.mainPart, "token-script:$script")
+                addFaceKeys(token.mainPart, "token-script:$script")
             }
         }
 
@@ -559,16 +559,16 @@ class ForgeCardRepository private constructor(
             rules.tokens
                 .distinct()
                 .mapIndexedNotNull { index, script ->
-                    val token = StaticData.instance().allTokens.getToken(script) ?: return@mapIndexedNotNull null
+                    val token = StaticData.instance().allTokens.getTokenRules(script) ?: return@mapIndexedNotNull null
                     val tokenId = identityId("token:${rules.name}:$index:$script")
                     registerFace(
-                        token.rules.mainPart,
+                        token.mainPart,
                         tokenId,
                         emptyList(),
                         0,
                         "${rules.name}:token:$index:$script",
                     )
-                    val tokenName = token.rules.mainPart.name
+                    val tokenName = token.mainPart.name
                     tokens.getOrPut(tokenName) { mutableSetOf() }.add(tokenId)
                     tokens.getOrPut(tokenName.removeSuffix(" Token")) { mutableSetOf() }.add(tokenId)
                     identityId("${rules.name}:token-source:$index:$script") to tokenId
@@ -853,10 +853,10 @@ class ForgeCardRepository private constructor(
     override fun findTokenGrpIdByScript(script: String): Int? {
         val id = catalogIdentityIds["token-script:$script"] ?: return null
         rows.findByGrpId(id)?.let { return id }
-        val token = StaticData.instance().allTokens.getToken(script) ?: return null
-        registerFace(token.rules.mainPart, id, emptyList(), 0, "token-script:$script")
+        val token = StaticData.instance().allTokens.getTokenRules(script) ?: return null
+        registerFace(token.mainPart, id, emptyList(), 0, "token-script:$script")
         claim(id, "token-script:$script")
-        val name = token.rules.mainPart.name
+        val name = token.mainPart.name
         tokens.getOrPut(name) { mutableSetOf() }.add(id)
         tokens.getOrPut(name.removeSuffix(" Token")) { mutableSetOf() }.add(id)
         return id

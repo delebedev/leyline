@@ -166,6 +166,13 @@ class SimClientDriver(
         } else if (sawTerminalIntermission) {
             completionReason = "terminal-intermission"
         }
+        // Forge reports game over before the runtime has delivered the game-over
+        // messages; wait for them so the log ends at the same message on every run.
+        if (harness.isGameOver()) {
+            runCatching { harness.awaitDeliveredStop() }
+                .onFailure { logger.warn("SimClientDriver: game-over messages not delivered: ${it.message}") }
+            flushNewMessagesToLog()
+        }
         log.flush()
         val histogram =
             harness.allMessages

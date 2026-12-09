@@ -231,8 +231,7 @@ tasks.register<JavaExec>("playProbe") {
 
 // Catalog-load parity: the same fixed-seed games after the desktop-model load and
 // the core-only load, each in its own JVM (both loads are JVM-wide), then a
-// comparison of the frame streams that allows only the order (and so the ids) of
-// annotations Forge creates simultaneously. See leyline.tooling.parity.CatalogParityTool.
+// byte-for-byte comparison of each game's frames. See leyline.tooling.parity.CatalogParityTool.
 val catalogParityDir = layout.buildDirectory.dir("catalog-parity")
 
 fun registerCatalogParity(
@@ -260,9 +259,10 @@ val catalogParityDesktop =
     registerCatalogParity("catalogParityDesktop", "play", "desktop", "{dir}/catalog-index.json", "{dir}/desktop") {
         dependsOn(catalogParityIndex)
     }
-// A second desktop-model run shows what differs between two runs of the same load.
+// A second desktop-model run, in reversed game order, shows what differs between two runs
+// of the same load, including any game that depends on the games its JVM played before it.
 val catalogParityDesktopRepeat =
-    registerCatalogParity("catalogParityDesktopRepeat", "play", "desktop", "{dir}/catalog-index.json", "{dir}/desktop-repeat") {
+    registerCatalogParity("catalogParityDesktopRepeat", "play", "desktop", "{dir}/catalog-index.json", "{dir}/desktop-repeat", "reversed") {
         dependsOn(catalogParityIndex)
         mustRunAfter(catalogParityDesktop)
     }
