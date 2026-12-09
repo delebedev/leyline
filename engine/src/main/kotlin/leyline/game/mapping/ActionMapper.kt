@@ -1637,8 +1637,9 @@ object ActionMapper {
     /**
      * Emit Adventure / Omen offers for a hand card. Both ride a Secondary
      * state (subtype "Adventure" or "Omen") and are independent of the main
-     * face's payability. Called from both the affordable and unaffordable
-     * main-cast branches so the secondary face surfaces regardless.
+     * face's castability. Called on every hand-cast path (affordable,
+     * unaffordable, and no castable main face, such as an instant face on the
+     * opponent's turn) so the secondary face surfaces regardless.
      *
      * Per-action-type field divergence: CastAdventure carries `grpId =
      * creature face` (the client rejects unknown grpIds on IsPrimaryCard=0
