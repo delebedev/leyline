@@ -42,6 +42,16 @@ fun isCommanderVariant(gameType: String): Boolean = gameType.lowercase() in COMM
 object ForgeGames {
     private fun humanLobbyPlayer(name: String = "Human") =
         object : LobbyPlayerHuman(name) {
+            // Forge's default swaps "Human" for the desktop player-name preference, which is empty
+            // here. An empty name breaks keywords built from it, such as protection from a chosen player.
+            override fun createIngamePlayer(
+                game: Game,
+                id: Int,
+            ): Player =
+                Player(name, game, id).also { player ->
+                    player.setFirstController(PlayerControllerHuman(game, player, this))
+                }
+
             override fun createMindSlaveController(
                 master: Player,
                 slave: Player,
