@@ -16,6 +16,10 @@ not supersede the existing `CastRails` descriptor model. Executable action
 lifecycle and source binding are extended by
 [ADR 0010](0010-bind-priority-actions-at-projection-source.md).
 
+This ADR places the cost-support code; it does not make Leyline the owner of
+payment math. Auto-tap solutions and affordability fallbacks are to become
+translations of Forge's answers (`docs/forge-api-concepts.md` §1, #1311).
+
 ## Context
 
 `ActionMapper` maps Forge playability into Arena `Action` protos embedded in
