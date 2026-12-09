@@ -149,7 +149,10 @@ class GameEventCollector(
      */
     private val pendingStackAbilities = PendingStackAbilityRegistry()
 
-    /** Sources whose latest mana activation floated its mana; their payments are [GameEvent.ManaPayment.fromPool]. */
+    /**
+     * Sources whose latest mana was made outside any cost payment (a floated activation, or a
+     * resolving spell or trigger); their payments are [GameEvent.ManaPayment.fromPool].
+     */
     private val floatedSources: MutableSet<ForgeCardId> = ConcurrentHashMap.newKeySet()
 
     /** Stack iids for Paradigm copy casts, keyed by Forge SpellAbility id until resolution. */
@@ -1111,20 +1114,28 @@ class GameEventCollector(
         // a player's activation with none open floats its mana for later. A resolving spell or
         // trigger that adds mana (Dark Ritual, firebending) fires the same event but is no activation.
         val game = bridge.getGame()
-        val floated = game != null && game.costPaymentStack.peek() == null && !game.stack.isResolving
-        if (floated) floatedSources.add(cardId) else floatedSources.remove(cardId)
+        val outsidePayment = game != null && game.costPaymentStack.peek() == null
+        val floated = outsidePayment && !game.stack.isResolving
+        if (outsidePayment) floatedSources.add(cardId) else floatedSources.remove(cardId)
         val abilityGrpId = if (floated) producingAbilityGrpId(cardId) else 0
         frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated, abilityGrpId))
         log.debug("event: ManaAbilityActivated card={} seat={} produced={}", card.name, seat, ev.produced())
     }
 
-    /** The grpId of the mana ability of [cardId] that just made mana, 0 when it cannot be told apart. */
+    /**
+     * The grpId of the mana ability of [cardId] that just made mana: the one whose last mana is in
+     * its controller's pool now (Forge adds those same objects). 0 when none or several qualify.
+     */
     private fun producingAbilityGrpId(cardId: ForgeCardId): Int {
         val card = bridge.findCard(cardId) ?: return 0
+        val pool = card.controller.manaPool.toList()
         val ability =
-            card.manaAbilities.singleOrNull { it.manaPart?.lastManaProduced?.isNotEmpty() == true }
-                ?: card.manaAbilities.singleOrNull()
-                ?: return 0
+            card.manaAbilities.singleOrNull { sa ->
+                sa.manaPart
+                    ?.lastManaProduced
+                    .orEmpty()
+                    .any { made -> pool.any { it === made } }
+            } ?: return 0
         return bridge.resolveAbilityIdentity(card, ability)?.abilityGrpId ?: 0
     }
 

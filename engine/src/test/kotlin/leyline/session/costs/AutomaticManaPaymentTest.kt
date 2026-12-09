@@ -15,8 +15,10 @@ import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
 import leyline.testkit.after
 import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
+import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Which permanents automatic payment taps for a spell's generic cost, and when floated mana pays it instead. */
 class AutomaticManaPaymentTest :
@@ -199,6 +201,59 @@ class AutomaticManaPaymentTest :
                     .annotationsOfType(AnnotationType.UserActionTaken)
                     .count { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number } shouldBe 2
                 messages.annotationsOfType(AnnotationType.ManaPaid).map { it.affectorId } shouldContainAll tapped
+            }
+        }
+
+        session(
+            "floated mana names the ability that made it, not one used earlier",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Sol Ring
+                humanbattlefield=Shivan Reef;Ley Druid
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val reefIid = human.battlefield.iid("Shivan Reef")
+            val offers = {
+                accumulator.actions!!.actionsList.filter { it.actionType == ActionType.ActivateMana && it.instanceId == reefIid }
+            }
+            val isRed = { action: Action -> action.manaPaymentOptionsList.any { o -> o.manaList.any { it.color == ManaColor.Red_afc9 } } }
+            val redOffer = offers().single(isRed)
+            val redIndex = offers().indexOf(redOffer)
+            // Reef's {C} ability pays for Sol Ring, then Ley Druid untaps the Reef.
+            castSpellByName("Sol Ring").shouldBeTrue()
+            passUntilResolved()
+            assertSoftly {
+                human.battlefield.card("Shivan Reef").isTapped shouldBe true
+                human.life shouldBe 20
+            }
+            check(activateAbility("Ley Druid"))
+            check(passUntil(maxPasses = 5) { allMessages.any { it.hasSelectTargetsReq() } })
+            selectTargets(listOf(reefIid))
+            check(passUntil(maxPasses = 5) { !human.battlefield.card("Shivan Reef").isTapped }) { "Ley Druid did not untap the Reef" }
+
+            val floatMessages =
+                after {
+                    activateMana(
+                        "Shivan Reef",
+                        redIndex,
+                        ManaColor.Red_afc9,
+                    ).shouldBeTrue()
+                }.messages
+            val uat =
+                floatMessages
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .single { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number }
+
+            assertSoftly {
+                redOffer.abilityGrpId shouldNotBe 0
+                uat.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe redOffer.abilityGrpId
             }
         }
     })
