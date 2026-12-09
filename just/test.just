@@ -121,15 +121,22 @@ simclient-gate:
 # the games whose logs differ with the first differing message of each.
 # Exit 0: no game differs; 1: a game differs; 2: a run failed.
 # Output: engine/build/seed-diff/{base,head}/ and one log per run.
+# Without <base> it compares against the merge-base of HEAD and origin/main, so a
+# later fetch that moves origin/main does not add that main's changes.
 # Games whose fixed-seed logs differ between <base> and the working tree
 [group('test')]
-seed-diff base="origin/main":
+seed-diff base="":
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
-    sha=$(git rev-parse --verify "{{base}}^{commit}")
-    echo "seed-diff: base {{base}} is $sha; merge-base with HEAD is $(git merge-base "$sha" HEAD)"
-    git merge-base --is-ancestor "$sha" HEAD || echo "seed-diff: warning: $sha is not an ancestor of HEAD, so its own changes count as differences; pass the merge-base to compare this branch alone" >&2
+    if [ -z "{{base}}" ]; then
+        sha=$(git merge-base origin/main HEAD)
+        echo "seed-diff: base is the merge-base of HEAD and origin/main, $sha"
+    else
+        sha=$(git rev-parse --verify "{{base}}^{commit}")
+        echo "seed-diff: base {{base}} is $sha; merge-base with HEAD is $(git merge-base "$sha" HEAD)"
+        git merge-base --is-ancestor "$sha" HEAD || echo "seed-diff: warning: $sha is not an ancestor of HEAD, so its own changes count as differences; pass the merge-base to compare this branch alone" >&2
+    fi
     out="$PWD/engine/build/seed-diff"
     tree="$(mktemp -d "${TMPDIR:-/tmp}/leyline-seed-diff.XXXXXX")/base"
     if [ -d "$out" ]; then trash "$out"; fi

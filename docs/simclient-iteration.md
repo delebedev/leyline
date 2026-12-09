@@ -544,13 +544,15 @@ collector puts them in an order the game defines, and a seeded match draws its
 die roll from its own seed.
 
 `just seed-diff <base>` shows whether a change, such as a refactor, alters
-fixed-seed games. It plays that matrix on `<base>` (default `origin/main`) in
-a temporary worktree and then on the working tree, one after the other, and
-prints each game whose log differs with its first differing message. It exits
-0 when no game differs, 1 when one does and 2 when a run fails. Logs stay under
-`engine/build/seed-diff/`. It prints the commit `<base>` resolves to and warns
-when that commit is not an ancestor of `HEAD`: a moved `origin/main` adds its
-own changes, so pass the branch's merge-base to see this change alone. Run it with no other simclient sweep, Gradle test
+fixed-seed games. It plays that matrix on `<base>` in a temporary worktree and
+then on the working tree, one after the other, and prints each game whose log
+differs with its first differing message. It exits 0 when no game differs, 1
+when one does and 2 when a run fails. Logs stay under `engine/build/seed-diff/`.
+Without `<base>` it compares against the merge-base of `HEAD` and
+`origin/main`, so a fetch that moves `origin/main` adds nothing. With `<base>`
+it prints the commit `<base>` resolves to and warns when that commit is not an
+ancestor of `HEAD`, since that commit's own changes then count as differences.
+Run it with no other simclient sweep, Gradle test
 task or heavy JVM process at the same time; the Forge AI on seat 2 still stops
 its searches on a wall-clock limit.
 
