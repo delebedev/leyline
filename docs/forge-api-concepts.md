@@ -20,7 +20,7 @@ There are three main integration surfaces:
 - Forge `GameEvent`s for facts that happen during engine execution.
 - Snapshot reads of `Game`, `Player`, `Card`, zones, stack, and counters when building protocol state.
 
-Do not duplicate game rules in Kotlin. Ask Forge what is legal or what happened, then translate that result. This covers every computation Forge already makes, not only rules checks: which sources pay a cost, whether a play is affordable, what a cost comes to. When Forge's answer is wrong, fix Forge in `forge/` with a Forge test; a Kotlin second opinion drifts from what Forge executes, and the player sees one thing while Forge does another. Existing exceptions are debt, not precedent: `ActionAutoTapSupport`'s source search, `ManaAffordabilityBound`, and the Kotlin fallbacks in `ActionManaCosts` (two-generic hybrid, life-payable symbols) are to be replaced by Forge's answers under #1311.
+Do not duplicate game rules in Kotlin. Ask Forge what is legal or what happened, then translate that result. This covers every computation Forge already makes, not only rules checks: which sources pay a cost, whether a play is affordable, what a cost comes to. When Forge's answer is wrong, fix Forge in `forge/` with a Forge test; a Kotlin second opinion drifts from what Forge executes, and the player sees one thing while Forge does another. Existing exceptions are debt, not precedent: `ManaAffordabilityBound` and the Kotlin fallbacks in `ActionManaCosts` (two-generic hybrid, life-payable symbols) are to be replaced by Forge's answers under #1311.
 
 ## 2. PlayerController Callbacks
 
