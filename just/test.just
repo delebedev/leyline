@@ -142,18 +142,7 @@ seed-diff base="":
     if [ -d "$out" ]; then trash "$out"; fi
     mkdir -p "$out"
     trap 'git worktree remove --force "$tree" >/dev/null 2>&1 || true; rmdir "$(dirname "$tree")" 2>/dev/null || true' EXIT
-    run() {
-        local dir="$1" name="$2"
-        local decks
-        decks=$(cd "$dir/data/decks" && ls *.txt | sed 's/\.txt$//' | paste -sd, -)
-        echo "seed-diff: playing the matrix on $name"
-        if ! (cd "$dir" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$decks" ./gradlew :engine:simclient --console=plain \
-            --args="--seeds 1 --policy greedy --card-catalog forge --max-turns 20 --continue-on-exception --no-exclude-cards-file --no-offer-diff --out-dir $out/$name") \
-            > "$out/$name.log" 2>&1; then
-            echo "seed-diff: the $name run failed; see $out/$name.log" >&2
-            exit 2
-        fi
-    }
+    run() { echo "seed-diff: playing the matrix on $2"; just _seed-matrix seed-diff "$1" "$out" "$2" file; }
     echo "seed-diff: preparing $sha in $tree"
     git worktree add --detach "$tree" "$sha" > "$out/base-setup.log" 2>&1
     if ! (cd "$tree" && just bootstrap) >> "$out/base-setup.log" 2>&1; then
@@ -176,24 +165,31 @@ seed-history order="reversed":
     set -euo pipefail
     cd "{{project_dir}}"
     case "{{order}}" in reversed|same) ;; *) echo "seed-history: order must be reversed or same" >&2; exit 2 ;; esac
-    second_order() { if [ "{{order}}" = reversed ]; then awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }'; else cat; fi; }
     out="$PWD/engine/build/seed-history"
     if [ -d "$out" ]; then trash "$out"; fi
     mkdir -p "$out"
-    decks=$(cd data/decks && ls *.txt | sed 's/\.txt$//')
-    run() {
-        local name="$1" list="$2"
-        echo "seed-history: playing the matrix ($name run)"
-        if ! SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$list" ./gradlew :engine:simclient --console=plain \
-            --args="--seeds 1 --policy greedy --card-catalog forge --max-turns 20 --continue-on-exception --no-exclude-cards-file --no-offer-diff --out-dir $out/$name" \
-            > "$out/$name.log" 2>&1; then
-            echo "seed-history: the $name run failed; see $out/$name.log" >&2
-            exit 2
-        fi
-    }
-    run first "$(printf '%s\n' "$decks" | paste -sd, -)"
-    run second "$(printf '%s\n' "$decks" | second_order | paste -sd, -)"
+    run() { echo "seed-history: playing the matrix ($1 run)"; just _seed-matrix seed-history "$PWD" "$out" "$1" "$2"; }
+    run first file
+    run second "{{ if order == "reversed" { "reversed" } else { "file" } }}"
     python3 gradle/scripts/seed-diff.py "$out/first" "$out/second"
+
+# One run of the fixed-seed matrix for seed-diff and seed-history: every
+# <dir>/data/decks deck (order=reversed: last first), greedy policy, Forge
+# catalog, seed 1, built from <dir>. Output: <out>/<name>/ and <out>/<name>.log.
+# Exit 2 when the run fails.
+[private]
+_seed-matrix tool dir out name order:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{dir}}"
+    decks=$(cd data/decks && ls *.txt | sed 's/\.txt$//')
+    if [ "{{order}}" = reversed ]; then decks=$(printf '%s\n' "$decks" | awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }'); fi
+    if ! SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(printf '%s\n' "$decks" | paste -sd, -)" ./gradlew :engine:simclient --console=plain \
+        --args="--seeds 1 --policy greedy --card-catalog forge --max-turns 20 --continue-on-exception --no-exclude-cards-file --no-offer-diff --out-dir {{out}}/{{name}}" \
+        > "{{out}}/{{name}}.log" 2>&1; then
+        echo "{{tool}}: the {{name}} run failed; see {{out}}/{{name}}.log" >&2
+        exit 2
+    fi
 
 # strict integration test for slice verification — bypasses gradle's test
 # build cache (which serves stale PASS results when forge jar inputs match
