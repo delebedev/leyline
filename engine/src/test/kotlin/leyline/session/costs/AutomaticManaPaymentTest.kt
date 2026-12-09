@@ -256,4 +256,40 @@ class AutomaticManaPaymentTest :
                 uat.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe redOffer.abilityGrpId
             }
         }
+
+        session(
+            "floated mana names an ability whose mana comes from a sub-ability",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Nyx Lotus|Untapped;Walking Corpse;Vampire Nighthawk
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val lotusIid = human.battlefield.iid("Nyx Lotus")
+            val offer =
+                accumulator.actions!!
+                    .actionsList
+                    .single { it.actionType == ActionType.ActivateMana && it.instanceId == lotusIid }
+            val floatMessages =
+                after {
+                    check(activateMana("Nyx Lotus"))
+                    respondToSelectN(listOf(3))
+                }.messages
+            val uat =
+                floatMessages
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .single { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number }
+
+            assertSoftly {
+                human.manaPool.totalMana() shouldBe 3
+                offer.abilityGrpId shouldNotBe 0
+                uat.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe offer.abilityGrpId
+            }
+        }
     })

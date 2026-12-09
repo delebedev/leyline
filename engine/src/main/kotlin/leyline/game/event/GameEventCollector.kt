@@ -1131,10 +1131,8 @@ class GameEventCollector(
         val pool = card.controller.manaPool.toList()
         val ability =
             card.manaAbilities.singleOrNull { sa ->
-                sa.manaPart
-                    ?.lastManaProduced
-                    .orEmpty()
-                    .any { made -> pool.any { it === made } }
+                // The mana part may sit on a sub-ability (Nyx Lotus: choose a colour, then add mana).
+                sa.allManaParts.any { part -> part.lastManaProduced.any { made -> pool.any { it === made } } }
             } ?: return 0
         return bridge.resolveAbilityIdentity(card, ability)?.abilityGrpId ?: 0
     }
