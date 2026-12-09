@@ -1102,27 +1102,15 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventCardDamaged) {
-        val sourceKind = ev.sourceKind().toLeyline()
-        val sourceCardId = ForgeCardId(ev.source().id)
         frame.add(
             GameEvent.DamageDealtToCard(
-                sourceCardId = sourceCardId,
+                sourceCardId = ForgeCardId(ev.source().id),
                 targetCardId = ForgeCardId(ev.card().id),
                 amount = ev.amount(),
                 deathtouch = ev.type() == GameEventCardDamaged.DamageType.Deathtouch,
-                sourceKind = sourceKind,
-                fromBlocker = sourceKind == DamageSourceKind.Combat && isBlocking(sourceCardId),
+                sourceKind = ev.sourceKind().toLeyline(),
             ),
         )
-    }
-
-    private fun isBlocking(cardId: ForgeCardId): Boolean {
-        val card = bridge.findCard(cardId) ?: return false
-        return bridge
-            .getGame()
-            ?.phaseHandler
-            ?.combat
-            ?.isBlocking(card) == true
     }
 
     override fun visit(ev: GameEventPlayerDamaged) {
