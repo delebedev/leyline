@@ -109,13 +109,16 @@ sealed interface GameEvent {
     /**
      * One mana globe spent to pay for a spell. [color] is Forge's colour byte for the mana, not a
      * `ManaColor`; converge reads it as a mask, and `ManaPaid` maps it through `WubrgColorMapping`.
-     * [tapsSource] is false when the producing mana ability has no {T} cost.
+     * [tapsSource] is false when the producing mana ability has no {T} cost. [fromPool] is true
+     * when the mana was made by an activation in an earlier frame (floated mana): that activation
+     * was already published, so the payment adds only its `ManaPaid`.
      */
     data class ManaPayment(
         val sourceCardId: ForgeCardId,
         val color: Int,
         val abilityGrpId: Int = 0,
         val tapsSource: Boolean = true,
+        val fromPool: Boolean = false,
     )
 
     /** A spell or ability was cast (hand/battlefield → stack).

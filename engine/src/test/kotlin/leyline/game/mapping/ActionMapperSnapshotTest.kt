@@ -20,14 +20,12 @@ import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.game.annotations.TransferAnnotations
-import leyline.game.codes.DetailKeys
 import leyline.game.event.GameEvent
 import leyline.game.snapshot.ManaSnapshotCapture
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.AbilityRegistry
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
-import leyline.testkit.detailInt
 import leyline.testkit.haveManaCost
 import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.*
@@ -312,15 +310,12 @@ class ActionMapperSnapshotTest :
                     manaAbilityGrpIdResolver = { GrpId(0) },
                     stackInstanceResolver = { null },
                 )
-            val paymentAction =
-                annotations.single {
-                    AnnotationType.UserActionTaken in it.typeList &&
-                        it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number
-                }
             assertSoftly {
                 event.manaPayments.single().sourceCardId shouldBe ForgeCardId(recipientId)
                 event.manaPayments.single().abilityGrpId shouldBe manaAction.abilityGrpId
-                paymentAction.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe manaAction.abilityGrpId
+                // The mana was made in an earlier frame, so the payment opens no second activation.
+                event.manaPayments.single().fromPool shouldBe true
+                annotations.map { it.typeList.first() } shouldBe listOf(AnnotationType.ManaPaid, AnnotationType.UserActionTaken)
                 annotations.single { AnnotationType.ManaPaid in it.typeList }.affectorId shouldBe iid
                 human.manaPool.totalMana() shouldBe 0
             }

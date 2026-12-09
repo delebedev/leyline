@@ -8,7 +8,10 @@ import io.kotest.matchers.shouldBe
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.SessionTest
 import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
+import leyline.testkit.after
+import leyline.testkit.annotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /** Which permanents automatic payment taps for a spell's generic cost, and when floated mana pays it instead. */
 class AutomaticManaPaymentTest :
@@ -119,4 +122,19 @@ class AutomaticManaPaymentTest :
             }
         }
 
+        session("floated mana pays without a second activation of its source", puzzle = sculptingSteel) {
+            val solRingIid = human.battlefield.iid("Sol Ring")
+            activateMana("Sol Ring").shouldBeTrue()
+            val messages = after { castSpellByName("Sculpting Steel").shouldBeTrue() }.messages
+            val solRingRows = { type: AnnotationType -> messages.annotationsOfType(type).filter { it.affectorId == solRingIid } }
+
+            assertSoftly {
+                solRingRows(AnnotationType.ManaPaid).size shouldBe 2
+                solRingRows(AnnotationType.AbilityInstanceCreated).size shouldBe 0
+                solRingRows(AnnotationType.AbilityInstanceDeleted).size shouldBe 0
+                messages.annotationsOfType(AnnotationType.TappedUntappedPermanent).count { solRingIid in it.affectedIdsList } shouldBe 0
+                human.battlefield.card("Arcane Signet").isTapped shouldBe false
+                human.manaPool.totalMana() shouldBe 0
+            }
+        }
     })

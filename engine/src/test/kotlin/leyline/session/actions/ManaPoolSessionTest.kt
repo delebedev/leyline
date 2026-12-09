@@ -217,8 +217,6 @@ class ManaPoolSessionTest :
         ) {
             human.battlefield.card("Llanowar Elves").setSickness(false)
 
-            activateMana("Mountain").shouldBeTrue()
-            activateMana("Llanowar Elves").shouldBeTrue()
             val messages = after { castSpellByName("Grizzly Bears").shouldBeTrue() }.messages
             val manaActions =
                 messages

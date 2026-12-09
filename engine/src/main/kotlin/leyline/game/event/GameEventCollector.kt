@@ -224,7 +224,12 @@ class GameEventCollector(
                         sourceAbility?.let {
                             bridge.resolveAbilityIdentity(source, it)?.abilityGrpId
                         } ?: 0
-                    GameEvent.ManaPayment(ForgeCardId(source.id), mana.color.toInt() and 0xff, abilityGrpId)
+                    GameEvent.ManaPayment(
+                        ForgeCardId(source.id),
+                        mana.color.toInt() and 0xff,
+                        abilityGrpId,
+                        fromPool = !producedThisFrame(ForgeCardId(source.id)),
+                    )
                 },
             ),
         )
@@ -281,6 +286,7 @@ class GameEventCollector(
                     color = mp.color().toInt() and 0xFF,
                     abilityGrpId = abilityGrpId,
                     tapsSource = sourceAbility?.payCosts?.hasTapCost() ?: true,
+                    fromPool = !producedThisFrame(sourceCardId),
                 )
             }
         val realCard = eventSa?.hostCard ?: bridge.findCard(ForgeCardId(card.id))
@@ -1093,6 +1099,10 @@ class GameEventCollector(
             rootAbilityId
         }
     }
+
+    /** Whether [sourceCardId] made mana in the current frame, rather than mana floated earlier. */
+    private fun producedThisFrame(sourceCardId: ForgeCardId): Boolean =
+        frame.any { it is GameEvent.ManaAbilityActivated && it.cardId == sourceCardId }
 
     override fun visit(ev: GameEventManaAbilityActivated) {
         val card = ev.source()
