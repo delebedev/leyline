@@ -6,8 +6,8 @@
 # Failure modes:
 #   WIN = the human survives to the next upkeep; the puzzle is a fixed state for the simclient gate.
 #   The gate compares each published priority window with Forge's ability enumeration. This state
-#   reaches the Adventure offer difference on every run, so its known-gaps line cannot go stale
-#   through opponent timing.
+#   publishes a window on the opponent's turn with Ardenvale Fealty castable, so the gate reports an
+#   unlisted offer difference if the instant Adventure stops being offered off-turn.
 # Card roles:
 #   Virtue of Loyalty - card whose Adventure, Ardenvale Fealty, is an instant.
 #   Raise the Alarm - instant that makes the off-turn window executable.
