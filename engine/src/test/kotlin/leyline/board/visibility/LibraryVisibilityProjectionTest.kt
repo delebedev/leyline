@@ -188,6 +188,28 @@ class LibraryVisibilityProjectionTest :
             }
         }
 
+        test("a look at a library shuffled in the same frame sends no looked-at card") {
+            val board = startPuzzleAtMain1(PLAIN_LIBRARY_PUZZLE)
+            val top =
+                board.human
+                    .getZone(ZoneType.Library)
+                    .cards
+                    .first()
+            val snapshot = capture(board)
+            val lookThenShuffle =
+                FrameEventLog(
+                    listOf(
+                        GameEvent.CardsRevealed(listOf(ForgeCardId(top.id)), SeatId(1), SeatId(1), RevealZone.LIBRARY),
+                        GameEvent.LibraryShuffled(SeatId(1)),
+                    ),
+                )
+
+            project(board, snapshot, viewingSeatId = 1, previousSnapshot = snapshot, events = lookThenShuffle)
+                .gameObjectsList
+                .filter { it.zoneId == ZoneIds.P1_LIBRARY && it.grpId != 0 }
+                .shouldBeEmpty()
+        }
+
         test("an opponent's look at their own library stays hidden from the other seat") {
             val board = startPuzzleAtMain1(PLAIN_LIBRARY_PUZZLE)
             val aiTop =

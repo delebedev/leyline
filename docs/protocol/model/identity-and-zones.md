@@ -99,11 +99,10 @@ object is itself a reveal, so neither needs one of these cases. A seat's own
 library is also hidden from it, but the cases above, and the check that
 enforces them, cover only zones that belong to another seat.
 
-When an effect has a player look at cards in their own library, as "look at
-the top card of your library", the state that publishes the look sends each
-looked-at card to that player as a `Private` object in the library with the
-player in `viewers`. The decision that follows, such as whether to reveal the
-card, names an object the player already holds.
+When a player looks at the top card of their own library and then decides
+whether to reveal it, the card reaches that player as a `Private` object in
+their library with the player in `viewers`, before the decision. The request
+then names an object the player already holds.
 
 ## Instance identity over time
 
@@ -166,6 +165,9 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
 ## Open points
 
 - What does `Deceptive` visibility project, and on which objects?
+- Do other looks at a player's own library, such as a look at several cards
+  or a look followed by a choice other than a reveal, send the looked-at
+  cards as `Private` library objects too?
 - Does any GSM carry a `ZoneInfo` for PhasedOut, or is `12` only an object's
   `zoneId`?
 - In what order do Graveyard and Exile list their members?

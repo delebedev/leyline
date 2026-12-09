@@ -277,12 +277,16 @@ object StateMapper {
                 ?.toSet()
                 .orEmpty()
         // Cards an effect has their owner look at in their own library ("look at the top card"):
-        // sent privately in this state to that seat's view only, before any prompt that names them.
+        // sent privately in this state, before any prompt that names them. The objects' viewers
+        // keep them out of other seats' views (Draft.forViewer). A library shuffled in this frame
+        // is skipped: reveal records carry no order against the shuffle, and its new ids must not
+        // be paired with card identity.
+        val shuffledSeats = eventsMutable.filterIsInstance<GameEvent.LibraryShuffled>().mapTo(mutableSetOf()) { it.seatId }
         val lookedAtLibraryCards =
             eventsMutable
                 .filterIsInstance<GameEvent.CardsRevealed>()
                 .filter { it.viewerSeatId == it.ownerSeatId && it.sourceZone == RevealZone.LIBRARY }
-                .filter { viewingSeatId == 0 || it.viewerSeatId.value == viewingSeatId }
+                .filterNot { it.ownerSeatId in shuffledSeats }
                 .flatMapTo(mutableSetOf()) { it.cardIds }
 
         // Player 1 zones
