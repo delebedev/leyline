@@ -13,6 +13,8 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.coord.resolveActionOffer
 import leyline.bridge.handoff.ActionResponseKey
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.GrpIdResolver
 import leyline.game.snapshot.GsmSnapshot
@@ -158,7 +160,15 @@ class TreasureTokenTest :
             }
         }
 
-        session("full treasure token flow: cast Innkeeper, ETB treasure, bolt for lethal", puzzle = puzzleText) {
+        session(
+            "full treasure token flow: cast Innkeeper, ETB treasure, bolt for lethal",
+            puzzle = puzzleText,
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1323: a Treasure payment frame's ordering rules form a cycle",
+                    InvariantCheck.AnnotationOrdering,
+                ),
+        ) {
             // --- Preconditions ---
             assertSoftly {
                 "Prosperous Innkeeper" should beInHandOf(human)

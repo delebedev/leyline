@@ -5,6 +5,8 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -49,6 +51,11 @@ class RestrictedAlternativeCostTest :
         session(
             "with only Treasures the alternative is offered and paid with Treasure mana",
             puzzle = board("T:c_a_treasure_sac;T:c_a_treasure_sac"),
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1323: a Treasure payment frame's ordering rules form a cycle",
+                    InvariantCheck.AnnotationOrdering,
+                ),
         ) {
             val alternative = rhoxCasts().single { it.alternativeGrpId != 0 }
 
