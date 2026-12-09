@@ -186,10 +186,11 @@ internal object ActionManaCosts {
         }
     }
 
-    internal fun affordabilityProbe(
-        probe: () -> Boolean,
-        fallback: () -> Boolean,
-    ): Boolean =
+    /** Runs a Forge payment probe; a Forge exception gives [fallback], a strict prompt refusal still throws. */
+    internal fun <T> affordabilityProbe(
+        probe: () -> T,
+        fallback: () -> T,
+    ): T =
         try {
             probe()
         } catch (refusal: StrictPromptRefusalException) {

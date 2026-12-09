@@ -211,24 +211,26 @@ class CostPaymentCoordinator(
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
         val lifePayment = applyHybridManaChoices(toPay) + payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, effect)
         if (lifePayment.amount > 0 && !player.canPayLife(lifePayment.amount, false, ability)) return false
-        val previousPolicy = ability.getParam("AIPhyrexianPayment")
-        if (lifePayment.explicit) ability.putParam("AIPhyrexianPayment", "Never")
-        return try {
-            val paid = payAutomaticMana(toPay, ability, matrix, effect)
-            if (paid && lifePayment.amount > 0) {
-                if (!player.payLife(lifePayment.amount, ability, false)) return false
-                repeat(lifePayment.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
-            }
-            paid
-        } finally {
-            if (lifePayment.explicit) {
-                if (previousPolicy == null) {
-                    ability.removeParam("AIPhyrexianPayment")
-                } else {
-                    ability.putParam("AIPhyrexianPayment", previousPolicy)
-                }
-            }
+        return if (lifePayment.explicit) {
+            ActionManaCosts.withoutPhyrexianLife(ability) { payManaThenLife(toPay, ability, matrix, effect, lifePayment) }
+        } else {
+            payManaThenLife(toPay, ability, matrix, effect, lifePayment)
         }
+    }
+
+    private fun payManaThenLife(
+        toPay: ManaCostBeingPaid,
+        ability: SpellAbility,
+        matrix: ManaConversionMatrix?,
+        effect: Boolean,
+        lifePayment: LifePayment,
+    ): Boolean {
+        val paid = payAutomaticMana(toPay, ability, matrix, effect)
+        if (paid && lifePayment.amount > 0) {
+            if (!player.payLife(lifePayment.amount, ability, false)) return false
+            repeat(lifePayment.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
+        }
+        return paid
     }
 
     private fun payAutomaticMana(

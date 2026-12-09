@@ -127,15 +127,10 @@ hide orchestration.
 
 Implemented as `ActionAutoTapSupport` behind `ActionBuildContext`.
 
-It may own:
-
-- Auto-tap source collection.
-- Greedy auto-tap solution construction.
-- Two-generic hybrid auto-tap fallback.
-- `ManaSource` if it remains auto-tap-local.
-
-It must preserve snow specs, predictive mana ids, ability ids, and exact source
-selection behavior.
+It translates Forge's payment plan (`ComputerUtilMana.getManaPaymentPlan`) for
+the displayed cost into an `AutoTapSolution`: instance ids, ability grpIds,
+predictive mana ids from 10 and snow specs. It owns no source or colour choice
+of its own; a wrong source in the solution is a fault in Forge's plan.
 
 ### Activated Action Emitter
 
@@ -207,8 +202,9 @@ Mana-cost display must remain unchanged for payment-source reducers: Convoke and
 Improvise display printed costs where the client needs payment-source reducers
 instead of reduced costs.
 
-Auto-tap solution behavior must remain unchanged, including snow specs and
-two-generic hybrid fallback.
+Auto-tap solution behavior must remain unchanged by the split, including snow
+specs. (Later superseded: the solution is now a translation of Forge's payment
+plan; see Auto-Tap Support.)
 
 `computeEffectiveCost` must preserve its temporary mutation/restore behavior:
 the original activating player is restored, and commander `castFrom` seeding is

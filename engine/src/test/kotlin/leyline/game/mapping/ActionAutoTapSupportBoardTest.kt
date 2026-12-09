@@ -1,5 +1,8 @@
 package leyline.game.mapping
 
+import forge.card.mana.ManaCost
+import forge.card.mana.ManaCostParser
+import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -7,7 +10,9 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.GrpId
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.GameBridge
 import leyline.testkit.BoardTest
@@ -161,6 +166,23 @@ class ActionAutoTapSupportBoardTest :
                 .autoTapSolution.autoTapActionsList
                 .map { it.instanceId }
                 .sorted() shouldBe lands.sorted()
+        }
+
+        test("a payment plan Forge throws on gives no solution, not a failed offer") {
+            val (b, game, _) = startWithBoard { _, human, _ -> addCard("Forest", human) }
+            val forest =
+                game.humanPlayer
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .single()
+            // Forge's payment reads isOffering() first.
+            val throwing =
+                object : SpellAbility.EmptySa(forest, game.humanPlayer) {
+                    override fun isOffering(): Boolean = error("Forge fault")
+                }
+            val context =
+                ActionBuildContext(game.humanPlayer, { b.getOrAllocInstanceId(it) }, { GrpId(0) }, { null }, { _, _ -> null })
+            ActionAutoTapSupport.build(throwing, ManaCost(ManaCostParser("G")), context).shouldBeNull()
         }
     })
 
