@@ -99,6 +99,12 @@ object is itself a reveal, so neither needs one of these cases. A seat's own
 library is also hidden from it, but the cases above, and the check that
 enforces them, cover only zones that belong to another seat.
 
+When an effect has a player look at cards in their own library, as "look at
+the top card of your library", the state that publishes the look sends each
+looked-at card to that player as a `Private` object in the library with the
+player in `viewers`. The decision that follows, such as whether to reveal the
+card, names an object the player already holds.
+
 ## Instance identity over time
 
 A game object's instance ID names one lifetime in one zone. Moving the object
@@ -138,6 +144,11 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
 - <a id="IdentityAndZones.private-viewers"></a>**IdentityAndZones.private-viewers.**
   A game object with `visibility` `Private` `MUST` list the recipient in its
   `viewers`.
+- <a id="IdentityAndZones.own-library-look"></a>**IdentityAndZones.own-library-look.**
+  *(provisional)* When a player looks at the top card of their own library
+  before deciding whether to reveal it, a GSM sent to that player before the
+  decision's request `MUST` carry that card in their Library with `visibility`
+  `Private`, its card identity, and the player in `viewers`.
 - <a id="IdentityAndZones.limbo-retires"></a>**IdentityAndZones.limbo-retires.**
   When `ObjectIdChanged` replaces an object's ID, the old ID `MUST` appear in
   the Limbo zone's `objectInstanceIds`, with no `ZoneTransfer` for the
