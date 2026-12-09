@@ -37,28 +37,34 @@ object ZoneMoveLedger {
     fun fold(
         moves: List<ZoneMove>,
         events: List<GameEvent>,
-    ): List<ZoneMoveIntent> =
-        moves.sortedBy { it.order }.map { move ->
-            val eventBacked = move.cause != null || hasSpecificOperationEvent(move, events)
+    ): List<ZoneMoveIntent> {
+        // one pass over the events: a batch that moves many cards would otherwise rescan them per move
+        val eventsByCard = events.groupBy { it.cardIdOrNull() }
+        val resolutions = events.filterIsInstance<GameEvent.SpellResolved>()
+        return moves.sortedBy { it.order }.map { move ->
+            val cardEvents = eventsByCard[move.cardId].orEmpty()
+            val eventBacked = move.cause != null || hasSpecificOperationEvent(move, cardEvents)
             ZoneMoveIntent(
                 move = move,
-                category = category(move, events),
-                sourceCardId = move.cause?.sourceCardId ?: sourceFromSpecificEvent(move, events),
+                category = category(move, cardEvents, resolutions),
+                sourceCardId = move.cause?.sourceCardId ?: sourceFromSpecificEvent(move, cardEvents),
                 sourceAbilityForgeId = move.cause?.abilityForgeId ?: 0,
                 rootAbilityForgeId = move.cause?.rootAbilityForgeId ?: 0,
                 stackAbilityForgeId = move.cause?.stackAbilityForgeId ?: 0,
                 origin = if (eventBacked) TransferPlanOrigin.Event else TransferPlanOrigin.SnapshotFallback,
             )
         }
+    }
 
+    /** [events] are the move's card's own events; [resolutions] every resolution in the batch. */
     @Suppress("CyclomaticComplexMethod")
     private fun category(
         move: ZoneMove,
         events: List<GameEvent>,
+        resolutions: List<GameEvent.SpellResolved>,
     ): TransferCategory {
         val cardId = move.cardId
         val cast = events.filterIsInstance<GameEvent.SpellCast>().firstOrNull { it.cardId == cardId }
-        val resolutions = events.filterIsInstance<GameEvent.SpellResolved>()
         val resolved = resolutions.firstOrNull { it.cardId == cardId }
         val warpResolution =
             move.cause?.let { cause ->
