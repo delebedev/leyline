@@ -256,7 +256,13 @@
       "FDC",
       "TRK",
       "TRC",
-      "SDS"
+      "SDS",
+      "SPM",
+      "MAR",
+      "MSH",
+      "MSC",
+      "SOA",
+      "TMC"
     ]
   },
   "formats": [
