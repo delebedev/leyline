@@ -556,6 +556,17 @@ Run it with no other simclient sweep, Gradle test
 task or heavy JVM process at the same time; the Forge AI on seat 2 still stops
 its searches on a wall-clock limit.
 
+`just seed-history` shows whether a seeded game depends on the games its JVM
+played before it, for example through a process-wide cache that draws from the
+running game's random stream when it fills. It plays the same matrix on the
+working tree twice, each run in its own JVM: first in file order, then in
+reversed order, and prints each game whose log differs. `just seed-history
+same` plays file order both times, which shows what differs between two runs
+regardless of order. Exit codes match `seed-diff`; logs stay under
+`engine/build/seed-history/`, and the same caution about other heavy work
+applies. `just catalog-parity` makes the same check on its ten games in CI: its
+repeat run plays them in reversed order.
+
 ### Open work
 
 The same seed and inputs should play the same game at any machine load:

@@ -164,6 +164,37 @@ seed-diff base="":
     run "$PWD" head
     python3 gradle/scripts/seed-diff.py "$out/base" "$out/head"
 
+# Plays the seed-diff matrix on the working tree twice, each run in a fresh JVM:
+# in file order, then in reversed order (order=same: file order again), and lists
+# the games whose logs differ. A seeded game must not depend on the games its JVM
+# played before it, so neither order changes any game.
+# Exit 0: no game differs; 1: a game differs; 2: a run failed.
+# Output: engine/build/seed-history/{first,second}/ and one log per run.
+[group('test')]
+seed-history order="reversed":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{project_dir}}"
+    case "{{order}}" in reversed|same) ;; *) echo "seed-history: order must be reversed or same" >&2; exit 2 ;; esac
+    second_order() { if [ "{{order}}" = reversed ]; then awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }'; else cat; fi; }
+    out="$PWD/engine/build/seed-history"
+    if [ -d "$out" ]; then trash "$out"; fi
+    mkdir -p "$out"
+    decks=$(cd data/decks && ls *.txt | sed 's/\.txt$//')
+    run() {
+        local name="$1" list="$2"
+        echo "seed-history: playing the matrix ($name run)"
+        if ! SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$list" ./gradlew :engine:simclient --console=plain \
+            --args="--seeds 1 --policy greedy --card-catalog forge --max-turns 20 --continue-on-exception --no-exclude-cards-file --no-offer-diff --out-dir $out/$name" \
+            > "$out/$name.log" 2>&1; then
+            echo "seed-history: the $name run failed; see $out/$name.log" >&2
+            exit 2
+        fi
+    }
+    run first "$(printf '%s\n' "$decks" | paste -sd, -)"
+    run second "$(printf '%s\n' "$decks" | second_order | paste -sd, -)"
+    python3 gradle/scripts/seed-diff.py "$out/first" "$out/second"
+
 # strict integration test for slice verification — bypasses gradle's test
 # build cache (which serves stale PASS results when forge jar inputs match
 # a prior cached run, hiding regressions across forge submodule pointer

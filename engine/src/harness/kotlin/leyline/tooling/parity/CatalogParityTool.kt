@@ -19,12 +19,13 @@ import kotlin.system.exitProcess
  *
  * ```
  * index <file>                     write the catalog identity index (desktop-model load)
- * play <desktop|core> <index> <dir>  play [GAMES] and write one frame file per game
+ * play <desktop|core> <index> <dir> [reversed]  play [GAMES] in order (or reversed) and write one frame file per game
  * compare <dirA> <dirB>...         compare dirA with each later directory; exit 1 on a difference
  * ```
  *
  * Both `play` loads read cards lazily and resolve identities through the index,
- * as an embedding host does.
+ * as an embedding host does. A seeded game must not depend on the games its JVM
+ * played before it, so a `reversed` run must give the same frames per game.
  */
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
@@ -33,9 +34,9 @@ fun main(args: Array<String>) {
             val index = File(args[1]).absoluteFile.also { it.parentFile.mkdirs() }
             ForgeCardRepository.writeCatalogIndex(index.toPath(), INDEX_DIGEST)
         }
-        "play" -> play(args[1], File(args[2]), File(args[3]))
+        "play" -> play(args[1], File(args[2]), File(args[3]), reversed = args.getOrNull(4) == "reversed")
         "compare" -> if (!args.drop(2).map { compare(File(args[1]), File(it)) }.all { it }) exitProcess(1)
-        else -> error("usage: index <file> | play <desktop|core> <index> <dir> | compare <dirA> <dirB>...")
+        else -> error("usage: index <file> | play <desktop|core> <index> <dir> [reversed] | compare <dirA> <dirB>...")
     }
     exitProcess(0)
 }
@@ -68,6 +69,7 @@ private fun play(
     load: String,
     index: File,
     out: File,
+    reversed: Boolean,
 ) {
     when (load) {
         "desktop" -> GameBootstrap.initializeCardDatabase(quiet = true, lazyCards = true)
@@ -76,7 +78,7 @@ private fun play(
     }
     val games = ParityGames(ForgeCardRepository.open(index.toPath(), INDEX_DIGEST), File("").absoluteFile)
     out.mkdirs()
-    for (game in GAMES) {
+    for (game in if (reversed) GAMES.reversed() else GAMES) {
         val started = System.currentTimeMillis()
         val run = games.play(game)
         DataOutputStream(File(out, "${game.name}.frames").outputStream().buffered()).use { stream ->
