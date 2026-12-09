@@ -250,7 +250,8 @@ class InvariantChecker(
         if (gsm.type == GameStateType.Diff && gsm.update != GameStateUpdate.Undo) accumulator.turnInfo?.step else null
 
     /**
-     * Rejects a frame [AnnotationOrderEnforcer] would reorder.
+     * Rejects a frame [AnnotationOrderEnforcer] would reorder, or whose rules form a
+     * cycle the enforcer could only leave in its original order.
      *
      * This enforces the enforcer's order, not the Contract's. Where the two
      * differ ([leyline.game.annotations.ObjectIdChangedFirstRule] for the rows the Contract exempts from
@@ -261,6 +262,10 @@ class InvariantChecker(
         val annotations = gsm.annotationsList
         if (annotations.isEmpty()) return
 
+        AnnotationOrderEnforcer.cycle(annotations, frameEntryStep(gsm))?.let { cycle ->
+            record(gsm.gameStateId, "annotation_ordering", "${cycle.describe()} (gsId=${gsm.gameStateId})")
+            return
+        }
         val enforced = AnnotationOrderEnforcer.enforce(annotations, frameEntryStep(gsm))
         if (enforced !== annotations) {
             // Find which annotations moved

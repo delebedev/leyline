@@ -8,9 +8,11 @@ import io.kotest.matchers.collections.shouldExist
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.game.annotations.AnnotationBuilder
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantSelection
 import leyline.game.codes.DetailKeys
+import leyline.game.iid
 import leyline.game.mapping.ZoneIds
 import leyline.infra.ListMessageSink
 import wotc.mtgo.gre.external.messaging.Messages.*
@@ -376,6 +378,28 @@ class ValidatingMessageSinkTest :
 
             sink.violationsByCheck[InvariantCheck.AnnotationOrdering.id] shouldBe 2
             sink.violations.shouldExist { "annotation ordering violation" in it }
+        }
+
+        test("strict sink fails a frame whose ordering rules form a cycle, naming the rules and the frame's types") {
+            val created =
+                AnnotationBuilder
+                    .abilityInstanceCreated(501.iid, 500.iid, 31)
+                    .toBuilder()
+                    .setId(1)
+                    .build()
+            val duplicate = created.toBuilder().setId(2).build()
+            val frame = gsm(gsId = 1, type = GameStateType.Full, annotations = listOf(created, duplicate))
+
+            val sink =
+                ValidatingMessageSink(
+                    strict = true,
+                    selection = InvariantSelection.only("annotation ordering check", InvariantCheck.AnnotationOrdering),
+                )
+
+            val failure = shouldThrow<AssertionError> { sink.send(listOf(greMessage(msgId = 1, gsm = frame))) }
+
+            failure.message shouldContain
+                "rules ability_creation_first form a cycle over rows 0, 1 of frame [0:AbilityInstanceCreated, 1:AbilityInstanceCreated]"
         }
 
         test("No violation when ObjectIdChanged precedes referencing annotation") {

@@ -1,8 +1,11 @@
 package leyline.game.annotations
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import leyline.UnitTag
 import leyline.bridge.types.toWireId
 import leyline.game.annotations.AnnotationBuilder
@@ -22,6 +25,24 @@ class AnnotationOrderEnforcerTest :
     FunSpec({
 
         tags(UnitTag)
+
+        test("rules that contradict each other keep the frame's order and name themselves in the cycle") {
+            val unrelated = AnnotationBuilder.zoneTransfer(601.iid, 31, 33, "Discard", affectorId = 502.iid)
+            val created = AnnotationBuilder.abilityInstanceCreated(501.iid, 500.iid, 31)
+            val duplicate = AnnotationBuilder.abilityInstanceCreated(501.iid, 500.iid, 31)
+            val input = listOf(unrelated, created, duplicate)
+
+            assertSoftly {
+                AnnotationOrderEnforcer.enforce(input) shouldBeSameInstanceAs input
+                AnnotationOrderEnforcer.cycle(input) shouldBe
+                    OrderCycle(
+                        rules = listOf(AbilityCreationFirstRule.name),
+                        rows = listOf(1, 2),
+                        frameTypes = input.map { it.typeList },
+                    )
+                AnnotationOrderEnforcer.cycle(listOf(unrelated, created)).shouldBeNull()
+            }
+        }
 
         test("ability creation leads its discard cost without moving unrelated transfers") {
             val created = AnnotationBuilder.abilityInstanceCreated(501.iid, 500.iid, 31)

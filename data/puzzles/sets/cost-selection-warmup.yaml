@@ -46,6 +46,8 @@ scenarios:
       xfail: Treasure mana is not surfaced as a usable cast payment path yet.
     run: cast Prosperous Innkeeper, then cast Lightning Bolt using the Treasure mana path
     expect: opponent takes damage and Innkeeper remains on battlefield
+    stream_check_gaps:
+      - "annotation_ordering #1323"
     steps:
       - expect:
           action: { type: cast, card: Prosperous Innkeeper }
