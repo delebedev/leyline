@@ -1,6 +1,7 @@
 package leyline.bridge
 
 import forge.ai.ComputerUtilAbility
+import forge.game.Game
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
@@ -51,11 +52,13 @@ internal object ActionAvailability {
             try {
                 NonInteractiveScope.bestEffort {
                     sa.activatingPlayer = player
-                    when {
-                        !sa.canPlay() || sa.payCosts?.canPay(sa, player, false) == false -> Affordability.Unaffordable
-                        hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
-                        hasUnannouncedManaX(sa) -> affordabilityWithAnnouncedX(sa, player)
-                        else -> Affordability.Unaffordable
+                    stableTapChecks(player.game) {
+                        when {
+                            !sa.canPlay() || sa.payCosts?.canPay(sa, player, false) == false -> Affordability.Unaffordable
+                            hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
+                            hasUnannouncedManaX(sa) -> affordabilityWithAnnouncedX(sa, player)
+                            else -> Affordability.Unaffordable
+                        }
                     }
                 }
             } catch (refusal: StrictPromptRefusalException) {
@@ -66,6 +69,17 @@ internal object ActionAvailability {
         observer.get()?.invoke(sa, verdict)
         return verdict
     }
+
+    /**
+     * Run [block], a batch of probes that leaves the game as it found it, with Forge remembering per-source mana
+     * answers (can it become tapped, can a summoning-sick creature activate, which sources are available): every
+     * mana probe asks them of every mana source, and on a board of many mana creatures they dominate. Forge forgets
+     * them on any game event or static ability check.
+     */
+    fun <T> stableTapChecks(
+        game: Game,
+        block: () -> T,
+    ): T = game.replacementHandler.withStableCantHappenChecks { block() }
 
     /** Run [block] while reporting each verdict on this thread to [onVerdict]. */
     fun <T> observing(

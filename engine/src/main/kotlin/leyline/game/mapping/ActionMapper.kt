@@ -105,8 +105,17 @@ object ActionMapper {
      * permissive wire shape and ordering the client relies on without a
      * second general action builder iterating live Player zones.
      */
-    @Suppress("CyclomaticComplexMethod") // inherent complexity — action types × zone rails
     fun buildNaiveActionsFromSnapshot(
+        seatId: Int,
+        snap: GsmSnapshot,
+        bridge: GameBridge,
+    ): ActionsAvailableReq {
+        val game = bridge.getGame() ?: return naiveActions(seatId, snap, bridge)
+        return ActionAvailability.stableTapChecks(game) { naiveActions(seatId, snap, bridge) }
+    }
+
+    @Suppress("CyclomaticComplexMethod") // inherent complexity — action types × zone rails
+    private fun naiveActions(
         seatId: Int,
         snap: GsmSnapshot,
         bridge: GameBridge,
@@ -239,7 +248,8 @@ object ActionMapper {
         val unsure = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SpellAbility, Boolean>())
         val built =
             ActionAvailability.observing({ sa, verdict -> if (verdict == Affordability.Unsure) unsure += sa }) {
-                buildProjection(seatId, snap, bridge, priorityCandidates, activationOccurrences)
+                val project = { buildProjection(seatId, snap, bridge, priorityCandidates, activationOccurrences) }
+                bridge.getGame()?.let { ActionAvailability.stableTapChecks(it, project) } ?: project()
             }
         for (offer in built.projection.offers) {
             val ability = offer.forgeAbility()

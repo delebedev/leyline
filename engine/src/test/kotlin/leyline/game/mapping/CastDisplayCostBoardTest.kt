@@ -1,5 +1,6 @@
 package leyline.game.mapping
 
+import forge.ai.ComputerUtilMana
 import forge.card.MagicColor
 import forge.game.keyword.Keyword
 import forge.game.mana.Mana
@@ -11,6 +12,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.maps.shouldNotBeEmpty
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.types.SeatId
@@ -297,6 +299,26 @@ class CastDisplayCostBoardTest :
                 emerge.sacrificedAsEmerge shouldBe null
                 corpse.isUsedToPay shouldBe false
             }
+        }
+
+        test("an Emerge probe leaves the creature it sacrifices among the remembered mana sources") {
+            val (_, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Wretched Gryff", human, ZoneType.Hand)
+                    addCard("Llanowar Elves", human)
+                    repeat(4) { addCard("Island", human) }
+                }
+            val gryff = game.humanPlayerCard("Wretched Gryff")
+            val elves = game.humanPlayerCard("Llanowar Elves")
+            val human = gryff.controller
+            val emerge =
+                getAllCastableAbilities(gryff, human)
+                    .single { it.alternativeCost == AlternativeCost.Emerge }
+
+            ActionAvailability.stableTapChecks(game) {
+                ActionManaCosts.canPayManaCost(emerge, human)
+                ComputerUtilMana.getAvailableManaSources(human, true).contains(elves)
+            } shouldBe true
         }
 
         test("restricted any-color mana only enables matching creature spells") {
