@@ -118,7 +118,7 @@ class CardPoolOfferDiff(
      * Builds the state for [card] in [zone] and runs [block] on its priority window. [failed] gets the
      * error when the state threw, or null when the card is not in the zone at the window.
      */
-    private fun <T> inState(
+    internal fun <T> inState(
         card: String,
         zone: ZoneType,
         offerDiff: Boolean,
@@ -211,7 +211,7 @@ class CardPoolOfferDiff(
     ): List<AffordabilityResult> {
         GameBootstrap.initializeCardDatabase(quiet = true)
         return cards.flatMap { card ->
-            zones.filter { canOccupy(card, it) }.map { zone -> affordability(card, zone).also(onResult) }
+            zonesFor(card).map { zone -> affordability(card, zone).also(onResult) }
         }
     }
 
@@ -284,9 +284,12 @@ class CardPoolOfferDiff(
     ): List<ZoneResult> {
         GameBootstrap.initializeCardDatabase(quiet = true)
         return cards.flatMap { card ->
-            zones.filter { canOccupy(card, it) }.map { zone -> run(card, zone).also(onResult) }
+            zonesFor(card).map { zone -> run(card, zone).also(onResult) }
         }
     }
+
+    /** The zones of this run that [card] can occupy. */
+    internal fun zonesFor(card: String): List<ZoneType> = zones.filter { canOccupy(card, it) }
 
     /**
      * An instant or sorcery is never on the battlefield, and only a card that can
@@ -345,7 +348,7 @@ class CardPoolOfferDiff(
         ).associateWith { SURVIVAL_COUNTERS }
     }
 
-    private fun describe(sa: SpellAbility): String {
+    internal fun describe(sa: SpellAbility): String {
         val variant = sa.alternativeCost?.name ?: sa.api?.name ?: OfferDiff.kindOf(sa).name
         val label = "${OfferDiff.kindOf(sa).name}:$variant ${sa.payCosts?.toSimpleString().orEmpty()}".trim()
         // The description keeps two abilities with the same API and cost apart.

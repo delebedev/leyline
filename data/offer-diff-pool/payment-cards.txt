@@ -1,0 +1,10 @@
+# Cards the payment parity sweep adds to cards.txt: casts and abilities whose payments
+# exercise multi-mana sources, a {T} ability on a mana source, and coloured and generic mixes.
+Boros Recruit
+Centaur Courser
+Dragon's Hoard
+Gavony Township
+Giant Growth
+Lightning Strike
+Necropotence
+Sculpting Steel
