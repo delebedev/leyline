@@ -1,0 +1,17 @@
+# protocol: IdentityAndZones.own-library-look, IdentityAndZones.private-viewers
+name: Sorin the Mirthless looks at the top card before the reveal choice
+scenario: {suite: mechanics-protocol, id: sorin-look-top}
+frames:
+  - id: looked-top
+    events:
+      - id: top-card
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 32, raw.ownerSeatId: 1}}
+        fields: {raw.visibility: Private, raw.viewers: [1]}
+  - id: reveal-choice
+    events:
+      - id: choice
+        type: OptionalActionMessage
+        lane: prompt
+        equals: {raw.optionalActionMessage.sourceId: top-card.affectorId}

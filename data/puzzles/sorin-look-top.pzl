@@ -1,0 +1,16 @@
+[metadata]
+Name:Sorin Look Top
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Activate Sorin the Mirthless's +1, look at Lightning Bolt on top of your library, and reveal it into your hand.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Sorin the Mirthless|Counters:LOYALTY=4;Swamp
+humanlibrary=Lightning Bolt;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

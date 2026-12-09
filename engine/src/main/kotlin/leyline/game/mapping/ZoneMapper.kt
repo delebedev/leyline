@@ -51,6 +51,7 @@ object ZoneMapper {
         lookHand: Boolean = false,
         revealedCardIds: Set<ForgeCardId> = emptySet(),
         previousSnapshot: GsmSnapshot? = null,
+        lookedAtLibraryCards: Set<ForgeCardId> = emptySet(),
     ) {
         val canSeeHand = viewingSeatId == 0 || viewingSeatId == seatId.value || revealHand
         val handVisibility = if (revealHand && !lookHand) Visibility.Public else Visibility.Private
@@ -102,6 +103,7 @@ object ZoneMapper {
             gameObjects,
             libZoneId,
             revealForSeat == seatId.value,
+            lookedAtLibraryCards,
         )
 
         if (gyZoneId != null) {
@@ -176,6 +178,7 @@ object ZoneMapper {
         gameObjects: MutableList<GameObjectInfo>,
         libraryZoneId: Int,
         revealLibrary: Boolean,
+        lookedAtCards: Set<ForgeCardId>,
     ) {
         val libraryContents = snap.zones[libraryZoneId]?.contents.orEmpty()
         val currentTop = libraryContents.firstOrNull()
@@ -201,7 +204,9 @@ object ZoneMapper {
         for (fid in libraryContents) {
             val instanceId = instanceIdLookup(fid).value
             library.addObjectInstanceIds(instanceId)
-            val inspectionViewers = if (fid == currentTop) snap.objects[fid]?.mayLookSeatIds.orEmpty() else emptySet()
+            val inspectionViewers =
+                (if (fid == currentTop) snap.objects[fid]?.mayLookSeatIds.orEmpty() else emptySet()) +
+                    (if (fid in lookedAtCards) setOf(seatId) else emptySet())
             val inspectionWithdrawn =
                 fid == previousTop &&
                     previousInspectionViewers.isNotEmpty() &&

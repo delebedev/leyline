@@ -7,10 +7,14 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
+import leyline.game.event.FrameEventLog
+import leyline.game.event.GameEvent
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.AbilityExhaustionFacts
+import leyline.game.state.MechanicSourceFacts
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.StateMapperShell
@@ -151,6 +155,79 @@ class LibraryVisibilityProjectionTest :
                 transientReveal.viewersList shouldBe listOf(1)
             }
         }
+
+        test("a look at the owner's own library sends the looked-at card to the owner only") {
+            val board = startPuzzleAtMain1(PLAIN_LIBRARY_PUZZLE)
+            val top =
+                board.human
+                    .getZone(ZoneType.Library)
+                    .cards
+                    .first()
+            val snapshot = capture(board)
+            val look =
+                FrameEventLog(
+                    listOf(GameEvent.CardsRevealed(listOf(ForgeCardId(top.id)), SeatId(1), SeatId(1), RevealZone.LIBRARY)),
+                )
+
+            // A diff against an unchanged snapshot still carries the looked-at card.
+            // protocol: IdentityAndZones.own-library-look
+            val ownerTop = project(board, snapshot, viewingSeatId = 1, previousSnapshot = snapshot, events = look).objectFor(board, top.id)
+            assertSoftly {
+                ownerTop.zoneId shouldBe ZoneIds.P1_LIBRARY
+                ownerTop.visibility shouldBe Visibility.Private
+                ownerTop.viewersList shouldBe listOf(1)
+                ownerTop.grpId shouldBe snapshot.objects.getValue(ForgeCardId(top.id)).grpId
+                project(board, snapshot, viewingSeatId = 2, previousSnapshot = snapshot, events = look)
+                    .gameObjectsList
+                    .filter { it.instanceId == board.instanceId(top.id) }
+                    .shouldBeEmpty()
+                project(board, snapshot, viewingSeatId = 1, previousSnapshot = snapshot)
+                    .gameObjectsList
+                    .filter { it.instanceId == board.instanceId(top.id) }
+                    .shouldBeEmpty()
+            }
+        }
+
+        test("a look at a library shuffled in the same frame sends no looked-at card") {
+            val board = startPuzzleAtMain1(PLAIN_LIBRARY_PUZZLE)
+            val top =
+                board.human
+                    .getZone(ZoneType.Library)
+                    .cards
+                    .first()
+            val snapshot = capture(board)
+            val lookThenShuffle =
+                FrameEventLog(
+                    listOf(
+                        GameEvent.CardsRevealed(listOf(ForgeCardId(top.id)), SeatId(1), SeatId(1), RevealZone.LIBRARY),
+                        GameEvent.LibraryShuffled(SeatId(1)),
+                    ),
+                )
+
+            project(board, snapshot, viewingSeatId = 1, previousSnapshot = snapshot, events = lookThenShuffle)
+                .gameObjectsList
+                .filter { it.zoneId == ZoneIds.P1_LIBRARY && it.grpId != 0 }
+                .shouldBeEmpty()
+        }
+
+        test("an opponent's look at their own library stays hidden from the other seat") {
+            val board = startPuzzleAtMain1(PLAIN_LIBRARY_PUZZLE)
+            val aiTop =
+                board.ai
+                    .getZone(ZoneType.Library)
+                    .cards
+                    .first()
+            val snapshot = capture(board)
+            val look =
+                FrameEventLog(
+                    listOf(GameEvent.CardsRevealed(listOf(ForgeCardId(aiTop.id)), SeatId(2), SeatId(2), RevealZone.LIBRARY)),
+                )
+
+            project(board, snapshot, viewingSeatId = 1, previousSnapshot = snapshot, events = look)
+                .gameObjectsList
+                .filter { it.instanceId == board.instanceId(aiTop.id) }
+                .shouldBeEmpty()
+        }
     })
 
 private fun capture(board: Board): GsmSnapshot = GsmSnapshot.capture(board.game, board.bridge, "test", 1)
@@ -161,6 +238,7 @@ private fun project(
     viewingSeatId: Int,
     previousSnapshot: GsmSnapshot? = null,
     revealForSeat: Int? = null,
+    events: FrameEventLog = FrameEventLog.EMPTY,
 ) = StateMapperShell
     .buildFromSnapshot(
         snap = snapshot,
@@ -170,6 +248,8 @@ private fun project(
         viewingSeatId = viewingSeatId,
         revealForSeat = revealForSeat,
         prev = previousSnapshot,
+        events = events,
+        mechanicSourceFacts = MechanicSourceFacts(),
         effectFacts = board.bridge.materializeEffectProjectionFacts(),
         abilityExhaustionFacts = AbilityExhaustionFacts(),
     ).gsm
@@ -198,4 +278,25 @@ private val GLARB_LIBRARY_PUZZLE =
     humanlibrary=Command Tower;Lightning Bolt;Forest;Island;Swamp
     aibattlefield=Plains
     ailibrary=Plains;Plains;Plains;Plains;Plains
+    """.trimIndent()
+
+private val PLAIN_LIBRARY_PUZZLE =
+    """
+    [metadata]
+    Name:Plain Library
+    Goal:Win
+    Turns:4
+    Difficulty:Tutorial
+    Description:Libraries with no standing permission to look.
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanbattlefield=Swamp
+    humanlibrary=Lightning Bolt;Swamp;Swamp;Swamp
+    aibattlefield=Plains
+    ailibrary=Grizzly Bears;Plains;Plains;Plains
     """.trimIndent()

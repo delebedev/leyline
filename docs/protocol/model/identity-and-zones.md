@@ -99,6 +99,11 @@ object is itself a reveal, so neither needs one of these cases. A seat's own
 library is also hidden from it, but the cases above, and the check that
 enforces them, cover only zones that belong to another seat.
 
+When a player looks at the top card of their own library and then decides
+whether to reveal it, the card reaches that player as a `Private` object in
+their library with the player in `viewers`, before the decision. The request
+then names an object the player already holds.
+
 ## Instance identity over time
 
 A game object's instance ID names one lifetime in one zone. Moving the object
@@ -138,6 +143,11 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
 - <a id="IdentityAndZones.private-viewers"></a>**IdentityAndZones.private-viewers.**
   A game object with `visibility` `Private` `MUST` list the recipient in its
   `viewers`.
+- <a id="IdentityAndZones.own-library-look"></a>**IdentityAndZones.own-library-look.**
+  *(provisional)* When a player looks at the top card of their own library
+  before deciding whether to reveal it, a GSM sent to that player before the
+  decision's request `MUST` carry that card in their Library with `visibility`
+  `Private`, its card identity, and the player in `viewers`.
 - <a id="IdentityAndZones.limbo-retires"></a>**IdentityAndZones.limbo-retires.**
   When `ObjectIdChanged` replaces an object's ID, the old ID `MUST` appear in
   the Limbo zone's `objectInstanceIds`, with no `ZoneTransfer` for the
@@ -155,6 +165,9 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
 ## Open points
 
 - What does `Deceptive` visibility project, and on which objects?
+- Do other looks at a player's own library, such as a look at several cards
+  or a look followed by a choice other than a reveal, send the looked-at
+  cards as `Private` library objects too?
 - Does any GSM carry a `ZoneInfo` for PhasedOut, or is `12` only an object's
   `zoneId`?
 - In what order do Graveyard and Exile list their members?

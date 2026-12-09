@@ -373,6 +373,23 @@ scenarios:
           all:
             - zone_not_contains: { side: opponent, zone: hand, card: Divination }
             - zone_contains: { side: ours, zone: battlefield, card: Deep-Cavern Bat }
+  - id: sorin-look-top
+    puzzle: sorin-look-top
+    run: activate Sorin the Mirthless's +1 and reveal the looked-at Lightning Bolt into hand
+    expect: Lightning Bolt reaches its owner privately before the reveal choice, then moves to hand and its owner loses 1 life
+    steps:
+      - expect:
+          action: { type: activate, card: Sorin the Mirthless }
+      - activate: { card: Sorin the Mirthless, ability_index: 0 }
+      - pass_until:
+          prompt: { type: OptionalActionMessage }
+          max_passes: 8
+      - optional_action: { accept: true }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: Lightning Bolt }
+            - stack_empty: true
   - id: stock-up-bottom-order
     puzzle: stock-up
     run: cast Stock Up, choose two cards, then order the unchosen cards on bottom

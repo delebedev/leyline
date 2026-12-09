@@ -2,6 +2,7 @@ package leyline.game.mapping
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.opponent
 import leyline.game.annotations.AnnotationContext
@@ -275,6 +276,18 @@ object StateMapper {
                 ?.allHandCardIds
                 ?.toSet()
                 .orEmpty()
+        // Cards an effect has their owner look at in their own library ("look at the top card"):
+        // sent privately in this state, before any prompt that names them. The objects' viewers
+        // keep them out of other seats' views (Draft.forViewer). A library shuffled in this frame
+        // is skipped: reveal records carry no order against the shuffle, and its new ids must not
+        // be paired with card identity.
+        val shuffledSeats = eventsMutable.filterIsInstance<GameEvent.LibraryShuffled>().mapTo(mutableSetOf()) { it.seatId }
+        val lookedAtLibraryCards =
+            eventsMutable
+                .filterIsInstance<GameEvent.CardsRevealed>()
+                .filter { it.viewerSeatId == it.ownerSeatId && it.sourceZone == RevealZone.LIBRARY }
+                .filterNot { it.ownerSeatId in shuffledSeats }
+                .flatMapTo(mutableSetOf()) { it.cardIds }
 
         // Player 1 zones
         if (StateZoneProjection.hasSeat(snap, SeatId(1))) {
@@ -295,6 +308,7 @@ object StateMapper {
                 lookHand = activeReveal?.lookOnly == true,
                 revealedCardIds = partiallyRevealedCards,
                 previousSnapshot = prev,
+                lookedAtLibraryCards = lookedAtLibraryCards,
             )
         }
 
@@ -317,6 +331,7 @@ object StateMapper {
                 lookHand = activeReveal?.lookOnly == true,
                 revealedCardIds = partiallyRevealedCards,
                 previousSnapshot = prev,
+                lookedAtLibraryCards = lookedAtLibraryCards,
             )
         }
 
@@ -726,7 +741,8 @@ object StateMapper {
                         grantedAbilityDiff.created.map { it.cardInstanceId } +
                         grantedAbilityDiff.destroyed.map { it.cardInstanceId } +
                         removalDiff.created.map { it.cardInstanceId } +
-                        removalDiff.destroyed.map { it.cardInstanceId }
+                        removalDiff.destroyed.map { it.cardInstanceId } +
+                        lookedAtLibraryCards.map { editor.identities.getOrAlloc(it).value }
                 ).toSet(),
         )
     }
