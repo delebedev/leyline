@@ -410,7 +410,7 @@ object TransferAnnotations {
                 instanceId = manaAbilityIid,
                 seatId = ev.seatId,
                 actionType = ActionType.ActivateMana,
-                abilityGrpId = manaAbilityGrpIdResolver(ev.cardId),
+                abilityGrpId = ev.abilityGrpId.takeIf { it != 0 }?.let(::GrpId) ?: manaAbilityGrpIdResolver(ev.cardId),
             ),
         )
         annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, sourceIid))

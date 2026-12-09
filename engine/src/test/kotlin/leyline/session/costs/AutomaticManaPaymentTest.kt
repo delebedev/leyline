@@ -6,6 +6,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.ForgeCardId
 import leyline.game.codes.DetailKeys
 import leyline.game.generator.PuzzleSource
@@ -129,6 +130,11 @@ class AutomaticManaPaymentTest :
         // protocol: Activate_Mana.bracket
         session("floated mana is reported when it is made and pays with ManaPaid only", puzzle = sculptingSteel) {
             val solRingIid = human.battlefield.iid("Sol Ring")
+            val offeredGrpId =
+                accumulator.actions!!
+                    .actionsList
+                    .first { it.actionType == ActionType.ActivateMana && it.instanceId == solRingIid }
+                    .abilityGrpId
             val floatMessages = after { activateMana("Sol Ring").shouldBeTrue() }.messages
             val castMessages = after { castSpellByName("Sculpting Steel").shouldBeTrue() }.messages
             val bracket =
@@ -148,6 +154,8 @@ class AutomaticManaPaymentTest :
                 floatRows.map { it.typeList.first() } shouldBe bracket
                 floatRows.first().affectorId shouldBe solRingIid
                 floatRows[1].affectedIdsList shouldBe listOf(solRingIid)
+                offeredGrpId shouldNotBe 0
+                floatRows[2].detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe offeredGrpId
                 castMessages.annotationsOfType(AnnotationType.ManaPaid).count { it.affectorId == solRingIid } shouldBe 2
                 castMessages.annotationsOfType(AnnotationType.AbilityInstanceCreated).count { it.affectorId == solRingIid } shouldBe 0
                 castMessages.annotationsOfType(AnnotationType.TappedUntappedPermanent).count { solRingIid in it.affectedIdsList } shouldBe 0

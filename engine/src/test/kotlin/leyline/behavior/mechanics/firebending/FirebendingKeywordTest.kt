@@ -102,6 +102,9 @@ class FirebendingKeywordTest :
                 }
 
             assertSoftly {
+                // The trigger's mana is no player activation: no ActivateMana bracket from the creature.
+                post.annotationsOfType(AnnotationType.AbilityInstanceCreated).count { it.affectorId == sourceIid } shouldBe 1
+                post.annotationsOfType(AnnotationType.UserActionTaken).count { it.detailInt("actionType") == 4 } shouldBe 0
                 aic.detailInt("source_zone") shouldBe 28
                 triggerEnterIdx shouldBeGreaterThan -1
                 resolveIdx shouldBeGreaterThan triggerEnterIdx

@@ -432,13 +432,15 @@ sealed interface GameEvent {
     /** A mana ability was activated and produced mana.
      *  Wired from GameEventManaAbilityActivated (fires in AbilityManaPart.produceMana).
      *  Used to attach mana-ability annotations to Sacrifice zone transfers (Treasure tokens).
-     *  [floated] is true when no cost was being paid at the time, so the mana went to the pool
-     *  for later; such an activation is reported in its own frame. */
+     *  [floated] is true for a player's activation made while no cost was being paid and nothing
+     *  was resolving, so the mana went to the pool for later; such an activation is reported in its
+     *  own frame, naming [abilityGrpId] (0 when unknown). */
     data class ManaAbilityActivated(
         val cardId: ForgeCardId,
         val seatId: SeatId,
         val produced: String,
         val floated: Boolean = false,
+        val abilityGrpId: Int = 0,
     ) : GameEvent
 
     /** Counters added or removed on a card (+1/+1, loyalty, poison, stun, etc.). */
