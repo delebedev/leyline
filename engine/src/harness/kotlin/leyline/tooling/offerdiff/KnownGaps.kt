@@ -5,7 +5,8 @@ package leyline.tooling.offerdiff
  *
  * One line per gap, sorted, each ending in the issue that tracks it:
  * `<card> | <zone> | <bucket> | <api type> | <ability> #<issue>`, or in the
- * affordability mode the line [of] an [CardPoolOfferDiff.AffordabilityResult] gives. Lines that
+ * affordability and payment-parity modes the line [of] their result gives. A gap the contract
+ * allows, such as a payment-parity row for a player-chosen reduction, ends in `#contract`. Lines that
  * start with `# ` are comments. A strict run fails on a gap the list does not
  * name and on a listed gap that no longer reproduces, so the list only shrinks
  * unless a change adds a gap together with its issue.
@@ -13,7 +14,8 @@ package leyline.tooling.offerdiff
 internal object KnownGaps {
     data class Entry(
         val key: String,
-        val issue: Int,
+        /** An issue number, or `contract`. */
+        val issue: String,
     )
 
     data class Comparison(
@@ -27,7 +29,7 @@ internal object KnownGaps {
         val passed: Boolean get() = unlisted.isEmpty() && stale.isEmpty() && malformed.isEmpty()
     }
 
-    private val LINE = Regex("""^(.+?)\s+#(\d+)$""")
+    private val LINE = Regex("""^(.+?)\s+#(\d+|contract)$""")
 
     fun parse(lines: List<String>): Pair<List<Entry>, List<String>> {
         val entries = mutableListOf<Entry>()
@@ -39,7 +41,7 @@ internal object KnownGaps {
                 malformed += "no issue link: $line"
                 continue
             }
-            entries += Entry(normalize(match.groupValues[1]), match.groupValues[2].toInt())
+            entries += Entry(normalize(match.groupValues[1]), match.groupValues[2])
         }
         val ordered = gapLines.map { line -> normalize(LINE.matchEntire(line.trim())?.groupValues?.get(1) ?: line) }
         if (ordered != ordered.sorted()) malformed += "gap lines are not sorted"
@@ -93,14 +95,23 @@ internal object KnownGaps {
     /**
      * Every payment-parity row of one card-and-zone state that is not an agreement, as
      * `<card> | <zone> | <verdict> | <play> | <bases>`; a payment that tapped a source which added no
-     * mana as `<card> | <zone> | DeadSource | <play> | <bases>`; and a state that threw.
+     * mana as `<card> | <zone> | DeadSource | <play> | <bases>`; and a state that threw. With
+     * [breaksOnly], only the rows whose verdict [breaks parity][CardPoolPaymentParity.Verdict.breaksParity],
+     * and a state that threw.
      */
-    fun of(result: CardPoolPaymentParity.Result): Set<String> {
+    fun of(
+        result: CardPoolPaymentParity.Result,
+        breaksOnly: Boolean = false,
+    ): Set<String> {
         if (result.notPlaceable) return emptySet()
         val quiet = setOf(CardPoolPaymentParity.Verdict.Agree, CardPoolPaymentParity.Verdict.NeitherPays)
         val labelled =
-            result.rows.filter { it.verdict !in quiet }.map { it.verdict.name to it } +
-                result.rows.filter { it.dead.isNotEmpty() }.map { "DeadSource" to it }
+            if (breaksOnly) {
+                result.rows.filter { it.verdict.breaksParity }.map { it.verdict.name to it }
+            } else {
+                result.rows.filter { it.verdict !in quiet }.map { it.verdict.name to it } +
+                    result.rows.filter { it.dead.isNotEmpty() }.map { "DeadSource" to it }
+            }
         val rows =
             labelled
                 .groupBy({ (label, row) -> label to row.play }, { (_, row) -> row.base })

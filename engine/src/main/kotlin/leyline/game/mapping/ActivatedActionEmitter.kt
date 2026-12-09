@@ -69,7 +69,7 @@ internal object ActivatedActionEmitter {
         cardData: (Int) -> CardData?,
         envelope: Envelope,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
-        autoTapSolution: (ManaCost) -> AutoTapSolution? = { null },
+        autoTapSolution: (SpellAbility, ManaCost) -> AutoTapSolution? = { _, _ -> null },
         skipSpecialTurnFaceUp: Boolean = false,
         onActive: (Action, Int, SpellAbility, Int) -> Unit = { _, _, _, _ -> },
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
@@ -83,7 +83,7 @@ internal object ActivatedActionEmitter {
             val abilityCost = CastDisplayCost.of(ability, player) ?: ability.payCosts?.totalMana
             val autoTap =
                 if (canPay && abilityCost != null && !abilityCost.isNoCost) {
-                    autoTapSolution(ActionAutoTapSupport.planningCost(abilityCost, ability))
+                    autoTapSolution(ability, abilityCost)
                 } else {
                     null
                 }
@@ -438,19 +438,6 @@ internal object ActivatedActionEmitter {
     private fun chosenColorAmount(sa: SpellAbility): Int {
         if (sa.api != ApiType.ManaReflected && sa.manaPart?.isComboMana != false) return 1
         return AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa).coerceAtLeast(1)
-    }
-
-    /**
-     * The mana one activation makes when it is all of one color: N for a chosen-color or fixed
-     * single-color ability, one otherwise, such as for a Signet's `{W}{B}`.
-     */
-    fun manaPerActivation(sa: SpellAbility): Int {
-        val fixed = fixedManaProduced(sa)
-        return when {
-            fixed.isEmpty() -> chosenColorAmount(sa)
-            fixed.distinct().size == 1 -> fixed.size
-            else -> 1
-        }
     }
 
     /** An unrestricted color choice publishes five colors, never generic or colorless mana. */

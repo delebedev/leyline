@@ -32,27 +32,30 @@ import leyline.tooling.headless.MatchFlowHarness
 internal class CardPoolPaymentParity(
     private val pool: CardPoolOfferDiff,
 ) {
-    enum class Verdict {
+    /** [breaksParity]: an offered solution is not the payment made, which a strict run gates. */
+    enum class Verdict(
+        val breaksParity: Boolean = false,
+    ) {
         /** The solution and the payment tap the same cards. */
         Agree,
 
         /** The solution taps the ability's own source, which the ability's {T} cost needs. */
-        SelfTap,
+        SelfTap(true),
 
         /** Both tap the same number of cards, not the same cards. */
-        Differs,
+        Differs(true),
 
         /** The solution taps more cards than the payment. */
-        OfferTapsMore,
+        OfferTapsMore(true),
 
         /** The solution taps fewer cards than the payment. */
-        OfferTapsFewer,
+        OfferTapsFewer(true),
 
-        /** No solution is offered and the payment pays. */
+        /** No solution is offered and the payment pays: the offer makes no claim to break. */
         NoSolution,
 
         /** A solution is offered and the payment fails. */
-        SolutionUnpaid,
+        SolutionUnpaid(true),
 
         /** No solution is offered and the payment fails: nothing to compare. */
         NeitherPays,
@@ -207,6 +210,9 @@ internal class CardPoolPaymentParity(
         val activatingPlayer = sa.activatingPlayer
         sa.setActivatingPlayer(player)
         game.subscribeToEvents(produced)
+        // Forge pays a {T} cost before the mana, so the payment can't tap the ability's own source.
+        val selfTap = sa.payCosts?.hasTapCost() == true && sa.hostCard in wasTapped
+        if (selfTap) sa.hostCard.setTapped(true)
         try {
             val paid =
                 ActionManaCosts.preservingPaymentProbeState(sa, player) {
@@ -217,7 +223,7 @@ internal class CardPoolPaymentParity(
                         player.controller.applyManaToCost(cost, sa, null, null, false)
                     }
                 } ?: return null
-            val tapped = battlefield.filter { it.isTapped && wasTapped[it] == false }.map { it.id }
+            val tapped = battlefield.filter { it.isTapped && wasTapped[it] == false && !(selfTap && it === sa.hostCard) }.map { it.id }
             val dead = tapped.filter { produced.bySource[it].isNullOrBlank() }
             val after = game.getCardsIn(ZoneType.Battlefield).toSet()
             check(after == battlefield.toSet()) {

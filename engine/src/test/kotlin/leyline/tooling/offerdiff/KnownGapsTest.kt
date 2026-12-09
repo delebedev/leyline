@@ -17,7 +17,7 @@ class KnownGapsTest :
         val naiad = "Nimbus Naiad | Hand | ProjectionDrop | PermanentCreature | Spell Bestow {4}{U}"
 
         test("a run that finds exactly the listed gaps passes") {
-            KnownGaps.compare(setOf(bolt, naiad), listOf("# comment", "$bolt #1", "$naiad #2")).passed shouldBe true
+            KnownGaps.compare(setOf(bolt, naiad), listOf("# comment", "$bolt #1", "$naiad #contract")).passed shouldBe true
         }
 
         test("a gap the list does not name fails the run") {
@@ -28,7 +28,7 @@ class KnownGapsTest :
             val comparison = KnownGaps.compare(setOf(bolt), listOf("$bolt #1", "$naiad #2"))
             assertSoftly {
                 comparison.unlisted.shouldBeEmpty()
-                comparison.stale shouldBe listOf(KnownGaps.Entry(naiad, 2))
+                comparison.stale shouldBe listOf(KnownGaps.Entry(naiad, "2"))
                 comparison.passed shouldBe false
             }
         }
@@ -38,7 +38,7 @@ class KnownGapsTest :
                 listOf("no issue link: $bolt", "gap lines are not sorted", "duplicate gap: $naiad")
         }
 
-        for (file in listOf("known-gaps.txt", "affordability-known-gaps.txt")) {
+        for (file in listOf("known-gaps.txt", "affordability-known-gaps.txt", "payment-known-gaps.txt")) {
             test("the checked-in $file is well formed") {
                 val lines = File("../data/offer-diff-pool/$file").readLines()
                 KnownGaps.parse(lines).second.shouldBeEmpty()
@@ -85,9 +85,18 @@ class KnownGapsTest :
                         row("basics", CardPoolPaymentParity.Verdict.Differs, dead = listOf("Island")),
                         row("signet", CardPoolPaymentParity.Verdict.Agree),
                         row("lotus", CardPoolPaymentParity.Verdict.NeitherPays),
+                        row("tomb", CardPoolPaymentParity.Verdict.NoSolution),
                     ),
                 )
-            KnownGaps.of(result) shouldBe
-                setOf("Card | Hand | Differs | Spell:Draw {1} | all, basics", "Card | Hand | DeadSource | Spell:Draw {1} | basics")
+            assertSoftly {
+                KnownGaps.of(result) shouldBe
+                    setOf(
+                        "Card | Hand | Differs | Spell:Draw {1} | all, basics",
+                        "Card | Hand | DeadSource | Spell:Draw {1} | basics",
+                        "Card | Hand | NoSolution | Spell:Draw {1} | tomb",
+                    )
+                // A strict run gates only an offered solution that is not the payment made.
+                KnownGaps.of(result, breaksOnly = true) shouldBe setOf("Card | Hand | Differs | Spell:Draw {1} | all, basics")
+            }
         }
     })

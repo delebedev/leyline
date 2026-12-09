@@ -273,24 +273,14 @@ class CostPaymentCoordinator(
             LifePayment(amount + other.amount, phyrexianCount + other.phyrexianCount, explicit || other.explicit)
     }
 
-    /**
-     * A hybrid Phyrexian symbol such as `{G/W/P}` has no player choice. Each is paid with mana of one of
-     * its colours while the rest of [toPay] stays payable with mana, and otherwise with 2 life, so
-     * automatic payment never spends a source on it that another symbol needs.
-     */
+    /** See [ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded]; the offered solution plans the same way. */
     private fun payHybridPhyrexianWithLifeWhereNeeded(
         toPay: ManaCostBeingPaid,
         ability: SpellAbility,
         effect: Boolean,
     ): LifePayment {
-        val shards = toPay.getUnpaidShards().filter { it.isPhyrexian && !it.isMonoColor }
-        if (shards.isEmpty()) return LifePayment()
-        var paidWithLife = 0
-        for (shard in shards) {
-            if (ActionManaCosts.canPayWithManaOnly(ManaCostBeingPaid(toPay), ability, player, effect)) break
-            toPay.decreaseShard(shard, 1)
-            paidWithLife++
-        }
+        val paidWithLife =
+            ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, player, effect) ?: return LifePayment()
         return LifePayment(paidWithLife * 2, paidWithLife, explicit = true)
     }
 

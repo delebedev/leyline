@@ -334,9 +334,11 @@ object ActionMapper {
 
         fun autoTapForCost(
             player: Player,
+            ability: SpellAbility,
             cost: ManaCost,
         ): AutoTapSolution? =
             buildAutoTapSolution(
+                ability,
                 cost,
                 player,
                 idResolver = { forgeCardId -> bridge.getOrAllocInstanceId(forgeCardId) },
@@ -415,7 +417,7 @@ object ActionMapper {
                     cardData = { id -> bridge.cardRepository.findByGrpId(id) },
                     envelope = ActivatedActionEmitter.Envelope.PERMANENT_SOURCE,
                     abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
-                    autoTapSolution = { cost -> autoTapForCost(player, cost) },
+                    autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                     skipSpecialTurnFaceUp = true,
                     abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                     occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
@@ -691,7 +693,7 @@ object ActionMapper {
             actionBuilder.addAllManaCost(displayedManaCost)
             val displayCost = CastDisplayCost.of(submitted, player)
             if (displayCost != null && !displayCost.isNoCost) {
-                autoTapForCost(player, ActionAutoTapSupport.planningCost(displayCost, submitted))
+                autoTapForCost(player, submitted, displayCost)
                     ?.let(actionBuilder::setAutoTapSolution)
             }
             addOffer(actionBuilder.build(), PlayerAction.CastSpell(fid, abilityIndex, ability = submitted))
@@ -773,7 +775,7 @@ object ActionMapper {
                 cardData = { id -> bridge.cardRepository.findByGrpId(id) },
                 envelope = ActivatedActionEmitter.Envelope.ABILITY_ONLY,
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
-                autoTapSolution = { cost -> autoTapForCost(player, cost) },
+                autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                 occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
                 onInactive = accounting::inactive,
@@ -797,7 +799,7 @@ object ActionMapper {
             candidates,
             accounting,
             ::addOffer,
-            { player, cost -> autoTapForCost(player, cost) },
+            { player, sa, cost -> autoTapForCost(player, sa, cost) },
         )
 
         // --- Zone mana abilities (graveyard, exile, command, library) ---
@@ -813,7 +815,7 @@ object ActionMapper {
             activationOccurrences,
             accounting,
             ::bindOffer,
-        ) { player, cost -> autoTapForCost(player, cost) }
+        ) { player, sa, cost -> autoTapForCost(player, sa, cost) }
 
         val companion = snap.seats.firstOrNull { it.seatId.value == seatId }?.companion
         if (player != null && companion?.available == true) {
@@ -843,7 +845,7 @@ object ActionMapper {
                             ).setShouldStop(true)
                     if (canExecute(ability, player)) {
                         CastDisplayCost.of(ability, player)?.let { cost ->
-                            autoTapForCost(player, cost)?.let(action::setAutoTapSolution)
+                            autoTapForCost(player, ability, cost)?.let(action::setAutoTapSolution)
                         }
                         addOffer(
                             action.build(),
@@ -953,7 +955,7 @@ object ActionMapper {
         candidates: PriorityActionCandidates?,
         accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
-        autoTapSolution: (Player, ManaCost) -> AutoTapSolution?,
+        autoTapSolution: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
         for ((zoneId, rails) in zoneRailBuckets) {
@@ -1237,12 +1239,12 @@ object ActionMapper {
         executable: Boolean,
         ability: SpellAbility,
         player: Player,
-        build: (Player, ManaCost) -> AutoTapSolution?,
+        build: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
     ): AutoTapSolution? {
         if (!executable) return null
         val cost = CastDisplayCost.of(ability, player) ?: return null
         if (cost.isNoCost) return null
-        return build(player, ActionAutoTapSupport.planningCost(cost, ability))
+        return build(player, ability, cost)
     }
 
     /**
@@ -1358,7 +1360,7 @@ object ActionMapper {
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
         accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?) -> Unit,
-        autoTapForCost: (Player, ManaCost) -> AutoTapSolution?,
+        autoTapForCost: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
         for (fid in nonHandSourceZones.flatMap { snap.zones[it]?.contents.orEmpty() }) {
@@ -1376,7 +1378,7 @@ object ActionMapper {
                 cardData = { id -> bridge.cardRepository.findByGrpId(id) },
                 envelope = ActivatedActionEmitter.Envelope.ABILITY_ONLY,
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
-                autoTapSolution = { cost -> autoTapForCost(player, cost) },
+                autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                 abilities = activations,
                 occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
                 onInactive = accounting::inactive,
@@ -2151,6 +2153,7 @@ object ActionMapper {
 
     @Suppress("LongParameterList")
     private fun buildAutoTapSolution(
+        ability: SpellAbility,
         manaCost: ManaCost,
         player: Player,
         idResolver: (ForgeCardId) -> InstanceId,
@@ -2159,6 +2162,7 @@ object ActionMapper {
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
     ): AutoTapSolution? =
         ActionAutoTapSupport.build(
+            ability,
             manaCost,
             ActionBuildContext(player, idResolver, grpIdResolver, cardDataLookup, abilityRegistryLookup),
         )

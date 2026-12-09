@@ -1,0 +1,16 @@
+# Offered auto-tap solutions that are not the payment made, which the strict gate (just payment-parity) accepts.
+# One sorted line per play, ending in its issue, or in #contract where the contract allows the difference:
+# the offer covers the displayed cost, and Convoke, Improvise and Delve are reductions the payment chooses (docs/decisions/0007).
+Aerial Boost | Hand | OfferTapsMore | Spell:Pump {1}{W} (Target creature gets +2/+2 and gains flying until end of turn.) | all, basics, one-each, township, signet #contract
+Afterlife from the Loam | Hand | OfferTapsMore | Spell:ChangeZone {5}{B}{B}{B} (For each player, choose up to one target creature card in t | all, basics #contract
+Ancient Imperiosaur | Hand | OfferTapsMore | Spell:PermanentCreature {5}{G}{G} (Ancient Imperiosaur - Creature 6 / 6) | all, basics #contract
+Angel of Salvation | Hand | OfferTapsMore | Spell:PermanentCreature {6}{W}{W} (Angel of Salvation - Creature 5 / 5) | all, basics #contract
+Appeal to Eirdu | Hand | OfferTapsMore | Spell:Pump {3}{W} (One or two target creatures each get +2/+1 until end of turn.) | all, basics, one-each, township, lotus, signet #contract
+Arboretum Elemental | Hand | OfferTapsMore | Spell:PermanentCreature {7}{G}{G} (Arboretum Elemental - Creature 7 / 5) | all, basics #contract
+Arc Reactor | Hand | OfferTapsMore | Spell:PermanentNoncreature {5} (Arc Reactor) | basics, one-each, islands+rocks, lotus, signet #contract
+Barricade Breaker | Hand | OfferTapsMore | Spell:PermanentCreature {7} (Barricade Breaker - Creature 7 / 5) | all, basics #contract
+Bastion Inventor | Hand | OfferTapsMore | Spell:PermanentCreature {5}{U} (Bastion Inventor - Creature 4 / 4) | all, basics, one-each #contract
+Become Immense | Hand | OfferTapsMore | Spell:Pump {5}{G} (Target creature gets +6/+6 until end of turn.) | all, basics, one-each, tomb #contract
+Bottle-Cap Blast | Hand | OfferTapsMore | Spell:DealDamage {4}{R} (CARDNAME deals 5 damage to any target.) | all, basics, one-each, lotus, signet #contract
+Dead Drop | Hand | OfferTapsMore | Spell:Sacrifice {9}{B} (Target player sacrifices two creatures.) | all, basics #contract
+Death Rattle | Hand | OfferTapsMore | Spell:Destroy {5}{B} (Destroy target non-green creature. It can't be regenerated.) | all, basics, one-each, tomb #contract

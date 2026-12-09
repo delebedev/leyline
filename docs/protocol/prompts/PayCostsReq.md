@@ -46,6 +46,20 @@ reads, such as "sacrifice", "tap untapped creatures with total power N" or
 | `paymentSelection` | Mana already in the pool that may be spent: a `SelectNReq`-shaped selection with `SelectionContext_ManaPool`, `OptionContext_Payment`, `Dynamic` and `IdType_ManaId`. |
 | `autoTapActionsReq.autoTapSolutions` | Complete payments the server proposes, each a list of `autoTapActions`. Optional. |
 
+### Offered solution
+
+An active action's `autoTapSolution` in `ActionsAvailableReq` is the payment
+the server makes for the action's displayed cost if nothing changes before
+the player pays. The client echoes it when it submits the action; the server
+does not need the echo to pay. The payment made can still differ from the
+offered solution when:
+
+- the player taps sources by hand or floats mana before submitting;
+- the cost changes after the offer, through targets, a value of X, or
+  optional and additional costs;
+- part of the cost is paid by a reduction the player chooses, such as
+  convoke, improvise or delve, which the displayed cost does not include.
+
 ### Object-selection cost
 
 `effectCostReq.costSelection` is a `SelectNReq`-shaped selection over the
