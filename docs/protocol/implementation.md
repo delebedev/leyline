@@ -995,7 +995,9 @@ grouped by family, then by entity.
     execution plans again with Forge and does not read the echoed solution.
     The payment can still differ after hand taps or floated mana, after a
     cost change (targets, X, optional or additional costs), or when the
-    player chooses a convoke, improvise or delve reduction.
+    player chooses a payment-time reduction (convoke, improvise, delve,
+    waterbend, offering, emerge or assist; see
+    [ADR 0007](../decisions/0007-displayed-cost-and-controller-contexts.md)).
     It sends the mana family only for convoke, improvise and waterbend, as
     `Make_Payment` steps. When a mana payment fails, automatic or one of those
     families, Leyline rolls the action back, sends `IllegalRequest` reason
