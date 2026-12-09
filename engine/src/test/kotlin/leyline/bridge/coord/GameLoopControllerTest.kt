@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.util.ThreadUtil
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
@@ -13,6 +14,7 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.recordGapAnswer
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.BoardTest
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 class GameLoopControllerTest :
@@ -44,6 +46,26 @@ class GameLoopControllerTest :
             failure.cause shouldBe cause
         }
 
+        test("the engine thread is a Forge game thread, so GameAction.invoke runs inline on it") {
+            val board = startPuzzleAtMain1FromResource("test-puzzles/lands-only.pzl")
+            board.bridge.teardownResources()
+            val loop = GameLoopController(board.game)
+            val onLoopThread = CompletableFuture<Pair<Boolean, Thread>>()
+
+            loop.launchGameThread("test") {
+                var ranOn: Thread? = null
+                board.game.action.invoke { ranOn = Thread.currentThread() }
+                onLoopThread.complete(ThreadUtil.isGameThread() to checkNotNull(ranOn))
+            }
+            val (isGameThread, ranOn) = onLoopThread.get(5, TimeUnit.SECONDS)
+
+            assertSoftly {
+                isGameThread shouldBe true
+                ranOn shouldBe loop.getEngineThread()
+            }
+            loop.shutdown()
+        }
+
         test("shutdown ends an engine thread that ignores interrupts and keeps answering through its prompt bridge") {
             val board = startPuzzleAtMain1FromResource("test-puzzles/lands-only.pzl")
             board.bridge.teardownResources()
@@ -57,7 +79,7 @@ class GameLoopControllerTest :
                     route = ResolvedPromptRoute.ModalChoice(PromptSemantic.Generic),
                 )
             // An effect Forge re-asks forever, answered empty each time; clearing the flag hides the interrupt.
-            loop.launchGameThread("game-loop-test") {
+            loop.launchGameThread("test") {
                 while (true) {
                     bridge.recordGapAnswer(request, PromptOptionGap.HiddenCandidates, listOf(0), emptyList())
                     Thread.interrupted()

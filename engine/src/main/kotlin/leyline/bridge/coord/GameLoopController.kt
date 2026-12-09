@@ -63,7 +63,7 @@ class GameLoopController(
      * Forge gives priority during the first untap when one is.
      */
     fun start(beforeStart: Runnable? = null) {
-        launchGameThread("game-loop-${game.id}") {
+        launchGameThread("${game.id}") {
             beforeStart?.run()
             log.info("Game loop started for game ${game.id}, running match.startGame()")
             game.match.startGame(game)
@@ -75,7 +75,7 @@ class GameLoopController(
      * Skips setupFirstTurn and goes straight into mainGameLoop.
      */
     fun startFromCurrentState() {
-        launchGameThread("game-loop-puzzle-${game.id}") {
+        launchGameThread("puzzle ${game.id}") {
             log.info("Game loop (puzzle) started for game ${game.id}")
             // Puzzle state is pre-initialized (phase, battlefield, etc.).
             // mainGameLoop checks givePriorityToPlayer which defaults to false;
@@ -85,9 +85,14 @@ class GameLoopController(
         }
     }
 
-    /** Runs [block] as this game's engine thread; internal so tests can run a loop of their own. */
+    /**
+     * Runs [block] as this game's engine thread, named `Game loop <label>`; internal so tests can
+     * run a loop of their own. The `Game` prefix makes it a Forge game thread
+     * ([forge.util.ThreadUtil.isGameThread]), so a [forge.game.GameAction.invoke] reached from the
+     * loop runs inline instead of on Forge's own game-thread pool, concurrently with the loop.
+     */
     internal fun launchGameThread(
-        name: String,
+        label: String,
         block: () -> Unit,
     ) {
         if (!running.compareAndSet(false, true)) {
@@ -120,7 +125,7 @@ class GameLoopController(
                     prioritySignal?.signal()
                     started.countDown()
                 }
-            }, name)
+            }, "Game loop $label")
         gameThread!!.isDaemon = true
         gameThread!!.start()
         started.countDown()
