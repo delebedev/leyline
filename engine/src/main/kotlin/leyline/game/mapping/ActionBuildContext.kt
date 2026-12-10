@@ -3,6 +3,7 @@ package leyline.game.mapping
 import forge.card.mana.ManaCost
 import forge.game.card.Card
 import forge.game.player.Player
+import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
@@ -36,5 +37,8 @@ internal data class ActionBuildContext(
         cardData: CardData?,
     ): AbilityRegistry? = abilityRegistryLookup(card, cardData)
 
-    fun autoTapSolution(manaCost: ManaCost): AutoTapSolution? = ActionAutoTapSupport.build(manaCost, this)
+    fun autoTapSolution(
+        ability: SpellAbility,
+        manaCost: ManaCost,
+    ): AutoTapSolution? = ActionAutoTapSupport.build(ability, manaCost, this)
 }

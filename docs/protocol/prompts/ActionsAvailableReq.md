@@ -154,3 +154,5 @@ The batch and response rules shared by every request apply here:
   it name for each kind of restriction?
 - When does an inactive action carry `shouldStop`?
 - How does the GSM `actions` summary relate to the request's two lists?
+- Does the server's payment of a submitted action follow its offered
+  `autoTapSolution`, and does it read the echoed solution?

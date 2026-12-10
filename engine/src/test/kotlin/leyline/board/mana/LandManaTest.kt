@@ -402,10 +402,10 @@ class LandManaTest :
         }
 
         test("a source whose activation costs mana is auto-tapped with the land that pays that cost") {
-            TestCardRegistry.ensureCardRegistered("Astrolabe")
             val board =
                 startWithBoard { _, human, _ ->
-                    addCard("Astrolabe", human, ZoneType.Battlefield)
+                    // Azorius Signet {1}, {T}: Add {W}{U}.
+                    addCard("Azorius Signet", human, ZoneType.Battlefield)
                     addCard("Island", human, ZoneType.Battlefield)
                     addCard("Merfolk Looter", human, ZoneType.Hand)
                 }
@@ -417,7 +417,7 @@ class LandManaTest :
                     .single()
 
             val expected =
-                listOf("Astrolabe", "Island").map {
+                listOf("Azorius Signet", "Island").map {
                     board.instanceId(
                         board.human.battlefield
                             .card(it)
@@ -427,11 +427,11 @@ class LandManaTest :
             cast.autoTapSolution.autoTapActionsList
                 .map { it.instanceId }
                 .toSet() shouldBe expected.toSet()
+            // The Signet's entry states both mana it makes.
             cast.autoTapSolution.autoTapActionsList
                 .single { it.instanceId == expected.first() }
                 .manaPaymentOption.manaList
-                .single()
-                .count shouldBe 2
+                .map { it.color to it.count } shouldBe listOf(ManaColor.White_afc9 to 1, ManaColor.Blue_afc9 to 1)
         }
 
         // protocol: Activate_Mana.chosen-color-count

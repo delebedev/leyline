@@ -17,7 +17,8 @@ import kotlin.system.exitProcess
  * `--affordability` replaces the offer diff with [CardPoolOfferDiff.runAffordability], and
  * `--payment-parity` with [CardPoolPaymentParity].
  *
- * `--strict` fails the run on any gap. With `--known-gaps`, it fails only on a
+ * `--strict` fails the run on any gap; in the payment-parity mode, on any row where the offered
+ * solution is not the payment made. With `--known-gaps`, it fails only on a
  * gap the file does not list, on a listed gap that no longer reproduces, and
  * on a malformed file.
  */
@@ -152,7 +153,7 @@ internal object CardPoolOfferDiffTool {
         println("gaps: ${gaps.size} elapsedMs: $elapsedMs")
         if (payable.isEmpty()) return 1
         if (!options.strict) return 0
-        return if (checkGaps(gaps, options.knownGaps)) 0 else 1
+        return if (checkGaps(results.flatMapTo(sortedSetOf()) { KnownGaps.of(it, breaksOnly = true) }, options.knownGaps)) 0 else 1
     }
 
     private fun paymentParityToJson(result: CardPoolPaymentParity.Result): String =

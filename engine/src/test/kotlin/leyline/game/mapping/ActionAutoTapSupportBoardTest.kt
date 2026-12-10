@@ -1,5 +1,8 @@
 package leyline.game.mapping
 
+import forge.card.mana.ManaCost
+import forge.card.mana.ManaCostParser
+import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -7,7 +10,9 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.GrpId
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.GameBridge
 import leyline.testkit.BoardTest
@@ -93,6 +98,91 @@ class ActionAutoTapSupportBoardTest :
                     }
                 }
             }
+        }
+
+        test("an ability with a tap cost is not paid by tapping its own source") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    // Gavony Township {2}{G}{W}, {T}; it also taps for {C}.
+                    addCard("Gavony Township", human)
+                    addCard("Grizzly Bears", human)
+                    listOf("Forest", "Forest", "Plains", "Plains").forEach { addCard(it, human) }
+                }
+            val township =
+                b.instanceId(
+                    game.humanPlayer
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .first { it.name == "Gavony Township" },
+                )
+            val req = ActionMapper.buildFromSnapshot(SessionTest.HUMAN_SEAT, SnapshotCapture.run(game, b, "test", 0), b)
+            val solution =
+                req.actionsList
+                    .single { it.actionType == ActionType.Activate_add3 && it.instanceId == township }
+                    .autoTapSolution
+            solution.autoTapActionsCount shouldBe 4
+            solution.autoTapActionsList.none { it.instanceId == township }.shouldBeTrue()
+        }
+
+        test("a land pays before a mana creature, as Forge's payment does") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Giant Growth", human, ZoneType.Hand)
+                    addCard("Llanowar Elves", human).setSickness(false)
+                    addCard("Forest", human)
+                }
+            val forest =
+                b.instanceId(
+                    game.humanPlayer
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .first { it.name == "Forest" },
+                )
+            castOffers(b, game, "Giant Growth")
+                .first
+                .single()
+                .autoTapSolution.autoTapActionsList
+                .map { it.instanceId } shouldBe listOf(forest)
+        }
+
+        test("an X that can't be 0 is planned after a generic reduction") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    // Mind Grind {X}{U}{B} at X = 1, less {1} from Goblin Electromancer: {U}{B}.
+                    addCard("Mind Grind", human, ZoneType.Hand)
+                    addCard("Goblin Electromancer", human)
+                    addCard("Island", human)
+                    addCard("Swamp", human)
+                }
+            val lands =
+                game.humanPlayer
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { it.isLand }
+                    .map { b.instanceId(it) }
+            castOffers(b, game, "Mind Grind")
+                .first
+                .single()
+                .autoTapSolution.autoTapActionsList
+                .map { it.instanceId }
+                .sorted() shouldBe lands.sorted()
+        }
+
+        test("a payment plan Forge throws on gives no solution, not a failed offer") {
+            val (b, game, _) = startWithBoard { _, human, _ -> addCard("Forest", human) }
+            val forest =
+                game.humanPlayer
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .single()
+            // Forge's payment reads isOffering() first.
+            val throwing =
+                object : SpellAbility.EmptySa(forest, game.humanPlayer) {
+                    override fun isOffering(): Boolean = error("Forge fault")
+                }
+            val context =
+                ActionBuildContext(game.humanPlayer, { b.getOrAllocInstanceId(it) }, { GrpId(0) }, { null }, { _, _ -> null })
+            ActionAutoTapSupport.build(throwing, ManaCost(ManaCostParser("G")), context).shouldBeNull()
         }
     })
 

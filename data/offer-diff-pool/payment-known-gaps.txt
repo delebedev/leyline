@@ -1,0 +1,3 @@
+# Offered auto-tap solutions that are not the payment made, which the strict gate (just payment-parity) accepts.
+# One sorted line per play, ending in its issue, or in #contract where the contract allows the difference.
+# Empty: every offered solution in the pool is the payment made.

@@ -61,6 +61,43 @@ internal object ActionManaCosts {
             fallback = { canPayOrTwoGenericManaCost(sa, player) || canPayManaCostWithLife(sa, player) },
         )
 
+    /**
+     * A hybrid Phyrexian symbol such as `{G/W/P}` has no player choice. Automatic payment pays each
+     * with mana of one of its colours while the rest of [toPay] stays payable with mana, and otherwise
+     * with 2 life, so it never spends a source on it that another symbol needs. Removes the symbols
+     * paid with life from [toPay] and returns how many; null when [toPay] has no such symbol.
+     */
+    internal fun payHybridPhyrexianWithLifeWhereNeeded(
+        toPay: ManaCostBeingPaid,
+        sa: SpellAbility,
+        player: Player,
+        effect: Boolean,
+    ): Int? {
+        val shards = toPay.getUnpaidShards().filter { it.isPhyrexian && !it.isMonoColor }
+        if (shards.isEmpty()) return null
+        var paidWithLife = 0
+        for (shard in shards) {
+            if (canPayWithManaOnly(ManaCostBeingPaid(toPay), sa, player, effect)) break
+            toPay.decreaseShard(shard, 1)
+            paidWithLife++
+        }
+        return paidWithLife
+    }
+
+    /** Runs [block] with Forge's automatic payment told to pay no Phyrexian symbol with life. */
+    internal inline fun <T> withoutPhyrexianLife(
+        sa: SpellAbility,
+        block: () -> T,
+    ): T {
+        val priorPolicy = sa.getParam("AIPhyrexianPayment")
+        sa.putParam("AIPhyrexianPayment", "Never")
+        try {
+            return block()
+        } finally {
+            if (priorPolicy == null) sa.removeParam("AIPhyrexianPayment") else sa.putParam("AIPhyrexianPayment", priorPolicy)
+        }
+    }
+
     /** Whether [remaining] can be paid with mana alone, no symbol paid with life; leaves no payment state behind. */
     internal fun canPayWithManaOnly(
         remaining: ManaCostBeingPaid,
@@ -69,17 +106,13 @@ internal object ActionManaCosts {
         effect: Boolean = false,
     ): Boolean =
         preservingPaymentProbeState(sa, player) {
-            val priorPolicy = sa.getParam("AIPhyrexianPayment")
-            sa.putParam("AIPhyrexianPayment", "Never")
-            try {
+            withoutPhyrexianLife(sa) {
                 NonInteractiveScope.bestEffort {
                     affordabilityProbe(
                         probe = { ComputerUtilMana.canPayManaCost(remaining, sa, player, effect) },
                         fallback = { false },
                     )
                 }
-            } finally {
-                if (priorPolicy == null) sa.removeParam("AIPhyrexianPayment") else sa.putParam("AIPhyrexianPayment", priorPolicy)
             }
         }
 
@@ -153,10 +186,11 @@ internal object ActionManaCosts {
         }
     }
 
-    internal fun affordabilityProbe(
-        probe: () -> Boolean,
-        fallback: () -> Boolean,
-    ): Boolean =
+    /** Runs a Forge payment probe; a Forge exception gives [fallback], a strict prompt refusal still throws. */
+    internal fun <T> affordabilityProbe(
+        probe: () -> T,
+        fallback: () -> T,
+    ): T =
         try {
             probe()
         } catch (refusal: StrictPromptRefusalException) {
@@ -351,18 +385,21 @@ internal object ActionManaCosts {
 
     /**
      * With [expandAnnouncedX], an announced X becomes mana before cost adjustment, as in
-     * payment, so reductions can apply to it. Otherwise X stays symbolic.
+     * payment, so reductions can apply to it. With [minimumX], an unannounced X does the same at its
+     * smallest legal value. Otherwise X stays symbolic.
      */
     fun computeEffectiveCost(
         sa: SpellAbility,
         player: Player,
         expandAnnouncedX: Boolean = false,
-    ): ManaCost? = withStackCostAbility(sa, player) { computeEffectiveCostInContext(it, player, expandAnnouncedX) }
+        minimumX: Boolean = false,
+    ): ManaCost? = withStackCostAbility(sa, player) { computeEffectiveCostInContext(it, player, expandAnnouncedX, minimumX) }
 
     private fun computeEffectiveCostInContext(
         sa: SpellAbility,
         player: Player,
         expandAnnouncedX: Boolean,
+        minimumX: Boolean,
     ): ManaCost? {
         val baseCost = sa.payCosts ?: return null
         val hostCard = sa.hostCard
@@ -388,6 +425,7 @@ internal object ActionManaCosts {
                     val beingPaid = ManaCostBeingPaid(manaCost)
                     val announcedX = sa.xManaCostPaid
                     if (expandAnnouncedX && announcedX != null) beingPaid.setXManaCostPaid(announcedX, sa.xColor)
+                    if (minimumX && announcedX == null) beingPaid.setXManaCostPaid(ActionManaCosts.minimumX(sa), sa.xColor)
                     CostAdjustment.adjust(beingPaid, sa, player, null, true, false)
                     beingPaid.toManaCost()
                 }
