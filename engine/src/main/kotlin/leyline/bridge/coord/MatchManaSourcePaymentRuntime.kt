@@ -361,11 +361,14 @@ internal class MatchManaSourcePaymentRuntime(
             window = null
             command.reply.complete(ManaSourcePaymentCommandReceipt(pending.interactionId, completed = true))
         }
-        return ManaSourcePaymentResult(
-            selectedOptions,
-            finalValue.selections.map { ManaSourcePaymentShardValue(it.originalOptionIndex, it.costColors) },
-        )
+        return ManaSourcePaymentResult(selectedOptions, paid(finalValue).shards)
     }
+
+    private fun paid(value: ManaSourcePaymentWindowValue): ManaSourcePaymentResult =
+        ManaSourcePaymentResult(
+            value.selections.map { it.originalOptionIndex },
+            value.selections.map { ManaSourcePaymentShardValue(it.originalOptionIndex, it.costColors) },
+        )
 
     private fun publish(
         interactionId: String,
@@ -441,7 +444,7 @@ internal class MatchManaSourcePaymentRuntime(
             synchronized(owner.feedLock) {
                 if (window === pending && !pending.exchange.queuedLocked()) {
                     window = null
-                    throw ManaSourcePaymentTimeoutException()
+                    throw ManaSourcePaymentTimeoutException(paid(pending.value))
                 }
             }
             pending.exchange.takeQueued()

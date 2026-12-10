@@ -397,8 +397,9 @@ class InteractivePromptBridge(
             record(request, PromptCallStatus.RESPONDED, result)
             prioritySignal?.markPromptResolved()
             result
-        } catch (_: ManaSourcePaymentTimeoutException) {
-            val fallback = ManaSourcePaymentResult(listOf(request.defaultIndex), emptyList())
+        } catch (ex: ManaSourcePaymentTimeoutException) {
+            // Forge pays the rest after the payments already made, as when the player is done.
+            val fallback = ex.paid
             record(request, PromptCallStatus.TIMEOUT, fallback)
             prioritySignal?.signal()
             fallback

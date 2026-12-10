@@ -109,6 +109,10 @@ internal class ManaSourcePaymentMaterializer(
             ).build()
     }
 
+    /**
+     * The offered actions, each predictive mana numbered with a `manaId` of its own across the request: a plan
+     * step names its mana by the id of the offered option it takes.
+     */
     private fun paymentActions(
         window: ManaSourcePaymentWindowValue,
         projection: ProjectionState,
@@ -117,12 +121,11 @@ internal class ManaSourcePaymentMaterializer(
             .newBuilder()
             .apply {
                 window.manaAbilities.forEach { addActions(it.action) }
-                window.candidates.forEachIndexed { index, candidate ->
+                window.candidates.forEach { candidate ->
                     val instanceId = projection.requireInstanceId(candidate.forgeCardId)
                     val mana =
                         ManaInfo
                             .newBuilder()
-                            .setManaId(MANA_SOURCE_MANA_ID_BASE + index)
                             .setColor(candidate.paymentColor)
                             .setSrcInstanceId(instanceId)
                             .addSpecs(ManaInfo.Spec.newBuilder().setType(ManaSpecType.Predictive))
@@ -145,14 +148,21 @@ internal class ManaSourcePaymentMaterializer(
                             .addManaPaymentOptions(ManaPaymentOption.newBuilder().addMana(mana)),
                     )
                 }
+                var manaId = MANA_SOURCE_MANA_ID_BASE
+                actionsBuilderList.forEach { action ->
+                    action.manaPaymentOptionsBuilderList.forEach { option ->
+                        option.manaBuilderList.forEach { it.manaId = manaId++ }
+                    }
+                }
             }.build()
 
     /**
      * Forge's [plan] in the terms of the offered [actions]: the client applies a plan only when each step is one
-     * of them. A step that taps a payment candidate for its mana names the candidate's `Make_Payment` instead, as
-     * the candidate is offered only that way; Forge still pays the rest with its own plan. A plan with a step
-     * nothing offers (a source whose cost the payment cannot ask about, a card already chosen) or a candidate
-     * step whose payment does not pay what the step made is no plan.
+     * of them and carries that action's payment option, `manaId` included. A step that taps a payment candidate
+     * for its mana names the candidate's `Make_Payment` instead, as the candidate is offered only that way; Forge
+     * still pays the rest with its own plan. A plan with a step nothing offers (a source whose cost the payment
+     * cannot ask about, a card already chosen), a mana step no offered option makes, or a candidate step whose
+     * payment does not pay what the step made is no plan.
      */
     private fun offeredPlan(
         plan: AutoTapSolution,
@@ -160,10 +170,18 @@ internal class ManaSourcePaymentMaterializer(
         manaCost: List<Pair<List<ManaColor>, Int>>,
     ): AutoTapSolution? {
         val candidates = actions.actionsList.filter { it.actionType == ActionType.MakePayment }.associateBy { it.instanceId }
-        val offered = actions.actionsList.mapTo(mutableSetOf()) { it.instanceId to it.abilityGrpId }
+        val manaActions =
+            actions.actionsList
+                .filter { it.actionType == ActionType.ActivateMana }
+                .associateBy { it.instanceId to it.abilityGrpId }
         val steps =
             plan.autoTapActionsList.map { step ->
-                val candidate = candidates[step.instanceId] ?: return@map step
+                val candidate = candidates[step.instanceId]
+                if (candidate == null) {
+                    val action = manaActions[step.instanceId to step.abilityGrpId] ?: return null
+                    val option = action.manaPaymentOptionsList.firstOrNull { it.made() == step.manaPaymentOption.made() } ?: return null
+                    return@map step.toBuilder().setManaPaymentOption(option).build()
+                }
                 if (!paysAsStep(candidate, step, manaCost)) return null
                 // A plan step's mana carries no FromCreature spec.
                 val option =
@@ -179,7 +197,6 @@ internal class ManaSourcePaymentMaterializer(
                     .setManaPaymentOption(option)
                     .build()
             }
-        if (steps.any { (it.instanceId to it.abilityGrpId) !in offered }) return null
         return plan
             .toBuilder()
             .clearAutoTapActions()
@@ -211,6 +228,8 @@ internal class ManaSourcePaymentMaterializer(
             color == pays
         }
     }
+
+    private fun ManaPaymentOption.made(): Map<ManaColor, Int> = manaList.groupingBy { it.color }.fold(0) { sum, mana -> sum + mana.count }
 
     private fun paymentPrompt(window: ManaSourcePaymentWindowValue): Prompt =
         Prompt

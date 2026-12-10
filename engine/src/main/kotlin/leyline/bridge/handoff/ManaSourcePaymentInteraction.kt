@@ -92,4 +92,7 @@ data class FinalManaSourcePaymentEntryValue(
     val paymentColor: ManaColor,
 )
 
-class ManaSourcePaymentTimeoutException : RuntimeException("Mana-source payment timed out")
+/** The window timed out; [paid] keeps the payments the player made before it did. */
+class ManaSourcePaymentTimeoutException(
+    val paid: ManaSourcePaymentResult,
+) : RuntimeException("Mana-source payment timed out")
