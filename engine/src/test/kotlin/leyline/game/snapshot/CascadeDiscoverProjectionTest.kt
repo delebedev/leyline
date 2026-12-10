@@ -6,6 +6,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.BoardTag
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -114,6 +116,11 @@ class CascadeDiscoverProjectionTest :
             "Etali free cast after a cascade spell keeps the optional cast prompt",
             forgeCatalog = true,
             puzzle = ETALI_PUZZLE,
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1321: the free-cast frame's ordering rules form a cycle",
+                    InvariantCheck.AnnotationOrdering,
+                ),
         ) {
             castSpellByName("Etali, Primal Conqueror") shouldBe true
             passUntil(maxPasses = 8) { hasPendingSelectNPrompt() } shouldBe true
