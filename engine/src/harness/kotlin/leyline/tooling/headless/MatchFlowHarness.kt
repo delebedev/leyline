@@ -550,26 +550,7 @@ class MatchFlowHarness(
                 ?.actionsList
                 ?.filter { it.actionType == ActionType.ActivateMana && cardByIid(it.instanceId)?.name.equals(cardName, ignoreCase = true) }
                 ?.getOrNull(abilityIndex) ?: return false
-        val action =
-            if (selectedColor == null) {
-                offer
-            } else {
-                val paymentOption =
-                    offer.manaPaymentOptionsList.firstOrNull { option ->
-                        option.manaList.any { it.color == selectedColor }
-                    } ?: offer.manaPaymentOptionsList
-                        .firstOrNull { option ->
-                            option.manaList.any { it.color == ManaColor.Generic }
-                        }?.toBuilder()
-                        ?.apply {
-                            getManaBuilder(0).color = selectedColor
-                        }?.build() ?: return false
-                offer
-                    .toBuilder()
-                    .clearManaPaymentOptions()
-                    .addManaPaymentOptions(paymentOption)
-                    .build()
-            }
+        val action = offer.withSelectedColor(selectedColor) ?: return false
         val msg =
             performAction {
                 mergeFrom(action)
@@ -1707,12 +1688,9 @@ class MatchFlowHarness(
     fun respondToActivateMana(
         offer: Action,
         selectedColor: ManaColor? = null,
-    ) = sendPaymentAction {
-        mergeFrom(offer)
-        if (selectedColor != null) {
-            val option = offer.manaPaymentOptionsList.single { option -> option.manaList.any { it.color == selectedColor } }
-            clearManaPaymentOptions().addManaPaymentOptions(option)
-        }
+    ) {
+        val action = checkNotNull(offer.withSelectedColor(selectedColor)) { "Mana offer makes no $selectedColor" }
+        sendPaymentAction { mergeFrom(action) }
     }
 
     /** Presses the client's auto-pay in the open payment: the server pays the rest. */
@@ -2298,4 +2276,21 @@ private class SinkMatchOutput(
             return true
         }
     }
+}
+
+/**
+ * The client's pick of [selectedColor] on a mana offer: only the payment option that makes it, or a Generic
+ * option rewritten to it. The offer itself when no colour is picked; null when the offer cannot make it.
+ */
+private fun Action.withSelectedColor(selectedColor: ManaColor?): Action? {
+    if (selectedColor == null) return this
+    val option =
+        manaPaymentOptionsList.firstOrNull { option -> option.manaList.any { it.color == selectedColor } }
+            ?: manaPaymentOptionsList
+                .firstOrNull { option -> option.manaList.any { it.color == ManaColor.Generic } }
+                ?.toBuilder()
+                ?.apply { getManaBuilder(0).color = selectedColor }
+                ?.build()
+            ?: return null
+    return toBuilder().clearManaPaymentOptions().addManaPaymentOptions(option).build()
 }
