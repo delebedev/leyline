@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -18,7 +19,7 @@ import forge.game.zone.ZoneType as ForgeZoneType
 /**
  * Answers to `ManaType` rows that leave a cost the board cannot pay are refused with `UnpayableCost` and the same rows
  * are asked again; the cast stays pending and no land is tapped. Dismember costs {1}{B/P}{B/P}. A spell Forge may reduce
- * at payment, by convoke, improvise or emerge, is never refused before payment.
+ * at payment, by convoke, improvise, emerge or offering, is never refused before payment.
  */
 class HybridManaChoiceReaskTest :
     SessionTest({
@@ -158,5 +159,44 @@ class HybridManaChoiceReaskTest :
             val answered = after { respondToManaTypeChoices(request.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
             answered.expectNoCastingTimeOptionsReq()
             answered.messages.filter { it.type == GREMessageType.IllegalRequest }.shouldBeEmpty()
+        }
+
+        val offeringPuzzle =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Patron of the Nezumi
+            humanbattlefield=Swamp;Swamp;Swamp;Swamp;Swamp;K'rrik, Son of Yawgmoth;Rat Colony
+            humanlibrary=Swamp;Swamp
+            ailibrary=Forest;Forest
+            """.trimIndent()
+
+        session("offering keeps a black-black answer the sacrifice makes payable", puzzle = offeringPuzzle) {
+            val offer = after { castSpellByName("Patron of the Nezumi").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            val manaRows =
+                after {
+                    respondToOptionalCost(
+                        offer.castingTimeOptionReqList
+                            .single {
+                                it.castingTimeOptionType ==
+                                    CastingTimeOptionType.AdditionalCost
+                            }.ctoId,
+                    )
+                }.expectOneCastingTimeOptionsReq()
+            val answered = after { respondToManaTypeChoices(manaRows.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+            answered.expectNoCastingTimeOptionsReq()
+            answered.messages.filter { it.type == GREMessageType.IllegalRequest }.shouldBeEmpty()
+        }
+
+        session("declining the offering refuses the same black-black answer", puzzle = offeringPuzzle) {
+            after { castSpellByName("Patron of the Nezumi").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            val manaRows = after { respondToOptionalCost(0) }.expectOneCastingTimeOptionsReq()
+            val refusal = after { respondToManaTypeChoices(manaRows.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+            refusal.expectOneCastingTimeOptionsReq()
+            refusal.messages.filter { it.type == GREMessageType.IllegalRequest }.map { it.illegalRequestMessage.reason } shouldBe
+                listOf(FailureReason.UnpayableCost)
         }
     })
