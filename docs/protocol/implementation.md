@@ -1051,10 +1051,13 @@ grouped by family, then by entity.
     the client accepts with `PerformAutoTapActionsResp`.
   - Leyline: convoke and improvise requests carry one solution, Forge's
     plan for the rest of the cost, unless that plan taps a card already
-    chosen to convoke or improvise. `PerformAutoTapActionsResp` ends the
-    payment and Forge pays the rest, as after `Pass`. Waterbend requests
-    carry no solution.
-  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentHandler`
+    chosen to convoke or improvise. Each step names an offered action, as
+    the client applies no plan with any other step: a step that taps a
+    candidate for its mana names the candidate's `Make_Payment` ability and
+    payment option, and a plan using a source the request does not offer is
+    dropped. `PerformAutoTapActionsResp` ends the payment and Forge pays the
+    rest, as after `Pass`. Waterbend requests carry no solution.
+  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit

@@ -1693,8 +1693,24 @@ class MatchFlowHarness(
         sendPaymentAction { mergeFrom(action) }
     }
 
-    /** Presses the client's auto-pay in the open payment: the server pays the rest. */
+    /**
+     * Presses the client's auto-pay in the open payment: the server pays the rest. The client sends it only for a
+     * plan whose every step is one of the payment's offered actions (same source and ability), so this fails on
+     * any other plan.
+     */
     fun respondToAutoTap() {
+        val payCosts = allMessages.last { it.hasPayCostsReq() }.payCostsReq
+        val offered =
+            payCosts.paymentActions.actionsList
+                .map { it.instanceId to it.abilityGrpId }
+                .toSet()
+        val plan =
+            payCosts.autoTapActionsReq.autoTapSolutionsList
+                .firstOrNull()
+                ?.autoTapActionsList
+        checkNotNull(plan) { "The payment offers no auto-pay plan" }
+        val unoffered = plan.filter { (it.instanceId to it.abilityGrpId) !in offered }
+        check(unoffered.isEmpty()) { "The client sends no auto-pay for a plan with unoffered steps: $unoffered" }
         send(submitWithGsId(autoTapActionsResp().toBuilder().setGameStateId(latestPromptGsId()).build()))
         drainSink()
     }

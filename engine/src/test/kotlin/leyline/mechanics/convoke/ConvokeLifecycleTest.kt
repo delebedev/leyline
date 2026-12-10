@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -490,6 +491,53 @@ class ConvokeLifecycleTest :
             creatures.forEach { respondToMakePayment(it) }
             respondToAutoTap()
             assertTapped(creatures + forests)
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0
+        }
+
+        session(
+            "Auto-pay after convoking two creatures pays the rest with the lands and the third creature",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val (emmara, lions, elves) =
+                listOf("Emmara, Soul of the Accord", "Savannah Lions", "Llanowar Elves").map { human.battlefield.iid(it) }
+            val forests = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq().manaAbilityIds()
+            respondToMakePayment(emmara)
+            val rest = after { respondToMakePayment(lions) }.expectOnePayCostsReq()
+            assertSoftly {
+                rest.manaCostList.single().count shouldBe 3
+                // The plan names the Elves, still a convoke candidate, by its convoke payment as offered.
+                val elvesOffer = rest.paymentActions.actionsList.single { it.instanceId == elves }
+                elvesOffer.actionType shouldBe ActionType.MakePayment
+                rest.autoTapActionsReq.autoTapSolutionsList
+                    .single()
+                    .autoTapActionsList
+                    .map { it.instanceId to it.abilityGrpId } shouldContainExactlyInAnyOrder
+                    forests.map { it to rest.manaAbility(it).abilityGrpId } + (elves to elvesOffer.abilityGrpId)
+                rest.autoTapActionsReq.autoTapSolutionsList
+                    .single()
+                    .autoTapActionsList
+                    .single { it.instanceId == elves }
+                    .manaPaymentOption.manaList
+                    .single()
+                    .specsList
+                    .map { it.type } shouldContainExactly listOf(ManaSpecType.Predictive, ManaSpecType.ManaSubstitution)
+            }
+
+            respondToAutoTap()
+            assertTapped(listOf(emmara, lions, elves) + forests)
             passUntilResolved(maxPasses = 8)
 
             human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0

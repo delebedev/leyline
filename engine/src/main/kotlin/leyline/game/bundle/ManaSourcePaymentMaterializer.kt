@@ -11,6 +11,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AutoTapActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -72,6 +73,7 @@ internal class ManaSourcePaymentMaterializer(
         projection: ProjectionState,
     ): PayCostsReq {
         val sourceInstanceId = window.sourceForgeCardId?.let { projection.requireInstanceId(it) } ?: 0
+        val actions = paymentActions(window, projection)
         return PayCostsReq
             .newBuilder()
             .addAllManaCost(
@@ -87,9 +89,11 @@ internal class ManaSourcePaymentMaterializer(
                             }
                         }.build()
                 },
-            ).setPaymentActions(paymentActions(window, projection))
+            ).setPaymentActions(actions)
             .apply {
-                window.autoTapSolution?.let { setAutoTapActionsReq(AutoTapActionsAvailableReq.newBuilder().addAutoTapSolutions(it)) }
+                window.autoTapSolution?.let { offeredPlan(it, actions) }?.let {
+                    setAutoTapActionsReq(AutoTapActionsAvailableReq.newBuilder().addAutoTapSolutions(it))
+                }
             }.setPaymentSelection(
                 SelectNReq
                     .newBuilder()
@@ -140,6 +144,43 @@ internal class ManaSourcePaymentMaterializer(
                     )
                 }
             }.build()
+
+    /**
+     * Forge's [plan] in the terms of the offered [actions]: the client applies a plan only when each step is one
+     * of them. A step that taps a payment candidate for its mana names the candidate's `Make_Payment` instead, as
+     * the candidate is offered only that way; Forge still pays the rest with its own plan. A plan with a step
+     * nothing offers (a source whose cost the payment cannot ask about) is no plan.
+     */
+    private fun offeredPlan(
+        plan: AutoTapSolution,
+        actions: ActionsAvailableReq,
+    ): AutoTapSolution? {
+        val candidates = actions.actionsList.filter { it.actionType == ActionType.MakePayment }.associateBy { it.instanceId }
+        val offered = actions.actionsList.mapTo(mutableSetOf()) { it.instanceId to it.abilityGrpId }
+        val steps =
+            plan.autoTapActionsList.map { step ->
+                val candidate = candidates[step.instanceId] ?: return@map step
+                // A plan step's mana carries no FromCreature spec.
+                val option =
+                    candidate.manaPaymentOptionsList.single().toBuilder().apply {
+                        manaBuilderList.forEach { mana ->
+                            val specs = mana.specsList.filter { it.type != ManaSpecType.FromCreature }
+                            mana.clearSpecs().addAllSpecs(specs)
+                        }
+                    }
+                step
+                    .toBuilder()
+                    .setAbilityGrpId(candidate.abilityGrpId)
+                    .setManaPaymentOption(option)
+                    .build()
+            }
+        if (steps.any { (it.instanceId to it.abilityGrpId) !in offered }) return null
+        return plan
+            .toBuilder()
+            .clearAutoTapActions()
+            .addAllAutoTapActions(steps)
+            .build()
+    }
 
     private fun paymentPrompt(window: ManaSourcePaymentWindowValue): Prompt =
         Prompt
