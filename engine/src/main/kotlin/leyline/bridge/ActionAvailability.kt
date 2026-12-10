@@ -25,9 +25,9 @@ internal enum class Affordability {
 /**
  * Shared executable-action checks for priority decisions and active action offers.
  *
- * Hiding a payable action removes a legal play, while offering an unpayable one
- * costs only a refused payment that Forge rolls back. Actions are therefore
- * offered, and block automatic passing, unless they are proven unaffordable.
+ * An action is offered, and blocks automatic passing, when Forge's test payment
+ * ([canPayMana]) pays it, and hidden when the test payment refuses it. A probe
+ * that throws gives [Affordability.Unsure], which stays offered.
  */
 internal object ActionAvailability {
     private val observer = ThreadLocal<((SpellAbility, Affordability) -> Unit)?>()
