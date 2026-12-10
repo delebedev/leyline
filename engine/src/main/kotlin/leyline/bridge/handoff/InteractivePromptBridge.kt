@@ -17,7 +17,6 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -1030,7 +1029,7 @@ data class PromptRequest(
     /** A static choice the player may cancel; the runtime then throws [StaticChoiceCancelledException]. */
     val allowCancel: Boolean = false,
     /** Waterbend mana component carried into its PayCostsReq payment envelope. */
-    val waterbendManaCost: List<Pair<wotc.mtgo.gre.external.messaging.Messages.ManaColor, Int>> = emptyList(),
+    val waterbendManaCost: List<Pair<forge.card.mana.ManaCostShard, Int>> = emptyList(),
     /** Non-localized cost string for Waterbend's PayCostsReq prompt parameter. */
     val waterbendCostString: String? = null,
     /** Frozen source/shape facts for the migrated library-search route. */

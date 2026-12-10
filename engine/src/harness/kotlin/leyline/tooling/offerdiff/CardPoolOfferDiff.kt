@@ -6,8 +6,6 @@ import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.ActionAvailability
-import leyline.bridge.Affordability
-import leyline.bridge.ManaAffordabilityBound
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.OfferDiff
 import leyline.bridge.OfferDiffBucket
@@ -171,7 +169,7 @@ class CardPoolOfferDiff(
         val notPlaceable: Boolean = false,
     )
 
-    /** One play whose two mana estimates disagree on [bases], named as in [MANA_BASES]. */
+    /** One play whose mana estimate and payment disagree on [bases], named as in [MANA_BASES]. */
     data class AffordabilityDisagreement(
         val direction: Disagreement,
         val play: String,
@@ -179,19 +177,19 @@ class CardPoolOfferDiff(
     )
 
     enum class Disagreement {
-        /** The exact estimate fails and the bound passes: the play is offered and its payment fails. */
-        BoundOnly,
+        /** The estimate pays and the automatic payment fails: the play is offered and its payment fails. */
+        EstimateOnly,
 
-        /** The exact estimate pays and the bound refuses: the bound is not an upper bound here. */
-        ExactOnly,
+        /** The estimate refuses and the automatic payment pays: a payable play is not offered. */
+        PaymentOnly,
 
-        /** The play was offered as unsure, but a check threw or the bound failed too. */
+        /** The estimate or the payment threw. */
         ProbeError,
     }
 
     /**
      * A mana base: the fixture sources left untapped and the player's life. The card under test
-     * stays untapped on every base, so its own mana abilities count in both estimates.
+     * stays untapped on every base, so its own mana abilities count in the estimate and the payment.
      */
     internal data class ManaBase(
         val name: String,
@@ -200,8 +198,8 @@ class CardPoolOfferDiff(
     )
 
     /**
-     * Affordability mode: on each of [MANA_BASES], compares [ActionAvailability]'s exact payment
-     * estimate with [ManaAffordabilityBound] for every play Forge enumerates for the card. The
+     * Affordability mode: on each of [MANA_BASES], compares [ActionAvailability]'s payment estimate
+     * with the automatic payment itself for every play Forge enumerates for the card. The
      * state carries [AFFORDABILITY_FIXTURES] beside the usual board. A base is made by tapping the
      * other fixture mana sources and setting life, so one game serves every base.
      */
@@ -255,26 +253,24 @@ class CardPoolOfferDiff(
         }
 
     /**
-     * How [sa]'s two mana estimates disagree on the board as it stands, or null when they agree.
-     * [Affordability.Unsure] also stands for a probe that threw, so an unsure play is [Disagreement.BoundOnly]
-     * only when the play's checks ran, the exact estimate returned false and the bound passed.
+     * How [sa]'s payment estimate and its automatic payment, each taking the largest cost reduction
+     * the board allows, disagree on the board as it stands, or null when they agree. A play that
+     * needs no mana pays. Emerge and Offering casts are not compared.
      */
     private fun compare(
         sa: SpellAbility,
         player: Player,
     ): Disagreement? {
-        fun probe(check: () -> Boolean): Boolean? = runCatching { NonInteractiveScope.bestEffort(check) }.getOrNull()
-        return when (ActionAvailability.affordability(sa, player)) {
-            Affordability.Unaffordable -> null
-            Affordability.Unsure -> {
-                val checksRan = probe { sa.canPlay() } != null && probe { ActionAvailability.hasLegalTargetsAndModes(sa) } != null
-                val exact = probe { ActionAvailability.canPayMana(sa, player) }
-                val bound = probe { ManaAffordabilityBound.allows(sa, player) }
-                if (checksRan && exact == false && bound == true) Disagreement.BoundOnly else Disagreement.ProbeError
-            }
-            // An affordable verdict means the exact estimate paid.
-            Affordability.Affordable ->
-                Disagreement.ExactOnly.takeIf { probe { ManaAffordabilityBound.allows(sa, player) } == false }
+        // Paying an Emerge or Offering cast sacrifices for real, which the shared board can't take back.
+        if (sa.isEmerge || sa.isOffering) return null
+        val estimate = runCatching { ActionAvailability.canPayMana(sa, player) }.getOrNull()
+        val payment = runCatching { AutomaticPayment.pay(sa, player, takeReductions = true) }
+        if (estimate == null || payment.isFailure) return Disagreement.ProbeError
+        val paid = payment.getOrNull()?.paid ?: true
+        return when {
+            estimate && !paid -> Disagreement.EstimateOnly
+            !estimate && paid -> Disagreement.PaymentOnly
+            else -> null
         }
     }
 
@@ -387,14 +383,16 @@ class CardPoolOfferDiff(
         private const val HUMAN_LIFE = 40
         private const val LOW_LIFE = 1
 
-        /** Battlefield fixtures the affordability mode adds: a source of any one colour. */
-        private val AFFORDABILITY_FIXTURES = listOf("Gilded Lotus")
+        /**
+         * Battlefield fixtures the affordability mode adds: a source of any one colour, and one of
+         * any colour in a commander's identity, which pays nothing without a commander.
+         */
+        private val AFFORDABILITY_FIXTURES = listOf("Gilded Lotus", "Arcane Signet")
 
         /**
          * Every fixture source, each kind of source alone, and every source but one kind, at the
          * board's life and at 1 life. A kind alone or missing finds colour, colourless, snow and
-         * spending-restriction holes; 1 life finds symbols the bound pays with life the player
-         * cannot pay.
+         * spending-restriction holes; 1 life finds symbols payable with life the player cannot pay.
          */
         internal val MANA_BASES: List<ManaBase> =
             listOf(HUMAN_LIFE, LOW_LIFE).flatMap { life ->

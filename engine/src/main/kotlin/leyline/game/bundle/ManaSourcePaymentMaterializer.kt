@@ -74,10 +74,10 @@ internal class ManaSourcePaymentMaterializer(
         return PayCostsReq
             .newBuilder()
             .addAllManaCost(
-                window.manaCost.map { (color, count) ->
+                window.manaCost.map { (colors, count) ->
                     ManaRequirement
                         .newBuilder()
-                        .addColor(color)
+                        .addAllColor(colors)
                         .setCount(count)
                         .setObjectId(sourceInstanceId)
                         .apply {

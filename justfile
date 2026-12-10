@@ -322,11 +322,11 @@ offer-diff-pool *args:
 offer-diff-gate:
     just offer-diff-pool --cards-file data/offer-diff-pool/cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt
 
-# Compare the exact mana payment estimate with the affordability bound for each play of each
-# state of the card pool, on mana bases made by tapping parts of the board. The pool is cards.txt
-# plus payment-cards.txt, so the payment parity sweep's cards are gated too. Fails on a disagreement
+# Compare the mana payment estimate with the automatic payment for each play of each state of the
+# card pool, on mana bases made by tapping parts of the board. The pool is cards.txt plus
+# payment-cards.txt, so the payment parity sweep's cards are gated too. Fails on a disagreement
 # that data/offer-diff-pool/affordability-known-gaps.txt does not list, and on a listed one that no
-# longer reproduces. A play the bound passes and the estimate fails is offered and does nothing.
+# longer reproduces. A play the estimate pays and the payment fails is offered and does nothing.
 # Output: engine/build/affordability-pool/results.jsonl + summary.json + gaps.txt.
 [group('simclient')]
 affordability-gate:

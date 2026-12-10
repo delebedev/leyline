@@ -345,17 +345,19 @@ plays that need a stack, combat, a prior game action or another player's
 permanents are outside it.
 
 `--affordability` replaces the diff with a check of offer affordability. An
-action is offered unless the exact mana estimate (`ActionAvailability.canPayMana`)
-and `ManaAffordabilityBound` both fail it, so a play the bound passes and the
-estimate fails is offered and its payment fails. The mode adds a Gilded Lotus
-to each state and, for each of the card's plays, compares the two on the mana
-bases in `CardPoolOfferDiff.MANA_BASES`: every source, one kind of source
-alone, every source but one kind, each at the board's life and at 1 life. A
-base taps the other sources in the one game. Each disagreeing play is one line,
-`<card> | <zone> | <direction> | <play> | <bases> #<issue>`: `BoundOnly` (offered
-while the estimate fails), `ExactOnly` (the bound refuses a cost the estimate
-pays) or `ProbeError`. `just affordability-gate` runs it over
-`data/offer-diff-pool/cards.txt` plus `payment-cards.txt` against
+action's mana is offered when Forge's test payment (`ActionAvailability.canPayMana`)
+pays it, so a play the estimate pays and the payment fails is offered and does
+nothing. The mode adds a Gilded Lotus and an Arcane Signet to each state and,
+for each of the card's plays, compares the estimate with the automatic payment,
+both taking the largest cost reduction the board allows (Emerge and Offering
+casts, whose payment sacrifices, are left out), on the mana bases in
+`CardPoolOfferDiff.MANA_BASES`: every source, one kind of source alone, every
+source but one kind, each at the board's life and at 1 life. A base taps the
+other sources in the one game. Each disagreeing play is one line,
+`<card> | <zone> | <direction> | <play> | <bases> #<issue>`: `EstimateOnly`
+(offered while the payment fails), `PaymentOnly` (a payable play not offered)
+or `ProbeError`. `just affordability-gate` runs it over
+`data/offer-diff-pool/cards.txt` and `data/offer-diff-pool/payment-cards.txt` against
 `data/offer-diff-pool/affordability-known-gaps.txt`; CI runs it in the Extended
 `play-probe` suite job, next to the offer diff over the same pool.
 

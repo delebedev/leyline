@@ -1,5 +1,6 @@
 package leyline.bridge.types
 
+import forge.card.ColorSet
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import io.kotest.assertions.assertSoftly
@@ -19,41 +20,26 @@ class ManaColorMappingTest :
             }
         }
 
-        test("maps client payment colors to Forge payment shards") {
-            assertSoftly {
-                ManaColorMapping.paymentShard(ManaColor.White_afc9) shouldBe ManaCostShard.WHITE
-                ManaColorMapping.paymentShard(ManaColor.Blue_afc9) shouldBe ManaCostShard.BLUE
-                ManaColorMapping.paymentShard(ManaColor.Generic) shouldBe ManaCostShard.GENERIC
-                ManaColorMapping.paymentShard(ManaColor.Colorless_afc9) shouldBe null
-            }
-        }
-
         test("maps Forge payment shards to client payment colors") {
             assertSoftly {
                 ManaColorMapping.paymentWireColor(ManaCostShard.WHITE) shouldBe ManaColor.White_afc9
-                ManaColorMapping.paymentWireColor(ManaCostShard.GREEN) shouldBe ManaColor.Green_afc9
                 ManaColorMapping.paymentWireColor(ManaCostShard.GENERIC) shouldBe ManaColor.Colorless_afc9
-                ManaColorMapping.paymentCostColor(ManaCostShard.GENERIC) shouldBe ManaColor.Generic
+                ManaColorMapping.paymentWireColor(ManaCostShard.BG, ColorSet.fromNames("B")) shouldBe ManaColor.Black_afc9
+                ManaColorMapping.paymentWireColor(ManaCostShard.BG, ColorSet.fromNames("G")) shouldBe ManaColor.Green_afc9
             }
         }
 
-        test("aggregates client payment cost into Forge payment shards") {
-            ManaColorMapping.paymentShardCounts(
-                listOf(
-                    ManaColor.White_afc9 to 1,
-                    ManaColor.Generic to 2,
-                    ManaColor.Colorless_afc9 to 1,
-                ),
-            ) shouldBe mapOf(ManaCostShard.WHITE to 1, ManaCostShard.GENERIC to 2)
+        test("counts a window's cost symbols, generic first, hybrid kept") {
+            val counts = ManaColorMapping.paymentShardCounts(ManaCost("5 B/G B/G"))
+            assertSoftly {
+                counts shouldBe listOf(ManaCostShard.GENERIC to 5, ManaCostShard.BG to 2)
+                ManaColorMapping.manaCostOf(counts).shortString shouldBe ManaCost("5 B/G B/G").shortString
+                ManaColorMapping.requirementColors(ManaCostShard.BG) shouldBe listOf(ManaColor.Black_afc9, ManaColor.Green_afc9)
+            }
         }
 
         test("derives action cost pairs with generic last") {
             ManaColorMapping.deriveManaCostWithGenericLast(ManaCost("2 W U")) shouldBe
                 listOf(ManaColor.White_afc9 to 1, ManaColor.Blue_afc9 to 1, ManaColor.Generic to 2)
-        }
-
-        test("derives WUBRG cost pairs with generic first") {
-            ManaColorMapping.deriveWubrgCostWithGenericFirst(ManaCost("2 W U")) shouldBe
-                listOf(ManaColor.Generic to 2, ManaColor.White_afc9 to 1, ManaColor.Blue_afc9 to 1)
         }
     })

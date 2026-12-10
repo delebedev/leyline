@@ -198,21 +198,18 @@ internal object ActionManaCosts {
         }
 
     /**
-     * With [expandAnnouncedX], an announced X becomes mana before cost adjustment, as in
-     * payment, so reductions can apply to it. With [minimumX], an unannounced X does the same at its
-     * smallest legal value. Otherwise X stays symbolic.
+     * With [minimumX], an unannounced X becomes mana at its smallest legal value before cost
+     * adjustment, as in payment, so reductions can apply to it. Otherwise X stays symbolic.
      */
     fun computeEffectiveCost(
         sa: SpellAbility,
         player: Player,
-        expandAnnouncedX: Boolean = false,
         minimumX: Boolean = false,
-    ): ManaCost? = withStackCostAbility(sa, player) { computeEffectiveCostInContext(it, player, expandAnnouncedX, minimumX) }
+    ): ManaCost? = withStackCostAbility(sa, player) { computeEffectiveCostInContext(it, player, minimumX) }
 
     private fun computeEffectiveCostInContext(
         sa: SpellAbility,
         player: Player,
-        expandAnnouncedX: Boolean,
         minimumX: Boolean,
     ): ManaCost? {
         val baseCost = sa.payCosts ?: return null
@@ -237,9 +234,7 @@ internal object ActionManaCosts {
                     val manaCost = adjusted.totalMana ?: return@quiet null
                     if (manaCost.isNoCost) return@quiet null
                     val beingPaid = ManaCostBeingPaid(manaCost)
-                    val announcedX = sa.xManaCostPaid
-                    if (expandAnnouncedX && announcedX != null) beingPaid.setXManaCostPaid(announcedX, sa.xColor)
-                    if (minimumX && announcedX == null) beingPaid.setXManaCostPaid(ActionManaCosts.minimumX(sa), sa.xColor)
+                    if (minimumX && sa.xManaCostPaid == null) beingPaid.setXManaCostPaid(ActionManaCosts.minimumX(sa), sa.xColor)
                     CostAdjustment.adjust(beingPaid, sa, player, null, true, false)
                     beingPaid.toManaCost()
                 }
@@ -357,11 +352,7 @@ internal object ActionManaCosts {
                 existing.setCount(existing.count + 1)
                 continue
             }
-            val colors =
-                ManaColorMapping.fromOrTwoGenericShard(shard)?.let { listOf(ManaColor.TwoGeneric, it) }
-                    ?: sharedColors
-                    ?: ManaColorMapping.fromShard(shard)?.let(::listOf)
-                    ?: continue
+            val colors = ManaColorMapping.requirementColors(shard).takeIf { it.isNotEmpty() } ?: continue
             val req = ManaRequirement.newBuilder().setCount(1).addAllColor(colors)
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
             if (sharedColors != null) shared[sharedColors] = req

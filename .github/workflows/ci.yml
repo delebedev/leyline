@@ -401,7 +401,7 @@ jobs:
         run: just offer-diff-gate
         continue-on-error: true
 
-      - name: Affordability bound (strict card pool)
+      - name: Affordability gate (strict card pool)
         id: affordability
         if: contains(matrix.suites, 'affordability')
         run: just affordability-gate

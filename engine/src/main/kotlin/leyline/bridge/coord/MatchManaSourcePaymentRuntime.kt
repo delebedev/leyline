@@ -300,7 +300,7 @@ internal class MatchManaSourcePaymentRuntime(
         }
         return ManaSourcePaymentResult(
             selectedOptions,
-            finalValue.selections.map { ManaSourcePaymentShardValue(it.originalOptionIndex, it.costColor) },
+            finalValue.selections.map { ManaSourcePaymentShardValue(it.originalOptionIndex, it.costColors) },
         )
     }
 
@@ -406,7 +406,7 @@ internal class MatchManaSourcePaymentRuntime(
         options: List<Int>,
     ): Boolean {
         val candidates = value.candidates.associateBy { it.originalOptionIndex }
-        val requested = options.map { candidates[it]?.costColor ?: return false }.groupingBy { it }.eachCount()
+        val requested = options.map { candidates[it]?.costColors ?: return false }.groupingBy { it }.eachCount()
         val available = value.manaCost.toMap()
         return requested.all { (color, count) -> count <= available.getOrDefault(color, 0) }
     }

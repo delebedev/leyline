@@ -48,29 +48,6 @@ class CancelledCastRollbackTest :
 
             assertRolledBackToHand("Dismember")
         }
-
-        session(
-            "an unsure targeted spell whose payment fails returns the card to hand",
-            puzzle =
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanhand=Shock
-                humanbattlefield=Exotic Orchard
-                humanlibrary=Plains;Plains
-                aibattlefield=Grizzly Bears
-                ailibrary=Mountain;Mountain
-                """.trimIndent(),
-        ) {
-            castSpellByName("Shock").shouldBeTrue()
-            selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
-            drainSink()
-
-            assertRolledBackToHand("Shock")
-        }
     })
 
 /**

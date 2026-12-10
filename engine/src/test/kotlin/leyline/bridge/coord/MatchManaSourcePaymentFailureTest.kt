@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.card.mana.ManaCostShard
 import forge.game.card.Card
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -23,7 +24,6 @@ import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -66,7 +66,7 @@ class MatchManaSourcePaymentFailureTest :
                         PromptCandidateRefDto(index, PromptCandidateKind.Card, card.id, ZoneType.Battlefield.name)
                     },
                 route = PromptRouteResolver.resolve(PromptSemantic.ConvokeCost),
-                waterbendManaCost = listOf(ManaColor.Generic to 1, ManaColor.White_afc9 to 1),
+                waterbendManaCost = listOf(ManaCostShard.GENERIC to 1, ManaCostShard.WHITE to 1),
                 waterbendCostString = "{1}{W}",
             )
         }

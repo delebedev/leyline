@@ -37,7 +37,6 @@ import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ManaCostText
 import leyline.bridge.types.toCandidateRefs
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * Owns the cost-payment override surface that routes user decisions through
@@ -109,8 +108,11 @@ class CostPaymentCoordinator(
 
     /**
      * Convoke / improvise — prompt for a subset of untapped cards and map each
-     * chosen card to a mana cost shard (colored first in WUBRG order, then
-     * generic). Empty result means the player tapped no cards.
+     * chosen card to a mana cost shard. Each card pays the symbol the payment
+     * window assigned it with Forge's `ComputerUtilMana.getConvokeOrImproviseFromList`
+     * (coloured and hybrid symbols by maximum matching, then generic). When the
+     * window gives no exact assignment, the same Forge function assigns the
+     * chosen cards. Empty result means the player tapped no cards.
      */
     fun chooseCardsForConvokeOrImprovise(
         sa: SpellAbility,
@@ -138,21 +140,14 @@ class CostPaymentCoordinator(
         val selectedCards = resolution.mapNotNull { cardList.getOrNull(it) }
         val exactShards =
             resolution.shards.mapNotNull { selected ->
-                val card = cardList.getOrNull(selected.originalOptionIndex) ?: return@mapNotNull null
-                val shard = ManaColorMapping.paymentShard(selected.costColor) ?: return@mapNotNull null
-                card to shard
+                val shard = ManaColorMapping.shardForRequirement(selected.costColors) ?: return@mapNotNull null
+                cardList.getOrNull(selected.originalOptionIndex)?.let { it to shard }
             }
         val result =
             if (exactShards.size == selectedCards.size) {
                 exactShards.toMap()
-            } else if (artifacts) {
-                selectedCards
-                    .take(manaCost.genericCost)
-                    .associateWith { ManaCostShard.GENERIC }
             } else {
-                ConvokeShardAssigner
-                    .assign(selectedCards, ConvokeShardAssigner.costCounts(manaCost)) { it.color }
-                    .toMap()
+                ComputerUtilMana.getConvokeOrImproviseFromList(manaCost, selectedCards.toMutableList(), artifacts, creatures)
             }
         val paymentKind = (request.route as? ResolvedPromptRoute.PayCosts)?.descriptor?.manaSourcePayment
         if (paymentKind != null) {
@@ -165,7 +160,7 @@ class CostPaymentCoordinator(
                             result.map { (card, shard) ->
                                 FinalManaSourcePaymentEntryValue(
                                     paymentForgeCardId = ForgeCardId(card.id),
-                                    paymentColor = ManaColorMapping.paymentWireColor(shard),
+                                    paymentColor = ManaColorMapping.paymentWireColor(shard, card.color),
                                 )
                             },
                     ),
@@ -183,7 +178,7 @@ class CostPaymentCoordinator(
         plan: ConvokeOrImproviseCostPlan,
     ): PromptRequest {
         val includeManaFields = plan.manaFieldsPolicy.shouldInclude
-        val displayedCost = if (includeManaFields) manaCost.toColorCounts() else emptyList()
+        val displayedCost = if (includeManaFields) ManaColorMapping.paymentShardCounts(manaCost) else emptyList()
         val candidateRefs = plan.candidateRefsPolicy.candidateRefs(untappedCards.toCandidateRefs())
         return PromptRequest(
             promptType = "choose_cards",
@@ -438,8 +433,6 @@ class CostPaymentCoordinator(
         }
         return paid
     }
-
-    private fun ManaCost.toColorCounts(): List<Pair<ManaColor, Int>> = ManaColorMapping.deriveWubrgCostWithGenericFirst(this)
 
     companion object {
         /** Drain the optional cost stash from [bridge]'s journal, or null if none recorded. */

@@ -42,7 +42,7 @@ internal object HybridManaChoices {
                     if (shard.isPhyrexian) phyrexianCount++
                 }
                 choice == ManaColor.TwoGeneric && shard.isOr2Generic -> toPay.increaseGenericMana(2)
-                else -> monoColorShard(choice)?.let { toPay.increaseShard(it, 1) }
+                else -> ManaColorMapping.monoColorShard(choice)?.let { toPay.increaseShard(it, 1) }
             }
         }
         return LifePayment(life, phyrexianCount, shards.any { it.isPhyrexian || lifeForBlack && it == ManaCostShard.BLACK })
@@ -77,14 +77,4 @@ internal object HybridManaChoices {
             else -> null
         }
     }
-
-    private fun monoColorShard(color: ManaColor): ManaCostShard? =
-        when {
-            color == ManaColor.White_afc9 -> ManaCostShard.WHITE
-            color == ManaColor.Blue_afc9 -> ManaCostShard.BLUE
-            color == ManaColor.Black_afc9 -> ManaCostShard.BLACK
-            color == ManaColor.Red_afc9 -> ManaCostShard.RED
-            color == ManaColor.Green_afc9 -> ManaCostShard.GREEN
-            else -> null
-        }
 }
