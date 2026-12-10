@@ -12,19 +12,16 @@ import leyline.bridge.types.SeatId
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
-import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
 import leyline.testkit.hasDetail
 import leyline.testkit.haveManaCost
-import leyline.testkit.performAction
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
-import wotc.mtgo.gre.external.messaging.Messages.ManaSelection
 import wotc.mtgo.gre.external.messaging.Messages.ManaSpecType
 import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
 
@@ -95,7 +92,7 @@ class ConvokeLifecycleTest :
             }
 
             val firstPaymentSnap = messageSnapshot()
-            val updatedPayCosts = after { respondToConvokeMakePayment(merfolkIid, repeatInManaSelection = true) }.expectOnePayCostsReq()
+            val updatedPayCosts = after { respondToMakePayment(merfolkIid, repeatInManaSelection = true) }.expectOnePayCostsReq()
             val interimConvokeCount =
                 messagesSince(firstPaymentSnap).persistentAnnotationsOfType(AnnotationType.AbilityWordActive).filter {
                     it.detailString(DetailKeys.ABILITY_WORD_NAME) == "ConvokeCount"
@@ -109,8 +106,8 @@ class ConvokeLifecycleTest :
             }
 
             val paymentSnap = messageSnapshot()
-            respondToConvokeMakePayment(bearIid)
-            respondToConvokePaymentDone()
+            respondToMakePayment(bearIid)
+            respondToPaymentDone()
 
             val paymentAnnotations = annotationsSince(paymentSnap)
             val convokeManaPaid =
@@ -173,7 +170,7 @@ class ConvokeLifecycleTest :
             assertConvokePaymentActions(initialPayCosts, listOf(lionIid), ManaColor.White_afc9)
 
             val firstPaymentSnap = messageSnapshot()
-            val updatedPayCosts = after { respondToConvokeMakePayment(lionIid) }.expectOnePayCostsReq()
+            val updatedPayCosts = after { respondToMakePayment(lionIid) }.expectOnePayCostsReq()
             val interimConvokeCount =
                 messagesSince(firstPaymentSnap).persistentAnnotationsOfType(AnnotationType.AbilityWordActive).filter {
                     it.detailString(DetailKeys.ABILITY_WORD_NAME) == "ConvokeCount"
@@ -186,7 +183,7 @@ class ConvokeLifecycleTest :
             }
 
             val paymentSnap = messageSnapshot()
-            respondToConvokePaymentDone()
+            respondToPaymentDone()
             val convokeManaPaid =
                 annotationsSince(paymentSnap).filter {
                     AnnotationType.ManaPaid in it.typeList &&
@@ -229,8 +226,8 @@ class ConvokeLifecycleTest :
                 }
 
             val paymentSnap = messageSnapshot()
-            respondToConvokeMakePayment(genericWhiteSource.instanceId)
-            respondToConvokePaymentDone()
+            respondToMakePayment(genericWhiteSource.instanceId)
+            respondToPaymentDone()
 
             val payment =
                 annotationsSince(paymentSnap).single {
@@ -261,7 +258,7 @@ class ConvokeLifecycleTest :
         ) {
             after { castSpellByName("Conclave Tribunal").shouldBeTrue() }.expectOnePayCostsReq()
             val paymentSnap = messageSnapshot()
-            respondToConvokePaymentDone()
+            respondToPaymentDone()
             passUntilResolved(maxPasses = 8)
 
             annotationsSince(paymentSnap)
@@ -293,34 +290,4 @@ private fun assertConvokePaymentActions(
             mana.specsList.map { it.type } shouldContain ManaSpecType.ManaSubstitution
         }
     }
-}
-
-private fun MatchFlowHarness.respondToConvokeMakePayment(
-    instanceId: Int,
-    repeatInManaSelection: Boolean = false,
-) {
-    send(
-        submitWithGsId(
-            performAction {
-                actionType = ActionType.MakePayment
-                this.instanceId = instanceId
-                if (repeatInManaSelection) {
-                    addManaSelections(ManaSelection.newBuilder().setInstanceId(instanceId))
-                }
-            }.toBuilder().setGameStateId(latestPromptGsId()).build(),
-        ),
-    )
-    drainSink()
-}
-
-private fun MatchFlowHarness.respondToConvokePaymentDone() {
-    send(
-        submitWithGsId(
-            performAction { actionType = ActionType.Pass }
-                .toBuilder()
-                .setGameStateId(latestPromptGsId())
-                .build(),
-        ),
-    )
-    drainSink()
 }

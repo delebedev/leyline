@@ -843,7 +843,8 @@ grouped by family, then by entity.
     them is refused with `IllegalRequest` reason `UnpayableCost`, the cast
     stays pending with no land tapped, and the same rows are asked again in
     a fresh request. No answer is refused when the spell may be reduced at
-    payment (convoke, improvise, delve, assist, waterbend) or past six rows.
+    payment (convoke, improvise, delve, assist, waterbend, emerge, offering)
+    or past six rows.
     An unpayable answer to the second request goes on to payment, which
     rolls the cast back as any failed payment does, so an automated answerer
     that repeats itself cannot loop.

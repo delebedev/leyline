@@ -7,11 +7,9 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
-import leyline.testkit.MatchFlowHarness
+import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
-import leyline.testkit.performAction
-import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -20,7 +18,7 @@ import forge.game.zone.ZoneType as ForgeZoneType
 /**
  * Answers to `ManaType` rows that leave a cost the board cannot pay are refused with `UnpayableCost` and the same rows
  * are asked again; the cast stays pending and no land is tapped. Dismember costs {1}{B/P}{B/P}. A spell Forge may reduce
- * at payment, by convoke or improvise, is never refused before payment.
+ * at payment, by convoke, improvise or emerge, is never refused before payment.
  */
 class HybridManaChoiceReaskTest :
     SessionTest({
@@ -136,24 +134,29 @@ class HybridManaChoiceReaskTest :
             payment.paymentActions.actionsList.map { it.instanceId } shouldContainAll
                 listOf(human.battlefield.iid("K'rrik, Son of Yawgmoth"), human.battlefield.iid("Grizzly Bears"))
         }
+
+        session(
+            "emerge keeps a black-black answer the sacrifice makes payable",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Distended Mindbender
+                humanbattlefield=Swamp;Swamp;Swamp;Swamp;Swamp;K'rrik, Son of Yawgmoth;Grizzly Bears
+                humanlibrary=Swamp;Swamp
+                ailibrary=Forest;Forest
+                """.trimIndent(),
+        ) {
+            val grpId = bridge.cardRepository.findGrpIdByName("Distended Mindbender")!!
+            val emerge = bridge.cardRepository.findKeywordAbilityGrpId(grpId, KeywordAbilityIds.EMERGE)!!
+            val request =
+                after { castSpellByName("Distended Mindbender", alternativeGrpId = emerge).shouldBeTrue() }
+                    .expectOneCastingTimeOptionsReq()
+            val answered = after { respondToManaTypeChoices(request.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+            answered.expectNoCastingTimeOptionsReq()
+            answered.messages.filter { it.type == GREMessageType.IllegalRequest }.shouldBeEmpty()
+        }
     })
-
-/** Taps [instanceId] for the open payment, as a click on a payment source. */
-private fun MatchFlowHarness.respondToMakePayment(instanceId: Int) = sendPaymentAction(ActionType.MakePayment, instanceId)
-
-private fun MatchFlowHarness.respondToPaymentDone() = sendPaymentAction(ActionType.Pass, 0)
-
-private fun MatchFlowHarness.sendPaymentAction(
-    type: ActionType,
-    instanceId: Int,
-) {
-    send(
-        submitWithGsId(
-            performAction {
-                actionType = type
-                this.instanceId = instanceId
-            }.toBuilder().setGameStateId(latestPromptGsId()).build(),
-        ),
-    )
-    drainSink()
-}

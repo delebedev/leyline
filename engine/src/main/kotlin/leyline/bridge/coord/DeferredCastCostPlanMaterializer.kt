@@ -232,14 +232,17 @@ internal object DeferredCastCostPlanMaterializer {
     private val paymentReducers = listOf(Keyword.ASSIST, Keyword.DELVE, Keyword.CONVOKE, Keyword.IMPROVISE)
 
     /**
-     * Forge reduces these costs at payment by tapping creatures or artifacts, exiling cards or a teammate's help. A
-     * keyword a static grants on the stack is not on the card yet, so any such grant counts as a possible reducer.
+     * Forge reduces these costs at payment by tapping creatures or artifacts, exiling cards, a teammate's help, or the
+     * mana value of the permanent an emerge or offering cast sacrifices. A keyword a static grants on the stack is not
+     * on the card yet, so any such grant counts as a possible reducer.
      */
     private fun mayReduceAtPayment(
         ability: SpellAbility,
         player: forge.game.player.Player,
     ): Boolean =
         paymentReducers.any(ability.hostCard::hasKeyword) ||
+            ability.isEmerge ||
+            ability.isOffering ||
             ability.hasParam("TapCreaturesForMana") ||
             (ability.maxWaterbend ?: 0) > 0 ||
             player.game.action.hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES)

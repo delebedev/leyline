@@ -14,12 +14,10 @@ import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.ClientAccumulator
 import leyline.testkit.FixturePinned
-import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
-import leyline.testkit.performAction
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -197,16 +195,16 @@ class WaterbendLifecycleTest :
                 }
             after { respondToOptionalCost(waterbendOption.ctoId) }.expectOnePayCostsReq()
 
-            val updatedPayCosts = after { respondToWaterbendMakePayment(merfolkIid) }.expectOnePayCostsReq()
+            val updatedPayCosts = after { respondToMakePayment(merfolkIid) }.expectOnePayCostsReq()
             assertSoftly {
                 updatedPayCosts.manaCostList.single { it.colorList == listOf(ManaColor.Generic) }.count shouldBe 4
                 updatedPayCosts.paymentActions.actionsList.any { it.instanceId == merfolkIid } shouldBe false
             }
 
-            respondToWaterbendMakePayment(bearIid)
-            respondToWaterbendMakePayment(solRingIid)
-            respondToWaterbendMakePayment(manalithIid)
-            respondToWaterbendPaymentDone()
+            respondToMakePayment(bearIid)
+            respondToMakePayment(solRingIid)
+            respondToMakePayment(manalithIid)
+            respondToPaymentDone()
             passUntilResolved(maxPasses = 8)
 
             assertSoftly {
@@ -240,9 +238,9 @@ class WaterbendLifecycleTest :
             val solRingIid = human.battlefield.iid("Sol Ring")
 
             after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
-            respondToWaterbendMakePayment(merfolkIid)
-            respondToWaterbendMakePayment(solRingIid)
-            respondToWaterbendMakePayment(koiIid)
+            respondToMakePayment(merfolkIid)
+            respondToMakePayment(solRingIid)
+            respondToMakePayment(koiIid)
 
             val resolveSnap = messageSnapshot()
             cancelAction()
@@ -285,27 +283,3 @@ private fun assertWaterbendPaymentActions(
 }
 
 private const val RUINOUS_WATERBEND_ABILITY_GRP_ID = 192688
-
-private fun MatchFlowHarness.respondToWaterbendMakePayment(instanceId: Int) {
-    send(
-        submitWithGsId(
-            performAction {
-                actionType = ActionType.MakePayment
-                this.instanceId = instanceId
-            }.toBuilder().setGameStateId(latestPromptGsId()).build(),
-        ),
-    )
-    drainSink()
-}
-
-private fun MatchFlowHarness.respondToWaterbendPaymentDone() {
-    send(
-        submitWithGsId(
-            performAction { actionType = ActionType.Pass }
-                .toBuilder()
-                .setGameStateId(latestPromptGsId())
-                .build(),
-        ),
-    )
-    drainSink()
-}
