@@ -5,16 +5,10 @@ import forge.game.Game
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
-import forge.game.card.Card
-import forge.game.card.CardLists
-import forge.game.card.CardPredicates
-import forge.game.cost.Cost
-import forge.game.cost.CostSacrifice
 import forge.game.player.Player
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.StrictPromptRefusalException
-import forge.game.zone.ZoneType as ForgeZoneType
 
 /** Whether a priority action can be paid for, as far as Leyline can tell before payment. */
 internal enum class Affordability {
@@ -240,84 +234,10 @@ internal object ActionAvailability {
     /**
      * The payment estimate [affordability] offers on: Forge's own test payment, which also counts
      * the payment-time reductions (Convoke, Improvise, Delve) and, for an X announced only for a
-     * sacrifice, the reduction at some X from the largest the sacrifice can pay down to 1
-     * ([canPayManaAtSomeSacrificeX]).
+     * sacrifice that reduces the cost, the reduction at some X Forge finds payable.
      */
     fun canPayMana(
         sa: SpellAbility,
         player: Player,
-    ): Boolean = ActionManaCosts.canPayManaCost(sa, player) || canPayManaAtSomeSacrificeX(sa, player)
-
-    /**
-     * An X announced only for a non-mana cost part, such as "sacrifice any number" (Dargo, the Shipwrecker),
-     * reduces the spell's mana cost through the card's own static. Forge's test payment is asked on an
-     * untracked copy at each X from the largest Forge says the non-mana parts can pay
-     * (`Cost.getMaxForNonManaX`) down to 1; the offered ability keeps X unannounced.
-     *
-     * Mana is paid before the sacrifice, so a victim may still tap for mana, but one whose mana ability
-     * sacrifices itself (a Treasure) cannot pay and be sacrificed too. At each X the other victims are
-     * sacrificed first and only the self-sacrificing ones still needed, colourless-only ones first, are
-     * kept out of the probe as already used to pay. A mana ability that sacrifices another permanent (Ashnod's Altar) could eat
-     * a victim, so with one on the battlefield the probe does not run and the plain refusal stands.
-     */
-    private fun canPayManaAtSomeSacrificeX(
-        sa: SpellAbility,
-        player: Player,
-    ): Boolean {
-        val cost = sa.payCosts ?: return false
-        if (sa.xManaCostPaid != null || sa.costHasManaX() || !cost.hasXInAnyCostPart() || sa.getSVar("X") != "Count\$xPaid") {
-            return false
-        }
-        val maxX = cost.getMaxForNonManaX(sa, player, false)?.takeIf { it > 0 } ?: return false
-        val battlefield = player.getCardsIn(ForgeZoneType.Battlefield)
-        if (battlefield.any { card -> card.manaAbilities.any { sacrificeParts(it).any { part -> !part.payCostFromSource() } } }) {
-            return false
-        }
-        val (selfSacrificing, others) =
-            sacrificeVictims(cost, sa, player, battlefield)
-                .partition(::sacrificesItselfForMana)
-                .let { (self, rest) -> self.sortedBy(::makesColouredMana) to rest }
-        return (maxX downTo 1).any { x ->
-            val probe = sa.copy(sa.hostCard, player, true)
-            probe.xManaCostPaid = x
-            val reserved = selfSacrificing.take((x - others.size).coerceAtLeast(0))
-            val wasUsed = reserved.associateWith(Card::isUsedToPay)
-            reserved.forEach { it.setUsedToPay(true) }
-            try {
-                ActionManaCosts.canPayManaCost(probe, player)
-            } finally {
-                wasUsed.forEach { (card, used) -> card.setUsedToPay(used) }
-            }
-        }
-    }
-
-    /** The permanents an X-sized sacrifice in [cost] may take, by Forge's valid-card and can-be-sacrificed checks. */
-    private fun sacrificeVictims(
-        cost: Cost,
-        sa: SpellAbility,
-        player: Player,
-        battlefield: Iterable<Card>,
-    ): List<Card> =
-        cost.costParts
-            .filterIsInstance<CostSacrifice>()
-            .filter { it.amount == "X" && !it.payCostFromSource() }
-            .flatMap { part ->
-                CardLists
-                    .getValidCards(battlefield, part.type.split(";").toTypedArray(), player, sa.hostCard, sa)
-                    .filter(CardPredicates.canBeSacrificedBy(sa, false))
-            }.distinct()
-
-    private fun sacrificeParts(ability: SpellAbility): List<CostSacrifice> =
-        ability.payCosts
-            ?.costParts
-            .orEmpty()
-            .filterIsInstance<CostSacrifice>()
-
-    private fun sacrificesItselfForMana(card: Card): Boolean =
-        card.manaAbilities.any { ability -> sacrificeParts(ability).any { it.payCostFromSource() } }
-
-    private fun makesColouredMana(card: Card): Boolean =
-        card.manaAbilities.any { ability ->
-            ability.manaPart?.let { it.isAnyMana || it.isComboMana || it.origProduced.any { c -> c in "WUBRG" } } == true
-        }
+    ): Boolean = ActionManaCosts.canPayManaCost(sa, player)
 }

@@ -51,6 +51,7 @@ internal object ActionManaCosts {
                 preservingPaymentProbeState(sa, player) {
                     NonInteractiveScope.bestEffort {
                         ComputerUtilMana.canPayManaCost(sa, player, 0, false) ||
+                            ComputerUtilMana.canPayManaCostAtSomeSacrificeX(sa, player, 0, false) ||
                             canPayEquipForLegalTarget(sa, player)
                     }
                 }
