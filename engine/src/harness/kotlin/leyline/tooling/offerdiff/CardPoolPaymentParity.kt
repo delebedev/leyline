@@ -32,7 +32,7 @@ import leyline.tooling.headless.MatchFlowHarness
 internal class CardPoolPaymentParity(
     private val pool: CardPoolOfferDiff,
 ) {
-    /** [breaksParity]: an offered solution is not the payment made, which a strict run gates. */
+    /** [breaksParity]: the offer does not state the payment made, which a strict run gates. */
     enum class Verdict(
         val breaksParity: Boolean = false,
     ) {
@@ -51,8 +51,8 @@ internal class CardPoolPaymentParity(
         /** The solution taps fewer cards than the payment. */
         OfferTapsFewer(true),
 
-        /** No solution is offered and the payment pays: the offer makes no claim to break. */
-        NoSolution,
+        /** No solution is offered and the payment pays: every active play with a mana cost the board pays carries one. */
+        NoSolution(true),
 
         /** A solution is offered and the payment fails. */
         SolutionUnpaid(true),

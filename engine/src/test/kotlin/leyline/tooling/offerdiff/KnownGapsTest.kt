@@ -95,8 +95,9 @@ class KnownGapsTest :
                         "Card | Hand | DeadSource | Spell:Draw {1} | basics",
                         "Card | Hand | NoSolution | Spell:Draw {1} | tomb",
                     )
-                // A strict run gates only an offered solution that is not the payment made.
-                KnownGaps.of(result, breaksOnly = true) shouldBe setOf("Card | Hand | Differs | Spell:Draw {1} | all, basics")
+                // A strict run gates an offer that does not state the payment made, not a dead source.
+                KnownGaps.of(result, breaksOnly = true) shouldBe
+                    setOf("Card | Hand | Differs | Spell:Draw {1} | all, basics", "Card | Hand | NoSolution | Spell:Draw {1} | tomb")
             }
         }
     })

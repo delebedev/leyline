@@ -691,11 +691,6 @@ object ActionMapper {
                     .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
 
             actionBuilder.addAllManaCost(displayedManaCost)
-            val displayCost = CastDisplayCost.of(submitted, player)
-            if (displayCost != null && !displayCost.isNoCost) {
-                autoTapForCost(player, submitted, displayCost)
-                    ?.let(actionBuilder::setAutoTapSolution)
-            }
             addOffer(actionBuilder.build(), PlayerAction.CastSpell(fid, abilityIndex, ability = submitted))
 
             if (!preferAltCostFirst) {
@@ -791,16 +786,7 @@ object ActionMapper {
         }
 
         // --- Zone casts (graveyard, exile, command) ---
-        addZoneCastActionsFromSnap(
-            seatId,
-            snap,
-            builder,
-            bridge,
-            candidates,
-            accounting,
-            ::addOffer,
-            { player, sa, cost -> autoTapForCost(player, sa, cost) },
-        )
+        addZoneCastActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
 
         // --- Zone mana abilities (graveyard, exile, command, library) ---
         addZoneManaActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
@@ -881,6 +867,7 @@ object ActionMapper {
         )
 
         check(builder.actionsCount == offers.size) { "Every active priority action must have an executable offer" }
+        if (player != null) attachCastAutoTapSolutions(builder, offers, player, ::autoTapForCost)
         return BuiltProjection(ActionProjection(builder.build(), offers), candidates, accounting)
     }
 
@@ -955,7 +942,6 @@ object ActionMapper {
         candidates: PriorityActionCandidates?,
         accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
-        autoTapSolution: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
     ) {
         val player = bridge.getPlayer(SeatId(seatId)) ?: return
         for ((zoneId, rails) in zoneRailBuckets) {
@@ -1011,8 +997,6 @@ object ActionMapper {
                         accountSameAction(accounting, kept, sa)
                         continue
                     }
-                    zoneCastAutoTapSolution(executable, sa, player, autoTapSolution)
-                        ?.let(actionBuilder::setAutoTapSolution)
                     if (executable) {
                         addOffer(
                             actionBuilder.build(),
@@ -1235,16 +1219,31 @@ object ActionMapper {
         return actionBuilder
     }
 
-    private fun zoneCastAutoTapSolution(
-        executable: Boolean,
-        ability: SpellAbility,
+    /**
+     * Gives every active cast its `autoTapSolution`, whichever path emitted it: a plain, alternative-cost,
+     * other-face, door or zone cast. The solution pays the cost of the ability the offer submits (an
+     * alternative or face cost, not the printed one); a free cast and a cast Forge's plan cannot pay
+     * carry none. [offers] and the builder's actions are in the same order.
+     */
+    private fun attachCastAutoTapSolutions(
+        builder: ActionsAvailableReq.Builder,
+        offers: MutableList<ActionOffer>,
         player: Player,
-        build: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
-    ): AutoTapSolution? {
-        if (!executable) return null
-        val cost = CastDisplayCost.of(ability, player) ?: return null
-        if (cost.isNoCost) return null
-        return build(player, ability, cost)
+        autoTapForCost: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
+    ) {
+        for ((index, offer) in offers.withIndex()) {
+            val ability = (offer.command as? PlayerAction.CastSpell)?.ability ?: continue
+            val cost = CastDisplayCost.of(ability, player)?.takeUnless { it.isNoCost } ?: continue
+            val solution = autoTapForCost(player, ability, cost) ?: continue
+            check(builder.getActions(index) == offer.action) { "An active action is out of step with its offer" }
+            val action =
+                offer.action
+                    .toBuilder()
+                    .setAutoTapSolution(solution)
+                    .build()
+            builder.setActions(index, action)
+            offers[index] = offer.copy(action = action)
+        }
     }
 
     /**

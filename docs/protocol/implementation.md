@@ -1002,7 +1002,10 @@ grouped by family, then by entity.
   - Leyline: pays ordinary mana costs automatically and never sends a
     mana-payment `PayCostsReq` for them. The priority action's
     `autoTapSolution` is a translation of Forge's payment plan for the
-    displayed cost, the payment Leyline makes if the state does not change;
+    displayed cost, the payment Leyline makes if the state does not change.
+    Every active cast carries one when Forge's plan pays it, on every cast
+    path (alternative costs, other faces, doors, other zones), for the cost
+    of the ability the action submits; a free cast carries none;
     execution plans again with Forge and does not read the echoed solution.
     The payment can still differ after hand taps or floated mana, after a
     cost change (targets, X, optional or additional costs), or when the
