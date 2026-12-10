@@ -26,6 +26,7 @@ import leyline.bridge.coord.ConvokeShardAssigner
 internal object NonInteractiveAnswers {
     fun cardsForConvokeOrImprovise(
         policy: Policy,
+        sa: SpellAbility,
         player: Player,
         manaCost: ManaCost,
         untappedCards: CardCollectionView,
@@ -37,8 +38,13 @@ internal object NonInteractiveAnswers {
             Policy.BEST_EFFORT -> {
                 // Forge's test payment does not tap the cards chosen here, so a chosen mana source
                 // would pay twice: once tapped for the reduction and once for its mana. Forge's own AI
-                // answer leaves mana sources out for the same reason.
-                val sources = ComputerUtilMana.getAvailableManaSources(player, true).toSet()
+                // answer leaves mana sources out for the same reason. A source whose mana this spell
+                // can't spend (Myr Reservoir) pays only by tapping for the reduction, so it stays.
+                val sources =
+                    ComputerUtilMana
+                        .getAvailableManaSources(player, true)
+                        .filter { source -> source.manaAbilities.any { it.manaPart.meetsManaRestrictions(sa) } }
+                        .toSet()
                 val candidates = untappedCards.filterNot { it in sources }
                 if (artifacts) {
                     val cap = minOf(manaCost.genericCost, maxReduction ?: Int.MAX_VALUE)

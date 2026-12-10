@@ -355,7 +355,7 @@ base taps the other sources in the one game. Each disagreeing play is one line,
 `<card> | <zone> | <direction> | <play> | <bases> #<issue>`: `BoundOnly` (offered
 while the estimate fails), `ExactOnly` (the bound refuses a cost the estimate
 pays) or `ProbeError`. `just affordability-gate` runs it over
-`data/offer-diff-pool/cards.txt` against
+`data/offer-diff-pool/cards.txt` plus `payment-cards.txt` against
 `data/offer-diff-pool/affordability-known-gaps.txt`; CI runs it in the Extended
 `play-probe` suite job, next to the offer diff over the same pool.
 

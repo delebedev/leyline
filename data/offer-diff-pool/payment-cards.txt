@@ -1,4 +1,4 @@
-# Cards the payment parity sweep adds to cards.txt: casts and abilities whose payments
+# Cards the affordability gate and the payment parity sweep add to cards.txt: casts and abilities whose payments
 # exercise multi-mana sources, a {T} ability on a mana source, coloured and generic mixes,
 # two-generic hybrid ({2/W}) and Phyrexian symbols.
 Birthing Pod

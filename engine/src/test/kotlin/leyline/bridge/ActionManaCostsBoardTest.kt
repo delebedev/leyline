@@ -188,6 +188,23 @@ class ActionManaCostsBoardTest :
             }
         }
 
+        test("Myr Reservoir, whose mana Reverse Engineer can't spend, pays its improvise") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Reverse Engineer", player, ZoneType.Hand)
+                    repeat(2) { addCard("Island", player, ZoneType.Battlefield) }
+                    addCard("Myr Reservoir", player, ZoneType.Battlefield)
+                    repeat(2) { addCard("Ornithopter", player, ZoneType.Battlefield) }
+                }
+            val spell =
+                board.human.hand
+                    .card("Reverse Engineer")
+                    .firstSpellAbility
+            spell.activatingPlayer = board.human
+
+            ActionAvailability.canPayMana(spell, board.human) shouldBe true
+        }
+
         for ((artifacts, payable) in listOf(listOf("Memnite") to false, listOf("Memnite", "Ornithopter") to true)) {
             test("Gilded Lotus pays Arc Reactor's improvise or its mana, not both, with ${artifacts.joinToString()}: $payable") {
                 val board =

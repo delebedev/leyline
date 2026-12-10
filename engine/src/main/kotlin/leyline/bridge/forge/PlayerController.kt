@@ -1071,7 +1071,7 @@ class PlayerController(
         maxReduction: Int?,
     ): Map<Card, ManaCostShard> {
         NonInteractiveScope.active?.let { policy ->
-            return NonInteractiveAnswers.cardsForConvokeOrImprovise(policy, player, manaCost, untappedCards, artifacts, maxReduction)
+            return NonInteractiveAnswers.cardsForConvokeOrImprovise(policy, sa, player, manaCost, untappedCards, artifacts, maxReduction)
         }
         return costPaymentCoordinator.chooseCardsForConvokeOrImprovise(sa, manaCost, untappedCards, artifacts, creatures, maxReduction)
     }
