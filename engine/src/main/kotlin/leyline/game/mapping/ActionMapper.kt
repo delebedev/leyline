@@ -1233,7 +1233,6 @@ object ActionMapper {
     ) {
         for ((index, offer) in offers.withIndex()) {
             val ability = (offer.command as? PlayerAction.CastSpell)?.ability ?: continue
-            if (offer.action.hasAutoTapSolution()) continue
             val cost = CastDisplayCost.of(ability, player)?.takeUnless { it.isNoCost } ?: continue
             val solution = autoTapForCost(player, ability, cost) ?: continue
             check(builder.getActions(index) == offer.action) { "An active action is out of step with its offer" }

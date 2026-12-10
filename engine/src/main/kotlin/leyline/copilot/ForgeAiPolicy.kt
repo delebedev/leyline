@@ -306,7 +306,14 @@ class ForgeAiPolicy(
         val phase = game().phaseHandler
         if (phase.phase != PhaseType.MAIN2 || phase.playerTurn != seatPlayer || phase.priorityPlayer != seatPlayer) return null
 
-        val candidates = promptActions.mapNotNull(::main2ProactiveCandidate)
+        val payable = promptActions.mapNotNull(::main2ProactiveCandidate)
+        // A card's printed cast wins over its alternative casts (face down, foretell, warp); an alternative cast
+        // is eligible only as the card's only payable cast.
+        val candidates =
+            payable.filter { candidate ->
+                candidate.choice.action.alternativeGrpId == 0 ||
+                    payable.none { it.card === candidate.card && it.choice.action.alternativeGrpId == 0 }
+            }
         if (candidates.isEmpty()) return null
 
         val forgeBest =

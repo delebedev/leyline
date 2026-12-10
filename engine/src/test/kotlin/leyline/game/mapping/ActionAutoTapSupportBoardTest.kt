@@ -209,6 +209,18 @@ class ActionAutoTapSupportBoardTest :
             }
         }
 
+        test("a free alternative-cost cast carries no solution") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    // Gush: return two Islands instead of {4}{U}; the Islands could pay a mana cost.
+                    addCard("Gush", human, ZoneType.Hand)
+                    repeat(2) { addCard("Island", human) }
+                }
+            val free = castOffers(b, game, "Gush").first.single { it.alternativeGrpId != 0 }
+            free.manaCostList.shouldBeEmpty()
+            free.hasAutoTapSolution().shouldBeFalse()
+        }
+
         test("a payment plan Forge throws on gives no solution, not a failed offer") {
             val (b, game, _) = startWithBoard { _, human, _ -> addCard("Forest", human) }
             val forest =

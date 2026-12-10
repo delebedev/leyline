@@ -5,6 +5,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
+import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardRegistry
@@ -128,6 +129,15 @@ class Main2ProactiveFallbackTest :
             }
         }
 
+        test("Main2 fallback casts a morph face up when both of its casts are payable") {
+            withScenario("Exalted Angel", manaValue = 6, sources = List(6) { 400 + it }, landName = "Plains", faceDown = true) { scenario ->
+                ForgeAiPolicy({ scenario.bridge }, SeatId(CONSULT_SEAT))
+                    .chooseMain2ProactivePermanent(scenario.actions)
+                    .shouldNotBeNull()
+                    .action.alternativeGrpId shouldBe 0
+            }
+        }
+
         test("Cloudkin Seer remains a normal Forge AI cast") {
             withScenario("Cloudkin Seer") { scenario ->
                 val choice =
@@ -155,9 +165,12 @@ private inline fun withScenario(
     includeAutoTap: Boolean = true,
     manaValue: Int = 3,
     withX: Boolean = false,
+    sources: List<Int> = MANA_SOURCE_IIDS,
+    landName: String = "Island",
+    faceDown: Boolean = false,
     block: (FallbackScenario) -> Unit,
 ) {
-    val scenario = fallbackScenario(cardName, phase, includeAutoTap, manaValue, withX)
+    val scenario = fallbackScenario(cardName, phase, includeAutoTap, manaValue, withX, sources, landName, faceDown)
     try {
         block(scenario)
     } finally {
@@ -171,9 +184,12 @@ private fun fallbackScenario(
     includeAutoTap: Boolean,
     manaValue: Int,
     withX: Boolean,
+    sources: List<Int>,
+    landName: String,
+    faceDown: Boolean,
 ): FallbackScenario {
     val cardGrpId = TestCardRegistry.ensureCardRegistered(cardName)
-    val islandGrpId = TestCardRegistry.ensureCardRegistered("Island")
+    val landGrpId = TestCardRegistry.ensureCardRegistered(landName)
     val handZone =
         ZoneInfo
             .newBuilder()
@@ -189,7 +205,7 @@ private fun fallbackScenario(
             .setZoneId(ZoneIds.BATTLEFIELD)
             .setType(ZoneType.Battlefield)
             .setVisibility(Visibility.Public)
-            .addAllObjectInstanceIds(MANA_SOURCE_IIDS)
+            .addAllObjectInstanceIds(sources)
     val gsm =
         GameStateMessage
             .newBuilder()
@@ -208,8 +224,8 @@ private fun fallbackScenario(
             .addZones(battlefieldZone)
             .addGameObjects(cardObject(SOURCE_IID, cardGrpId, ZoneIds.P2_HAND))
             .apply {
-                MANA_SOURCE_IIDS.forEach { iid ->
-                    addGameObjects(cardObject(iid, islandGrpId, ZoneIds.BATTLEFIELD))
+                sources.forEach { iid ->
+                    addGameObjects(cardObject(iid, landGrpId, ZoneIds.BATTLEFIELD))
                 }
             }.build()
     val cast =
@@ -249,12 +265,13 @@ private fun fallbackScenario(
                         AutoTapSolution
                             .newBuilder()
                             .addAllAutoTapActions(
-                                MANA_SOURCE_IIDS.map { iid -> AutoTapAction.newBuilder().setInstanceId(iid).build() },
+                                sources.map { iid -> AutoTapAction.newBuilder().setInstanceId(iid).build() },
                             ),
                     )
                 }
             }.build()
-    val actions = listOf(cast, Action.newBuilder().setActionType(ActionType.Pass).build())
+    val actions =
+        listOfNotNull(cast.takeIf { faceDown }?.faceDownCast(sources), cast, Action.newBuilder().setActionType(ActionType.Pass).build())
     val prompt =
         GREToClientMessage
             .newBuilder()
@@ -285,3 +302,23 @@ private fun cardObject(
         .apply {
             if (zoneId == ZoneIds.P2_HAND) addViewers(CONSULT_SEAT)
         }.build()
+
+/** The face-down cast for {3}, emitted ahead of the printed cast as the action mapper orders them. */
+private fun Action.faceDownCast(sources: List<Int>): Action {
+    // The action mapper anchors every face-down cast on the disguise keyword row.
+    val faceDownGrpId = KeywordAbilityIds.DISGUISE
+    return toBuilder()
+        .setAlternativeGrpId(faceDownGrpId)
+        .clearManaCost()
+        .addManaCost(
+            ManaRequirement
+                .newBuilder()
+                .addColor(ManaColor.Generic)
+                .setCount(3)
+                .setAbilityGrpId(faceDownGrpId),
+        ).setAutoTapSolution(
+            AutoTapSolution
+                .newBuilder()
+                .addAllAutoTapActions(sources.take(3).map { iid -> AutoTapAction.newBuilder().setInstanceId(iid).build() }),
+        ).build()
+}
