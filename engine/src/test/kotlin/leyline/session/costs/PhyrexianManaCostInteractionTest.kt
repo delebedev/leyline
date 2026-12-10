@@ -48,6 +48,29 @@ class PhyrexianManaCostInteractionTest :
             }
         }
 
+        // Deathrite Shaman costs {B/G}; K'rrik lets its black half be paid with 2 life.
+        for ((lands, life) in listOf("" to 18, "Swamp" to 20)) {
+            session(
+                "a black hybrid symbol under K'rrik is offered and paid with life only without a land for it: [$lands]",
+                puzzle = puzzle(hand = "Deathrite Shaman", battlefield = listOf(krrik, lands).filter { it.isNotEmpty() }.joinToString(";")),
+            ) {
+                val shaman = human.hand.iid("Deathrite Shaman")
+                allMessages
+                    .lastOrNull { it.hasActionsAvailableReq() }
+                    ?.actionsAvailableReq
+                    ?.actionsList
+                    .orEmpty()
+                    .map { it.actionType to it.instanceId } shouldContain (ActionType.Cast to shaman)
+                castSpellByName("Deathrite Shaman").shouldBeTrue()
+                passUntilResolved()
+                assertSoftly {
+                    human.battlefield.card("Deathrite Shaman")
+                    human.life shouldBe life
+                    human.getZone(ZoneType.Battlefield).cards.count { it.isLand && !it.isTapped } shouldBe 0
+                }
+            }
+        }
+
         session(
             "flashback black mana offers life payment on the selected alternate cost",
             puzzle =
