@@ -3,6 +3,7 @@ package leyline.mechanics.sacrificecost
 import forge.game.zone.ZoneType
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import leyline.bridge.getAllCastableAbilities
 import leyline.game.mapping.ActionMapper
@@ -38,7 +39,7 @@ class DargoOfferTest :
             val human = game.humanPlayer
             val card = human.getZone(ZoneType.Hand).cards.first { it.name == "Dargo, the Shipwrecker" }
             withClue("Forge surfaces a castable ability") { getAllCastableAbilities(card, human).shouldNotBeEmpty() }
-            withClue("ActionMapper offers Cast") { castOffers(b, game, "Dargo, the Shipwrecker").shouldNotBeEmpty() }
+            withClue("ActionMapper offers Cast") { castOffers(b, game, "Dargo, the Shipwrecker").shouldHaveSize(1) }
         }
 
         test("Dargo is not offered when sacrificing everything it can still leaves it unaffordable") {
@@ -58,6 +59,6 @@ class DargoOfferTest :
                     repeat(3) { addCard("Grizzly Bears", human, ZoneType.Battlefield) }
                     addCard("Torgaar, Famine Incarnate", human, ZoneType.Hand)
                 }
-            castOffers(b, game, "Torgaar, Famine Incarnate").shouldNotBeEmpty()
+            castOffers(b, game, "Torgaar, Famine Incarnate").shouldHaveSize(1)
         }
     })
