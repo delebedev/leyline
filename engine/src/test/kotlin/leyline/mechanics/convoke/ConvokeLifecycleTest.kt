@@ -62,6 +62,94 @@ class ConvokeLifecycleTest :
         }
 
         session(
+            "a mana creature whose mana the spell can spend convokes the symbol its mana can't pay",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Emmara, Voice of the Conclave
+                humanbattlefield=Avacyn's Pilgrim;Plains;Plains
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            // Emmara costs {1}{G}{W}; the Pilgrim adds {W}, so only convoking it pays {G}
+            val emmara = "Emmara, Voice of the Conclave"
+            val pilgrimIid = human.battlefield.iid("Avacyn's Pilgrim")
+            val emmaraIid = human.hand.iid(emmara)
+            withClue("Emmara is offered to cast") {
+                allMessages
+                    .lastOrNull { it.hasActionsAvailableReq() }
+                    ?.actionsAvailableReq
+                    ?.actionsList
+                    .orEmpty()
+                    .any { it.actionType == ActionType.Cast && it.instanceId == emmaraIid } shouldBe true
+            }
+
+            val payCosts = after { castSpellByName(emmara).shouldBeTrue() }.expectOnePayCostsReq()
+            payCosts.paymentActions.actionsList.map { it.instanceId } shouldContain pilgrimIid
+            assertConvokePaymentActions(payCosts, listOf(pilgrimIid), ManaColor.Green_afc9)
+            respondToMakePayment(pilgrimIid)
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+            assertSoftly {
+                human.battlefield.iid(emmara) shouldBeGreaterThan 0
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { !it.isTapped }
+                    .map { it.name } shouldBe listOf(emmara)
+            }
+        }
+
+        session(
+            "a mana creature convokes only the coloured symbol it's needed for, so a two-mana source still taps for mana",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Root-Kin Ally
+                humanbattlefield=Avacyn's Pilgrim;Palladium Myr;Forest;Plains;Plains
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            // Root-Kin Ally costs {4}{G}{G}: the Pilgrim convokes one {G}, the Forest pays the other, and the Myr's
+            // {C}{C} and two Plains pay {4}. Convoking the Myr too would leave {3}{G} for three lands.
+            val ally = "Root-Kin Ally"
+            val pilgrimIid = human.battlefield.iid("Avacyn's Pilgrim")
+            val allyIid = human.hand.iid(ally)
+            withClue("Root-Kin Ally is offered to cast") {
+                allMessages
+                    .lastOrNull { it.hasActionsAvailableReq() }
+                    ?.actionsAvailableReq
+                    ?.actionsList
+                    .orEmpty()
+                    .any { it.actionType == ActionType.Cast && it.instanceId == allyIid } shouldBe true
+            }
+
+            val payCosts = after { castSpellByName(ally).shouldBeTrue() }.expectOnePayCostsReq()
+            payCosts.paymentActions.actionsList.map { it.instanceId } shouldContain pilgrimIid
+            respondToMakePayment(pilgrimIid)
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+            assertSoftly {
+                human.battlefield.iid(ally) shouldBeGreaterThan 0
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { !it.isTapped }
+                    .map { it.name } shouldBe listOf(ally)
+            }
+        }
+
+        session(
             "Conclave Tribunal accepts duplicate native Convoke source fields once",
             puzzle =
                 """

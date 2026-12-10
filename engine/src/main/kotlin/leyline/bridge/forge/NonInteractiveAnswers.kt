@@ -6,6 +6,7 @@ import forge.card.mana.ManaCostShard
 import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCollectionView
+import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityManaRestriction
@@ -36,13 +37,15 @@ internal object NonInteractiveAnswers {
         when (policy) {
             Policy.QUIET -> emptyMap()
             Policy.BEST_EFFORT -> {
-                // Forge's test payment does not tap the cards chosen here, so a chosen mana source
-                // would pay twice: once tapped for the reduction and once for its mana. Forge's own AI
-                // answer leaves mana sources out for the same reason, then picks with the function used
-                // here. A source whose mana this spell can't spend (Myr Reservoir) pays only by tapping
-                // for the reduction, so it stays: Myr Reservoir's mana is only for Myr, and Hogaak forbids
-                // spending mana from cards on it, so a Llanowar Elves pays Hogaak only by convoking. A mana
-                // ability can make its mana on a sub-ability (Victory Chimes chooses a player first), so
+                // Forge's test payment leaves out the mana abilities of the cards chosen here, so a mana source
+                // may be chosen, but tapping one for the reduction can lose mana: it reduces one symbol and may
+                // make more (Palladium Myr makes two). The answer first leaves out the sources whose mana the
+                // spell can spend, as Forge's own AI answer does. While the rest is unpayable, it adds them one at
+                // a time from Forge's pick for the rest, coloured symbols first: Avacyn's Pilgrim's {W} doesn't
+                // pay a green symbol, but convoking it does, and a Signet with no mana for its {1} pays a generic
+                // only by Improvise. Myr Reservoir's mana is only for Myr, and Hogaak forbids spending mana from
+                // cards on it, so such a source pays only by tapping for the reduction and is never left out. A
+                // mana ability can make its mana on a sub-ability (Victory Chimes chooses a player first), so
                 // every mana part counts.
                 val sources =
                     ComputerUtilMana
@@ -51,15 +54,51 @@ internal object NonInteractiveAnswers {
                             !StaticAbilityManaRestriction.manaRestriction(sa, source) &&
                                 source.manaAbilities.any { ability -> ability.allManaParts.any { it.meetsManaRestrictions(sa) } }
                         }.toSet()
-                val candidates = untappedCards.filterNot { it in sources }
-                if (artifacts) {
-                    val cap = minOf(manaCost.genericCost, maxReduction ?: Int.MAX_VALUE)
-                    candidates.take(cap).associateWith { ManaCostShard.GENERIC }
+                val (spendable, others) = untappedCards.partition { it in sources }
+
+                fun choose(
+                    candidates: List<Card>,
+                    cost: ManaCost,
+                    reduced: Int,
+                ): Map<Card, ManaCostShard> =
+                    if (artifacts) {
+                        val cap = minOf(cost.genericCost, (maxReduction ?: Int.MAX_VALUE) - reduced)
+                        candidates.take(cap).associateWith { ManaCostShard.GENERIC }
+                    } else {
+                        ComputerUtilMana.getConvokeOrImproviseFromList(cost, candidates.toMutableList(), false, true)
+                    }
+
+                val chosen = choose(others, manaCost, 0)
+                if (spendable.isEmpty() || restIsPayable(chosen, sa, player, manaCost)) {
+                    chosen
                 } else {
-                    ComputerUtilMana.getConvokeOrImproviseFromList(manaCost, candidates.toMutableList(), false, true)
+                    choose(spendable, rest(chosen, manaCost).toManaCost(), chosen.size)
+                        .entries
+                        .sortedBy { it.value == ManaCostShard.GENERIC }
+                        .fold(chosen) { picked, (card, shard) ->
+                            if (restIsPayable(picked, sa, player, manaCost)) picked else picked + (card to shard)
+                        }
                 }
             }
         }
+
+    private fun rest(
+        chosen: Map<Card, ManaCostShard>,
+        manaCost: ManaCost,
+    ): ManaCostBeingPaid =
+        ManaCostBeingPaid(manaCost).apply {
+            chosen.forEach { (card, shard) ->
+                decreaseShard(shard, 1)
+                addTappedToReduce(card)
+            }
+        }
+
+    private fun restIsPayable(
+        chosen: Map<Card, ManaCostShard>,
+        sa: SpellAbility,
+        player: Player,
+        manaCost: ManaCost,
+    ): Boolean = ComputerUtilMana.canPayManaCost(rest(chosen, manaCost), sa, player, false)
 
     fun cardsToDelve(
         policy: Policy,
