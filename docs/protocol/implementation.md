@@ -1061,9 +1061,10 @@ grouped by family, then by entity.
     colour a coloured symbol needs that the candidate does not pay).
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
     after `Pass`. When a request has no solution but still offers a convoke
-    or improvise candidate, the copilot answers `Pass` if Forge's mana pays
-    the rest of the cost (a plan existed and was dropped); otherwise it
-    cancels, as before. Waterbend requests carry no solution.
+    or improvise candidate, the copilot answers `Pass` when nothing is left
+    to pay or Forge's plan for the rest taps no card already chosen to
+    convoke or improvise; otherwise it cancels, as before. Waterbend
+    requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
