@@ -1,10 +1,7 @@
-# Affordability disagreements the strict gate (just affordability-gate) accepts. One sorted line per play, ending in its issue.
+# Affordability disagreements the strict gate (just affordability-gate) accepts. One sorted line per play, ending in its
+# issue, or in #contract where the contract allows the difference: a cast asks the player how to pay each Phyrexian
+# symbol, and the gate's payment makes no such choice, so it pays no symbol with life.
 # Fixing a disagreement fails the gate until its line is deleted; a new one fails it until fixed or listed with an issue.
-Adipose Offspring | Hand | ExactOnly | Spell:Emerge {5}{W} (Adipose Offspring - Creature 2 / 2 (Emerge)) | Plains, Plains@1 #1206
-Become Immense | Hand | ExactOnly | Spell:Pump {5}{G} (Target creature gets +6/+6 until end of turn.) | Forest, Forest@1 #1206
-Cactus Preserve | Battlefield | BoundOnly | Ability:Animate {3} ({3}: Until end of turn, CARDNAME becomes an X/X green Plant creature | Wastes, Wastes@1 #1311
-Crabomination | Hand | BoundOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | no Swamp, no Swamp@1 #1311
-Crabomination | Hand | ExactOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creature 5 / 5 (Emerge from artifact)) | Swamp, Swamp@1 #1206
-Death Rattle | Hand | ExactOnly | Spell:Destroy {5}{B} (Destroy target non-green creature. It can't be regenerated.) | Swamp, Swamp@1 #1206
-Flame Javelin | Hand | BoundOnly | Spell:DealDamage {2/R}{2/R}{2/R} (CARDNAME deals 4 damage to any target.) | Plains, Island, Swamp, Forest, Plains@1, Island@1, Swamp@1, Forest@1 #1311
-Spectral Procession | Hand | BoundOnly | Spell:Token {2/W}{2/W}{2/W} (Create three 1/1 white Spirit creature tokens with flying.) | Island, Swamp, Mountain, Forest, Island@1, Swamp@1, Mountain@1, Forest@1 #1311
+Birthing Pod | Hand | EstimateOnly | Spell:PermanentNoncreature {3}{G/P} (Birthing Pod) | Gilded Lotus #contract
+Gitaxian Probe | Hand | EstimateOnly | Spell:RevealHand {U/P} (Look at target player's hand.) | Plains, Swamp, Mountain, Forest, Wastes, Arcane Signet #contract
+Gut Shot | Hand | EstimateOnly | Spell:DealDamage {R/P} (CARDNAME deals 1 damage to any target.) | Plains, Island, Swamp, Forest, Wastes, Arcane Signet #contract

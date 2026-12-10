@@ -402,7 +402,7 @@ internal object CardPoolOfferDiffTool {
   --card-catalog <client|forge>  Card identities; defaults to the native client catalog.
   --out-dir <path>          Output directory; default engine/build/offer-diff-pool, engine/build/affordability-pool
                             or engine/build/payment-parity.
-  --affordability           Instead of the offer diff, compare the exact mana estimate with the affordability bound
+  --affordability           Instead of the offer diff, compare the mana payment estimate with the automatic payment
                             for each of the card's plays on several mana bases, and report every disagreement.
   --payment-parity          Instead of the offer diff, compare each offered play's auto-tap solution with the sources
                             the automatic payment taps on the same state, on several mana bases.

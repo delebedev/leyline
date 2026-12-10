@@ -15,7 +15,7 @@ internal enum class Affordability {
     Affordable,
     Unaffordable,
 
-    /** Exact estimates refuse or fail, but [ManaAffordabilityBound] still allows payment. */
+    /** A probe threw, so Leyline cannot tell; the action stays offered. */
     Unsure,
     ;
 
@@ -40,8 +40,7 @@ internal object ActionAvailability {
     /**
      * Timing, non-mana costs, targets and modes must pass; targets that depend on an
      * unannounced X may pass at any X the player could pay. Mana is affordable when
-     * an exact estimate pays it and unaffordable only when the generous bound also
-     * fails. A probe that throws is unsure.
+     * Forge's test payment pays it. A probe that throws is unsure.
      */
     fun affordability(
         sa: SpellAbility,
@@ -199,19 +198,15 @@ internal object ActionAvailability {
     private fun baseManaAffordability(
         sa: SpellAbility,
         player: Player,
-    ): Affordability =
-        when {
-            canPayMana(sa, player) -> Affordability.Affordable
-            ManaAffordabilityBound.allows(sa, player) -> Affordability.Unsure
-            else -> Affordability.Unaffordable
-        }
+    ): Affordability = if (canPayMana(sa, player)) Affordability.Affordable else Affordability.Unaffordable
 
     private fun hasUnannouncedManaX(sa: SpellAbility): Boolean = sa.costHasManaX() && sa.xManaCostPaid == null
 
     /**
      * Targets such as "mana value X" are checked with the unannounced X counted as zero.
      * X is announced before targets are chosen, so the action is offered when some X the
-     * bound can cover gives it legal targets and its mana, X included, can be paid.
+     * player can pay gives it legal targets and its mana, X included, can be paid. The
+     * search stops at the first X Forge's test payment refuses: a larger X costs more.
      * Each X is set on one untracked copy, which the sequential target search also
      * uses; the offered ability keeps X unannounced.
      */
@@ -223,7 +218,7 @@ internal object ActionAvailability {
         var best = Affordability.Unaffordable
         for (x in 1..MAX_PROBED_X) {
             probe.xManaCostPaid = x
-            if (!ManaAffordabilityBound.allows(probe, player)) break
+            if (!canPayMana(probe, player)) break
             if (!hasLegalTargetsAndModes(probe, probe)) continue
             when (manaAffordability(probe, player)) {
                 Affordability.Affordable -> return Affordability.Affordable
@@ -237,8 +232,8 @@ internal object ActionAvailability {
     private const val MAX_PROBED_X = 99
 
     /**
-     * The exact payment estimate that [affordability] tries before [ManaAffordabilityBound]: Forge's
-     * own test payment, which also counts the payment-time reductions (Convoke, Improvise, Delve).
+     * The payment estimate [affordability] offers on: Forge's own test payment, which also counts
+     * the payment-time reductions (Convoke, Improvise, Delve).
      */
     fun canPayMana(
         sa: SpellAbility,

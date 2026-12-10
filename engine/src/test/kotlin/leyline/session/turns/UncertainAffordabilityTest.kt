@@ -3,21 +3,14 @@ package leyline.session.turns
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.ints.shouldBeGreaterThan
-import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
-import leyline.bridge.ActionAvailability
-import leyline.bridge.Affordability
-import leyline.bridge.PriorityActionCandidates
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.beInZoneOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
-import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 class UncertainAffordabilityTest :
@@ -117,69 +110,6 @@ class UncertainAffordabilityTest :
             }
         }
 
-        session(
-            "an unsure offer whose payment fails returns to the same window unchanged",
-            puzzle =
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanhand=Savannah Lions
-                humanbattlefield=Exotic Orchard
-                humanlibrary=Plains;Plains;Plains
-                ailibrary=Mountain;Mountain;Mountain
-                """.trimIndent(),
-            turns = 3,
-        ) {
-            val lions = human.hand.card("Savannah Lions")
-            assertSoftly {
-                ActionAvailability.affordability(lions.firstSpellAbility, human) shouldBe Affordability.Unsure
-                PriorityActionCandidates.hasLegalNonManaAction(game(), human) shouldBe true
-                offersCast("Savannah Lions") shouldBe true
-            }
-            val turn = game().phaseHandler.turn
-            val unsureOffers = bridge.affordabilityDiagnostics.snapshot().offeredWhileUnsureByCard
-            val cast =
-                submitWithGsId(
-                    performAction {
-                        actionType = ActionType.Cast
-                        instanceId = human.hand.iid("Savannah Lions")
-                        grpId = bridge.cardRepository.findGrpIdByName("Savannah Lions") ?: 0
-                    },
-                )
-            send(cast)
-            // A rejection committed before the reopened window lets the cast return early.
-            awaitNextClientOutput("reopened priority window") { it.hasActionsAvailableReq() }
-            drainSink()
-            assertSoftly {
-                game().phaseHandler.turn shouldBe turn
-                game().phaseHandler.phase shouldBe PhaseType.MAIN1
-                game().stack.isEmpty shouldBe true
-                human.hand.card("Savannah Lions")
-                human.battlefield.card("Exotic Orchard").isTapped shouldBe false
-                human.manaPool.totalMana() shouldBe 0
-                offersCast("Savannah Lions") shouldBe true
-                unpayableCostIndex() shouldBeLessThan allMessages.indexOfLast { it.hasActionsAvailableReq() }
-                val echoed = allMessages.single { it.type == GREMessageType.IllegalRequest }.illegalRequestMessage.invalidMessage
-                echoed.type shouldBe ClientMessageType.PerformActionResp_097b
-                echoed.systemSeatId shouldBe cast.systemSeatId
-                echoed.gameStateId shouldBe cast.gameStateId
-                echoed.respId shouldBe cast.respId
-                echoed.respId shouldBeGreaterThan 0
-                echoed.performActionResp.actionsList shouldBe cast.performActionResp.actionsList
-                bridge.affordabilityDiagnostics.snapshot().offeredThenPaymentFailedByCard shouldBe
-                    mapOf("Savannah Lions (unsure)" to 1)
-                unsureOffers.keys shouldBe setOf("Savannah Lions")
-                bridge.affordabilityDiagnostics
-                    .snapshot()
-                    .offeredWhileUnsureByCard
-                    .getValue("Savannah Lions") shouldBeGreaterThan
-                    unsureOffers.getValue("Savannah Lions")
-            }
-        }
-
         // North Star's effect: one spell may be paid as though its mana were of any type. Forge asks
         // about that optional conversion while probing affordability as well as while paying.
         val northStar =
@@ -229,13 +159,6 @@ class UncertainAffordabilityTest :
             }
         }
     })
-
-/** Index of the single rejection telling the player the chosen action could not be paid. */
-private fun MatchFlowHarness.unpayableCostIndex(): Int {
-    val rejections = allMessages.withIndex().filter { (_, message) -> message.type == GREMessageType.IllegalRequest }
-    rejections.map { (_, message) -> message.illegalRequestMessage.reason } shouldBe listOf(FailureReason.UnpayableCost)
-    return rejections.single().index
-}
 
 private fun MatchFlowHarness.offersCast(cardName: String): Boolean {
     val iid = human.hand.iid(cardName)

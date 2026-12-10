@@ -12,6 +12,7 @@ import leyline.bridge.bootstrap.GameBootstrap
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.after
 import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -29,14 +30,12 @@ class ManaPaymentRollbackTest :
             GameBootstrap.initializeCardDatabase(quiet = true)
             TestCardRegistry.ensureRegistered()
             TestCardRegistry.ensureCardRegistered("Orzhov Signet")
-            TestCardRegistry.ensureCardRegistered("Flooded Grove")
-            TestCardRegistry.ensureCardRegistered("Divination")
-            TestCardRegistry.ensureCardRegistered("Necropotence")
+            TestCardRegistry.ensureCardRegistered("Dismember")
             TestCardRegistry.ensureCardRegistered("Swamp")
         }
 
-        // Divination costs {2}{U}. Only Flooded Grove makes blue, and its {G/U} activation has no source here, but
-        // the affordability bound counts an activation's mana without its colour, so the cast stays offered.
+        // Dismember costs {1}{B/P}{B/P}, offered because life can pay both Phyrexian symbols. Choosing black for
+        // both asks for more black than the board makes, so the payment fails.
         val puzzle =
             """
             ActivePlayer=Human
@@ -44,9 +43,10 @@ class ManaPaymentRollbackTest :
             HumanLife=20
             AILife=20
 
-            humanhand=Divination
-            humanbattlefield=Orzhov Signet;Plains;Plains;Flooded Grove
+            humanhand=Dismember
+            humanbattlefield=Orzhov Signet;Plains;Plains
             humanlibrary=Plains;Plains;Plains
+            aibattlefield=Grizzly Bears
             ailibrary=Mountain;Mountain;Mountain
             """.trimIndent()
 
@@ -55,11 +55,11 @@ class ManaPaymentRollbackTest :
             check(activateMana("Plains"))
             check(activateMana("Orzhov Signet"))
 
-            castIsOffered("Divination") shouldBe true
-            check(castSpellByName("Divination"))
+            castIsOffered("Dismember") shouldBe true
+            castWithBlackForEveryPhyrexianSymbol()
 
             assertSoftly {
-                human.hand.card("Divination")
+                human.hand.card("Dismember")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.map { it.sourceCard.name } shouldBe listOf("Orzhov Signet", "Orzhov Signet")
                 allMessages.latestHumanManaPool().map { it.srcInstanceId to it.color } shouldContainExactlyInAnyOrder
@@ -68,20 +68,16 @@ class ManaPaymentRollbackTest :
             }
         }
 
-        // Necropotence costs {B}{B}{B}. The bound counts both Swamps and the Signet's black, but the Signet's {1}
-        // needs one of the Swamps, so at most two black can be made. Automatic payment taps both Swamps and stops.
-        val necropotence =
-            puzzle
-                .replace("humanhand=Divination", "humanhand=Necropotence")
-                .replace("humanbattlefield=Orzhov Signet;Plains;Plains;Flooded Grove", "humanbattlefield=Orzhov Signet;Swamp;Swamp")
-        session("a failed cast untaps the lands it tapped before it stopped", puzzle = necropotence, fullControl = true) {
-            castIsOffered("Necropotence") shouldBe true
+        // With black chosen for both symbols, two Swamps make two of the three mana: automatic payment taps both and stops.
+        val swamps = puzzle.replace("humanbattlefield=Orzhov Signet;Plains;Plains", "humanbattlefield=Swamp;Swamp")
+        session("a failed cast untaps the lands it tapped before it stopped", puzzle = swamps, fullControl = true) {
+            castIsOffered("Dismember") shouldBe true
             val taps = TapProbe().also { game().subscribeToEvents(it) }
-            check(castSpellByName("Necropotence"))
+            castWithBlackForEveryPhyrexianSymbol()
 
             assertSoftly {
                 taps.tapped shouldContainExactly listOf("Swamp", "Swamp")
-                human.hand.card("Necropotence")
+                human.hand.card("Dismember")
                 game().stack.isEmpty shouldBe true
                 human.manaPool.totalMana() shouldBe 0
                 tappedNames().shouldBeEmpty()
@@ -97,6 +93,17 @@ private class TapProbe {
     fun receive(event: GameEventCardTapped) {
         if (event.tapped()) tapped += event.card().name
     }
+}
+
+private fun MatchFlowHarness.castWithBlackForEveryPhyrexianSymbol() {
+    // The first black-black answer is refused and asked again; the same answer again goes on to payment.
+    val cto = after { check(castSpellByName("Dismember")) }.expectOneCastingTimeOptionsReq()
+    val again =
+        after { respondToManaTypeChoices(cto.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+            .expectOneCastingTimeOptionsReq()
+    respondToManaTypeChoices(again.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 })
+    selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
+    drainSink()
 }
 
 /** Each fixture's premise: the cast is offered active although its payment will fail. */

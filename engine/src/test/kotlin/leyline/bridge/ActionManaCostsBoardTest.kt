@@ -224,6 +224,55 @@ class ActionManaCostsBoardTest :
             }
         }
 
+        for ((corpses, payable) in listOf(7 to true, 6 to false)) {
+            test("Convoke pays Hogaak's hybrid symbols with $corpses black creatures: $payable") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Hogaak, Arisen Necropolis", player, ZoneType.Hand)
+                        repeat(corpses) { addCard("Walking Corpse", player, ZoneType.Battlefield) }
+                    }
+                val spell =
+                    board.human.hand
+                        .card("Hogaak, Arisen Necropolis")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+
+                ActionAvailability.canPayMana(spell, board.human) shouldBe payable
+            }
+        }
+
+        test("Become Immense is offered when Delve pays the rest of its cost") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Become Immense", player, ZoneType.Hand)
+                    addCard("Grizzly Bears", player, ZoneType.Battlefield)
+                    repeat(2) { addCard("Plains", player, ZoneType.Graveyard) }
+                    repeat(4) { addCard("Forest", player, ZoneType.Battlefield) }
+                }
+            val spell =
+                board.human.hand
+                    .card("Become Immense")
+                    .firstSpellAbility
+
+            ActionAvailability.affordability(spell, board.human) shouldBe Affordability.Affordable
+        }
+
+        test("Adipose Offspring's emerge is offered when the sacrifice pays the rest of its cost") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Adipose Offspring", player, ZoneType.Hand)
+                    addCard("Hill Giant", player, ZoneType.Battlefield)
+                    repeat(2) { addCard("Plains", player, ZoneType.Battlefield) }
+                }
+            val emerge =
+                board.human.hand
+                    .card("Adipose Offspring")
+                    .spellAbilities
+                    .first { it.isEmerge }
+
+            ActionAvailability.affordability(emerge, board.human) shouldBe Affordability.Affordable
+        }
+
         for ((artifacts, payable) in listOf(listOf("Memnite") to false, listOf("Memnite", "Ornithopter") to true)) {
             test("Gilded Lotus pays Arc Reactor's improvise or its mana, not both, with ${artifacts.joinToString()}: $payable") {
                 val board =

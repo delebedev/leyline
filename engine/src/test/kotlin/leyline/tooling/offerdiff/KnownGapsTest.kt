@@ -53,13 +53,13 @@ class KnownGapsTest :
                     1,
                     listOf(
                         CardPoolOfferDiff.AffordabilityDisagreement(
-                            CardPoolOfferDiff.Disagreement.BoundOnly,
+                            CardPoolOfferDiff.Disagreement.EstimateOnly,
                             "Spell:Draw {1}",
                             listOf("Forest", "no Island@1"),
                         ),
                     ),
                 )
-            KnownGaps.of(result) shouldBe setOf("Card | Hand | BoundOnly | Spell:Draw {1} | Forest, no Island@1")
+            KnownGaps.of(result) shouldBe setOf("Card | Hand | EstimateOnly | Spell:Draw {1} | Forest, no Island@1")
         }
 
         test("a payment-parity row that is not an agreement is one line per verdict naming its bases") {

@@ -9,7 +9,6 @@ import forge.game.card.CardCollectionView
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.NonInteractiveScope.Policy
-import leyline.bridge.coord.ConvokeShardAssigner
 
 /**
  * Deterministic answers for Forge payment callbacks inside a
@@ -38,10 +37,10 @@ internal object NonInteractiveAnswers {
             Policy.BEST_EFFORT -> {
                 // Forge's test payment does not tap the cards chosen here, so a chosen mana source
                 // would pay twice: once tapped for the reduction and once for its mana. Forge's own AI
-                // answer leaves mana sources out for the same reason. A source whose mana this spell
-                // can't spend (Myr Reservoir) pays only by tapping for the reduction, so it stays. A mana
-                // ability can make its mana on a sub-ability (Victory Chimes chooses a player first), so
-                // every mana part counts.
+                // answer leaves mana sources out for the same reason, then picks with the function used
+                // here. A source whose mana this spell can't spend (Myr Reservoir) pays only by tapping
+                // for the reduction, so it stays. A mana ability can make its mana on a sub-ability
+                // (Victory Chimes chooses a player first), so every mana part counts.
                 val sources =
                     ComputerUtilMana
                         .getAvailableManaSources(player, true)
@@ -53,9 +52,7 @@ internal object NonInteractiveAnswers {
                     val cap = minOf(manaCost.genericCost, maxReduction ?: Int.MAX_VALUE)
                     candidates.take(cap).associateWith { ManaCostShard.GENERIC }
                 } else {
-                    ConvokeShardAssigner
-                        .assign(candidates, ConvokeShardAssigner.costCounts(manaCost)) { it.color }
-                        .toMap()
+                    ComputerUtilMana.getConvokeOrImproviseFromList(manaCost, candidates.toMutableList(), false, true)
                 }
             }
         }
