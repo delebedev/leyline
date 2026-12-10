@@ -18,6 +18,7 @@ import leyline.game.state.GameBridge
 import leyline.testkit.BoardTest
 import leyline.testkit.SessionTest
 import leyline.testkit.humanPlayer
+import leyline.tooling.offerdiff.AutomaticPayment
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -204,6 +205,38 @@ class ActionAutoTapSupportBoardTest :
                         action.autoTapSolution.autoTapActionsList
                             .map { it.instanceId }
                             .sorted() shouldBe lands.sorted()
+                    }
+                }
+            }
+        }
+
+        test("a two-generic hybrid cost on a Signet board is paid by the cards its solution names") {
+            for (spell in listOf("Flame Javelin", "Spectral Procession")) {
+                val (b, game, _) =
+                    startWithBoard { _, human, _ ->
+                        // {2/R}{2/R}{2/R} and {2/W}{2/W}{2/W}: the Signet's {1} must come from a land other than the one
+                        // land of the symbol's colour, which pays a symbol for one mana.
+                        addCard(spell, human, ZoneType.Hand)
+                        listOf("Orzhov Signet", "Swamp", "Plains", "Mountain", "Island").forEach { addCard(it, human) }
+                    }
+                val human = game.humanPlayer
+                withClue(spell) {
+                    val offered =
+                        castOffers(b, game, spell)
+                            .first
+                            .single()
+                            .autoTapSolution.autoTapActionsList
+                            .map { it.instanceId }
+                    val sa =
+                        human
+                            .getZone(ZoneType.Hand)
+                            .cards
+                            .single()
+                            .firstSpellAbility
+                    val payment = AutomaticPayment.pay(sa, human, takeReductions = false)!!
+                    assertSoftly {
+                        payment.paid.shouldBeTrue()
+                        payment.tapped.map { b.instanceId(game.findById(it)) }.sorted() shouldBe offered.sorted()
                     }
                 }
             }
