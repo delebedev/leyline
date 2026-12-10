@@ -212,9 +212,10 @@ class ActionAutoTapSupportBoardTest :
         test("a free alternative-cost cast carries no solution") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
-                    // Gush: return two Islands instead of {4}{U}; the Islands could pay a mana cost.
+                    // Gush: return two Islands instead of {4}{U}. Five Islands pay the printed cost too, so a
+                    // solution built on the printed cost would show up here.
                     addCard("Gush", human, ZoneType.Hand)
-                    repeat(2) { addCard("Island", human) }
+                    repeat(5) { addCard("Island", human) }
                 }
             val free = castOffers(b, game, "Gush").first.single { it.alternativeGrpId != 0 }
             free.manaCostList.shouldBeEmpty()
