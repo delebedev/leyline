@@ -240,12 +240,13 @@ internal object ActionAvailability {
     /**
      * The payment estimate [affordability] offers on: Forge's own test payment, which also counts
      * the payment-time reductions (Convoke, Improvise, Delve) and, for an X announced only for a
-     * sacrifice, the reduction at the largest X ([canPayManaAtMaxSacrificeX]).
+     * sacrifice, the reduction at some X from the largest the sacrifice can pay down to 1
+     * ([canPayManaAtSomeSacrificeX]).
      */
     fun canPayMana(
         sa: SpellAbility,
         player: Player,
-    ): Boolean = ActionManaCosts.canPayManaCost(sa, player) || canPayManaAtMaxSacrificeX(sa, player)
+    ): Boolean = ActionManaCosts.canPayManaCost(sa, player) || canPayManaAtSomeSacrificeX(sa, player)
 
     /**
      * An X announced only for a non-mana cost part, such as "sacrifice any number" (Dargo, the Shipwrecker),
@@ -255,11 +256,11 @@ internal object ActionAvailability {
      *
      * Mana is paid before the sacrifice, so a victim may still tap for mana, but one whose mana ability
      * sacrifices itself (a Treasure) cannot pay and be sacrificed too. At each X the other victims are
-     * sacrificed first and only the self-sacrificing ones still needed are kept out of the probe as
-     * already used to pay. A mana ability that sacrifices another permanent (Ashnod's Altar) could eat
+     * sacrificed first and only the self-sacrificing ones still needed, colourless-only ones first, are
+     * kept out of the probe as already used to pay. A mana ability that sacrifices another permanent (Ashnod's Altar) could eat
      * a victim, so with one on the battlefield the probe does not run and the plain refusal stands.
      */
-    private fun canPayManaAtMaxSacrificeX(
+    private fun canPayManaAtSomeSacrificeX(
         sa: SpellAbility,
         player: Player,
     ): Boolean {
@@ -272,7 +273,10 @@ internal object ActionAvailability {
         if (battlefield.any { card -> card.manaAbilities.any { sacrificeParts(it).any { part -> !part.payCostFromSource() } } }) {
             return false
         }
-        val (selfSacrificing, others) = sacrificeVictims(cost, sa, player, battlefield).partition(::sacrificesItselfForMana)
+        val (selfSacrificing, others) =
+            sacrificeVictims(cost, sa, player, battlefield)
+                .partition(::sacrificesItselfForMana)
+                .let { (self, rest) -> self.sortedBy(::makesColouredMana) to rest }
         return (maxX downTo 1).any { x ->
             val probe = sa.copy(sa.hostCard, player, true)
             probe.xManaCostPaid = x
@@ -311,4 +315,9 @@ internal object ActionAvailability {
 
     private fun sacrificesItselfForMana(card: Card): Boolean =
         card.manaAbilities.any { ability -> sacrificeParts(ability).any { it.payCostFromSource() } }
+
+    private fun makesColouredMana(card: Card): Boolean =
+        card.manaAbilities.any { ability ->
+            ability.manaPart?.let { it.isAnyMana || it.isComboMana || it.origProduced.any { c -> c in "WUBRG" } } == true
+        }
 }

@@ -16,7 +16,10 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import forge.game.Game as ForgeGame
 
-/** A spell whose "sacrifice any number" additional cost reduces its mana cost is offered at the largest number it can sacrifice. */
+/**
+ * A spell whose "sacrifice any number" additional cost reduces its mana cost is offered when some
+ * number of sacrifices it can make leaves it affordable.
+ */
 class DargoOfferTest :
     BoardTest({
         fun castOffers(
@@ -107,6 +110,52 @@ class DargoOfferTest :
                     addCard("Dargo, the Shipwrecker", human, ZoneType.Hand)
                 }
             castOffers(b, game, "Dargo, the Shipwrecker").shouldBeEmpty()
+        }
+
+        test("Dargo is offered when a Mind Stone is sacrificed and a Treasure pays its red") {
+            val (b, game, _) =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Dargo Mind Stone and Treasure
+                    Goal:Win
+                    Turns:3
+
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanhand=Dargo, the Shipwrecker
+                    humanbattlefield=Island;Island;Island;Mind Stone;T:c_a_treasure_sac
+                    humanlibrary=Island;Island;Island
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+                )
+            castOffers(b, game, "Dargo, the Shipwrecker").shouldHaveSize(1)
+        }
+
+        test("Dargo is offered when an Eldrazi Scion is sacrificed and a Treasure pays its red") {
+            val (b, game, _) =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Dargo Scion before Treasure
+                    Goal:Win
+                    Turns:3
+
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanhand=Dargo, the Shipwrecker
+                    humanbattlefield=Island;Island;Island;Island;T:c_a_treasure_sac;T:c_1_1_eldrazi_scion_sac
+                    humanlibrary=Island;Island;Island
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+                )
+            castOffers(b, game, "Dargo, the Shipwrecker").shouldHaveSize(1)
         }
 
         test("Torgaar is offered when sacrificing creatures for its additional cost makes it affordable") {
