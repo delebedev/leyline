@@ -1050,14 +1050,19 @@ grouped by family, then by entity.
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
   - Leyline: convoke and improvise requests carry one solution, Forge's
-    plan for the rest of the cost, unless that plan taps a card already
-    chosen to convoke or improvise. Each step names an offered action, as
-    the client applies no plan with any other step: a step that taps a
-    candidate for its mana names the candidate's `Make_Payment` ability and
-    payment option, and a plan using a source the request does not offer is
-    dropped. `PerformAutoTapActionsResp` ends the payment and Forge pays the
-    rest, as after `Pass`. Waterbend requests carry no solution.
-  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`
+    plan for the rest of the cost. Each step names an offered action, as
+    the client applies no plan with any other step. A step that taps a
+    candidate for one mana its payment pays names the candidate's
+    `Make_Payment` ability and payment option, that option's mana without
+    the `FromCreature` spec, the shape of a convoke step in Arena's own
+    plans. A plan with any other step is dropped: one on a source the
+    request does not offer, including a card already chosen to convoke or
+    improvise, or a candidate step that made other mana (two mana, or a
+    colour a coloured symbol needs that the candidate does not pay).
+    `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
+    after `Pass`; with no solution the copilot answers `Pass`. Waterbend
+    requests carry no solution.
+  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit

@@ -16,6 +16,9 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
@@ -29,6 +32,7 @@ import leyline.testkit.persistentAnnotationsOfType
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaSpecType
 import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
@@ -611,6 +615,87 @@ class ConvokeLifecycleTest :
 
                 human.battlefield.iid(spell) shouldBeGreaterThan 0
             }
+        }
+
+        session(
+            "A plan on a source the payment does not offer is dropped, and the copilot pays with Done",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Plains;Plains;Plains;Plains;T:c_a_treasure_sac;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1323: a Treasure payment frame's ordering rules form a cycle",
+                    InvariantCheck.AnnotationOrdering,
+                ),
+        ) {
+            val treasure = bridge.instanceId(game().getCardsIn(ZoneType.Battlefield).single { it.name == "Treasure Token" })
+            val payCosts = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            assertSoftly {
+                // Forge plans {4}{W} with the four Plains and the Treasure, whose sacrifice the payment cannot ask about.
+                payCosts.paymentActions.actionsList.none { it.instanceId == treasure } shouldBe true
+                payCosts.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
+            }
+
+            val proposal = CopilotProposalService(bridge, SeatId(1)).propose(allMessages.last { it.hasPayCostsReq() })
+            val response =
+                ClientToGREMessage.parseFrom(
+                    proposal.responses
+                        .single()
+                        .chunked(2)
+                        .map { it.toInt(16).toByte() }
+                        .toByteArray(),
+                )
+            response.performActionResp.actionsList
+                .single()
+                .actionType shouldBe ActionType.Pass
+
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+            human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0
+        }
+
+        session(
+            "No auto-pay plan when Forge taps a candidate for a colour its convoke payment does not pay",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Conclave Tribunal
+                humanbattlefield=Forest;Forest;Birds of Paradise;Savannah Lions;Grizzly Bears
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val birds = human.battlefield.iid("Birds of Paradise")
+            after { castSpellByName("Conclave Tribunal").shouldBeTrue() }.expectOnePayCostsReq()
+            val rest = after { respondToMakePayment(human.battlefield.iid("Grizzly Bears")) }.expectOnePayCostsReq()
+            assertSoftly {
+                // Forge taps the Birds for {W}; as a convoke candidate the green Birds pays only generic.
+                rest.paymentActions.actionsList
+                    .single { it.instanceId == birds }
+                    .manaPaymentOptionsList
+                    .single()
+                    .manaList
+                    .single()
+                    .color shouldBe ManaColor.Colorless_afc9
+                rest.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
+            }
+
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+            human.battlefield.iid("Conclave Tribunal") shouldBeGreaterThan 0
         }
     })
 
