@@ -93,6 +93,8 @@ private val CATEGORY_LABEL_REGEX =
     Regex("""^(Artifacts?|Battles?|Creatures?|Enchantments?|Instants?|Lands?|Planeswalkers?|Sorcery|Sorceries)$""", RegexOption.IGNORE_CASE)
 private val COMMENT_REGEX = Regex("""^[#;]|^//""")
 private const val NAME_QUOTES = "\"“”„"
+private const val MTGO_MIN_MAIN = 60
+private const val MTGO_MAX_SIDEBOARD = 15
 
 /** Reads decklist lines in order, tracking the section, metadata block and CSV layout they set. */
 private class DecklistReader {
@@ -104,22 +106,34 @@ private class DecklistReader {
     private var inMetadata = false
     private var csvColumns: CsvColumns? = null
 
+    // MTGO text export: a main deck, one blank line, then the sideboard, with no header or tag.
+    private var sectioned = false
+    private var blankAfterCard = false
+    private val breaks = mutableListOf<Int>()
+
     fun read(rawLine: String) {
         val line = rawLine.replace(INVISIBLE_REGEX, "").replace(SPACE_RUN_REGEX, " ").trim()
         if (line.isBlank()) {
             leaveCommandBlock()
+            if (entries.isNotEmpty()) blankAfterCard = true
             return
         }
-        if (COMMENT_REGEX.containsMatchIn(line) || readHeader(line)) return
+        if (COMMENT_REGEX.containsMatchIn(line)) return
+        if (readHeader(line)) {
+            sectioned = true
+            return
+        }
         if (inMetadata) {
             if (!METADATA_ENTRY_REGEX.matches(line)) errors += "Unrecognized line: $rawLine"
             return
         }
         csvHeader(line)?.let {
             csvColumns = it
+            sectioned = true
             return
         }
         val csvRow = CSV_ROW_REGEX.containsMatchIn(line) && !DIGIT_GROUPED_NAME_REGEX.containsMatchIn(line)
+        if (csvRow) sectioned = true
         val parsed =
             if (csvColumns != null || csvRow) {
                 parseCsvRow(line, rawLine, csvColumns ?: CsvColumns(0, 1), errors)
@@ -159,8 +173,11 @@ private class DecklistReader {
 
     private fun add(parsed: ParsedLine) {
         val (entry, tagged) = parsed.withTags()
+        if (tagged != SectionTag() || parsed.sideboardPrefix) sectioned = true
         // A card's own section tag overrides the block it sits in.
         if (tagged.excluded || tagged.section == null && excluded) return
+        if (blankAfterCard) breaks += entries.size
+        blankAfterCard = false
         entries += entry.copy(section = tagged.section ?: section)
         entriesInSection++
     }
@@ -172,6 +189,20 @@ private class DecklistReader {
         excluded = exclude
         if (!exclude) section = next
         entriesInSection = 0
+    }
+
+    /**
+     * Move the cards after the one blank line of an MTGO export to the sideboard: no header, tag,
+     * `SB:` prefix or CSV row anywhere, at least 60 cards before the break and at most 15 after it.
+     * Other blank lines separate card-type groups of the main deck and are ignored.
+     */
+    fun finish() {
+        val split = breaks.singleOrNull() ?: return
+        if (sectioned) return
+        val main = entries.subList(0, split).sumOf { it.quantity }
+        val side = entries.subList(split, entries.size).sumOf { it.quantity }
+        if (main < MTGO_MIN_MAIN || side > MTGO_MAX_SIDEBOARD) return
+        for (i in split until entries.size) entries[i] = entries[i].copy(section = DecklistSection.Sideboard)
     }
 
     /** A commander or companion block holds only its own cards; what follows it is the main deck. */
@@ -214,6 +245,11 @@ private fun DecklistSection.isCommandBlock() = this == DecklistSection.Commander
  * exports that group the main deck by type list it right after the commander.
  * `Maybeboard` entries are syntax-checked but excluded.
  *
+ * A list with no section header, category header, section tag, `SB:` prefix or CSV row
+ * whose cards break at exactly one blank line, with at least 60 cards before it and at most
+ * 15 after it, is an MTGO export: the cards after the blank line are the sideboard. In any
+ * other list blank lines do not change the section.
+ *
  * Metadata is skipped: a Forge `.dck` `[metadata]` block of `Key=Value` lines,
  * an `About` block, and `Name <deck name>` lines. Forge `.dck` card lines
  * `N Name|SET|art` are accepted in the same sections. `#`, `;` and `//` start
@@ -225,6 +261,7 @@ private fun DecklistSection.isCommandBlock() = this == DecklistSection.Commander
 fun parseDecklist(text: String): Decklist {
     val reader = DecklistReader()
     text.lines().forEach(reader::read)
+    reader.finish()
     if (reader.errors.isNotEmpty()) throw DecklistException(reader.errors)
     if (reader.entries.isEmpty()) throw DecklistException(listOf("No cards found in decklist"))
     return Decklist(reader.entries)
