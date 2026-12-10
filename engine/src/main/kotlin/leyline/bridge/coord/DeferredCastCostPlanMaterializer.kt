@@ -15,6 +15,8 @@ import forge.game.keyword.KeywordWithCostInterface
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbilityLayer
+import forge.game.zone.ZoneType
 import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.AdditionalCostChoices
@@ -110,7 +112,7 @@ internal object DeferredCastCostPlanMaterializer {
 
         val childSelections = linkedMapOf<Long, RuntimeActionSelection>()
         // Only the submitted way's options: another permission or alternative cost is another offer. Each option is its
-        // own spell ability, and only those Forge can pay now are offered.
+        // own spell ability, and those ActionAvailability does not prove unaffordable are offered.
         val promptOptions =
             if (hasAdditionalCostChoice(card)) AdditionalCostChoices.promptOptions(ability, offer.castCandidates) else emptyList()
         val alternateChoices =
@@ -194,7 +196,9 @@ internal object DeferredCastCostPlanMaterializer {
     /**
      * Every answer to the rows, in payment order, whose cost Forge can pay now: the life it pays and the mana left over.
      * One symbol's answer can decide whether another's is payable, so whole combinations are checked, each distinct
-     * leftover cost once; null past [MAX_CHECKED_ROWS] rows. Runs for each offer a window publishes.
+     * leftover cost once. Null, so no answer is refused before payment, past [MAX_CHECKED_ROWS] rows and when the
+     * spell may be reduced at payment by sources a mana-only check does not count. Runs for each offer a window
+     * publishes.
      */
     private fun payableChoices(
         ability: SpellAbility,
@@ -205,7 +209,7 @@ internal object DeferredCastCostPlanMaterializer {
         paymentColors: List<ManaColor>,
         lifeForBlack: Boolean,
     ): Set<List<ManaColor>>? {
-        if (promptColors.size > MAX_CHECKED_ROWS) return null
+        if (promptColors.size > MAX_CHECKED_ROWS || mayReduceAtPayment(ability, player)) return null
         val answers =
             promptColors.indices.fold(listOf(emptyList<ManaColor>())) { partial, index ->
                 partial.flatMap { prefix -> listOf(promptColors[index], alternatives[index]).distinct().map { prefix + it } }
@@ -224,6 +228,21 @@ internal object DeferredCastCostPlanMaterializer {
     }
 
     private const val MAX_CHECKED_ROWS = 6
+
+    private val paymentReducers = listOf(Keyword.ASSIST, Keyword.DELVE, Keyword.CONVOKE, Keyword.IMPROVISE)
+
+    /**
+     * Forge reduces these costs at payment by tapping creatures or artifacts, exiling cards or a teammate's help. A
+     * keyword a static grants on the stack is not on the card yet, so any such grant counts as a possible reducer.
+     */
+    private fun mayReduceAtPayment(
+        ability: SpellAbility,
+        player: forge.game.player.Player,
+    ): Boolean =
+        paymentReducers.any(ability.hostCard::hasKeyword) ||
+            ability.hasParam("TapCreaturesForMana") ||
+            (ability.maxWaterbend ?: 0) > 0 ||
+            player.game.action.hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES)
 
     private val binaryKeywordCostNames = setOf(Keyword.OFFSPRING, Keyword.CASUALTY, Keyword.CONSPIRE)
 

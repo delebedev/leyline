@@ -3,10 +3,15 @@ package leyline.session.costs
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.performAction
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -14,7 +19,8 @@ import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
  * Answers to `ManaType` rows that leave a cost the board cannot pay are refused with `UnpayableCost` and the same rows
- * are asked again; the cast stays pending and no land is tapped. Dismember costs {1}{B/P}{B/P}.
+ * are asked again; the cast stays pending and no land is tapped. Dismember costs {1}{B/P}{B/P}. A spell Forge may reduce
+ * at payment, by convoke or improvise, is never refused before payment.
  */
 class HybridManaChoiceReaskTest :
     SessionTest({
@@ -68,4 +74,86 @@ class HybridManaChoiceReaskTest :
             passUntilResolved()
             human.life shouldBe 18
         }
+
+        session(
+            "improvise granted on the stack pays the generic of a black-black answer",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Dismember
+                humanbattlefield=Swamp;Swamp;Inspiring Statuary
+                humanlibrary=Swamp;Swamp
+                aibattlefield=Grizzly Bears
+                ailibrary=Forest;Forest
+                """.trimIndent(),
+        ) {
+            val request = after { castSpellByName("Dismember").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            val answered = after { respondToManaTypeChoices(request.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+            answered.expectNoCastingTimeOptionsReq()
+            answered.messages.filter { it.type == GREMessageType.IllegalRequest }.shouldBeEmpty()
+            val payment = after { selectTargets(listOf(ai.battlefield.iid("Grizzly Bears"))) }.expectOnePayCostsReq()
+            payment.paymentActions.actionsList.map { it.instanceId } shouldContain human.battlefield.iid("Inspiring Statuary")
+            respondToMakePayment(human.battlefield.iid("Inspiring Statuary"))
+            respondToPaymentDone()
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 20
+                human
+                    .getCardsIn(ForgeZoneType.Battlefield)
+                    .filter { it.isTapped }
+                    .map { it.name }
+                    .sorted() shouldBe
+                    listOf("Inspiring Statuary", "Swamp", "Swamp")
+                ai.getCardsIn(ForgeZoneType.Battlefield).filter { it.name == "Grizzly Bears" }.shouldBeEmpty()
+            }
+        }
+
+        session(
+            "convoke keeps a black-black answer K'rrik's rows would otherwise refuse",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Lethal Scheme
+                humanbattlefield=Swamp;Swamp;K'rrik, Son of Yawgmoth;Grizzly Bears
+                humanlibrary=Swamp;Swamp
+                aibattlefield=Grizzly Bears
+                ailibrary=Forest;Forest
+                """.trimIndent(),
+        ) {
+            val request = after { castSpellByName("Lethal Scheme").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            val answered = after { respondToManaTypeChoices(request.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+            answered.expectNoCastingTimeOptionsReq()
+            answered.messages.filter { it.type == GREMessageType.IllegalRequest }.shouldBeEmpty()
+            val payment = after { selectTargets(listOf(ai.battlefield.iid("Grizzly Bears"))) }.expectOnePayCostsReq()
+            payment.paymentActions.actionsList.map { it.instanceId } shouldContainAll
+                listOf(human.battlefield.iid("K'rrik, Son of Yawgmoth"), human.battlefield.iid("Grizzly Bears"))
+        }
     })
+
+/** Taps [instanceId] for the open payment, as a click on a payment source. */
+private fun MatchFlowHarness.respondToMakePayment(instanceId: Int) = sendPaymentAction(ActionType.MakePayment, instanceId)
+
+private fun MatchFlowHarness.respondToPaymentDone() = sendPaymentAction(ActionType.Pass, 0)
+
+private fun MatchFlowHarness.sendPaymentAction(
+    type: ActionType,
+    instanceId: Int,
+) {
+    send(
+        submitWithGsId(
+            performAction {
+                actionType = type
+                this.instanceId = instanceId
+            }.toBuilder().setGameStateId(latestPromptGsId()).build(),
+        ),
+    )
+    drainSink()
+}
