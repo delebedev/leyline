@@ -9,6 +9,7 @@ import leyline.bridge.bootstrap.GameBootstrap
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
+import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.after
 import leyline.testkit.annotationsOfType
@@ -102,6 +103,9 @@ class FirebendingKeywordTest :
                 }
 
             assertSoftly {
+                // The trigger's mana is no player activation: no ActivateMana bracket from the creature.
+                post.annotationsOfType(AnnotationType.AbilityInstanceCreated).count { it.affectorId == sourceIid } shouldBe 1
+                post.annotationsOfType(AnnotationType.UserActionTaken).count { it.detailInt("actionType") == 4 } shouldBe 0
                 aic.detailInt("source_zone") shouldBe 28
                 triggerEnterIdx shouldBeGreaterThan -1
                 resolveIdx shouldBeGreaterThan triggerEnterIdx
@@ -135,5 +139,47 @@ class FirebendingKeywordTest :
                 }
 
             cleanup.deletedPersistentAnnotationIds() shouldContain manaDetails.id
+        }
+
+        session(
+            "firebending mana spent on a spell pays with ManaPaid only",
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=Shock
+            humanbattlefield=Jeong Jeong, the Deserter
+            humanlibrary=Mountain;Mountain;Mountain
+            ailibrary=Mountain;Mountain;Mountain
+            """.trimIndent(),
+            turns = 5,
+        ) {
+            passUntil(maxPasses = 30) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            val sourceIid = humanBattlefieldCreatures().first { it.second == "Jeong Jeong, the Deserter" }.first
+            declareAttackers(listOf(sourceIid))
+            passUntil(maxPasses = 40) { human.manaPool.totalMana() == 1 }.shouldBeTrue()
+
+            val cast =
+                after {
+                    castSpellByName("Shock").shouldBeTrue()
+                    selectTargets(listOf(OPPONENT_SEAT))
+                }.messages
+
+            // The capture runs on past combat; the cast's own GSM is the one that spends the mana.
+            val castRows =
+                cast
+                    .gameStateMessages()
+                    .single { gsm ->
+                        gsm.annotationsList.any { AnnotationType.ManaPaid in it.typeList }
+                    }.annotationsList
+            assertSoftly {
+                val rows = { type: AnnotationType -> castRows.filter { type in it.typeList } }
+                rows(AnnotationType.ManaPaid).count { it.affectorId == sourceIid } shouldBe 1
+                rows(AnnotationType.AbilityInstanceCreated).count { it.affectorId == sourceIid } shouldBe 0
+                rows(AnnotationType.UserActionTaken).count { it.detailInt("actionType") == 4 } shouldBe 0
+                rows(AnnotationType.TappedUntappedPermanent).count { sourceIid in it.affectedIdsList } shouldBe 0
+            }
         }
     })

@@ -109,13 +109,18 @@ sealed interface GameEvent {
     /**
      * One mana globe spent to pay for a spell. [color] is Forge's colour byte for the mana, not a
      * `ManaColor`; converge reads it as a mask, and `ManaPaid` maps it through `WubrgColorMapping`.
-     * [tapsSource] is false when the producing mana ability has no {T} cost.
+     * [tapsSource] is false when the producing mana ability has no {T} cost. [fromPool] is true
+     * when the source's latest mana was made outside any cost payment: a floated activation, already
+     * published with its bracket, or a resolving spell or trigger, which has none. The payment then
+     * adds only its `ManaPaid`. It is decided per source: once the source makes mana again during a
+     * payment, all of its payments count as made then.
      */
     data class ManaPayment(
         val sourceCardId: ForgeCardId,
         val color: Int,
         val abilityGrpId: Int = 0,
         val tapsSource: Boolean = true,
+        val fromPool: Boolean = false,
     )
 
     /** A spell or ability was cast (hand/battlefield → stack).
@@ -426,11 +431,16 @@ sealed interface GameEvent {
 
     /** A mana ability was activated and produced mana.
      *  Wired from GameEventManaAbilityActivated (fires in AbilityManaPart.produceMana).
-     *  Used to attach mana-ability annotations to Sacrifice zone transfers (Treasure tokens). */
+     *  Used to attach mana-ability annotations to Sacrifice zone transfers (Treasure tokens).
+     *  [floated] is true for a player's activation made while no cost was being paid and nothing
+     *  was resolving, so the mana went to the pool for later; such an activation is reported in its
+     *  own frame, naming [abilityGrpId] (0 when unknown). */
     data class ManaAbilityActivated(
         val cardId: ForgeCardId,
         val seatId: SeatId,
         val produced: String,
+        val floated: Boolean = false,
+        val abilityGrpId: Int = 0,
     ) : GameEvent
 
     /** Counters added or removed on a card (+1/+1, loyalty, poison, stun, etc.). */

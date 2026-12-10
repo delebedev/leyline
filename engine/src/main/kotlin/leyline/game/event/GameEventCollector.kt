@@ -149,6 +149,12 @@ class GameEventCollector(
      */
     private val pendingStackAbilities = PendingStackAbilityRegistry()
 
+    /**
+     * Sources whose latest mana was made outside any cost payment (a floated activation, or a
+     * resolving spell or trigger); their payments are [GameEvent.ManaPayment.fromPool].
+     */
+    private val floatedSources: MutableSet<ForgeCardId> = ConcurrentHashMap.newKeySet()
+
     /** Stack iids for Paradigm copy casts, keyed by Forge SpellAbility id until resolution. */
     private val pendingParadigmCopyStackIids = ConcurrentHashMap<Int, Int>()
 
@@ -224,7 +230,12 @@ class GameEventCollector(
                         sourceAbility?.let {
                             bridge.resolveAbilityIdentity(source, it)?.abilityGrpId
                         } ?: 0
-                    GameEvent.ManaPayment(ForgeCardId(source.id), mana.color.toInt() and 0xff, abilityGrpId)
+                    GameEvent.ManaPayment(
+                        ForgeCardId(source.id),
+                        mana.color.toInt() and 0xff,
+                        abilityGrpId,
+                        fromPool = ForgeCardId(source.id) in floatedSources,
+                    )
                 },
             ),
         )
@@ -281,6 +292,7 @@ class GameEventCollector(
                     color = mp.color().toInt() and 0xFF,
                     abilityGrpId = abilityGrpId,
                     tapsSource = sourceAbility?.payCosts?.hasTapCost() ?: true,
+                    fromPool = sourceCardId in floatedSources,
                 )
             }
         val realCard = eventSa?.hostCard ?: bridge.findCard(ForgeCardId(card.id))
@@ -1097,8 +1109,32 @@ class GameEventCollector(
     override fun visit(ev: GameEventManaAbilityActivated) {
         val card = ev.source()
         val seat = seatOf(card.controller) ?: return
-        frame.add(GameEvent.ManaAbilityActivated(ForgeCardId(card.id), seat, ev.produced()))
+        val cardId = ForgeCardId(card.id)
+        // Forge holds a cost-payment entry while any cost is paid, a spell's mana cost included, so
+        // a player's activation with none open floats its mana for later. A resolving spell or
+        // trigger that adds mana (Dark Ritual, firebending) fires the same event but is no activation.
+        val game = bridge.getGame()
+        val outsidePayment = game != null && game.costPaymentStack.peek() == null
+        val floated = outsidePayment && !game.stack.isResolving
+        if (outsidePayment) floatedSources.add(cardId) else floatedSources.remove(cardId)
+        val abilityGrpId = if (floated) producingAbilityGrpId(cardId) else 0
+        frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated, abilityGrpId))
         log.debug("event: ManaAbilityActivated card={} seat={} produced={}", card.name, seat, ev.produced())
+    }
+
+    /**
+     * The grpId of the mana ability of [cardId] that just made mana: the one whose last mana is in
+     * its controller's pool now (Forge adds those same objects). 0 when none or several qualify.
+     */
+    private fun producingAbilityGrpId(cardId: ForgeCardId): Int {
+        val card = bridge.findCard(cardId) ?: return 0
+        val pool = card.controller.manaPool.toList()
+        val ability =
+            card.manaAbilities.singleOrNull { sa ->
+                // The mana part may sit on a sub-ability (Nyx Lotus: choose a colour, then add mana).
+                sa.allManaParts.any { part -> part.lastManaProduced.any { made -> pool.any { it === made } } }
+            } ?: return 0
+        return bridge.resolveAbilityIdentity(card, ability)?.abilityGrpId ?: 0
     }
 
     override fun visit(ev: GameEventCardDamaged) {

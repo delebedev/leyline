@@ -324,7 +324,8 @@ object TransferAnnotations {
      * Cast-event annotations: one mana-ability bracket per mana source plus the cast-action UAT.
      * A bracket is AbilityInstanceCreated, TappedUntappedPermanent (only when a payment
      * taps the source), one UserActionTaken per distinct mana ability of the source,
-     * one ManaPaid per mana the source paid, then AbilityInstanceDeleted.
+     * one ManaPaid per mana the source paid, then AbilityInstanceDeleted. A source whose mana
+     * was all floated earlier ([GameEvent.ManaPayment.fromPool]) adds only its ManaPaid rows.
      *
      * Driven by [GameEvent.SpellCast] rather than [AppliedTransfer] so the bracket
      * lands on whichever drain Forge produces the populated event in:
@@ -354,23 +355,26 @@ object TransferAnnotations {
         val bySource = payments.withIndex().groupBy { it.value.sourceCardId }
         for ((sourceCardId, sourcePayments) in bySource) {
             val landIid = idResolver(sourceCardId)
+            // Floated mana: its activation was published when it was made, so only ManaPaid remains.
+            val activatedNow = !sourcePayments.all { it.value.fromPool }
             val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(sourceCardId))
-            val tapsSource = sourcePayments.any { it.value.tapsSource }
-            emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, tapsSource)
-            // A source paying through more than one of its mana abilities names each of them.
-            sourcePayments
-                .map { MechanicSourceProjection.paymentAbilityGrpId(it.value, manaAbilityGrpIdResolver) }
-                .distinct()
-                .forEach { abilityGrpId ->
-                    annotations.add(
-                        AnnotationBuilder.userActionTaken(
-                            instanceId = manaAbilityIid,
-                            seatId = seatId,
-                            actionType = ActionType.ActivateMana,
-                            abilityGrpId = abilityGrpId,
-                        ),
-                    )
-                }
+            if (activatedNow) {
+                emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, sourcePayments.any { it.value.tapsSource })
+                // A source paying through more than one of its mana abilities names each of them.
+                sourcePayments
+                    .map { MechanicSourceProjection.paymentAbilityGrpId(it.value, manaAbilityGrpIdResolver) }
+                    .distinct()
+                    .forEach { abilityGrpId ->
+                        annotations.add(
+                            AnnotationBuilder.userActionTaken(
+                                instanceId = manaAbilityIid,
+                                seatId = seatId,
+                                actionType = ActionType.ActivateMana,
+                                abilityGrpId = abilityGrpId,
+                            ),
+                        )
+                    }
+            }
             for ((i, mp) in sourcePayments) {
                 annotations.add(
                     AnnotationBuilder.manaPaid(
@@ -381,8 +385,35 @@ object TransferAnnotations {
                     ),
                 )
             }
-            annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
+            if (activatedNow) annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
         }
+        return annotations
+    }
+
+    /**
+     * The bracket for an activation that floats its mana: AbilityInstanceCreated, the tap when
+     * [tapsSource], UserActionTaken and AbilityInstanceDeleted. The spell that later spends the
+     * mana adds only its ManaPaid rows ([GameEvent.ManaPayment.fromPool]).
+     */
+    internal fun floatedManaAnnotations(
+        ev: GameEvent.ManaAbilityActivated,
+        tapsSource: Boolean,
+        idResolver: (ForgeCardId) -> InstanceId,
+        manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
+    ): List<AnnotationInfo> {
+        val annotations = mutableListOf<AnnotationInfo>()
+        val sourceIid = idResolver(ev.cardId)
+        val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(ev.cardId))
+        emitManaTap(annotations, manaAbilityIid, sourceIid, ZoneIds.BATTLEFIELD, tapsSource)
+        annotations.add(
+            AnnotationBuilder.userActionTaken(
+                instanceId = manaAbilityIid,
+                seatId = ev.seatId,
+                actionType = ActionType.ActivateMana,
+                abilityGrpId = ev.abilityGrpId.takeIf { it != 0 }?.let(::GrpId) ?: manaAbilityGrpIdResolver(ev.cardId),
+            ),
+        )
+        annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, sourceIid))
         return annotations
     }
 

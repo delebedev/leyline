@@ -862,7 +862,7 @@ object AnnotationPipeline {
         val castSpellManaForgeIds =
             events
                 .filterIsInstance<GameEvent.SpellCast>()
-                .flatMap { it.manaPayments.map { mp -> mp.sourceCardId } }
+                .flatMap { it.manaPayments.filterNot { mp -> mp.fromPool }.map { mp -> mp.sourceCardId } }
                 .toSet()
         val convokePaymentForgeIds = convokePaymentsBySource.values.flatten().mapTo(mutableSetOf()) { it.paymentForgeCardId }
         val sacrificedManaForgeIds =
@@ -874,9 +874,12 @@ object AnnotationPipeline {
         val companionManaForgeIds =
             events
                 .filterIsInstance<GameEvent.CompanionToHand>()
-                .flatMap { it.manaPayments.map { payment -> payment.sourceCardId } }
+                .flatMap { it.manaPayments.filterNot { payment -> payment.fromPool }.map { payment -> payment.sourceCardId } }
                 .toSet()
-        val manaPaidForgeCardIds = castSpellManaForgeIds + sacrificedManaForgeIds + convokePaymentForgeIds + companionManaForgeIds
+        // A floated activation's tap is part of its own bracket.
+        val floatedManaForgeIds = events.filterIsInstance<GameEvent.ManaAbilityActivated>().filter { it.floated }.map { it.cardId }
+        val manaPaidForgeCardIds =
+            castSpellManaForgeIds + sacrificedManaForgeIds + convokePaymentForgeIds + companionManaForgeIds + floatedManaForgeIds
         val castStackIidsByCard =
             transferResult.transfers
                 .asSequence()
