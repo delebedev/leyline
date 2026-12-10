@@ -52,19 +52,15 @@ internal object ActionAutoTapSupport {
             try {
                 // As execution does: hybrid Phyrexian symbols the sources can't also pay go to life first.
                 val toPay = ManaCostBeingPaid(cost)
-                val hybridPhyrexian = ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, player, false)
+                if (ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, player, false) != null) {
+                    toPay.isPayWithManaOnly = true
+                }
                 // A plan Forge throws on gives an offer without a solution, as affordability offers it.
                 ActionManaCosts.affordabilityProbe(
                     probe = {
                         ActionManaCosts.preservingPaymentProbeState(ability, player) {
                             NonInteractiveScope.bestEffort {
-                                if (hybridPhyrexian == null) {
-                                    ComputerUtilMana.getManaPaymentPlan(toPay, ability, player, false)
-                                } else {
-                                    ActionManaCosts.withoutPhyrexianLife(ability) {
-                                        ComputerUtilMana.getManaPaymentPlan(toPay, ability, player, false)
-                                    }
-                                }
+                                ComputerUtilMana.getManaPaymentPlan(toPay, ability, player, false)
                             }
                         }
                     },

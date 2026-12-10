@@ -2,7 +2,6 @@ package leyline.bridge
 
 import forge.ai.ComputerUtilMana
 import forge.card.mana.ManaCost
-import forge.card.mana.ManaCostShard
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
@@ -48,15 +47,15 @@ internal object ActionManaCosts {
                 // the controller for payment-time reductions (Delve, Convoke,
                 // Waterbend). Payability wants the best case the board allows,
                 // answered deterministically — never a prompt.
+                // Phyrexian symbols are paid with life where the board's mana falls short.
                 preservingPaymentProbeState(sa, player) {
                     NonInteractiveScope.bestEffort {
                         ComputerUtilMana.canPayManaCost(sa, player, 0, false) ||
                             canPayEquipForLegalTarget(sa, player)
                     }
-                } ||
-                    canPayManaCostWithLife(sa, player)
+                }
             },
-            fallback = { canPayManaCostWithLife(sa, player) },
+            fallback = { false },
         )
 
     /**
@@ -82,20 +81,6 @@ internal object ActionManaCosts {
         return paidWithLife
     }
 
-    /** Runs [block] with Forge's automatic payment told to pay no Phyrexian symbol with life. */
-    internal inline fun <T> withoutPhyrexianLife(
-        sa: SpellAbility,
-        block: () -> T,
-    ): T {
-        val priorPolicy = sa.getParam("AIPhyrexianPayment")
-        sa.putParam("AIPhyrexianPayment", "Never")
-        try {
-            return block()
-        } finally {
-            if (priorPolicy == null) sa.removeParam("AIPhyrexianPayment") else sa.putParam("AIPhyrexianPayment", priorPolicy)
-        }
-    }
-
     /** Whether [remaining] can be paid with mana alone, no symbol paid with life; leaves no payment state behind. */
     internal fun canPayWithManaOnly(
         remaining: ManaCostBeingPaid,
@@ -104,63 +89,20 @@ internal object ActionManaCosts {
         effect: Boolean = false,
     ): Boolean =
         preservingPaymentProbeState(sa, player) {
-            withoutPhyrexianLife(sa) {
-                NonInteractiveScope.bestEffort {
-                    affordabilityProbe(
-                        probe = { ComputerUtilMana.canPayManaCost(remaining, sa, player, effect) },
-                        fallback = { false },
-                    )
-                }
+            val manaOnly = ManaCostBeingPaid(remaining).apply { isPayWithManaOnly = true }
+            NonInteractiveScope.bestEffort {
+                affordabilityProbe(
+                    probe = { ComputerUtilMana.canPayManaCost(manaOnly, sa, player, effect) },
+                    fallback = { false },
+                )
             }
         }
-
-    private fun canPayManaCostWithLife(
-        sa: SpellAbility,
-        player: Player,
-    ): Boolean {
-        // Mana-first probing can spend sources needed by generic costs before choosing life.
-        val cost = computeEffectiveCost(sa, player) ?: return false
-        val lifePayable =
-            cost
-                .filter { isLifePayable(it, player) }
-                .groupingBy { it }
-                .eachCount()
-                .entries
-                .toList()
-        if (lifePayable.isEmpty()) return false
-
-        fun payable(
-            index: Int,
-            remaining: ManaCostBeingPaid,
-            life: Int,
-        ): Boolean {
-            if (!player.canPayLife(life, false, sa)) return false
-            if (index == lifePayable.size) return canPayWithManaOnly(remaining, sa, player)
-            val (shard, count) = lifePayable[index]
-            return (0..count).any { paidWithLife ->
-                val candidate = ManaCostBeingPaid(remaining)
-                candidate.decreaseShard(shard, paidWithLife)
-                payable(index + 1, candidate, life + paidWithLife * 2)
-            }
-        }
-
-        return payable(0, ManaCostBeingPaid(cost), 0)
-    }
 
     /**
      * The smallest X [sa] may announce: 1 when X can't be 0. Same precedence as Forge's
      * `AbilityUtils.getAnnouncementBounds`: an `XMin` parameter, else the mana cost's `XMin`.
      */
     fun minimumX(sa: SpellAbility): Int = sa.getParam("XMin")?.toIntOrNull() ?: sa.payCosts?.costMana?.xMin ?: 0
-
-    /**
-     * A symbol the player may pay with 2 life: Phyrexian mana (CR 107.4f), or {B} while a
-     * static grants `PayLifeInsteadOf:B` (K'rrik, Son of Yawgmoth).
-     */
-    fun isLifePayable(
-        shard: ManaCostShard,
-        player: Player,
-    ): Boolean = shard.isPhyrexian || shard == ManaCostShard.BLACK && player.hasKeyword("PayLifeInsteadOf:B")
 
     private fun canPayEquipForLegalTarget(
         sa: SpellAbility,

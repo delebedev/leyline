@@ -368,7 +368,7 @@ the board, mana pool and life are put back after each payment. The mode adds
 mana rocks, a mana creature and utility lands to each state and runs every play
 of the card on the bases in `CardPoolPaymentParity.BASES`. A row's verdict is
 `Agree`, `Differs` (same count, other cards), `OfferTapsMore`, `OfferTapsFewer`,
-`NoSolution` (none offered, the payment pays), `SolutionUnpaid` (offered, the
+`NoSolution` (none offered, the payment taps a source), `SolutionUnpaid` (offered, the
 payment fails), `SelfTap` (the solution taps the source of a `{T}` ability) or
 `NeitherPays`; a row whose payment tapped a source that added no mana is also a
 `DeadSource` line in `gaps.txt`. Emerge and Offering casts are skipped: their
