@@ -359,6 +359,21 @@ pays) or `ProbeError`. `just affordability-gate` runs it over
 `data/offer-diff-pool/affordability-known-gaps.txt`; CI runs it in the Extended
 `play-probe` suite job, next to the offer diff over the same pool.
 
+`--payment-parity` compares each offered play's `autoTapSolution` with the
+sources the automatic payment taps on the same state: the seat's controller pays
+Forge's adjusted cost through `applyManaToCost`, as a cast's payment does, and
+the board, mana pool and life are put back after each payment. The mode adds
+mana rocks, a mana creature and utility lands to each state and runs every play
+of the card on the bases in `CardPoolPaymentParity.BASES`. A row's verdict is
+`Agree`, `Differs` (same count, other cards), `OfferTapsMore`, `OfferTapsFewer`,
+`NoSolution` (none offered, the payment pays), `SolutionUnpaid` (offered, the
+payment fails), `SelfTap` (the solution taps the source of a `{T}` ability) or
+`NeitherPays`; a row whose payment tapped a source that added no mana is also a
+`DeadSource` line in `gaps.txt`. Emerge and Offering casts are skipped: their
+reduction is the player's choice. `just payment-parity` runs it over
+`data/offer-diff-pool/cards.txt` plus `payment-cards.txt` and reports counts
+without failing.
+
 `just play-probe` takes the plays the offer diff only compares. For each state
 of a card list, plus the companion states in a `--states-file`, it takes every
 play the state's first window offers for the card under test, in a fixed

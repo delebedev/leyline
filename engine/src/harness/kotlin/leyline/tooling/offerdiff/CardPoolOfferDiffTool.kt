@@ -14,7 +14,8 @@ import kotlin.system.exitProcess
  * `summary.json` (verdicts, gap counts by bucket and API type, coverage) and
  * `gaps.txt` (every gap in the [KnownGaps] line format).
  *
- * `--affordability` replaces the offer diff with [CardPoolOfferDiff.runAffordability].
+ * `--affordability` replaces the offer diff with [CardPoolOfferDiff.runAffordability], and
+ * `--payment-parity` with [CardPoolPaymentParity].
  *
  * `--strict` fails the run on any gap. With `--known-gaps`, it fails only on a
  * gap the file does not list, on a listed gap that no longer reproduces, and
@@ -39,6 +40,7 @@ internal object CardPoolOfferDiffTool {
         val repository = openSimClientCardRepository(options.catalog, System.getenv("LEYLINE_CARD_DB"))
         val pool = CardPoolOfferDiff(repository, options.zones)
         if (options.affordability) return runAffordability(pool, options)
+        if (options.paymentParity) return runPaymentParity(pool, options)
         val started = System.nanoTime()
         val resultsFile = File(options.outDir, "results.jsonl")
         resultsFile.writeText("")
@@ -102,6 +104,75 @@ internal object CardPoolOfferDiffTool {
         return if (checkGaps(gaps, options.knownGaps)) 0 else 1
     }
 
+    /**
+     * The payment-parity mode: one `results.jsonl` line per card and zone, `summary.json` with the
+     * rows per verdict, and `gaps.txt` with every row that is not an agreement in the known-gaps line format.
+     */
+    private fun runPaymentParity(
+        pool: CardPoolOfferDiff,
+        options: Options,
+    ): Int {
+        val started = System.nanoTime()
+        val resultsFile = File(options.outDir, "results.jsonl")
+        resultsFile.writeText("")
+        val results =
+            CardPoolPaymentParity(pool).run(options.cards) { result ->
+                resultsFile.appendText(paymentParityToJson(result) + "\n")
+                val outcome =
+                    when {
+                        result.notPlaceable -> "NotPlaceable"
+                        result.error != null -> "Error ${result.error}"
+                        else ->
+                            result.rows
+                                .groupingBy { it.verdict }
+                                .eachCount()
+                                .entries
+                                .joinToString(" ") { "${it.key}=${it.value}" }
+                    }
+                println("[payment-parity] ${result.card} ${result.zone} $outcome")
+            }
+        val elapsedMs = (System.nanoTime() - started) / NANOS_PER_MILLI
+        val gaps = results.flatMapTo(sortedSetOf()) { KnownGaps.of(it) }
+        val rows = results.flatMap { it.rows }
+        val payable = rows.filter { it.verdict != CardPoolPaymentParity.Verdict.NeitherPays }
+        val verdicts =
+            CardPoolPaymentParity.Verdict.entries.associate { verdict -> verdict.name to rows.count { it.verdict == verdict } }
+        val dead = rows.count { it.dead.isNotEmpty() }
+        val errored = results.count { it.error != null }
+        File(options.outDir, "summary.json").writeText(
+            "{\"cards\":${options.cards.size},\"states\":${results.size},\"erroredStates\":$errored," +
+                "\"rows\":${rows.size},\"payableRows\":${payable.size},\"verdicts\":${mapToJson(verdicts)}," +
+                "\"deadSourceRows\":$dead,\"gaps\":${gaps.size},\"elapsedMs\":$elapsedMs}",
+        )
+        File(options.outDir, "gaps.txt").writeText(gaps.joinToString("") { "$it #?\n" })
+        println("\n=== payment parity card pool ===")
+        println("cards: ${options.cards.size} states: ${results.size} errored: $errored rows: ${rows.size} payable: ${payable.size}")
+        verdicts.forEach { (verdict, count) -> println("  $verdict = $count") }
+        println("  rows tapping a source that added no mana = $dead")
+        println("gaps: ${gaps.size} elapsedMs: $elapsedMs")
+        if (payable.isEmpty()) return 1
+        if (!options.strict) return 0
+        return if (checkGaps(gaps, options.knownGaps)) 0 else 1
+    }
+
+    private fun paymentParityToJson(result: CardPoolPaymentParity.Result): String =
+        buildString {
+            fun names(values: List<String>) = values.joinToString(",", "[", "]") { simJsonString(it) }
+            append('{')
+            append("\"card\":${simJsonString(result.card)},")
+            append("\"zone\":${simJsonString(result.zone.name)},")
+            append(
+                result.rows.joinToString(",", "\"rows\":[", "],") {
+                    "{\"base\":${simJsonString(it.base)},\"play\":${simJsonString(it.play)}," +
+                        "\"affordability\":${simJsonString(it.affordability.name)},\"verdict\":${simJsonString(it.verdict.name)}," +
+                        "\"offered\":${names(it.offered)},\"tapped\":${names(it.tapped)},\"dead\":${names(it.dead)}}"
+                },
+            )
+            append("\"notPlaceable\":${result.notPlaceable},")
+            append("\"error\":${result.error?.let { simJsonString(it) } ?: "null"}")
+            append('}')
+        }
+
     private fun affordabilityToJson(result: CardPoolOfferDiff.AffordabilityResult): String =
         buildString {
             append('{')
@@ -147,6 +218,7 @@ internal object CardPoolOfferDiffTool {
         val strict: Boolean = false,
         val knownGaps: File? = null,
         val affordability: Boolean = false,
+        val paymentParity: Boolean = false,
     )
 
     private fun parse(args: List<String>): Options? {
@@ -156,6 +228,7 @@ internal object CardPoolOfferDiffTool {
         var outDir: File? = null
         var strict = false
         var affordability = false
+        var paymentParity = false
         var knownGaps: File? = null
         var i = 0
         while (i < args.size) {
@@ -168,6 +241,11 @@ internal object CardPoolOfferDiffTool {
                 }
                 "--affordability" -> {
                     affordability = true
+                    i += 1
+                    continue
+                }
+                "--payment-parity" -> {
+                    paymentParity = true
                     i += 1
                     continue
                 }
@@ -190,8 +268,16 @@ internal object CardPoolOfferDiffTool {
             i += 2
         }
         require(cards.isNotEmpty()) { "no cards given: use --cards or --cards-file" }
-        val out = outDir ?: File(if (affordability) "engine/build/affordability-pool" else "engine/build/offer-diff-pool")
-        return Options(cards.distinct(), zones, catalog, out, strict, knownGaps, affordability)
+        require(!(affordability && paymentParity)) { "--affordability and --payment-parity are separate runs" }
+        val out =
+            outDir ?: File(
+                when {
+                    affordability -> "engine/build/affordability-pool"
+                    paymentParity -> "engine/build/payment-parity"
+                    else -> "engine/build/offer-diff-pool"
+                },
+            )
+        return Options(cards.distinct(), zones, catalog, out, strict, knownGaps, affordability, paymentParity)
     }
 
     private fun readCardsFile(file: File): List<String> {
@@ -313,9 +399,12 @@ internal object CardPoolOfferDiffTool {
   --cards-file <path>       One card name per line; # starts a comment.
   --zones <hand,...>        Zones to place each card in; default hand,battlefield,graveyard,exile,command.
   --card-catalog <client|forge>  Card identities; defaults to the native client catalog.
-  --out-dir <path>          Output directory; default engine/build/offer-diff-pool, or engine/build/affordability-pool.
+  --out-dir <path>          Output directory; default engine/build/offer-diff-pool, engine/build/affordability-pool
+                            or engine/build/payment-parity.
   --affordability           Instead of the offer diff, compare the exact mana estimate with the affordability bound
                             for each of the card's plays on several mana bases, and report every disagreement.
+  --payment-parity          Instead of the offer diff, compare each offered play's auto-tap solution with the sources
+                            the automatic payment taps on the same state, on several mana bases.
   --strict                  Fail on any gap: an unnamed difference, a failed comparison or an errored state.
   --known-gaps <path>       Strict, but accept the gaps the file lists; fail on a listed gap that no longer reproduces."""
 }

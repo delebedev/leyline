@@ -90,6 +90,25 @@ internal object KnownGaps {
         return (disagreements + listOfNotNull(error)).toSet()
     }
 
+    /**
+     * Every payment-parity row of one card-and-zone state that is not an agreement, as
+     * `<card> | <zone> | <verdict> | <play> | <bases>`; a payment that tapped a source which added no
+     * mana as `<card> | <zone> | DeadSource | <play> | <bases>`; and a state that threw.
+     */
+    fun of(result: CardPoolPaymentParity.Result): Set<String> {
+        if (result.notPlaceable) return emptySet()
+        val quiet = setOf(CardPoolPaymentParity.Verdict.Agree, CardPoolPaymentParity.Verdict.NeitherPays)
+        val labelled =
+            result.rows.filter { it.verdict !in quiet }.map { it.verdict.name to it } +
+                result.rows.filter { it.dead.isNotEmpty() }.map { "DeadSource" to it }
+        val rows =
+            labelled
+                .groupBy({ (label, row) -> label to row.play }, { (_, row) -> row.base })
+                .map { (key, bases) -> key(result.card, result.zone.name, key.first, key.second, bases.distinct().joinToString(", ")) }
+        val error = result.error?.let { key(result.card, result.zone.name, "Error", it.substringBefore(':'), "") }
+        return (rows + listOfNotNull(error)).toSet()
+    }
+
     private fun key(vararg fields: String): String = fields.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" | ")
 
     /** A gap key with each field trimmed, so a field ending in whitespace still matches its listed line. */

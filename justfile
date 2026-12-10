@@ -331,6 +331,13 @@ offer-diff-gate:
 affordability-gate:
     just offer-diff-pool --affordability --cards-file data/offer-diff-pool/cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/affordability-known-gaps.txt
 
+# Compare each offered play's auto-tap solution with the sources the automatic payment taps on
+# the same state, for every card-pool state on several mana bases, and report the rows per verdict.
+# Output: engine/build/payment-parity/results.jsonl + summary.json + gaps.txt.
+[group('simclient')]
+payment-parity:
+    just offer-diff-pool --payment-parity --cards-file data/offer-diff-pool/cards.txt --cards-file data/offer-diff-pool/payment-cards.txt --card-catalog forge
+
 # Take every offered play of each card-pool state to resolution: submit the play,
 # answer every prompt from the request alone, pass until the stack is empty, then
 # take the same play again and a follow-up play on what it created.

@@ -6,6 +6,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.bridge.Affordability
 import java.io.File
 
 class KnownGapsTest :
@@ -59,5 +60,34 @@ class KnownGapsTest :
                     ),
                 )
             KnownGaps.of(result) shouldBe setOf("Card | Hand | BoundOnly | Spell:Draw {1} | Forest, no Island@1")
+        }
+
+        test("a payment-parity row that is not an agreement is one line per verdict naming its bases") {
+            fun row(
+                base: String,
+                verdict: CardPoolPaymentParity.Verdict,
+                dead: List<String> = emptyList(),
+            ) = CardPoolPaymentParity.Row(
+                base,
+                "Spell:Draw {1}",
+                Affordability.Affordable,
+                verdict,
+                listOf("Forest"),
+                listOf("Island"),
+                dead,
+            )
+            val result =
+                CardPoolPaymentParity.Result(
+                    "Card",
+                    ZoneType.Hand,
+                    listOf(
+                        row("all", CardPoolPaymentParity.Verdict.Differs),
+                        row("basics", CardPoolPaymentParity.Verdict.Differs, dead = listOf("Island")),
+                        row("signet", CardPoolPaymentParity.Verdict.Agree),
+                        row("lotus", CardPoolPaymentParity.Verdict.NeitherPays),
+                    ),
+                )
+            KnownGaps.of(result) shouldBe
+                setOf("Card | Hand | Differs | Spell:Draw {1} | all, basics", "Card | Hand | DeadSource | Spell:Draw {1} | basics")
         }
     })
