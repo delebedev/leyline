@@ -17,9 +17,8 @@ lifecycle and source binding are extended by
 [ADR 0010](0010-bind-priority-actions-at-projection-source.md).
 
 This ADR places the cost-support code; it does not make Leyline the owner of
-payment math. Auto-tap solutions translate Forge's payment plan; the
-affordability fallbacks are to become Forge's answers too
-(`docs/forge-api-concepts.md` §1, #1311).
+payment math. Auto-tap solutions translate Forge's payment plan, and
+affordability is Forge's estimate (`docs/forge-api-concepts.md` §1).
 
 ## Context
 
@@ -74,7 +73,6 @@ Implemented as `ActionManaCosts`.
 It may own:
 
 - `canPayManaCost` and `canPlayAndPayManaCost`.
-- The two-generic hybrid affordability fallback.
 - Available mana-source color collection.
 - Effective-cost computation through Forge `CostAdjustment`.
 - Forge `ManaCost` to `ManaRequirement` translation.
