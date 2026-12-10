@@ -287,21 +287,16 @@ internal class MatchManaSourcePaymentRuntime(
                     val next = activateMana(pending, command)
                     // Floating mana that pays the whole rest ends the payment, as paying the last symbol does.
                     if (next.value.manaCost.isEmpty()) {
-                        return complete(pending, command, next.value, next.value.selections.map { it.originalOptionIndex })
+                        return complete(pending, command, next.value)
                     }
                     republish(pending, command, next)
                 }
                 is Command.Complete -> {
                     val value = capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility).value
-                    return complete(pending, command, value, value.selections.map { it.originalOptionIndex })
+                    return complete(pending, command, value)
                 }
                 is Command.Cancel ->
-                    return complete(
-                        pending,
-                        command,
-                        pending.value,
-                        pending.value.selections.map { it.originalOptionIndex },
-                    )
+                    return complete(pending, command, pending.value)
                 is Command.Terminal -> throw command.cause
             }
         }
@@ -352,7 +347,6 @@ internal class MatchManaSourcePaymentRuntime(
         pending: Window,
         command: Command,
         finalValue: ManaSourcePaymentWindowValue,
-        selectedOptions: List<Int>,
     ): ManaSourcePaymentResult {
         synchronized(owner.feedLock) {
             owner.ensureOpen()
@@ -361,7 +355,7 @@ internal class MatchManaSourcePaymentRuntime(
             window = null
             command.reply.complete(ManaSourcePaymentCommandReceipt(pending.interactionId, completed = true))
         }
-        return ManaSourcePaymentResult(selectedOptions, paid(finalValue).shards)
+        return paid(finalValue)
     }
 
     private fun paid(value: ManaSourcePaymentWindowValue): ManaSourcePaymentResult =

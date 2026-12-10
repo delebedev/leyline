@@ -161,7 +161,7 @@ internal class ManaSourcePaymentMaterializer(
      * of them and carries that action's payment option, `manaId` included. A step that taps a payment candidate
      * for its mana names the candidate's `Make_Payment` instead, as the candidate is offered only that way; Forge
      * still pays the rest with its own plan. A plan with a step nothing offers (a source whose cost the payment
-     * cannot ask about, a card already chosen), a mana step no offered option makes, or a candidate step whose
+     * cannot ask about, a card already chosen), a mana step on an action with no option, or a candidate step whose
      * payment does not pay what the step made is no plan.
      */
     private fun offeredPlan(
@@ -179,7 +179,15 @@ internal class ManaSourcePaymentMaterializer(
                 val candidate = candidates[step.instanceId]
                 if (candidate == null) {
                     val action = manaActions[step.instanceId to step.abilityGrpId] ?: return null
-                    val option = action.manaPaymentOptionsList.firstOrNull { it.made() == step.manaPaymentOption.made() } ?: return null
+                    // Forge's predicted mana can add trigger mana the offered option leaves out: fall back to an option
+                    // sharing a colour, then to the first.
+                    val made = step.manaPaymentOption.made()
+                    val options = action.manaPaymentOptionsList
+                    val option =
+                        options.firstOrNull { it.made() == made }
+                            ?: options.firstOrNull { it.made().keys.any(made::containsKey) }
+                            ?: options.firstOrNull()
+                            ?: return null
                     return@map step.toBuilder().setManaPaymentOption(option).build()
                 }
                 if (!paysAsStep(candidate, step, manaCost)) return null

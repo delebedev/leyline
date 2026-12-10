@@ -1695,8 +1695,9 @@ class MatchFlowHarness(
 
     /**
      * Presses the client's auto-pay in the open payment: the server pays the rest. The client sends it only for a
-     * plan whose every step is one of the payment's offered actions (same source and ability), so this fails on
-     * any other plan.
+     * plan whose every step is one of the payment's offered actions (same source and ability), whose offered
+     * `manaId`s are unique, and whose steps name ids an option of their action carries, so this fails on any
+     * other plan.
      */
     fun respondToAutoTap() {
         val payCosts = allMessages.last { it.hasPayCostsReq() }.payCostsReq
