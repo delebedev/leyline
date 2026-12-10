@@ -1,4 +1,2 @@
 # Offered auto-tap solutions that are not the payment made, which the strict gate (just payment-parity) accepts.
 # One sorted line per play, ending in its issue, or in #contract where the contract allows the difference.
-Flame Javelin | Hand | SolutionUnpaid | Spell:DealDamage {2/R}{2/R}{2/R} (CARDNAME deals 4 damage to any target.) | signet #1311
-Spectral Procession | Hand | OfferTapsFewer | Spell:Token {2/W}{2/W}{2/W} (Create three 1/1 white Spirit creature tokens with flying.) | signet #1311
