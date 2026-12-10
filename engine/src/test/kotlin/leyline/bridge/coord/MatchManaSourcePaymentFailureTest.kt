@@ -5,6 +5,7 @@ import forge.game.card.Card
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -343,7 +344,7 @@ class MatchManaSourcePaymentFailureTest :
             }
         }
 
-        test("bridge timeout returns the existing default and requests later progression") {
+        test("bridge timeout keeps the payments made, none here rather than the default, and requests later progression") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
@@ -363,7 +364,7 @@ class MatchManaSourcePaymentFailureTest :
 
             assertSoftly {
                 finished.await(3, TimeUnit.SECONDS) shouldBe true
-                result.get() shouldContainExactly listOf(1)
+                result.get().shouldBeEmpty()
                 signal.awaitSignal(3_000) shouldBe true
                 coordinator.manaSourcePayments
                     .current()

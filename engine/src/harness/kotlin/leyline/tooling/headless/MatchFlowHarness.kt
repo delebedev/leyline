@@ -1695,8 +1695,9 @@ class MatchFlowHarness(
 
     /**
      * Presses the client's auto-pay in the open payment: the server pays the rest. The client sends it only for a
-     * plan whose every step is one of the payment's offered actions (same source and ability), so this fails on
-     * any other plan.
+     * plan whose every step is one of the payment's offered actions (same source and ability), whose offered
+     * `manaId`s are unique, and whose steps name ids an option of their action carries, so this fails on any
+     * other plan.
      */
     fun respondToAutoTap() {
         val payCosts = allMessages.last { it.hasPayCostsReq() }.payCostsReq
@@ -1711,6 +1712,25 @@ class MatchFlowHarness(
         checkNotNull(plan) { "The payment offers no auto-pay plan" }
         val unoffered = plan.filter { (it.instanceId to it.abilityGrpId) !in offered }
         check(unoffered.isEmpty()) { "The client sends no auto-pay for a plan with unoffered steps: $unoffered" }
+        val offeredManaIds =
+            payCosts.paymentActions.actionsList
+                .flatMap { it.manaPaymentOptionsList }
+                .flatMap { it.manaList }
+                .map { it.manaId }
+        check(offeredManaIds.size == offeredManaIds.toSet().size) { "The payment offers one manaId twice: $offeredManaIds" }
+        val unmatched =
+            plan.filter { step ->
+                val action =
+                    payCosts.paymentActions.actionsList.first {
+                        it.instanceId == step.instanceId &&
+                            it.abilityGrpId == step.abilityGrpId
+                    }
+                action.manaPaymentOptionsList.none { option ->
+                    option.manaList.map { it.manaId } ==
+                        step.manaPaymentOption.manaList.map { it.manaId }
+                }
+            }
+        check(unmatched.isEmpty()) { "The client sends no auto-pay for steps whose mana no offered option names: $unmatched" }
         send(submitWithGsId(autoTapActionsResp().toBuilder().setGameStateId(latestPromptGsId()).build()))
         drainSink()
     }

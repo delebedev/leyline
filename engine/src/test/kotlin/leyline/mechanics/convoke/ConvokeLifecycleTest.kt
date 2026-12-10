@@ -656,7 +656,7 @@ private fun PayCostsReq.manaAbility(instanceId: Int) =
  * Asserts each card [iids] names is tapped. The one-turn puzzle game is over once the spell resolves, and
  * `cardByIid` finds no card of a player who has left the game, so this resolves through the human's battlefield.
  */
-private fun MatchFlowHarness.assertTapped(iids: List<Int>) =
+internal fun MatchFlowHarness.assertTapped(iids: List<Int>) =
     assertSoftly {
         val battlefield = human.getCardsIn(ZoneType.Battlefield)
         iids.forEach { iid ->

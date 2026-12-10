@@ -1059,6 +1059,11 @@ grouped by family, then by entity.
     request does not offer, including a card already chosen to convoke or
     improvise, or a candidate step that made other mana (two mana, or a
     colour a coloured symbol needs that the candidate does not pay).
+    Every mana in the request's actions carries a `manaId` of its own, and
+    each step carries the payment option of the action it names, `manaId`
+    included, the option that makes the step's mana when one does. The
+    client answered no plan whose offered ids repeated and whose step named
+    an id no option carried; which of the two it refuses alone is untested.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
     after `Pass`. When a request has no solution but still offers a convoke
     or improvise candidate, the copilot answers `Pass` when nothing is left
