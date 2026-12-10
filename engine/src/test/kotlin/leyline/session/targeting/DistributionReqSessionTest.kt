@@ -135,4 +135,44 @@ class DistributionReqSessionTest :
             ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly
                 listOf("Savannah Lions", "Grizzly Bears")
         }
+
+        session(
+            "a recast after a rejected divided cast chooses its targets again",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Ghired's Belligerence
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+                humanlibrary=Mountain
+                aibattlefield=Savannah Lions;Grizzly Bears;Coral Merfolk
+                ailibrary=Mountain
+                """,
+        ) {
+            val lionsIid = ai.battlefield.iid("Savannah Lions")
+            val bearsIid = ai.battlefield.iid("Grizzly Bears")
+            val merfolkIid = ai.battlefield.iid("Coral Merfolk")
+
+            // X=1 cannot be divided among three targets: Forge rejects the cast and
+            // returns the card to hand.
+            nextNumericInput(1)
+            castSpellUntilSelectTargetsReq("Ghired's Belligerence")
+            selectTargets(listOf(lionsIid, bearsIid, merfolkIid))
+            human.getZone(ZoneType.Hand).cards.map { it.name } shouldContainExactly
+                listOf("Ghired's Belligerence")
+
+            // The recast must ask for targets again, not reuse the rejected cast's targets
+            // with no damage division.
+            val promptsBefore = allMessages.count { it.hasSelectTargetsReq() }
+            nextNumericInput(2)
+            castSpellByName("Ghired's Belligerence") shouldBe true
+            allMessages.count { it.hasSelectTargetsReq() } shouldBeGreaterThan promptsBefore
+            selectTargets(listOf(lionsIid, merfolkIid))
+
+            passUntilResolved()
+            ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly
+                listOf("Savannah Lions", "Coral Merfolk")
+        }
     })

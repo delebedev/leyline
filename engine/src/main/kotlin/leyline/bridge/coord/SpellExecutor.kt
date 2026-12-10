@@ -169,7 +169,9 @@ class SpellExecutor(
         sa: SpellAbility,
         targets: List<Target>,
     ) {
-        if (targets.isEmpty() || !sa.usesTargeting()) return
+        if (!sa.usesTargeting()) return
+        // Forge's rollback of a rejected cast keeps that attempt's targets on the ability.
+        // Clear them so a cast without client targets chooses again instead of reusing them.
         sa.resetTargets()
         for (t in targets) {
             val obj: GameObject? = resolveTarget(game, t)
