@@ -1,13 +1,19 @@
 package leyline.mechanics.convoke
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
@@ -19,6 +25,7 @@ import leyline.testkit.detailString
 import leyline.testkit.hasDetail
 import leyline.testkit.haveManaCost
 import leyline.testkit.persistentAnnotationsOfType
+import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -328,7 +335,169 @@ class ConvokeLifecycleTest :
 
             human.battlefield.iid("Hogaak, Arisen Necropolis") shouldBeGreaterThan 0
         }
+
+        session(
+            "Lands pay the rest of a convoked cost through their mana abilities",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
+            val initial = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            val forests = initial.manaAbilityIds()
+            assertSoftly {
+                forests shouldHaveSize 2
+                forests.forEach { withClue(it) { cardByIid(it).shouldNotBeNull().name shouldBe "Forest" } }
+            }
+            assertConvokePaymentActions(initial, creatures.take(2))
+
+            creatures.dropLast(1).forEach { respondToMakePayment(it) }
+            val rest = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq()
+            assertSoftly {
+                rest.manaCostList.single().count shouldBe 2
+                rest.manaAbilityIds() shouldContainExactlyInAnyOrder forests
+                rest.autoTapActionsReq.autoTapSolutionsList
+                    .single()
+                    .autoTapActionsList
+                    .map { it.instanceId } shouldContainExactlyInAnyOrder
+                    forests
+            }
+
+            val last = after { respondToActivateMana(rest.manaAbility(forests.first())) }.expectOnePayCostsReq()
+            last.manaCostList.single().count shouldBe 1
+            respondToActivateMana(last.manaAbility(forests.last()))
+            assertTapped(creatures + forests)
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0
+        }
+
+        session(
+            "Auto-pay finishes a convoked cost with the lands",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
+            val forests = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq().manaAbilityIds()
+            forests shouldHaveSize 2
+            creatures.forEach { respondToMakePayment(it) }
+            respondToAutoTap()
+            assertTapped(creatures + forests)
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0
+        }
+
+        session(
+            "No auto-pay plan when Forge's plan would tap a convoked creature",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
+            after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            creatures.dropLast(1).forEach { respondToMakePayment(it) }
+            val rest = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq()
+
+            assertSoftly {
+                rest.manaAbilityIds() shouldBe listOf(human.battlefield.iid("Forest"))
+                rest.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
+            }
+        }
+
+        // Siege Wurm still needs green and Venerated Loxodon white: whichever colour Forge would make by default,
+        // one of the two casts needs the other.
+        for (case in listOf(
+            ColourCase("Siege Wurm", "Savannah Lions", 5, ManaColor.Green_afc9, ManaColor.Green_afc9),
+            ColourCase("Venerated Loxodon", "Llanowar Elves", 3, ManaColor.White_afc9, ManaColor.Generic),
+        )) {
+            val spell = case.spell
+            session(
+                "A two-colour land pays the colour the player picks for $spell; sources with other costs are not offered",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=$spell
+                    humanbattlefield=Selesnya Guildgate;Forest;Ashnod's Altar;${List(case.count) { case.convoker }.joinToString(";")}
+                    humanlibrary=Plains;Plains;Plains
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+            ) {
+                val guildgate = human.battlefield.iid("Selesnya Guildgate")
+                val forest = human.battlefield.iid("Forest")
+                val initial = after { castSpellByName(spell).shouldBeTrue() }.expectOnePayCostsReq()
+                initial.manaAbilityIds() shouldContainExactlyInAnyOrder listOf(guildgate, forest)
+
+                val creatures =
+                    initial.paymentActions.actionsList
+                        .filter { it.actionType == ActionType.MakePayment }
+                        .map { it.instanceId }
+                creatures shouldHaveSize case.count
+                creatures.dropLast(1).forEach { respondToMakePayment(it) }
+                val rest = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq()
+                val last = after { respondToActivateMana(rest.manaAbility(guildgate), case.color) }.expectOnePayCostsReq()
+                last.manaCostList.single().let { it.count to it.colorList } shouldBe (1 to listOf(case.left))
+                respondToActivateMana(last.manaAbility(forest))
+                assertTapped(creatures + guildgate + forest)
+                passUntilResolved(maxPasses = 8)
+
+                human.battlefield.iid(spell) shouldBeGreaterThan 0
+            }
+        }
     })
+
+private fun PayCostsReq.manaAbility(instanceId: Int) =
+    paymentActions.actionsList.single { it.actionType == ActionType.ActivateMana && it.instanceId == instanceId }
+
+/**
+ * Asserts each card [iids] names is tapped. The one-turn puzzle game is over once the spell resolves, and
+ * `cardByIid` finds no card of a player who has left the game, so this resolves through the human's battlefield.
+ */
+private fun MatchFlowHarness.assertTapped(iids: List<Int>) =
+    assertSoftly {
+        val battlefield = human.getCardsIn(ZoneType.Battlefield)
+        iids.forEach { iid ->
+            withClue(iid) {
+                val forgeId = bridge.getForgeCardId(InstanceId(iid)).shouldNotBeNull()
+                battlefield.singleOrNull { it.id == forgeId.value }.shouldNotBeNull().isTapped shouldBe true
+            }
+        }
+    }
+
+private fun PayCostsReq.manaAbilityIds(): List<Int> =
+    paymentActions.actionsList.filter { it.actionType == ActionType.ActivateMana }.map { it.instanceId }
 
 private fun assertConvokePaymentActions(
     payCosts: PayCostsReq,
@@ -354,3 +523,12 @@ private fun assertConvokePaymentActions(
         }
     }
 }
+
+/** A convoke cast whose last coloured symbol a two-colour land pays: [color] picked, [left] still owed after it. */
+private data class ColourCase(
+    val spell: String,
+    val convoker: String,
+    val count: Int,
+    val color: ManaColor,
+    val left: ManaColor,
+)

@@ -309,6 +309,11 @@ class MatchSession(
             awaitHandlerResult(targetingHandler.onEffectCost(greMsg), completedActionId)
         }
 
+    override fun onAutoTapActions(greMsg: ClientToGREMessage) =
+        withValidResponse(greMsg) { completedActionId ->
+            awaitHandlerResult(targetingHandler.onAutoTapActions(greMsg), completedActionId)
+        }
+
     /** Handle CastingTimeOptionsResp — delegates to [TargetingHandler]. */
     override fun onCastingTimeOptions(greMsg: ClientToGREMessage) =
         withValidResponse(greMsg) { completedActionId ->

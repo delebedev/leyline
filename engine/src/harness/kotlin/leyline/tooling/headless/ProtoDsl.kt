@@ -467,6 +467,12 @@ fun manaTypeResp(choicesByCtoId: List<Pair<Int, ManaColor>>): ClientToGREMessage
         )
     }
 
+/** The client's auto-pay: accepts the PayCostsReq's auto-tap solution [index]. */
+fun autoTapActionsResp(index: Int = 0): ClientToGREMessage =
+    clientMessage(ClientMessageType.PerformAutoTapActionsResp_097b) {
+        setPerformAutoTapActionsResp(PerformAutoTapActionsResp.newBuilder().setIndex(index))
+    }
+
 fun effectCostResp(selectedInstanceIds: List<Int>): ClientToGREMessage =
     clientMessage(ClientMessageType.EffectCostResp_097b) {
         setEffectCostResp(

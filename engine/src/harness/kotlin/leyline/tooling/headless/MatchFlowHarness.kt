@@ -550,26 +550,7 @@ class MatchFlowHarness(
                 ?.actionsList
                 ?.filter { it.actionType == ActionType.ActivateMana && cardByIid(it.instanceId)?.name.equals(cardName, ignoreCase = true) }
                 ?.getOrNull(abilityIndex) ?: return false
-        val action =
-            if (selectedColor == null) {
-                offer
-            } else {
-                val paymentOption =
-                    offer.manaPaymentOptionsList.firstOrNull { option ->
-                        option.manaList.any { it.color == selectedColor }
-                    } ?: offer.manaPaymentOptionsList
-                        .firstOrNull { option ->
-                            option.manaList.any { it.color == ManaColor.Generic }
-                        }?.toBuilder()
-                        ?.apply {
-                            getManaBuilder(0).color = selectedColor
-                        }?.build() ?: return false
-                offer
-                    .toBuilder()
-                    .clearManaPaymentOptions()
-                    .addManaPaymentOptions(paymentOption)
-                    .build()
-            }
+        val action = offer.withSelectedColor(selectedColor) ?: return false
         val msg =
             performAction {
                 mergeFrom(action)
@@ -1700,6 +1681,24 @@ class MatchFlowHarness(
         if (repeatInManaSelection) addManaSelections(ManaSelection.newBuilder().setInstanceId(instanceId))
     }
 
+    /**
+     * Activates [offer], an `Activate_Mana` action of the open payment, as a client does for a land. [selectedColor]
+     * keeps only the payment option that makes that colour, as the client does when the player picks one.
+     */
+    fun respondToActivateMana(
+        offer: Action,
+        selectedColor: ManaColor? = null,
+    ) {
+        val action = checkNotNull(offer.withSelectedColor(selectedColor)) { "Mana offer makes no $selectedColor" }
+        sendPaymentAction { mergeFrom(action) }
+    }
+
+    /** Presses the client's auto-pay in the open payment: the server pays the rest. */
+    fun respondToAutoTap() {
+        send(submitWithGsId(autoTapActionsResp().toBuilder().setGameStateId(latestPromptGsId()).build()))
+        drainSink()
+    }
+
     /** Finishes the open payment with the sources clicked so far. */
     fun respondToPaymentDone() = sendPaymentAction { actionType = ActionType.Pass }
 
@@ -2277,4 +2276,21 @@ private class SinkMatchOutput(
             return true
         }
     }
+}
+
+/**
+ * The client's pick of [selectedColor] on a mana offer: only the payment option that makes it, or a Generic
+ * option rewritten to it. The offer itself when no colour is picked; null when the offer cannot make it.
+ */
+private fun Action.withSelectedColor(selectedColor: ManaColor?): Action? {
+    if (selectedColor == null) return this
+    val option =
+        manaPaymentOptionsList.firstOrNull { option -> option.manaList.any { it.color == selectedColor } }
+            ?: manaPaymentOptionsList
+                .firstOrNull { option -> option.manaList.any { it.color == ManaColor.Generic } }
+                ?.toBuilder()
+                ?.apply { getManaBuilder(0).color = selectedColor }
+                ?.build()
+            ?: return null
+    return toBuilder().clearManaPaymentOptions().addManaPaymentOptions(option).build()
 }

@@ -1,6 +1,8 @@
 package leyline.match
 
 import leyline.DevCheck
+import leyline.bridge.coord.selectedManaColor
+import leyline.bridge.handoff.ManaSourcePaymentCommandReceipt
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -15,10 +17,23 @@ internal class ManaSourcePaymentHandler(
 
     fun tryHandlePerformAction(greMsg: ClientToGREMessage): HandlerResult {
         val actions = greMsg.performActionResp.actionsList
+        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
+        actions.singleOrNull()?.takeIf { it.actionType == ActionType.ActivateMana }?.let { action ->
+            val pending = runtime.current() ?: return HandlerResult.NotHandled
+            return deliverOrWait(
+                runtime.activateMana(
+                    pending.interactionId,
+                    greMsg.gameStateId,
+                    action.instanceId,
+                    action.abilityGrpId,
+                    selectedManaColor(action),
+                ),
+                "mana ability",
+            )
+        }
         if (actions.none { it.actionType == ActionType.MakePayment || it.actionType == ActionType.Pass }) {
             return HandlerResult.NotHandled
         }
-        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
         val selectedIds =
             actions
@@ -34,9 +49,23 @@ internal class ManaSourcePaymentHandler(
             } else {
                 runtime.select(pending.interactionId, greMsg.gameStateId, selectedIds)
             }
+        return deliverOrWait(receipt, "action")
+    }
+
+    /** The client's auto-pay: Forge pays the rest of the cost, as after Done. */
+    fun tryHandleAutoTap(greMsg: ClientToGREMessage): HandlerResult {
+        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
+        val pending = runtime.current() ?: return HandlerResult.NotHandled
+        return deliverOrWait(runtime.complete(pending.interactionId, greMsg.gameStateId, emptyList()), "auto-pay")
+    }
+
+    private fun deliverOrWait(
+        receipt: ManaSourcePaymentCommandReceipt?,
+        what: String,
+    ): HandlerResult {
         if (receipt == null) {
-            log.warn("Mana-source payment action did not match the current interaction")
-            DevCheck.failOnAutoPass { "Mana-source payment action did not match the current interaction" }
+            log.warn("Mana-source payment {} did not match the current interaction", what)
+            DevCheck.failOnAutoPass { "Mana-source payment $what did not match the current interaction" }
             return HandlerResult.Waiting
         }
         return if (deliver(receipt)) HandlerResult.Resume else HandlerResult.Waiting
@@ -45,29 +74,17 @@ internal class ManaSourcePaymentHandler(
     fun tryHandleCancel(greMsg: ClientToGREMessage): HandlerResult {
         val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
-        val receipt = runtime.cancel(pending.interactionId, greMsg.gameStateId)
-        if (receipt == null) {
-            log.warn("Mana-source payment cancel did not match the current interaction")
-            DevCheck.failOnAutoPass { "Mana-source payment cancel did not match the current interaction" }
-            return HandlerResult.Waiting
-        }
-        return if (deliver(receipt)) HandlerResult.Resume else HandlerResult.Waiting
+        return deliverOrWait(runtime.cancel(pending.interactionId, greMsg.gameStateId), "cancel")
     }
 
     fun tryHandleEffectCost(greMsg: ClientToGREMessage): HandlerResult {
         val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
         val selectedIds = greMsg.effectCostResp.costSelection.idsList
-        val receipt = runtime.complete(pending.interactionId, greMsg.gameStateId, selectedIds)
-        if (receipt == null) {
-            log.warn("Mana-source EffectCost response did not match the current interaction")
-            DevCheck.failOnAutoPass { "Mana-source EffectCost response did not match the current interaction" }
-            return HandlerResult.Waiting
-        }
-        return if (deliver(receipt)) HandlerResult.Resume else HandlerResult.Waiting
+        return deliverOrWait(runtime.complete(pending.interactionId, greMsg.gameStateId, selectedIds), "EffectCost response")
     }
 
-    private fun deliver(receipt: leyline.bridge.handoff.ManaSourcePaymentCommandReceipt): Boolean {
+    private fun deliver(receipt: ManaSourcePaymentCommandReceipt): Boolean {
         val bridge = ctx.bridge
         receipt.deliveryToken?.let { token ->
             val batches = bridge.cutCoordinator.drain(counters.seatId)

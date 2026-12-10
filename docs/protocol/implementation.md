@@ -1035,17 +1035,26 @@ grouped by family, then by entity.
     waterbend, offering, emerge or assist; see
     [ADR 0007](../decisions/0007-displayed-cost-and-controller-contexts.md)).
     It sends the mana family only for convoke, improvise and waterbend, as
-    `Make_Payment` steps. When a mana payment fails, automatic or one of those
+    `Make_Payment` steps; convoke and improvise also offer the player's other
+    untapped mana sources as `Activate_Mana` steps, only abilities whose cost
+    is the source's own tap or mana. Forge activates the chosen ability with
+    the colour the player picked, and its mana floats; the next request asks for what the
+    floating mana leaves, and floating mana that pays the rest ends the
+    payment. Cancelling after an activation leaves the source tapped and its
+    mana floating. When a mana payment fails, automatic or one of those
     families, Leyline rolls the action back, sends `IllegalRequest` reason
     `UnpayableCost` echoing the `PerformActionResp` that chose the action to
     the acting seat, and publishes the same action window again.
   - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `MatchCutCoordinator.publishUnpayableCost`
-- **`absent`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
+- **`partial`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
-  - Leyline: the convoke, improvise and waterbend requests carry no
-    `autoTapActionsReq`, and no handler admits `PerformAutoTapActionsResp`.
-  - Owner: `ManaSourcePaymentMaterializer`
+  - Leyline: convoke and improvise requests carry one solution, Forge's
+    plan for the rest of the cost, unless that plan taps a card already
+    chosen to convoke or improvise. `PerformAutoTapActionsResp` ends the
+    payment and Forge pays the rest, as after `Pass`. Waterbend requests
+    carry no solution.
+  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentHandler`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit

@@ -10,6 +10,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -87,7 +88,9 @@ internal class ManaSourcePaymentMaterializer(
                         }.build()
                 },
             ).setPaymentActions(paymentActions(window, projection))
-            .setPaymentSelection(
+            .apply {
+                window.autoTapSolution?.let { setAutoTapActionsReq(AutoTapActionsAvailableReq.newBuilder().addAutoTapSolutions(it)) }
+            }.setPaymentSelection(
                 SelectNReq
                     .newBuilder()
                     .setContext(SelectionContext.ManaPool)
@@ -107,6 +110,7 @@ internal class ManaSourcePaymentMaterializer(
         ActionsAvailableReq
             .newBuilder()
             .apply {
+                window.manaAbilities.forEach { addActions(it.action) }
                 window.candidates.forEachIndexed { index, candidate ->
                     val instanceId = projection.requireInstanceId(candidate.forgeCardId)
                     val mana =

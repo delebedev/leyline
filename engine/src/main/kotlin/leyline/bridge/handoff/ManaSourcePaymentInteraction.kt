@@ -1,6 +1,8 @@
 package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** One immutable candidate in a coordinator-owned mana-source payment window. */
@@ -33,6 +35,18 @@ data class ManaSourcePaymentWindowValue(
     val costString: String?,
     val defaultOptionIndex: Int,
     val maxSelection: Int,
+    /** [manaCost] before floating mana pays part of it; selections reduce this cost. */
+    val costBeforePool: List<Pair<List<ManaColor>, Int>> = manaCost,
+    /** The player's other mana sources, offered as `Activate_Mana` beside the candidates. */
+    val manaAbilities: List<ManaSourcePaymentManaAbilityValue> = emptyList(),
+    /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot. */
+    val autoTapSolution: AutoTapSolution? = null,
+)
+
+/** A mana ability the player can activate while a mana-source payment window is open. */
+data class ManaSourcePaymentManaAbilityValue(
+    val forgeCardId: ForgeCardId,
+    val action: Action,
 )
 
 /** Current client-correlated identity of an iterative mana-source payment window. */
