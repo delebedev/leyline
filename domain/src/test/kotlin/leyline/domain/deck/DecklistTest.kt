@@ -495,6 +495,49 @@ class DecklistTest :
             }
         }
 
+        context("MTGO blank-line sideboard") {
+            val main = "4 Monastery Swiftspear\n36 Lightning Bolt\n20 Mountain"
+            val side = "3 Pyroblast\n4 Smash to Smithereens"
+
+            fun sections(text: String) = parseDecklist(text).entries.groupBy({ it.section }, { it.quantity }).mapValues { it.value.sum() }
+
+            test("the cards after the one blank line of a headerless list are the sideboard") {
+                assertSoftly {
+                    sections("$main\n\n$side") shouldBe mapOf(DecklistSection.Main to 60, DecklistSection.Sideboard to 7)
+                    sections("$main\n\n\n$side\n8 Negate") shouldBe
+                        mapOf(DecklistSection.Main to 60, DecklistSection.Sideboard to 15)
+                    sections("99 Mountain\n\n1 Krenko, Mob Boss") shouldBe
+                        mapOf(DecklistSection.Main to 99, DecklistSection.Sideboard to 1)
+                }
+            }
+
+            test("blank lines between card-type groups keep a headerless list in the main deck") {
+                sections("4 Monastery Swiftspear\n\n36 Lightning Bolt\n\n20 Mountain\n\n$side") shouldBe
+                    mapOf(DecklistSection.Main to 67)
+            }
+
+            test("a header, tag, SB: prefix or CSV row anywhere leaves blank lines ignored") {
+                for (text in listOf(
+                    "Deck\n$main\n\n$side",
+                    "Lands\n$main\n\n$side",
+                    "$main\n\n$side\n1 Grizzly Bears [Commander]",
+                    "$main\n\n$side\nSB: 1 Negate",
+                    "Name Burn\n$main\n\n$side",
+                    "36,Lightning Bolt\n24,Mountain\n\n3,Pyroblast\n4,Smash to Smithereens",
+                )) {
+                    sections(text)[DecklistSection.Main] shouldBe 67
+                }
+            }
+
+            test("fewer than 60 cards before the blank line or more than 15 after it stay in the main deck") {
+                assertSoftly {
+                    sections("4 Monastery Swiftspear\n36 Lightning Bolt\n19 Mountain\n\n$side") shouldBe
+                        mapOf(DecklistSection.Main to 66)
+                    sections("$main\n\n$side\n9 Negate") shouldBe mapOf(DecklistSection.Main to 76)
+                }
+            }
+        }
+
         test("skips blank lines and comments") {
             val decklist =
                 parseDecklist(
