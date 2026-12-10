@@ -31,7 +31,7 @@ internal class CardPoolPaymentParity(
     enum class Verdict(
         val breaksParity: Boolean = false,
     ) {
-        /** The solution and the payment tap the same cards. */
+        /** The solution and the payment tap the same cards, or no solution is offered and the payment taps none. */
         Agree,
 
         /** The solution taps the ability's own source, which the ability's {T} cost needs. */
@@ -46,7 +46,9 @@ internal class CardPoolPaymentParity(
         /** The solution taps fewer cards than the payment. */
         OfferTapsFewer(true),
 
-        /** No solution is offered and the payment pays: every active play with a mana cost the board pays carries one. */
+        /**
+         * No solution is offered and the payment taps a source: every active play whose payment taps one carries one.
+         */
         NoSolution(true),
 
         /** A solution is offered and the payment fails. */
@@ -165,6 +167,8 @@ internal class CardPoolPaymentParity(
         when {
             offered != null && sa.payCosts?.hasTapCost() == true && sa.hostCard.id in offered -> Verdict.SelfTap
             offered == null && !payment.paid -> Verdict.NeitherPays
+            // Phyrexian symbols paid with life tap nothing, so there is no solution to offer
+            offered == null && payment.tapped.isEmpty() -> Verdict.Agree
             offered == null -> Verdict.NoSolution
             !payment.paid -> Verdict.SolutionUnpaid
             offered.sorted() == payment.tapped.sorted() -> Verdict.Agree

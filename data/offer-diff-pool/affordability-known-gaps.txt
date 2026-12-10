@@ -1,7 +1,3 @@
 # Affordability disagreements the strict gate (just affordability-gate) accepts. One sorted line per play, ending in its
-# issue, or in #contract where the contract allows the difference: a cast asks the player how to pay each Phyrexian
-# symbol, and the gate's payment makes no such choice, so it pays no symbol with life.
+# issue, or in #contract where the contract allows the difference.
 # Fixing a disagreement fails the gate until its line is deleted; a new one fails it until fixed or listed with an issue.
-Birthing Pod | Hand | EstimateOnly | Spell:PermanentNoncreature {3}{G/P} (Birthing Pod) | Gilded Lotus #contract
-Gitaxian Probe | Hand | EstimateOnly | Spell:RevealHand {U/P} (Look at target player's hand.) | Plains, Swamp, Mountain, Forest, Wastes, Arcane Signet #contract
-Gut Shot | Hand | EstimateOnly | Spell:DealDamage {R/P} (CARDNAME deals 1 damage to any target.) | Plains, Island, Swamp, Forest, Wastes, Arcane Signet #contract

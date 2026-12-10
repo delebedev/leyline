@@ -20,7 +20,7 @@ There are three main integration surfaces:
 - Forge `GameEvent`s for facts that happen during engine execution.
 - Snapshot reads of `Game`, `Player`, `Card`, zones, stack, and counters when building protocol state.
 
-Do not duplicate game rules in Kotlin. Ask Forge what is legal or what happened, then translate that result. This covers every computation Forge already makes, not only rules checks: which sources pay a cost, whether a play is affordable, what a cost comes to. When Forge's answer is wrong, fix Forge in `forge/` with a Forge test; a Kotlin second opinion drifts from what Forge executes, and the player sees one thing while Forge does another. Existing exceptions are debt, not precedent: the life-payable fallback in `ActionManaCosts` stays until Forge pays a Phyrexian symbol with life for a human payer (#1311).
+Do not duplicate game rules in Kotlin. Ask Forge what is legal or what happened, then translate that result. This covers every computation Forge already makes, not only rules checks: which sources pay a cost, whether a play is affordable, what a cost comes to. When Forge's answer is wrong, fix Forge in `forge/` with a Forge test; a Kotlin second opinion drifts from what Forge executes, and the player sees one thing while Forge does another.
 
 ## 2. PlayerController Callbacks
 
@@ -290,14 +290,14 @@ For activated abilities, use `SpellAbility.payCosts.totalMana` unless the mechan
 Phyrexian symbols and `PayLifeInsteadOf:B` permit a player choice for each symbol.
 `ComputerUtilMana` normally prefers mana and uses life as a fallback. An explicit
 payment plan removes selected life shards before automatic mana payment and
-temporarily sets `AIPhyrexianPayment=Never` to preserve selected mana choices.
-Life is committed only after the remaining mana succeeds. The original policy
-is restored in `finally`; failed payment uses Forge's existing mana rollback.
-Commander tax remains generic mana in the effective cost.
-Offer affordability counts the same symbols as payable with 2 life
-(`ActionManaCosts.isLifePayable`), so a cost no mana can pay is still offered.
-That check is Kotlin math beside Forge's payment planner, a known exception to §1;
-don't extend it, fix Forge's estimate instead.
+marks the rest `ManaCostBeingPaid.setPayWithManaOnly(true)`, so Forge pays the
+symbols the player chose mana for with mana or fails. Life is committed only
+after the remaining mana succeeds; failed payment uses Forge's existing mana
+rollback. Commander tax remains generic mana in the effective cost.
+Offer affordability is Forge's estimate, which pays a Phyrexian symbol (or `{B}`
+under `PayLifeInsteadOf:B`) with 2 life where the board's mana falls short, so a
+cost no mana can pay is still offered. A card's `AIPhyrexianPayment` policy
+applies only to AI payers.
 
 For mana color translation, use `ManaColorMapping`. Forge's color bitmasks and the client mana ordinals are not the same domain.
 

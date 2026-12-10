@@ -25,7 +25,6 @@ class ActionManaCostsBoardTest :
                 assertSoftly {
                     ActionManaCosts.canPayManaCost(spell, board.human) shouldBe payable
                     board.human.life shouldBe life
-                    spell.hasParam("AIPhyrexianPayment") shouldBe false
                 }
             }
         }

@@ -242,6 +242,41 @@ class ActionAutoTapSupportBoardTest :
             }
         }
 
+        // Gitaxian Probe {U/P} carries an AI-only policy refusing life; Dismember {1}{B/P}{B/P} and Birthing Pod
+        // {3}{G/P} need a symbol paid with life so their lands pay the generic part.
+        listOf(
+            "Gitaxian Probe" to listOf("Swamp"),
+            "Dismember" to listOf("Swamp", "Swamp"),
+            "Birthing Pod" to listOf("Forest", "Forest", "Forest"),
+        ).forEach { (spell, lands) ->
+            test("$spell on ${lands.joinToString()} is offered and paid by the cards its solution names") {
+                val (b, game, _) =
+                    startWithBoard { _, human, ai ->
+                        addCard(spell, human, ZoneType.Hand)
+                        lands.forEach { addCard(it, human) }
+                        addCard("Grizzly Bears", ai) // Dismember's target
+                    }
+                val human = game.humanPlayer
+                val offered =
+                    castOffers(b, game, spell)
+                        .first
+                        .single()
+                        .autoTapSolution.autoTapActionsList
+                        .map { it.instanceId }
+                val sa =
+                    human
+                        .getZone(ZoneType.Hand)
+                        .cards
+                        .single()
+                        .firstSpellAbility
+                val payment = AutomaticPayment.pay(sa, human, takeReductions = false)!!
+                assertSoftly {
+                    payment.paid.shouldBeTrue()
+                    payment.tapped.map { b.instanceId(game.findById(it)) }.sorted() shouldBe offered.sorted()
+                }
+            }
+        }
+
         test("a free alternative-cost cast carries no solution") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->

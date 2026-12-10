@@ -207,11 +207,9 @@ class CostPaymentCoordinator(
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
         val lifePayment = applyHybridManaChoices(toPay) + payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, effect)
         if (lifePayment.amount > 0 && !player.canPayLife(lifePayment.amount, false, ability)) return false
-        return if (lifePayment.explicit) {
-            ActionManaCosts.withoutPhyrexianLife(ability) { payManaThenLife(toPay, ability, matrix, effect, lifePayment) }
-        } else {
-            payManaThenLife(toPay, ability, matrix, effect, lifePayment)
-        }
+        // The player chose mana for every symbol not paid with life above.
+        if (lifePayment.explicit) toPay.isPayWithManaOnly = true
+        return payManaThenLife(toPay, ability, matrix, effect, lifePayment)
     }
 
     private fun payManaThenLife(
