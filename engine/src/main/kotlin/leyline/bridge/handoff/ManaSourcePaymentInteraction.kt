@@ -41,6 +41,11 @@ data class ManaSourcePaymentWindowValue(
     val manaAbilities: List<ManaSourcePaymentManaAbilityValue> = emptyList(),
     /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot. */
     val autoTapSolution: AutoTapSolution? = null,
+    /**
+     * Nothing is left to pay, or [autoTapSolution] pays the rest without tapping a chosen card:
+     * Done completes the payment.
+     */
+    val manaPaysRest: Boolean = false,
 )
 
 /** A mana ability the player can activate while a mana-source payment window is open. */
@@ -54,6 +59,8 @@ data class PublishedManaSourcePaymentInteraction(
     val interactionId: String,
     val gameStateId: Int,
     val kind: ManaSourcePaymentKind,
+    /** See [ManaSourcePaymentWindowValue.manaPaysRest]. */
+    val manaPaysRest: Boolean = false,
 )
 
 data class ManaSourcePaymentCommandReceipt(

@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import leyline.bridge.handoff.AUTOMATIC_TRIGGER_ORDERING
+import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -223,6 +224,9 @@ internal class PromptDecisionAdvisor(
         if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
             return defaulted(SimDecision.AutoTapPayment(0))
         }
+        if (offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt)) {
+            return defaulted(SimDecision.PassPriority)
+        }
         return forgeAi.chooseEffectCostPayment(prompt)?.let { forgeChosen(SimDecision.EffectCost(it)) }
             ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it, forgeAiAttempted = true) }
             ?: unavailable(
@@ -256,7 +260,9 @@ internal class PromptDecisionAdvisor(
             GREMessageType.DeclareAttackersReq_695e,
             GREMessageType.DeclareBlockersReq_695e,
             -> true
-            GREMessageType.PayCostsReq_695e -> prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0
+            GREMessageType.PayCostsReq_695e ->
+                prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0 &&
+                    !(offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt))
             GREMessageType.GroupReq_695e ->
                 DefaultDecisions.mulliganBottomCount(prompt.groupReq) != null || DefaultDecisions.isPiles(prompt.groupReq)
             else -> false
@@ -563,7 +569,9 @@ internal object PromptDecisionValidator {
                             } in selection.minWeight..selection.maxWeight
                     }
             SimDecision.PassPriority ->
-                prompt.hasActionsAvailableReq() && prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass }
+                prompt.hasActionsAvailableReq() &&
+                    prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass } ||
+                    offersConvokeOrImproviseCandidate(prompt)
             is SimDecision.DeclareAttackers ->
                 prompt.hasDeclareAttackersReq() &&
                     decision.attackerInstanceIds.isNotEmpty() &&
@@ -706,3 +714,15 @@ private fun Action.isAdvisorActionable(): Boolean =
     actionType.isCopilotCastOffer() ||
         actionType == wotc.mtgo.gre.external.messaging.Messages.ActionType.Play_add3 ||
         actionType == wotc.mtgo.gre.external.messaging.Messages.ActionType.Activate_add3
+
+/**
+ * A convoke or improvise payment that still offers a candidate. Done (a `Pass`) ends it and Forge pays
+ * the rest, which the advisor proposes only when Forge's mana can ([ForgeAiPolicy.manaPaysRestOf]).
+ */
+private fun offersConvokeOrImproviseCandidate(prompt: GREToClientMessage): Boolean =
+    prompt.hasPayCostsReq() &&
+        !prompt.payCostsReq.hasEffectCostReq() &&
+        prompt.payCostsReq.paymentActions.actionsList.any {
+            it.actionType == ActionType.MakePayment &&
+                it.abilityGrpId in setOf(KeywordAbilityIds.CONVOKE_PAYMENT, KeywordAbilityIds.IMPROVISE)
+        }

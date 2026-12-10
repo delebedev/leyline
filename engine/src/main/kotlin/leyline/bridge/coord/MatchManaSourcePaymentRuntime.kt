@@ -394,6 +394,7 @@ internal class MatchManaSourcePaymentRuntime(
                     interactionId,
                     checkNotNull(player.bundle.actionGameStateId),
                     value.kind,
+                    manaPaysRest = value.manaPaysRest,
                 )
             val exact =
                 PendingPromptCut(

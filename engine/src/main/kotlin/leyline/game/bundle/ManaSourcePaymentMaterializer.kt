@@ -10,11 +10,14 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapAction
 import wotc.mtgo.gre.external.messaging.Messages.AutoTapActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaPaymentOption
 import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
@@ -72,6 +75,7 @@ internal class ManaSourcePaymentMaterializer(
         projection: ProjectionState,
     ): PayCostsReq {
         val sourceInstanceId = window.sourceForgeCardId?.let { projection.requireInstanceId(it) } ?: 0
+        val actions = paymentActions(window, projection)
         return PayCostsReq
             .newBuilder()
             .addAllManaCost(
@@ -87,9 +91,11 @@ internal class ManaSourcePaymentMaterializer(
                             }
                         }.build()
                 },
-            ).setPaymentActions(paymentActions(window, projection))
+            ).setPaymentActions(actions)
             .apply {
-                window.autoTapSolution?.let { setAutoTapActionsReq(AutoTapActionsAvailableReq.newBuilder().addAutoTapSolutions(it)) }
+                window.autoTapSolution?.let { offeredPlan(it, actions, window.manaCost) }?.let {
+                    setAutoTapActionsReq(AutoTapActionsAvailableReq.newBuilder().addAutoTapSolutions(it))
+                }
             }.setPaymentSelection(
                 SelectNReq
                     .newBuilder()
@@ -140,6 +146,71 @@ internal class ManaSourcePaymentMaterializer(
                     )
                 }
             }.build()
+
+    /**
+     * Forge's [plan] in the terms of the offered [actions]: the client applies a plan only when each step is one
+     * of them. A step that taps a payment candidate for its mana names the candidate's `Make_Payment` instead, as
+     * the candidate is offered only that way; Forge still pays the rest with its own plan. A plan with a step
+     * nothing offers (a source whose cost the payment cannot ask about, a card already chosen) or a candidate
+     * step whose payment does not pay what the step made is no plan.
+     */
+    private fun offeredPlan(
+        plan: AutoTapSolution,
+        actions: ActionsAvailableReq,
+        manaCost: List<Pair<List<ManaColor>, Int>>,
+    ): AutoTapSolution? {
+        val candidates = actions.actionsList.filter { it.actionType == ActionType.MakePayment }.associateBy { it.instanceId }
+        val offered = actions.actionsList.mapTo(mutableSetOf()) { it.instanceId to it.abilityGrpId }
+        val steps =
+            plan.autoTapActionsList.map { step ->
+                val candidate = candidates[step.instanceId] ?: return@map step
+                if (!paysAsStep(candidate, step, manaCost)) return null
+                // A plan step's mana carries no FromCreature spec.
+                val option =
+                    candidate.manaPaymentOptionsList.single().toBuilder().apply {
+                        manaBuilderList.forEach { mana ->
+                            val specs = mana.specsList.filter { it.type != ManaSpecType.FromCreature }
+                            mana.clearSpecs().addAllSpecs(specs)
+                        }
+                    }
+                step
+                    .toBuilder()
+                    .setAbilityGrpId(candidate.abilityGrpId)
+                    .setManaPaymentOption(option)
+                    .build()
+            }
+        if (steps.any { (it.instanceId to it.abilityGrpId) !in offered }) return null
+        return plan
+            .toBuilder()
+            .clearAutoTapActions()
+            .addAllAutoTapActions(steps)
+            .build()
+    }
+
+    /**
+     * Whether [candidate]'s one payment pays what Forge's [step] made: one mana, of the colour the candidate pays,
+     * or, for a candidate that pays generic, of a colour no coloured symbol of [manaCost] asks for.
+     */
+    private fun paysAsStep(
+        candidate: Action,
+        step: AutoTapAction,
+        manaCost: List<Pair<List<ManaColor>, Int>>,
+    ): Boolean {
+        val made = step.manaPaymentOption.manaList
+        if (made.sumOf { it.count } != 1) return false
+        val color = made.single { it.count == 1 }.color
+        val pays =
+            candidate.manaPaymentOptionsList
+                .single()
+                .manaList
+                .single()
+                .color
+        return if (pays == ManaColor.Colorless_afc9) {
+            manaCost.none { (colors, _) -> colors != listOf(ManaColor.Generic) && color in colors }
+        } else {
+            color == pays
+        }
+    }
 
     private fun paymentPrompt(window: ManaSourcePaymentWindowValue): Prompt =
         Prompt

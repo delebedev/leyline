@@ -182,6 +182,13 @@ internal class ManaSourcePaymentWindowCapture(
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         val offered = manaPayment?.let { manaAbilities(it, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
+        val plan = manaPayment?.takeIf { !cost.isNoCost }?.let { autoTapSolution(it, costBeforePool) }
+        // Forge plans with chosen cards still untapped; a plan that taps one does not survive Done.
+        val identities =
+            owner.bridge
+                .projectionStateSnapshot()
+                .identities.forgeIdToInstanceId
+        val selectedInstanceIds = selectedIds.mapNotNullTo(mutableSetOf()) { identities[it]?.value }
         val value =
             ManaSourcePaymentWindowValue(
                 kind = kind,
@@ -201,10 +208,10 @@ internal class ManaSourcePaymentWindowCapture(
                 maxSelection = maxSelection,
                 costBeforePool = manaCost,
                 manaAbilities = offered.keys.toList(),
-                autoTapSolution =
-                    manaPayment
-                        ?.takeIf { !cost.isNoCost }
-                        ?.let { autoTapSolution(it, costBeforePool, selectedIds) },
+                autoTapSolution = plan,
+                manaPaysRest =
+                    displayedCost.isEmpty() ||
+                        plan?.autoTapActionsList?.none { it.instanceId in selectedInstanceIds } == true,
             )
         return Built(value, offered)
     }
@@ -264,13 +271,12 @@ internal class ManaSourcePaymentWindowCapture(
     private fun CostPart.isSelfTapOrMana(): Boolean = this is CostTap || this is CostUntap || this is CostPartMana
 
     /**
-     * Forge's plan for paying [cost] with mana, floating mana first. A plan that taps a card the
-     * player already chose to tap for this cost is no plan: those cards are still untapped in Forge.
+     * Forge's plan for paying [cost] with mana, floating mana first. It may tap a card the player
+     * already chose (still untapped in Forge); the payment request drops a plan with a step it does not offer.
      */
     private fun autoTapSolution(
         ability: SpellAbility,
         cost: ManaCost,
-        selected: Set<ForgeCardId>,
     ): AutoTapSolution? {
         val player = ability.activatingPlayer ?: return null
         val bridge = owner.bridge
@@ -282,16 +288,7 @@ internal class ManaSourcePaymentWindowCapture(
                 cardDataLookup = { bridge.cardRepository.findByGrpId(it.value) },
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
             )
-        val selectedInstanceIds =
-            selected.mapNotNull {
-                bridge
-                    .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId[it]
-                    ?.value
-            }
-        return ActionAutoTapSupport
-            .build(ability, cost, context)
-            ?.takeIf { solution -> solution.autoTapActionsList.none { it.instanceId in selectedInstanceIds } }
+        return ActionAutoTapSupport.build(ability, cost, context)
     }
 
     private fun reduceManaCost(

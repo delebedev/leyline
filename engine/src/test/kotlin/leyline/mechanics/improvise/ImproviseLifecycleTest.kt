@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
@@ -90,5 +91,36 @@ class ImproviseLifecycleTest :
                 paidByImprovise.map { it.affectorId }.toSet() shouldBe artifactIids.toSet()
                 messagesSince(paymentSnap).persistentAnnotationsOfType(AnnotationType.CastingTimeOption).shouldBeEmpty()
             }
+        }
+
+        session(
+            "No auto-pay plan when Forge taps a candidate for more mana than its improvise payment pays",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Ironheart, Clever Champion
+                humanbattlefield=Island;Island;Sol Ring;Ornithopter
+                humanlibrary=Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val solRing = human.battlefield.iid("Sol Ring")
+            after { castSpellByName("Ironheart, Clever Champion").shouldBeTrue() }.expectOnePayCostsReq()
+            val rest = after { respondToMakePayment(human.battlefield.iid("Ornithopter")) }.expectOnePayCostsReq()
+            assertSoftly {
+                // Forge taps Sol Ring for {C}{C}; improvising with it pays one generic.
+                rest.paymentActions.actionsList
+                    .single { it.instanceId == solRing }
+                    .actionType shouldBe ActionType.MakePayment
+                rest.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
+            }
+
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+            human.battlefield.iid("Ironheart, Clever Champion") shouldBeGreaterThan 0
         }
     })
