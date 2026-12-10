@@ -37,7 +37,6 @@ import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ManaCostText
 import leyline.bridge.types.toCandidateRefs
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * Owns the cost-payment override surface that routes user decisions through
@@ -109,8 +108,11 @@ class CostPaymentCoordinator(
 
     /**
      * Convoke / improvise — prompt for a subset of untapped cards and map each
-     * chosen card to a mana cost shard (colored first in WUBRG order, then
-     * generic). Empty result means the player tapped no cards.
+     * chosen card to a mana cost shard. Each card pays the symbol the payment
+     * window assigned it with Forge's `ComputerUtilMana.getConvokeOrImproviseFromList`
+     * (coloured and hybrid symbols by maximum matching, then generic). When the
+     * window gives no exact assignment, the same Forge function assigns the
+     * chosen cards. Empty result means the player tapped no cards.
      */
     fun chooseCardsForConvokeOrImprovise(
         sa: SpellAbility,

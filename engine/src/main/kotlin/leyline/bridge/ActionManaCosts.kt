@@ -352,11 +352,7 @@ internal object ActionManaCosts {
                 existing.setCount(existing.count + 1)
                 continue
             }
-            val colors =
-                ManaColorMapping.fromOrTwoGenericShard(shard)?.let { listOf(ManaColor.TwoGeneric, it) }
-                    ?: sharedColors
-                    ?: ManaColorMapping.fromShard(shard)?.let(::listOf)
-                    ?: continue
+            val colors = ManaColorMapping.requirementColors(shard).takeIf { it.isNotEmpty() } ?: continue
             val req = ManaRequirement.newBuilder().setCount(1).addAllColor(colors)
             if (abilityGrpId != null) req.setAbilityGrpId(abilityGrpId)
             if (sharedColors != null) shared[sharedColors] = req

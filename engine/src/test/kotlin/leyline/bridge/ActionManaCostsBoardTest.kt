@@ -224,6 +224,22 @@ class ActionManaCostsBoardTest :
             }
         }
 
+        test("Llanowar Elves convokes for Hogaak, whose cast can't spend its mana") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Hogaak, Arisen Necropolis", player, ZoneType.Hand)
+                    repeat(6) { addCard("Walking Corpse", player, ZoneType.Battlefield) }
+                    addCard("Llanowar Elves", player, ZoneType.Battlefield)
+                }
+            val spell =
+                board.human.hand
+                    .card("Hogaak, Arisen Necropolis")
+                    .firstSpellAbility
+            spell.activatingPlayer = board.human
+
+            ActionAvailability.canPayMana(spell, board.human) shouldBe true
+        }
+
         for ((corpses, payable) in listOf(7 to true, 6 to false)) {
             test("Convoke pays Hogaak's hybrid symbols with $corpses black creatures: $payable") {
                 val board =
