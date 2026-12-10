@@ -15,6 +15,28 @@ repositories {
     }
 }
 
+// Forge declares Guava's Android flavour, whose hash-based maps iterate in insertion order.
+// Gradle would pick the JRE flavour for a JVM consumer, where they iterate in hash order, and
+// Forge maps keyed by identity-hashed objects would then change order from one game to the next.
+// The version is read from Forge's pom, so a Forge update carries it.
+val forgeGuava =
+    Regex("<artifactId>guava</artifactId>\\s*<version>([^<]+)</version>")
+        .find(rootProject.file("forge/forge-core/pom.xml").readText())
+        ?.groupValues
+        ?.get(1)
+        ?: error("forge/forge-core/pom.xml declares no Guava version")
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.google.guava:guava"))
+            .using(variant(module("com.google.guava:guava:$forgeGuava")) {
+                attributes {
+                    attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.ANDROID))
+                }
+            })
+            .because("Forge's Guava flavour: insertion-ordered hash maps")
+    }
+}
+
 @OptIn(ExperimentalKotlinGradlePluginApi::class)
 powerAssert {
     functions =

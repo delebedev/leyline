@@ -6,12 +6,10 @@ import forge.game.event.*
 import forge.game.player.PlayerView
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.testkit.BoardTest
-import leyline.testkit.aiPlayer
 import leyline.testkit.humanPlayer
 
 /** [GameEventCollector] damage events, fired directly through `game.fireEvent()`. */
@@ -44,49 +42,6 @@ class GameEventCollectorDamageTest :
                 dmg[0].targetCardId shouldBe ForgeCardId(target.id)
                 dmg[0].amount shouldBe 2
             }
-        }
-
-        test("combat damage a blocking creature deals is marked as a blocker's") {
-            val (b, game, _) =
-                startWithBoard { _, human, ai ->
-                    addCard("Grizzly Bears", ai, ZoneType.Battlefield)
-                    addCard("Serra Angel", human, ZoneType.Battlefield)
-                }
-            val collector = b.eventCollector!!
-            collector.closeFrame()
-            val attacker =
-                game.aiPlayer
-                    .getZone(ZoneType.Battlefield)
-                    .cards
-                    .first { it.isCreature }
-            val blocker =
-                game.humanPlayer
-                    .getZone(ZoneType.Battlefield)
-                    .cards
-                    .first { it.isCreature }
-            game.phaseHandler.setCombat(
-                Combat(game.aiPlayer).apply {
-                    addAttacker(attacker, game.humanPlayer)
-                    addBlocker(attacker, blocker)
-                },
-            )
-
-            game.fireEvent(
-                GameEventCardDamaged(CardView.get(blocker), CardView.get(attacker), 2, GameEventCardDamaged.DamageType.Normal, true),
-            )
-            game.fireEvent(
-                GameEventCardDamaged(CardView.get(attacker), CardView.get(blocker), 4, GameEventCardDamaged.DamageType.Normal, true),
-            )
-            game.fireEvent(
-                GameEventCardDamaged(CardView.get(attacker), CardView.get(blocker), 1, GameEventCardDamaged.DamageType.Normal, false),
-            )
-
-            collector
-                .closeFrame()
-                .events
-                .filterIsInstance<GameEvent.DamageDealtToCard>()
-                .map { it.fromBlocker } shouldContainExactly
-                listOf(false, true, false)
         }
 
         test("damage dealt to player event") {

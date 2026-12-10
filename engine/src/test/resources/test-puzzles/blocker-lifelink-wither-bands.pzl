@@ -1,0 +1,17 @@
+[metadata]
+Name:Blockers with lifelink and wither on separate attackers
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Four attackers, each blocked by its own blocker: two with lifelink, two with wither, so blockers' damage spans four attacking bands.
+
+[state]
+ActivePlayer=AI
+ActivePhase=COMBAT_DECLARE_ATTACKERS
+HumanLife=20
+AILife=20
+
+humanbattlefield=Child of Night;Vault Skirge;Sickle Ripper;Boggart Ram-Gang
+humanlibrary=Plains;Plains;Plains
+aibattlefield=Craw Wurm|Attacking|Tapped;Siege Mastodon|Attacking|Tapped;Centaur Courser|Attacking|Tapped;Kalonian Tusker|Attacking|Tapped
+ailibrary=Plains;Plains;Plains
