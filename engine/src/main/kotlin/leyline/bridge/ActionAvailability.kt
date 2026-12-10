@@ -5,7 +5,6 @@ import forge.game.Game
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
-import forge.game.keyword.Keyword
 import forge.game.player.Player
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
@@ -237,18 +236,12 @@ internal object ActionAvailability {
 
     private const val MAX_PROBED_X = 99
 
-    /** The exact payment estimate that [affordability] tries before [ManaAffordabilityBound]. */
+    /**
+     * The exact payment estimate that [affordability] tries before [ManaAffordabilityBound]: Forge's
+     * own test payment, which also counts the payment-time reductions (Convoke, Improvise, Delve).
+     */
     fun canPayMana(
         sa: SpellAbility,
         player: Player,
-    ): Boolean {
-        val host = sa.hostCard
-        val convoke = host?.hasKeyword(Keyword.CONVOKE) == true
-        val improvise = host?.hasKeyword(Keyword.IMPROVISE) == true
-        return if (convoke || improvise) {
-            ActionManaCosts.canPayWithPaymentSourceReducer(sa, player, artifacts = improvise, creatures = convoke)
-        } else {
-            ActionManaCosts.canPayManaCost(sa, player)
-        }
-    }
+    ): Boolean = ActionManaCosts.canPayManaCost(sa, player)
 }

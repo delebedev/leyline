@@ -1,9 +1,4 @@
 # Offered auto-tap solutions that are not the payment made, which the strict gate (just payment-parity) accepts.
 # One sorted line per play, ending in its issue, or in #contract where the contract allows the difference.
-# A NoSolution line: Forge's plan refuses the cost the payment pays (hybrid with an any-colour source, #1207).
-Axavar, Fate Thief | Hand | NoSolution | Spell:Warp {B/R} (Warp  {B/R} (You may cast this card from your hand for its warp cost. Ex | lotus #1207
-Boros Recruit | Hand | NoSolution | Spell:PermanentCreature {R/W} (Boros Recruit - Creature 1 / 1) | lotus #1207
-Catharsis | Hand | NoSolution | Spell:Evoke {R/W}{R/W} (Evoke {R/W}{R/W} (You may cast this spell for its evoke cost. If y | lotus #1207
-Lurrus of the Dream-Den | Command | NoSolution | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | lotus #1207
-Lurrus of the Dream-Den | Hand | NoSolution | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | lotus #1207
+Flame Javelin | Hand | SolutionUnpaid | Spell:DealDamage {2/R}{2/R}{2/R} (CARDNAME deals 4 damage to any target.) | signet #1311
 Spectral Procession | Hand | OfferTapsFewer | Spell:Token {2/W}{2/W}{2/W} (Create three 1/1 white Spirit creature tokens with flying.) | signet #1311

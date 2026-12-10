@@ -1,7 +1,6 @@
 package leyline.bridge
 
 import forge.ai.ComputerUtilMana
-import forge.card.MagicColor
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.ability.AbilityUtils
@@ -27,7 +26,7 @@ import forge.game.zone.ZoneType as ForgeZoneType
 /**
  * Shared mana-cost support for action emission.
  *
- * Owns affordability helpers, two-generic hybrid fallback, effective-cost
+ * Owns affordability helpers, effective-cost
  * calculation, and proto mana-requirement conversion, which keeps hybrid and
  * Phyrexian symbols. Cost adjustment may
  * temporarily seed Forge activation context; [computeEffectiveCost] restores
@@ -55,10 +54,9 @@ internal object ActionManaCosts {
                             canPayEquipForLegalTarget(sa, player)
                     }
                 } ||
-                    canPayOrTwoGenericManaCost(sa, player) ||
                     canPayManaCostWithLife(sa, player)
             },
-            fallback = { canPayOrTwoGenericManaCost(sa, player) || canPayManaCostWithLife(sa, player) },
+            fallback = { canPayManaCostWithLife(sa, player) },
         )
 
     /**
@@ -198,190 +196,6 @@ internal object ActionManaCosts {
         } catch (_: Exception) {
             fallback()
         }
-
-    fun canPayWithPaymentSourceReducer(
-        sa: SpellAbility,
-        player: Player,
-        artifacts: Boolean,
-        creatures: Boolean,
-    ): Boolean {
-        val cost = computeEffectiveCost(sa, player) ?: return false
-        val sourceColors = (floatingManaColors(player, sa) + availableManaSourceColors(player, sa)).toMutableList()
-        val reducerColors =
-            player
-                .getZone(ForgeZoneType.Battlefield)
-                .cards
-                .mapNotNull { card ->
-                    val eligible = !card.isTapped && ((artifacts && card.isArtifact) || (creatures && card.isCreature))
-                    if (eligible) card.color.toProtoManaColors() else null
-                }.toMutableList()
-
-        fun canPayColor(color: ManaColor): Boolean {
-            val index = sourceColors.indexOfFirst { ManaColor.Generic in it || color in it }
-            if (index >= 0) {
-                sourceColors.removeAt(index)
-                return true
-            }
-            if (!creatures) return false
-            val convokeIndex = reducerColors.indexOfFirst { color in it }
-            if (convokeIndex < 0) return false
-            reducerColors.removeAt(convokeIndex)
-            return true
-        }
-
-        for (shard in cost) {
-            // X is chosen during payment; zero is always a legal choice here.
-            if (shard == ManaCostShard.X) continue
-            val color = ManaColorMapping.fromShard(shard) ?: continue
-            if (color != ManaColor.Generic && !canPayColor(color)) return false
-        }
-        return cost.genericCost <= sourceColors.size + reducerColors.size
-    }
-
-    /** One single-colour source per floating mana; colourless mana pays generic only. */
-    private fun floatingManaColors(
-        player: Player,
-        payingAbility: SpellAbility,
-    ): List<Set<ManaColor>> =
-        player.manaPool.filter { it.meetsManaRestrictions(payingAbility) }.map { mana ->
-            ManaColorMapping.fromProduced(MagicColor.toShortString(mana.color))?.let(::setOf) ?: setOf(ManaColor.Colorless_afc9)
-        }
-
-    private fun forge.card.ColorSet.toProtoManaColors(): Set<ManaColor> =
-        buildSet {
-            if (hasWhite()) add(ManaColor.White_afc9)
-            if (hasBlue()) add(ManaColor.Blue_afc9)
-            if (hasBlack()) add(ManaColor.Black_afc9)
-            if (hasRed()) add(ManaColor.Red_afc9)
-            if (hasGreen()) add(ManaColor.Green_afc9)
-        }
-
-    fun canPayManaCostPairsWithGenericReduction(
-        cost: List<Pair<ManaColor, Int>>,
-        player: Player,
-        genericReduction: Int,
-    ): Boolean {
-        val sourceColors = availableManaSourceColors(player).toMutableList()
-
-        fun canPayColor(color: ManaColor): Boolean {
-            val index = sourceColors.indexOfFirst { ManaColor.Generic in it || color in it }
-            if (index < 0) return false
-            sourceColors.removeAt(index)
-            return true
-        }
-
-        var genericCost = 0
-        for ((color, count) in cost) {
-            if (color == ManaColor.Generic) {
-                genericCost += count
-            } else {
-                repeat(count) {
-                    if (!canPayColor(color)) return false
-                }
-            }
-        }
-        return (genericCost - genericReduction).coerceAtLeast(0) <= sourceColors.size
-    }
-
-    @Suppress("CyclomaticComplexMethod")
-    private fun canPayOrTwoGenericManaCost(
-        sa: SpellAbility,
-        player: Player,
-    ): Boolean {
-        val cost = computeEffectiveCost(sa, player) ?: return false
-        val hybridColors = cost.mapNotNull { ManaColorMapping.fromOrTwoGenericShard(it) }
-        if (hybridColors.isEmpty() ||
-            cost.any {
-                ManaColorMapping.fromOrTwoGenericShard(it) == null && ManaColorMapping.fromShard(it) == null
-            }
-        ) {
-            return false
-        }
-
-        val coloredRequirements =
-            cost.mapNotNull { shard ->
-                if (ManaColorMapping.fromOrTwoGenericShard(shard) == null) ManaColorMapping.fromShard(shard) else null
-            }
-        val sourceColors = availableManaSourceColors(player, sa)
-        if (sourceColors.isEmpty()) return false
-
-        fun canPayColor(
-            sourceIndex: Int,
-            color: ManaColor,
-        ): Boolean = ManaColor.Generic in sourceColors[sourceIndex] || color in sourceColors[sourceIndex]
-
-        fun payGeneric(
-            needed: Int,
-            used: BooleanArray,
-            then: () -> Boolean,
-        ): Boolean {
-            if (needed == 0) return then()
-            for (i in sourceColors.indices) {
-                if (used[i]) continue
-                used[i] = true
-                if (payGeneric(needed - 1, used, then)) return true
-                used[i] = false
-            }
-            return false
-        }
-
-        fun payHybrids(
-            index: Int,
-            used: BooleanArray,
-        ): Boolean {
-            if (index == hybridColors.size) {
-                return payGeneric(cost.genericCost, used) { true }
-            }
-            val color = hybridColors[index]
-            for (i in sourceColors.indices) {
-                if (used[i] || !canPayColor(i, color)) continue
-                used[i] = true
-                if (payHybrids(index + 1, used)) return true
-                used[i] = false
-            }
-            return payGeneric(2, used) { payHybrids(index + 1, used) }
-        }
-
-        fun payColored(
-            index: Int,
-            used: BooleanArray,
-        ): Boolean {
-            if (index == coloredRequirements.size) return payHybrids(0, used)
-            val color = coloredRequirements[index]
-            for (i in sourceColors.indices) {
-                if (used[i] || !canPayColor(i, color)) continue
-                used[i] = true
-                if (payColored(index + 1, used)) return true
-                used[i] = false
-            }
-            return false
-        }
-
-        return payColored(0, BooleanArray(sourceColors.size))
-    }
-
-    private fun availableManaSourceColors(
-        player: Player,
-        payingAbility: SpellAbility? = null,
-    ): List<Set<ManaColor>> =
-        player
-            .getZone(ForgeZoneType.Battlefield)
-            .cards
-            .filterNot { it.isTapped }
-            .mapNotNull { card ->
-                val plannerAbilities = ComputerUtilMana.getAIPlayableMana(card).toSet()
-                getPlayableManaAbilities(card, player)
-                    .filter { it in plannerAbilities }
-                    .flatMap { sa ->
-                        val mana = sa.manaPart ?: return@flatMap emptyList()
-                        if (payingAbility != null && !mana.meetsManaRestrictions(payingAbility)) {
-                            return@flatMap emptyList()
-                        }
-                        val produced = if (mana.isComboMana) mana.getComboColors(sa) else mana.origProduced
-                        produced.split(" ").mapNotNull { producedToManaColor(it) }
-                    }.toSet()
-                    .takeIf { it.isNotEmpty() }
-            }
 
     /**
      * With [expandAnnouncedX], an announced X becomes mana before cost adjustment, as in

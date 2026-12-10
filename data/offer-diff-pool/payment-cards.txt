@@ -1,10 +1,16 @@
-# Cards the payment parity sweep adds to cards.txt: casts and abilities whose payments
-# exercise multi-mana sources, a {T} ability on a mana source, and coloured and generic mixes.
+# Cards the affordability gate and the payment parity sweep add to cards.txt: casts and abilities whose payments
+# exercise multi-mana sources, a {T} ability on a mana source, coloured and generic mixes,
+# two-generic hybrid ({2/W}) and Phyrexian symbols.
+Birthing Pod
 Boros Recruit
 Centaur Courser
+Dismember
 Dragon's Hoard
+Flame Javelin
 Gavony Township
 Giant Growth
+Gut Shot
 Lightning Strike
 Necropotence
 Sculpting Steel
+Spectral Procession
