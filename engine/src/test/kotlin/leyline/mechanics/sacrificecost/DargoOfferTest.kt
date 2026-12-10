@@ -52,6 +52,29 @@ class DargoOfferTest :
             castOffers(b, game, "Dargo, the Shipwrecker").shouldBeEmpty()
         }
 
+        test("Dargo is not offered when the Treasures it would sacrifice are also the mana it needs") {
+            val (b, game, _) =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Dargo Treasure sacrifice
+                    Goal:Win
+                    Turns:3
+
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanhand=Dargo, the Shipwrecker
+                    humanbattlefield=Mountain;T:c_a_treasure_sac;T:c_a_treasure_sac
+                    humanlibrary=Island;Island;Island
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+                )
+            castOffers(b, game, "Dargo, the Shipwrecker").shouldBeEmpty()
+        }
+
         test("Torgaar is offered when sacrificing creatures for its additional cost makes it affordable") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->

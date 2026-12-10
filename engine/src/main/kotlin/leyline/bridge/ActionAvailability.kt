@@ -5,10 +5,16 @@ import forge.game.Game
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
+import forge.game.card.Card
+import forge.game.card.CardLists
+import forge.game.card.CardPredicates
+import forge.game.cost.Cost
+import forge.game.cost.CostSacrifice
 import forge.game.player.Player
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.StrictPromptRefusalException
+import forge.game.zone.ZoneType as ForgeZoneType
 
 /** Whether a priority action can be paid for, as far as Leyline can tell before payment. */
 internal enum class Affordability {
@@ -198,31 +204,9 @@ internal object ActionAvailability {
     private fun baseManaAffordability(
         sa: SpellAbility,
         player: Player,
-    ): Affordability =
-        if (canPayMana(sa, player) || canPayManaAtMaxNonManaX(sa, player)) Affordability.Affordable else Affordability.Unaffordable
+    ): Affordability = if (canPayMana(sa, player)) Affordability.Affordable else Affordability.Unaffordable
 
     private fun hasUnannouncedManaX(sa: SpellAbility): Boolean = sa.costHasManaX() && sa.xManaCostPaid == null
-
-    /**
-     * An X announced only for a non-mana cost part, such as "sacrifice any number" (Dargo, the Shipwrecker),
-     * reduces the spell's mana cost through the card's own static. The mana is probed at the largest X
-     * Forge says the non-mana parts can pay (`Cost.getMaxForNonManaX`), as Forge's AI chooses it for
-     * these spells, on an untracked copy; the offered ability keeps X unannounced. Mana is paid before
-     * the sacrifice, so a sacrificed mana source may still pay.
-     */
-    private fun canPayManaAtMaxNonManaX(
-        sa: SpellAbility,
-        player: Player,
-    ): Boolean {
-        val cost = sa.payCosts ?: return false
-        if (sa.xManaCostPaid != null || sa.costHasManaX() || !cost.hasXInAnyCostPart() || sa.getSVar("X") != "Count\$xPaid") {
-            return false
-        }
-        val maxX = cost.getMaxForNonManaX(sa, player, false)?.takeIf { it > 0 } ?: return false
-        val probe = sa.copy(sa.hostCard, player, true)
-        probe.xManaCostPaid = maxX
-        return canPayMana(probe, player)
-    }
 
     /**
      * Targets such as "mana value X" are checked with the unannounced X counted as zero.
@@ -255,10 +239,71 @@ internal object ActionAvailability {
 
     /**
      * The payment estimate [affordability] offers on: Forge's own test payment, which also counts
-     * the payment-time reductions (Convoke, Improvise, Delve).
+     * the payment-time reductions (Convoke, Improvise, Delve) and, for an X announced only for a
+     * sacrifice, the reduction at the largest X ([canPayManaAtMaxSacrificeX]).
      */
     fun canPayMana(
         sa: SpellAbility,
         player: Player,
-    ): Boolean = ActionManaCosts.canPayManaCost(sa, player)
+    ): Boolean = ActionManaCosts.canPayManaCost(sa, player) || canPayManaAtMaxSacrificeX(sa, player)
+
+    /**
+     * An X announced only for a non-mana cost part, such as "sacrifice any number" (Dargo, the Shipwrecker),
+     * reduces the spell's mana cost through the card's own static. Forge's test payment is asked at the
+     * largest X Forge says the non-mana parts can pay (`Cost.getMaxForNonManaX`), as Forge's AI announces
+     * it for these spells, on an untracked copy; the offered ability keeps X unannounced.
+     *
+     * At that X every permanent the sacrifice may take is sacrificed. Mana is paid before the sacrifice,
+     * so a victim may still tap for mana, but one whose mana ability sacrifices itself (a Treasure)
+     * cannot pay and be sacrificed too: those are kept out of the probe as already used to pay. The
+     * estimate can therefore miss a board where spending such a source beats sacrificing it.
+     */
+    private fun canPayManaAtMaxSacrificeX(
+        sa: SpellAbility,
+        player: Player,
+    ): Boolean {
+        val cost = sa.payCosts ?: return false
+        if (sa.xManaCostPaid != null || sa.costHasManaX() || !cost.hasXInAnyCostPart() || sa.getSVar("X") != "Count\$xPaid") {
+            return false
+        }
+        val maxX = cost.getMaxForNonManaX(sa, player, false)?.takeIf { it > 0 } ?: return false
+        val probe = sa.copy(sa.hostCard, player, true)
+        probe.xManaCostPaid = maxX
+        val spentBySacrifice = sacrificeVictims(cost, sa, player).filter(::sacrificesItselfForMana)
+        val wasUsed = spentBySacrifice.associateWith(Card::isUsedToPay)
+        spentBySacrifice.forEach { it.setUsedToPay(true) }
+        try {
+            return ActionManaCosts.canPayManaCost(probe, player)
+        } finally {
+            wasUsed.forEach { (card, used) -> card.setUsedToPay(used) }
+        }
+    }
+
+    /** The permanents an X-sized sacrifice in [cost] may take, by Forge's valid-card and can-be-sacrificed checks. */
+    private fun sacrificeVictims(
+        cost: Cost,
+        sa: SpellAbility,
+        player: Player,
+    ): Set<Card> =
+        cost.costParts
+            .filterIsInstance<CostSacrifice>()
+            .filter { it.amount == "X" && !it.payCostFromSource() }
+            .flatMap { part ->
+                CardLists
+                    .getValidCards(
+                        player.getCardsIn(ForgeZoneType.Battlefield),
+                        part.type.split(";").toTypedArray(),
+                        player,
+                        sa.hostCard,
+                        sa,
+                    ).filter(CardPredicates.canBeSacrificedBy(sa, false))
+            }.toSet()
+
+    private fun sacrificesItselfForMana(card: Card): Boolean =
+        card.manaAbilities.any { ability ->
+            ability.payCosts
+                ?.costParts
+                .orEmpty()
+                .any { it is CostSacrifice && it.payCostFromSource() }
+        }
 }

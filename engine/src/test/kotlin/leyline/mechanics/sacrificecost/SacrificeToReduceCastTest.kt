@@ -54,4 +54,39 @@ class SacrificeToReduceCastTest :
                     .shouldBeTrue()
             }
         }
+
+        session(
+            "Dargo, the Shipwrecker resolves when the sacrificed Mind Stones also pay its mana",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Dargo, the Shipwrecker
+                humanbattlefield=Mountain;Mind Stone;Mind Stone
+                humanlibrary=Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val stones =
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { it.name == "Mind Stone" }
+                    .map(bridge::instanceId)
+            holdNextNumericInput()
+            castSpellByName("Dargo, the Shipwrecker").shouldBeTrue()
+            allMessages.last { it.hasNumericInputReq() }.numericInputReq.maxValue shouldBe 2
+
+            after { respondToNumericInput(2) }.expectOnePayCostsReq()
+            respondToEffectCost(stones)
+            passUntilResolved(maxPasses = 8)
+
+            assertSoftly {
+                human.getZone(ZoneType.Battlefield).cards.count { it.name == "Dargo, the Shipwrecker" } shouldBe 1
+                human.getZone(ZoneType.Graveyard).cards.count { it.name == "Mind Stone" } shouldBe 2
+            }
+        }
     })
