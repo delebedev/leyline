@@ -182,6 +182,13 @@ internal class ManaSourcePaymentWindowCapture(
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         val offered = manaPayment?.let { manaAbilities(it, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
+        val plan = manaPayment?.takeIf { !cost.isNoCost }?.let { autoTapSolution(it, costBeforePool) }
+        // Forge plans with chosen cards still untapped; a plan that taps one does not survive Done.
+        val identities =
+            owner.bridge
+                .projectionStateSnapshot()
+                .identities.forgeIdToInstanceId
+        val selectedInstanceIds = selectedIds.mapNotNullTo(mutableSetOf()) { identities[it]?.value }
         val value =
             ManaSourcePaymentWindowValue(
                 kind = kind,
@@ -201,10 +208,10 @@ internal class ManaSourcePaymentWindowCapture(
                 maxSelection = maxSelection,
                 costBeforePool = manaCost,
                 manaAbilities = offered.keys.toList(),
-                autoTapSolution =
-                    manaPayment
-                        ?.takeIf { !cost.isNoCost }
-                        ?.let { autoTapSolution(it, costBeforePool) },
+                autoTapSolution = plan,
+                manaPaysRest =
+                    displayedCost.isEmpty() ||
+                        plan?.autoTapActionsList?.none { it.instanceId in selectedInstanceIds } == true,
             )
         return Built(value, offered)
     }

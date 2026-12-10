@@ -89,4 +89,33 @@ class ConvokeCopilotPaymentTest :
                     ClientToGREMessage.parseFrom(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
                 }.none { response -> response.performActionResp.actionsList.any { it.actionType == ActionType.Pass } } shouldBe true
         }
+
+        session(
+            "The copilot does not answer Done when Forge's plan for the rest taps a convoked creature",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
+            after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            creatures.dropLast(1).forEach { respondToMakePayment(it) }
+            // {2} is left; Forge plans it with the Forest and the convoked Elves, which Done taps for convoke.
+            val rest = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq()
+            rest.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
+
+            val proposal = CopilotProposalService(bridge, SeatId(1)).propose(allMessages.last { it.hasPayCostsReq() })
+            proposal.responses
+                .map { hex ->
+                    ClientToGREMessage.parseFrom(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+                }.none { response -> response.performActionResp.actionsList.any { it.actionType == ActionType.Pass } } shouldBe true
+        }
     })
