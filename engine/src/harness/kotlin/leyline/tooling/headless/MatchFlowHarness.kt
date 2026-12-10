@@ -1944,6 +1944,10 @@ class MatchFlowHarness(
             ?: error("Card '$name' not found in candidates: $candidateIds")
 
     /** Whether the seat has an action response window, including a blocking free-cast offer. */
+
+    /** Whether an iterative mana-source payment (convoke, improvise, waterbend) waits on the player. */
+    fun hasManaSourcePayment(): Boolean = bridge.cutCoordinator.manaSourcePayments.current() != null
+
     fun hasPendingAction(seat: SeatId = seatId): Boolean =
         bridge.actionBridge(seat).getPending() != null ||
             (

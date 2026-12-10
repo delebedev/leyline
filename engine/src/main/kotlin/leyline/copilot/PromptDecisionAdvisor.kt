@@ -224,7 +224,9 @@ internal class PromptDecisionAdvisor(
         if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
             return defaulted(SimDecision.AutoTapPayment(0))
         }
-        if (paysRestOnDone(prompt)) return defaulted(SimDecision.PassPriority)
+        if (offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt)) {
+            return defaulted(SimDecision.PassPriority)
+        }
         return forgeAi.chooseEffectCostPayment(prompt)?.let { forgeChosen(SimDecision.EffectCost(it)) }
             ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it, forgeAiAttempted = true) }
             ?: unavailable(
@@ -259,7 +261,8 @@ internal class PromptDecisionAdvisor(
             GREMessageType.DeclareBlockersReq_695e,
             -> true
             GREMessageType.PayCostsReq_695e ->
-                prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0 && !paysRestOnDone(prompt)
+                prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0 &&
+                    !(offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt))
             GREMessageType.GroupReq_695e ->
                 DefaultDecisions.mulliganBottomCount(prompt.groupReq) != null || DefaultDecisions.isPiles(prompt.groupReq)
             else -> false
@@ -568,7 +571,7 @@ internal object PromptDecisionValidator {
             SimDecision.PassPriority ->
                 prompt.hasActionsAvailableReq() &&
                     prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass } ||
-                    paysRestOnDone(prompt)
+                    offersConvokeOrImproviseCandidate(prompt)
             is SimDecision.DeclareAttackers ->
                 prompt.hasDeclareAttackersReq() &&
                     decision.attackerInstanceIds.isNotEmpty() &&
@@ -713,13 +716,12 @@ private fun Action.isAdvisorActionable(): Boolean =
         actionType == wotc.mtgo.gre.external.messaging.Messages.ActionType.Activate_add3
 
 /**
- * A convoke or improvise payment with no auto-pay plan: Done (a `Pass`) lets Forge pay the rest of the cost,
- * as it does when the payment's plan names a source the request cannot offer.
+ * A convoke or improvise payment that still offers a candidate. Done (a `Pass`) ends it and Forge pays
+ * the rest, which the advisor proposes only when Forge's mana can ([ForgeAiPolicy.manaPaysRestOf]).
  */
-private fun paysRestOnDone(prompt: GREToClientMessage): Boolean =
+private fun offersConvokeOrImproviseCandidate(prompt: GREToClientMessage): Boolean =
     prompt.hasPayCostsReq() &&
         !prompt.payCostsReq.hasEffectCostReq() &&
-        prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0 &&
         prompt.payCostsReq.paymentActions.actionsList.any {
             it.actionType == ActionType.MakePayment &&
                 it.abilityGrpId in setOf(KeywordAbilityIds.CONVOKE_PAYMENT, KeywordAbilityIds.IMPROVISE)

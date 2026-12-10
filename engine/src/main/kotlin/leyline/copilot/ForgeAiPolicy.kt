@@ -809,6 +809,16 @@ class ForgeAiPolicy(
             .mapNotNull { chooseEffectCostPayment(msg, it) }
             .firstOrNull()
 
+    /** Whether [msg] is the open mana-source payment and Forge's mana pays the rest of it, so Done completes it. */
+    fun manaPaysRestOf(msg: GREToClientMessage): Boolean =
+        msg.hasPayCostsReq() &&
+            runCatching {
+                bridge.cutCoordinator.manaSourcePayments
+                    .current()
+                    ?.takeIf { it.gameStateId == msg.gameStateId }
+                    ?.manaPaysRest == true
+            }.getOrDefault(false)
+
     /** Choose cards for a supported non-mana cost through Forge's cost visitor. */
     fun chooseEffectCostPayment(msg: GREToClientMessage): List<Int>? =
         effectCostContexts(msg)

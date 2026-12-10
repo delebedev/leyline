@@ -54,6 +54,8 @@ data class PublishedManaSourcePaymentInteraction(
     val interactionId: String,
     val gameStateId: Int,
     val kind: ManaSourcePaymentKind,
+    /** Nothing is left to pay, or Forge has a plan for paying the rest with mana: Done completes the payment. */
+    val manaPaysRest: Boolean = false,
 )
 
 data class ManaSourcePaymentCommandReceipt(

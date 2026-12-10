@@ -263,10 +263,11 @@ internal class SimDecisionSubmitter(
             is SimDecision.UndeclareBlocker -> SimSubmitResult.NotSubmitted
             SimDecision.CancelAction -> submitted { harness.cancelAction() }
             SimDecision.PassPriority ->
-                if (harness.hasPendingAction()) {
-                    submitted { harness.passPriority() }
-                } else {
-                    SimSubmitResult.NoPending
+                when {
+                    harness.hasPendingAction() -> submitted { harness.passPriority() }
+                    // Done in a mana-source payment: Forge pays the rest.
+                    harness.hasManaSourcePayment() -> submitted { harness.respondToPaymentDone() }
+                    else -> SimSubmitResult.NoPending
                 }
         }
 

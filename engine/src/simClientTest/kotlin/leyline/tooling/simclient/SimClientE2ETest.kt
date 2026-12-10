@@ -2,11 +2,17 @@ package leyline.tooling.simclient
 
 import forge.util.AITimeoutTracker
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.SimClientTag
+import leyline.bridge.types.SeatId
+import leyline.copilot.ForgeAiPolicy
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.generator.PuzzleSource
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -180,6 +186,73 @@ class SimClientE2ETest :
                         .single { AnnotationType.DamageDealt_af5a in it.typeList }
                         .detailInt("type") shouldBe 2
                     damageGsm.turnInfo.step shouldNotBe Step.CombatDamage_a2cb
+                }
+            } finally {
+                writer.close()
+                runCatching { harness.shutdown() }
+            }
+        }
+
+        test("forge-ai policy pays a convoke cast with Done when its plan uses a source the payment does not offer") {
+            val harness =
+                MatchFlowHarness(
+                    seed = 42L,
+                    validation =
+                        InvariantSelection.protocolFactsExcept(
+                            "#1323: a Treasure payment frame's ordering rules form a cycle",
+                            InvariantCheck.AnnotationOrdering,
+                        ),
+                )
+            val tempLog = Files.createTempFile("simclient-convoke-done-", ".log").toFile()
+            val writer = tempLog.bufferedWriter()
+            val playerLog = SyntheticArtifactWriter(out = writer, matchId = "simclient-convoke-done")
+            try {
+                val stats =
+                    SimClientDriver(
+                        harness = harness,
+                        log = playerLog,
+                        maxTurns = 2,
+                        connect = {
+                            harness.connectAndKeepPuzzleText(
+                                """
+                                [metadata]
+                                Name:Convoke Done
+                                Goal:Win
+                                Turns:1
+                                Difficulty:Easy
+                                Description:Venerated Loxodon whose mana plan uses a Treasure.
+
+                                [state]
+                                ActivePlayer=Human
+                                ActivePhase=Main1
+                                HumanLife=20
+                                AILife=20
+
+                                humanhand=Venerated Loxodon
+                                humanbattlefield=Plains;Plains;Plains;Plains;T:c_a_treasure_sac;Savannah Lions
+                                humanlibrary=Plains;Plains;Plains
+                                ailibrary=Mountain;Mountain;Mountain
+                                """.trimIndent(),
+                            )
+                        },
+                        forgeAi = ForgeAiPolicy({ harness.bridge }, SeatId(1)),
+                    ).runOneGame()
+
+                val payCosts = harness.allMessages.filter { it.hasPayCostsReq() }
+                val loxodon = harness.bridge.cardRepository.findGrpIdByName("Venerated Loxodon")
+                withClue("${stats.completionReason} ${stats.promptProgressSamples.map { it.decisionKind }}") {
+                    assertSoftly {
+                        payCosts.shouldNotBeEmpty()
+                        payCosts
+                            .first()
+                            .payCostsReq.autoTapActionsReq.autoTapSolutionsCount shouldBe 0
+                        // The Done is submitted, not left for the payment to time out.
+                        stats.noPendingByDecision["pass-priority"] shouldBe null
+                        harness.allMessages
+                            .gameStateMessages()
+                            .flatMap { it.gameObjectsList }
+                            .any { it.grpId == loxodon && it.zoneId == ZoneIds.BATTLEFIELD } shouldBe true
+                    }
                 }
             } finally {
                 writer.close()
