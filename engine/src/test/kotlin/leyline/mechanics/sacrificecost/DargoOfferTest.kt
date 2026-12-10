@@ -75,6 +75,40 @@ class DargoOfferTest :
             castOffers(b, game, "Dargo, the Shipwrecker").shouldBeEmpty()
         }
 
+        test("Dargo is offered when a smaller sacrifice leaves a Treasure free to pay") {
+            val (b, game, _) =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Dargo Treasure spare
+                    Goal:Win
+                    Turns:3
+
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanhand=Dargo, the Shipwrecker
+                    humanbattlefield=Island;Island;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac
+                    humanlibrary=Island;Island;Island
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+                )
+            castOffers(b, game, "Dargo, the Shipwrecker").shouldHaveSize(1)
+        }
+
+        test("Dargo is not offered when an Altar could sacrifice the permanents its cost needs") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Mountain", human, ZoneType.Battlefield)
+                    addCard("Ashnod's Altar", human, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    addCard("Dargo, the Shipwrecker", human, ZoneType.Hand)
+                }
+            castOffers(b, game, "Dargo, the Shipwrecker").shouldBeEmpty()
+        }
+
         test("Torgaar is offered when sacrificing creatures for its additional cost makes it affordable") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
