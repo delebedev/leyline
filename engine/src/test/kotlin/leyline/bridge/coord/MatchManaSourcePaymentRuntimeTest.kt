@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.card.mana.ManaCostShard
 import forge.game.card.Card
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -92,7 +93,7 @@ class MatchManaSourcePaymentRuntimeTest :
                 route = PromptRouteResolver.resolve(semantic),
                 sourceEntityId = source.id,
                 sourceCardName = source.name,
-                waterbendManaCost = listOf(ManaColor.Generic to 2, ManaColor.White_afc9 to 1),
+                waterbendManaCost = listOf(ManaCostShard.GENERIC to 2, ManaCostShard.WHITE to 1),
                 waterbendCostString = "{2}{W}",
             )
         }
@@ -305,7 +306,7 @@ class MatchManaSourcePaymentRuntimeTest :
             val finished = CountDownLatch(1)
             val coloredRequest =
                 request(board).copy(
-                    waterbendManaCost = listOf(ManaColor.White_afc9 to 1),
+                    waterbendManaCost = listOf(ManaCostShard.WHITE to 1),
                     waterbendCostString = "{W}",
                 )
             Thread {
@@ -339,7 +340,7 @@ class MatchManaSourcePaymentRuntimeTest :
                     .get()
                     .shards
                     .single()
-                    .costColor shouldBe ManaColor.White_afc9
+                    .costColors shouldBe listOf(ManaColor.White_afc9)
             }
         }
 
@@ -351,7 +352,7 @@ class MatchManaSourcePaymentRuntimeTest :
             val finished = CountDownLatch(1)
             val coloredRequest =
                 request(board).copy(
-                    waterbendManaCost = listOf(ManaColor.White_afc9 to 1),
+                    waterbendManaCost = listOf(ManaCostShard.WHITE to 1),
                     waterbendCostString = "{W}",
                     max = 3,
                 )
@@ -382,7 +383,7 @@ class MatchManaSourcePaymentRuntimeTest :
                     .get()
                     .shards
                     .single()
-                    .costColor shouldBe ManaColor.White_afc9
+                    .costColors shouldBe listOf(ManaColor.White_afc9)
             }
         }
 
@@ -394,7 +395,7 @@ class MatchManaSourcePaymentRuntimeTest :
             val finished = CountDownLatch(1)
             val genericRequest =
                 request(board, PromptSemantic.ImproviseCost).copy(
-                    waterbendManaCost = listOf(ManaColor.Generic to 1),
+                    waterbendManaCost = listOf(ManaCostShard.GENERIC to 1),
                     waterbendCostString = "{1}",
                     max = 3,
                 )
@@ -425,7 +426,7 @@ class MatchManaSourcePaymentRuntimeTest :
                     .get()
                     .shards
                     .single()
-                    .costColor shouldBe ManaColor.Generic
+                    .costColors shouldBe listOf(ManaColor.Generic)
             }
         }
 

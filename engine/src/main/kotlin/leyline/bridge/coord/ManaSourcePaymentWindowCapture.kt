@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.ai.ComputerUtilMana
 import forge.card.mana.ManaCostShard
 import forge.game.card.Card
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
@@ -54,7 +55,7 @@ internal class ManaSourcePaymentWindowCapture(
                 kind = kind,
                 handlesByOption = handlesByOption,
                 selected = emptyList(),
-                manaCost = request.waterbendManaCost,
+                manaCost = request.waterbendManaCost.map { (shard, count) -> ManaColorMapping.requirementColors(shard) to count },
                 source = source,
                 sourceGrpId = sourceGrpId,
                 sourceAbilityGrpId = sourceAbilityGrpId,
@@ -74,7 +75,7 @@ internal class ManaSourcePaymentWindowCapture(
         val additions =
             selectedOptions.map { option ->
                 val candidate = byOption[option] ?: error("Mana-source option $option is not currently available")
-                ManaSourcePaymentSelectionValue(option, candidate.forgeCardId, candidate.paymentColor, candidate.costColor)
+                ManaSourcePaymentSelectionValue(option, candidate.forgeCardId, candidate.paymentColor, candidate.costColors)
             }
         val nextSelections = prior.selections + additions
         val nextManaCost = reduceManaCost(prior.kind, prior.manaCost, additions)
@@ -86,7 +87,7 @@ internal class ManaSourcePaymentWindowCapture(
             source = prior.sourceForgeCardId,
             sourceGrpId = prior.sourceGrpId,
             sourceAbilityGrpId = prior.sourceAbilityGrpId,
-            costString = ManaCostText.clientText(nextManaCost).takeIf { it.isNotEmpty() },
+            costString = ManaCostText.clientText(shardCounts(nextManaCost)).takeIf { it.isNotEmpty() },
             defaultOptionIndex = prior.defaultOptionIndex,
             maxSelection = prior.maxSelection,
         )
@@ -96,7 +97,7 @@ internal class ManaSourcePaymentWindowCapture(
         kind: ManaSourcePaymentKind,
         handlesByOption: Map<Int, Card>,
         selected: List<ManaSourcePaymentSelectionValue>,
-        manaCost: List<Pair<ManaColor, Int>>,
+        manaCost: List<Pair<List<ManaColor>, Int>>,
         source: ForgeCardId?,
         sourceGrpId: Int,
         sourceAbilityGrpId: Int,
@@ -104,30 +105,26 @@ internal class ManaSourcePaymentWindowCapture(
         defaultOptionIndex: Int,
         maxSelection: Int,
     ): ManaSourcePaymentWindowValue {
-        val convokeCostCounts = ManaColorMapping.paymentShardCounts(manaCost)
+        val cost = ManaColorMapping.manaCostOf(shardCounts(manaCost))
+        // Forge picks what each creature pays, as it does for the payment itself.
         val convokeShards =
             if (kind == ManaSourcePaymentKind.Convoke) {
-                ConvokeShardAssigner
-                    .assign(handlesByOption.entries.toList(), convokeCostCounts) { it.value.color }
-                    .associate { (entry, shard) -> entry.key to shard }
+                ComputerUtilMana.getConvokeOrImproviseFromList(cost, handlesByOption.values.toMutableList(), false, true)
             } else {
                 emptyMap()
             }
         val candidates =
             handlesByOption.mapNotNull { (option, card) ->
-                if (kind != ManaSourcePaymentKind.Convoke && convokeCostCounts.getOrDefault(ManaCostShard.GENERIC, 0) == 0) {
+                if (kind != ManaSourcePaymentKind.Convoke && cost.genericCost == 0) {
                     return@mapNotNull null
                 }
                 val shard =
                     if (kind == ManaSourcePaymentKind.Convoke) {
-                        convokeShards[option]
-                            ?: ConvokeShardAssigner
-                                .assign(listOf(card), convokeCostCounts) { it.color }
-                                .singleOrNull()
-                                ?.second
+                        convokeShards[card]
+                            ?: ComputerUtilMana.getConvokeOrImproviseFromList(cost, mutableListOf(card), false, true)[card]
                             ?: return@mapNotNull null
                     } else {
-                        null
+                        ManaCostShard.GENERIC
                     }
                 val forgeId = ForgeCardId(card.id)
                 val instanceId =
@@ -143,8 +140,8 @@ internal class ManaSourcePaymentWindowCapture(
                     forgeCardId = forgeId,
                     grpId = grpId,
                     fromCreature = card.isCreature,
-                    paymentColor = shard?.let(ManaColorMapping::paymentWireColor) ?: ManaColor.Colorless_afc9,
-                    costColor = shard?.let(ManaColorMapping::paymentCostColor) ?: ManaColor.Generic,
+                    paymentColor = ManaColorMapping.paymentWireColor(shard, card.color),
+                    costColors = ManaColorMapping.requirementColors(shard),
                 )
             }
         return ManaSourcePaymentWindowValue(
@@ -163,15 +160,18 @@ internal class ManaSourcePaymentWindowCapture(
 
     private fun reduceManaCost(
         kind: ManaSourcePaymentKind,
-        cost: List<Pair<ManaColor, Int>>,
+        cost: List<Pair<List<ManaColor>, Int>>,
         selections: List<ManaSourcePaymentSelectionValue>,
-    ): List<Pair<ManaColor, Int>> {
+    ): List<Pair<List<ManaColor>, Int>> {
         val remaining = cost.associate { it.first to it.second }.toMutableMap()
         for (selection in selections) {
-            val color = if (kind == ManaSourcePaymentKind.Convoke) selection.costColor else ManaColor.Generic
+            val color = if (kind == ManaSourcePaymentKind.Convoke) selection.costColors else listOf(ManaColor.Generic)
             val next = (remaining[color] ?: 0) - 1
             if (next <= 0) remaining.remove(color) else remaining[color] = next
         }
         return cost.mapNotNull { (color, _) -> remaining[color]?.takeIf { it > 0 }?.let { color to it } }
     }
+
+    private fun shardCounts(cost: List<Pair<List<ManaColor>, Int>>): List<Pair<ManaCostShard, Int>> =
+        cost.mapNotNull { (colors, count) -> ManaColorMapping.shardForRequirement(colors)?.let { it to count } }
 }

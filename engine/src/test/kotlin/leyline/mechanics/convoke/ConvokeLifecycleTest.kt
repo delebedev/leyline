@@ -265,6 +265,69 @@ class ConvokeLifecycleTest :
                 .filter { AnnotationType.AbilityWordActive in it.typeList }
                 .filter { it.detailString(DetailKeys.ABILITY_WORD_NAME) == "Convoke" } shouldBe emptyList()
         }
+
+        session(
+            "Emmara is offered and paid when the green-white creature comes before the white one",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Emmara, Voice of the Conclave
+                humanbattlefield=Wastes;Qasali Pridemage;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val emmaraIid = human.hand.iid("Emmara, Voice of the Conclave")
+            val pridemageIid = human.battlefield.iid("Qasali Pridemage")
+            val lionsIid = human.battlefield.iid("Savannah Lions")
+            allMessages
+                .last { it.hasActionsAvailableReq() }
+                .actionsAvailableReq
+                .actionsList
+                .any { it.actionType == ActionType.Cast && it.instanceId == emmaraIid } shouldBe true
+
+            val payCosts = after { castSpellByName("Emmara, Voice of the Conclave").shouldBeTrue() }.expectOnePayCostsReq()
+            assertConvokePaymentActions(payCosts, listOf(pridemageIid), ManaColor.Green_afc9)
+            assertConvokePaymentActions(payCosts, listOf(lionsIid), ManaColor.White_afc9)
+            respondToMakePayment(pridemageIid)
+            respondToMakePayment(lionsIid)
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Emmara, Voice of the Conclave") shouldBeGreaterThan 0
+        }
+
+        session(
+            "Hogaak's hybrid symbols are paid by black creatures through the Convoke prompt",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Hogaak, Arisen Necropolis
+                humanbattlefield=Walking Corpse;Walking Corpse;Walking Corpse;Walking Corpse;Walking Corpse;Walking Corpse;Walking Corpse
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val corpses = human.getZone(forge.game.zone.ZoneType.Battlefield).cards.map { bridge.instanceId(it) }
+            val payCosts = after { castSpellByName("Hogaak, Arisen Necropolis").shouldBeTrue() }.expectOnePayCostsReq()
+            assertSoftly {
+                payCosts.manaCostList.single { it.colorList == listOf(ManaColor.Black_afc9, ManaColor.Green_afc9) }.count shouldBe 2
+                payCosts.manaCostList.single { it.colorList == listOf(ManaColor.Generic) }.count shouldBe 5
+            }
+            corpses.forEach { respondToMakePayment(it) }
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Hogaak, Arisen Necropolis") shouldBeGreaterThan 0
+        }
     })
 
 private fun assertConvokePaymentActions(

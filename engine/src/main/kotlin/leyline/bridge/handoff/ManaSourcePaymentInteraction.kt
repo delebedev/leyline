@@ -10,7 +10,7 @@ data class ManaSourcePaymentCandidateValue(
     val grpId: Int,
     val fromCreature: Boolean,
     val paymentColor: ManaColor,
-    val costColor: ManaColor,
+    val costColors: List<ManaColor>,
 )
 
 /** One accepted source payment retained across iterative PayCosts presentations. */
@@ -18,7 +18,7 @@ data class ManaSourcePaymentSelectionValue(
     val originalOptionIndex: Int,
     val forgeCardId: ForgeCardId,
     val paymentColor: ManaColor,
-    val costColor: ManaColor,
+    val costColors: List<ManaColor>,
 )
 
 /** Immutable materialization input for one iterative mana-source payment presentation. */
@@ -26,7 +26,7 @@ data class ManaSourcePaymentWindowValue(
     val kind: ManaSourcePaymentKind,
     val candidates: List<ManaSourcePaymentCandidateValue>,
     val selections: List<ManaSourcePaymentSelectionValue>,
-    val manaCost: List<Pair<ManaColor, Int>>,
+    val manaCost: List<Pair<List<ManaColor>, Int>>,
     val sourceForgeCardId: ForgeCardId?,
     val sourceGrpId: Int,
     val sourceAbilityGrpId: Int,
@@ -56,7 +56,7 @@ data class ManaSourcePaymentResult(
 
 data class ManaSourcePaymentShardValue(
     val originalOptionIndex: Int,
-    val costColor: ManaColor,
+    val costColors: List<ManaColor>,
 )
 
 /** Final engine payment truth used to replace any provisional presentation facts. */
