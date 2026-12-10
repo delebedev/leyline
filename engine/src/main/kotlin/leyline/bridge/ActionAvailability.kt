@@ -198,9 +198,30 @@ internal object ActionAvailability {
     private fun baseManaAffordability(
         sa: SpellAbility,
         player: Player,
-    ): Affordability = if (canPayMana(sa, player)) Affordability.Affordable else Affordability.Unaffordable
+    ): Affordability =
+        if (canPayMana(sa, player) || canPayManaAtMaxNonManaX(sa, player)) Affordability.Affordable else Affordability.Unaffordable
 
     private fun hasUnannouncedManaX(sa: SpellAbility): Boolean = sa.costHasManaX() && sa.xManaCostPaid == null
+
+    /**
+     * An X announced only for a non-mana cost part, such as "sacrifice any number" (Dargo, the Shipwrecker),
+     * reduces the spell's mana cost through the card's own static. The mana is probed at the largest X
+     * Forge says the non-mana parts can pay (`Cost.getMaxForNonManaX`), as Forge's own player does,
+     * on an untracked copy; the offered ability keeps X unannounced.
+     */
+    private fun canPayManaAtMaxNonManaX(
+        sa: SpellAbility,
+        player: Player,
+    ): Boolean {
+        val cost = sa.payCosts ?: return false
+        if (sa.xManaCostPaid != null || sa.costHasManaX() || !cost.hasXInAnyCostPart() || sa.getSVar("X") != "Count\$xPaid") {
+            return false
+        }
+        val maxX = cost.getMaxForNonManaX(sa, player, false)?.takeIf { it > 0 } ?: return false
+        val probe = sa.copy(sa.hostCard, player, true)
+        probe.xManaCostPaid = maxX
+        return canPayMana(probe, player)
+    }
 
     /**
      * Targets such as "mana value X" are checked with the unannounced X counted as zero.
