@@ -6,3 +6,4 @@ Boros Recruit | Hand | NoSolution | Spell:PermanentCreature {R/W} (Boros Recruit
 Catharsis | Hand | NoSolution | Spell:Evoke {R/W}{R/W} (Evoke {R/W}{R/W} (You may cast this spell for its evoke cost. If y | lotus #1207
 Lurrus of the Dream-Den | Command | NoSolution | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | lotus #1207
 Lurrus of the Dream-Den | Hand | NoSolution | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | lotus #1207
+Spectral Procession | Hand | OfferTapsFewer | Spell:Token {2/W}{2/W}{2/W} (Create three 1/1 white Spirit creature tokens with flying.) | signet #1311

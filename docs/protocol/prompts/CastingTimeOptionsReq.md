@@ -173,3 +173,6 @@ abandon the cast or activation, or `UndoReq`.
   kicker cost, offered: in one request or one request each?
 - Which casts use the `Selection` family, and what do prompts `183` and
   `13201` ask?
+- What does the server do with a hybrid payment answer whose combination of
+  choices the board cannot pay, though each choice is listed?
+- Does a `ChooseOrCost` row list a branch whose cost the player cannot pay?

@@ -834,6 +834,23 @@ grouped by family, then by entity.
     or without the weighted fields, and to accept them unchanged, so what
     `maxSel` means on a weighted request is unconfirmed either way.
   - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
+- **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), an unpayable hybrid payment answer
+  - Contract: open; what the server does with a `ManaType` answer whose
+    combination the board cannot pay is unknown.
+  - Leyline: works out with Forge which combinations of the rows' choices
+    the board can pay when it offers the cast. An answer outside them is
+    refused with `IllegalRequest` reason `UnpayableCost`, the cast stays
+    pending with no land tapped, and the same rows are asked again in a
+    fresh request. An unpayable answer to that second request goes on to
+    payment, which rolls the cast back as any failed payment does, so an
+    automated answerer that repeats itself cannot loop.
+  - Owner: `DeferredCastCostPlanMaterializer.payableChoices`, `DeferredCastWindowRuntime.admitHybrid`, `DeferredCastCostInteractionHandler.onCastingTimeOptions`
+- **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), unpayable alternative-cost branches
+  - Contract: open; whether a `ChooseOrCost` row lists a branch the player
+    cannot pay is unknown.
+  - Leyline: lists only the branches Forge can pay now; with one payable
+    branch, the row holds that branch alone.
+  - Owner: `DeferredCastCostPlanMaterializer`
 - **`compat`** — [Value of X](prompts/CastingTimeOptionsReq.md#families)
   - Contract: the value of X is a `ChooseX` row with `numericInputReq` in a
     `CastingTimeOptionsReq` with prompt `51`.

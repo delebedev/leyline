@@ -96,7 +96,9 @@ class PhyrexianManaCostInteractionTest :
         ) {
             val request = after { castFromGraveyard("Lingering Souls").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             val mana = request.castingTimeOptionReqList.filter { it.hasSelectManaTypeReq() }
-            respondToManaTypeChoices(mana.map { it.ctoId to ManaColor.Black_afc9 })
+            // The unpayable answer is asked once more; the same answer again goes on to payment.
+            val again = after { respondToManaTypeChoices(mana.map { it.ctoId to ManaColor.Black_afc9 }) }.expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(again.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 })
             assertSoftly {
                 human.life shouldBe 20
                 human.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContain "Lingering Souls"
@@ -117,7 +119,12 @@ class PhyrexianManaCostInteractionTest :
             ) {
                 val request = after { castFromGraveyard("Cling to Dust").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
                 val mana = request.castingTimeOptionReqList.filter { it.hasSelectManaTypeReq() }
-                respondToManaTypeChoices(mana.map { it.ctoId to color })
+                val answered = after { respondToManaTypeChoices(mana.map { it.ctoId to color }) }
+                if (color == ManaColor.Black_afc9) {
+                    // Unpayable: asked once more, and the same answer again goes on to payment.
+                    val again = answered.expectOneCastingTimeOptionsReq()
+                    respondToManaTypeChoices(again.castingTimeOptionReqList.map { it.ctoId to color })
+                }
                 selectTargets(listOf(bridge.instanceId(ai.getZone(ZoneType.Graveyard).cards.first())))
                 if (color == ManaColor.Phyrexian_afc9) {
                     val cost = allMessages.last { it.hasPayCostsReq() }.payCostsReq

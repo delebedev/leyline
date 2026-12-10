@@ -426,3 +426,7 @@ Security Rhox
 Icehide Troll
 Thought-Knot Seer
 Gitaxian Probe
+# A pay-or-other additional-cost choice, Phyrexian hybrid symbols, and two-generic hybrid symbols.
+Titania, Rugged Rumbler
+Dismember
+Spectral Procession

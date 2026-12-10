@@ -12,8 +12,11 @@ import forge.game.cost.CostSacrifice
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCostInterface
+import forge.game.mana.ManaCostBeingPaid
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
+import leyline.bridge.ActionAvailability
+import leyline.bridge.ActionManaCosts
 import leyline.bridge.AdditionalCostChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
 import leyline.bridge.handoff.GameActionBridge
@@ -106,7 +109,8 @@ internal object DeferredCastCostPlanMaterializer {
             }
 
         val childSelections = linkedMapOf<Long, RuntimeActionSelection>()
-        // Only the submitted way's options: another permission or alternative cost is another offer.
+        // Only the submitted way's options: another permission or alternative cost is another offer. Each option is its
+        // own spell ability, and only those Forge can pay now are offered.
         val promptOptions =
             if (hasAdditionalCostChoice(card)) AdditionalCostChoices.promptOptions(ability, offer.castCandidates) else emptyList()
         val alternateChoices =
@@ -114,7 +118,7 @@ internal object DeferredCastCostPlanMaterializer {
                 offer.castCandidates
                     .mapIndexed { index, alternateAbility -> index to alternateAbility }
                     .filter { (_, alternateAbility) ->
-                        promptOptions.any { it === alternateAbility } && hasUsableAlternateCost(alternateAbility)
+                        promptOptions.any { it === alternateAbility } && ActionAvailability.canExecute(alternateAbility, player)
                     }.map { (index, alternateAbility) ->
                         val token = nextToken()
                         childSelections[token] =
@@ -173,16 +177,53 @@ internal object DeferredCastCostPlanMaterializer {
                     baseCost?.takeIf { it.manaChoices(lifeForBlack).size == paymentColors.size } ?: effectiveCost
                 }
             val promptChoices = promptCost.manaChoices(lifeForBlack)
+            val promptColors = promptChoices.map { it.first }
+            val alternatives = promptChoices.map { it.second }
             DeferredCastCostPlan.hybrid(
-                promptChoices.map { it.first },
+                promptColors,
                 paymentColors,
                 promptCost.toManaRequirementSpecs(lifeForBlack),
-                promptChoices.map { it.second },
+                alternatives,
+                payableChoices(ability, player, effectiveCost, promptColors, alternatives, paymentColors, lifeForBlack),
             )
         } else {
             null
         }
     }
+
+    /**
+     * Every answer to the rows, in payment order, whose cost Forge can pay now: the life it pays and the mana left over.
+     * One symbol's answer can decide whether another's is payable, so whole combinations are checked, each distinct
+     * leftover cost once; null past [MAX_CHECKED_ROWS] rows. Runs for each offer a window publishes.
+     */
+    private fun payableChoices(
+        ability: SpellAbility,
+        player: forge.game.player.Player,
+        cost: ManaCost,
+        promptColors: List<ManaColor>,
+        alternatives: List<ManaColor>,
+        paymentColors: List<ManaColor>,
+        lifeForBlack: Boolean,
+    ): Set<List<ManaColor>>? {
+        if (promptColors.size > MAX_CHECKED_ROWS) return null
+        val answers =
+            promptColors.indices.fold(listOf(emptyList<ManaColor>())) { partial, index ->
+                partial.flatMap { prefix -> listOf(promptColors[index], alternatives[index]).distinct().map { prefix + it } }
+            }
+        val payable = mutableMapOf<Pair<String, Int>, Boolean>()
+        return answers
+            .map { HybridManaChoices.inPaymentOrder(it, promptColors, paymentColors) }
+            .filterTo(linkedSetOf()) { choices ->
+                val toPay = ManaCostBeingPaid(cost)
+                val life = HybridManaChoices.apply(toPay, choices, lifeForBlack).amount
+                payable.getOrPut(toPay.toManaCost().toString() to life) {
+                    (life == 0 || player.canPayLife(life, false, ability)) &&
+                        (toPay.isPaid || ActionManaCosts.canPayWithManaOnly(toPay, ability, player))
+                }
+            }
+    }
+
+    private const val MAX_CHECKED_ROWS = 6
 
     private val binaryKeywordCostNames = setOf(Keyword.OFFSPRING, Keyword.CASUALTY, Keyword.CONSPIRE)
 
@@ -225,15 +266,6 @@ internal object DeferredCastCostPlanMaterializer {
             parts.any { it.contains("Exile") } -> DeferredCastCostPlan.AdditionalCostKind.Exile
             else -> DeferredCastCostPlan.AdditionalCostKind.Unsupported
         }
-    }
-
-    private fun hasUsableAlternateCost(ability: SpellAbility): Boolean {
-        val player = ability.activatingPlayer ?: return false
-        return ability.payCosts
-            ?.costParts
-            ?.filterIsInstance<CostBlight>()
-            ?.all { it.canPay(ability, player, false) }
-            ?: true
     }
 
     private fun manaChoice(
