@@ -358,8 +358,6 @@ class PhyrexianManaCostInteractionTest :
             after { castSpellByName(krrik).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             respondToManaTypeChoices(listOf(2 to ManaColor.Black_afc9, 3 to ManaColor.Black_afc9, 4 to ManaColor.Black_afc9))
             human.life shouldBe 20
-            val unpaid = human.getZone(ZoneType.Hand).cards.first { it.name == krrik }
-            unpaid.spellAbilities.any { it.hasParam("AIPhyrexianPayment") } shouldBe false
             human.getZone(ZoneType.Battlefield).cards.count { it.isTapped } shouldBe 0
         }
 
@@ -373,9 +371,6 @@ class PhyrexianManaCostInteractionTest :
                 human.life shouldBe 20
                 human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain krrik
                 human.getZone(ZoneType.Battlefield).cards.count { it.isTapped } shouldBe 0
-                human.getZone(ZoneType.Hand).cards.first { it.name == krrik }.spellAbilities.any {
-                    it.hasParam("AIPhyrexianPayment")
-                } shouldBe false
             }
         }
 

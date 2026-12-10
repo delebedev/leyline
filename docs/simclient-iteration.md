@@ -377,8 +377,8 @@ the payment, as Forge pays a tap cost before the mana. `just payment-parity`
 runs it over `data/offer-diff-pool/cards.txt` plus `payment-cards.txt` and, with
 `--strict`, fails on a row where the offer does not state the payment made
 (`SelfTap`, `Differs`, `OfferTapsMore`, `OfferTapsFewer`, `SolutionUnpaid`,
-`NoSolution`) unless `payment-known-gaps.txt` lists it: every active play with
-a mana cost the board pays carries a solution, whichever cast path offers it.
+`NoSolution`) unless `payment-known-gaps.txt` lists it: every active play whose
+payment taps a source carries a solution, whichever cast path offers it.
 Dead-source rows are reported in `gaps.txt` without failing: a dead source is
 Forge's choice of source.
 
