@@ -192,8 +192,9 @@ private class DecklistReader {
     }
 
     /**
-     * Move the cards after the one blank line of an MTGO export to the sideboard: no header, tag,
-     * `SB:` prefix or CSV row anywhere, at least 60 cards before the break and at most 15 after it.
+     * Move the cards after the one blank line of an MTGO export to the sideboard: no header line
+     * (section, category, `Name` or metadata), section tag, `SB:` prefix or CSV row anywhere, at
+     * least 60 cards before the break and at most 15 after it.
      * Other blank lines separate card-type groups of the main deck and are ignored.
      */
     fun finish() {
@@ -245,10 +246,11 @@ private fun DecklistSection.isCommandBlock() = this == DecklistSection.Commander
  * exports that group the main deck by type list it right after the commander.
  * `Maybeboard` entries are syntax-checked but excluded.
  *
- * A list with no section header, category header, section tag, `SB:` prefix or CSV row
- * whose cards break at exactly one blank line, with at least 60 cards before it and at most
- * 15 after it, is an MTGO export: the cards after the blank line are the sideboard. In any
- * other list blank lines do not change the section.
+ * A list with no header line (section, category, `Name` or metadata), section tag, `SB:` prefix
+ * or CSV row whose cards break at exactly one blank line (a run of blank lines counts as one),
+ * with at least 60 cards before it and at most 15 after it, is an MTGO export: the cards
+ * after the blank line are the sideboard. In any other list blank lines do not change the
+ * section.
  *
  * Metadata is skipped: a Forge `.dck` `[metadata]` block of `Key=Value` lines,
  * an `About` block, and `Name <deck name>` lines. Forge `.dck` card lines
