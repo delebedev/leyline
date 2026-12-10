@@ -121,7 +121,109 @@ class ActionManaCostsBoardTest :
             }
         }
 
-        test("two-generic hybrid fallback cannot omit an ordinary hybrid requirement") {
+        test("Gilded Lotus pays a hybrid symbol on a board leaning to another colour") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Boros Recruit", player, ZoneType.Hand)
+                    addCard("Llanowar Elves", player, ZoneType.Hand)
+                    addCard("Gilded Lotus", player, ZoneType.Battlefield)
+                    repeat(2) { addCard("Grizzly Bears", player, ZoneType.Battlefield) }
+                }
+            val spell =
+                board.human.hand
+                    .card("Boros Recruit")
+                    .firstSpellAbility
+
+            ActionAvailability.affordability(spell, board.human) shouldBe Affordability.Affordable
+        }
+
+        test("convoke with Gilded Lotus and a creature is affordable") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Appeal to Eirdu", player, ZoneType.Hand)
+                    addCard("Gilded Lotus", player, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", player, ZoneType.Battlefield)
+                }
+            val spell =
+                board.human.hand
+                    .card("Appeal to Eirdu")
+                    .firstSpellAbility
+
+            ActionAvailability.affordability(spell, board.human) shouldBe Affordability.Affordable
+        }
+
+        for ((creature, payable) in listOf("Savannah Lions" to true, "Grizzly Bears" to false)) {
+            test("convoke pays the white symbol of Conclave Tribunal with $creature: $payable") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Conclave Tribunal", player, ZoneType.Hand)
+                        repeat(3) { addCard("Forest", player, ZoneType.Battlefield) }
+                        addCard(creature, player, ZoneType.Battlefield)
+                    }
+                val spell =
+                    board.human.hand
+                        .card("Conclave Tribunal")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+
+                ActionAvailability.canPayMana(spell, board.human) shouldBe payable
+            }
+        }
+
+        for ((islands, payable) in listOf(2 to true, 1 to false)) {
+            test("improvise pays Reverse Engineer with $islands Islands and four artifacts: $payable") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Reverse Engineer", player, ZoneType.Hand)
+                        repeat(islands) { addCard("Island", player, ZoneType.Battlefield) }
+                        repeat(4) { addCard("Ornithopter", player, ZoneType.Battlefield) }
+                    }
+                val spell =
+                    board.human.hand
+                        .card("Reverse Engineer")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+
+                ActionAvailability.canPayMana(spell, board.human) shouldBe payable
+            }
+        }
+
+        for ((artifacts, payable) in listOf(listOf("Memnite") to false, listOf("Memnite", "Ornithopter") to true)) {
+            test("Gilded Lotus pays Arc Reactor's improvise or its mana, not both, with ${artifacts.joinToString()}: $payable") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Arc Reactor", player, ZoneType.Hand)
+                        addCard("Gilded Lotus", player, ZoneType.Battlefield)
+                        artifacts.forEach { addCard(it, player, ZoneType.Battlefield) }
+                    }
+                val spell =
+                    board.human.hand
+                        .card("Arc Reactor")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+
+                ActionAvailability.canPayMana(spell, board.human) shouldBe payable
+            }
+        }
+
+        for ((mountains, payable) in listOf(6 to true, 5 to false)) {
+            test("Spectral Procession with $mountains Mountains pays each {2/W} with two generic: $payable") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Spectral Procession", player, ZoneType.Hand)
+                        repeat(mountains) { addCard("Mountain", player, ZoneType.Battlefield) }
+                    }
+                val spell =
+                    board.human.hand
+                        .card("Spectral Procession")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+
+                ActionManaCosts.canPayManaCost(spell, board.human) shouldBe payable
+            }
+        }
+
+        test("a two-generic hybrid cost still needs its ordinary hybrid symbol") {
             val board =
                 startWithBoard { _, player, _ ->
                     addCard("Standing Troops", player, ZoneType.Hand)

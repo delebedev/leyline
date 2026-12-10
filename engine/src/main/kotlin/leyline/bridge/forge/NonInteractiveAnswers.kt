@@ -1,10 +1,12 @@
 package leyline.bridge.forge
 
+import forge.ai.ComputerUtilMana
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCollectionView
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.NonInteractiveScope.Policy
 import leyline.bridge.coord.ConvokeShardAssigner
@@ -24,6 +26,7 @@ import leyline.bridge.coord.ConvokeShardAssigner
 internal object NonInteractiveAnswers {
     fun cardsForConvokeOrImprovise(
         policy: Policy,
+        player: Player,
         manaCost: ManaCost,
         untappedCards: CardCollectionView,
         artifacts: Boolean,
@@ -31,15 +34,21 @@ internal object NonInteractiveAnswers {
     ): Map<Card, ManaCostShard> =
         when (policy) {
             Policy.QUIET -> emptyMap()
-            Policy.BEST_EFFORT ->
+            Policy.BEST_EFFORT -> {
+                // Forge's test payment does not tap the cards chosen here, so a chosen mana source
+                // would pay twice: once tapped for the reduction and once for its mana. Forge's own AI
+                // answer leaves mana sources out for the same reason.
+                val sources = ComputerUtilMana.getAvailableManaSources(player, true).toSet()
+                val candidates = untappedCards.filterNot { it in sources }
                 if (artifacts) {
                     val cap = minOf(manaCost.genericCost, maxReduction ?: Int.MAX_VALUE)
-                    untappedCards.take(cap).associateWith { ManaCostShard.GENERIC }
+                    candidates.take(cap).associateWith { ManaCostShard.GENERIC }
                 } else {
                     ConvokeShardAssigner
-                        .assign(untappedCards.toList(), ConvokeShardAssigner.costCounts(manaCost)) { it.color }
+                        .assign(candidates, ConvokeShardAssigner.costCounts(manaCost)) { it.color }
                         .toMap()
                 }
+            }
         }
 
     fun cardsToDelve(
