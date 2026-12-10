@@ -3,6 +3,7 @@ package leyline.mechanics.convoke
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.should
@@ -328,7 +329,102 @@ class ConvokeLifecycleTest :
 
             human.battlefield.iid("Hogaak, Arisen Necropolis") shouldBeGreaterThan 0
         }
+
+        session(
+            "Lands pay the rest of a convoked cost through their mana abilities",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val forests =
+                human
+                    .getZone(
+                        forge.game.zone.ZoneType.Battlefield,
+                    ).cards
+                    .filter { it.name == "Forest" }
+                    .map { bridge.instanceId(it) }
+            val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
+            val initial = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            initial.manaAbilityIds() shouldContainExactlyInAnyOrder forests
+            assertConvokePaymentActions(initial, creatures.take(2))
+
+            creatures.dropLast(1).forEach { respondToMakePayment(it) }
+            val rest = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq()
+            assertSoftly {
+                rest.manaCostList.single().count shouldBe 2
+                rest.manaAbilityIds() shouldContainExactlyInAnyOrder forests
+                rest.autoTapActionsReq.autoTapSolutionsList
+                    .single()
+                    .autoTapActionsList
+                    .map { it.instanceId } shouldContainExactlyInAnyOrder
+                    forests
+            }
+
+            val forestAction = rest.paymentActions.actionsList.first { it.instanceId == forests.first() }
+            val last = after { respondToActivateMana(forestAction.instanceId, forestAction.abilityGrpId) }.expectOnePayCostsReq()
+            last.manaCostList.single().count shouldBe 1
+            val lastForest = last.paymentActions.actionsList.single { it.actionType == ActionType.ActivateMana }
+            respondToActivateMana(lastForest.instanceId, lastForest.abilityGrpId)
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0
+            (creatures + forests)
+                .all { iid ->
+                    human
+                        .getZone(forge.game.zone.ZoneType.Battlefield)
+                        .cards
+                        .single {
+                            bridge.instanceId(it) ==
+                                iid
+                        }.isTapped
+                }.shouldBeTrue()
+        }
+
+        session(
+            "Auto-pay finishes a convoked cost with the lands",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Venerated Loxodon
+                humanbattlefield=Forest;Forest;Emmara, Soul of the Accord;Llanowar Elves;Savannah Lions
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
+            after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            creatures.forEach { respondToMakePayment(it) }
+            respondToAutoTap()
+            passUntilResolved(maxPasses = 8)
+
+            human.battlefield.iid("Venerated Loxodon") shouldBeGreaterThan 0
+            human
+                .getZone(forge.game.zone.ZoneType.Battlefield)
+                .cards
+            human
+                .getZone(forge.game.zone.ZoneType.Battlefield)
+                .cards
+                .filter { it.name == "Forest" }
+                .all { it.isTapped }
+                .shouldBeTrue()
+        }
     })
+
+private fun PayCostsReq.manaAbilityIds(): List<Int> =
+    paymentActions.actionsList.filter { it.actionType == ActionType.ActivateMana }.map { it.instanceId }
 
 private fun assertConvokePaymentActions(
     payCosts: PayCostsReq,

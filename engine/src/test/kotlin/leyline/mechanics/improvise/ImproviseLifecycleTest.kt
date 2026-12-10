@@ -54,10 +54,9 @@ class ImproviseLifecycleTest :
             castAction should haveManaCost(generic = 4, blue = 1)
 
             val initialPayCosts = after { castSpellByName("Ironheart, Clever Champion").shouldBeTrue() }.expectOnePayCostsReq()
-            initialPayCosts.paymentActions.actionsList
-                .map { it.instanceId }
-                .toSet() shouldBe artifactIids.toSet()
-            initialPayCosts.paymentActions.actionsList.forEach { action ->
+            val improviseActions = initialPayCosts.paymentActions.actionsList.filter { it.actionType == ActionType.MakePayment }
+            improviseActions.map { it.instanceId }.toSet() shouldBe artifactIids.toSet()
+            improviseActions.forEach { action ->
                 val mana =
                     action.manaPaymentOptionsList
                         .single()

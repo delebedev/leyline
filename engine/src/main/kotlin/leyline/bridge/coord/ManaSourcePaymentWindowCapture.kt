@@ -1,18 +1,29 @@
 package leyline.bridge.coord
 
 import forge.ai.ComputerUtilMana
+import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.card.Card
+import forge.game.mana.Mana
+import forge.game.mana.ManaCostBeingPaid
+import forge.game.spellability.SpellAbility
+import forge.game.zone.ZoneType
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
 import leyline.bridge.handoff.ManaSourcePaymentKind
+import leyline.bridge.handoff.ManaSourcePaymentManaAbilityValue
 import leyline.bridge.handoff.ManaSourcePaymentSelectionValue
 import leyline.bridge.handoff.ManaSourcePaymentWindowValue
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ManaCostText
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.ActionAutoTapSupport
+import leyline.game.mapping.ActionBuildContext
+import leyline.game.mapping.ActivatedActionEmitter
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Engine-thread freezing and immutable re-planning for iterative mana-source payments. */
@@ -27,6 +38,7 @@ internal class ManaSourcePaymentWindowCapture(
     fun initial(
         request: PromptRequest,
         candidateHandles: List<Card>,
+        payingAbility: SpellAbility?,
     ): Initial {
         val route = request.route as? ResolvedPromptRoute.PayCosts ?: error("Mana-source payment requires a PayCosts route")
         val kind = route.descriptor.manaSourcePayment ?: error("PayCosts route is not an iterative mana-source payment")
@@ -62,6 +74,7 @@ internal class ManaSourcePaymentWindowCapture(
                 costString = request.waterbendCostString,
                 defaultOptionIndex = request.defaultIndex,
                 maxSelection = request.max,
+                payingAbility = payingAbility,
             )
         return Initial(value, handlesByOption)
     }
@@ -70,6 +83,7 @@ internal class ManaSourcePaymentWindowCapture(
         prior: ManaSourcePaymentWindowValue,
         handlesByOption: Map<Int, Card>,
         selectedOptions: List<Int>,
+        payingAbility: SpellAbility?,
     ): ManaSourcePaymentWindowValue {
         val byOption = prior.candidates.associateBy { it.originalOptionIndex }
         val additions =
@@ -78,7 +92,7 @@ internal class ManaSourcePaymentWindowCapture(
                 ManaSourcePaymentSelectionValue(option, candidate.forgeCardId, candidate.paymentColor, candidate.costColors)
             }
         val nextSelections = prior.selections + additions
-        val nextManaCost = reduceManaCost(prior.kind, prior.manaCost, additions)
+        val nextManaCost = reduceManaCost(prior.kind, prior.costBeforePool, additions)
         return buildValue(
             kind = prior.kind,
             handlesByOption = handlesByOption.filterKeys { option -> nextSelections.none { it.originalOptionIndex == option } },
@@ -87,12 +101,34 @@ internal class ManaSourcePaymentWindowCapture(
             source = prior.sourceForgeCardId,
             sourceGrpId = prior.sourceGrpId,
             sourceAbilityGrpId = prior.sourceAbilityGrpId,
-            costString = ManaCostText.clientText(shardCounts(nextManaCost)).takeIf { it.isNotEmpty() },
+            costString = prior.costString,
             defaultOptionIndex = prior.defaultOptionIndex,
             maxSelection = prior.maxSelection,
+            payingAbility = payingAbility,
         )
     }
 
+    /** The same window after the player's mana abilities changed the board or the mana pool. */
+    fun refresh(
+        prior: ManaSourcePaymentWindowValue,
+        handlesByOption: Map<Int, Card>,
+        payingAbility: SpellAbility?,
+    ): ManaSourcePaymentWindowValue =
+        buildValue(
+            kind = prior.kind,
+            handlesByOption = handlesByOption.filterKeys { option -> prior.selections.none { it.originalOptionIndex == option } },
+            selected = prior.selections,
+            manaCost = prior.costBeforePool,
+            source = prior.sourceForgeCardId,
+            sourceGrpId = prior.sourceGrpId,
+            sourceAbilityGrpId = prior.sourceAbilityGrpId,
+            costString = prior.costString,
+            defaultOptionIndex = prior.defaultOptionIndex,
+            maxSelection = prior.maxSelection,
+            payingAbility = payingAbility,
+        )
+
+    @Suppress("LongParameterList") // one field per window value it builds
     private fun buildValue(
         kind: ManaSourcePaymentKind,
         handlesByOption: Map<Int, Card>,
@@ -104,8 +140,12 @@ internal class ManaSourcePaymentWindowCapture(
         costString: String?,
         defaultOptionIndex: Int,
         maxSelection: Int,
+        payingAbility: SpellAbility?,
     ): ManaSourcePaymentWindowValue {
-        val cost = ManaColorMapping.manaCostOf(shardCounts(manaCost))
+        val manaPayment = payingAbility?.takeIf { kind != ManaSourcePaymentKind.Waterbend }
+        val costBeforePool = ManaColorMapping.manaCostOf(shardCounts(manaCost))
+        val cost = manaPayment?.let { afterFloatingMana(costBeforePool, it) } ?: costBeforePool
+        val displayedCost = if (cost === costBeforePool) manaCost else wireCost(cost)
         // Forge picks what each creature pays, as it does for the payment itself.
         val convokeShards =
             if (kind == ManaSourcePaymentKind.Convoke) {
@@ -144,18 +184,104 @@ internal class ManaSourcePaymentWindowCapture(
                     costColors = ManaColorMapping.requirementColors(shard),
                 )
             }
+        val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
+        val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         return ManaSourcePaymentWindowValue(
             kind = kind,
             candidates = candidates,
             selections = selected,
-            manaCost = manaCost,
+            manaCost = displayedCost,
             sourceForgeCardId = source,
             sourceGrpId = sourceGrpId,
             sourceAbilityGrpId = sourceAbilityGrpId,
-            costString = costString,
+            costString =
+                if (selected.isEmpty() && cost === costBeforePool) {
+                    costString
+                } else {
+                    ManaCostText.clientText(shardCounts(displayedCost)).takeIf { it.isNotEmpty() }
+                },
             defaultOptionIndex = defaultOptionIndex,
             maxSelection = maxSelection,
+            costBeforePool = manaCost,
+            manaAbilities = manaPayment?.let { manaAbilities(it, paymentSourceIds + listOfNotNull(source)) }.orEmpty(),
+            autoTapSolution =
+                manaPayment
+                    ?.takeIf { !cost.isNoCost }
+                    ?.let { autoTapSolution(it, costBeforePool, selectedIds) },
         )
+    }
+
+    /** What is left of [cost] after the floating mana Forge would spend on it. */
+    private fun afterFloatingMana(
+        cost: ManaCost,
+        ability: SpellAbility,
+    ): ManaCost {
+        val pool = ability.activatingPlayer?.manaPool ?: return cost
+        if (pool.isEmpty || cost.isNoCost) return cost
+        val toPay = ManaCostBeingPaid(cost)
+        val spent = mutableListOf<Mana>()
+        // Test payment: Forge refunds a full payment itself and leaves a partial one to the caller.
+        if (!pool.payManaCostFromPool(toPay, ability, true, spent)) pool.refundMana(spent)
+        return toPay.toManaCost()
+    }
+
+    private fun wireCost(cost: ManaCost): List<Pair<List<ManaColor>, Int>> =
+        ManaColorMapping.paymentShardCounts(cost).map { (shard, count) -> ManaColorMapping.requirementColors(shard) to count }
+
+    /** The player's untapped mana sources that are not payment candidates, as `Activate_Mana` actions. */
+    private fun manaAbilities(
+        ability: SpellAbility,
+        excluded: Set<ForgeCardId>,
+    ): List<ManaSourcePaymentManaAbilityValue> {
+        val player = ability.activatingPlayer ?: return emptyList()
+        val bridge = owner.bridge
+        val identities = bridge.projectionStateSnapshot().identities.forgeIdToInstanceId
+        return player
+            .getCardsIn(ZoneType.Battlefield)
+            .filter { !it.isTapped && ForgeCardId(it.id) !in excluded }
+            .flatMap { card ->
+                val instanceId = identities[ForgeCardId(card.id)]?.value ?: return@flatMap emptyList()
+                val grpId = bridge.resolveGrpId(card, instanceId)
+                ActivatedActionEmitter
+                    .buildActivateManaActions(
+                        card,
+                        instanceId,
+                        grpId,
+                        { bridge.cardRepository.findByGrpId(grpId) },
+                        { c, d -> bridge.abilityRegistryFor(c, d) },
+                    ).map { ManaSourcePaymentManaAbilityValue(ForgeCardId(card.id), it.action) }
+            }
+    }
+
+    /**
+     * Forge's plan for paying [cost] with mana, floating mana first. A plan that taps a card the
+     * player already chose to tap for this cost is no plan: those cards are still untapped in Forge.
+     */
+    private fun autoTapSolution(
+        ability: SpellAbility,
+        cost: ManaCost,
+        selected: Set<ForgeCardId>,
+    ): AutoTapSolution? {
+        val player = ability.activatingPlayer ?: return null
+        val bridge = owner.bridge
+        val context =
+            ActionBuildContext(
+                player = player,
+                idResolver = bridge::getOrAllocInstanceId,
+                grpIdResolver = { c -> GrpId(bridge.resolveGrpId(c, bridge.instanceId(c))) },
+                cardDataLookup = { bridge.cardRepository.findByGrpId(it.value) },
+                abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
+            )
+        val selectedInstanceIds =
+            selected.mapNotNull {
+                bridge
+                    .projectionStateSnapshot()
+                    .identities.forgeIdToInstanceId[it]
+                    ?.value
+            }
+        return ActionAutoTapSupport
+            .build(ability, cost, context)
+            ?.takeIf { solution -> solution.autoTapActionsList.none { it.instanceId in selectedInstanceIds } }
     }
 
     private fun reduceManaCost(

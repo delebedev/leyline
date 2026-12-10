@@ -257,6 +257,8 @@ interface ActionReceiver {
 
     fun onEffectCost(greMsg: ClientToGREMessage) {}
 
+    fun onAutoTapActions(greMsg: ClientToGREMessage) {}
+
     fun onCancelAction(greMsg: ClientToGREMessage) {}
 
     fun onCastingTimeOptions(greMsg: ClientToGREMessage) {}

@@ -381,6 +381,7 @@ class InteractivePromptBridge(
     fun requestManaSourcePayment(
         request: PromptRequest,
         candidateHandles: List<Card>,
+        payingAbility: SpellAbility? = null,
     ): ManaSourcePaymentResult {
         val route = request.route as? ResolvedPromptRoute.PayCosts
         val runtime = runtimeBindings.manaSourcePayment
@@ -392,7 +393,7 @@ class InteractivePromptBridge(
         }
 
         return try {
-            val result = runtime.awaitPayment(request, candidateHandles, timeoutMs)
+            val result = runtime.awaitPayment(request, candidateHandles, timeoutMs, payingAbility)
             record(request, PromptCallStatus.RESPONDED, result)
             prioritySignal?.markPromptResolved()
             result

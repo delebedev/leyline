@@ -140,6 +140,15 @@ class TargetingHandler(
     internal fun tryHandlePayCostsPerformAction(greMsg: ClientToGREMessage): HandlerResult =
         manaSourcePaymentHandler.tryHandlePerformAction(greMsg)
 
+    /** PerformAutoTapActionsResp: the client's auto-pay button in a native mana-payment UI. */
+    internal fun onAutoTapActions(greMsg: ClientToGREMessage): HandlerResult {
+        val payment = manaSourcePaymentHandler.tryHandleAutoTap(greMsg)
+        if (payment != HandlerResult.NotHandled) return payment
+        log.warn("TargetingHandler: PerformAutoTapActionsResp did not match a coordinator-owned window")
+        DevCheck.failOnAutoPass { "PerformAutoTapActionsResp but no coordinator-owned window" }
+        return HandlerResult.NotHandled
+    }
+
     /**
      * Handle CancelActionReq: player backed out of targeting (cancel spell cast).
      *

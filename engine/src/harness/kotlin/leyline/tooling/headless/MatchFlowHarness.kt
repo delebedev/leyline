@@ -1700,6 +1700,22 @@ class MatchFlowHarness(
         if (repeatInManaSelection) addManaSelections(ManaSelection.newBuilder().setInstanceId(instanceId))
     }
 
+    /** Activates [instanceId]'s mana ability [abilityGrpId] in the open payment, as a client does for a land. */
+    fun respondToActivateMana(
+        instanceId: Int,
+        abilityGrpId: Int,
+    ) = sendPaymentAction {
+        actionType = ActionType.ActivateMana
+        this.instanceId = instanceId
+        this.abilityGrpId = abilityGrpId
+    }
+
+    /** Presses the client's auto-pay in the open payment: the server pays the rest. */
+    fun respondToAutoTap() {
+        send(submitWithGsId(autoTapActionsResp().toBuilder().setGameStateId(latestPromptGsId()).build()))
+        drainSink()
+    }
+
     /** Finishes the open payment with the sources clicked so far. */
     fun respondToPaymentDone() = sendPaymentAction { actionType = ActionType.Pass }
 
