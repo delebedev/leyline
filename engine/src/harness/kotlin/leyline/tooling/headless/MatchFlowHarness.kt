@@ -1700,14 +1700,19 @@ class MatchFlowHarness(
         if (repeatInManaSelection) addManaSelections(ManaSelection.newBuilder().setInstanceId(instanceId))
     }
 
-    /** Activates [instanceId]'s mana ability [abilityGrpId] in the open payment, as a client does for a land. */
+    /**
+     * Activates [offer], an `Activate_Mana` action of the open payment, as a client does for a land. [selectedColor]
+     * keeps only the payment option that makes that colour, as the client does when the player picks one.
+     */
     fun respondToActivateMana(
-        instanceId: Int,
-        abilityGrpId: Int,
+        offer: Action,
+        selectedColor: ManaColor? = null,
     ) = sendPaymentAction {
-        actionType = ActionType.ActivateMana
-        this.instanceId = instanceId
-        this.abilityGrpId = abilityGrpId
+        mergeFrom(offer)
+        if (selectedColor != null) {
+            val option = offer.manaPaymentOptionsList.single { option -> option.manaList.any { it.color == selectedColor } }
+            clearManaPaymentOptions().addManaPaymentOptions(option)
+        }
     }
 
     /** Presses the client's auto-pay in the open payment: the server pays the rest. */

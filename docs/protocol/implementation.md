@@ -1036,8 +1036,9 @@ grouped by family, then by entity.
     [ADR 0007](../decisions/0007-displayed-cost-and-controller-contexts.md)).
     It sends the mana family only for convoke, improvise and waterbend, as
     `Make_Payment` steps; convoke and improvise also offer the player's other
-    untapped mana sources as `Activate_Mana` steps. Forge activates the
-    chosen ability and its mana floats; the next request asks for what the
+    untapped mana sources as `Activate_Mana` steps, only abilities whose cost
+    is the source's own tap or mana. Forge activates the chosen ability with
+    the colour the player picked, and its mana floats; the next request asks for what the
     floating mana leaves, and floating mana that pays the rest ends the
     payment. Cancelling after an activation leaves the source tapped and its
     mana floating. When a mana payment fails, automatic or one of those

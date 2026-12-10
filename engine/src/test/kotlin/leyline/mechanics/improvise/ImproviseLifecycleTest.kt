@@ -56,6 +56,9 @@ class ImproviseLifecycleTest :
             val initialPayCosts = after { castSpellByName("Ironheart, Clever Champion").shouldBeTrue() }.expectOnePayCostsReq()
             val improviseActions = initialPayCosts.paymentActions.actionsList.filter { it.actionType == ActionType.MakePayment }
             improviseActions.map { it.instanceId }.toSet() shouldBe artifactIids.toSet()
+            initialPayCosts.paymentActions.actionsList
+                .filter { it.actionType == ActionType.ActivateMana }
+                .map { it.instanceId } shouldBe listOf(human.battlefield.iid("Island"))
             improviseActions.forEach { action ->
                 val mana =
                     action.manaPaymentOptionsList

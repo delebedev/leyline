@@ -19,7 +19,6 @@ import leyline.game.PlaybackTerminalFailure
 import leyline.game.PromptMaterializationDiagnostic
 import leyline.game.bundle.LogicalSequencePlanner
 import leyline.game.data.KeywordAbilityIds
-import leyline.game.mapping.ActivatedActionEmitter
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -52,6 +51,7 @@ internal class MatchManaSourcePaymentRuntime(
             val interactionId: String,
             val gameStateId: Int,
             val ability: ManaSourcePaymentManaAbilityValue,
+            val selectedColor: Byte?,
             override val reply: CompletableFuture<ManaSourcePaymentCommandReceipt> = CompletableFuture(),
         ) : Command
 
@@ -71,6 +71,7 @@ internal class MatchManaSourcePaymentRuntime(
         val interactionId: String,
         val handlesByOption: Map<Int, Card>,
         val payingAbility: SpellAbility?,
+        var manaAbilities: Map<ManaSourcePaymentManaAbilityValue, SpellAbility>,
         val exchange: InteractiveCommandExchange<Command, ManaSourcePaymentCommandReceipt>,
         var value: ManaSourcePaymentWindowValue,
         var published: PublishedManaSourcePaymentInteraction,
@@ -116,6 +117,7 @@ internal class MatchManaSourcePaymentRuntime(
                     interactionId = interactionId,
                     handlesByOption = initial.handlesByOption,
                     payingAbility = payingAbility,
+                    manaAbilities = initial.manaAbilities,
                     exchange =
                         InteractiveCommandExchange(
                             deadlineNanos = timeoutMs?.let { System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(it) },
@@ -184,6 +186,7 @@ internal class MatchManaSourcePaymentRuntime(
         gameStateId: Int,
         instanceId: Int,
         abilityGrpId: Int,
+        selectedColor: Byte?,
     ): ManaSourcePaymentCommandReceipt? {
         val command =
             synchronized(owner.feedLock) {
@@ -193,7 +196,7 @@ internal class MatchManaSourcePaymentRuntime(
                     pending.value.manaAbilities.firstOrNull {
                         it.action.instanceId == instanceId && (abilityGrpId == 0 || it.action.abilityGrpId == abilityGrpId)
                     } ?: return@synchronized null
-                Command.ActivateMana(interactionId, gameStateId, ability)
+                Command.ActivateMana(interactionId, gameStateId, ability, selectedColor)
             } ?: return null
         return submit(command)
     }
@@ -281,13 +284,15 @@ internal class MatchManaSourcePaymentRuntime(
                         capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility),
                     )
                 is Command.ActivateMana -> {
-                    val next = activateMana(pending, command.ability)
+                    val next = activateMana(pending, command)
                     // Floating mana that pays the whole rest ends the payment, as paying the last symbol does.
-                    if (next.manaCost.isEmpty()) return complete(pending, command, next, next.selections.map { it.originalOptionIndex })
+                    if (next.value.manaCost.isEmpty()) {
+                        return complete(pending, command, next.value, next.value.selections.map { it.originalOptionIndex })
+                    }
                     republish(pending, command, next)
                 }
                 is Command.Complete -> {
-                    val value = capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility)
+                    val value = capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility).value
                     return complete(pending, command, value, value.selections.map { it.originalOptionIndex })
                 }
                 is Command.Cancel ->
@@ -302,35 +307,24 @@ internal class MatchManaSourcePaymentRuntime(
         }
     }
 
-    /** Forge activates the mana ability; its mana floats until Forge pays the rest of the cost. */
+    /** Forge activates the offered mana ability; its mana floats until Forge pays the rest of the cost. */
     private fun activateMana(
         pending: Window,
-        ability: ManaSourcePaymentManaAbilityValue,
-    ): ManaSourcePaymentWindowValue {
-        val player = pending.payingAbility?.activatingPlayer ?: return pending.value
-        val card = owner.bridge.findCard(ability.forgeCardId) ?: return pending.value
-        val bridge = owner.bridge
-        val manaAbility =
-            ActivatedActionEmitter
-                .buildActivateManaActions(
-                    card,
-                    ability.action.instanceId,
-                    ability.action.grpId,
-                    { bridge.cardRepository.findByGrpId(ability.action.grpId) },
-                    { c, d -> bridge.abilityRegistryFor(c, d) },
-                ).firstOrNull { it.action.abilityGrpId == ability.action.abilityGrpId }
-                ?.ability
-                ?: return pending.value
-        SpellExecutor(player.game, player, bridge.promptBridge(owner.humanSeat))
-            .activateMana(ability.forgeCardId, offeredAbility = manaAbility)
-        return capture.refresh(pending.value, pending.handlesByOption, pending.payingAbility)
+        command: Command.ActivateMana,
+    ): ManaSourcePaymentWindowCapture.Built {
+        val player = checkNotNull(pending.payingAbility?.activatingPlayer) { "Mana abilities are offered only for a paying ability" }
+        val manaAbility = checkNotNull(pending.manaAbilities[command.ability]) { "Offered mana ability has no Forge ability" }
+        SpellExecutor(player.game, player, owner.bridge.promptBridge(owner.humanSeat))
+            .activateMana(command.ability.forgeCardId, selectedColor = command.selectedColor, offeredAbility = manaAbility)
+        return capture.select(pending.value, pending.handlesByOption, emptyList(), pending.payingAbility)
     }
 
     private fun republish(
         pending: Window,
         command: Command,
-        next: ManaSourcePaymentWindowValue,
+        built: ManaSourcePaymentWindowCapture.Built,
     ) {
+        val next = built.value
         lateinit var delivery: CommandDelivery
         publish(
             interactionId = pending.interactionId,
@@ -339,6 +333,7 @@ internal class MatchManaSourcePaymentRuntime(
         ) { publication ->
             check(window === pending && pending.exchange.inFlight === command)
             pending.value = next
+            pending.manaAbilities = built.manaAbilities
             pending.published = publication.published
             pending.cut = publication.cut
             pending.optionByInstanceId = publication.optionByInstanceId

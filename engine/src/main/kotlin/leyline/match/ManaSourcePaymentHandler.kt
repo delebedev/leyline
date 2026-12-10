@@ -1,6 +1,7 @@
 package leyline.match
 
 import leyline.DevCheck
+import leyline.bridge.coord.selectedManaColor
 import leyline.bridge.handoff.ManaSourcePaymentCommandReceipt
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -20,7 +21,13 @@ internal class ManaSourcePaymentHandler(
         actions.singleOrNull()?.takeIf { it.actionType == ActionType.ActivateMana }?.let { action ->
             val pending = runtime.current() ?: return HandlerResult.NotHandled
             return deliverOrWait(
-                runtime.activateMana(pending.interactionId, greMsg.gameStateId, action.instanceId, action.abilityGrpId),
+                runtime.activateMana(
+                    pending.interactionId,
+                    greMsg.gameStateId,
+                    action.instanceId,
+                    action.abilityGrpId,
+                    selectedManaColor(action),
+                ),
                 "mana ability",
             )
         }
