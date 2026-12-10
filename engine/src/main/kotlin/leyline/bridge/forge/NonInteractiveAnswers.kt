@@ -39,12 +39,15 @@ internal object NonInteractiveAnswers {
                 // Forge's test payment does not tap the cards chosen here, so a chosen mana source
                 // would pay twice: once tapped for the reduction and once for its mana. Forge's own AI
                 // answer leaves mana sources out for the same reason. A source whose mana this spell
-                // can't spend (Myr Reservoir) pays only by tapping for the reduction, so it stays.
+                // can't spend (Myr Reservoir) pays only by tapping for the reduction, so it stays. A mana
+                // ability can make its mana on a sub-ability (Victory Chimes chooses a player first), so
+                // every mana part counts.
                 val sources =
                     ComputerUtilMana
                         .getAvailableManaSources(player, true)
-                        .filter { source -> source.manaAbilities.any { it.manaPart.meetsManaRestrictions(sa) } }
-                        .toSet()
+                        .filter { source ->
+                            source.manaAbilities.any { ability -> ability.allManaParts.any { it.meetsManaRestrictions(sa) } }
+                        }.toSet()
                 val candidates = untappedCards.filterNot { it in sources }
                 if (artifacts) {
                     val cap = minOf(manaCost.genericCost, maxReduction ?: Int.MAX_VALUE)

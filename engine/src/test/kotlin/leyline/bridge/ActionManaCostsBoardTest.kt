@@ -205,6 +205,25 @@ class ActionManaCostsBoardTest :
             ActionAvailability.canPayMana(spell, board.human) shouldBe true
         }
 
+        for ((ornithopters, expected) in listOf(2 to Affordability.Affordable, 1 to Affordability.Unaffordable)) {
+            test("Victory Chimes, whose mana comes from a sub-ability, with $ornithopters Ornithopters: $expected for Reverse Engineer") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Reverse Engineer", player, ZoneType.Hand)
+                        repeat(2) { addCard("Island", player, ZoneType.Battlefield) }
+                        addCard("Victory Chimes", player, ZoneType.Battlefield)
+                        repeat(ornithopters) { addCard("Ornithopter", player, ZoneType.Battlefield) }
+                    }
+                val spell =
+                    board.human.hand
+                        .card("Reverse Engineer")
+                        .firstSpellAbility
+                spell.activatingPlayer = board.human
+
+                ActionAvailability.affordability(spell, board.human) shouldBe expected
+            }
+        }
+
         for ((artifacts, payable) in listOf(listOf("Memnite") to false, listOf("Memnite", "Ornithopter") to true)) {
             test("Gilded Lotus pays Arc Reactor's improvise or its mana, not both, with ${artifacts.joinToString()}: $payable") {
                 val board =
