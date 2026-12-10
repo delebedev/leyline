@@ -73,6 +73,28 @@ class AdditionalCostChoiceZoneCastTest :
             }
         }
 
+        session(
+            "with mana only for the base cost the choice holds only the discard",
+            puzzle = titaniaPuzzle("command", battlefield = "Forest;Forest;Forest"),
+        ) {
+            val option =
+                after { submitAction(titaniaCast(human.command)) }
+                    .expectOneCastingTimeOptionsReq()
+                    .castingTimeOptionReqList
+                    .single()
+            option.selectNReq.idsList shouldBe listOf(1)
+
+            respondToAlternateCost(option.ctoId, optionIndex = 1)
+            respondToSelectN(listOf(human.hand.iid("Grizzly Bears")))
+            passUntilResolved(maxPasses = 20)
+
+            assertSoftly {
+                human.battlefield.card(TITANIA).name shouldBe TITANIA
+                "Grizzly Bears" should beInGraveyardOf(human)
+                tappedForests() shouldBe 3
+            }
+        }
+
         for (zone in listOf("command", "hand")) {
             session("with no card to discard a $zone cast pays {2} without asking", puzzle = titaniaPuzzle(zone, hand = "")) {
                 val source = if (zone == "command") human.command else human.hand

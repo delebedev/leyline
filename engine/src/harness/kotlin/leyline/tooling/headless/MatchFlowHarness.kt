@@ -1687,6 +1687,27 @@ class MatchFlowHarness(
         submitAndAwaitClientResult(submitWithGsId(effectCostResp(selectedInstanceIds)), "cost response")
     }
 
+    /**
+     * Clicks [instanceId] as a payment source in the open payment, as a client does for a land, convoke creature or
+     * improvise artifact. [repeatInManaSelection] also names it in `manaSelections`, as some clients do.
+     */
+    fun respondToMakePayment(
+        instanceId: Int,
+        repeatInManaSelection: Boolean = false,
+    ) = sendPaymentAction {
+        actionType = ActionType.MakePayment
+        this.instanceId = instanceId
+        if (repeatInManaSelection) addManaSelections(ManaSelection.newBuilder().setInstanceId(instanceId))
+    }
+
+    /** Finishes the open payment with the sources clicked so far. */
+    fun respondToPaymentDone() = sendPaymentAction { actionType = ActionType.Pass }
+
+    private fun sendPaymentAction(block: Action.Builder.() -> Unit) {
+        send(submitWithGsId(performAction(block).toBuilder().setGameStateId(latestPromptGsId()).build()))
+        drainSink()
+    }
+
     fun respondToGatherCounters(gatherings: List<Pair<Int, Int>>) {
         submitPromptResponse(gatherCountersResp(gatherings), "counter response")
     }

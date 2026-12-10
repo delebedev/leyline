@@ -276,9 +276,11 @@ class DeferredCastCostPlanMaterializerTest :
         test("one-card native labels do not erase quantity restrictions or other costs") {
             val board =
                 startWithBoard { _, human, _ ->
+                    // Every cost tried below can be paid, so each stays an offered option.
                     addCard("Demand Answers", human, ZoneType.Hand)
                     addCard("Grizzly Bears", human, ZoneType.Hand)
-                    addCard("Ornithopter", human)
+                    addCard("Duress", human, ZoneType.Hand)
+                    repeat(2) { addCard("Ornithopter", human) }
                     repeat(2) { addCard("Mountain", human) }
                 }
             val card = board.human.hand.card("Demand Answers")

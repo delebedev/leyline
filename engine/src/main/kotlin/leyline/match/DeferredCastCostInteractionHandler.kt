@@ -98,6 +98,26 @@ internal class DeferredCastCostInteractionHandler(
                     HandlerResult.Resume
                 }
             }
+            is DeferredCastAdmission.UnpayableMana -> {
+                ctx.bridge.cutCoordinator.publishIllegalRequest(counters.seatId, greMsg, FailureReason.UnpayableCost)
+                val plan = deferredCast.deferredCostPlan(admission.receipt)
+                checkNotNull(plan) { "Deferred hybrid action plan unavailable" }
+                val (request, ctoIds) = manaPrompt(plan, admission.plan)
+                check(
+                    deferredCast.publishHybrid(
+                        admission.receipt,
+                        request,
+                        ctoIds,
+                        admission.plan,
+                        admission.optionalSelected,
+                        reasked = true,
+                    ),
+                ) {
+                    "Deferred hybrid action claim did not ask its mana choices again"
+                }
+                sink.sendPriorityState(ctx.bridge)
+                HandlerResult.Waiting
+            }
             is DeferredCastAdmission.Alternate -> {
                 bridgeAfterDeferredResponse()
                 HandlerResult.Resume

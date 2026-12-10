@@ -50,6 +50,13 @@ internal sealed interface DeferredCastAdmission {
         val optionalSelected: Boolean = false,
     ) : DeferredCastAdmission
 
+    /** The answers leave a cost the board cannot pay: refuse them and ask the same rows again. */
+    data class UnpayableMana(
+        val receipt: DeferredCastReceipt,
+        val plan: DeferredCastCostPlan.HybridManaPlan,
+        val optionalSelected: Boolean,
+    ) : DeferredCastAdmission
+
     data object Alternate : DeferredCastAdmission
 }
 
@@ -94,6 +101,7 @@ internal class DeferredCastWindowRuntime(
             val ctoIds: List<Int>,
             val plan: DeferredCastCostPlan.HybridManaPlan,
             val optionalSelected: Boolean,
+            val reasked: Boolean,
             override var adopted: Boolean = false,
         ) : Prompt
 
@@ -115,6 +123,7 @@ internal class DeferredCastWindowRuntime(
             val ctoIds: List<Int>,
             val plan: DeferredCastCostPlan.HybridManaPlan,
             val optionalSelected: Boolean,
+            val reasked: Boolean = false,
         ) : Publication
 
         data class Optional(
@@ -145,7 +154,9 @@ internal class DeferredCastWindowRuntime(
         request: CastingTimeOptionsReq,
         ctoIds: List<Int>,
         plan: DeferredCastCostPlan.HybridManaPlan,
-    ): Boolean = publishAdopted(receipt) { claim -> Publication.Hybrid(claim, request, ctoIds, plan, optionalSelected = true) }
+        optionalSelected: Boolean = true,
+        reasked: Boolean = false,
+    ): Boolean = publishAdopted(receipt) { claim -> Publication.Hybrid(claim, request, ctoIds, plan, optionalSelected, reasked) }
 
     fun publishOptional(
         claim: MatchActionWindowRuntime.ActionClaim,
@@ -335,8 +346,12 @@ internal class DeferredCastWindowRuntime(
         ) {
             return DeferredCastAdmission.Rejected(DeferredCastRejection.WrongOption)
         }
-        val choices = reorderHybridChoices(promptChoices, pending.plan.promptColors, pending.plan.paymentColors)
+        val choices = HybridManaChoices.inPaymentOrder(promptChoices, pending.plan.promptColors, pending.plan.paymentColors)
         pending.adopted = true
+        // Asked once more only: answers refused again go on to payment, which rolls the cast back.
+        if (!pending.reasked && !pending.plan.pays(choices)) {
+            return DeferredCastAdmission.UnpayableMana(receipt, pending.plan, pending.optionalSelected)
+        }
         owner.bridge
             .seat(actions.seatFor(pending.actionClaim.actionId))
             .prompt.journal
@@ -478,6 +493,7 @@ internal class DeferredCastWindowRuntime(
                         publication.ctoIds.toList(),
                         publication.plan,
                         publication.optionalSelected,
+                        publication.reasked,
                     )
                 is Publication.Optional -> optionalPrompt(publication.claim, gameStateId, publication.ctoIds)
                 is Publication.Alternate -> {
@@ -553,22 +569,5 @@ internal class DeferredCastWindowRuntime(
 
     private fun checkClaim(claim: MatchActionWindowRuntime.ActionClaim) {
         check(actions.isDeferredClaim(claim)) { "Deferred cast prompt is not owned by its action claim" }
-    }
-
-    private fun reorderHybridChoices(
-        promptChoices: List<ManaColor>,
-        promptColors: List<ManaColor>,
-        paymentColors: List<ManaColor>,
-    ): List<ManaColor> {
-        val used = BooleanArray(promptChoices.size)
-        return paymentColors.map { paymentColor ->
-            val promptIndex = promptColors.indices.firstOrNull { index -> !used[index] && promptColors[index] == paymentColor }
-            if (promptIndex == null) {
-                paymentColor
-            } else {
-                used[promptIndex] = true
-                promptChoices.getOrNull(promptIndex) ?: paymentColor
-            }
-        }
     }
 }

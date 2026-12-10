@@ -19,6 +19,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityManaConvert
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.NonInteractiveScope
+import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
 import leyline.bridge.handoff.InteractivePromptBridge
@@ -266,15 +267,6 @@ class CostPaymentCoordinator(
         }
     }
 
-    private data class LifePayment(
-        val amount: Int = 0,
-        val phyrexianCount: Int = 0,
-        val explicit: Boolean = false,
-    ) {
-        operator fun plus(other: LifePayment) =
-            LifePayment(amount + other.amount, phyrexianCount + other.phyrexianCount, explicit || other.explicit)
-    }
-
     /** See [ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded]; the offered solution plans the same way. */
     private fun payHybridPhyrexianWithLifeWhereNeeded(
         toPay: ManaCostBeingPaid,
@@ -288,50 +280,8 @@ class CostPaymentCoordinator(
 
     private fun applyHybridManaChoices(toPay: ManaCostBeingPaid): LifePayment {
         val choices = bridge.journal.consumeHybridManaStash() ?: return LifePayment()
-        val lifeForBlack = player.hasKeyword("PayLifeInsteadOf:B")
-        val shards =
-            toPay.getUnpaidShards().filter {
-                it.isOr2Generic || it.isPhyrexian && it.isMonoColor || (it == ManaCostShard.BLACK && lifeForBlack)
-            }
-        var life = 0
-        var phyrexianCount = 0
-        for ((index, shard) in shards.withIndex()) {
-            val coloredChoice = colorForTwoGenericShard(shard) ?: ManaColorMapping.paymentWireColor(shard)
-            val choice = choices.getOrNull(index) ?: coloredChoice
-            toPay.decreaseShard(shard, 1)
-            when {
-                choice == ManaColor.Phyrexian_afc9 && (shard.isPhyrexian || lifeForBlack && shard == ManaCostShard.BLACK) -> {
-                    life += 2
-                    if (shard.isPhyrexian) phyrexianCount++
-                }
-                choice == ManaColor.TwoGeneric && shard.isOr2Generic -> toPay.increaseGenericMana(2)
-                else -> monoColorShard(choice)?.let { toPay.increaseShard(it, 1) }
-            }
-        }
-        return LifePayment(life, phyrexianCount, shards.any { it.isPhyrexian || lifeForBlack && it == ManaCostShard.BLACK })
+        return HybridManaChoices.apply(toPay, choices, player.hasKeyword("PayLifeInsteadOf:B"))
     }
-
-    private fun colorForTwoGenericShard(shard: ManaCostShard): ManaColor? {
-        if (!shard.isMonoColor) return null
-        return when {
-            shard.isWhite -> ManaColor.White_afc9
-            shard.isBlue -> ManaColor.Blue_afc9
-            shard.isBlack -> ManaColor.Black_afc9
-            shard.isRed -> ManaColor.Red_afc9
-            shard.isGreen -> ManaColor.Green_afc9
-            else -> null
-        }
-    }
-
-    private fun monoColorShard(color: ManaColor): ManaCostShard? =
-        when {
-            color == ManaColor.White_afc9 -> ManaCostShard.WHITE
-            color == ManaColor.Blue_afc9 -> ManaCostShard.BLUE
-            color == ManaColor.Black_afc9 -> ManaCostShard.BLACK
-            color == ManaColor.Red_afc9 -> ManaCostShard.RED
-            color == ManaColor.Green_afc9 -> ManaCostShard.GREEN
-            else -> null
-        }
 
     /**
      * Bounds ordinary finite payments using copied complete Forge costs. If the

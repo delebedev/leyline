@@ -38,7 +38,11 @@ class CancelledCastRollbackTest :
                 """.trimIndent(),
         ) {
             val cto = after { castSpellByName("Dismember").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
-            respondToManaTypeChoices(cto.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 })
+            // The first unpayable answer is asked again; the same answer again goes on to payment.
+            val again =
+                after { respondToManaTypeChoices(cto.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 }) }
+                    .expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(again.castingTimeOptionReqList.map { it.ctoId to ManaColor.Black_afc9 })
             selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
             drainSink()
 
