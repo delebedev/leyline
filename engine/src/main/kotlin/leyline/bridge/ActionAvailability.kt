@@ -206,8 +206,9 @@ internal object ActionAvailability {
     /**
      * An X announced only for a non-mana cost part, such as "sacrifice any number" (Dargo, the Shipwrecker),
      * reduces the spell's mana cost through the card's own static. The mana is probed at the largest X
-     * Forge says the non-mana parts can pay (`Cost.getMaxForNonManaX`), as Forge's own player does,
-     * on an untracked copy; the offered ability keeps X unannounced.
+     * Forge says the non-mana parts can pay (`Cost.getMaxForNonManaX`), as Forge's AI chooses it for
+     * these spells, on an untracked copy; the offered ability keeps X unannounced. Mana is paid before
+     * the sacrifice, so a sacrificed mana source may still pay.
      */
     private fun canPayManaAtMaxNonManaX(
         sa: SpellAbility,
