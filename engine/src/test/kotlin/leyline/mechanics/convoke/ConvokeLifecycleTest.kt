@@ -62,6 +62,50 @@ class ConvokeLifecycleTest :
         }
 
         session(
+            "a mana creature whose mana the spell can spend convokes the symbol its mana can't pay",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Emmara, Voice of the Conclave
+                humanbattlefield=Avacyn's Pilgrim;Plains;Plains
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            // Emmara costs {1}{G}{W}; the Pilgrim adds {W}, so only convoking it pays {G}
+            val emmara = "Emmara, Voice of the Conclave"
+            val pilgrimIid = human.battlefield.iid("Avacyn's Pilgrim")
+            val emmaraIid = human.hand.iid(emmara)
+            withClue("Emmara is offered to cast") {
+                allMessages
+                    .lastOrNull { it.hasActionsAvailableReq() }
+                    ?.actionsAvailableReq
+                    ?.actionsList
+                    .orEmpty()
+                    .any { it.actionType == ActionType.Cast && it.instanceId == emmaraIid } shouldBe true
+            }
+
+            val payCosts = after { castSpellByName(emmara).shouldBeTrue() }.expectOnePayCostsReq()
+            payCosts.paymentActions.actionsList.map { it.instanceId } shouldContain pilgrimIid
+            assertConvokePaymentActions(payCosts, listOf(pilgrimIid), ManaColor.Green_afc9)
+            respondToMakePayment(pilgrimIid)
+            respondToPaymentDone()
+            passUntilResolved(maxPasses = 8)
+            assertSoftly {
+                human.battlefield.iid(emmara) shouldBeGreaterThan 0
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { !it.isTapped }
+                    .map { it.name } shouldBe listOf(emmara)
+            }
+        }
+
+        session(
             "Conclave Tribunal accepts duplicate native Convoke source fields once",
             puzzle =
                 """
