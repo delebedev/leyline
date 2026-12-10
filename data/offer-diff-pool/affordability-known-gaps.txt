@@ -12,3 +12,4 @@ Crabomination | Hand | ExactOnly | Spell:Emerge {5}{B}{B} (Crabomination - Creat
 Death Rattle | Hand | ExactOnly | Spell:Destroy {5}{B} (Destroy target non-green creature. It can't be regenerated.) | Swamp, Swamp@1 #1206
 Lurrus of the Dream-Den | Command | BoundOnly | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1207
 Lurrus of the Dream-Den | Hand | BoundOnly | Spell:PermanentCreature {1}{W/B}{W/B} (Lurrus of the Dream-Den - Creature 3 / 2) | Gilded Lotus, Gilded Lotus@1 #1207
+Spectral Procession | Hand | BoundOnly | Spell:Token {2/W}{2/W}{2/W} (Create three 1/1 white Spirit creature tokens with flying.) | Island, Swamp, Mountain, Forest, Island@1, Swamp@1, Mountain@1, Forest@1 #1207
