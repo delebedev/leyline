@@ -168,6 +168,47 @@ class ActionAutoTapSupportBoardTest :
                 .sorted() shouldBe lands.sorted()
         }
 
+        test("every cast path carries the solution for the cost that path pays") {
+            // Each board pays the path's own cost and not the printed one, where they differ.
+            data class Path(
+                val family: String,
+                val card: String,
+                val zone: ZoneType,
+                val lands: List<String>,
+                val type: ActionType,
+            )
+            val paths =
+                listOf(
+                    Path("morph {3}", "Exalted Angel", ZoneType.Hand, List(3) { "Plains" }, ActionType.Cast),
+                    Path("adventure {1}{R}", "Bonecrusher Giant", ZoneType.Hand, List(2) { "Mountain" }, ActionType.CastAdventure),
+                    Path("flashback {2}{U}", "Think Twice", ZoneType.Graveyard, List(3) { "Island" }, ActionType.Cast),
+                    Path("modal back face {1}{W}", "Halvar, God of Battle", ZoneType.Hand, List(2) { "Plains" }, ActionType.CastMdfc),
+                    Path("foretell {2}", "Augury Raven", ZoneType.Hand, List(2) { "Island" }, ActionType.Cast),
+                    Path("warp {4}", "Anticausal Vestige", ZoneType.Hand, List(4) { "Wastes" }, ActionType.Cast),
+                    Path("split face {1}{R}", "Fire // Ice", ZoneType.Hand, listOf("Mountain", "Mountain"), ActionType.Cast),
+                    Path("room door {U}", "Bottomless Pool // Locker Room", ZoneType.Hand, listOf("Island"), ActionType.CastLeftRoom),
+                )
+            assertSoftly {
+                for (path in paths) {
+                    withClue(path.family) {
+                        val (b, game, _) =
+                            startWithBoard { _, human, _ ->
+                                addCard(path.card, human, path.zone)
+                                path.lands.forEach { addCard(it, human) }
+                            }
+                        val human = game.humanPlayer
+                        val card = human.getZone(path.zone).cards.single()
+                        val lands = human.getZone(ZoneType.Battlefield).cards.map { b.instanceId(it) }
+                        val req = ActionMapper.buildFromSnapshot(SessionTest.HUMAN_SEAT, SnapshotCapture.run(game, b, "test", 0), b)
+                        val action = req.actionsList.first { it.actionType == path.type && it.instanceId == b.instanceId(card) }
+                        action.autoTapSolution.autoTapActionsList
+                            .map { it.instanceId }
+                            .sorted() shouldBe lands.sorted()
+                    }
+                }
+            }
+        }
+
         test("a payment plan Forge throws on gives no solution, not a failed offer") {
             val (b, game, _) = startWithBoard { _, human, _ -> addCard("Forest", human) }
             val forest =

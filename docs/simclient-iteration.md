@@ -373,11 +373,12 @@ payment fails), `SelfTap` (the solution taps the source of a `{T}` ability) or
 reduction is the player's choice. The source of a `{T}` ability is tapped before
 the payment, as Forge pays a tap cost before the mana. `just payment-parity`
 runs it over `data/offer-diff-pool/cards.txt` plus `payment-cards.txt` and, with
-`--strict`, fails on a row where an offered solution is not the payment made
-(`SelfTap`, `Differs`, `OfferTapsMore`, `OfferTapsFewer`, `SolutionUnpaid`)
-unless `payment-known-gaps.txt` lists it. `NoSolution` and dead-source rows are
-reported in `gaps.txt` without failing: an offer without a solution makes no
-claim, and a dead source is Forge's choice of source.
+`--strict`, fails on a row where the offer does not state the payment made
+(`SelfTap`, `Differs`, `OfferTapsMore`, `OfferTapsFewer`, `SolutionUnpaid`,
+`NoSolution`) unless `payment-known-gaps.txt` lists it: every active play with
+a mana cost the board pays carries a solution, whichever cast path offers it.
+Dead-source rows are reported in `gaps.txt` without failing: a dead source is
+Forge's choice of source.
 
 `just play-probe` takes the plays the offer diff only compares. For each state
 of a card list, plus the companion states in a `--states-file`, it takes every
