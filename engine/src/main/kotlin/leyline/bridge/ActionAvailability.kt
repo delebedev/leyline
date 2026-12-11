@@ -233,7 +233,8 @@ internal object ActionAvailability {
 
     /**
      * The payment estimate [affordability] offers on: Forge's own test payment, which also counts
-     * the payment-time reductions (Convoke, Improvise, Delve).
+     * the payment-time reductions (Convoke, Improvise, Delve) and, for an X announced only for a
+     * sacrifice that reduces the cost, the reduction at some X Forge finds payable.
      */
     fun canPayMana(
         sa: SpellAbility,
