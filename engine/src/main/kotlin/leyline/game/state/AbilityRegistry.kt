@@ -17,6 +17,7 @@ import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
+import leyline.bridge.types.copyChain
 import leyline.game.codes.SlotEntry
 import leyline.game.codes.SlotKind
 import leyline.game.codes.SlotLayout
@@ -509,10 +510,7 @@ class AbilityRegistry private constructor(
                 listOfNotNull(
                     card,
                     card.copiedPermanent,
-                    card.cloneStates
-                        .maxByOrNull { it.key }
-                        ?.value
-                        ?.origin,
+                    card.copyChain().firstOrNull(),
                 )
             val declaredFace =
                 declarationCards
@@ -857,18 +855,11 @@ private fun copiedCardRow(
     registryLookup: (Card, CardData?) -> AbilityRegistry?,
 ): Pair<AbilityRegistry, AbilityLookup.Resolved<ResolvedAbilityIdentity>>? {
     if (miss.reason != AbilityLookupMiss.NoRow) return null
-    val visited = mutableSetOf(card.id)
     val (registry, identity) =
-        generateSequence(copiedCard(card)) { copiedCard(it) }
-            .takeWhile { visited.add(it.id) }
+        card
+            .copyChain()
             .firstNotNullOfOrNull { origin ->
                 registryLookup(origin, cardDataLookup(origin))?.let { registry -> registry.resolve(definition)?.let { registry to it } }
             } ?: return null
     return registry to AbilityLookup.Resolved(identity, AbilityIdentitySource.CopiedCard)
 }
-
-private fun copiedCard(card: Card): Card? =
-    card.cloneStates
-        .maxByOrNull { it.key }
-        ?.value
-        ?.origin
