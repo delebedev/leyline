@@ -12,6 +12,7 @@ import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TapPaymentKind
 import leyline.bridge.types.ForgeCardId
+import leyline.game.codes.DetailKeys
 import leyline.game.data.catalogKeywords
 import leyline.game.data.grantedKeywordAbilityGrpId
 import leyline.game.mapping.ActionMapper
@@ -23,6 +24,7 @@ import leyline.testkit.allGameObjects
 import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.annotationsOfType
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.detailInt
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
@@ -157,6 +159,57 @@ class VehicleCrewPuzzleTest :
                 isGameOver() shouldBe false
                 wurm.isTapped.shouldBeTrue()
                 copy.isCreature.shouldBeTrue()
+            }
+        }
+
+        session(
+            "crew copied onto a renamed copy names the copied card's row and pays its tap cost",
+            fullControl = true,
+            puzzleFile = "data/puzzles/renamed-copy-crew.pzl",
+        ) {
+            val module = human.battlefield.card("Mole Module")
+            val bears = human.battlefield.card("Grizzly Bears")
+            activateAbility("Mole Module").shouldBeTrue()
+            respondToEffectCost(listOf(human.battlefield.iid("Craw Wurm")))
+            passUntil(maxPasses = 4) { module.isCreature }.shouldBeTrue()
+            val irma = human.battlefield.card("Irma, Part-Time Mutant")
+            val copied =
+                passUntil(maxPasses = 8) {
+                    if (pendingPrompt()?.hasSelectTargetsReq() == true) selectTargets(listOf(human.battlefield.iid(module)))
+                    irma.keywords.any { it.original.startsWith("Crew") } && game().stack.isEmpty
+                }
+            copied.shouldBeTrue()
+            val moduleCrewRow =
+                bridge.cardRepository
+                    .findByGrpId(bridge.cardRepository.findGrpIdByName("Mole Module")!!)!!
+                    .abilityIds
+                    .map { it.first }
+                    .single { "crew" in bridge.cardRepository.catalogKeywords(it) }
+            val crewOffer =
+                ActionMapper
+                    .buildProjectionFromSnapshot(1, GsmSnapshot.capture(game(), bridge, "test", 0), bridge)
+                    .offers
+                    .single {
+                        val command = it.command as? PlayerAction.ActivateAbility
+                        command?.ability?.isCrew == true && command.ability.hostCard.id == irma.id
+                    }
+            val payment = after { submitAction(crewOffer.action) }.expectOnePayCostsReq()
+            payment.effectCostReq.costSelection.idsList shouldContain human.battlefield.iid(bears)
+            respondToEffectCost(listOf(human.battlefield.iid(bears)))
+            val crewed = after { passUntil(maxPasses = 4) { irma.isCreature }.shouldBeTrue() }
+            val irmaIid = human.battlefield.iid(irma)
+            assertSoftly {
+                isGameOver() shouldBe false
+                crewOffer.action.abilityGrpId shouldBe moduleCrewRow
+                bears.isTapped.shouldBeTrue()
+                crewed.messages
+                    .allAnnotations()
+                    .single { AnnotationType.ShouldntPlay in it.typeList && irmaIid in it.affectedIdsList }
+                    .detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe moduleCrewRow
+                crewed.messages
+                    .allPersistentAnnotations()
+                    .single { AnnotationType.ModifiedType in it.typeList && irmaIid in it.affectedIdsList }
+                    .detailInt(DetailKeys.SOURCE_ABILITY_GRPID) shouldBe moduleCrewRow
             }
         }
 

@@ -17,6 +17,7 @@ import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
+import leyline.bridge.types.copyChain
 import leyline.game.codes.SlotEntry
 import leyline.game.codes.SlotKind
 import leyline.game.codes.SlotLayout
@@ -178,6 +179,9 @@ class AbilityRegistry private constructor(
             val row =
                 when (val lookup = registry.lookupRow(ability)) {
                     is AbilityLookup.Missing -> {
+                        copiedCardRow(lookup, source, definition, cardDataLookup, registryLookup)?.let { (copied, found) ->
+                            return copied.recordSpellAbility(found)
+                        }
                         // A spell whose card has no spell-effect row is identified by the card itself.
                         val expected = lookup.reason == AbilityLookupMiss.NoRow && original.isSpell && hasNoSpellEffectRow(sourceData)
                         return registry.recordSpellAbility(
@@ -506,10 +510,7 @@ class AbilityRegistry private constructor(
                 listOfNotNull(
                     card,
                     card.copiedPermanent,
-                    card.cloneStates
-                        .maxByOrNull { it.key }
-                        ?.value
-                        ?.origin,
+                    card.copyChain().firstOrNull(),
                 )
             val declaredFace =
                 declarationCards
@@ -839,4 +840,26 @@ class AbilityRegistry private constructor(
                 Keyword.MENTOR to AbilityKeywordFamily.Mentor,
             )
     }
+}
+
+/**
+ * The identity a copied card's catalog gives [definition] when the copy's own catalog has no row for it: a copy that
+ * keeps its own name, as Irma, Part-Time Mutant does, takes the copied card's abilities with their definitions but
+ * not its catalog. Walks the chain of copied cards, latest copy effect first, and names the registry that answered.
+ */
+private fun copiedCardRow(
+    miss: AbilityLookup.Missing,
+    card: Card,
+    definition: AbilityDefinitionRef.SpellAbility,
+    cardDataLookup: (Card) -> CardData?,
+    registryLookup: (Card, CardData?) -> AbilityRegistry?,
+): Pair<AbilityRegistry, AbilityLookup.Resolved<ResolvedAbilityIdentity>>? {
+    if (miss.reason != AbilityLookupMiss.NoRow) return null
+    val (registry, identity) =
+        card
+            .copyChain()
+            .firstNotNullOfOrNull { origin ->
+                registryLookup(origin, cardDataLookup(origin))?.let { registry -> registry.resolve(definition)?.let { registry to it } }
+            } ?: return null
+    return registry to AbilityLookup.Resolved(identity, AbilityIdentitySource.CopiedCard)
 }

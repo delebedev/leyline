@@ -12,6 +12,7 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.copyChain
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.data.ModalAbilityInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -52,16 +53,9 @@ internal class ModalChoiceWindowCapture(
      * The copy's own grpId comes first because the card it copies is the live card, which may
      * since have become a copy of something else.
      */
-    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
-        val visited = mutableSetOf<Int>()
-        return generateSequence(sourceCard) { card ->
-            card.cloneStates
-                .maxByOrNull { it.key }
-                ?.value
-                ?.origin
-        }.takeWhile { visited.add(it.id) }
+    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? =
+        (sequenceOf(sourceCard) + sourceCard.copyChain())
             .firstNotNullOfOrNull { card -> owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::lookupModalOptions) }
-    }
 
     /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
     private fun isModeChoice(

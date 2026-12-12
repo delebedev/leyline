@@ -2305,17 +2305,10 @@ class GameBridge(
             it.api == ApiType.Unattach && it.getParam("PrecostDesc") == "Reconfigure"
         }
 
-    /**
-     * Resolve crew ability grpId for a card via its ability registry.
-     * Finds the SpellAbility where `sa.isCrew == true` and resolves its grpId.
-     */
+    /** Row of the card's Crew ability, through the same lookup as its offer, so a copy's Crew names the copied card's row. */
     private fun resolveCrewAbilityGrpId(card: Card): Int? {
-        val grpId = cardRepository.findGrpIdByName(card.name) ?: return null
-        val cardData = cardRepository.findByGrpId(grpId) ?: return null
-        val registry = abilityRegistryFor(card, cardData) ?: return null
-
         val crewSa = card.spellAbilities?.firstOrNull { it.isCrew } ?: return null
-        return registry.forSpellAbility(crewSa.definitionId)
+        return resolveAbilityIdentity(card, crewSa)?.abilityGrpId
     }
 
     // --- Internal ---

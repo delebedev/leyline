@@ -62,6 +62,9 @@ enum class AbilityIdentitySource(
     /** A keyword granted by a static or a copy effect's exception, matched to the granting card's catalog row. */
     GrantedKeyword("granted-keyword"),
 
+    /** An ability a copy took from the card it copied, matched to that card's catalog row. */
+    CopiedCard("copied-card"),
+
     /** The cleanup row recorded for a pending trigger. */
     PendingTriggerCleanup("pending-trigger-cleanup"),
 
