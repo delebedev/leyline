@@ -109,7 +109,7 @@ sealed interface GameEvent {
     /**
      * One mana globe spent to pay for a spell. [color] is Forge's colour byte for the mana, not a
      * `ManaColor`; converge reads it as a mask, and `ManaPaid` maps it through `WubrgColorMapping`.
-     * [tapsSource] is false when the producing mana ability has no {T} cost. [fromPool] is true
+     * [tapsSource] is true when the producing activation paid a {T} cost. [fromPool] is true
      * when the source's latest mana was made outside any cost payment: a floated activation, already
      * published with its bracket, or a resolving spell or trigger, which has none. The payment then
      * adds only its `ManaPaid`. It is decided per source: once the source makes mana again during a

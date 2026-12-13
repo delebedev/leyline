@@ -3,6 +3,7 @@ package leyline.session.costs
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
@@ -23,6 +24,80 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 /** Which permanents automatic payment taps for a spell's generic cost, and when floated mana pays it instead. */
 class AutomaticManaPaymentTest :
     SessionTest({
+        // protocol: TappedUntappedPermanent.agrees-with-object TappedUntappedPermanent.mana-ability-affector
+        session(
+            "Llanowar Elves taps for its mana while Badgermole Cub adds untapped bonus mana",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Grizzly Bears
+                humanbattlefield=Llanowar Elves;Badgermole Cub
+                humanlibrary=Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val elvesIid = human.battlefield.iid("Llanowar Elves")
+            val cubIid = human.battlefield.iid("Badgermole Cub")
+            val messages =
+                after {
+                    castSpellByName("Grizzly Bears").shouldBeTrue()
+                    passUntilResolved()
+                }.messages
+            val paid = messages.annotationsOfType(AnnotationType.ManaPaid)
+            val taps = messages.annotationsOfType(AnnotationType.TappedUntappedPermanent)
+            val elvesManaAbility =
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { it.affectorId == elvesIid }
+            assertSoftly {
+                human.battlefield.card("Grizzly Bears")
+                human.battlefield.card("Llanowar Elves").isTapped shouldBe true
+                human.battlefield.card("Badgermole Cub").isTapped shouldBe false
+                paid.map { it.affectorId } shouldContainExactlyInAnyOrder listOf(elvesIid, cubIid)
+                paid.map { it.detailInt(DetailKeys.COLOR) } shouldBe List(2) { ManaColor.Green_afc9.number }
+                paid.map { it.affectedIdsList }.distinct().size shouldBe 1
+                taps.filter { cubIid in it.affectedIdsList }.shouldBeEmpty()
+                taps.single { elvesIid in it.affectedIdsList }.affectorId shouldBe elvesManaAbility.affectedIdsList.single()
+            }
+        }
+
+        session(
+            "mana from The First Eruption's second chapter is spent without tapping the Saga",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Upkeep
+                HumanLife=20
+                AILife=20
+
+                humanhand=Lightning Strike
+                humanbattlefield=The First Eruption|Counters:LORE=1
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val sagaIid = human.battlefield.iid("The First Eruption")
+            passUntil { human.manaPool.totalMana() == 2 }.shouldBeTrue()
+            val messages =
+                after {
+                    castSpellByName("Lightning Strike").shouldBeTrue()
+                    selectTargets(listOf(OPPONENT_SEAT))
+                    passUntilResolved()
+                }.messages
+            val paid = messages.annotationsOfType(AnnotationType.ManaPaid)
+            assertSoftly {
+                paid.map { it.affectorId } shouldBe listOf(sagaIid, sagaIid)
+                paid.map { it.detailInt(DetailKeys.COLOR) } shouldBe List(2) { ManaColor.Red_afc9.number }
+                messages.annotationsOfType(AnnotationType.TappedUntappedPermanent).filter { sagaIid in it.affectedIdsList }.shouldBeEmpty()
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).filter { it.affectorId == sagaIid }.shouldBeEmpty()
+                human.battlefield.card("The First Eruption").isTapped shouldBe false
+                human.manaPool.totalMana() shouldBe 0
+                ai.life shouldBe 17
+            }
+        }
+
         val requiredTomb = PuzzleSource.definitionFromResource("data/puzzles/required-multi-mana-generic-payment.pzl").content
 
         session(
