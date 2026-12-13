@@ -55,7 +55,7 @@ class MatchBlockingInteractionViewerCutTest :
             val projectedSource =
                 board.bridge
                     .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId[ForgeCardId(source.id)]
+                    .identities.keyToInstanceId[ForgeCardId(source.id)]
             val interaction = BlockingInteraction.Optional(ForgeCardId(source.id), true, null, null)
 
             val accepted = coordinator.awaitOptional(interaction, timeoutMs = 1, defaultOnTimeout = false)

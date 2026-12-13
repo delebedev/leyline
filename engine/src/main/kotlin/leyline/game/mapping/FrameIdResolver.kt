@@ -3,6 +3,7 @@ package leyline.game.mapping
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.annotations.TransferResult
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.LinkedFaceRole
@@ -19,9 +20,8 @@ import leyline.game.state.ProjectionIdentityWorkspace
  * - `transfer.newId` from the active [TransferResult] — the post-realloc iid;
  *   only annotation builders that already loop over `transferResult.transfers`
  *   see this directly.
- * - Synthesised forge-id arithmetic (`source.value + STACK_ABILITY_ID_OFFSET`
- *   for stack-resident Ability gameObjects, `+ MANA_ABILITY_ID_OFFSET` for
- *   per-payment mana abilities).
+ * - A [StackAbilityKey] for a stack-resident ability, distinct from the card
+ *   and payment-ability keys.
  *
  * The resolver unifies these into one frame-scoped object. Construct after
  * [leyline.game.annotations.ZoneTransferDetector.detectZoneTransfers] returns
@@ -30,7 +30,7 @@ import leyline.game.state.ProjectionIdentityWorkspace
  *
  * Companion helpers cover the call sites that don't have a resolver instance —
  * `ZoneTransferDetector` itself runs *before* the resolver exists, and only
- * needs the offset arithmetic.
+ * needs the payment and synthetic-object keys.
  *
  * **Threading**: one caller owns the supplied workspace for the resolver's
  * lifetime. The resolver performs no ambient registry or bridge lookup.
@@ -49,38 +49,13 @@ class FrameIdResolver(
      */
     fun cardIid(forgeId: ForgeCardId): InstanceId = postReallocIids[forgeId] ?: identities.getOrAlloc(forgeId)
 
-    /**
-     * Iid for the synthesised stack-resident Ability gameObject keyed by
-     * **Forge SpellAbility id** ([forgeAbilityId]).
-     *
-     * Canonical surrogate for triggered + activated abilities on the stack.
-     * Each `SpellAbility.id` Forge mints gets its own iid, so back-to-back
-     * triggers from one source card (saga chapter ticks, multi-trigger ETBs,
-     * cascade) resolve to distinct iids. The source-card-keyed
-     * [stackAbilityIid] reused the same iid across logically distinct
-     * triggers, producing spurious `ObjectIdChanged` rename pairs inside
-     * chapter-tick GSMs.
-     *
-     * Synthesised forge IDs are never realloc-targets, so this lookup
-     * doesn't consult [postReallocIids].
-     */
-    fun triggerStackAbilityIid(forgeAbilityId: Int): InstanceId = identities.getOrAlloc(triggerStackAbilityForgeId(forgeAbilityId))
+    /** Instance for a stack ability that Forge identifies by its SpellAbility ID. */
+    fun triggerStackAbilityIid(forgeAbilityId: Int): InstanceId = identities.getOrAlloc(StackAbilityKey.FromAbility(forgeAbilityId))
 
-    /**
-     * Iid for the synthesised stack-resident Ability gameObject sourced from
-     * [sourceForgeId]. Retained as the fallback for callers that don't yet
-     * have a `forgeAbilityId` in scope.
-     *
-     * **Prefer [triggerStackAbilityIid] for triggered + activated abilities.**
-     * This source-card-keyed surrogate reuses the same iid across back-to-back
-     * triggers from one source card.
-     *
-     * Synthesised forge IDs are never realloc-targets, so this lookup
-     * doesn't consult [postReallocIids].
-     */
-    fun stackAbilityIid(sourceForgeId: ForgeCardId): InstanceId = identities.getOrAlloc(stackAbilityForgeId(sourceForgeId))
+    /** Source-keyed instance for a stack ability whose Forge SpellAbility ID is unavailable. */
+    fun stackAbilityIid(sourceForgeId: ForgeCardId): InstanceId = identities.getOrAlloc(StackAbilityKey.FromCard(sourceForgeId))
 
-    /** Iid for a per-payment mana Ability gameObject — see [stackAbilityIid] for the surrogate-vs-realloc note. */
+    /** Iid for a per-payment mana Ability gameObject. */
     fun manaAbilityIid(sourceForgeId: ForgeCardId): InstanceId = identities.getOrAlloc(manaAbilityForgeId(sourceForgeId))
 
     /** Iid for a non-mana cost-payment Ability gameObject, such as a Convoke reducer click. */
@@ -104,13 +79,7 @@ class FrameIdResolver(
             for (entry in snap.stack.entries) {
                 val cIid = cardIid(entry.forgeCardId).value
                 if (cIid in cardIids) continue
-                val abilityIid =
-                    if (entry.forgeAbilityId != 0) {
-                        triggerStackAbilityIid(entry.forgeAbilityId).value
-                    } else {
-                        stackAbilityIid(entry.forgeCardId).value
-                    }
-                add(abilityIid)
+                add(identities.getOrAlloc(StackAbilityKey.of(entry.forgeAbilityId, entry.forgeCardId)).value)
             }
         }
 
@@ -123,9 +92,6 @@ class FrameIdResolver(
             .orEmpty()
 
     companion object {
-        /** Offset added to source card forge IDs for stack-resident Ability gameObjects. */
-        private const val STACK_ABILITY_ID_OFFSET = 100_000
-
         /** Offset added to land forge IDs for per-payment mana Ability gameObjects. */
         private const val MANA_ABILITY_ID_OFFSET = 200_000
 
@@ -140,22 +106,6 @@ class FrameIdResolver(
 
         /** Offset for the player-owned TriggerHolder that carries Start your engines. */
         private const val SPEED_TRIGGER_HOLDER_ID_OFFSET = 100_000_000
-
-        /**
-         * Surrogate forge ID for a stack-resident Ability gameObject — used as
-         * the key into [ProjectionIdentityWorkspace.getOrAlloc] so the Ability's iid
-         * doesn't collide with the source card's.
-         */
-        fun stackAbilityForgeId(sourceForgeId: ForgeCardId): ForgeCardId = ForgeCardId(sourceForgeId.value + STACK_ABILITY_ID_OFFSET)
-
-        /**
-         * Surrogate forge ID for a stack-resident Ability gameObject keyed by
-         * **Forge SpellAbility id**. Distinguishes back-to-back triggers from
-         * one source card. Forge mints SA ids per-game starting low, so
-         * `forgeAbilityId + STACK_ABILITY_ID_OFFSET` lands in the same
-         * [isStackAbilityForgeId] range as the source-card-keyed scheme.
-         */
-        fun triggerStackAbilityForgeId(forgeAbilityId: Int): ForgeCardId = ForgeCardId(forgeAbilityId + STACK_ABILITY_ID_OFFSET)
 
         /** Surrogate forge ID for a per-payment mana Ability gameObject. */
         fun manaAbilityForgeId(sourceForgeId: ForgeCardId): ForgeCardId = ForgeCardId(sourceForgeId.value + MANA_ABILITY_ID_OFFSET)
@@ -182,13 +132,6 @@ class FrameIdResolver(
             parentInstanceId: InstanceId,
             role: LinkedFaceRole,
         ): ForgeCardId = ForgeCardId(parentInstanceId.value + role.companionIdOffset)
-
-        /** True if [forgeId] falls in the stack-ability surrogate range. */
-        fun isStackAbilityForgeId(forgeId: ForgeCardId): Boolean = forgeId.value in STACK_ABILITY_ID_OFFSET until MANA_ABILITY_ID_OFFSET
-
-        /** Inverse of [stackAbilityForgeId] — recover the source card's forge ID. */
-        fun stackAbilitySourceForgeId(abilityForgeId: ForgeCardId): ForgeCardId =
-            ForgeCardId(abilityForgeId.value - STACK_ABILITY_ID_OFFSET)
 
         /** Build the post-realloc map a [FrameIdResolver] needs from a [TransferResult]. */
         fun postReallocIids(transferResult: TransferResult): Map<ForgeCardId, InstanceId> =

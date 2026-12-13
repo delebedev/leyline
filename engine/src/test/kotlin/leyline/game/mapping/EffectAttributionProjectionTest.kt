@@ -72,7 +72,7 @@ class EffectAttributionProjectionTest :
                 first.gsm.toByteArray().toList() shouldBe firstRetry.gsm.toByteArray().toList()
                 first.gsm.annotationsList.map(AnnotationInfo::effectShape) shouldBe createdTransientShapes()
                 first.gsm.persistentAnnotationsList.map(AnnotationInfo::effectShape) shouldBe createdPersistentShapes()
-                nextIdentity.forgeIdToInstanceId.entries.map { it.toPair() } shouldBe
+                nextIdentity.keyToInstanceId.entries.map { it.toPair() } shouldBe
                     listOf(
                         targetId to InstanceId(100),
                         keywordSourceId to InstanceId(101),
@@ -119,7 +119,7 @@ class EffectAttributionProjectionTest :
                 stable.gsm.persistentAnnotationsList shouldBe emptyList()
                 stable.transition.nextState.effects shouldBe nextEffects
                 stable.transition.nextState.identities shouldBe nextIdentity
-                bridge.getInstanceIdMap() shouldBe nextIdentity.instanceIdToForgeId
+                bridge.getInstanceIdMap() shouldBe nextIdentity.instanceIdToKey
                 bridge.committedEffectProjection() shouldBe nextEffects
             }
         }
@@ -157,7 +157,7 @@ class EffectAttributionProjectionTest :
             val first = StateProjectionCompiler.compileOneViewer(bridge.stateProjectionEnvironment, input, initial)
             val retry = StateProjectionCompiler.compileOneViewer(bridge.stateProjectionEnvironment, input, initial)
             val nextIdentity = checkNotNull(first.transition).nextState.identities
-            val latestSourceIid = nextIdentity.forgeIdToInstanceId.getValue(latestSourceId).value
+            val latestSourceIid = nextIdentity.keyToInstanceId.getValue(latestSourceId).value
             val addAbility =
                 first.gsm.persistentAnnotationsList.single {
                     AnnotationType.AddAbility_af5a in it.typeList
@@ -169,7 +169,7 @@ class EffectAttributionProjectionTest :
                 addAbility.detailsList
                     .single { it.key == "originalAbilityObjectZcid" }
                     .getValueInt32(0) shouldBe latestSourceIid
-                nextIdentity.forgeIdToInstanceId.entries.map { it.toPair() } shouldBe
+                nextIdentity.keyToInstanceId.entries.map { it.toPair() } shouldBe
                     listOf(
                         targetId to InstanceId(100),
                         latestSourceId to InstanceId(101),

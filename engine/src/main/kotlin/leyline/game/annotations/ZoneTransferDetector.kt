@@ -3,7 +3,9 @@ package leyline.game.annotations
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SelectedAdditionalCost
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
@@ -143,9 +145,9 @@ data class TransferResult(
 
 internal data class ZoneTransferContext(
     val previousZones: Map<Int, Int>,
-    val forgeIdLookup: (InstanceId) -> ForgeCardId?,
+    val keyLookup: (InstanceId) -> ProjectionKey?,
     val idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-    val idLookup: (ForgeCardId) -> InstanceId,
+    val idLookup: (ProjectionKey) -> InstanceId,
     val manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
     /** Resolve grpId for a source card's ForgeCardId (for stack ability resolution annotations). */
     val grpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
@@ -155,7 +157,7 @@ internal data class ZoneTransferContext(
     val pendingSpellResolutionLookup: (ForgeCardId) -> GameEvent.SpellResolved? = { null },
     /** True when a Forge card with this id exists. */
     val forgeCardKnown: (ForgeCardId) -> Boolean = { true },
-    val stackAbilityLookup: (Int) -> StackAbilitySourceFacts? = { null },
+    val stackAbilityLookup: (StackAbilityKey) -> StackAbilitySourceFacts? = { null },
     val paradigmSourceIidLookup: (ForgeCardId) -> Int? = { null },
     /** Cut-scoped source zone for stack lifecycle events. */
     val sourceZoneLookup: (ForgeCardId) -> Int? = { null },
@@ -201,7 +203,8 @@ object ZoneTransferDetector {
         context: ZoneTransferContext,
     ): TransferResult {
         val previousZones = context.previousZones
-        val forgeIdLookup = context.forgeIdLookup
+        val keyLookup = context.keyLookup
+        val forgeIdLookup: (InstanceId) -> ForgeCardId? = { keyLookup(it) as? ForgeCardId }
         val idAllocator = context.idAllocator
         val idLookup = context.idLookup
         val manaAbilityGrpIdResolver = context.manaAbilityGrpIdResolver
@@ -322,7 +325,7 @@ object ZoneTransferDetector {
                 // Resolve affectorId: the ability instance that caused this transfer.
                 // For surveil (and future mechanics), the source card's ability on the
                 // stack has instanceId allocated against the SA-id-keyed surrogate
-                // — see [FrameIdResolver.triggerStackAbilityForgeId]. Falls back to
+                // — see [StackAbilityKey.FromAbility]. Falls back to
                 // source-card-keyed when no in-window SpellCast carries the SA id.
                 val affectorId =
                     if (category == TransferCategory.Warp || events.any { it is GameEvent.CompanionToHand && it.cardId == forgeCardId }) {
@@ -364,7 +367,7 @@ object ZoneTransferDetector {
                                 }?.first
                         val sourceIdentity =
                             if (stackAbilityForgeId != null) {
-                                FrameIdResolver.triggerStackAbilityForgeId(stackAbilityForgeId)
+                                StackAbilityKey.FromAbility(stackAbilityForgeId)
                             } else {
                                 sourceCardId
                             }
@@ -388,9 +391,9 @@ object ZoneTransferDetector {
                                     ?.abilityForgeId
                             val surrogate =
                                 if (abilityForgeId != null) {
-                                    FrameIdResolver.triggerStackAbilityForgeId(abilityForgeId)
+                                    StackAbilityKey.FromAbility(abilityForgeId)
                                 } else {
-                                    FrameIdResolver.stackAbilityForgeId(sourceCardId)
+                                    StackAbilityKey.FromCard(sourceCardId)
                                 }
                             idLookup(surrogate).value
                         } else {
@@ -470,7 +473,7 @@ object ZoneTransferDetector {
                     }
                 val openingHandAbilityInstanceId =
                     openingHandAction
-                        ?.let { idLookup(FrameIdResolver.triggerStackAbilityForgeId(it.abilityForgeId)).value }
+                        ?.let { idLookup(StackAbilityKey.FromAbility(it.abilityForgeId)).value }
                         ?: 0
 
                 transfers.add(
@@ -557,7 +560,7 @@ object ZoneTransferDetector {
                 patchedObjects,
                 previousZones,
                 mainLoopIds,
-                forgeIdLookup,
+                keyLookup,
                 idLookup,
                 events,
                 forgeCardKnown,
@@ -571,7 +574,7 @@ object ZoneTransferDetector {
                 previousZones,
                 gameObjectIds,
                 mainLoopIds,
-                forgeIdLookup,
+                keyLookup,
                 idLookup,
                 grpIdResolver,
                 forgeCardKnown,
@@ -625,7 +628,7 @@ object ZoneTransferDetector {
         previousZones: Map<Int, Int>,
         events: List<GameEvent>,
         forgeIdLookup: (InstanceId) -> ForgeCardId?,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
     ): List<AppliedTransfer> {
         val affectorId = paradigmDelayedTriggerIid(events, idLookup).takeIf { it != 0 } ?: paradigmDelayedTriggerIid(objects)
         val copyCastIds =
@@ -674,7 +677,7 @@ object ZoneTransferDetector {
         previousZones: Map<Int, Int>,
         transfers: MutableList<AppliedTransfer>,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
         grpIdResolver: (ForgeCardId) -> GrpId,
     ) {
         val patchedObjects = projection.objects
@@ -787,7 +790,7 @@ object ZoneTransferDetector {
 
     private fun paradigmDelayedTriggerIid(
         events: List<GameEvent>,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
     ): Int {
         val abilityForgeId =
             events
@@ -800,7 +803,7 @@ object ZoneTransferDetector {
                     ?.abilityForgeId
         return abilityForgeId
             ?.takeIf { it != 0 }
-            ?.let { idLookup(FrameIdResolver.triggerStackAbilityForgeId(it)).value }
+            ?.let { idLookup(StackAbilityKey.FromAbility(it)).value }
             ?: 0
     }
 
@@ -950,7 +953,7 @@ object ZoneTransferDetector {
         events: List<GameEvent>,
         transfers: MutableList<AppliedTransfer>,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
     ) {
         val stackHandoff = ZoneHandoff.fromRealloc(idAllocator(forgeCardId), ZoneIds.STACK)
@@ -1184,49 +1187,18 @@ object ZoneTransferDetector {
         return if (index == -1) null else removeAt(index)
     }
 
-    /**
-     * Recover the source card forge id for a stack-ability surrogate.
-     *
-     * The surrogate inverse `abilityForgeId.value - STACK_ABILITY_ID_OFFSET`
-     * yields different things under the two surrogate schemes:
-     *   - SA-id-keyed surrogate → the Forge SpellAbility id
-     *   - source-card-keyed surrogate (legacy fallback) → the source card forge id
-     *
-     * Disambiguation: when an in-window `SpellCast` / `SpellResolved` event
-     * with matching `abilityForgeId` is present, its `cardId` is the source
-     * card. Otherwise the inverse value is only safe to treat as a source-card
-     * forge id when [forgeCardKnown] confirms a card with that id exists; SA
-     * ids and card ids share the same numeric range so an unguarded fallback
-     * can resolve to the wrong card and silently mis-emit grpId / sourceIid.
-     * Returns `null` when no event disambiguates and the inverse isn't a
-     * known card — the caller drops the appearance/disappearance.
-     */
+    /** A runtime ability number can identify an event, while a source key identifies a card. */
     private fun resolveStackAbilitySourceCard(
-        abilityForgeId: ForgeCardId,
+        key: StackAbilityKey,
         events: List<GameEvent>,
         eventFilter: (GameEvent) -> Boolean,
         forgeCardKnown: (ForgeCardId) -> Boolean,
-    ): ForgeCardId? {
-        if (!FrameIdResolver.isStackAbilityForgeId(abilityForgeId)) return null
-        val inverseValue = FrameIdResolver.stackAbilitySourceForgeId(abilityForgeId).value
-        for (ev in events) {
-            if (!eventFilter(ev)) continue
-            val saId = abilityForgeIdOf(ev) ?: continue
-            if (saId != inverseValue) continue
-            return cardIdOf(ev)
+    ): ForgeCardId? =
+        when (key) {
+            is StackAbilityKey.FromCard -> key.source.takeIf(forgeCardKnown)
+            is StackAbilityKey.FromAbility ->
+                events.firstOrNull { eventFilter(it) && abilityForgeIdOf(it) == key.forgeAbilityId }?.let(::cardIdOf)
         }
-        val candidate = ForgeCardId(inverseValue)
-        return if (forgeCardKnown(candidate)) {
-            candidate
-        } else {
-            log.debug(
-                "stack ability surrogate {} could not disambiguate source card via events; inverse {} not a known card forge id",
-                abilityForgeId.value,
-                inverseValue,
-            )
-            null
-        }
-    }
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     private fun abilityForgeIdOf(ev: GameEvent): Int? =
@@ -1255,11 +1227,11 @@ object ZoneTransferDetector {
         patchedObjects: List<GameObjectInfo>,
         previousZones: Map<Int, Int>,
         mainLoopIds: Set<Int>,
-        forgeIdLookup: (InstanceId) -> ForgeCardId?,
-        idLookup: (ForgeCardId) -> InstanceId,
+        keyLookup: (InstanceId) -> ProjectionKey?,
+        idLookup: (ProjectionKey) -> InstanceId,
         events: List<GameEvent>,
         forgeCardKnown: (ForgeCardId) -> Boolean,
-        stackAbilityLookup: (Int) -> StackAbilitySourceFacts?,
+        stackAbilityLookup: (StackAbilityKey) -> StackAbilitySourceFacts?,
         paradigmSourceIidLookup: (ForgeCardId) -> Int?,
         sourceZoneLookup: (ForgeCardId) -> Int?,
     ): List<StackAbilityAppearance> {
@@ -1271,12 +1243,12 @@ object ZoneTransferDetector {
             if (obj.instanceId in mainLoopIds) continue
             if (previousZones.containsKey(obj.instanceId)) continue
 
-            val abilityForgeId = forgeIdLookup(InstanceId(obj.instanceId)) ?: continue
-            val stackFacts = stackAbilityLookup(FrameIdResolver.stackAbilitySourceForgeId(abilityForgeId).value)
+            val key = keyLookup(InstanceId(obj.instanceId)) as? StackAbilityKey ?: continue
+            val stackFacts = stackAbilityLookup(key)
             val sourceCardForgeId =
                 stackFacts?.sourceCardId
                     ?: resolveStackAbilitySourceCard(
-                        abilityForgeId,
+                        key,
                         events,
                         eventFilter = { ev -> ev is GameEvent.SpellCast },
                         forgeCardKnown = forgeCardKnown,
@@ -1290,7 +1262,7 @@ object ZoneTransferDetector {
                     .filterIsInstance<GameEvent.SpellCast>()
                     .firstOrNull {
                         it.cardId == sourceCardForgeId &&
-                            it.abilityForgeId == FrameIdResolver.stackAbilitySourceForgeId(abilityForgeId).value
+                            StackAbilityKey.of(it.abilityForgeId, it.cardId) == key
                     }
             val isActivated = matchingCast?.let { it.isAbility && !it.isTrigger } ?: stackFacts?.isActivatedAbility ?: false
             val isParadigmTrigger = matchingCast?.abilityGrpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER
@@ -1372,11 +1344,11 @@ object ZoneTransferDetector {
         previousZones: Map<Int, Int>,
         currentInstanceIds: Set<Int>,
         mainLoopIds: Set<Int>,
-        forgeIdLookup: (InstanceId) -> ForgeCardId?,
-        idLookup: (ForgeCardId) -> InstanceId,
+        keyLookup: (InstanceId) -> ProjectionKey?,
+        idLookup: (ProjectionKey) -> InstanceId,
         grpIdResolver: (ForgeCardId) -> GrpId,
         forgeCardKnown: (ForgeCardId) -> Boolean,
-        stackAbilityLookup: (Int) -> StackAbilitySourceFacts?,
+        stackAbilityLookup: (StackAbilityKey) -> StackAbilitySourceFacts?,
     ): Pair<List<StackAbilityDisappearance>, List<Int>> {
         val resolvedEvents = events.filterIsInstance<GameEvent.SpellResolved>()
         val disappearances = mutableListOf<StackAbilityDisappearance>()
@@ -1387,15 +1359,12 @@ object ZoneTransferDetector {
             if (instanceId in currentInstanceIds) continue
             if (instanceId in mainLoopIds) continue
 
-            // Only match ability objects (forge ID in the stack-ability surrogate range).
-            val abilityForgeId = forgeIdLookup(InstanceId(instanceId)) ?: continue
-            if (!FrameIdResolver.isStackAbilityForgeId(abilityForgeId)) continue
-
-            val stackFacts = stackAbilityLookup(FrameIdResolver.stackAbilitySourceForgeId(abilityForgeId).value)
+            val key = keyLookup(InstanceId(instanceId)) as? StackAbilityKey ?: continue
+            val stackFacts = stackAbilityLookup(key)
             val sourceCardForgeId =
                 stackFacts?.sourceCardId
                     ?: resolveStackAbilitySourceCard(
-                        abilityForgeId,
+                        key,
                         events,
                         eventFilter = { ev -> ev is GameEvent.SpellResolved },
                         forgeCardKnown = forgeCardKnown,
@@ -1444,7 +1413,7 @@ object ZoneTransferDetector {
         zoneMoves: List<ZoneMove>,
         transfers: MutableList<AppliedTransfer>,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
     ) {
         val patchedObjects = projection.objects
         // Dedupe by ForgeCardId: if a card bounces exile→return multiple times in
@@ -1548,7 +1517,7 @@ object ZoneTransferDetector {
         transfers: MutableList<AppliedTransfer>,
         forgeIdLookup: (InstanceId) -> ForgeCardId?,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
     ) {
         val patchedObjects = projection.objects
@@ -1639,7 +1608,7 @@ object ZoneTransferDetector {
         origId: Int,
         manaAbilityEvents: List<GameEvent.ManaAbilityActivated>,
         spellCastEvents: List<GameEvent.SpellCast>,
-        idLookup: (ForgeCardId) -> InstanceId,
+        idLookup: (ProjectionKey) -> InstanceId,
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
     ): List<ManaPaymentRecord> {
         if (manaAbilityEvents.none { it.cardId == forgeCardId }) return emptyList()

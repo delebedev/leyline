@@ -9,7 +9,7 @@ import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -22,7 +22,7 @@ class TargetingWindowMaterializerTest :
             val sourceCardId = ForgeCardId(101)
             val copiedSpellCardId = ForgeCardId(102)
             val abilityForgeId = 77
-            val abilityIdentity = FrameIdResolver.triggerStackAbilityForgeId(abilityForgeId)
+            val abilityIdentity = StackAbilityKey.FromAbility(abilityForgeId)
             val prior = ProjectionState.initial()
             val editor = prior.editor()
             val spellIid = editor.identities.getOrAlloc(sourceCardId)

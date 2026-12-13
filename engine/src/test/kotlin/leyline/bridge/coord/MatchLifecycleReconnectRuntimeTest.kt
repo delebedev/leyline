@@ -177,7 +177,7 @@ class MatchLifecycleReconnectRuntimeTest :
             val priorIds =
                 board.bridge
                     .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId.values
+                    .identities.keyToInstanceId.values
                     .map { it.value }
             val preservedBattlefieldId =
                 checkNotNull(
@@ -276,7 +276,7 @@ class MatchLifecycleReconnectRuntimeTest :
             val retainedIds =
                 bridge
                     .projectionStateSnapshot()
-                    .identities.instanceIdToForgeId.keys
+                    .identities.instanceIdToKey.keys
                     .map { it.value }
 
             coordinator.lifecycle.publishInitial(SeatId(1), includeStartingPlayerPrompt = true)
@@ -338,7 +338,7 @@ class MatchLifecycleReconnectRuntimeTest :
             val retainedRegistryIds =
                 board.bridge
                     .projectionStateSnapshot()
-                    .identities.instanceIdToForgeId.keys
+                    .identities.instanceIdToKey.keys
 
             assertSoftly {
                 redraw.diffDeletedInstanceIdsList.toSet() shouldBe setOf(oldParentId, oldBackId)

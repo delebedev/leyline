@@ -14,7 +14,7 @@ package leyline.bridge.types
 /** Forge engine card identity (`Card.id`). Stable within a game. */
 @JvmInline value class ForgeCardId(
     val value: Int,
-)
+) : ProjectionKey
 
 /** Forge engine player identity (`Player.id`). Stable within a game. */
 @JvmInline value class ForgePlayerId(

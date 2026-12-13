@@ -9,7 +9,7 @@ import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.StackEntry
 import leyline.game.snapshot.StackSnapshot
@@ -81,7 +81,7 @@ class TargetSpecAnnotationTest :
                 )
 
             ctx.targetSpecStackAbilityIid(spec) shouldBe
-                b.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(secondAbilityId))
+                b.getOrAllocProjectionId(StackAbilityKey.FromAbility(secondAbilityId))
         }
 
         test("pending target spec emits TargetSpec persistent annotation") {

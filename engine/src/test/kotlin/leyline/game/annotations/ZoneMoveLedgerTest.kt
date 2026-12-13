@@ -231,9 +231,9 @@ class ZoneMoveLedgerTest :
                         context =
                             ZoneTransferContext(
                                 previousZones = mapOf(100 to previousZone),
-                                forgeIdLookup = { if (it.value == 100) cardId else null },
+                                keyLookup = { if (it.value == 100) cardId else null },
                                 idAllocator = { InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                                idLookup = { InstanceId(it.value + 1000) },
+                                idLookup = { InstanceId((it as ForgeCardId).value + 1000) },
                                 grpIdResolver = { GrpId(12345) },
                                 zoneMoves = listOf(zoneMove),
                             ),

@@ -10,6 +10,7 @@ import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
 import leyline.game.InMemoryCardRepository
 import leyline.game.annotations.AnnotationOrderEnforcer
@@ -31,14 +32,14 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 private fun zoneTransferContext(
     previousZones: Map<Int, Int>,
-    forgeIdLookup: (InstanceId) -> ForgeCardId?,
+    keyLookup: (InstanceId) -> ProjectionKey?,
     idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-    idLookup: (ForgeCardId) -> InstanceId,
+    idLookup: (ProjectionKey) -> InstanceId,
     grpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
 ): ZoneTransferContext =
     ZoneTransferContext(
         previousZones = previousZones,
-        forgeIdLookup = forgeIdLookup,
+        keyLookup = keyLookup,
         idAllocator = idAllocator,
         idLookup = idLookup,
         grpIdResolver = grpIdResolver,
@@ -161,9 +162,9 @@ class PurePipelineTest :
                     context =
                         zoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ -> InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -199,9 +200,9 @@ class PurePipelineTest :
                     context =
                         zoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ -> InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -231,9 +232,9 @@ class PurePipelineTest :
                     context =
                         zoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ -> error("should not realloc for Resolve") },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -264,9 +265,9 @@ class PurePipelineTest :
                     context =
                         zoneTransferContext(
                             previousZones = mapOf(100 to ZoneIds.STACK),
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ -> InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -303,9 +304,9 @@ class PurePipelineTest :
                     context =
                         zoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ -> InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -334,9 +335,9 @@ class PurePipelineTest :
                     context =
                         zoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ -> error("should not realloc") },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -353,7 +354,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = emptyList(),
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             result.annotations.shouldBeEmpty()
@@ -376,7 +377,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             result.hasCombatDamage shouldBe true
@@ -412,7 +413,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             assertSoftly {
@@ -444,7 +445,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             assertSoftly {
@@ -478,7 +479,7 @@ class PurePipelineTest :
                         when (fid.value) {
                             10 -> InstanceId(121)
                             20 -> InstanceId(125)
-                            else -> InstanceId(fid.value + 1000)
+                            else -> InstanceId((fid as ForgeCardId).value + 1000)
                         }
                     },
                 )
@@ -508,7 +509,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             val lifeAnnotation = result.annotations.first { it.getType(0) == AnnotationType.ModifiedLife }
@@ -545,7 +546,7 @@ class PurePipelineTest :
                                 sourceKind = DamageSourceKind.Combat,
                             ),
                         ),
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             val (annotations, _) =
@@ -606,7 +607,7 @@ class PurePipelineTest :
                                 sourceKind = DamageSourceKind.Combat,
                             ),
                         ),
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             val (annotations, _) =
@@ -729,7 +730,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId(fid.value + 1000) },
+                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             result.annotations.shouldBeEmpty()

@@ -1,7 +1,7 @@
 package leyline.game.bundle
 
 import leyline.bridge.handoff.GatherCountersWindowValue
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.*
 
@@ -13,7 +13,7 @@ internal class GatherCountersWindowMaterializer {
     ): SettledPromptMaterialization {
         val destinationId =
             context.requiredInstanceId(
-                FrameIdResolver.triggerStackAbilityForgeId(window.promptSource.forgeAbilityId),
+                StackAbilityKey.FromAbility(window.promptSource.forgeAbilityId),
                 "PayCosts card",
             )
         val payCosts =

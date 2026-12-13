@@ -4,7 +4,7 @@ import leyline.bridge.handoff.CardSelectKind
 import leyline.bridge.handoff.CardSelectOriginZone
 import leyline.bridge.handoff.CardSelectWindowValue
 import leyline.bridge.handoff.hasPrivateCandidates
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -103,7 +103,7 @@ internal class CardSelectWindowMaterializer {
                         if (window.forgeAbilityId != 0) {
                             sourceId =
                                 context.requiredInstanceId(
-                                    FrameIdResolver.triggerStackAbilityForgeId(window.forgeAbilityId),
+                                    StackAbilityKey.FromAbility(window.forgeAbilityId),
                                     "CardSelect ability",
                                 )
                         }

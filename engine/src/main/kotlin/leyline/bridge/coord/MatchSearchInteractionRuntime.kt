@@ -140,7 +140,7 @@ internal class MatchSearchInteractionRuntime(
                 val optionEntries =
                     value.candidateCardIdsByOption.map { (option, cardId) ->
                         val instanceId =
-                            projection.identities.forgeIdToInstanceId[cardId]?.value
+                            projection.identities.keyToInstanceId[cardId]?.value
                                 ?: owner.failPrompt(IllegalStateException("Search candidate ${cardId.value} was not projected"), exact)
                         instanceId to option
                     }

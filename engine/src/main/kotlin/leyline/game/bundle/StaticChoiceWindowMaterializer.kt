@@ -2,8 +2,8 @@ package leyline.game.bundle
 
 import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.StaticChoiceWindowValue
+import leyline.bridge.types.StackAbilityKey
 import leyline.config.CostChoicePresentation
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -107,7 +107,7 @@ internal class StaticChoiceWindowMaterializer {
             .addAllIds(
                 window.options.map { option ->
                     context.requiredInstanceId(
-                        FrameIdResolver.triggerStackAbilityForgeId(checkNotNull(option.protocolValue)),
+                        StackAbilityKey.FromAbility(checkNotNull(option.protocolValue)),
                         "Ordered trigger",
                     )
                 },
@@ -158,7 +158,7 @@ internal class StaticChoiceWindowMaterializer {
                 if (window.sourceForgeAbilityId != 0) {
                     sourceId =
                         context.requiredInstanceId(
-                            FrameIdResolver.triggerStackAbilityForgeId(window.sourceForgeAbilityId),
+                            StackAbilityKey.FromAbility(window.sourceForgeAbilityId),
                             "StaticChoice source ability",
                         )
                 }

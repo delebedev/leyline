@@ -12,7 +12,7 @@ import leyline.bridge.handoff.GatherCountersWindowInput
 import leyline.bridge.handoff.PayCostsPromptSourceInput
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
@@ -176,10 +176,10 @@ class GatherCountersRuntimeTest :
             val payCosts = payCostsMessage.payCostsReq
             val gather = payCosts.effectCostReq.gatherReq
             val projected = board.bridge.projectionStateSnapshot()
-            val sourceIids = creatures.map { checkNotNull(projected.identities.forgeIdToInstanceId[ForgeCardId(it.id)]).value }
+            val sourceIids = creatures.map { checkNotNull(projected.identities.keyToInstanceId[ForgeCardId(it.id)]).value }
             val stackAbilityIid =
                 checkNotNull(
-                    projected.identities.forgeIdToInstanceId[FrameIdResolver.triggerStackAbilityForgeId(ability.id)],
+                    projected.identities.keyToInstanceId[StackAbilityKey.FromAbility(ability.id)],
                 ).value
             assertSoftly {
                 batch.map { it.type } shouldContainExactly

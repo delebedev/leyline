@@ -119,7 +119,7 @@ internal class MatchRevealChoiceInteractionRuntime(
                 val entries =
                     initial.value.candidates.map { candidate ->
                         val instanceId =
-                            projection.identities.forgeIdToInstanceId[candidate.forgeCardId]?.value
+                            projection.identities.keyToInstanceId[candidate.forgeCardId]?.value
                                 ?: failInitial(IllegalStateException("RevealChoice candidate was not projected"), initial, exact)
                         instanceId to candidate.originalOptionIndex
                     }
