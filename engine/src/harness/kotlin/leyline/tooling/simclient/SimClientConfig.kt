@@ -264,7 +264,8 @@ fun isStrictFailure(stats: GameStats): Boolean = strictFindings(stats).isNotEmpt
 
 /**
  * Every finding that fails a strict run, as known-gaps keys: an exception, a wall-clock timeout of
- * [rowLabel], each stream validation check, each logged error type, each prompt option gap, each
+ * [rowLabel], each stream validation check, each logged error type, each route deficit or incomplete audit,
+ * each prompt option gap, each
  * unnamed default answer, each ability row that disagrees with its Forge ability, each action
  * catalog that offered indistinguishable actions, each unnamed offer difference in the card-pool
  * key format, each failed offer comparison, and each kind of Forge AI decision cut short by its
@@ -300,6 +301,9 @@ fun strictFindings(
     return ended +
         stats.validationViolationsByCheck.keys.map { key("Validation", it) } +
         stats.knownAnnotationDetailKeys +
+        stats.promptRouteFindings
+            .filterNot { it.bucket == PromptRouteAuditor.SAME_GRE_ROUTE_UNVERIFIED }
+            .map { key("PromptRoute", it.bucket, it.routeKey, it.expectedGreType) } +
         stats.promptOptionGaps.map { it.key } +
         stats.unnamedDefaultAnswers.map { key("UnnamedDefaultAnswer", it.askedBy, it.promptType, it.semantic) } +
         stats.abilityRowMismatches.keys.map { key("AbilityRowMismatch", it) } +
