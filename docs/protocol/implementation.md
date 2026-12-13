@@ -162,7 +162,7 @@ Rows are grouped by family and sorted by entity name.
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
-| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
+| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `implemented` |
 | [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
@@ -1597,15 +1597,6 @@ grouped by family, then by entity.
   - Contract: an object-scoped cue exists as `type` `3`.
   - Leyline: builds only `type` `1`.
   - Owner: `AnnotationBuilder.syntheticEvent`
-
-#### TappedUntappedPermanent
-
-- **`diverges`** — [TappedUntappedPermanent.agrees-with-object](annotations/TappedUntappedPermanent.md#TappedUntappedPermanent.agrees-with-object) *(provisional statement)*
-  - Contract: a battlefield permanent's last row in a GSM matches the
-    `isTapped` the recipient holds for it once the GSM is applied.
-  - Leyline: announces the source of mana from a triggered mana ability or
-    a Saga chapter as tapped, though it stays untapped (#1162).
-  - Owner: `GameEventCollector`
 
 #### TriggeringObject
 

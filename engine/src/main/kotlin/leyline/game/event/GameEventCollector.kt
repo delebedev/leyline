@@ -234,6 +234,7 @@ class GameEventCollector(
                         ForgeCardId(source.id),
                         mana.color.toInt() and 0xff,
                         abilityGrpId,
+                        tapsSource = sourceAbility.paidByTappingSource(),
                         fromPool = ForgeCardId(source.id) in floatedSources,
                     )
                 },
@@ -271,8 +272,9 @@ class GameEventCollector(
                 ?.stack
                 ?.firstOrNull { it.spellAbility.id == ev.sa().id }
                 ?.spellAbility
+        val livePayments = eventSa?.payingMana.orEmpty().filter { it.sourceCard != null }
         val payments =
-            ev.manaPayments().map { mp ->
+            ev.manaPayments().mapIndexed { index, mp ->
                 val sourceCardId = ForgeCardId(mp.sourceCardId())
                 val abilityDefinitionId = mp.abilityDefinitionId()
                 val source = if (abilityDefinitionId != 0) bridge.findCard(sourceCardId) else null
@@ -287,11 +289,20 @@ class GameEventCollector(
                             }
                         }?.abilityGrpId
                         ?: 0
+                // A triggered mana ability can make mana during payment without tapping its own source.
+                val producingAbility =
+                    livePayments
+                        .getOrNull(index)
+                        ?.takeIf { it.sourceCard.id == mp.sourceCardId() && it.color == mp.color() }
+                        ?.manaAbility
+                        ?.sourceSA
+                        ?.takeIf { it.definitionId == abilityDefinitionId }
+                        ?: sourceAbility
                 GameEvent.ManaPayment(
                     sourceCardId = sourceCardId,
                     color = mp.color().toInt() and 0xFF,
                     abilityGrpId = abilityGrpId,
-                    tapsSource = sourceAbility?.payCosts?.hasTapCost() ?: true,
+                    tapsSource = producingAbility.paidByTappingSource(),
                     fromPool = sourceCardId in floatedSources,
                 )
             }
@@ -1124,6 +1135,8 @@ class GameEventCollector(
     }
 
     private fun originalRootAbilityId(sa: SpellAbility): Int = sa.rootAbility.let { it.originalAbility ?: it }.id
+
+    private fun SpellAbility?.paidByTappingSource(): Boolean = this?.rootAbility?.payCosts?.hasTapCost() == true
 
     /**
      * The grpId of the mana ability of [cardId] that just made mana: the one whose last mana is in

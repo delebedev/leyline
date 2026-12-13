@@ -262,12 +262,15 @@ class TreasureTokenTest :
                     AnnotationType.UserActionTaken in it.typeList && it.detailInt("actionType") == ActionType.ActivateMana.number
                 }
             val deletions = castAnnotations.filter { AnnotationType.AbilityInstanceDeleted in it.typeList }
+            val tap = castAnnotations.single { AnnotationType.TappedUntappedPermanent in it.typeList }
             assertSoftly {
                 sacrifice.detailInt("zone_src") shouldBe ZoneIds.BATTLEFIELD
                 payments.map { it.affectorId } shouldBe listOf(treasureInstanceId)
                 payments.map { it.affectedIdsList } shouldBe listOf(castAction.affectedIdsList)
                 payments.map { it.detailInt("color") } shouldBe listOf(ManaColor.Red_afc9.number)
                 creation.size shouldBe 1
+                tap.affectedIdsList shouldBe listOf(treasureInstanceId)
+                tap.affectorId shouldBe creation.single().affectedIdsList.single()
                 manaActivations.map { it.affectedIdsList } shouldBe creation.map { it.affectedIdsList }
                 deletions.map { it.affectedIdsList } shouldBe creation.map { it.affectedIdsList }
             }
