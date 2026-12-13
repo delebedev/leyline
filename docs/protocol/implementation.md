@@ -585,6 +585,15 @@ grouped by family, then by entity.
 
 #### Cast
 
+- **`compat`** — [Open points](actions/Cast.md#open-points), Mayhem spell casts
+  - Contract: the Mayhem-specific offer fields are open.
+  - Leyline: uses the card's Mayhem cost ability or the granting keyword's
+    ability as `alternativeGrpId` and on each mana requirement. When no
+    matching catalog ability is available, the offer uses the Mayhem base
+    ability. The graveyard card supplies `instanceId`, `facetId`, and
+    `alternativeSourceZcid`. Forge supplies the cast and controls when it is
+    legal (CR 702.187b). Mayhem lands use the ordinary land-play action.
+  - Owner: `CastRails`, `BoundCard`, `ActionMapper`
 - **`compat`** — [Offer](actions/Cast.md#offer), alternative casts without a cast rail
   - Contract: an alternative-cost cast carries the cost's ability definition
     as `alternativeGrpId`; how each keyword family other than the ones the

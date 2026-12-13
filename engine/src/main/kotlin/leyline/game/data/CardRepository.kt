@@ -312,6 +312,7 @@ object KeywordAbilityIds {
     const val BACKUP = 287
     const val MOBILIZE = 363
     const val WARP = 371
+    const val MAYHEM = 383
     const val SNEAK = 394
     const val PARADIGM = 405
     const val BEAM_ME_UP = 421
@@ -350,6 +351,7 @@ object KeywordAbilityIds {
             "JUMP-START" to JUMP_START,
             "FLASHBACK" to FLASHBACK,
             "MADNESS" to MADNESS,
+            "MAYHEM" to MAYHEM,
             "PLOT" to PLOT,
             "PLOTTED" to PLOT,
             "FORETELL" to FORETELL,
