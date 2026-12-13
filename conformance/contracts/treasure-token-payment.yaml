@@ -1,0 +1,55 @@
+# protocol: Activate_Mana.bracket, Activate_Mana.paid, ManaPaid.single-consumer, ManaPaid.source-affector, ManaPaid.mana-keys
+name: One red mana spent from a sacrificed Treasure
+scenario: {suite: cost-selection-warmup, id: treasure-token}
+frames:
+  - id: token
+    events:
+      - id: treasure
+        type: TokenCreated
+        lane: transient
+        fields: {affectedIds.length: 1}
+  - id: payment
+    events:
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        where: {equals: {affectorId: "treasure.affectedIds[0]"}}
+        fields: {details.source_zone: [28], affectedIds.length: 1}
+        equals: {affectorId: "treasure.affectedIds[0]"}
+      - id: reallocated
+        type: ObjectIdChanged
+        lane: transient
+        keys: [orig_id, new_id]
+        equals: {"details.orig_id[0]": created.affectorId}
+      - id: sacrifice
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Sacrifice], details.zone_src: [28], details.zone_dest: [33]}
+        equals: {affectedIds: reallocated.details.new_id}
+      - id: activated
+        type: UserActionTaken
+        lane: transient
+        fields: {details.actionType: [4]}
+        equals: {affectedIds: created.affectedIds}
+      - id: paid
+        type: ManaPaid
+        lane: transient
+        keys: [id, color]
+        fields: {details.color: [4], affectedIds.length: 1}
+        equals: {affectorId: created.affectorId}
+      - id: deleted
+        type: AbilityInstanceDeleted
+        lane: transient
+        equals: {affectorId: created.affectorId, affectedIds: created.affectedIds}
+      - id: cast
+        type: UserActionTaken
+        lane: transient
+        fields: {details.actionType: [1]}
+        equals: {affectedIds: paid.affectedIds}
+counts:
+  - match: {type: ManaPaid, lane: transient, equals: {affectedIds: cast.affectedIds}}
+    exactly: 1
+  - match: {type: AbilityInstanceCreated, lane: transient, equals: {affectedIds: created.affectedIds}}
+    exactly: 1
+  - match: {type: AbilityInstanceDeleted, lane: transient, equals: {affectedIds: created.affectedIds}}
+    exactly: 1

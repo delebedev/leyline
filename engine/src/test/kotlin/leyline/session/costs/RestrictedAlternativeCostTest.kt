@@ -5,12 +5,12 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.annotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
  * Security Rhox's alternative cost {R}{G} may be paid only with Treasure mana. The plain Cast pays its
@@ -51,12 +51,13 @@ class RestrictedAlternativeCostTest :
         session(
             "with only Treasures the alternative is offered and paid with Treasure mana",
             puzzle = board("T:c_a_treasure_sac;T:c_a_treasure_sac"),
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1323: a Treasure payment frame's ordering rules form a cycle",
-                    InvariantCheck.AnnotationOrdering,
-                ),
         ) {
+            val treasureIids =
+                human
+                    .getCardsIn(ZoneType.Battlefield)
+                    .filter { it.name == "Treasure Token" }
+                    .map { human.battlefield.iid(it) }
+            val beforeCast = messageSnapshot()
             val alternative = rhoxCasts().single { it.alternativeGrpId != 0 }
 
             castSpellByName("Security Rhox", alternativeGrpId = alternative.alternativeGrpId).shouldBeTrue()
@@ -64,6 +65,8 @@ class RestrictedAlternativeCostTest :
 
             assertSoftly {
                 human.battlefield.card("Security Rhox")
+                messagesSince(beforeCast).annotationsOfType(AnnotationType.ManaPaid).map { it.affectorId }.sorted() shouldBe
+                    treasureIids.sorted()
                 human.getCardsIn(ZoneType.Battlefield).none { it.name == "Treasure Token" } shouldBe true
             }
         }

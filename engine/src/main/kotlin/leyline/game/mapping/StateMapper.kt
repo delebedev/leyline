@@ -457,13 +457,14 @@ object StateMapper {
                 mechanicSourceFacts = mechanicSourceFacts,
                 abilityExhaustionFacts = abilityExhaustionFacts,
             )
-        val (annotations, transferPersistent, combatResult) =
+        val transferAnnotations =
             AnnotationPipeline.computeAnnotations(
                 ctx = annotationContext,
                 transferResult = transferResult,
                 actingSeat = actingSeat,
                 annotationJournal = annotationJournal,
             )
+        val (annotations, transferPersistent, combatResult) = transferAnnotations
 
         val convokePaymentsBySource = annotationContext.activeConvokePaymentsBySource()
         val convokePlan = ConvokeContributor.plan(annotationContext)
@@ -616,6 +617,7 @@ object StateMapper {
                 persistentFeeds = persistentFeeds,
                 convokePaymentsBySource = convokePaymentsBySource,
                 transferResult = transferResult,
+                sacrificePaymentUnitsByCastEvent = transferAnnotations.sacrificePaymentUnitsByCastEvent,
                 annotationJournal = annotationJournal,
             )
 

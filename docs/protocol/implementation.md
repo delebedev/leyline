@@ -143,7 +143,7 @@ Rows are grouped by family and sorted by entity name.
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect` | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | — | `absent` |
-| [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `implemented` |
+| [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `CombatAnnotations` | `partial` |

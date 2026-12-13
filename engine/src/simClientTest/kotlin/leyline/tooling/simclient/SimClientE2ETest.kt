@@ -11,8 +11,6 @@ import io.kotest.matchers.shouldNotBe
 import leyline.SimClientTag
 import leyline.bridge.types.SeatId
 import leyline.copilot.ForgeAiPolicy
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.game.generator.PuzzleSource
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -197,11 +195,6 @@ class SimClientE2ETest :
             val harness =
                 MatchFlowHarness(
                     seed = 42L,
-                    validation =
-                        InvariantSelection.protocolFactsExcept(
-                            "#1323: a Treasure payment frame's ordering rules form a cycle",
-                            InvariantCheck.AnnotationOrdering,
-                        ),
                 )
             val tempLog = Files.createTempFile("simclient-convoke-done-", ".log").toFile()
             val writer = tempLog.bufferedWriter()

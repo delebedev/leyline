@@ -1,16 +1,19 @@
 package leyline.game.annotations
 
+import forge.card.MagicColor
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.game.annotations.AppliedTransfer
-import leyline.game.annotations.ManaPaymentRecord
 import leyline.game.annotations.TransferAnnotations
 import leyline.game.annotations.TransferCategory
 import leyline.game.codes.DetailKeys
+import leyline.game.event.GameEvent
 import leyline.game.iid
 import leyline.game.mapping.ZoneIds
 import leyline.game.sid
@@ -72,7 +75,7 @@ class CombatZoneAnnotationPipelineTest :
             annotations.last().detailString("category") shouldBe "Sacrifice"
         }
 
-        test("Sacrifice with mana payment emits full mana-ability bracket") {
+        test("a self-sacrificing source spending two mana gets one bracket with two payments") {
             val transfer =
                 AppliedTransfer(
                     origId = 100,
@@ -82,23 +85,23 @@ class CombatZoneAnnotationPipelineTest :
                     destZoneId = ZoneIds.P1_GRAVEYARD,
                     grpId = 95104, // Treasure token
                     ownerSeatId = 1,
-                    manaPayments =
-                        listOf(
-                            ManaPaymentRecord(
-                                landInstanceId = 100,
-                                manaAbilityInstanceId = 200100,
-                                color =
-                                    forge.card.MagicColor.RED
-                                        .toInt(),
-                                abilityGrpId = 183,
-                                spellInstanceId = 300,
-                            ),
-                        ),
                 )
-            val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
+            val mana =
+                TransferAnnotations.SacrificeManaBracket(
+                    abilityIid = 200100.iid,
+                    consumerIid = 300.iid,
+                    seatId = 1.sid,
+                    units =
+                        listOf(
+                            IndexedValue(1, GameEvent.ManaPayment(ForgeCardId(7), MagicColor.RED.toInt())),
+                            IndexedValue(2, GameEvent.ManaPayment(ForgeCardId(7), MagicColor.GREEN.toInt())),
+                        ),
+                    abilityGrpIds = listOf(GrpId(183)),
+                )
+            val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid, sacrificeMana = mana)
 
             assertSoftly {
-                annotations.size shouldBe 7
+                annotations.size shouldBe 8
                 annotations.map { it.typeList.first() } shouldBe
                     listOf(
                         AnnotationType.AbilityInstanceCreated,
@@ -107,11 +110,13 @@ class CombatZoneAnnotationPipelineTest :
                         AnnotationType.ZoneTransfer_af5a,
                         AnnotationType.UserActionTaken,
                         AnnotationType.ManaPaid,
+                        AnnotationType.ManaPaid,
                         AnnotationType.AbilityInstanceDeleted,
                     )
                 annotations[5].affectorId shouldBe 100
                 annotations[5].affectedIdsList shouldContain 300
                 annotations[5].detailInt(DetailKeys.COLOR) shouldBe ManaColor.Red_afc9.number
+                annotations[6].detailInt(DetailKeys.COLOR) shouldBe ManaColor.Green_afc9.number
             }
         }
 
@@ -125,7 +130,6 @@ class CombatZoneAnnotationPipelineTest :
                     destZoneId = ZoneIds.P1_GRAVEYARD,
                     grpId = 95104,
                     ownerSeatId = 1,
-                    manaPayments = emptyList(),
                 )
             val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
 
@@ -146,18 +150,16 @@ class CombatZoneAnnotationPipelineTest :
                     destZoneId = ZoneIds.P1_GRAVEYARD,
                     grpId = 95104,
                     ownerSeatId = 1,
-                    manaPayments =
-                        listOf(
-                            ManaPaymentRecord(
-                                landInstanceId = 100,
-                                manaAbilityInstanceId = 200100,
-                                color = 8,
-                                abilityGrpId = 183,
-                                spellInstanceId = 300,
-                            ),
-                        ),
                 )
-            val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
+            val mana =
+                TransferAnnotations.SacrificeManaBracket(
+                    abilityIid = 200100.iid,
+                    consumerIid = 300.iid,
+                    seatId = 1.sid,
+                    units = listOf(IndexedValue(0, GameEvent.ManaPayment(ForgeCardId(7), color = 8))),
+                    abilityGrpIds = listOf(GrpId(183)),
+                )
+            val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid, sacrificeMana = mana)
 
             val uat = annotations[4]
             assertSoftly {

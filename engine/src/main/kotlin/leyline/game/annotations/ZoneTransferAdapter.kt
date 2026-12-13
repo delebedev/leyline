@@ -83,7 +83,6 @@ object ZoneTransferAdapter {
                         forgeIdLookup = forgeIdLookup,
                         idAllocator = idAllocator,
                         idLookup = idLookup,
-                        manaAbilityGrpIdResolver = { fid -> GrpId(cardFacts.card(fid)?.basicLandManaAbilityGrpId ?: 0) },
                         grpIdResolver = { fid -> GrpId(cardFacts.card(fid)?.grpId ?: 0) },
                         isForetoldLookup = { fid -> cardFacts.card(fid)?.isForetold ?: false },
                         pendingSpellCastLookup = { fid -> annotationJournal.pendingSpellCast(fid, cardFacts.card(fid)?.grpId) },

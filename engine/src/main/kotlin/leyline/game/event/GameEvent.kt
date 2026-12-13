@@ -441,7 +441,14 @@ sealed interface GameEvent {
         val produced: String,
         val floated: Boolean = false,
         val abilityGrpId: Int = 0,
+        val paymentConsumer: ManaPaymentConsumer? = null,
     ) : GameEvent
+
+    /** Root action whose cost was open when a mana ability produced mana. */
+    data class ManaPaymentConsumer(
+        val cardId: ForgeCardId,
+        val rootAbilityForgeId: Int,
+    )
 
     /** Counters added or removed on a card (+1/+1, loyalty, poison, stun, etc.). */
     data class CountersChanged(

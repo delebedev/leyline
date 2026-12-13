@@ -101,6 +101,7 @@ object MechanicAnnotations {
         stackInstanceResolver: (GameEvent.SpellCast) -> InstanceId? = { null },
         castSpellTransferCardIds: Set<ForgeCardId> = emptySet(),
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
+        sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>> = emptyMap(),
         delayedTriggerHolderResolver: (ForgeCardId) -> InstanceId? = { null },
         ptRowCardIids: Set<Int> = emptySet(),
         ptModCardIids: Set<Int> = emptySet(),
@@ -221,6 +222,7 @@ object MechanicAnnotations {
                             manaAbilityGrpIdResolver,
                             stackInstanceResolver,
                             convokePaymentsBySource[ev.cardId].orEmpty(),
+                            sacrificePaymentUnits = sacrificePaymentUnitsByCastEvent[eventIndex].orEmpty(),
                         ),
                     )
                     if (ev.cardId !in castSpellTransferCardIds) {

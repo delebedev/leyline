@@ -114,6 +114,7 @@ object AnnotationPipeline {
         val annotations: MutableList<AnnotationInfo>,
         val transferPersistent: MutableList<AnnotationInfo>,
         val combatResult: CombatAnnotationResult,
+        val sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>>,
     )
 
     internal fun computeAnnotations(
@@ -154,7 +155,7 @@ object AnnotationPipeline {
                 annotationJournal = annotationJournal,
                 paradigmSourceStackIidLookup = paradigmSourceStackIidLookup,
             )
-        return AnnotationPipelineResult(annotations, transferPersistent, combatResult)
+        return AnnotationPipelineResult(annotations, transferPersistent, combatResult, ctx.sacrificeManaPlan.claimedUnitsByCastEvent)
     }
 
     /**
@@ -251,6 +252,7 @@ object AnnotationPipeline {
                     transfer.forgeCardId?.let {
                         ctx?.editor?.revealProxies?.lookup(it)
                     },
+                    sacrificeMana = ctx?.sacrificeManaBracket(transfer),
                 )
             annotations.addAll(transient)
             transferPersistent.addAll(persistent)
@@ -790,17 +792,6 @@ object AnnotationPipeline {
         return copy(destroyed = this.destroyed + destroyed)
     }
 
-    private fun stackInstanceForEvent(
-        ctx: AnnotationContext,
-        castStackIidsByCard: Map<ForgeCardId, InstanceId>,
-        ev: GameEvent.SpellCast,
-    ): InstanceId? =
-        if (ev.isAbility && ev.abilityForgeId != 0) {
-            InstanceId(ctx.stackAbilityIid(ev.abilityForgeId, ev.cardId))
-        } else {
-            castStackIidsByCard[ev.cardId]
-        }
-
     private fun naturalUntapEventIndices(
         events: List<GameEvent>,
         frameEntryStep: Step?,
@@ -854,6 +845,7 @@ object AnnotationPipeline {
         persistentFeeds: PersistentFeedSet = PersistentFeedSet(),
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
         transferResult: TransferResult,
+        sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>>,
         annotationJournal: AnnotationProjectionState.Planner,
     ): RemainingAnnotationsResult {
         val events = ctx.events
@@ -880,12 +872,7 @@ object AnnotationPipeline {
         val floatedManaForgeIds = events.filterIsInstance<GameEvent.ManaAbilityActivated>().filter { it.floated }.map { it.cardId }
         val manaPaidForgeCardIds =
             castSpellManaForgeIds + sacrificedManaForgeIds + convokePaymentForgeIds + companionManaForgeIds + floatedManaForgeIds
-        val castStackIidsByCard =
-            transferResult.transfers
-                .asSequence()
-                .filter { it.category == TransferCategory.CastSpell }
-                .mapNotNull { transfer -> transfer.forgeCardId?.let { it to InstanceId(transfer.newId) } }
-                .toMap()
+        val castStackIidsByCard = ctx.castStackIidsByCard
         val resolvingStackIidsByCard =
             transferResult.transfers
                 .asSequence()
@@ -941,7 +928,8 @@ object AnnotationPipeline {
                         facts = ctx.mechanicSourceFacts,
                     )
                 },
-                stackInstanceResolver = { ev -> stackInstanceForEvent(ctx, castStackIidsByCard, ev) },
+                stackInstanceResolver = ctx::stackInstanceForCast,
+                sacrificePaymentUnitsByCastEvent = sacrificePaymentUnitsByCastEvent,
                 castSpellTransferCardIds = castSpellTransferCardIds,
                 convokePaymentsBySource = convokePaymentsBySource,
                 delayedTriggerHolderResolver = { affected ->

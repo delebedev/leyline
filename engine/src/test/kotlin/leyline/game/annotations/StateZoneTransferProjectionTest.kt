@@ -7,7 +7,6 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
-import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.InMemoryCardRepository
@@ -32,53 +31,6 @@ class StateZoneTransferProjectionTest :
     FunSpec({
         tags(UnitTag)
 
-        test("cast mana payment uses materialized basic-land ability grpId") {
-            val spellId = ForgeCardId(42)
-            val forestId = ForgeCardId(7)
-            val result =
-                ZoneTransferDetector.detectZoneTransfers(
-                    gameObjects = listOf(stateZoneGameObject(100, 12345, ZoneIds.STACK, 1)),
-                    zones = listOf(stateZone(ZoneIds.STACK, ZoneType.Stack, 100), stateZone(ZoneIds.LIMBO, ZoneType.Limbo)),
-                    events =
-                        listOf(
-                            GameEvent.SpellCast(
-                                cardId = spellId,
-                                seatId = SeatId(1),
-                                manaPayments =
-                                    listOf(
-                                        GameEvent.ManaPayment(
-                                            forestId,
-                                            color =
-                                                forge.card.MagicColor.GREEN
-                                                    .toInt(),
-                                        ),
-                                    ),
-                            ),
-                        ),
-                    context =
-                        stateZoneTransferContext(
-                            previousZones = mapOf(100 to ZoneIds.P1_HAND),
-                            forgeIdLookup = { if (it.value == 100) spellId else null },
-                            idAllocator = { InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                            idLookup = { id -> if (id == forestId) InstanceId(70) else InstanceId(id.value + 1000) },
-                        ).copy(manaAbilityGrpIdResolver = { id -> GrpId(if (id == forestId) 1005 else 0) }),
-                )
-
-            assertSoftly {
-                result.transfers.single().category shouldBe TransferCategory.CastSpell
-                result.transfers
-                    .single()
-                    .manaPayments
-                    .single()
-                    .landInstanceId shouldBe 70
-                result.transfers
-                    .single()
-                    .manaPayments
-                    .single()
-                    .abilityGrpId shouldBe 1005
-            }
-        }
-
         test("hand-to-exile uses materialized Foretell state") {
             val cardId = ForgeCardId(42)
             val result =
@@ -101,24 +53,13 @@ class StateZoneTransferProjectionTest :
         test("production adapter builds transfer context from snapshot facts") {
             val bridge = GameBridge(cardRepository = InMemoryCardRepository())
             val spellId = ForgeCardId(42)
-            val forestId = ForgeCardId(7)
             val spellIid = bridge.getOrAllocInstanceId(spellId).value
-            val forestIid = bridge.getOrAllocInstanceId(forestId).value
             bridge.recordZone(InstanceId(spellIid), ZoneIds.P1_HAND)
             val snapshot =
                 GsmSnapshot.forTest(
                     objects =
                         mapOf(
                             spellId to CardSnapshot(spellId, "Spell", 4242, SeatId(1), SeatId(1)),
-                            forestId to
-                                CardSnapshot(
-                                    forestId,
-                                    "Forest",
-                                    7007,
-                                    SeatId(1),
-                                    SeatId(1),
-                                    basicLandManaAbilityGrpId = 1005,
-                                ),
                         ),
                 )
             val editor = bridge.projectionStateSnapshot().editor()
@@ -139,15 +80,6 @@ class StateZoneTransferProjectionTest :
                             GameEvent.SpellCast(
                                 cardId = spellId,
                                 seatId = SeatId(1),
-                                manaPayments =
-                                    listOf(
-                                        GameEvent.ManaPayment(
-                                            forestId,
-                                            color =
-                                                forge.card.MagicColor.GREEN
-                                                    .toInt(),
-                                        ),
-                                    ),
                             ),
                         ),
                 )
@@ -155,16 +87,6 @@ class StateZoneTransferProjectionTest :
             assertSoftly {
                 result.transfers.single().category shouldBe TransferCategory.CastSpell
                 result.transfers.single().grpId shouldBe 4242
-                result.transfers
-                    .single()
-                    .manaPayments
-                    .single()
-                    .landInstanceId shouldBe forestIid
-                result.transfers
-                    .single()
-                    .manaPayments
-                    .single()
-                    .abilityGrpId shouldBe 1005
                 result.idReallocations.size shouldBe 1
                 journal.pendingSpellCast(spellId, 4242) shouldBe null
             }

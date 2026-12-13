@@ -18,19 +18,6 @@ import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 import kotlin.collections.iterator
 
-/** Pre-resolved mana payment: all IDs are client instanceIds, ready for annotation building. */
-data class ManaPaymentRecord(
-    val landInstanceId: Int,
-    val manaAbilityInstanceId: Int,
-    /** Forge's colour byte for the mana, mapped to a `ManaColor` when `ManaPaid` is built. */
-    val color: Int,
-    val abilityGrpId: Int,
-    /** InstanceId of the spell/ability this mana pays for (ManaPaid.affectedIds). */
-    val spellInstanceId: Int = 0,
-    /** False when the producing mana ability has no {T} cost, so the source is not shown tapping. */
-    val tapsSource: Boolean = true,
-)
-
 data class AppliedTransfer(
     val origId: Int,
     val newId: Int,
@@ -46,8 +33,6 @@ data class AppliedTransfer(
     val colorOrdinals: List<Int> = emptyList(),
     /** True when this PlayLand transfer came from a modal DFC land face. */
     val isMdfcLandPlay: Boolean = false,
-    /** Resolved mana payments for CastSpell (one per land tapped). */
-    val manaPayments: List<ManaPaymentRecord> = emptyList(),
     /** True if this transfer is an adventure spell cast (UserActionTaken actionType=16). */
     val isAdventureCast: Boolean = false,
     /** True if this transfer is an Omen spell cast (UserActionTaken actionType=24). */
@@ -146,7 +131,6 @@ internal data class ZoneTransferContext(
     val forgeIdLookup: (InstanceId) -> ForgeCardId?,
     val idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
     val idLookup: (ForgeCardId) -> InstanceId,
-    val manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
     /** Resolve grpId for a source card's ForgeCardId (for stack ability resolution annotations). */
     val grpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
     /** True when [ForgeCardId] is currently foretold. */
@@ -204,7 +188,6 @@ object ZoneTransferDetector {
         val forgeIdLookup = context.forgeIdLookup
         val idAllocator = context.idAllocator
         val idLookup = context.idLookup
-        val manaAbilityGrpIdResolver = context.manaAbilityGrpIdResolver
         val grpIdResolver = context.grpIdResolver
         val isForetoldLookup = context.isForetoldLookup
         val pendingSpellCastLookup = context.pendingSpellCastLookup
@@ -245,11 +228,8 @@ object ZoneTransferDetector {
                         objectIndex = i,
                         prevZone = prevZone,
                         forgeCardId = collapsedForgeCardId,
-                        events = events,
                         transfers = transfers,
                         idAllocator = idAllocator,
-                        idLookup = idLookup,
-                        manaAbilityGrpIdResolver = manaAbilityGrpIdResolver,
                     )
                     continue
                 }
@@ -437,19 +417,6 @@ object ZoneTransferDetector {
                 if (transferGrpId != obj.grpId) {
                     patchedObjects[i] = patchedObjects[i].toBuilder().setGrpId(transferGrpId).build()
                 }
-                val manaPayments =
-                    spellCastEvent?.manaPayments?.map { mp ->
-                        val landIid = idLookup(mp.sourceCardId).value
-                        val manaAbilityIid = idLookup(FrameIdResolver.manaAbilityForgeId(mp.sourceCardId)).value
-                        ManaPaymentRecord(
-                            landInstanceId = landIid,
-                            manaAbilityInstanceId = manaAbilityIid,
-                            color = mp.color,
-                            abilityGrpId = MechanicSourceProjection.paymentAbilityGrpId(mp, manaAbilityGrpIdResolver).value,
-                            spellInstanceId = newId,
-                            tapsSource = mp.tapsSource,
-                        )
-                    } ?: emptyList()
                 val isAdventureCast = spellCastEvent?.isAdventure == true
                 val isOmenCast = spellCastEvent?.isOmen == true
                 val altCostAbilityGrpId = spellCastEvent?.altCostAbilityGrpId ?: 0
@@ -486,7 +453,6 @@ object ZoneTransferDetector {
                         affectorId = openingHandAbilityInstanceId.takeIf { it != 0 } ?: transferAffectorId,
                         colorOrdinals = colorOrdinals,
                         isMdfcLandPlay = isMdfcLandPlay,
-                        manaPayments = manaPayments,
                         isAdventureCast = isAdventureCast,
                         isOmenCast = isOmenCast,
                         altCostAbilityGrpId = altCostAbilityGrpId,
@@ -513,8 +479,6 @@ object ZoneTransferDetector {
             transfers,
             forgeIdLookup,
             idAllocator,
-            idLookup,
-            manaAbilityGrpIdResolver,
         )
 
         // Post-pass: detect exile-return transforms (saga final chapter,
@@ -947,29 +911,14 @@ object ZoneTransferDetector {
         objectIndex: Int,
         prevZone: Int,
         forgeCardId: ForgeCardId,
-        events: List<GameEvent>,
         transfers: MutableList<AppliedTransfer>,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-        idLookup: (ForgeCardId) -> InstanceId,
-        manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
     ) {
         val stackHandoff = ZoneHandoff.fromRealloc(idAllocator(forgeCardId), ZoneIds.STACK)
         val exileHandoff = ZoneHandoff.fromRealloc(idAllocator(forgeCardId), ZoneIds.EXILE)
         val handId = stackHandoff.realloc.old.value
         val stackId = stackHandoff.realloc.new.value
         val exileId = exileHandoff.realloc.new.value
-        val spellCastEvent = events.filterIsInstance<GameEvent.SpellCast>().firstOrNull { it.cardId == forgeCardId }
-        val manaPayments =
-            spellCastEvent?.manaPayments?.map { mp ->
-                ManaPaymentRecord(
-                    landInstanceId = idLookup(mp.sourceCardId).value,
-                    manaAbilityInstanceId = idLookup(FrameIdResolver.manaAbilityForgeId(mp.sourceCardId)).value,
-                    color = mp.color,
-                    abilityGrpId = MechanicSourceProjection.paymentAbilityGrpId(mp, manaAbilityGrpIdResolver).value,
-                    spellInstanceId = stackId,
-                    tapsSource = mp.tapsSource,
-                )
-            } ?: emptyList()
 
         projection.applyChain(listOf(stackHandoff, exileHandoff), projectedInstanceId = obj.instanceId, objectIndex = objectIndex)
 
@@ -983,7 +932,6 @@ object ZoneTransferDetector {
                 forgeCardId = forgeCardId,
                 grpId = obj.grpId,
                 ownerSeatId = obj.ownerSeatId,
-                manaPayments = manaPayments,
             ),
         )
         transfers.add(
@@ -1540,7 +1488,6 @@ object ZoneTransferDetector {
         }
     }
 
-    @Suppress("LongParameterList")
     private fun detectDisappearedSacrifices(
         projection: ZoneHandoffProjection,
         events: List<GameEvent>,
@@ -1548,16 +1495,12 @@ object ZoneTransferDetector {
         transfers: MutableList<AppliedTransfer>,
         forgeIdLookup: (InstanceId) -> ForgeCardId?,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-        idLookup: (ForgeCardId) -> InstanceId,
-        manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
     ) {
         val patchedObjects = projection.objects
         val patchedZones = projection.zones
         val currentInstanceIds = patchedObjects.map { it.instanceId }.toSet()
         val sacrificeEvents = events.filterIsInstance<GameEvent.CardSacrificed>()
         if (sacrificeEvents.isEmpty()) return
-        val manaAbilityEvents = events.filterIsInstance<GameEvent.ManaAbilityActivated>()
-        val spellCastEvents = events.filterIsInstance<GameEvent.SpellCast>()
         // Skip instanceIds already processed by the main transfer loop to avoid
         // double-processing regular (non-token) sacrifices that are still in gameObjects.
         val mainLoopOrigIds = transfers.map { it.origId }.toSet()
@@ -1594,26 +1537,6 @@ object ZoneTransferDetector {
                     0
                 }
 
-            val manaPayments =
-                buildManaSacrificePayments(
-                    forgeCardId,
-                    origId,
-                    manaAbilityEvents,
-                    spellCastEvents,
-                    idLookup,
-                    manaAbilityGrpIdResolver,
-                )
-
-            // Remove this mana source from CastSpell transfers to avoid duplication.
-            if (manaPayments.isNotEmpty()) {
-                for (i in transfers.indices) {
-                    val t = transfers[i]
-                    if (t.category == TransferCategory.CastSpell && t.manaPayments.any { it.landInstanceId == origId }) {
-                        transfers[i] = t.copy(manaPayments = t.manaPayments.filter { it.landInstanceId != origId })
-                    }
-                }
-            }
-
             projection.apply(handoff)
 
             transfers.add(
@@ -1626,38 +1549,10 @@ object ZoneTransferDetector {
                     forgeCardId = forgeCardId,
                     grpId = resolvedGrpId,
                     ownerSeatId = ownerSeat.value,
-                    manaPayments = manaPayments,
                 ),
             )
-            log.debug("disappeared token: iid {} → {} category=Sacrifice manaPayments={}", origId, newId, manaPayments.size)
+            log.debug("disappeared token: iid {} → {} category=Sacrifice", origId, newId)
         }
-    }
-
-    /** Build mana payment records for a sacrifice that activated a mana ability. */
-    private fun buildManaSacrificePayments(
-        forgeCardId: ForgeCardId,
-        origId: Int,
-        manaAbilityEvents: List<GameEvent.ManaAbilityActivated>,
-        spellCastEvents: List<GameEvent.SpellCast>,
-        idLookup: (ForgeCardId) -> InstanceId,
-        manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
-    ): List<ManaPaymentRecord> {
-        if (manaAbilityEvents.none { it.cardId == forgeCardId }) return emptyList()
-        val castEv =
-            spellCastEvents.firstOrNull { sc ->
-                sc.manaPayments.any { it.sourceCardId == forgeCardId }
-            } ?: return emptyList()
-        val mp = castEv.manaPayments.first { it.sourceCardId == forgeCardId }
-        return listOf(
-            ManaPaymentRecord(
-                landInstanceId = origId,
-                manaAbilityInstanceId = idLookup(FrameIdResolver.manaAbilityForgeId(forgeCardId)).value,
-                color = mp.color,
-                abilityGrpId = MechanicSourceProjection.paymentAbilityGrpId(mp, manaAbilityGrpIdResolver).value,
-                spellInstanceId = idLookup(castEv.cardId).value,
-                tapsSource = mp.tapsSource,
-            ),
-        )
     }
 
     /** Remove an instanceId from a zone's objectInstanceIds list (no-op if not found). */

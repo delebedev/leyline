@@ -8,8 +8,6 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposalService
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -32,11 +30,6 @@ class ConvokeCopilotPaymentTest :
                 humanlibrary=Plains;Plains;Plains
                 ailibrary=Mountain;Mountain;Mountain
                 """.trimIndent(),
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1323: a Treasure payment frame's ordering rules form a cycle",
-                    InvariantCheck.AnnotationOrdering,
-                ),
         ) {
             val treasure = bridge.instanceId(game().getCardsIn(ZoneType.Battlefield).single { it.name == "Treasure Token" })
             val payCosts = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()

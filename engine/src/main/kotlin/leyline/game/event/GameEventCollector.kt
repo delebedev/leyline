@@ -409,13 +409,7 @@ class GameEventCollector(
             }
         val cardId = ForgeCardId(card.id)
         val spellAbilityId = ev.cause()?.abilityId() ?: ev.sa()?.id ?: 0
-        val rootAbilityForgeId =
-            eventSa
-                ?.rootAbility
-                ?.let { it.originalAbility ?: it }
-                ?.id
-                ?: ev.cause()?.rootAbilityId()
-                ?: 0
+        val rootAbilityForgeId = eventSa?.let(::originalRootAbilityId) ?: ev.cause()?.rootAbilityId() ?: 0
         val paradigmCopyStackIid = paradigmCopyStackIid(isParadigmCopyCast, spellAbilityId, ForgeCardId(card.id))
         // The SA's Forge id is needed for both triggered and activated abilities;
         // both surface through the AbilityInstance lifecycle path keyed on it.
@@ -1118,9 +1112,18 @@ class GameEventCollector(
         val floated = outsidePayment && !game.stack.isResolving
         if (outsidePayment) floatedSources.add(cardId) else floatedSources.remove(cardId)
         val abilityGrpId = if (floated) producingAbilityGrpId(cardId) else 0
-        frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated, abilityGrpId))
+        val payingFor =
+            game
+                ?.costPaymentStack
+                ?.lastOrNull { !it.payment().ability.isManaAbility }
+                ?.payment()
+                ?.ability
+        val consumer = payingFor?.hostCard?.let { GameEvent.ManaPaymentConsumer(ForgeCardId(it.id), originalRootAbilityId(payingFor)) }
+        frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated, abilityGrpId, consumer))
         log.debug("event: ManaAbilityActivated card={} seat={} produced={}", card.name, seat, ev.produced())
     }
+
+    private fun originalRootAbilityId(sa: SpellAbility): Int = sa.rootAbility.let { it.originalAbility ?: it }.id
 
     /**
      * The grpId of the mana ability of [cardId] that just made mana: the one whose last mana is in
