@@ -65,10 +65,12 @@ A mana-ability activation normally names an instance ID that no earlier
 earlier instance still waits in the Pending zone and some after it was
 deleted. See Open points.
 
-Stack branch: `AbilityInstanceCreated` appears in the GSM that first lists the
-ability on the stack. A targeted activation can be listed before its target
-request. `ResolutionStart` and `ResolutionComplete` later bracket resolution,
-and `AbilityInstanceDeleted` retires the instance.
+For an ability headed to the stack, `AbilityInstanceCreated` appears in the GSM
+that first lists it in Pending or on the stack. An ordered trigger keeps its
+instance ID when it moves from Pending to the stack. A targeted activation
+can appear before its target request. `ResolutionStart` and
+`ResolutionComplete` bracket resolution, and `AbilityInstanceDeleted` retires
+the instance.
 
 ## Sibling shapes
 
