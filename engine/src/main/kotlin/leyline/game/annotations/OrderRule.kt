@@ -419,6 +419,11 @@ data object ResolveTransferOrderingRule : OrderRule {
  * only PSuT keeps the rest of the frame stable instead of hoisting
  * unconstrained annotations past the payment block.
  *
+ * A targeted activation already has an instance when its target request
+ * appears. Creation belongs to that earlier frame. Submission names the
+ * same instance and precedes the mana abilities used to pay for it.
+ * Repeating the activation starts a fresh instance before targeting again.
+ *
  * PSuT references the spell's stack iid from allocation, never a same-frame
  * ObjectIdChanged new_id — otherwise [ObjectIdChangedFirstRule] would demand
  * OIC-before-PSuT while this rule demands the reverse, and the resulting
