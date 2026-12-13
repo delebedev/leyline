@@ -198,6 +198,13 @@ Simclient writes per-game artifacts under `engine/build/simclient/`:
 
 ## Stats First
 
+A concession used to end a stalled game can still produce `gameOver=true`.
+Count natural finishes by `completionReason`. Greedy accepts an optional action
+until three identical optional-action and selection cycles return to the same
+offer without visible progress. It then declines the next offer. A changed
+source, a changed selection list or an intervening game action breaks the cycle.
+This only changes the synthetic player's choice.
+
 Start with these fields in `*.stats.json`:
 
 - `completionReason`: `natural`, `turn-stall`, timeout, validation failure.
