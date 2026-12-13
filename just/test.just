@@ -38,7 +38,7 @@ test-many classes module='engine':
     done
     ./gradlew :{{module}}:test "${args[@]}"
 
-# pre-commit gate: docs lint + fmt check + detekt + unit + board + coverage (all modules)
+# Integration and pre-publication gate covering docs, formatting, detekt, unit tests, board tests and coverage in all modules
 # Docs lint and ktlint first, stopping at the first failure; then detekt and the
 # tests in one Gradle run that reports both.
 [group('test')]
