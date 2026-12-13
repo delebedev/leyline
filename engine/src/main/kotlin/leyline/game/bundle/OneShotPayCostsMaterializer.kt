@@ -4,7 +4,7 @@ import leyline.bridge.handoff.OneShotPayCostsWindowValue
 import leyline.bridge.handoff.PayCostsPromptSourceValue
 import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.handoff.TapPaymentKind
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.*
 
@@ -118,7 +118,7 @@ internal class OneShotPayCostsMaterializer {
     ): Int =
         when (val source = window.promptSource) {
             is PayCostsPromptSourceValue.StackAbility ->
-                context.requiredInstanceId(FrameIdResolver.triggerStackAbilityForgeId(source.forgeAbilityId), "PayCosts card")
+                context.requiredInstanceId(StackAbilityKey.FromAbility(source.forgeAbilityId), "PayCosts card")
             is PayCostsPromptSourceValue.StackCard -> context.requiredInstanceId(source.forgeCardId, "PayCosts card")
             null -> 0
         }

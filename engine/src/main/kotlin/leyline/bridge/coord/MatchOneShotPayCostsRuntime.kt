@@ -211,7 +211,7 @@ internal class MatchOneShotPayCostsRuntime(
                 val optionEntries =
                     initial.value.candidates.map { candidate ->
                         val instanceId =
-                            projection.identities.forgeIdToInstanceId[candidate.forgeCardId]?.value
+                            projection.identities.keyToInstanceId[candidate.forgeCardId]?.value
                                 ?: owner.failPrompt(IllegalStateException("PayCosts candidate was not projected"), exact)
                         instanceId to candidate.originalOptionIndex
                     }
@@ -265,7 +265,7 @@ internal class MatchOneShotPayCostsRuntime(
                 val sourceEntries =
                     value.sources.map { source ->
                         val instanceId =
-                            projection.identities.forgeIdToInstanceId[source.forgeCardId]?.value
+                            projection.identities.keyToInstanceId[source.forgeCardId]?.value
                                 ?: owner.failPrompt(
                                     IllegalStateException("GatherCounters source was not projected"),
                                     exact,

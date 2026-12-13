@@ -2,7 +2,9 @@ package leyline.game.mapping
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.opponent
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
@@ -387,15 +389,13 @@ object ZoneMapper {
      * as cards in the stack zone. Reads from [snap.stack] — no live Forge reference needed.
      * Cards and abilities share the snapshot's top-first order.
      *
-     * Mints iids via [FrameIdResolver.triggerStackAbilityForgeId] (SA-id-keyed
-     * surrogate) so back-to-back triggers from one source card mint distinct
-     * iids. Falls back to source-card-keyed surrogate when `entry.forgeAbilityId == 0`
-     * — the synthetic-test path where the SA id isn't surfaced.
+     * Uses [StackAbilityKey] so triggers from one card have separate instances.
+     * Entries with no Forge ability ID use a source-card key.
      */
     internal fun addStackAbilitiesFromSnapshot(
         snap: GsmSnapshot,
         environment: StateProjectionEnvironment,
-        instanceIdLookup: (ForgeCardId) -> InstanceId,
+        instanceIdLookup: (ProjectionKey) -> InstanceId,
         paradigmSourceStackIidLookup: (ForgeCardId) -> Int?,
         zones: MutableList<ZoneInfo>,
         gameObjects: MutableList<GameObjectInfo>,
@@ -404,12 +404,7 @@ object ZoneMapper {
             entry: StackEntry,
             zoneId: Int,
         ): GameObjectInfo {
-            val abilitySurrogate =
-                if (entry.forgeAbilityId != 0) {
-                    FrameIdResolver.triggerStackAbilityForgeId(entry.forgeAbilityId)
-                } else {
-                    FrameIdResolver.stackAbilityForgeId(entry.forgeCardId)
-                }
+            val abilityKey = StackAbilityKey.of(entry.forgeAbilityId, entry.forgeCardId)
             val grpId = entry.grpId.takeIf { it != 0 } ?: 0
             // Degraded fallback: when [SnapshotCapture] couldn't resolve the source
             // card's Arena printing (synthetic test card, unrecognized token), reuse
@@ -436,7 +431,7 @@ object ZoneMapper {
             return ObjectMapper.buildAbilityObject(
                 grpId = grpId,
                 sourceCardGrpId = sourceCardGrpId,
-                instanceId = instanceIdLookup(abilitySurrogate).value,
+                instanceId = instanceIdLookup(abilityKey).value,
                 ownerSeatId = entry.owner.value,
                 cardProto = environment.cardProto,
                 parentInstanceId = parentInstanceId,

@@ -9,7 +9,9 @@ import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
@@ -58,9 +60,9 @@ class StateZoneTransferProjectionTest :
                     context =
                         stateZoneTransferContext(
                             previousZones = mapOf(100 to ZoneIds.P1_HAND),
-                            forgeIdLookup = { if (it.value == 100) spellId else null },
+                            keyLookup = { if (it.value == 100) spellId else null },
                             idAllocator = { InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
-                            idLookup = { id -> if (id == forestId) InstanceId(70) else InstanceId(id.value + 1000) },
+                            idLookup = { id -> if (id == forestId) InstanceId(70) else InstanceId((id as ForgeCardId).value + 1000) },
                         ).copy(manaAbilityGrpIdResolver = { id -> GrpId(if (id == forestId) 1005 else 0) }),
                 )
 
@@ -89,7 +91,7 @@ class StateZoneTransferProjectionTest :
                     context =
                         stateZoneTransferContext(
                             previousZones = mapOf(100 to ZoneIds.P1_HAND),
-                            forgeIdLookup = { if (it.value == 100) cardId else null },
+                            keyLookup = { if (it.value == 100) cardId else null },
                             idAllocator = { InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(200)) },
                             idLookup = { InstanceId(100) },
                         ).copy(isForetoldLookup = { it == cardId }),
@@ -175,8 +177,8 @@ class StateZoneTransferProjectionTest :
             val paradigmId = ForgeCardId(42)
             val effectSourceId = ForgeCardId(9)
             val abilityForgeId = 77
-            val abilityId = FrameIdResolver.triggerStackAbilityForgeId(abilityForgeId)
-            val abilityIid = bridge.getOrAllocInstanceId(abilityId).value
+            val abilityId = StackAbilityKey.FromAbility(abilityForgeId)
+            val abilityIid = bridge.getOrAllocProjectionId(abilityId).value
             val snapshot =
                 GsmSnapshot.forTest(
                     objects = mapOf(effectSourceId to CardSnapshot(effectSourceId, "Source", 9009, SeatId(1), SeatId(1))),
@@ -241,7 +243,7 @@ class StateZoneTransferProjectionTest :
             val abilityForgeId = 77
             val editor = bridge.projectionStateSnapshot().editor()
             val sourceIid = editor.identities.getOrAlloc(sourceId).value
-            val abilityIid = editor.identities.getOrAlloc(FrameIdResolver.triggerStackAbilityForgeId(abilityForgeId)).value
+            val abilityIid = editor.identities.getOrAlloc(StackAbilityKey.FromAbility(abilityForgeId)).value
             val snapshot =
                 GsmSnapshot.forTest(
                     objects = mapOf(sourceId to CardSnapshot(sourceId, "Source", 4242, SeatId(1), SeatId(1))),
@@ -286,7 +288,7 @@ class StateZoneTransferProjectionTest :
             val editor = bridge.projectionStateSnapshot().editor()
             val sourceIid = editor.identities.getOrAlloc(sourceId).value
             editor.protoZones[sourceIid] = ZoneIds.P1_GRAVEYARD
-            val abilityIid = editor.identities.getOrAlloc(FrameIdResolver.triggerStackAbilityForgeId(abilityForgeId)).value
+            val abilityIid = editor.identities.getOrAlloc(StackAbilityKey.FromAbility(abilityForgeId)).value
             val snapshot =
                 GsmSnapshot.forTest(
                     objects = mapOf(sourceId to CardSnapshot(sourceId, "Source", 4242, SeatId(1), SeatId(1))),
@@ -381,9 +383,9 @@ class StateZoneTransferProjectionTest :
             }
         }
 
-        test("unknown stack-ability inverse is not treated as a source card") {
+        test("a runtime ability number cannot stand in for a card with the same number") {
             val sourceId = ForgeCardId(42)
-            val abilityForgeId = FrameIdResolver.stackAbilityForgeId(sourceId)
+            val abilityKey = StackAbilityKey.FromAbility(42)
             val result =
                 ZoneTransferDetector.detectZoneTransfers(
                     gameObjects = listOf(stateZoneGameObject(500, 555, ZoneIds.STACK, 1, GameObjectType.Ability)),
@@ -392,10 +394,10 @@ class StateZoneTransferProjectionTest :
                     context =
                         stateZoneTransferContext(
                             previousZones = emptyMap(),
-                            forgeIdLookup = { if (it.value == 500) abilityForgeId else null },
+                            keyLookup = { if (it.value == 500) abilityKey else null },
                             idAllocator = { InstanceIdRegistry.IdReallocation(InstanceId(500), InstanceId(500)) },
                             idLookup = { InstanceId(999) },
-                        ).copy(forgeCardKnown = { false }),
+                        ).copy(forgeCardKnown = { it == sourceId }),
                 )
 
             result.stackAbilityAppearances.shouldBeEmpty()
@@ -432,13 +434,13 @@ private fun stateZone(
 
 private fun stateZoneTransferContext(
     previousZones: Map<Int, Int>,
-    forgeIdLookup: (InstanceId) -> ForgeCardId?,
+    keyLookup: (InstanceId) -> ProjectionKey?,
     idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-    idLookup: (ForgeCardId) -> InstanceId,
+    idLookup: (ProjectionKey) -> InstanceId,
 ): ZoneTransferContext =
     ZoneTransferContext(
         previousZones = previousZones,
-        forgeIdLookup = forgeIdLookup,
+        keyLookup = keyLookup,
         idAllocator = idAllocator,
         idLookup = idLookup,
     )

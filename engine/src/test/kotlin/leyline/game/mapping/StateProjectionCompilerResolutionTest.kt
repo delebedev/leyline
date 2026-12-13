@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.state.EffectProjectionFacts
@@ -55,10 +56,10 @@ class StateProjectionCompilerResolutionTest :
                     ProjectionState.initial(),
                     ViewerProjectionIntent.of(listOf(ProjectionSupplement.ResolutionStarted(resolving))),
                 )
-            val identities = opened.transition.nextState.identities.forgeIdToInstanceId
+            val identities = opened.transition.nextState.identities.keyToInstanceId
             val sourceId = identities.getValue(source).value
             val foreignId = identities.getValue(target).value
-            val abilityId = identities.getValue(FrameIdResolver.triggerStackAbilityForgeId(31)).value
+            val abilityId = identities.getValue(StackAbilityKey.FromAbility(31)).value
             val relevant = setOf(AnnotationType.ResolutionStart, AnnotationType.LayeredEffectCreated, AnnotationType.AttachmentCreated)
             assertSoftly {
                 opened.gsm.annotationsList
@@ -174,8 +175,8 @@ class StateProjectionCompilerResolutionTest :
                     ProjectionState.initial(),
                     ViewerProjectionIntent.of(listOf(ProjectionSupplement.ResolutionStarted(resolving))),
                 )
-            val identities = opened.transition.nextState.identities.forgeIdToInstanceId
-            val abilityId = identities.getValue(FrameIdResolver.stackAbilityForgeId(source))
+            val identities = opened.transition.nextState.identities.keyToInstanceId
+            val abilityId = identities.getValue(StackAbilityKey.FromCard(source))
             assertSoftly {
                 opened.gsm.annotationsList
                     .single { AnnotationType.ResolutionStart in it.typeList }
@@ -183,7 +184,7 @@ class StateProjectionCompilerResolutionTest :
                 opened.gsm.gameObjectsList
                     .single { it.instanceId == abilityId.value }
                     .type shouldBe GameObjectType.Ability
-                identities.containsKey(FrameIdResolver.triggerStackAbilityForgeId(0)) shouldBe false
+                identities.containsKey(StackAbilityKey.FromAbility(0)) shouldBe false
                 opened.transition.nextState.identities.nextInstanceId shouldBe abilityId.value + 1
                 opened.transition.nextState.annotations.openResolutions shouldBe setOf(abilityId.value)
             }

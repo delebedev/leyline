@@ -2,6 +2,7 @@ package leyline.game.mapping
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
 import leyline.game.snapshot.BoundCard
 import leyline.game.snapshot.StackEntry
@@ -39,7 +40,7 @@ class ViewerProjectionIntent private constructor(
 /** Private card exposure and source identity required by one hidden-card prompt. */
 class PrivateCardPromptProjection private constructor(
     candidateForgeIds: List<ForgeCardId>,
-    val sourceForgeId: ForgeCardId?,
+    val sourceKey: ProjectionKey?,
 ) {
     val candidateForgeIds: List<ForgeCardId> = candidateForgeIds.frozenCopy()
 
@@ -47,15 +48,15 @@ class PrivateCardPromptProjection private constructor(
         this === other ||
             other is PrivateCardPromptProjection &&
             candidateForgeIds == other.candidateForgeIds &&
-            sourceForgeId == other.sourceForgeId
+            sourceKey == other.sourceKey
 
-    override fun hashCode(): Int = 31 * candidateForgeIds.hashCode() + (sourceForgeId?.hashCode() ?: 0)
+    override fun hashCode(): Int = 31 * candidateForgeIds.hashCode() + (sourceKey?.hashCode() ?: 0)
 
     companion object {
         fun of(
             candidateForgeIds: List<ForgeCardId>,
-            sourceForgeId: ForgeCardId?,
-        ): PrivateCardPromptProjection = PrivateCardPromptProjection(candidateForgeIds, sourceForgeId)
+            sourceKey: ProjectionKey?,
+        ): PrivateCardPromptProjection = PrivateCardPromptProjection(candidateForgeIds, sourceKey)
     }
 }
 

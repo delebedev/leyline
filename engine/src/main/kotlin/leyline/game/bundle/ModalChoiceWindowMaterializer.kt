@@ -1,7 +1,7 @@
 package leyline.game.bundle
 
 import leyline.bridge.handoff.ModalChoiceWindowValue
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
@@ -36,7 +36,7 @@ internal class ModalChoiceWindowMaterializer(
         val sourceInstanceId =
             if (staged) {
                 context.requiredInstanceId(
-                    FrameIdResolver.triggerStackAbilityForgeId(window.sourceForgeAbilityId),
+                    StackAbilityKey.FromAbility(window.sourceForgeAbilityId),
                     "ModalChoice source",
                 )
             } else {

@@ -2,13 +2,14 @@ package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 
 /** Projection-owned client identity values and their private compile-time editor. */
 object InstanceIdRegistry {
     data class State(
         val nextInstanceId: Int,
-        val forgeIdToInstanceId: Map<ForgeCardId, InstanceId>,
-        val instanceIdToForgeId: Map<InstanceId, ForgeCardId>,
+        val keyToInstanceId: Map<ProjectionKey, InstanceId>,
+        val instanceIdToKey: Map<InstanceId, ProjectionKey>,
     )
 
     data class IdReallocation(
@@ -20,15 +21,15 @@ object InstanceIdRegistry {
         initial: State,
     ) : ProjectionIdentityWorkspace {
         private var nextInstanceId = initial.nextInstanceId
-        private val forward = initial.forgeIdToInstanceId.toMutableMap()
-        private val reverse = initial.instanceIdToForgeId.toMutableMap()
+        private val forward = initial.keyToInstanceId.toMutableMap()
+        private val reverse = initial.instanceIdToKey.toMutableMap()
 
-        fun peek(forgeCardId: ForgeCardId): InstanceId? = forward[forgeCardId]
+        fun peek(key: ProjectionKey): InstanceId? = forward[key]
 
-        override fun getOrAlloc(forgeCardId: ForgeCardId): InstanceId =
-            forward[forgeCardId] ?: InstanceId(nextInstanceId++).also { id ->
-                forward[forgeCardId] = id
-                reverse[id] = forgeCardId
+        override fun getOrAlloc(key: ProjectionKey): InstanceId =
+            forward[key] ?: InstanceId(nextInstanceId++).also { id ->
+                forward[key] = id
+                reverse[id] = key
             }
 
         fun reserve(): InstanceId = InstanceId(nextInstanceId++)
@@ -52,14 +53,14 @@ object InstanceIdRegistry {
         }
 
         fun alias(
-            existingForgeId: ForgeCardId,
-            aliasForgeId: ForgeCardId,
+            existingKey: ProjectionKey,
+            aliasKey: ProjectionKey,
         ): InstanceId {
-            val instanceId = getOrAlloc(existingForgeId)
-            val occupied = forward[aliasForgeId]
-            check(occupied == null || occupied == instanceId) { "Forge identity alias already has a different instance id" }
-            forward[aliasForgeId] = instanceId
-            reverse[instanceId] = aliasForgeId
+            val instanceId = getOrAlloc(existingKey)
+            val occupied = forward[aliasKey]
+            check(occupied == null || occupied == instanceId) { "Projection identity alias already has a different instance id" }
+            forward[aliasKey] = instanceId
+            reverse[instanceId] = aliasKey
             return instanceId
         }
 
@@ -75,7 +76,7 @@ object InstanceIdRegistry {
          */
         fun release(
             instanceIds: Set<InstanceId>,
-            isReleasable: (ForgeCardId) -> Boolean,
+            isReleasable: (ProjectionKey) -> Boolean,
         ) {
             if (instanceIds.isEmpty()) return
             forward.entries.removeIf { (key, id) -> id in instanceIds && isReleasable(key) }
@@ -100,14 +101,16 @@ object InstanceIdRegistry {
             return IdReallocation(old, new)
         }
 
-        fun getForgeCardId(instanceId: InstanceId): ForgeCardId? = reverse[instanceId]
+        fun getForgeCardId(instanceId: InstanceId): ForgeCardId? = reverse[instanceId] as? ForgeCardId
+
+        fun keyOf(instanceId: InstanceId): ProjectionKey? = reverse[instanceId]
 
         fun replace(state: State) {
             nextInstanceId = state.nextInstanceId
             forward.clear()
-            forward.putAll(state.forgeIdToInstanceId)
+            forward.putAll(state.keyToInstanceId)
             reverse.clear()
-            reverse.putAll(state.instanceIdToForgeId)
+            reverse.putAll(state.instanceIdToKey)
         }
 
         fun freeze(): State = State(nextInstanceId, forward.toMap(), reverse.toMap())
@@ -118,5 +121,5 @@ object InstanceIdRegistry {
 
 /** Private mutable identity operation owned by one tentative projection edit. */
 fun interface ProjectionIdentityWorkspace {
-    fun getOrAlloc(forgeCardId: ForgeCardId): InstanceId
+    fun getOrAlloc(key: ProjectionKey): InstanceId
 }

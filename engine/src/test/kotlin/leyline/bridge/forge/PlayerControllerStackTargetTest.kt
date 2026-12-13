@@ -10,8 +10,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
-import leyline.game.mapping.FrameIdResolver
 import leyline.testkit.BoardTest
 
 /** Production Forge stack views must resolve to exact stack-object values. */
@@ -131,7 +129,6 @@ class PlayerControllerStackTargetTest :
                 candidate.isSpell shouldBe false
                 candidate.isAbility shouldBe true
                 candidate.isTrigger shouldBe false
-                FrameIdResolver.triggerStackAbilityForgeId(candidate.forgeAbilityId) shouldNotBe candidate.sourceForgeCardId.value
                 viewCandidate.stackInstanceId shouldBe entry.id
                 viewCandidate.forgeAbilityId shouldBe entry.spellAbility.id
             }
@@ -218,7 +215,6 @@ class PlayerControllerStackTargetTest :
                 candidate.isSpell shouldBe false
                 candidate.isAbility shouldBe true
                 candidate.isTrigger shouldBe true
-                FrameIdResolver.triggerStackAbilityForgeId(candidate.forgeAbilityId) shouldNotBe candidate.sourceForgeCardId.value
             }
         }
     })

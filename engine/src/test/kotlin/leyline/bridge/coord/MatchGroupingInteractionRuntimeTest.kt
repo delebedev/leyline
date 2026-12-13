@@ -24,11 +24,11 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.PromptCandidateRefDto
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.bundle.BundleBuilder
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantChecker
 import leyline.game.bundle.InvariantSelection
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PromptIds
 import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
@@ -302,8 +302,8 @@ class MatchGroupingInteractionRuntimeTest :
                 board.bridge
                     .projectionStateSnapshot()
                     .identities
-                    .forgeIdToInstanceId
-                    .getValue(FrameIdResolver.triggerStackAbilityForgeId(abilityId))
+                    .keyToInstanceId
+                    .getValue(StackAbilityKey.FromAbility(abilityId))
                     .value
             val hostId = board.instanceId(host.id)
             assertSoftly {

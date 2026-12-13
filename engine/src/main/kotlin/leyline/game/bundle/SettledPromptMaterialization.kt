@@ -1,6 +1,6 @@
 package leyline.game.bundle
 
-import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition
@@ -20,9 +20,9 @@ internal class SettledPromptMaterializationContext(
     val seatId: Int,
 ) {
     fun requiredInstanceId(
-        cardId: ForgeCardId,
+        key: ProjectionKey,
         subject: String,
-    ): Int = projection.identities.forgeIdToInstanceId[cardId]?.value ?: error("$subject ${cardId.value} has no projected instance id")
+    ): Int = projection.identities.keyToInstanceId[key]?.value ?: error("$subject $key has no projected instance id")
 
     private val fullState: GameStateMessage? get() = projection.viewerCursors[SeatId(seatId)]?.fullState
 

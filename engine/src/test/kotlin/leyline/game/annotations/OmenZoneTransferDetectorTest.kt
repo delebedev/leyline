@@ -83,14 +83,14 @@ class OmenZoneTransferDetectorTest :
                     context =
                         ZoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ ->
                                 val oldId = currentId
                                 val newId = nextId++
                                 currentId = newId
                                 InstanceIdRegistry.IdReallocation(InstanceId(oldId), InstanceId(newId))
                             },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                             grpIdResolver = { GrpId(95536) },
                             pendingSpellResolutionLookup = { events.filterIsInstance<GameEvent.SpellResolved>().single() },
                             zoneMoves =
@@ -161,7 +161,7 @@ class OmenZoneTransferDetectorTest :
                     context =
                         ZoneTransferContext(
                             previousZones = mapOf(100 to ZoneIds.STACK),
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = {
                                 InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(nextId++))
                             },
@@ -207,14 +207,14 @@ class OmenZoneTransferDetectorTest :
                     context =
                         ZoneTransferContext(
                             previousZones = previousZones,
-                            forgeIdLookup = { if (it.value == 100) ForgeCardId(42) else null },
+                            keyLookup = { if (it.value == 100) ForgeCardId(42) else null },
                             idAllocator = { _ ->
                                 val oldId = currentId
                                 val newId = nextId++
                                 currentId = newId
                                 InstanceIdRegistry.IdReallocation(InstanceId(oldId), InstanceId(newId))
                             },
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                             grpIdResolver = { GrpId(102608) },
                             zoneMoves =
                                 listOf(

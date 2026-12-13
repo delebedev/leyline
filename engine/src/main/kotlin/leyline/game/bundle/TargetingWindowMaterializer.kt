@@ -4,7 +4,7 @@ import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import leyline.game.state.PendingSubmittedTargets
 import leyline.game.state.ProjectionState
@@ -126,11 +126,11 @@ internal class TargetingWindowMaterializer(
         val sourceInstanceId =
             window.forgeAbilityId
                 .takeIf { (window.isTriggeredAbility || window.isActivatedAbility) && it != 0 }
-                ?.let(FrameIdResolver::triggerStackAbilityForgeId)
-                ?.let(projection.identities.forgeIdToInstanceId::get)
+                ?.let { StackAbilityKey.FromAbility(it) }
+                ?.let(projection.identities.keyToInstanceId::get)
                 ?.value
                 ?: window.sourceForgeCardId
-                    ?.let(projection.identities.forgeIdToInstanceId::get)
+                    ?.let(projection.identities.keyToInstanceId::get)
                     ?.value
                 ?: 0
         val selection =
@@ -195,11 +195,11 @@ internal class TargetingWindowMaterializer(
 
     private fun TargetingCandidateValue.instanceId(projection: ProjectionState): Int? =
         when (this) {
-            is TargetingCandidateValue.Card -> projection.identities.forgeIdToInstanceId[forgeCardId]?.value
+            is TargetingCandidateValue.Card -> projection.identities.keyToInstanceId[forgeCardId]?.value
             is TargetingCandidateValue.Player -> seatId.value
             is TargetingCandidateValue.StackObject ->
-                projection.identities.forgeIdToInstanceId[
-                    if (isSpell) sourceForgeCardId else FrameIdResolver.triggerStackAbilityForgeId(forgeAbilityId),
+                projection.identities.keyToInstanceId[
+                    if (isSpell) sourceForgeCardId else StackAbilityKey.FromAbility(forgeAbilityId),
                 ]?.value
         }
 

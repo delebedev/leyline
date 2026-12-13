@@ -12,7 +12,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.ZoneIds
 import leyline.game.seedDiffBaseline
 import leyline.testkit.BoardTest
@@ -137,8 +137,8 @@ class ZoneTransferTest :
                     .cards
                     .first { it.name == "Wary Thespian" }
             // Pre-register the source card's ability instanceId (normally done when ability goes on stack)
-            val abilityForgeId = FrameIdResolver.stackAbilityForgeId(ForgeCardId(source.id))
-            board.bridge.getOrAllocInstanceId(abilityForgeId)
+            val abilityForgeId = StackAbilityKey.FromCard(ForgeCardId(source.id))
+            board.bridge.getOrAllocProjectionId(abilityForgeId)
 
             val (gsm, newId) =
                 board.transferCard("Grizzly Bears") { card, g ->

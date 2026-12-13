@@ -7,6 +7,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.opponent
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.codes.DetailKeys
@@ -14,7 +15,6 @@ import leyline.game.data.CardData
 import leyline.game.data.CardProtoBuilder
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.ActionMapper
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.PromptIds
@@ -66,7 +66,7 @@ internal class BlockingInteractionMaterializer(
                     ?: error("Optional interaction requires a source")
             val abilityId =
                 interaction.sourceAbilityForgeId?.let {
-                    editor.identities.peek(FrameIdResolver.triggerStackAbilityForgeId(it))?.value
+                    editor.identities.peek(StackAbilityKey.FromAbility(it))?.value
                 }
             val optional = OptionalActionMessage.newBuilder().setSourceId(abilityId ?: sourceId).build()
             val prompt =
@@ -159,18 +159,18 @@ internal class BlockingInteractionMaterializer(
     ): Prepared {
         val sourceId =
             interaction.sourceId?.let {
-                transition.nextState.identities.forgeIdToInstanceId[it]
+                transition.nextState.identities.keyToInstanceId[it]
                     ?.value
             }
                 ?: error("Optional interaction requires a source")
         val link = counter.nextGameStateLink()
         interaction.freeCast?.let { freeCast ->
             val abilityInstanceId =
-                transition.nextState.identities.forgeIdToInstanceId[
-                    FrameIdResolver.triggerStackAbilityForgeId(freeCast.sourceAbilityForgeId),
+                transition.nextState.identities.keyToInstanceId[
+                    StackAbilityKey.FromAbility(freeCast.sourceAbilityForgeId),
                 ]?.value ?: error("Free-cast source ability has no projected identity")
             val alternativeSourceZcid =
-                transition.nextState.identities.forgeIdToInstanceId[freeCast.alternativeSourceForgeCardId]
+                transition.nextState.identities.keyToInstanceId[freeCast.alternativeSourceForgeCardId]
                     ?.value
                     ?: error("Free-cast alternative source has no projected identity")
             val cast =
@@ -223,7 +223,7 @@ internal class BlockingInteractionMaterializer(
         // projection carries it; the card parameter still names its source card.
         val abilityId =
             interaction.sourceAbilityForgeId?.let {
-                transition.nextState.identities.forgeIdToInstanceId[FrameIdResolver.triggerStackAbilityForgeId(it)]
+                transition.nextState.identities.keyToInstanceId[StackAbilityKey.FromAbility(it)]
                     ?.value
             }
         val optional = OptionalActionMessage.newBuilder().setSourceId(abilityId ?: sourceId).build()

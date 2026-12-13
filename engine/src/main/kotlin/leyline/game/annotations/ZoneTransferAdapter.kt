@@ -3,6 +3,7 @@ package leyline.game.annotations
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.codes.DetailKeys
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
@@ -69,9 +70,6 @@ object ZoneTransferAdapter {
             plannedReallocs.add(plan)
             plan
         }
-        val forgeIdLookup: (InstanceId) -> ForgeCardId? = editor.identities::getForgeCardId
-        val idLookup: (ForgeCardId) -> InstanceId = editor.identities::getOrAlloc
-
         val result =
             ZoneTransferDetector.detectZoneTransfers(
                 gameObjects = gameObjects,
@@ -80,9 +78,9 @@ object ZoneTransferAdapter {
                 context =
                     ZoneTransferContext(
                         previousZones = editor.protoZones.toMap(),
-                        forgeIdLookup = forgeIdLookup,
+                        keyLookup = editor.identities::keyOf,
                         idAllocator = idAllocator,
-                        idLookup = idLookup,
+                        idLookup = editor.identities::getOrAlloc,
                         manaAbilityGrpIdResolver = { fid -> GrpId(cardFacts.card(fid)?.basicLandManaAbilityGrpId ?: 0) },
                         grpIdResolver = { fid -> GrpId(cardFacts.card(fid)?.grpId ?: 0) },
                         isForetoldLookup = { fid -> cardFacts.card(fid)?.isForetold ?: false },
@@ -91,11 +89,11 @@ object ZoneTransferAdapter {
                             annotationJournal.pendingSpellResolution(fid, cardFacts.card(fid)?.grpId)
                         },
                         forgeCardKnown = cardFacts::contains,
-                        stackAbilityLookup = { forgeAbilityId ->
+                        stackAbilityLookup = { key ->
                             (
                                 snapshot.stack.entries + snapshot.stack.pending +
                                     previousSnapshot?.stack?.entries.orEmpty() + previousSnapshot?.stack?.pending.orEmpty()
-                            ).firstOrNull { it.forgeAbilityId == forgeAbilityId }
+                            ).firstOrNull { !it.isSpell && StackAbilityKey.of(it.forgeAbilityId, it.forgeCardId) == key }
                                 ?.let { StackAbilitySourceFacts(it.forgeCardId, it.isActivatedAbility) }
                         },
                         paradigmSourceIidLookup = { fid ->

@@ -3,6 +3,7 @@ package leyline.game.mapping
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.AnnotationContext
 import leyline.game.annotations.AnnotationFrameFinalizer
@@ -193,15 +194,11 @@ object StateProjectionCompiler {
         // Keys of entries Forge's stack still carries stay bound until Forge drops the entry.
         val liveStackKeys =
             stagedCanonical.snapshot.stack.entries.mapTo(mutableSetOf()) { entry ->
-                if (entry.forgeAbilityId != 0) {
-                    FrameIdResolver.triggerStackAbilityForgeId(entry.forgeAbilityId)
-                } else {
-                    FrameIdResolver.stackAbilityForgeId(entry.forgeCardId)
-                }
+                StackAbilityKey.of(entry.forgeAbilityId, entry.forgeCardId)
             }
         editor.identities.release(
             (editor.limboInstanceIds.map(::InstanceId) + shared.output.diffDeletedInstanceIds).toSet(),
-        ) { FrameIdResolver.isStackAbilityForgeId(it) && it !in liveStackKeys }
+        ) { it is StackAbilityKey && it !in liveStackKeys }
         val next = editor.freeze()
         val acknowledgements = mergeAcknowledgements(projected.map { it.second })
         val transition = ProjectionTransition(prior.revision, next, acknowledgements)
@@ -637,7 +634,7 @@ object StateProjectionCompiler {
                 }
 
                 is ProjectionSupplement.ReserveTriggeredAbility ->
-                    editor.identities.getOrAlloc(FrameIdResolver.triggerStackAbilityForgeId(supplement.forgeAbilityId))
+                    editor.identities.getOrAlloc(StackAbilityKey.FromAbility(supplement.forgeAbilityId))
 
                 is ProjectionSupplement.SelectedCastOption,
                 is ProjectionSupplement.PreStackAbility,
@@ -795,7 +792,7 @@ object StateProjectionCompiler {
                         entry.isActivatedAbility &&
                             !entry.isSpell &&
                             entry.forgeAbilityId != 0 &&
-                            prior.identities.forgeIdToInstanceId[FrameIdResolver.triggerStackAbilityForgeId(entry.forgeAbilityId)] ==
+                            prior.identities.keyToInstanceId[StackAbilityKey.FromAbility(entry.forgeAbilityId)] ==
                             pending.spellInstanceId
                     }
                 }.distinctBy { it.forgeAbilityId }
@@ -834,7 +831,7 @@ object StateProjectionCompiler {
                 .filterIsInstance<ProjectionSupplement.PreStackAbility>()
                 .singleOrNull { it.holdUntilAdmitted } ?: return null
         val instanceId =
-            editor.identities.peek(FrameIdResolver.triggerStackAbilityForgeId(staged.forgeAbilityId)) ?: return null
+            editor.identities.peek(StackAbilityKey.FromAbility(staged.forgeAbilityId)) ?: return null
         return PendingSubmittedTargets(instanceId, staged.controllerSeatId, version = 1, targetsSubmitted = false)
     }
 
@@ -864,8 +861,8 @@ object StateProjectionCompiler {
             if (!prior.isActivatedAbility || prior.forgeCardId != admitted.forgeCardId) continue
             if (prior.forgeAbilityId == admitted.forgeAbilityId) continue
             editor.identities.alias(
-                FrameIdResolver.triggerStackAbilityForgeId(prior.forgeAbilityId),
-                FrameIdResolver.triggerStackAbilityForgeId(admitted.forgeAbilityId),
+                StackAbilityKey.FromAbility(prior.forgeAbilityId),
+                StackAbilityKey.FromAbility(admitted.forgeAbilityId),
             )
         }
     }
@@ -879,7 +876,7 @@ object StateProjectionCompiler {
         editor: ProjectionState.Editor,
     ): GameStateMessage {
         prompt ?: return gsm
-        prompt.sourceForgeId?.let(editor.identities::getOrAlloc)
+        prompt.sourceKey?.let(editor.identities::getOrAlloc)
         prompt.candidateForgeIds.forEach(editor.identities::getOrAlloc)
         return exposePrivateCandidates(gsm, snapshot, prompt.candidateForgeIds, viewingSeatId, environment, editor)
     }

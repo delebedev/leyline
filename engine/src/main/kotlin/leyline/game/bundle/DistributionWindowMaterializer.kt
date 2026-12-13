@@ -3,7 +3,7 @@ package leyline.game.bundle
 import leyline.bridge.handoff.DistributionRouteKind
 import leyline.bridge.handoff.DistributionTargetRef
 import leyline.bridge.handoff.DistributionWindowValue
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.DistributionReq
@@ -20,7 +20,7 @@ internal class DistributionWindowMaterializer {
                 if (window.sourceIsSpell) {
                     leyline.bridge.types.ForgeCardId(window.sourceForgeCardId)
                 } else {
-                    FrameIdResolver.triggerStackAbilityForgeId(window.sourceForgeAbilityId)
+                    StackAbilityKey.FromAbility(window.sourceForgeAbilityId)
                 },
                 "Distribution object",
             )

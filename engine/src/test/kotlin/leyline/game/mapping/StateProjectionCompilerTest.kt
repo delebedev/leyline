@@ -13,6 +13,7 @@ import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardProtoBuilder
 import leyline.game.event.FrameEventLog
@@ -63,8 +64,8 @@ class StateProjectionCompilerTest :
                     intent,
                 )
             val abilityIid =
-                opened.transition.nextState.identities.forgeIdToInstanceId.getValue(
-                    FrameIdResolver.triggerStackAbilityForgeId(31),
+                opened.transition.nextState.identities.keyToInstanceId.getValue(
+                    StackAbilityKey.FromAbility(31),
                 )
             val starts = opened.gsm.annotationsList.filter { AnnotationType.ResolutionStart in it.typeList }
             starts.single().affectorId shouldBe abilityIid.value
@@ -154,11 +155,11 @@ class StateProjectionCompilerTest :
                     } else {
                         stackAbility(source, 9)
                     }
-                val identities = result.transition.nextState.identities.forgeIdToInstanceId
+                val identities = result.transition.nextState.identities.keyToInstanceId
                 val expected =
                     listOf(
-                        identities.getValue(if (pendingSpell) pending else FrameIdResolver.triggerStackAbilityForgeId(9)).value,
-                        identities.getValue(FrameIdResolver.triggerStackAbilityForgeId(7)).value,
+                        identities.getValue(if (pendingSpell) pending else StackAbilityKey.FromAbility(9)).value,
+                        identities.getValue(StackAbilityKey.FromAbility(7)).value,
                         identities.getValue(source).value,
                     )
                 assertSoftly {
@@ -208,9 +209,9 @@ class StateProjectionCompilerTest :
                     )
                 val row = result.gsm.annotationsList.single { AnnotationType.TappedUntappedPermanent in it.typeList }
                 row.affectorId shouldNotBe row.affectedIdsList.single()
-                val expectedSource = if (causeKind == "ability") FrameIdResolver.triggerStackAbilityForgeId(91) else source
+                val expectedSource = if (causeKind == "ability") StackAbilityKey.FromAbility(91) else source
                 row.affectorId shouldBe
-                    result.transition.nextState.identities.forgeIdToInstanceId
+                    result.transition.nextState.identities.keyToInstanceId
                         .getValue(expectedSource)
                         .value
             }
@@ -323,7 +324,7 @@ class StateProjectionCompilerTest :
                     ),
                 )
             val playerId =
-                full.transition.nextState.identities.forgeIdToInstanceId
+                full.transition.nextState.identities.keyToInstanceId
                     .getValue(playerCard)
                     .value
             val changed = privateHandsSnapshot(2, playerCard, observerCard, "Player changed", "Observer changed")
@@ -382,11 +383,11 @@ class StateProjectionCompilerTest :
                     ),
                 )
             val playerId =
-                full.transition.nextState.identities.forgeIdToInstanceId
+                full.transition.nextState.identities.keyToInstanceId
                     .getValue(playerCard)
                     .value
             val observerId =
-                full.transition.nextState.identities.forgeIdToInstanceId
+                full.transition.nextState.identities.keyToInstanceId
                     .getValue(observerCard)
                     .value
             val changed = privateHandsSnapshot(2, playerCard, observerCard, "Player changed", "Observer changed")
@@ -465,7 +466,7 @@ class StateProjectionCompilerTest :
                     ),
                 )
             val next = first.transition.nextState
-            val newCardId = next.identities.forgeIdToInstanceId.getValue(cardId)
+            val newCardId = next.identities.keyToInstanceId.getValue(cardId)
             val annotationTypes = first.gsm.annotationsList.map { it.typeList.single() }
             val submitted = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.PlayerSubmittedTargets) }
             val changed = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.ObjectIdChanged) }
@@ -508,7 +509,7 @@ class StateProjectionCompilerTest :
                     .single { it.zoneId == ZoneIds.LIMBO }
                     .objectInstanceIdsList
                     .count { it == 100 } shouldBe 1
-                prior.identities.forgeIdToInstanceId shouldBe emptyMap()
+                prior.identities.keyToInstanceId shouldBe emptyMap()
                 first.projectionSnapshot.zones
                     .getValue(ZoneIds.P1_HAND)
                     .contents shouldBe emptyList()
@@ -522,13 +523,13 @@ class StateProjectionCompilerTest :
                 newTurn.affectedIdsList shouldContainExactly listOf(1)
                 selecting.affectedIdsList shouldContainExactly
                     listOf(
-                        next.identities.forgeIdToInstanceId
-                            .getValue(FrameIdResolver.triggerStackAbilityForgeId(9))
+                        next.identities.keyToInstanceId
+                            .getValue(StackAbilityKey.FromAbility(9))
                             .value,
                     )
                 submitted.affectedIdsList shouldContainExactly listOf(777)
-                next.identities.forgeIdToInstanceId shouldContainKey FrameIdResolver.triggerStackAbilityForgeId(9)
-                next.identities.forgeIdToInstanceId shouldContainKey FrameIdResolver.triggerStackAbilityForgeId(10)
+                next.identities.keyToInstanceId shouldContainKey StackAbilityKey.FromAbility(9)
+                next.identities.keyToInstanceId shouldContainKey StackAbilityKey.FromAbility(10)
                 next.viewerCursors.getValue(SeatId(1)).previousSnapshot shouldBe first.projectionSnapshot
                 next.viewerCursors.getValue(SeatId(1)).pendingSubmittedTargets shouldBe null
                 next.limboInstanceIds shouldBe setOf(100)
@@ -550,7 +551,7 @@ class StateProjectionCompilerTest :
                     ViewerProjectionIntent.of(orderPrompt = OrderPromptProjection.of(listOf(cardId))),
                 )
             val instanceId =
-                result.transition.nextState.identities.forgeIdToInstanceId
+                result.transition.nextState.identities.keyToInstanceId
                     .getValue(cardId)
                     .value
             val cardObject = result.gsm.gameObjectsList.single { it.instanceId == instanceId }
@@ -582,8 +583,8 @@ class StateProjectionCompilerTest :
             }
 
             assertSoftly {
-                reserved.transition.nextState.identities.forgeIdToInstanceId shouldContainKey
-                    FrameIdResolver.triggerStackAbilityForgeId(44)
+                reserved.transition.nextState.identities.keyToInstanceId shouldContainKey
+                    StackAbilityKey.FromAbility(44)
                 reserved.gsm.annotationsList.any { it.typeList.contains(AnnotationType.PlayerSelectingTargets) } shouldBe false
                 reserved.gsm.annotationsList.any { it.typeList.contains(AnnotationType.PlayerSubmittedTargets) } shouldBe false
                 prior shouldBe ProjectionState.initial()
@@ -602,9 +603,9 @@ class StateProjectionCompilerTest :
             val current = stackAbilitySnapshot(2, sourceId, listOf(older, newAdmitted))
             val priorEditor = ProjectionState.initial().editor()
             val olderIid =
-                priorEditor.identities.getOrAlloc(FrameIdResolver.triggerStackAbilityForgeId(olderAbilityId))
+                priorEditor.identities.getOrAlloc(StackAbilityKey.FromAbility(olderAbilityId))
             val newRootIid =
-                priorEditor.identities.getOrAlloc(FrameIdResolver.triggerStackAbilityForgeId(newRootAbilityId))
+                priorEditor.identities.getOrAlloc(StackAbilityKey.FromAbility(newRootAbilityId))
             val prior = priorEditor.freeze()
             val input =
                 compilerInput(
@@ -629,11 +630,11 @@ class StateProjectionCompilerTest :
             val next = StateProjectionCompiler.compileOneViewer(compilerEnvironment(), input, prior).transition.nextState
 
             assertSoftly {
-                next.identities.forgeIdToInstanceId.getValue(
-                    FrameIdResolver.triggerStackAbilityForgeId(olderAbilityId),
+                next.identities.keyToInstanceId.getValue(
+                    StackAbilityKey.FromAbility(olderAbilityId),
                 ) shouldBe olderIid
-                next.identities.forgeIdToInstanceId.getValue(
-                    FrameIdResolver.triggerStackAbilityForgeId(newAdmittedAbilityId),
+                next.identities.keyToInstanceId.getValue(
+                    StackAbilityKey.FromAbility(newAdmittedAbilityId),
                 ) shouldBe newRootIid
                 olderIid shouldNotBe newRootIid
             }

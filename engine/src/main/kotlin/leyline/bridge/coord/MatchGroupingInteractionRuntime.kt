@@ -171,7 +171,7 @@ internal class MatchGroupingInteractionRuntime(
                 val entries =
                     initial.value.candidates.map { candidate ->
                         val instanceId =
-                            projection.identities.forgeIdToInstanceId[candidate.forgeCardId]
+                            projection.identities.keyToInstanceId[candidate.forgeCardId]
                                 ?: owner.failPrompt(IllegalStateException("Grouping candidate was not projected"), exact)
                         Triple(instanceId.value, candidate.originalOptionIndex, candidate.forgeCardId to instanceId)
                     }

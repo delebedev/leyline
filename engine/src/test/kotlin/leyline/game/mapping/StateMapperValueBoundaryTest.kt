@@ -59,8 +59,8 @@ class StateMapperValueBoundaryTest :
                 first.gsm.toByteArray().toList() shouldBe firstRetry.gsm.toByteArray().toList()
                 first.transition shouldBe firstRetry.transition
                 initial shouldBe initialBefore
-                initial.identities.forgeIdToInstanceId shouldBe emptyMap()
-                firstNext.identities.forgeIdToInstanceId shouldBe mapOf(cardId to InstanceId(100))
+                initial.identities.keyToInstanceId shouldBe emptyMap()
+                firstNext.identities.keyToInstanceId shouldBe mapOf(cardId to InstanceId(100))
                 first.gsm.persistentAnnotationsList
                     .filter { AnnotationType.AbilityExhausted in it.typeList }
                     .map { it.id } shouldContainExactly listOf(1)

@@ -1,6 +1,7 @@
 package leyline.mechanics.reconfigure
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -10,9 +11,12 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import leyline.acceptance.AcceptancePaths
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.ZoneIds
+import leyline.testkit.ProtocolContract
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.allPersistentAnnotations
@@ -99,23 +103,38 @@ class ReconfigureLifecycleTest :
                     .single { it.affectorId == rabbitIid }
                     .affectedIdsList
                     .single()
-            assertSoftly {
-                moveInstance shouldNotBe firstAttachInstance
-                moveSlice
-                    .annotationsOfType(AnnotationType.ObjectIdChanged)
-                    .filter { it.detailInt(DetailKeys.ORIG_ID) == firstAttachInstance }
-                    .shouldBeEmpty()
-                moveSlice
-                    .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
-                    .filter { moveInstance in it.affectedIdsList }
-                    .shouldBeEmpty()
-            }
+            moveSlice
+                .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
+                .filter { moveInstance in it.affectedIdsList }
+                .shouldBeEmpty()
 
             val unattachSlice =
                 after {
                     activateAbility("Rabbit Battery", abilityIndex = 1).shouldBeTrue()
                     passUntilResolved()
                 }.messages
+
+            val contract = ProtocolContract.load(AcceptancePaths.resolve("conformance/contracts/rabbit-battery.yaml"))
+            contract.verify(allMessages)
+
+            // Make the second activation's creation and targeting rows agree on the retired instance.
+            val movedWithRetiredId =
+                allMessages.map { message ->
+                    if (message !in moveSlice || !message.hasGameStateMessage()) {
+                        return@map message
+                    }
+                    val gsm = message.gameStateMessage
+                    val rows =
+                        gsm.annotationsList.map { row ->
+                            val index = row.affectedIdsList.indexOf(moveInstance)
+                            if (index < 0) row else row.toBuilder().setAffectedIds(index, firstAttachInstance).build()
+                        }
+                    message.toBuilder().setGameStateMessage(gsm.toBuilder().clearAnnotations().addAllAnnotations(rows)).build()
+                }
+            shouldThrow<AssertionError> { contract.verify(movedWithRetiredId) }
+                .message
+                .orEmpty()
+                .shouldContain("exact count for {type=AbilityInstanceCreated")
 
             val unattachedObject = accumulator.objects[rabbitIid].shouldNotBeNull()
             val removeAttachment = allMessages.annotationsOfType(AnnotationType.RemoveAttachment).lastOrNull()

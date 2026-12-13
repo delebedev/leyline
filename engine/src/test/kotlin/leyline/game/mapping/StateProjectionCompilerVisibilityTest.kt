@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardData
 import leyline.game.data.CardProtoBuilder
@@ -42,7 +43,7 @@ class StateProjectionCompilerVisibilityTest :
                     ViewerProjectionIntent.of(privateCardPrompt = PrivateCardPromptProjection.of(emptyList(), source)),
                 )
             val sourceId =
-                pending.transition.nextState.identities.forgeIdToInstanceId
+                pending.transition.nextState.identities.keyToInstanceId
                     .getValue(source)
             assertSoftly {
                 pending.projectionSnapshot.stack.entries shouldBe emptyList()
@@ -64,7 +65,7 @@ class StateProjectionCompilerVisibilityTest :
                     pending.transition.nextState,
                 )
             assertSoftly {
-                admitted.transition.nextState.identities.forgeIdToInstanceId
+                admitted.transition.nextState.identities.keyToInstanceId
                     .getValue(source) shouldBe sourceId
                 admitted.gsm.gameObjectsList
                     .single { it.instanceId == sourceId.value }
@@ -95,8 +96,8 @@ class StateProjectionCompilerVisibilityTest :
             val stacked = compile(asked.transition.nextState, placed, ordering)
             val ids =
                 listOf(30, 31).map {
-                    asked.transition.nextState.identities.forgeIdToInstanceId
-                        .getValue(FrameIdResolver.triggerStackAbilityForgeId(it))
+                    asked.transition.nextState.identities.keyToInstanceId
+                        .getValue(StackAbilityKey.FromAbility(it))
                         .value
                 }
             for (viewer in 0..1) {
@@ -167,7 +168,7 @@ class StateProjectionCompilerVisibilityTest :
                     ),
                 )
             val foretoldIid =
-                projected.transition.nextState.identities.forgeIdToInstanceId
+                projected.transition.nextState.identities.keyToInstanceId
                     .getValue(foretoldId)
                     .value
             val owner = projected.viewers[0].result.gsm
@@ -242,7 +243,7 @@ class StateProjectionCompilerVisibilityTest :
                     ),
                 )
             val preparedIid =
-                prepared.transition.nextState.identities.forgeIdToInstanceId
+                prepared.transition.nextState.identities.keyToInstanceId
                     .getValue(foretoldId)
                     .value
             for (index in prepared.viewers.indices) {
@@ -290,7 +291,7 @@ class StateProjectionCompilerVisibilityTest :
                     ),
                 )
             val stackIid =
-                cast.transition.nextState.identities.forgeIdToInstanceId
+                cast.transition.nextState.identities.keyToInstanceId
                     .getValue(foretoldId)
                     .value
             for (viewer in cast.viewers) {
@@ -309,7 +310,7 @@ class StateProjectionCompilerVisibilityTest :
                         .single { it.zoneId == ZoneIds.EXILE }
                         .objectInstanceIdsList shouldBe
                         listOf(
-                            projected.transition.nextState.identities.forgeIdToInstanceId
+                            projected.transition.nextState.identities.keyToInstanceId
                                 .getValue(publicId)
                                 .value,
                         )
@@ -395,7 +396,7 @@ class StateProjectionCompilerVisibilityTest :
                     val fullDown = project(down, ProjectionState.initial())
                     for (result in listOf(faceDown, fullDown)) {
                         val iid =
-                            result.transition.nextState.identities.forgeIdToInstanceId
+                            result.transition.nextState.identities.keyToInstanceId
                                 .getValue(cardId)
                                 .value
                         for (viewer in result.viewers) {
@@ -428,7 +429,7 @@ class StateProjectionCompilerVisibilityTest :
                     val restored = snapshot(3, printed)
                     val faceUpAgain = project(restored, faceDown.transition.nextState, down)
                     val iid =
-                        faceDown.transition.nextState.identities.forgeIdToInstanceId
+                        faceDown.transition.nextState.identities.keyToInstanceId
                             .getValue(cardId)
                             .value
                     for (viewer in faceUpAgain.viewers) {

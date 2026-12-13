@@ -13,6 +13,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
 import leyline.game.mapping.PromptIds
@@ -189,15 +190,14 @@ internal class TargetingWindowCapture(
             .mapNotNull { candidate ->
                 val instanceId =
                     when (candidate) {
-                        is TargetingCandidateValue.Card -> projection.identities.forgeIdToInstanceId[candidate.forgeCardId]?.value
+                        is TargetingCandidateValue.Card -> projection.identities.keyToInstanceId[candidate.forgeCardId]?.value
                         is TargetingCandidateValue.Player -> candidate.seatId.value
                         is TargetingCandidateValue.StackObject ->
-                            projection.identities.forgeIdToInstanceId[
+                            projection.identities.keyToInstanceId[
                                 if (candidate.isSpell) {
                                     candidate.sourceForgeCardId
                                 } else {
-                                    leyline.game.mapping.FrameIdResolver
-                                        .triggerStackAbilityForgeId(candidate.forgeAbilityId)
+                                    StackAbilityKey.FromAbility(candidate.forgeAbilityId)
                                 },
                             ]?.value
                     }

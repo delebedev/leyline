@@ -158,7 +158,7 @@ class MatchRevealChoiceInteractionRuntimeTest :
             val exiledId =
                 board.bridge
                     .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId
+                    .identities.keyToInstanceId
                     .getValue(ForgeCardId(exiled.id))
                     .value
             val exiledObject =
@@ -220,17 +220,17 @@ class MatchRevealChoiceInteractionRuntimeTest :
             val req = message.selectNReq
             val projection = board.bridge.projectionStateSnapshot()
             val candidateId =
-                projection.identities.forgeIdToInstanceId
+                projection.identities.keyToInstanceId
                     .getValue(ForgeCardId(candidates.single().id))
                     .value
             val fullIds =
                 fullReveal.map {
-                    projection.identities.forgeIdToInstanceId
+                    projection.identities.keyToInstanceId
                         .getValue(ForgeCardId(it.id))
                         .value
                 }
             val sourceId =
-                projection.identities.forgeIdToInstanceId
+                projection.identities.keyToInstanceId
                     .getValue(ForgeCardId(source(board).id))
                     .value
 

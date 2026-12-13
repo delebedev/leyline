@@ -8,6 +8,7 @@ import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.BlockingInteractionRuntime
 import leyline.bridge.handoff.DamageAssignmentCommand
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.opponent
 import leyline.game.PendingPromptCut
 import leyline.game.bundle.BlockingInteractionMaterializer
@@ -415,7 +416,7 @@ internal class MatchBlockingInteractionRuntime(
                         prepared.transition,
                     )
                 val projection = prepared.transition?.nextState ?: prior
-                val cardIdsByInstanceId = projection.identities.instanceIdToForgeId.mapKeys { it.key.value }
+                val objectKeys = projection.identities.instanceIdToKey
                 val damageAssigners =
                     prepared.bundle.messages
                         .asSequence()
@@ -424,7 +425,9 @@ internal class MatchBlockingInteractionRuntime(
                         .map { assigner ->
                             PublishedDamageAssigner(
                                 assigner.instanceId,
-                                checkNotNull(cardIdsByInstanceId[assigner.instanceId]) { "Damage attacker was not published" },
+                                checkNotNull(
+                                    objectKeys[InstanceId(assigner.instanceId)] as? ForgeCardId,
+                                ) { "Damage attacker was not published" },
                                 assigner.totalDamage,
                                 assigner.assignmentsList.map { slot ->
                                     PublishedDamageSlot(
@@ -434,7 +437,9 @@ internal class MatchBlockingInteractionRuntime(
                                         if (slot.instanceId == owner.humanSeat.opponent.value) {
                                             null
                                         } else {
-                                            checkNotNull(cardIdsByInstanceId[slot.instanceId]) { "Damage recipient was not published" }
+                                            checkNotNull(
+                                                objectKeys[InstanceId(slot.instanceId)] as? ForgeCardId,
+                                            ) { "Damage recipient was not published" }
                                         },
                                     )
                                 },

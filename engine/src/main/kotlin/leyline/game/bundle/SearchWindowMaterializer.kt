@@ -2,7 +2,7 @@ package leyline.game.bundle
 
 import leyline.bridge.handoff.SearchWindowValue
 import leyline.bridge.types.SeatId
-import leyline.game.mapping.FrameIdResolver
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.ProjectionState
@@ -32,7 +32,7 @@ internal class SearchWindowMaterializer(
         val sourceId =
             window.source
                 ?.takeIf { it.abilityOnStack && it.forgeAbilityId != 0 }
-                ?.let { context.requiredInstanceId(FrameIdResolver.triggerStackAbilityForgeId(it.forgeAbilityId), "Search card") }
+                ?.let { context.requiredInstanceId(StackAbilityKey.FromAbility(it.forgeAbilityId), "Search card") }
                 ?: hostId
         val promptId =
             if (window.source?.let { it.abilityOnStack && it.typeCycling } == true) {

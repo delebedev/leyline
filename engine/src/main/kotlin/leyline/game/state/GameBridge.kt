@@ -42,10 +42,12 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.MulliganPhase
 import leyline.bridge.types.PrioritySignal
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 import leyline.bridge.types.SelectedAdditionalCost
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.opponent
 import leyline.config.EngineSettings
 import leyline.domain.deck.DeckSource
@@ -61,7 +63,6 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.GameEventCollector
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.StateProjectionEnvironmentCapture
 import leyline.game.mapping.ZoneIds
@@ -435,10 +436,10 @@ class GameBridge(
                         .grpId(name, cardRepository)
                 }
                 it.triggerStackAbilityInstanceIdResolver = { abilityId ->
-                    peekInstanceId(FrameIdResolver.triggerStackAbilityForgeId(abilityId))?.value
+                    peekProjectionId(StackAbilityKey.FromAbility(abilityId))?.value
                 }
                 it.triggerStackAbilitySourceInstanceIdResolver = { abilityId ->
-                    val abilityIid = peekInstanceId(FrameIdResolver.triggerStackAbilityForgeId(abilityId))?.value
+                    val abilityIid = peekProjectionId(StackAbilityKey.FromAbility(abilityId))?.value
                     abilityIid?.let { iid -> annotationProjectionStateSnapshot().abilityLineage.find(iid)?.sourceIidAtCreate }
                 }
             }
@@ -650,7 +651,7 @@ class GameBridge(
 
     /** Explicit projection identity operation for frame-local resolvers. */
     internal fun projectionIdentityWorkspace(): ProjectionIdentityWorkspace =
-        activeProjectionEditor.get()?.identities ?: ProjectionIdentityWorkspace(::getOrAllocInstanceId)
+        activeProjectionEditor.get()?.identities ?: ProjectionIdentityWorkspace(::getOrAllocProjectionId)
 
     private val pendingEarthbendResolutions = mutableListOf<EffectProjectionFacts.PendingEarthbendResolution>()
     private var nextEarthbendResolutionVersion = 1L
@@ -844,14 +845,16 @@ class GameBridge(
 
     // --- Interface implementations (IdMapping, PlayerLookup, ZoneTracking, etc.) ---
 
-    override fun getOrAllocInstanceId(forgeCardId: ForgeCardId): InstanceId {
-        activeProjectionEditor.get()?.let { return it.identities.getOrAlloc(forgeCardId) }
+    override fun getOrAllocInstanceId(forgeCardId: ForgeCardId): InstanceId = getOrAllocProjectionId(forgeCardId)
+
+    internal fun getOrAllocProjectionId(key: ProjectionKey): InstanceId {
+        activeProjectionEditor.get()?.let { return it.identities.getOrAlloc(key) }
         return synchronized(projectionLock) {
-            projectionState.identities.forgeIdToInstanceId[forgeCardId]
+            projectionState.identities.keyToInstanceId[key]
                 ?: run {
                     val prior = projectionState
                     val editor = projectionState.editor()
-                    val allocated = editor.identities.getOrAlloc(forgeCardId)
+                    val allocated = editor.identities.getOrAlloc(key)
                     val next = editor.freeze()
                     check(next.sequence == prior.sequence) { "Direct identity allocation cannot change logical sequence" }
                     projectionState = next
@@ -872,9 +875,11 @@ class GameBridge(
             ?: updateProjection { it.identities.bind(forgeCardId, instanceId) }
     }
 
-    fun peekInstanceId(forgeCardId: ForgeCardId): InstanceId? =
-        activeProjectionEditor.get()?.identities?.peek(forgeCardId)
-            ?: synchronized(projectionLock) { projectionState.identities.forgeIdToInstanceId[forgeCardId] }
+    fun peekInstanceId(forgeCardId: ForgeCardId): InstanceId? = peekProjectionId(forgeCardId)
+
+    private fun peekProjectionId(key: ProjectionKey): InstanceId? =
+        activeProjectionEditor.get()?.identities?.peek(key)
+            ?: synchronized(projectionLock) { projectionState.identities.keyToInstanceId[key] }
 
     override fun reallocInstanceId(forgeCardId: ForgeCardId): InstanceIdRegistry.IdReallocation =
         activeProjectionEditor.get()?.identities?.realloc(forgeCardId)
@@ -882,11 +887,16 @@ class GameBridge(
 
     override fun getForgeCardId(instanceId: InstanceId): ForgeCardId? =
         activeProjectionEditor.get()?.identities?.getForgeCardId(instanceId)
-            ?: synchronized(projectionLock) { projectionState.identities.instanceIdToForgeId[instanceId] }
+            ?: synchronized(projectionLock) { projectionState.identities.instanceIdToKey[instanceId] as? ForgeCardId }
 
-    /** Read-only snapshot of instanceId → forgeCardId (all, including retired). */
+    /** Read-only card identity history, including retired instances. */
     fun getInstanceIdMap(): Map<InstanceId, ForgeCardId> =
-        synchronized(projectionLock) { projectionState.identities.instanceIdToForgeId.toMap() }
+        synchronized(projectionLock) {
+            projectionState.identities.instanceIdToKey
+                .mapNotNull { (iid, key) ->
+                    (key as? ForgeCardId)?.let { iid to it }
+                }.toMap()
+        }
 
     internal fun projectionIdentities(): InstanceIdRegistry.State =
         activeProjectionEditor.get()?.identities?.freeze() ?: projectionStateSnapshot().identities
@@ -899,7 +909,7 @@ class GameBridge(
             val old =
                 editor.identities
                     .freeze()
-                    .forgeIdToInstanceId.values
+                    .keyToInstanceId.values
                     .toList()
             val nextId = editor.identities.freeze().nextInstanceId
             editor.identities.replace(InstanceIdRegistry.initialState(nextId))

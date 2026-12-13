@@ -25,6 +25,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.AnnotationLossReason
 import leyline.game.codes.DetailKeys
@@ -33,7 +34,6 @@ import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.CapturedStateFrame
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.OrderPromptProjection
 import leyline.game.mapping.OrderZoneMoveFact
@@ -1803,10 +1803,10 @@ class BundleBuilder(
         routes: List<ViewerRoute>,
     ): PreparedViewerCut<SettledPromptMaterialization> {
         requireChooserPrompted(routes)
-        val sourceForgeId =
+        val sourceKey =
             window.source
                 ?.takeIf { it.abilityOnStack && it.forgeAbilityId != 0 }
-                ?.let { FrameIdResolver.triggerStackAbilityForgeId(it.forgeAbilityId) }
+                ?.let { StackAbilityKey.FromAbility(it.forgeAbilityId) }
                 ?: window.source?.hostCardId
         val intent =
             ViewerProjectionIntent.of(
@@ -1817,7 +1817,7 @@ class BundleBuilder(
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it.forgeAbilityId) },
                     ),
             )
-        val privatePrompt = PrivateCardPromptProjection.of(window.candidates.map { it.forgeCardId }, sourceForgeId)
+        val privatePrompt = PrivateCardPromptProjection.of(window.candidates.map { it.forgeCardId }, sourceKey)
         val frame =
             prepareViewerPromptProjection(
                 game,

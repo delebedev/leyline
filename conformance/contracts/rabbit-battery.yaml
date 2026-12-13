@@ -1,4 +1,5 @@
 # protocol: LayeredEffectCreated.no-details, Reconfigure.mode-offers, Reconfigure.shared-stack-ability
+# protocol: AbilityInstanceCreated.repeated-stack-activation, AbilityInstanceDeleted.matches-created
 name: Rabbit Battery — attach, move and unattach
 scenario: {suite: mechanics-warmup, id: reconfigure-attach-unattach}
 frames:
@@ -88,6 +89,11 @@ frames:
     lane: transient
     keys: [grpid]
     equals: {affectorId: 'reconfigure-created.affectedIds[0]', 'details.grpid[0]': ability.raw.grpId}
+  - id: retired
+    type: AbilityInstanceDeleted
+    lane: transient
+    keys: []
+    equals: {affectorId: reconfigure-created.affectorId, 'affectedIds[0]': 'reconfigure-created.affectedIds[0]'}
 - id: move
   events:
   - id: move-created
@@ -99,6 +105,13 @@ frames:
     equals: {affectorId: reconfigure-created.affectorId}
   - id: move-selecting-targets
     type: PlayerSelectingTargets
+    lane: transient
+    keys: []
+    equals: {'affectedIds[0]': 'move-created.affectedIds[0]'}
+- id: move-target
+  events:
+  - id: move-submitted
+    type: PlayerSubmittedTargets
     lane: transient
     keys: []
     equals: {'affectedIds[0]': 'move-created.affectedIds[0]'}
@@ -129,8 +142,11 @@ frames:
 windows:
   - id: ended-attach-not-renamed
     after: resolved
-    before: move-created
+    before: move-submitted
     absent: {type: ObjectIdChanged, equals: {'details.orig_id[0]': 'reconfigure-created.affectedIds[0]'}}
+counts:
+  - match: {type: AbilityInstanceCreated, lane: transient, equals: {'affectedIds[0]': 'reconfigure-created.affectedIds[0]'}}
+    exactly: 1
 accepts:
   - mutation: "drop target-prompt"
     reason: the target request is sent again after the selection with the same fields

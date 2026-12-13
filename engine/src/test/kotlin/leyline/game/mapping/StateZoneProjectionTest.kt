@@ -214,7 +214,7 @@ class StateZoneProjectionTest :
             ZoneMapper.addStackAbilitiesFromSnapshot(
                 snap = snap,
                 environment = bridge.stateProjectionEnvironment,
-                instanceIdLookup = bridge::getOrAllocInstanceId,
+                instanceIdLookup = bridge::getOrAllocProjectionId,
                 paradigmSourceStackIidLookup = { forgeCardId ->
                     StateZoneProjection.paradigmSourceStackIid(facts, forgeCardId) { id ->
                         if (id == sourceId) 818 else null
