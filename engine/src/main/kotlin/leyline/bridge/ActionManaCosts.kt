@@ -27,15 +27,14 @@ import forge.game.zone.ZoneType as ForgeZoneType
  *
  * Owns affordability helpers, effective-cost
  * calculation, and proto mana-requirement conversion, which keeps hybrid and
- * Phyrexian symbols. Cost adjustment may
- * temporarily seed Forge activation context; [computeEffectiveCost] restores
- * those fields before returning.
+ * Phyrexian symbols. Cost previews supply Forge's prospective cast context
+ * and restore the original state before returning.
  */
 internal object ActionManaCosts {
     fun canPayManaCost(
         sa: SpellAbility,
         player: Player,
-    ): Boolean = withStackCostAbility(sa, player) { canPayManaCostInContext(it, player) }
+    ): Boolean = withCastCostContext(sa, player) { canPayManaCostInContext(it, player) }
 
     private fun canPayManaCostInContext(
         sa: SpellAbility,
@@ -148,7 +147,7 @@ internal object ActionManaCosts {
         sa: SpellAbility,
         player: Player,
         minimumX: Boolean = false,
-    ): ManaCost? = withStackCostAbility(sa, player) { computeEffectiveCostInContext(it, player, minimumX) }
+    ): ManaCost? = withCastCostContext(sa, player) { computeEffectiveCostInContext(it, player, minimumX) }
 
     private fun computeEffectiveCostInContext(
         sa: SpellAbility,
@@ -156,15 +155,8 @@ internal object ActionManaCosts {
         minimumX: Boolean,
     ): ManaCost? {
         val baseCost = sa.payCosts ?: return null
-        val hostCard = sa.hostCard
         val originalActivator = sa.activatingPlayer
         if (originalActivator == null) sa.setActivatingPlayer(player)
-        val originalCastFrom = hostCard.castFrom
-        val seededCastFrom =
-            hostCard.isCommander &&
-                originalCastFrom == null &&
-                hostCard.zone?.zoneType == ForgeZoneType.Command
-        if (seededCastFrom) hostCard.setCastFrom(hostCard.zone)
         try {
             // Quiet scope: cost adjustment consults the controller for
             // payment-time reductions (Delve, Convoke, Waterbend, Offering).
@@ -183,23 +175,35 @@ internal object ActionManaCosts {
                 }
             }
         } finally {
-            if (seededCastFrom) hostCard.setCastFrom(originalCastFrom)
             if (originalActivator == null) sa.setActivatingPlayer(null)
         }
     }
 
-    private fun <T> withStackCostAbility(
+    private fun <T> withCastCostContext(
         sa: SpellAbility,
         player: Player,
         probe: (SpellAbility) -> T,
     ): T {
         val host = sa.hostCard
+        if (!sa.isSpell || host.isInZone(ForgeZoneType.Stack)) return probe(sa)
+
         val game = player.game
-        if (!sa.isSpell ||
-            host.isInZone(ForgeZoneType.Stack) ||
-            !game.action.hasStaticAbilityAffectingZone(ForgeZoneType.Stack, StaticAbilityLayer.ABILITIES)
-        ) {
-            return probe(sa)
+        val castFrom = host.lastKnownZone ?: host.castFrom
+        if (!game.action.hasStaticAbilityAffectingZone(ForgeZoneType.Stack, StaticAbilityLayer.ABILITIES)) {
+            // Forge's wasCastFrom predicates need both fields, even when affordability seeds the zone itself.
+            val originalCastFrom = host.castFrom
+            val originalCastAbility = host.castSA
+            val originalActivator = sa.activatingPlayer
+            try {
+                if (originalActivator == null) sa.setActivatingPlayer(player)
+                host.setCastFrom(castFrom)
+                host.setCastSA(sa)
+                return probe(sa)
+            } finally {
+                host.setCastSA(originalCastAbility)
+                host.setCastFrom(originalCastFrom)
+                if (originalActivator == null) sa.setActivatingPlayer(null)
+            }
         }
 
         // Stack-only keyword grants must exist before projecting their cost and affordability.
@@ -207,7 +211,7 @@ internal object ActionManaCosts {
         val previewAbility = sa.copy(preview, true)
         previewAbility.setActivatingPlayer(player)
         preview.setLastKnownZone(game.stackZone)
-        preview.setCastFrom(host.castFrom ?: host.zone)
+        preview.setCastFrom(castFrom)
         preview.setCastSA(previewAbility)
         preview.clearStaticChangedCardKeywords(false)
         game.tracker.freeze()

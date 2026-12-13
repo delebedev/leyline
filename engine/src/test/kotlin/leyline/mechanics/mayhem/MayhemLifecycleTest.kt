@@ -1,5 +1,6 @@
 package leyline.mechanics.mayhem
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -115,55 +116,79 @@ class MayhemLifecycleTest :
             }
         }
 
-        session(
-            "Green Goblin grants a separate Mayhem cast alongside Sandman's Quicksand's own Mayhem",
-            puzzle =
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
+        for (useGrantedMayhem in listOf(true, false)) {
+            val remainingLand = if (useGrantedMayhem) "Swamp" else "Forest"
+            val chosenMayhem = if (useGrantedMayhem) "granted" else "intrinsic"
+            // protocol: Cast.static-reduction Cast.accepted CastingTimeOption.alternative-matches-action
+            session(
+                "Green Goblin reduces both Mayhem costs and the caster pays the $chosenMayhem cost",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
 
-                humanhand=Tormenting Voice;$QUICKSAND
-                humanbattlefield=Norman Osborn|Transformed;Mountain;Mountain;Swamp;Swamp;Swamp;Swamp;Grizzly Bears
-                aibattlefield=Runeclaw Bear
-                humanlibrary=Mountain;Mountain;Mountain
-                ailibrary=Mountain;Mountain;Mountain
-                """.trimIndent(),
-        ) {
-            handDiscard(QUICKSAND)
+                    humanhand=Tormenting Voice;$QUICKSAND
+                    humanbattlefield=Norman Osborn|Transformed;Mountain;Mountain;Swamp;$remainingLand;Grizzly Bears
+                    aibattlefield=Runeclaw Bear
+                    humanlibrary=Mountain;Mountain;Mountain
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+            ) {
+                repeat(2) { activateMana("Mountain").shouldBeTrue() }
+                handDiscard(QUICKSAND)
 
-            val repo = bridge.cardRepository
-            val grantingCardGrpId = checkNotNull(repo.findGrpIdByName(GRANTING_CARD))
-            val grantedRow = checkNotNull(repo.findGrantedKeywordAbilityGrpId(grantingCardGrpId, "Mayhem:CardManaCost"))
-            val printedRow = mayhemAbility(QUICKSAND)
-            val offers = graveyardCastOffers(human.graveyard.iid(QUICKSAND))
-            val printed = offers.single { it.alternativeGrpId == printedRow }
-            val granted = offers.single { it.alternativeGrpId == grantedRow }
-            assertSoftly {
-                offers.size shouldBe 2
-                printed should beAltCostOffer(printedRow)
-                printed.manaCostList.single { it.colorList == listOf(ManaColor.Black_afc9) }.count shouldBe 1
-                granted should beAltCostOffer(grantedRow)
-                granted.manaCostList.single { it.colorList == listOf(ManaColor.Black_afc9) }.count shouldBe 2
-            }
+                val repo = bridge.cardRepository
+                val grantingCardGrpId = checkNotNull(repo.findGrpIdByName(GRANTING_CARD))
+                val grantedRow = checkNotNull(repo.findGrantedKeywordAbilityGrpId(grantingCardGrpId, "Mayhem:CardManaCost"))
+                val printedRow = mayhemAbility(QUICKSAND)
+                val graveyardIid = human.graveyard.iid(QUICKSAND)
+                val graveyardCard = human.graveyard.card(QUICKSAND)
+                val offers = anyCastOffers(graveyardIid)
+                val printed = offers.single { it.alternativeGrpId == printedRow }
+                val granted = offers.single { it.alternativeGrpId == grantedRow }
+                val active = graveyardCastOffers(graveyardIid)
+                val untappedLands = human.getCardsIn(ZoneType.Battlefield).filter { it.isLand && !it.isTapped }
+                assertSoftly {
+                    human.manaPool.totalMana() shouldBe 0
+                    untappedLands.map { it.name }.sorted() shouldBe listOf("Swamp", remainingLand).sorted()
+                    graveyardCard.castFrom shouldBe null
+                    graveyardCard.castSA shouldBe null
+                    offers.size shouldBe 2
+                    printed should beAltCostOffer(printedRow)
+                    printed should haveManaCost(generic = 1, black = 1)
+                    granted should beAltCostOffer(grantedRow)
+                    granted should haveManaCost(black = 2)
+                    active.map { it.alternativeGrpId }.toSet() shouldBe
+                        if (useGrantedMayhem) setOf(printedRow, grantedRow) else setOf(printedRow)
+                    bridge.affordabilityDiagnostics.snapshot().offeredWhileUnsureByCard[QUICKSAND] shouldBe null
+                }
 
-            val beforeCast = messageSnapshot()
-            submitAction(granted)
-            passUntilResolved()
-            val messages = messagesSince(beforeCast)
-            val accepted =
-                messages
-                    .annotationsOfType(AnnotationType.UserActionTaken)
-                    .single { it.detailInt("actionType") == ActionType.Cast.number }
-            val castMarker = messages.persistentAnnotationsOfType(AnnotationType.CastingTimeOption).single()
-            val payments = messages.annotationsOfType(AnnotationType.ManaPaid).filter { it.affectedIdsList == accepted.affectedIdsList }
-            assertSoftly {
-                accepted.detailInt("alternativeGrpId") shouldBe grantedRow
-                castMarker.detailInt("alternateCostGrpId") shouldBe grantedRow
-                payments.map { it.detailInt("color") } shouldBe List(2) { ManaColor.Black_afc9.number }
-                "Grizzly Bears" should beOnBattlefieldOf(human)
-                "Runeclaw Bear" should beInGraveyardOf(ai)
+                val chosenRow = if (useGrantedMayhem) grantedRow else printedRow
+                val beforeCast = messageSnapshot()
+                submitAction(active.single { it.alternativeGrpId == chosenRow })
+                passUntilResolved()
+                val messages = messagesSince(beforeCast)
+                val accepted =
+                    messages
+                        .annotationsOfType(AnnotationType.UserActionTaken)
+                        .single { it.detailInt("actionType") == ActionType.Cast.number }
+                val castMarker = messages.persistentAnnotationsOfType(AnnotationType.CastingTimeOption).single()
+                val payments = messages.annotationsOfType(AnnotationType.ManaPaid).filter { it.affectedIdsList == accepted.affectedIdsList }
+                val expectedColors =
+                    listOf(
+                        ManaColor.Black_afc9.number,
+                        if (useGrantedMayhem) ManaColor.Black_afc9.number else ManaColor.Green_afc9.number,
+                    )
+                assertSoftly {
+                    accepted.detailInt("alternativeGrpId") shouldBe chosenRow
+                    castMarker.detailInt("alternateCostGrpId") shouldBe chosenRow
+                    payments.map { it.detailInt("color") }.sorted() shouldBe expectedColors.sorted()
+                    "Grizzly Bears" should beOnBattlefieldOf(human)
+                    "Runeclaw Bear" should beInGraveyardOf(ai)
+                    QUICKSAND should beInGraveyardOf(human)
+                }
             }
         }
 
