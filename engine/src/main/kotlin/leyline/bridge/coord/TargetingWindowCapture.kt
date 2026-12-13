@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.game.GameEntity
 import forge.game.spellability.SpellAbility
+import forge.game.trigger.WrappedAbility
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TargetingCandidateValue
@@ -16,6 +17,7 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.BoundCard
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.ProjectionState
 
@@ -99,7 +101,7 @@ internal class TargetingWindowCapture(
                     }
                 },
             isTriggeredAbility = request.isTriggeredAbility,
-            forgeAbilityId = stackRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId,
+            forgeAbilityId = stackEntryAbilityId(stackRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId),
             isActivatedAbility = targetingAbility?.rootAbility?.isActivatedAbility == true,
             stackAbilityGrpId = stackIdentity?.abilityGrpId ?: 0,
             castAlternateCostGrpId = castAlternateCostGrpId,
@@ -122,12 +124,38 @@ internal class TargetingWindowCapture(
             ?.rootAbility
             ?.takeIf { (request.isTriggeredAbility || it.isActivatedAbility) && it !== targetingAbility && it.id != 0 }
 
+    /**
+     * An ability Forge already holds on the stack is named by its stack entry. Changing a
+     * trigger's targets selects them on the ability its stack entry wraps, so the window
+     * takes the entry's id, the one its frame object is listed under.
+     */
+    private fun stackEntryAbilityId(abilityId: Int): Int {
+        if (abilityId == 0) return 0
+        return owner.bridge
+            .getGame()
+            ?.stack
+            ?.firstOrNull { entry ->
+                val ability = entry.spellAbility
+                ((ability as? WrappedAbility)?.wrappedAbility ?: ability).rootAbility.id == abilityId
+            }?.spellAbility
+            ?.id ?: abilityId
+    }
+
+    /**
+     * The source of an object that is choosing targets before Forge admits it to the stack,
+     * staged so the client sees it there. An object Forge already holds, such as one whose
+     * targets are being changed, is listed from Forge's stack and stages nothing.
+     */
     fun captureTransientSourceCard(
         value: TargetingWindowValue,
         targetingAbility: SpellAbility?,
-    ) = value.sourceForgeCardId
-        ?.let { id -> owner.bridge.findCard(id) ?: targetingAbility?.hostCard?.takeIf { it.id == id.value } }
-        ?.let { SnapshotCapture.captureBoundCard(it, checkNotNull(owner.bridge.getGame()), owner.bridge) }
+    ): BoundCard? {
+        val game = owner.bridge.getGame() ?: return null
+        if (value.forgeAbilityId != 0 && game.stack.any { it.spellAbility.id == value.forgeAbilityId }) return null
+        return value.sourceForgeCardId
+            ?.let { id -> owner.bridge.findCard(id) ?: targetingAbility?.hostCard?.takeIf { it.id == id.value } }
+            ?.let { SnapshotCapture.captureBoundCard(it, game, owner.bridge) }
+    }
 
     fun resolveEntities(value: TargetingWindowValue): Map<Int, GameEntity> =
         value.candidates
