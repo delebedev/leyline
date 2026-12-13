@@ -25,7 +25,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
  *  - [FromExile] — cast offer originates from the exile zone. Plot's cast leg
  *    (universal-149) and Foretell's cast leg (per-card row).
  *  - [FromGraveyard] — cast offer originates from a graveyard zone. Flashback,
- *    Beam me up, Disturb, Escape, Jump-start.
+ *    Beam me up, Disturb, Escape, Jump-start, Mayhem.
  *
  * `ActionMapper.addZoneCastActionsFromSnap` iterates the zone-cast buckets;
  * `ActionMapper.addHandAltCostCastActions` iterates the hand bucket and binds
@@ -70,6 +70,7 @@ enum class AltCostKind(
     SPECTACLE(KeywordAbilityIds.SPECTACLE),
     SURGE(KeywordAbilityIds.SURGE),
     HARMONIZE(KeywordAbilityIds.HARMONIZE),
+    MAYHEM(KeywordAbilityIds.MAYHEM),
     WARP(KeywordAbilityIds.WARP),
     SNEAK(KeywordAbilityIds.SNEAK),
     DISGUISE(KeywordAbilityIds.DISGUISE),
@@ -314,6 +315,15 @@ object CastRails {
             FromGraveyard(
                 kind = AltCostKind.HARMONIZE,
                 saPredicate = { it.alternativeCost?.name == "Harmonize" },
+                abilityGrpIdMode = AbilityGrpIdMode.None,
+                echoAlternativeOnMana = true,
+                emitAlternativeSourceZcid = true,
+                omitGrpIdAndFacetId = false,
+            ),
+            FromGraveyard(
+                kind = AltCostKind.MAYHEM,
+                saPredicate = { it.alternativeCost == AlternativeCost.Mayhem },
+                altGrpIdSource = AltGrpIdSource.FromBoundCard(LookupMode.CostAgnostic, bindsGrantedKeyword = true),
                 abilityGrpIdMode = AbilityGrpIdMode.None,
                 echoAlternativeOnMana = true,
                 emitAlternativeSourceZcid = true,

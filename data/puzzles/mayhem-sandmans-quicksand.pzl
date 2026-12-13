@@ -1,0 +1,18 @@
+[metadata]
+Name:Sandman's Quicksand through Mayhem
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Discard Sandman's Quicksand to Tormenting Voice, then cast it from the graveyard to destroy only the opposing creature.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Tormenting Voice;Sandman's Quicksand
+humanbattlefield=Mountain;Mountain;Swamp;Swamp;Swamp;Swamp;Grizzly Bears
+aibattlefield=Runeclaw Bear
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+ailibrary=Mountain;Mountain;Mountain;Mountain

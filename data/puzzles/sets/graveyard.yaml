@@ -94,3 +94,21 @@ scenarios:
             - zone_not_contains: { side: ours, zone: graveyard, card: Basilisk Collar }
             - zone_not_contains: { side: ours, zone: graveyard, card: Sol Ring }
             - stack_empty: true
+  - id: mayhem-sandmans-quicksand
+    puzzle: mayhem-sandmans-quicksand
+    run: discard Sandman's Quicksand to Tormenting Voice, then cast it from the graveyard
+    expect: paying the Mayhem cost destroys the opposing creature and leaves ours on the battlefield
+    steps:
+      - cast: Tormenting Voice
+      - select_cost: { zone: hand, cards: ["Sandman's Quicksand"] }
+      - resolve_stack: {}
+      - expect:
+          action: { type: cast, card: "Sandman's Quicksand", zone: graveyard }
+      - cast: { card: "Sandman's Quicksand", zone: graveyard }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - zone_contains: { side: opponent, zone: graveyard, card: Runeclaw Bear }
+            - zone_contains: { side: ours, zone: graveyard, card: "Sandman's Quicksand" }
+            - stack_empty: true
