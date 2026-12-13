@@ -177,6 +177,8 @@ class InteractivePromptBridge(
     /** Immutable snapshot of recent prompt calls (oldest first, capped at [HISTORY_CAP]). */
     val history: List<PromptRecord> get() = promptHistory.snapshot
 
+    val droppedHistoryCount: Int get() = promptHistory.dropped
+
     /** Policy defaults kept apart from [history] so routine prompts cannot evict them. */
     val defaultHistory: List<PromptRecord> get() = promptHistory.defaults
 

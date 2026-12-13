@@ -247,8 +247,10 @@ Start with these fields in `*.stats.json`:
 - `promptRouteFindings`: prompt routes that name a GRE request type the client
   received fewer times than Forge asked (`wrong_req`, `swallowed_auto_resolve`,
   `defaulted_timeout`), or that share one request type with another route
-  (`same_gre_route_unverified`, informational). Any other bucket sets
-  `failureClass` to `prompt-route`. The route auditor judges routing, policy
+  (`same_gre_route_unverified`, informational). If the bridge has evicted earlier
+  calls, `incomplete_history` reports total and retained calls in the count fields.
+  A partial history cannot verify a whole game. Deficits and incomplete checks
+  fail strict mode. The route auditor judges routing, policy
   defaults and option gaps, never whether an answer the policy gave was right.
 - `automaticAnswersByRule`: choices answered without asking, by the
   `AutomaticAnswerRule` that says why no choice was lost. An automatic answer

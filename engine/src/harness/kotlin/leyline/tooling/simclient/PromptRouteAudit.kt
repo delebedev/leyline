@@ -29,6 +29,7 @@ object PromptRouteAuditor {
     const val DROPPED_GAPS = "GapHistoryOverflow"
 
     /**
+     * @param droppedHistory number of calls missing from [history] compared with the whole-game histogram
      * @param defaults every policy default of the game; [history] may be capped and
      *   miss early ones.
      * @param droppedDefaults defaults evicted from [defaults] by its own cap
@@ -43,6 +44,7 @@ object PromptRouteAuditor {
         droppedDefaults: Int = 0,
         gaps: List<PromptOptionGapRecord> = emptyList(),
         droppedGaps: Int = 0,
+        droppedHistory: Int = 0,
     ): PromptRouteAudit {
         val unnamedDefaultAnswers = unnamedDefaultAnswers(defaults) + listOfNotNull(droppedDefaultsEntry(droppedDefaults))
         val promptOptionGaps = promptOptionGaps(gaps) + listOfNotNull(droppedGapsEntry(droppedGaps))
@@ -52,7 +54,7 @@ object PromptRouteAuditor {
                 .groupingBy { it }
                 .eachCount()
                 .toSortedMap()
-        if (history.isEmpty()) {
+        if (history.isEmpty() && droppedHistory == 0) {
             return PromptRouteAudit.Empty.copy(
                 unnamedDefaultAnswers = unnamedDefaultAnswers,
                 automaticAnswersByRule = automaticAnswersByRule,
@@ -66,6 +68,29 @@ object PromptRouteAuditor {
                 .groupBy { it.kindKey() }
                 .mapValues { (_, records) -> records.first().message.compactSample() }
                 .toSortedMap()
+        if (droppedHistory > 0) {
+            // A suffix cannot be compared with a whole game's emitted request counts.
+            val incomplete =
+                PromptRouteFinding(
+                    bucket = "incomplete_history",
+                    routeKey = "PromptHistory",
+                    enginePromptType = "",
+                    semantic = "",
+                    expectedGreType = "",
+                    expectedCount = history.size + droppedHistory,
+                    emittedCount = history.size,
+                    outcomeCounts = emptyMap(),
+                    sampleMessage = "$droppedHistory earlier calls missing from route history",
+                )
+            return PromptRouteAudit(
+                requestsByKind,
+                samplesByKind,
+                listOf(incomplete),
+                unnamedDefaultAnswers,
+                automaticAnswersByRule,
+                promptOptionGaps,
+            )
+        }
         val emittedByGreType = promptHistogram.toRouteNames()
         val expectedRoutes = history.mapNotNull { record -> record.expectedRoute()?.let { it to record } }
         val expectedByGreType = expectedRoutes.groupingBy { it.first.expectedGreType }.eachCount()

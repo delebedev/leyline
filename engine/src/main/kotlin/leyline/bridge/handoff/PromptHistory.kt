@@ -23,6 +23,12 @@ internal class PromptHistory(
     val snapshot: List<PromptRecord>
         get() = synchronized(entries) { entries.toList() }
 
+    /** Calls evicted from [snapshot]. Its route counts cannot cover the whole game after eviction. */
+    val dropped: Int
+        get() = synchronized(entries) { droppedCount }
+
+    private var droppedCount = 0
+
     /** Every [PromptCallStatus.DEFAULTED_POLICY] record, oldest first, capped at [defaultCapacity]. */
     val defaults: List<PromptRecord>
         get() = synchronized(entries) { defaultEntries.toList() }
@@ -64,7 +70,10 @@ internal class PromptHistory(
                 minSelectionWeight = request.minSelectionWeight,
             )
         synchronized(entries) {
-            if (entries.size >= capacity) entries.removeFirst()
+            if (entries.size >= capacity) {
+                entries.removeFirst()
+                droppedCount++
+            }
             entries.addLast(record)
             if (outcome == PromptCallStatus.DEFAULTED_POLICY) {
                 if (defaultEntries.size >= defaultCapacity) {
@@ -135,6 +144,7 @@ internal class PromptHistory(
     fun clear() {
         synchronized(entries) {
             entries.clear()
+            droppedCount = 0
             defaultEntries.clear()
             gapEntries.clear()
             droppedDefaultCount = 0

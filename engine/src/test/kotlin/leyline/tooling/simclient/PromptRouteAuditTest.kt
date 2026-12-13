@@ -56,6 +56,12 @@ class PromptRouteAuditTest :
 
             audit.findings shouldHaveSize 1
             audit.findings.single().expectedGreType shouldBe "OrderReq"
+            val finding = audit.findings.single()
+            for (bucket in listOf("wrong_req", "swallowed_auto_resolve", "defaulted_timeout")) {
+                val result = statsWithFindings(listOf(finding.copy(bucket = bucket)))
+                failureClass(result) shouldBe "prompt-route"
+                strictFindings(result) shouldBe listOf("PromptRoute | $bucket | ${finding.routeKey} | OrderReq")
+            }
         }
 
         test("accepts routed SelectN semantics when SelectNReq is emitted") {
@@ -144,6 +150,25 @@ class PromptRouteAuditTest :
             audit.findings shouldHaveSize 2
             audit.findings.map { it.bucket }.toSet() shouldBe setOf(PromptRouteAuditor.SAME_GRE_ROUTE_UNVERIFIED)
             failureClass(statsWithFindings(audit.findings)) shouldBe "natural"
+            strictFindings(statsWithFindings(audit.findings)) shouldBe emptyList()
+        }
+
+        test("a matching suffix after eviction cannot certify whole-game routes") {
+            val request = promptRecord("choose_cards", PromptSemantic.SelectNDiscard, outcome = PromptCallStatus.RESPONDED)
+            val audit =
+                PromptRouteAuditor.audit(
+                    history = List(100) { request },
+                    promptHistogram = mapOf(GREMessageType.SelectNreq to 100),
+                    droppedHistory = 1,
+                )
+            val finding = audit.findings.single()
+            val stats = statsWithFindings(audit.findings)
+            assertSoftly {
+                finding.expectedCount shouldBe 101
+                finding.emittedCount shouldBe 100
+                failureClass(stats) shouldBe "prompt-route"
+                strictFindings(stats) shouldBe listOf("PromptRoute | incomplete_history | PromptHistory")
+            }
         }
 
         test("groups unnamed default answers by the Forge effect that asked") {
