@@ -92,7 +92,7 @@ internal open class GreedyPromptPolicy(
             GREMessageType.CastingTimeOptionsReq_695e ->
                 SimPromptResponse(respondCastingTimeOptions(prompt.msg))
             GREMessageType.OptionalActionMessage_695e ->
-                SimPromptResponse(respondOptionalAction())
+                SimPromptResponse(DefaultDecisions.optionalAction(accept = !repeatsOptionalChoice(harness.allMessages, prompt.msg)))
             GREMessageType.NumericInputReq_695e ->
                 SimPromptResponse(respondNumericInput(prompt.msg))
             GREMessageType.StringInputReq_695e ->
@@ -296,8 +296,6 @@ internal open class GreedyPromptPolicy(
     }
 
     /** Greedy: accept the offer. Declining strands chained prompts the offer gates. */
-    private fun respondOptionalAction(): SimDecision = DefaultDecisions.optionalAction()
-
     private fun respondNumericInput(msg: GREToClientMessage): SimDecision = DefaultDecisions.numericInput(msg)
 
     /**
@@ -490,3 +488,53 @@ internal fun Action.isActionableAarAction(): Boolean =
     actionType.isCopilotCastOffer() ||
         actionType == ActionType.Play_add3 ||
         actionType == ActionType.Activate_add3
+
+// Greedy always takes the same first choice. Decline the fourth identical offer if all
+// three preceding choices led straight back to it without visible game progress.
+private fun repeatsOptionalChoice(
+    history: List<GREToClientMessage>,
+    offer: GREToClientMessage,
+): Boolean {
+    val end = history.indexOfLast { it === offer }
+    if (end < 6 || offer.optionalActionMessage.sourceId == 0) return false
+    val last = history.subList((end - 12).coerceAtLeast(0), end)
+    val start = last.indexOfLast { it.hasOptionalActionMessage() }
+    if (start < 0 || end < 3 * (last.size - start)) return false
+    val cycle = last.subList(start, last.size)
+    if (!cycle.isSingleChoice()) return false
+    val expected = cycle.map { it.withoutSequence() }
+    return expected.first() == offer.withoutSequence() &&
+        (2..3).all { back ->
+            val offset = end - back * cycle.size
+            expected.indices.all { history[offset + it].withoutSequence() == expected[it] }
+        }
+}
+
+private fun List<GREToClientMessage>.isSingleChoice(): Boolean =
+    count { it.hasSelectNReq() } == 1 && drop(1).all { it.hasSelectNReq() || it.isIdleState() }
+
+private fun GREToClientMessage.isIdleState(): Boolean =
+    hasGameStateMessage() &&
+        with(gameStateMessage) {
+            annotationsCount == 0 &&
+                gameObjectsCount == 0 &&
+                diffDeletedInstanceIdsCount == 0 &&
+                playersCount == 0 &&
+                !hasTurnInfo()
+        }
+
+private fun GREToClientMessage.withoutSequence(): GREToClientMessage =
+    toBuilder()
+        .clearMsgId()
+        .clearGameStateId()
+        .apply {
+            if (hasGameStateMessage()) {
+                setGameStateMessage(
+                    gameStateMessage
+                        .toBuilder()
+                        .clearGameStateId()
+                        .clearPrevGameStateId()
+                        .clearTimers(),
+                )
+            }
+        }.build()
