@@ -2004,7 +2004,8 @@ class PlayerController(
                 route = PromptRouteResolver.resolve(PromptSemantic.ModalChoice),
                 sourceEntityId = sa.hostCard.id,
                 isTriggeredAbility = sa.isTrigger,
-                forgeAbilityId = if (sa.isTrigger) sa.id else 0,
+                // A resolving trigger asks through its effect or a sub-ability; the prompt names its stack object.
+                forgeAbilityId = if (sa.isTrigger) currentStackAbilityId(sa) ?: sa.id else 0,
             )
         return bridge.requestModalChoice(request, possible, sa.hostCard, sa)
     }

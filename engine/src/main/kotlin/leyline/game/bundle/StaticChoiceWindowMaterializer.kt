@@ -159,7 +159,7 @@ internal class StaticChoiceWindowMaterializer {
                     sourceId =
                         context.requiredInstanceId(
                             FrameIdResolver.triggerStackAbilityForgeId(window.sourceForgeAbilityId),
-                            "Dungeon venture ability",
+                            "StaticChoice source ability",
                         )
                 }
                 if (listType == SelectionListType.Dynamic) {

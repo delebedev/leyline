@@ -211,4 +211,44 @@ class ResolutionChoiceFallbackTest :
             passUntilResolved()
             checkNotNull(offered.last()) should beOnBattlefieldOf(human)
         }
+
+        session(
+            "a villainous choice a resolving trigger's sub-ability asks names the trigger",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Shock
+                humanbattlefield=Mountain
+                humanlibrary=Island;Island;Island
+                aibattlefield=The Master, Gallifrey's End;Ornithopter
+                ailibrary=Island;Island;Island
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellUntilSelectTargetsReq("Shock")
+            selectTargets(listOf(ai.battlefield.iid("Ornithopter")))
+            passUntil(maxPasses = 12) { allMessages.any { it.hasSelectNReq() } } shouldBe true
+            val choice = lastSelectNReq()
+            val stack =
+                allMessages
+                    .last { message ->
+                        message.hasGameStateMessage() &&
+                            message.gameStateMessage.zonesList.any { it.zoneId == ZoneIds.STACK }
+                    }.gameStateMessage.zonesList
+                    .single { it.zoneId == ZoneIds.STACK }
+                    .objectInstanceIdsList
+            val labels = choice.prompt.parametersList.map { it.stringValue }
+            respondToSelectN(listOf(labels.indexOfFirst { "loses 4 life" in it } + 1))
+            passUntil(maxPasses = 8) { game().stack.isEmpty }
+
+            assertSoftly {
+                stack shouldContain choice.sourceId
+                human.life shouldBe 16
+                ai.exile.card("Ornithopter")
+            }
+        }
     })
