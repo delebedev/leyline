@@ -81,7 +81,7 @@ class TargetSpecAnnotationTest :
                 )
 
             ctx.targetSpecStackAbilityIid(spec) shouldBe
-                b.getOrAllocProjectionId(StackAbilityKey.FromAbility(secondAbilityId))
+                b.getOrAllocInstanceId(StackAbilityKey.FromAbility(secondAbilityId))
         }
 
         test("pending target spec emits TargetSpec persistent annotation") {

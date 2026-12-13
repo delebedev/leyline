@@ -1,5 +1,6 @@
 package leyline.game.bundle
 
+import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
 import leyline.game.state.ProjectionState
@@ -22,7 +23,11 @@ internal class SettledPromptMaterializationContext(
     fun requiredInstanceId(
         key: ProjectionKey,
         subject: String,
-    ): Int = projection.identities.keyToInstanceId[key]?.value ?: error("$subject $key has no projected instance id")
+    ): Int =
+        projection.identities.keyToInstanceId[key]?.value ?: run {
+            val label = if (key is ForgeCardId) key.value.toString() else key.toString()
+            error("$subject $label has no projected instance id")
+        }
 
     private val fullState: GameStateMessage? get() = projection.viewerCursors[SeatId(seatId)]?.fullState
 

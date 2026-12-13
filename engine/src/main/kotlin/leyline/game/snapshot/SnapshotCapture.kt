@@ -806,13 +806,13 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): Int? {
         bridge.eventCollector?.tokenParentAbilityId(ForgeCardId(token.id))?.let { abilityId ->
-            return bridge.getOrAllocProjectionId(StackAbilityKey.FromAbility(abilityId)).value
+            return bridge.getOrAllocInstanceId(StackAbilityKey.FromAbility(abilityId)).value
         }
         val root = spawningAbility?.rootAbility ?: return null
         return when {
             root.isSpell -> root.hostCard?.let { bridge.instanceId(it) }
             root.isAbility && root.id != 0 ->
-                bridge.getOrAllocProjectionId(StackAbilityKey.FromAbility(root.id)).value
+                bridge.getOrAllocInstanceId(StackAbilityKey.FromAbility(root.id)).value
             else -> null
         }
     }

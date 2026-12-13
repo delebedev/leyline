@@ -178,7 +178,7 @@ class StateZoneTransferProjectionTest :
             val effectSourceId = ForgeCardId(9)
             val abilityForgeId = 77
             val abilityId = StackAbilityKey.FromAbility(abilityForgeId)
-            val abilityIid = bridge.getOrAllocProjectionId(abilityId).value
+            val abilityIid = bridge.getOrAllocInstanceId(abilityId).value
             val snapshot =
                 GsmSnapshot.forTest(
                     objects = mapOf(effectSourceId to CardSnapshot(effectSourceId, "Source", 9009, SeatId(1), SeatId(1))),

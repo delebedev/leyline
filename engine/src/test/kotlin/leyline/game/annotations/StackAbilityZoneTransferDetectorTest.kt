@@ -81,9 +81,9 @@ class StackAbilityZoneTransferDetectorTest :
             }
         }
         val idLookup: (ProjectionKey) -> InstanceId = { fid ->
-            when (fid) {
-                sourceForgeId -> InstanceId(sourceCardIid)
-                abilityForgeId -> InstanceId(abilityIid)
+            when {
+                fid == sourceForgeId -> InstanceId(sourceCardIid)
+                fid == abilityForgeId -> InstanceId(abilityIid)
                 else -> InstanceId((fid as ForgeCardId).value + 1000)
             }
         }

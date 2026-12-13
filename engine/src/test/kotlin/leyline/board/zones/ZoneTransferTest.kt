@@ -138,7 +138,7 @@ class ZoneTransferTest :
                     .first { it.name == "Wary Thespian" }
             // Pre-register the source card's ability instanceId (normally done when ability goes on stack)
             val abilityForgeId = StackAbilityKey.FromCard(ForgeCardId(source.id))
-            board.bridge.getOrAllocProjectionId(abilityForgeId)
+            board.bridge.getOrAllocInstanceId(abilityForgeId)
 
             val (gsm, newId) =
                 board.transferCard("Grizzly Bears") { card, g ->

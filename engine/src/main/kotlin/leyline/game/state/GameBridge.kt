@@ -651,7 +651,7 @@ class GameBridge(
 
     /** Explicit projection identity operation for frame-local resolvers. */
     internal fun projectionIdentityWorkspace(): ProjectionIdentityWorkspace =
-        activeProjectionEditor.get()?.identities ?: ProjectionIdentityWorkspace(::getOrAllocProjectionId)
+        activeProjectionEditor.get()?.identities ?: ProjectionIdentityWorkspace(::getOrAllocInstanceId)
 
     private val pendingEarthbendResolutions = mutableListOf<EffectProjectionFacts.PendingEarthbendResolution>()
     private var nextEarthbendResolutionVersion = 1L
@@ -845,9 +845,9 @@ class GameBridge(
 
     // --- Interface implementations (IdMapping, PlayerLookup, ZoneTracking, etc.) ---
 
-    override fun getOrAllocInstanceId(forgeCardId: ForgeCardId): InstanceId = getOrAllocProjectionId(forgeCardId)
+    override fun getOrAllocInstanceId(forgeCardId: ForgeCardId): InstanceId = getOrAllocInstanceId(key = forgeCardId)
 
-    internal fun getOrAllocProjectionId(key: ProjectionKey): InstanceId {
+    internal fun getOrAllocInstanceId(key: ProjectionKey): InstanceId {
         activeProjectionEditor.get()?.let { return it.identities.getOrAlloc(key) }
         return synchronized(projectionLock) {
             projectionState.identities.keyToInstanceId[key]
