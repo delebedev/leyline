@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.game.GameEntity
 import forge.game.spellability.SpellAbility
+import forge.game.trigger.WrappedAbility
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TargetingCandidateValue
@@ -100,7 +101,7 @@ internal class TargetingWindowCapture(
                     }
                 },
             isTriggeredAbility = request.isTriggeredAbility,
-            forgeAbilityId = stackRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId,
+            forgeAbilityId = stackEntryAbilityId(stackRoot?.id ?: targetingAbility?.id ?: request.forgeAbilityId),
             isActivatedAbility = targetingAbility?.rootAbility?.isActivatedAbility == true,
             stackAbilityGrpId = stackIdentity?.abilityGrpId ?: 0,
             castAlternateCostGrpId = castAlternateCostGrpId,
@@ -122,6 +123,23 @@ internal class TargetingWindowCapture(
         targetingAbility
             ?.rootAbility
             ?.takeIf { (request.isTriggeredAbility || it.isActivatedAbility) && it !== targetingAbility && it.id != 0 }
+
+    /**
+     * An ability Forge already holds on the stack is named by its stack entry. Changing a
+     * trigger's targets selects them on the ability its stack entry wraps, so the window
+     * takes the entry's id, the one its frame object is listed under.
+     */
+    private fun stackEntryAbilityId(abilityId: Int): Int {
+        if (abilityId == 0) return 0
+        return owner.bridge
+            .getGame()
+            ?.stack
+            ?.firstOrNull { entry ->
+                val ability = entry.spellAbility
+                ((ability as? WrappedAbility)?.wrappedAbility ?: ability).rootAbility.id == abilityId
+            }?.spellAbility
+            ?.id ?: abilityId
+    }
 
     /**
      * The source of an object that is choosing targets before Forge admits it to the stack,
