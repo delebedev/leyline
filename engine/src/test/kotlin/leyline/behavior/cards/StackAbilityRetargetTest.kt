@@ -43,8 +43,8 @@ class StackAbilityRetargetTest :
 
         /**
          * Cast Deflecting Swat on [abilityIid], accept its change and move the ability to
-         * [newTargetIid]. The target request names the ability already on the stack: no
-         * other ability object appears while its new targets are chosen.
+         * [newTargetIid]. The target request names the ability already on the stack as its
+         * source, and no other ability object appears while its new targets are chosen.
          */
         fun MatchFlowHarness.retarget(
             abilityIid: Int,
@@ -62,6 +62,7 @@ class StackAbilityRetargetTest :
             val retargetStart = messageSnapshot()
             respondToOptionalAction(accept = true)
             passUntil(maxPasses = 5) { messagesSince(retargetStart).any { it.hasSelectTargetsReq() } }.shouldBeTrue()
+            messagesSince(retargetStart).first { it.hasSelectTargetsReq() }.selectTargetsReq.sourceId shouldBe abilityIid
             selectTargets(listOf(newTargetIid))
             messagesSince(retargetStart)
                 .filter { it.hasGameStateMessage() }
