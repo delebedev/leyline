@@ -16,6 +16,7 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.BoundCard
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.ProjectionState
 
@@ -122,12 +123,21 @@ internal class TargetingWindowCapture(
             ?.rootAbility
             ?.takeIf { (request.isTriggeredAbility || it.isActivatedAbility) && it !== targetingAbility && it.id != 0 }
 
+    /**
+     * The source of an object that is choosing targets before Forge admits it to the stack,
+     * staged so the client sees it there. An object Forge already holds, such as one whose
+     * targets are being changed, is listed from Forge's stack and stages nothing.
+     */
     fun captureTransientSourceCard(
         value: TargetingWindowValue,
         targetingAbility: SpellAbility?,
-    ) = value.sourceForgeCardId
-        ?.let { id -> owner.bridge.findCard(id) ?: targetingAbility?.hostCard?.takeIf { it.id == id.value } }
-        ?.let { SnapshotCapture.captureBoundCard(it, checkNotNull(owner.bridge.getGame()), owner.bridge) }
+    ): BoundCard? {
+        val game = owner.bridge.getGame() ?: return null
+        if (value.forgeAbilityId != 0 && game.stack.any { it.spellAbility.id == value.forgeAbilityId }) return null
+        return value.sourceForgeCardId
+            ?.let { id -> owner.bridge.findCard(id) ?: targetingAbility?.hostCard?.takeIf { it.id == id.value } }
+            ?.let { SnapshotCapture.captureBoundCard(it, game, owner.bridge) }
+    }
 
     fun resolveEntities(value: TargetingWindowValue): Map<Int, GameEntity> =
         value.candidates
