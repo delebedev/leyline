@@ -64,9 +64,9 @@ internal fun resolveAttackDefender(
  * (Overload, Flashback, Escape, etc.). Stable ordering: base ability first,
  * then alt costs in engine order.
  *
- * [checkTiming] false skips the legality/timing filter — for embedded action
- * lists built while another player holds the turn, where the same ability
- * selection must yield the same displayed cost as the checked path.
+ * [checkTiming] false skips the final cast timing filter for embedded action
+ * lists built while another player holds the turn. Room unlocks always come
+ * from Forge's available actions.
  */
 fun getAllCastableAbilities(
     card: Card,
@@ -128,12 +128,11 @@ fun getAllCastableAbilities(
     appendKeywordHandSAs(card, player, expanded)
     appendMdfcBackFaceSAs(card, player, expanded)
 
-    // Room door-unlock SAs aren't in card.getSpells() — Forge stores them on
-    // Card.unlockAbilities[CardStateName] keyed by LeftSplit / RightSplit. Append
-    // each locked door's unlock SA so CastLeftRoom / CastRightRoom share the
-    // same index space as the regular cast pathway. From hand both doors are
-    // locked; from battlefield only the side(s) not yet unlocked surface here.
-    appendRoomDoorSAs(card, player, expanded)
+    // The battlefield unlocks share the cast index space with the door spells from hand.
+    // Forge's full enumeration owns unlock timing because the unlock SA itself does not.
+    if (card.isRoom && card.isInPlay) {
+        expanded.addAll(card.getAllPossibleAbilities(player, true).filter(SpellAbility::isUnlock).sortedBy { it.cardStateName })
+    }
 
     if (!checkTiming) return expanded
     // Timing is judged on the face being cast, as Forge's own cast check does: the instant
@@ -288,20 +287,6 @@ private fun appendMdfcBackFaceSAs(
                 }
             }
         }
-    }
-}
-
-private fun appendRoomDoorSAs(
-    card: Card,
-    player: Player,
-    expanded: MutableList<SpellAbility>,
-) {
-    if (!card.isRoom) return
-    // Forge returns the locked doors as a hash set; the left door comes first.
-    for (lockedState in card.lockedRooms.sorted()) {
-        val unlockSa = card.getUnlockAbility(lockedState) ?: continue
-        unlockSa.setActivatingPlayer(player)
-        expanded.add(unlockSa)
     }
 }
 

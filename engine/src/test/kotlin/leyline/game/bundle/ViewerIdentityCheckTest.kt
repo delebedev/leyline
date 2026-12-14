@@ -1,14 +1,19 @@
 package leyline.game.bundle
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.game.InMemoryCardRepository
 import leyline.game.codes.DetailKeys
+import leyline.game.data.CardData
+import leyline.game.data.CardRepository
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.LinkedFaceRole
 import wotc.mtgo.gre.external.messaging.Messages.*
 
 class ViewerIdentityCheckTest :
@@ -27,12 +32,48 @@ class ViewerIdentityCheckTest :
                 .addViewers(1)
                 .build()
 
+        val adventure =
+            opponentLibraryCard
+                .toBuilder()
+                .setType(GameObjectType.Adventure_a4aa)
+                .setInstanceId(202)
+                .setGrpId(5001)
+                .setParentId(opponentLibraryCard.instanceId)
+                .build()
+
+        fun library(vararg ids: Int) =
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.P2_LIBRARY)
+                .addAllObjectInstanceIds(ids.toList())
+                .build()
+
+        fun searchReq(
+            vararg ids: Int,
+            gsId: Int = 1,
+            seat: Int = 1,
+            zoneId: Int = ZoneIds.P2_LIBRARY,
+            sought: List<Int> = emptyList(),
+        ) = GREToClientMessage
+            .newBuilder()
+            .setType(GREMessageType.SearchReq_695e)
+            .setGameStateId(gsId)
+            .addSystemSeatIds(seat)
+            .setSearchReq(
+                SearchReq
+                    .newBuilder()
+                    .addZonesToSearch(zoneId)
+                    .addAllItemsToSearch(ids.toList())
+                    .addAllItemsSought(sought),
+            ).build()
+
         fun gsm(
             gsId: Int,
             objects: List<GameObjectInfo> = emptyList(),
             annotations: List<AnnotationInfo> = emptyList(),
             zones: List<ZoneInfo> = emptyList(),
             seat: Int = 1,
+            type: GameStateType = GameStateType.None_acfa,
         ) = GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.GameStateMessage_695e)
@@ -41,6 +82,7 @@ class ViewerIdentityCheckTest :
                 GameStateMessage
                     .newBuilder()
                     .setGameStateId(gsId)
+                    .setType(type)
                     .addAllGameObjects(objects)
                     .addAllAnnotations(annotations)
                     .addAllZones(zones),
@@ -56,8 +98,43 @@ class ViewerIdentityCheckTest :
             .setGroupReq(GroupReq.newBuilder().addAllInstanceIds(ids.toList()))
             .build()
 
-        fun violations(vararg batches: List<GREToClientMessage>): List<String> =
-            InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+        val adventureRole = LinkedFaceRole.Adventure
+        val parentData =
+            CardData(
+                grpId = opponentLibraryCard.grpId,
+                titleId = 0,
+                power = "",
+                toughness = "",
+                colors = emptyList(),
+                types = emptyList(),
+                subtypes = emptyList(),
+                supertypes = emptyList(),
+                abilityIds = emptyList(),
+                manaCost = emptyList(),
+                linkedFaceType = adventureRole.parentLinkedType,
+                linkedFaceGrpIds = listOf(adventure.grpId),
+            )
+        val adventureData =
+            parentData.copy(
+                grpId = adventure.grpId,
+                linkedFaceType = adventureRole.faceLinkedType,
+                linkedFaceGrpIds = listOf(parentData.grpId),
+            )
+
+        fun catalog(vararg rows: CardData): CardRepository {
+            val repo = InMemoryCardRepository()
+            rows.forEach { repo.registerData(it, "Card ${it.grpId}") }
+            return repo
+        }
+
+        val linkedFaceCatalog = catalog(parentData, adventureData)
+        val viewerIdentity = InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity)
+
+        fun violations(
+            vararg batches: List<GREToClientMessage>,
+            cardRepository: CardRepository? = linkedFaceCatalog,
+        ): List<String> =
+            InvariantChecker(viewerIdentity, cardRepository)
                 .apply { batches.forEach(::processAll) }
                 .violations
                 .map { it.message }
@@ -271,6 +348,173 @@ class ViewerIdentityCheckTest :
             checker.process(groupReq(201))
 
             checker.violations.map { it.gsId } shouldBe listOf(1)
+        }
+
+        // protocol: Adventure.face-identity Adventure.shares-parent-state SearchReq.items-published IdentityAndZones.hidden-identity
+        test("a search can explain the named card's Adventure before or after its GSM") {
+            val state = gsm(1, listOf(adventure, opponentLibraryCard), zones = listOf(library(201)))
+            val search = searchReq(201)
+            assertSoftly {
+                violations(listOf(state, search)).shouldBeEmpty()
+                violations(listOf(search, state)).shouldBeEmpty()
+                violations(listOf(state, gsm(2), searchReq(201, gsId = 2))).shouldBeEmpty()
+                // The zone may be held from a preceding state when no membership changed.
+                violations(
+                    listOf(gsm(1, zones = listOf(library(201)))),
+                    listOf(gsm(2, listOf(opponentLibraryCard, adventure)), searchReq(201, gsId = 2)),
+                ).shouldBeEmpty()
+            }
+        }
+
+        fun hiddenFaceMessage(face: GameObjectInfo = adventure) =
+            "seat 1 received grpId ${face.grpId} for object 202 in hidden zone ${face.zoneId} of seat 2 that no request to it names"
+
+        test("search authority requires the parent in itemsToSearch for the receiving seat") {
+            val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
+            val otherCard = opponentLibraryCard.toBuilder().setInstanceId(203).build()
+
+            fun expectAdventureReport(batch: List<GREToClientMessage>) {
+                violations(batch).single { "object 202" in it } shouldBe hiddenFaceMessage()
+            }
+
+            assertSoftly {
+                expectAdventureReport(listOf(state))
+                expectAdventureReport(listOf(state, searchReq(201, seat = 2)))
+                expectAdventureReport(listOf(state, searchReq(201).toBuilder().addSystemSeatIds(2).build()))
+                expectAdventureReport(listOf(state, searchReq(201, zoneId = ZoneIds.P2_HAND)))
+                expectAdventureReport(listOf(state, searchReq(sought = listOf(201))))
+                expectAdventureReport(listOf(state, groupReq(201)))
+                expectAdventureReport(
+                    listOf(
+                        gsm(1, listOf(opponentLibraryCard, otherCard, adventure), zones = listOf(library(201, 203))),
+                        searchReq(203),
+                    ),
+                )
+            }
+        }
+
+        test("search authority requires the exact visible Card parent in the companion's GSM") {
+            val otherCard = opponentLibraryCard.toBuilder().setInstanceId(203).build()
+
+            fun expectOnlyAdventureReport(objects: List<GameObjectInfo>) {
+                violations(listOf(gsm(1, objects, zones = listOf(library(201, 203))), searchReq(201, 203)))
+                    .single() shouldBe hiddenFaceMessage()
+            }
+
+            assertSoftly {
+                expectOnlyAdventureReport(listOf(adventure, otherCard))
+                expectOnlyAdventureReport(listOf(adventure, opponentLibraryCard.toBuilder().setType(GameObjectType.Token).build()))
+                expectOnlyAdventureReport(listOf(adventure, opponentLibraryCard.toBuilder().setGrpId(0).build()))
+                violations(
+                    listOf(
+                        gsm(1, listOf(opponentLibraryCard), zones = listOf(library(201))),
+                        gsm(2, listOf(adventure)),
+                        searchReq(201, gsId = 2),
+                    ),
+                ).single() shouldBe hiddenFaceMessage()
+            }
+        }
+
+        test("a mismatched Adventure or another companion type gains no search authority") {
+            val mismatches =
+                listOf(
+                    "zone" to adventure.toBuilder().setZoneId(ZoneIds.P2_HAND).build(),
+                    "visibility" to adventure.toBuilder().setVisibility(Visibility.Public).build(),
+                    "viewers" to adventure.toBuilder().addViewers(3).build(),
+                    "owner" to adventure.toBuilder().setOwnerSeatId(1).build(),
+                    "controller" to adventure.toBuilder().setControllerSeatId(1).build(),
+                    "other type" to adventure.toBuilder().setType(GameObjectType.Omen_a4aa).build(),
+                )
+            for ((label, malformed) in mismatches) {
+                withClue(label) {
+                    violations(listOf(gsm(1, listOf(opponentLibraryCard, malformed), zones = listOf(library(201))), searchReq(201)))
+                        .single() shouldBe hiddenFaceMessage(malformed)
+                }
+            }
+        }
+
+        test("an Adventure with an unrelated grpId cannot inherit search disclosure") {
+            val wrongFace = adventure.toBuilder().setGrpId(5002).build()
+            val state = gsm(1, listOf(opponentLibraryCard, wrongFace), zones = listOf(library(201)))
+            val otherFaceCatalog = catalog(parentData, adventureData, adventureData.copy(grpId = wrongFace.grpId))
+
+            violations(listOf(state, searchReq(201)), cardRepository = otherFaceCatalog).single() shouldBe hiddenFaceMessage(wrongFace)
+        }
+
+        test("a search companion needs a known and unique Adventure link in the catalog") {
+            val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
+            val batch = listOf(state, searchReq(201))
+            val otherFace = adventureData.copy(grpId = 5002)
+            val multipleLinks = parentData.copy(linkedFaceGrpIds = listOf(adventureData.grpId, otherFace.grpId))
+
+            val defaultChecker = InvariantChecker(viewerIdentity)
+            defaultChecker.processAll(batch)
+
+            assertSoftly {
+                defaultChecker.violations.single().message shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(adventureData)).single() shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(parentData)).single() shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(multipleLinks, adventureData)).single() shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(multipleLinks, adventureData, otherFace)).single() shouldBe hiddenFaceMessage()
+            }
+        }
+
+        test("a search does not disclose its companion in a later batch") {
+            val objects = listOf(opponentLibraryCard, adventure)
+            val zones = listOf(library(201))
+
+            val checker = InvariantChecker(viewerIdentity, linkedFaceCatalog)
+            checker.processAll(listOf(gsm(1, objects, zones = zones), searchReq(201)))
+            checker.processAll(listOf(gsm(2, objects, zones = zones, type = GameStateType.Full)))
+
+            val found = checker.violations.single()
+            found.gsId shouldBe 2
+            found.message shouldBe hiddenFaceMessage()
+        }
+
+        test("an Adventure listed in any zone cannot inherit its parent's search disclosure") {
+            val otherZone =
+                ZoneInfo
+                    .newBuilder()
+                    .setZoneId(ZoneIds.P2_HAND)
+                    .addObjectInstanceIds(202)
+                    .build()
+            assertSoftly {
+                violations(
+                    listOf(gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201, 202))), searchReq(201)),
+                ).single() shouldBe hiddenFaceMessage()
+                violations(
+                    listOf(gsm(1, zones = listOf(library(201), otherZone))),
+                    listOf(gsm(2, listOf(opponentLibraryCard, adventure)), searchReq(201, gsId = 2)),
+                ).single() shouldBe hiddenFaceMessage()
+                violations(
+                    listOf(gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library())), searchReq(201)),
+                ).single() shouldBe hiddenFaceMessage()
+            }
+        }
+
+        test("a replacement request retires search authority and settles previously unexplained Adventure objects") {
+            val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
+            assertSoftly {
+                violations(listOf(searchReq(201), groupReq(201), state)).single() shouldContain "object 202"
+                violations(listOf(searchReq(201), searchReq(203), state)).count { "object 202" in it } shouldBe 1
+                violations(listOf(state, groupReq(201), searchReq(201))).single() shouldContain "object 202"
+                violations(listOf(state, searchReq(201), groupReq(201))).shouldBeEmpty()
+            }
+        }
+
+        test("a later valid search does not explain an earlier glimpse of the same Adventure") {
+            val earlier = gsm(1, listOf(adventure), zones = listOf(library(201)))
+            val later = gsm(2, listOf(opponentLibraryCard, adventure))
+            val checker = InvariantChecker(viewerIdentity, linkedFaceCatalog)
+
+            checker.processAll(listOf(earlier, later, searchReq(201, gsId = 2)))
+
+            val found = checker.violations.single()
+            assertSoftly {
+                found.gsId shouldBe 1
+                found.message shouldContain "object 202"
+            }
         }
 
         test("a request to one seat explains nothing another seat receives") {

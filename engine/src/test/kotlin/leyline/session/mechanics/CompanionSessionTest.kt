@@ -3,6 +3,7 @@ package leyline.session.mechanics
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeLessThan
@@ -15,6 +16,8 @@ import leyline.game.state.EffectProjectionFacts
 import leyline.game.state.GameBridge
 import leyline.testkit.SessionTest
 import leyline.testkit.StateMapperShell
+import leyline.testkit.after
+import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -127,6 +130,87 @@ class CompanionSessionTest :
                 bridge
                     .projectionStateSnapshot()
                     .revealProxies.entries.size shouldBe 0
+            }
+        }
+
+        // protocol: TappedUntappedPermanent.agrees-with-object
+        session(
+            "companion payment reports each real tap even when an assisting creature produces bonus mana",
+            puzzle = COMPANION_PUZZLE.replace("Plains;Plains;Plains;Plains;Plains;Plains", "Loam Dryad;Badgermole Cub;Forest"),
+        ) {
+            val action = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Special_add3 }
+            val dryadIid = human.battlefield.iid("Loam Dryad")
+            val cubIid = human.battlefield.iid("Badgermole Cub")
+            val forestIid = human.battlefield.iid("Forest")
+            val messages = after { submitAction(action) }.messages
+            val payments = messages.annotationsOfType(AnnotationType.ManaPaid)
+            val taps = messages.annotationsOfType(AnnotationType.TappedUntappedPermanent)
+            assertSoftly {
+                human.hand.card("Lurrus of the Dream-Den")
+                human.battlefield.card("Badgermole Cub").isTapped shouldBe true
+                payments.map { it.affectorId } shouldContainExactlyInAnyOrder listOf(dryadIid, cubIid, forestIid)
+                taps.map { it.affectedIdsList.single() } shouldContainExactlyInAnyOrder listOf(dryadIid, cubIid, forestIid)
+            }
+        }
+
+        val residualPuzzle =
+            COMPANION_PUZZLE.replace(
+                "humanbattlefield=Plains;Plains;Plains;Plains;Plains;Plains",
+                "humanhand=Expedition Map\nhumanbattlefield=Ancient Tomb;Ancient Tomb",
+            )
+
+        session("companion spends a prior spell's residual mana without reactivating its source", puzzle = residualPuzzle) {
+            val firstCast = messageSnapshot()
+            resolveSpell("Expedition Map") shouldBe true
+            val firstTomb = messagesSince(firstCast).annotationsOfType(AnnotationType.ManaPaid).single().affectorId
+            human.manaPool.totalMana() shouldBe 1
+            human.life shouldBe 18
+
+            val companion = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Special_add3 }
+            val beforeCompanion = messageSnapshot()
+            submitAction(companion)
+            val messages = messagesSince(beforeCompanion)
+            val paid = messages.annotationsOfType(AnnotationType.ManaPaid)
+            val created = messages.annotationsOfType(AnnotationType.AbilityInstanceCreated)
+            assertSoftly {
+                human.getCardsIn(ZoneType.Hand).single().name shouldBe "Lurrus of the Dream-Den"
+                human.manaPool.totalMana() shouldBe 0
+                human.life shouldBe 16
+                paid.shouldHaveSize(3)
+                paid.count { it.affectorId == firstTomb } shouldBe 1
+                paid.all { it.affectedIdsList == listOf(companion.instanceId) } shouldBe true
+                val secondTomb = paid.first { it.affectorId != firstTomb }.affectorId
+                paid.count { it.affectorId == secondTomb } shouldBe 2
+                created.map { it.affectorId } shouldBe listOf(secondTomb)
+            }
+        }
+
+        session("casting a spell spends the companion payment's residual mana without reactivating its source", puzzle = residualPuzzle) {
+            val companion = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Special_add3 }
+            val beforeCompanion = messageSnapshot()
+            submitAction(companion)
+            val payment = messagesSince(beforeCompanion).annotationsOfType(AnnotationType.ManaPaid)
+            payment.shouldHaveSize(3)
+            val sourceWithRemainder =
+                payment
+                    .groupBy { it.affectorId }
+                    .entries
+                    .single { it.value.size == 1 }
+                    .key
+            human.manaPool.totalMana() shouldBe 1
+            human.life shouldBe 16
+
+            val beforeCast = messageSnapshot()
+            resolveSpell("Expedition Map") shouldBe true
+            val messages = messagesSince(beforeCast)
+            assertSoftly {
+                human.getCardsIn(ZoneType.Battlefield).single { it.name == "Expedition Map" }.isTapped shouldBe false
+                human.getCardsIn(ZoneType.Hand).single().name shouldBe "Lurrus of the Dream-Den"
+                human.manaPool.totalMana() shouldBe 0
+                human.life shouldBe 16
+                messages.annotationsOfType(AnnotationType.ManaPaid).single().affectorId shouldBe sourceWithRemainder
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).shouldBeEmpty()
+                messages.annotationsOfType(AnnotationType.AbilityInstanceDeleted).shouldBeEmpty()
             }
         }
 

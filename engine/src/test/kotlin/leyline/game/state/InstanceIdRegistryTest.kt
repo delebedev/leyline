@@ -7,6 +7,9 @@ import io.kotest.matchers.shouldNotBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
+import leyline.bridge.types.StackAbilityKey
+import leyline.game.mapping.FrameIdResolver
 
 class InstanceIdRegistryTest :
     FunSpec({
@@ -32,7 +35,7 @@ class InstanceIdRegistryTest :
             val editor = InstanceIdRegistry.Planner(InstanceIdRegistry.initialState())
             editor.getOrAlloc(ForgeCardId(1))
             editor.realloc(ForgeCardId(1)) shouldBe InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(101))
-            editor.freeze().instanceIdToForgeId shouldBe
+            editor.freeze().instanceIdToKey shouldBe
                 mapOf(InstanceId(100) to ForgeCardId(1), InstanceId(101) to ForgeCardId(1))
         }
 
@@ -42,7 +45,7 @@ class InstanceIdRegistryTest :
             val reserved = editor.reserve()
             editor.reallocTo(ForgeCardId(1), reserved) shouldBe
                 InstanceIdRegistry.IdReallocation(InstanceId(100), InstanceId(101))
-            editor.freeze().instanceIdToForgeId shouldBe
+            editor.freeze().instanceIdToKey shouldBe
                 mapOf(InstanceId(100) to ForgeCardId(1), InstanceId(101) to ForgeCardId(1))
         }
 
@@ -65,9 +68,32 @@ class InstanceIdRegistryTest :
                     editor.getOrAlloc(independentAlias) shouldBe independentId
                     editor.getForgeCardId(change.old) shouldBe admitted
                     editor.getForgeCardId(change.new) shouldBe admitted
-                    prior.forgeIdToInstanceId[root] shouldBe rootId
-                    prior.forgeIdToInstanceId[admitted] shouldBe rootId
+                    prior.keyToInstanceId[root] shouldBe rootId
+                    prior.keyToInstanceId[admitted] shouldBe rootId
                 }
+            }
+        }
+
+        test("stack keys have distinct instance IDs from card and payment keys") {
+            val editor = InstanceIdRegistry.Planner(InstanceIdRegistry.initialState())
+            val card = ForgeCardId(1)
+            val keys =
+                listOf<ProjectionKey>(
+                    card,
+                    ForgeCardId(-1),
+                    FrameIdResolver.manaAbilityForgeId(card),
+                    StackAbilityKey.FromCard(card),
+                    StackAbilityKey.FromAbility(1),
+                    StackAbilityKey.FromAbility(99_999),
+                    StackAbilityKey.FromAbility(100_000),
+                    StackAbilityKey.FromAbility(100_001),
+                    StackAbilityKey.FromAbility(Int.MAX_VALUE),
+                )
+            val ids = keys.map(editor::getOrAlloc)
+            assertSoftly {
+                ids.distinct().size shouldBe keys.size
+                ids.map(editor::keyOf) shouldBe keys
+                editor.getForgeCardId(editor.getOrAlloc(StackAbilityKey.FromAbility(1))) shouldBe null
             }
         }
 
@@ -97,7 +123,7 @@ class InstanceIdRegistryTest :
                 editor.getOrAlloc(admitted) shouldBe change.new
                 editor.getForgeCardId(old) shouldBe admitted
                 editor.getForgeCardId(change.new) shouldBe root
-                prior.forgeIdToInstanceId shouldBe mapOf(root to old, admitted to old)
+                prior.keyToInstanceId shouldBe mapOf(root to old, admitted to old)
             }
         }
     })

@@ -21,7 +21,7 @@ class ProjectionStateTest :
 
             val next = editor.freeze()
             assertSoftly {
-                next.identities.forgeIdToInstanceId.keys shouldBe setOf(ForgeCardId(1))
+                next.identities.keyToInstanceId.keys shouldBe setOf(ForgeCardId(1))
                 next.limboInstanceIds shouldBe setOf(99)
                 next.sequence shouldBe prior.sequence
                 Modifier.isPrivate(ProjectionState.Editor::class.java.getDeclaredField("sequence").modifiers) shouldBe true
@@ -38,7 +38,7 @@ class ProjectionStateTest :
             redrawEditor.resetIdentitiesForRedraw(setOf(ForgeCardId(1))) shouldBe listOf(deletedId)
 
             assertSoftly {
-                prior.identities.forgeIdToInstanceId shouldBe
+                prior.identities.keyToInstanceId shouldBe
                     mapOf(
                         ForgeCardId(1) to deletedId,
                         ForgeCardId(2) to preservedId,
@@ -46,8 +46,8 @@ class ProjectionStateTest :
                 redrawEditor.freeze().identities shouldBe
                     InstanceIdRegistry.State(
                         nextInstanceId = prior.identities.nextInstanceId,
-                        forgeIdToInstanceId = mapOf(ForgeCardId(2) to preservedId),
-                        instanceIdToForgeId = mapOf(preservedId to ForgeCardId(2)),
+                        keyToInstanceId = mapOf(ForgeCardId(2) to preservedId),
+                        instanceIdToKey = mapOf(preservedId to ForgeCardId(2)),
                     )
             }
         }

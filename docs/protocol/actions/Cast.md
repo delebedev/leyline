@@ -129,6 +129,8 @@ in the state where the card moves to the stack.
 
 ## Open points
 
+- Which ability and source fields does a Mayhem spell's graveyard offer carry
+  when its card has Mayhem or when another object grants it?
 - How do combined reducers, affinity and several improvise sources show in
   `manaCost`?
 - Are emerge, offering and assist reductions shown like convoke?

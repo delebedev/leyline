@@ -201,7 +201,7 @@ class SnapshotCaptureTest :
                     SnapshotCapture.run(game, bridge, "test", 1)
                 }
             val tokenIid =
-                tentative.identities.forgeIdToInstanceId
+                tentative.identities.keyToInstanceId
                     .getValue(ForgeCardId(token.id))
                     .value
 
@@ -225,7 +225,7 @@ class SnapshotCaptureTest :
             val companionSnapshot = snapshot.seats.single { it.seatId.value == 1 }.companion!!
             assertSoftly {
                 companionSnapshot.originalInstanceId shouldBe
-                    tentative.identities.forgeIdToInstanceId
+                    tentative.identities.keyToInstanceId
                         .getValue(forgeId)
                         .value
                 companionSnapshot.available shouldBe true
@@ -252,7 +252,7 @@ class SnapshotCaptureTest :
                     .single { it.seatId.value == 1 }
                     .companion!!
                     .originalInstanceId shouldBe original.value
-                tentative.identities.forgeIdToInstanceId.getValue(forgeId) shouldNotBe original
+                tentative.identities.keyToInstanceId.getValue(forgeId) shouldNotBe original
                 board.bridge.projectionStateSnapshot() shouldBe prior
             }
         }

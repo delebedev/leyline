@@ -11,6 +11,8 @@ import leyline.copilot.SimDecision
 import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.OptionalActionMessage
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
@@ -52,6 +54,71 @@ class GreedyPromptPolicyTest :
             allMessages += msg
             val prompt = SimPromptLedger(this).activePrompt()!!
             return GreedyPromptPolicy(this).respondToPrompt(prompt, ActionAttemptLedger { 1 }).value
+        }
+
+        fun optional(
+            msgId: Int,
+            source: Int = 77,
+        ) = GREToClientMessage
+            .newBuilder()
+            .setType(GREMessageType.OptionalActionMessage_695e)
+            .setMsgId(msgId)
+            .setGameStateId(msgId)
+            .setOptionalActionMessage(OptionalActionMessage.newBuilder().setSourceId(source))
+            .build()
+
+        fun choice(
+            msgId: Int,
+            option: Int = 8,
+        ) = GREToClientMessage
+            .newBuilder()
+            .setType(GREMessageType.SelectNreq)
+            .setMsgId(msgId)
+            .setGameStateId(msgId)
+            .setSelectNReq(
+                SelectNReq
+                    .newBuilder()
+                    .setMinSel(1)
+                    .setMaxSel(1)
+                    .addIds(option),
+            ).build()
+
+        fun repeatedDecision(
+            option: Int = 8,
+            source: Int = 77,
+            progress: Boolean = false,
+            repeats: Int = 3,
+        ): SimPromptResponseValue {
+            val harness = MatchFlowHarness()
+            repeat(repeats) { index ->
+                harness.allMessages += optional(3 * index + 1)
+                harness.allMessages += choice(3 * index + 2, if (index == 2) option else 8)
+                val state = GameStateMessage.newBuilder().setGameStateId(index + 1)
+                if (progress) state.addDiffDeletedInstanceIds(101)
+                harness.allMessages +=
+                    GREToClientMessage
+                        .newBuilder()
+                        .setType(GREMessageType.GameStateMessage_695e)
+                        .setGameStateMessage(state)
+                        .setMsgId(3 * index + 3)
+                        .build()
+            }
+            return harness.answer(optional(10, source))
+        }
+
+        test("decline an optional continuation after three identical selections with no game changes") {
+            repeatedDecision() shouldBe SimPromptResponseValue.Decision(SimDecision.OptionalAction(false))
+        }
+
+        test("an initial offer, a different source, new choices and changed objects still get a yes") {
+            val accept = SimPromptResponseValue.Decision(SimDecision.OptionalAction(true))
+            assertSoftly {
+                MatchFlowHarness().answer(optional(1)) shouldBe accept
+                repeatedDecision(repeats = 2) shouldBe accept
+                repeatedDecision(source = 78) shouldBe accept
+                repeatedDecision(option = 9) shouldBe accept
+                repeatedDecision(progress = true) shouldBe accept
+            }
         }
 
         fun named(name: String) = SimPromptResponseValue.Decision(SimDecision.CardName(name))

@@ -4,6 +4,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.opponent
 import leyline.game.annotations.AnnotationContext
 import leyline.game.annotations.AnnotationPipeline
@@ -167,7 +168,7 @@ object StateMapper {
             val sourceIid = editor.identities.getOrAlloc(resolution.sourceCardId)
             val resolvingIid =
                 if (resolution.abilityForgeId != 0) {
-                    editor.identities.getOrAlloc(FrameIdResolver.triggerStackAbilityForgeId(resolution.abilityForgeId))
+                    editor.identities.getOrAlloc(StackAbilityKey.FromAbility(resolution.abilityForgeId))
                 } else {
                     sourceIid
                 }
@@ -457,13 +458,14 @@ object StateMapper {
                 mechanicSourceFacts = mechanicSourceFacts,
                 abilityExhaustionFacts = abilityExhaustionFacts,
             )
-        val (annotations, transferPersistent, combatResult) =
+        val transferAnnotations =
             AnnotationPipeline.computeAnnotations(
                 ctx = annotationContext,
                 transferResult = transferResult,
                 actingSeat = actingSeat,
                 annotationJournal = annotationJournal,
             )
+        val (annotations, transferPersistent, combatResult) = transferAnnotations
 
         val convokePaymentsBySource = annotationContext.activeConvokePaymentsBySource()
         val convokePlan = ConvokeContributor.plan(annotationContext)
@@ -616,6 +618,7 @@ object StateMapper {
                 persistentFeeds = persistentFeeds,
                 convokePaymentsBySource = convokePaymentsBySource,
                 transferResult = transferResult,
+                sacrificePaymentUnitsByCastEvent = transferAnnotations.sacrificePaymentUnitsByCastEvent,
                 annotationJournal = annotationJournal,
             )
 
@@ -1140,7 +1143,7 @@ object StateMapper {
                 prev,
                 editor,
                 viewingSeatId,
-                parentIidLookup = priorProjection.identities.forgeIdToInstanceId::get,
+                parentIidLookup = priorProjection.identities.keyToInstanceId::get,
             )
         val previousTransientHiddenFamilyIds = priorProjection.transientLinkedFaceFamilyIds.map { it.value }
 
@@ -1151,7 +1154,7 @@ object StateMapper {
             projectedCur.objects.keys
                 .asSequence()
                 .filter { fid ->
-                    val priorIid = priorProjection.identities.forgeIdToInstanceId[fid]
+                    val priorIid = priorProjection.identities.keyToInstanceId[fid]
                     priorIid != null && priorIid != fullResult.idResolver.cardIid(fid)
                 }.toSet()
 

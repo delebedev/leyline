@@ -394,7 +394,7 @@ class MatchLifecycleRuntimeTest :
             val (retiredForgeId, retired) =
                 bridge
                     .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId.entries
+                    .identities.keyToInstanceId.entries
                     .single()
             val prior = bridge.projectionStateSnapshot()
 
@@ -413,7 +413,7 @@ class MatchLifecycleRuntimeTest :
                 batch.first().gameStateMessage.diffDeletedInstanceIdsList shouldBe listOf(retired.value)
                 batch.map { it.msgId } shouldBe batch.map { it.msgId }.sorted()
                 batch.map { it.gameStateId }.distinct().size shouldBe 2
-                committed.identities.forgeIdToInstanceId.getValue(retiredForgeId) shouldNotBe retired
+                committed.identities.keyToInstanceId.getValue(retiredForgeId) shouldNotBe retired
                 committed.sequence.committedOutputOrdinal shouldBe prior.sequence.committedOutputOrdinal + 1
                 committed.revision shouldBe prior.revision + 1
             }
@@ -490,7 +490,7 @@ class MatchLifecycleRuntimeTest :
             val retiredForgeId =
                 bridge
                     .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId.keys
+                    .identities.keyToInstanceId.keys
                     .single()
             val prior = bridge.projectionStateSnapshot()
             coordinator.lifecycle.afterRedrawInstall = { error("redraw acknowledgement unavailable") }
@@ -500,10 +500,10 @@ class MatchLifecycleRuntimeTest :
             }
 
             val committed = bridge.projectionStateSnapshot()
-            val replacement = committed.identities.forgeIdToInstanceId.getValue(retiredForgeId)
+            val replacement = committed.identities.keyToInstanceId.getValue(retiredForgeId)
             assertSoftly {
                 committed.revision shouldBe prior.revision + 1
-                replacement shouldNotBe prior.identities.forgeIdToInstanceId[retiredForgeId]
+                replacement shouldNotBe prior.identities.keyToInstanceId[retiredForgeId]
                 committed.sequence.committedOutputOrdinal shouldBe prior.sequence.committedOutputOrdinal + 1
                 coordinator
                     .feed(SeatId(1))

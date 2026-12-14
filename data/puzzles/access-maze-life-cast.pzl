@@ -1,0 +1,24 @@
+# Design Narrative
+# Mechanic: Access Maze replaces one hand spell's mana cost with a life payment each turn.
+# Forcing: No starting mana is available, so either creature needs the Maze to be cast.
+# AI behavior: The opponent has no hand or battlefield decisions during the casting window.
+# Failure modes: A missing cast offer or unchanged life after casting exposes a broken payment path.
+# Card roles: Access Maze grants the cast; Grizzly Bears and Rumbling Baloth verify two mana values.
+# Protocol path: A distinct Cast offer selects the granting static's ability row.
+
+[metadata]
+Name:Access Maze life payment
+Goal:Win
+Turns:4
+Difficulty:Easy
+Description:Cast Grizzly Bears through Access Maze by paying two life.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Cramped Vents|UnlockedRoom:RightSplit
+humanhand=Grizzly Bears;Rumbling Baloth
+humanlibrary=Forest;Forest;Forest
+ailibrary=Mountain;Mountain;Mountain

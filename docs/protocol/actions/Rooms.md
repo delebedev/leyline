@@ -125,6 +125,9 @@ ability rows remain on the parent alongside the two door abilities.
   parent instance whose `abilityGrpId` and `alternativeGrpId` name the door's
   unlock ability and whose `manaCost` is the door's cost, and `MUST NOT` be
   offered as `CastLeftRoom` or `CastRightRoom`.
+- <a id="Rooms.unlock-timing"></a>**Rooms.unlock-timing.** An unlock action
+  `MUST` be offered only when the Room's controller has priority in a main
+  phase of their turn with an empty stack (CR 709.5e).
 - <a id="Rooms.unlock-applied"></a>**Rooms.unlock-applied.** An accepted
   unlock `MUST` carry, in one GSM, the door's `GainDesignation` and
   persistent designation on the parent and `UserActionTaken` with `actionType`

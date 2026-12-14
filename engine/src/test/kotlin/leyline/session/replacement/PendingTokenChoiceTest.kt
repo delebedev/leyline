@@ -34,7 +34,7 @@ class PendingTokenChoiceTest :
                 token.type.hasSubtype("Goblin").shouldBeTrue()
                 bridge
                     .projectionStateSnapshot()
-                    .identities.forgeIdToInstanceId
+                    .identities.keyToInstanceId
                     .getValue(ForgeCardId(token.id))
                     .value shouldBe req.sourceId
                 hasPendingAction().shouldBeTrue()

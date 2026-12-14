@@ -257,7 +257,7 @@ class PersistentFeedBuilderTest :
                             cleanupGrpId = 700,
                         ),
                     )
-                first.next.identities.forgeIdToInstanceId shouldContainExactly
+                first.next.identities.keyToInstanceId shouldContainExactly
                     mapOf(source to InstanceId(100), token to InstanceId(101), holderForgeId to InstanceId(102))
             }
 

@@ -109,11 +109,9 @@ sealed interface GameEvent {
     /**
      * One mana globe spent to pay for a spell. [color] is Forge's colour byte for the mana, not a
      * `ManaColor`; converge reads it as a mask, and `ManaPaid` maps it through `WubrgColorMapping`.
-     * [tapsSource] is false when the producing mana ability has no {T} cost. [fromPool] is true
-     * when the source's latest mana was made outside any cost payment: a floated activation, already
-     * published with its bracket, or a resolving spell or trigger, which has none. The payment then
-     * adds only its `ManaPaid`. It is decided per source: once the source makes mana again during a
-     * payment, all of its payments count as made then.
+     * [tapsSource] is true when the producing activation paid a {T} cost. [fromPool] is true
+     * for a unit whose activation was already reported or that came from a resolving effect with
+     * no activation bracket. The payment then adds only its `ManaPaid`.
      */
     data class ManaPayment(
         val sourceCardId: ForgeCardId,
@@ -121,6 +119,8 @@ sealed interface GameEvent {
         val abilityGrpId: Int = 0,
         val tapsSource: Boolean = true,
         val fromPool: Boolean = false,
+        /** A prior activation's published source identity for a residual mana unit. */
+        val sourceInstanceId: InstanceId? = null,
     )
 
     /** A spell or ability was cast (hand/battlefield → stack).
@@ -441,7 +441,14 @@ sealed interface GameEvent {
         val produced: String,
         val floated: Boolean = false,
         val abilityGrpId: Int = 0,
+        val paymentConsumer: ManaPaymentConsumer? = null,
     ) : GameEvent
+
+    /** Root action whose cost was open when a mana ability produced mana. */
+    data class ManaPaymentConsumer(
+        val cardId: ForgeCardId,
+        val rootAbilityForgeId: Int,
+    )
 
     /** Counters added or removed on a card (+1/+1, loyalty, poison, stun, etc.). */
     data class CountersChanged(

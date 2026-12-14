@@ -9,6 +9,7 @@ import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.StaticChoiceIds
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.annotations.AbilityWordScanner
@@ -17,7 +18,6 @@ import leyline.game.annotations.SeatDesignationRules
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.AbilityRegistry
@@ -73,7 +73,7 @@ object SnapshotCapture {
                                 originalInstanceId =
                                     bridge
                                         .projectionIdentities()
-                                        .instanceIdToForgeId
+                                        .instanceIdToKey
                                         .filterValues { it == fid }
                                         .keys
                                         .minOf { it.value },
@@ -302,7 +302,8 @@ object SnapshotCapture {
                 ),
             )
         }
-        val resolvingAbilityId = stack.takeIf { it.isResolving }?.peekAbility()?.id
+        // A resolving effect can put a spell above itself while it still owns the next choice.
+        val resolvingAbilityId = stack.resolvingAbility?.id
         // An ordered trigger leaves Pending once Forge puts it on the stack.
         val placed = entries.mapTo(HashSet()) { it.forgeAbilityId }
         return StackSnapshot(
@@ -806,13 +807,13 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): Int? {
         bridge.eventCollector?.tokenParentAbilityId(ForgeCardId(token.id))?.let { abilityId ->
-            return bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(abilityId)).value
+            return bridge.getOrAllocInstanceId(StackAbilityKey.FromAbility(abilityId)).value
         }
         val root = spawningAbility?.rootAbility ?: return null
         return when {
             root.isSpell -> root.hostCard?.let { bridge.instanceId(it) }
             root.isAbility && root.id != 0 ->
-                bridge.getOrAllocInstanceId(FrameIdResolver.triggerStackAbilityForgeId(root.id)).value
+                bridge.getOrAllocInstanceId(StackAbilityKey.FromAbility(root.id)).value
             else -> null
         }
     }

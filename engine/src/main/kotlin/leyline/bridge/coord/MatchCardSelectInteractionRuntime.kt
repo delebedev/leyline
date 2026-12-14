@@ -123,7 +123,7 @@ internal class MatchCardSelectInteractionRuntime(
                 val entries =
                     initial.value.candidates.map { candidate ->
                         val instanceId =
-                            projection.identities.forgeIdToInstanceId[candidate.forgeCardId]?.value
+                            projection.identities.keyToInstanceId[candidate.forgeCardId]?.value
                                 ?: owner.failPrompt(IllegalStateException("CardSelect candidate was not projected"), exact)
                         instanceId to candidate.originalOptionIndex
                     }

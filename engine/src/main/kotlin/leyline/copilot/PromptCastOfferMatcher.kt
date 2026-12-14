@@ -9,6 +9,7 @@ import leyline.game.data.lookupGrantedKeywordAbility
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.CastDisplayCost
 import leyline.game.mapping.CastRails
+import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.ZoneCastRail
 import leyline.game.mapping.bindsGrantedKeyword
 import leyline.game.mapping.lookupAltGrpId
@@ -41,8 +42,22 @@ internal fun choosePromptCastOfferForAbility(
     ledger: AbilityIdentityLedger? = null,
 ): Action? {
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
+    val eligible =
+        when {
+            GrantedAlternativeCosts.lifeCostGrant(sa) != null -> {
+                val id = (variant as? ExpectedCastVariant.Alternative)?.alternativeGrpId ?: return null
+                actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
+            }
+            sa.isBasicSpell && variant == ExpectedCastVariant.Base -> actions.filter { it.alternativeGrpId == 0 }
+            else -> {
+                val host = sa.hostCard ?: return null
+                val currentCard = player.game.findById(host.id) ?: host
+                val lifeCostRows = GrantedAlternativeCosts.lifeCostOfferRows(currentCard, player, cardRepository)
+                if (lifeCostRows.isEmpty()) actions else actions.filterNot { it.alternativeGrpId in lifeCostRows }
+            }
+        }
     return choosePromptCastOffer(
-        actions = actions,
+        actions = eligible,
         sourceInstanceId = sourceInstanceId,
         sourceGrpId = sourceGrpId,
         displayedManaCost = CastDisplayCost.requirements(sa, player, null),
@@ -56,8 +71,14 @@ internal fun chooseCastVariant(
     sourceGrpId: Int,
     cardRepository: CardRepository,
     candidates: List<Action>,
+    sourceInstanceId: Int,
     ledger: AbilityIdentityLedger? = null,
-): Action? = chooseCastActionByVariant(candidates, expectedCastVariant(sa, sourceGrpId, cardRepository, ledger))
+): Action? {
+    val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
+    val exact = chooseCastActionByVariant(candidates.filter { it.instanceId == sourceInstanceId }, variant)
+    if (exact != null || GrantedAlternativeCosts.lifeCostGrant(sa) != null) return exact
+    return chooseCastActionByVariant(candidates, variant)
+}
 
 /**
  * Selects the prompt's original cast action for a Forge-chosen spell ability.
@@ -108,6 +129,10 @@ private fun expectedCastVariant(
     ledger: AbilityIdentityLedger?,
 ): ExpectedCastVariant {
     if (!sa.isSpell) return ExpectedCastVariant.Base
+    GrantedAlternativeCosts.lifeCostGrant(sa)?.let { grant ->
+        return GrantedAlternativeCosts.lifeCostAbilityGrpId(grant, cardRepository)?.let(ExpectedCastVariant::Alternative)
+            ?: ExpectedCastVariant.UnresolvedAlternative
+    }
     val rails = CastRails.all.filter { it.saPredicate(sa) }
     if (rails.isEmpty()) return ExpectedCastVariant.Base
     val altCosts = BoundCard.bindAltCosts(cardRepository.findByGrpId(grpId), cardRepository)

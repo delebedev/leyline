@@ -178,15 +178,7 @@ class ModalETBFlowTest :
             // Protocol: grpId is the ability grpId (136341), not the card grpId
             option.grpId shouldBe princeAbilityGrpId
 
-            // Protocol: affectedId/affectorId reference the ability on the
-            // stack, not the card. The ability instanceId is allocated against
-            // [FrameIdResolver.triggerStackAbilityForgeId] keyed on the
-            // trigger SA id and lives in the stack-ability surrogate range —
-            // [FrameIdResolver.isStackAbilityForgeId] guards iids vs source
-            // card iids on the same battlefield. Asserting an exact iid here
-            // is brittle: the SA id Forge assigns depends on internal
-            // allocation order, and the SA isn't on the stack at CTO emission
-            // time (still in the cost-prep phase).
+            // The mode prompt names the trigger's stack instance, separate from its source card.
             val princeCardIid = human.battlefield.iid("Charming Prince")
 
             assertSoftly {

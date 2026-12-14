@@ -1,0 +1,30 @@
+# protocol: ResolutionComplete.self-affected, ResolutionComplete.before-resolve-transfer
+name: Pacifism attaches after it resolves onto the battlefield
+scenario: {suite: mechanics-protocol, id: enchantment-count-hallowed-haunting}
+frames:
+  - id: target
+    events:
+      - id: chosen
+        type: TargetSpec
+        lane: persistent
+        op: create
+        fields: {affectedIds.length: 1}
+  - id: entry
+    events:
+      - id: resolved
+        type: ResolutionComplete
+        where: {equals: {affectorId: chosen.affectorId}}
+        lane: transient
+        keys: [grpid]
+        fields: {affectedIds.length: 1}
+        equals: {affectorId: chosen.affectorId, "affectedIds[0]": chosen.affectorId}
+      - id: entered
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [28]}
+        equals: {"affectedIds[0]": chosen.affectorId}
+      - id: attached
+        type: AttachmentCreated
+        lane: transient
+        keys: []
+        equals: {affectorId: chosen.affectorId, "affectedIds[0]": "chosen.affectedIds[0]"}

@@ -100,7 +100,7 @@ class InteractivePromptBridge(
     /**
      * Pending target group: spell/ability source, ordered affectees, and 1-based group index.
      * [isStackAbility] flips the affector iid from the spell card's iid to the synthesised
-     * stack-resident-ability iid via [leyline.game.mapping.FrameIdResolver.stackAbilityForgeId].
+     * stack-resident-ability iid via [leyline.game.mapping.FrameIdResolver.stackAbilityIid].
      *
      * [abilityIdentity] fixes the definition and client row while the callback
      * still owns the exact Forge ability. [forgeAbilityId] is the pre-stack
@@ -176,6 +176,8 @@ class InteractivePromptBridge(
 
     /** Immutable snapshot of recent prompt calls (oldest first, capped at [HISTORY_CAP]). */
     val history: List<PromptRecord> get() = promptHistory.snapshot
+
+    val droppedHistoryCount: Int get() = promptHistory.dropped
 
     /** Policy defaults kept apart from [history] so routine prompts cannot evict them. */
     val defaultHistory: List<PromptRecord> get() = promptHistory.defaults

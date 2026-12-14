@@ -91,7 +91,7 @@ internal class MatchDistributionInteractionRuntime(
                     initial.targets.associateBy { target ->
                         when (target) {
                             is DistributionTargetRef.Card ->
-                                prepared.transition.nextState.identities.forgeIdToInstanceId[target.id]
+                                prepared.transition.nextState.identities.keyToInstanceId[target.id]
                                     ?.value
                                     ?: owner.fail(IllegalStateException("Distribution target has no projected instance id"))
                             is DistributionTargetRef.Player -> target.id.value

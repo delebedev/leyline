@@ -52,6 +52,48 @@ class AnnotationContext(
     /** Private synthetic-effect planner for this tentative projection. */
     internal val effects: SyntheticEffectProjection.Planner get() = editor.effects
 
+    internal val sacrificeManaPlan by lazy(LazyThreadSafetyMode.NONE) {
+        SacrificeManaPlan.from(transferResult?.transfers.orEmpty(), events)
+    }
+
+    internal val castStackIidsByCard by lazy(LazyThreadSafetyMode.NONE) {
+        transferResult
+            ?.transfers
+            .orEmpty()
+            .asSequence()
+            .filter { it.category == TransferCategory.CastSpell }
+            .mapNotNull { transfer -> transfer.forgeCardId?.let { it to InstanceId(transfer.newId) } }
+            .toMap()
+    }
+
+    internal fun stackInstanceForCast(cast: GameEvent.SpellCast): InstanceId? =
+        if (cast.isAbility && cast.abilityForgeId != 0) {
+            InstanceId(stackAbilityIid(cast.abilityForgeId, cast.cardId))
+        } else {
+            castStackIidsByCard[cast.cardId]
+        }
+
+    internal fun sacrificeManaBracket(transfer: AppliedTransfer): TransferAnnotations.SacrificeManaBracket? {
+        val claim = sacrificeManaPlan.byOriginalInstanceId[transfer.origId] ?: return null
+        val source = checkNotNull(transfer.forgeCardId)
+        val cast = events[claim.castEventIndex] as GameEvent.SpellCast
+        val consumerIid =
+            stackInstanceForCast(cast) ?: cast.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: frameIds.cardIid(cast.cardId)
+        val units = claim.unitIndices.map { IndexedValue(it, cast.manaPayments[it]) }
+        val abilityGrpIds =
+            units
+                .map { (_, unit) ->
+                    MechanicSourceProjection.paymentAbilityGrpId(unit) { fid -> MechanicSourceProjection.manaAbilityGrpId(snap, fid) }
+                }.distinct()
+        return TransferAnnotations.SacrificeManaBracket(
+            abilityIid = frameIds.cardIid(FrameIdResolver.manaAbilityForgeId(source)),
+            consumerIid = consumerIid,
+            seatId = cast.seatId,
+            units = units,
+            abilityGrpIds = abilityGrpIds,
+        )
+    }
+
     /**
      * Convoke payments still pending per cast spell this frame, keyed by source
      * card. Feeds mechanic-annotation resolution; the Convoke resolve emission

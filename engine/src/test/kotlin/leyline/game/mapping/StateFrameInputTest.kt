@@ -8,6 +8,7 @@ import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.InMemoryCardRepository
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
@@ -226,7 +227,7 @@ class StateFrameInputTest :
                     )
                 first.output.persistentBatch.deletedIds shouldBe listOf(3)
 
-                nextIdentity.forgeIdToInstanceId.entries.map { it.toPair() } shouldBe
+                nextIdentity.keyToInstanceId.entries.map { it.toPair() } shouldBe
                     listOf(
                         cardId to InstanceId(targetIid),
                         ForgeCardId(301) to InstanceId(keywordAffectorIid),
@@ -415,10 +416,10 @@ class StateFrameInputTest :
                 first.transition
                     .nextState
                     .identities
-                    .forgeIdToInstanceId shouldBe
+                    .keyToInstanceId shouldBe
                     // The trigger resolved in this frame, so its key no longer names instance 100.
                     linkedMapOf(
-                        ForgeCardId(100404) to InstanceId(101),
+                        StackAbilityKey.FromCard(ForgeCardId(404)) to InstanceId(101),
                         triggerSource to InstanceId(102),
                         triggeringObject to InstanceId(103),
                         forest to InstanceId(104),
@@ -426,7 +427,7 @@ class StateFrameInputTest :
                         token to InstanceId(106),
                         tokenCreator to InstanceId(107),
                         ForgeCardId(200403) to InstanceId(108),
-                        ForgeCardId(100071) to InstanceId(109),
+                        StackAbilityKey.FromAbility(71) to InstanceId(109),
                     )
                 first.transition
                     .nextState

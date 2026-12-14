@@ -62,7 +62,7 @@ Rows are grouped by family and sorted by entity name.
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [Omen](object_types/Omen.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
-| [RevealedCard](object_types/RevealedCard.md) | `ObjectMapper.buildRevealedCardProxy`, `RevealStateContributor`, `StateMapper` | `partial` |
+| [RevealedCard](object_types/RevealedCard.md) | `ObjectMapper.buildRevealedCardProxy`, `RevealStateContributor`, `StateMapper`, `ZoneTransferDetector` (view changes do not move cards) | `partial` |
 | [RoomLeft](object_types/RoomLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [RoomRight](object_types/RoomRight.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitLeft](object_types/SplitLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -118,18 +118,18 @@ Rows are grouped by family and sorted by entity name.
 | [SearchReq](prompts/SearchReq.md) | `SearchWindowMaterializer`, `RequestBuilder.buildSearchRequest`, `MatchSearchInteractionRuntime` | `partial` |
 | [SelectNReq](prompts/SelectNReq.md) | `CardSelectWindowMaterializer`, `StaticChoiceWindowMaterializer`, `RevealChoiceWindowMaterializer`, `SelectNEnvelope`, `SettledPromptOwner` | `partial` |
 | [SelectReplacementReq](prompts/SelectReplacementReq.md) | `ReplacementWindowMaterializer`, `MatchReplacementInteractionRuntime` | `partial` |
-| [SelectTargetsReq](prompts/SelectTargetsReq.md) | `TargetingWindowMaterializer`, `TargetingWindowCapture`, `TargetingCoordinator`, `TargetingHandler` | `partial` |
+| [SelectTargetsReq](prompts/SelectTargetsReq.md) | `BundleBuilder.targetingSupplements`, `TargetingWindowMaterializer`, `TargetingWindowCapture`, `TargetingCoordinator`, `TargetingHandler` | `partial` |
 
 ### Annotations
 
 | Entity | Owner | Status |
 |---|---|---|
-| [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
-| [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline` | `implemented` |
+| [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
+| [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations` | `implemented` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
-| [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TransferAnnotations` | `partial` |
+| [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime` | `partial` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
@@ -140,10 +140,10 @@ Rows are grouped by family and sorted by entity name.
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
-| [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect` | `implemented` |
+| [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | — | `absent` |
-| [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector` | `implemented` |
+| [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `CombatAnnotations` | `partial` |
@@ -158,11 +158,11 @@ Rows are grouped by family and sorted by entity name.
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `QualificationKind`, `QualificationType` | `partial` |
 | [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
-| [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer` | `implemented` |
-| [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
+| [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
+| [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `SnapshotCapture.captureStack` (executing ability), `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
-| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
+| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `implemented` |
 | [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
@@ -177,7 +177,7 @@ the table above when its page is written.
 |---|---|---|
 | `AbilityExhausted` | `AnnotationBuilder.abilityExhausted` | emitted |
 | `Attachment` | `AnnotationBuilder.attachment` | emitted |
-| `AttachmentCreated` | `AnnotationBuilder.attachmentCreated` | emitted |
+| `AttachmentCreated` | `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
 | `ClassLevel` | — | `absent` |
 | `ColorProduction` | `AnnotationBuilder.colorProduction` | emitted |
 | `ControllerChanged` | `AnnotationBuilder.controllerChanged`, `AnnotationBuilder.controllerChangedEffect` | emitted |
@@ -248,7 +248,7 @@ Leyline cannot play at all is `absent`.
 | [Casualty](mechanics/Casualty.md) | `DeferredCastCostPlanMaterializer`, `TransferCategoryResolver` | `partial` |
 | [Cleave](mechanics/Cleave.md) | `CastRails`, `BoundCard`, `AnnotationBuilder.castingTimeOption` | `implemented` |
 | [CollectEvidence](mechanics/CollectEvidence.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedFactsCapture`, `TransferCategoryResolver` | `implemented` |
-| [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder` | `implemented` |
+| [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
 | [Convoke](mechanics/Convoke.md) | `ManaSourcePaymentMaterializer`, `TransferAnnotations`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `implemented` |
 | CraftWith | `ActivatedActionEmitter`, `PlayerController` | `implemented` |
 | [Crew](mechanics/Crew.md) | `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `implemented` |
@@ -569,8 +569,10 @@ grouped by family, then by entity.
   - Leyline: sets `isBatchable` false for abilities whose mana is decided
     later, such as special mana, and for every source outside the
     battlefield; sends `manaSelections` for every ability that names its
-    colors, including single-color ones.
-  - Owner: `ActivatedActionEmitter`
+    colors, including single-color ones. For a color already chosen on the
+    source, Leyline uses Forge's resolved mana production. An ability that
+    makes several mana of that color offers its full output in one option.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
     `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The
@@ -578,13 +580,30 @@ grouped by family, then by entity.
     point on the page.
   - Leyline: reports a floated activation's whole bracket, including
     `AbilityInstanceDeleted`, in the frame that makes the mana; the spell
-    that later spends it adds only `ManaPaid`. An activation that floats
-    mana by sacrificing its source (a Treasure) reports no
+    that later spends it adds only `ManaPaid`. Mana left over from an
+    automatic spell or companion payment also adds only `ManaPaid` on a later
+    automatic payment when Forge retains the same mana units.
+    An activation that floats mana by sacrificing its source (a Treasure) reports no
     `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`
 
 #### Cast
 
+- **`compat`** — [Open points](actions/Cast.md#open-points), Mayhem spell casts
+  - Contract: the Mayhem-specific offer fields are open.
+  - Leyline: intrinsic Mayhem uses the card's own Mayhem ability row as
+    `alternativeGrpId` and on each mana requirement, with Mayhem base ID
+    `383` as the fallback when that row is absent. Granted Mayhem uses the
+    granting keyword's ability row when the catalog resolves it. The
+    native Arena catalog lookup cannot resolve `Mayhem:CardManaCost`, so
+    that offer uses base ID `383` even when the same card has an intrinsic
+    Mayhem row. The Forge catalog assigns the grant a catalog ability row.
+    The graveyard card supplies `instanceId`, `facetId`, and
+    `alternativeSourceZcid`. Forge supplies the cast, controls when it is
+    legal (CR 702.187b), and evaluates cost and affordability with the
+    prospective cast's source zone and ability. Mayhem lands use the
+    ordinary land-play action.
+  - Owner: `CastRails`, `BoundCard`, `ActionMapper`, `ActionManaCosts`
 - **`compat`** — [Offer](actions/Cast.md#offer), alternative casts without a cast rail
   - Contract: an alternative-cost cast carries the cost's ability definition
     as `alternativeGrpId`; how each keyword family other than the ones the
@@ -596,6 +615,18 @@ grouped by family, then by entity.
     resolves, the cast is not offered. Prototype is offered this way, not as
     a separate action type.
   - Owner: `ActionMapper.addHandAltCostCastActions`, `ActionMapper.configureZoneCastFallback`
+- **`compat`** — [Offer](actions/Cast.md#offer), life in place of mana
+  - Contract: an alternative-cost cast carries its cost's ability definition
+    in `alternativeGrpId`.
+  - Leyline: when Forge supplies a life-cost play option that replaces mana
+    without granting a new casting zone, the offer uses the granting face's
+    exact ability row. A targeting spell carries that row in its first stack
+    frame. A grant with no matching row has no separate offer. Linked faces
+    keep their dedicated actions for printed costs, and life-cost options on
+    those faces remain unaccounted until a cast shape represents both the
+    face and the cost. Forge applies the life payment and controls the grant's
+    scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
@@ -694,8 +725,10 @@ grouped by family, then by entity.
   - Contract: a locked door of a Room on the Battlefield is unlocked through a
     `Special` action that applies the designation at once, without the stack.
   - Leyline: offers `CastLeftRoom` or `CastRightRoom` for the Battlefield
-    Room's locked door and runs it as a spell through the stack.
-  - Owner: `ActionMapper.addRoomCastActions`
+    Room's locked door when Forge enumerates its unlock ability. Forge pays
+    and applies the selected unlock on the Battlefield without using the
+    stack. Any abilities triggered by the unlock can use the stack.
+  - Owner: `PriorityActionCandidates`, `ActionMapper.addRoomCastActions`
 
 #### Special
 
@@ -1224,11 +1257,13 @@ grouped by family, then by entity.
     bracket. The bracket has one `AbilityInstanceCreated`, a
     `TappedUntappedPermanent` when any of those activations taps the source,
     one `UserActionTaken` (`actionType` `4`) per distinct mana ability, one
-    `ManaPaid` per mana, and one `AbilityInstanceDeleted`. The Contract
+    `ManaPaid` per mana, and one `AbilityInstanceDeleted`. A permanent
+    tapped to pay for another source's activation retains its tap event
+    when its own triggered ability contributes mana. The Contract
     expects one bracket per activation
     ([Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket)).
     One activation that makes several mana, such as Sol Ring, matches it.
-  - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`
+  - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`, `AnnotationPipeline`
 - **`diverges`** — [Lifecycle](annotations/AbilityInstanceCreated.md#lifecycle), stack branch of a modal triggered ability not being ordered
   - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
     ability on the stack.
@@ -1597,15 +1632,6 @@ grouped by family, then by entity.
   - Contract: an object-scoped cue exists as `type` `3`.
   - Leyline: builds only `type` `1`.
   - Owner: `AnnotationBuilder.syntheticEvent`
-
-#### TappedUntappedPermanent
-
-- **`diverges`** — [TappedUntappedPermanent.agrees-with-object](annotations/TappedUntappedPermanent.md#TappedUntappedPermanent.agrees-with-object) *(provisional statement)*
-  - Contract: a battlefield permanent's last row in a GSM matches the
-    `isTapped` the recipient holds for it once the GSM is applied.
-  - Leyline: announces the source of mana from a triggered mana ability or
-    a Saga chapter as tapped, though it stays untapped (#1162).
-  - Owner: `GameEventCollector`
 
 #### TriggeringObject
 

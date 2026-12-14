@@ -263,7 +263,7 @@ internal class ManaSourcePaymentMaterializer(
         }
 
     private fun ProjectionState.requireInstanceId(cardId: leyline.bridge.types.ForgeCardId): Int =
-        identities.forgeIdToInstanceId[cardId]?.value ?: error("Mana-source card ${cardId.value} has no projected instance id")
+        identities.keyToInstanceId[cardId]?.value ?: error("Mana-source card ${cardId.value} has no projected instance id")
 
     private fun makeGRE(
         type: GREMessageType,

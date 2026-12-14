@@ -203,7 +203,7 @@ class MatchOneShotPayCostsRuntimeTest :
                 val sourceInstanceId =
                     board.bridge
                         .projectionStateSnapshot()
-                        .identities.forgeIdToInstanceId
+                        .identities.keyToInstanceId
                         .getValue(ForgeCardId(source.id))
                         .value
                 assertSoftly {

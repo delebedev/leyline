@@ -11,10 +11,10 @@ import leyline.bridge.handoff.TargetingInteractionRuntime
 import leyline.bridge.handoff.TargetingInteractionTimeoutException
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.types.ResolvedAbilityIdentity
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.bundle.BundleBuilder
 import leyline.game.bundle.LogicalSequencePlanner
 import leyline.game.bundle.TargetingWindowMaterializer
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.snapshot.BoundCard
 import leyline.game.state.ProjectionState
 import java.util.UUID
@@ -196,9 +196,9 @@ internal class MatchTargetingInteractionRuntime(
                         sourceInstanceId =
                             value.forgeAbilityId
                                 .takeIf { (value.isTriggeredAbility || value.isActivatedAbility) && it != 0 }
-                                ?.let(FrameIdResolver::triggerStackAbilityForgeId)
-                                ?.let(projection.identities.forgeIdToInstanceId::get)
-                                ?: value.sourceForgeCardId?.let(projection.identities.forgeIdToInstanceId::get),
+                                ?.let { StackAbilityKey.FromAbility(it) }
+                                ?.let(projection.identities.keyToInstanceId::get)
+                                ?: value.sourceForgeCardId?.let(projection.identities.keyToInstanceId::get),
                         exchange =
                             InteractiveCommandExchange(
                                 deadlineNanos = timeoutMs?.let { System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(it) },

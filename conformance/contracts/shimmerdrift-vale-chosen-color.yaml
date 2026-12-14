@@ -1,0 +1,38 @@
+# protocol: Activate_Mana.offer-identity, Activate_Mana.chosen-color-count
+name: Shimmerdrift Vale offers the color chosen as it entered
+scenario: {suite: chosen-mana, id: shimmerdrift-vale-blue}
+frames:
+  - id: source
+    events:
+      - id: land
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Land}}
+  - id: offered
+    events:
+      - id: mana
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: ActivateMana}, equals: {raw.instanceId: land.affectorId}}
+        fields:
+          raw.manaPaymentOptions.length: 1
+          "raw.manaPaymentOptions[0].mana.length": 1
+          "raw.manaPaymentOptions[0].mana[0].color": Blue
+          "raw.manaPaymentOptions[0].mana[0].count": 1
+          raw.manaSelections.length: 1
+          "raw.manaSelections[0].options.length": 1
+          "raw.manaSelections[0].options[0].mana[0].color": Blue
+          "raw.manaSelections[0].options[0].mana[0].count": 1
+        equals:
+          raw.grpId: land.raw.grpId
+          raw.abilityGrpId: "land.raw.uniqueAbilities[1].grpId"
+          raw.uniqueAbilityId: "land.raw.uniqueAbilities[1].id"
+          "raw.manaPaymentOptions[0].mana[0].abilityGrpId": "land.raw.uniqueAbilities[1].grpId"
+          "raw.manaSelections[0].abilityGrpId": "land.raw.uniqueAbilities[1].grpId"
+          "raw.manaPaymentOptions[0].mana[0].srcInstanceId": land.affectorId
+          "raw.manaSelections[0].instanceId": land.affectorId
+accepts:
+  - mutation: "drop mana"
+    reason: each priority stop after untap repeats the same offer until the land is tapped

@@ -5,7 +5,6 @@ ActionsAvailableReq.inactive-no-execution
 ActionsAvailableReq.resp-offered
 ActionsAvailableReq.resp-single
 Activate_Mana.color-in-option
-Activate_Mana.offer-identity
 AddAbility.layered-cotype
 AddAbility.persistent
 Adventure.stack-face
@@ -44,7 +43,6 @@ Cascade.reveal-affector
 Cascade.triggering-object
 Cast.rails-agree
 CastAdventure.accepted
-CastAdventure.minimal-fields
 CastAdventure.no-grp-id
 CastAdventure.request-face
 CastOmen.face-cost
@@ -356,7 +354,6 @@ RemoveAbility.instance-keys
 RemoveAbility.loses-all-projection
 RemoveAbility.persistent
 RemoveAbility.value-shape
-ResolutionComplete.self-affected
 ResolutionStart.self-affected
 RevealedCard.no-lineage
 RevealedCard.source-zone

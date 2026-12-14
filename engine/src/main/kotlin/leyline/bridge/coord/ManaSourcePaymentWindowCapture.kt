@@ -165,7 +165,7 @@ internal class ManaSourcePaymentWindowCapture(
                 val instanceId =
                     owner.bridge
                         .projectionStateSnapshot()
-                        .identities.forgeIdToInstanceId[forgeId]
+                        .identities.keyToInstanceId[forgeId]
                 val grpId =
                     instanceId?.let { owner.bridge.resolveGrpId(card, it.value) }?.takeIf { it != 0 }
                         ?: owner.bridge.cardRepository.findGrpIdByName(card.name)
@@ -187,7 +187,7 @@ internal class ManaSourcePaymentWindowCapture(
         val identities =
             owner.bridge
                 .projectionStateSnapshot()
-                .identities.forgeIdToInstanceId
+                .identities.keyToInstanceId
         val selectedInstanceIds = selectedIds.mapNotNullTo(mutableSetOf()) { identities[it]?.value }
         val value =
             ManaSourcePaymentWindowValue(
@@ -245,7 +245,7 @@ internal class ManaSourcePaymentWindowCapture(
     ): Map<ManaSourcePaymentManaAbilityValue, SpellAbility> {
         val player = ability.activatingPlayer ?: return emptyMap()
         val bridge = owner.bridge
-        val identities = bridge.projectionStateSnapshot().identities.forgeIdToInstanceId
+        val identities = bridge.projectionStateSnapshot().identities.keyToInstanceId
         return player
             .getCardsIn(ZoneType.Battlefield)
             .filter { !it.isTapped && ForgeCardId(it.id) !in excluded }

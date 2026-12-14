@@ -122,18 +122,6 @@ class TransferAnnotationPipelineTest :
                     destZoneId = ZoneIds.STACK,
                     grpId = 67890,
                     ownerSeatId = 1,
-                    // manaPayments populated here are intentionally ignored — the
-                    // mana bracket is now driven by GameEvent.SpellCast in
-                    // MechanicAnnotations, not by AppliedTransfer.
-                    manaPayments =
-                        listOf(
-                            ManaPaymentRecord(
-                                landInstanceId = 300,
-                                manaAbilityInstanceId = 400,
-                                color = 2,
-                                abilityGrpId = 1002,
-                            ),
-                        ),
                 )
             val (annotations, persistent) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
 
@@ -145,29 +133,6 @@ class TransferAnnotationPipelineTest :
                 persistent.size shouldBe 1
                 persistent[0].typeList.first() shouldBe AnnotationType.EnteredZoneThisTurn
             }
-        }
-
-        test("castSpell announce produces 2 annotations regardless of manaPayments") {
-            val transfer =
-                AppliedTransfer(
-                    origId = 100,
-                    newId = 200,
-                    category = TransferCategory.CastSpell,
-                    srcZoneId = ZoneIds.P1_HAND,
-                    destZoneId = ZoneIds.STACK,
-                    grpId = 67890,
-                    ownerSeatId = 1,
-                    manaPayments = emptyList(),
-                )
-            val (annotations, persistent) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
-
-            assertSoftly {
-                annotations.size shouldBe 2
-                annotations[0].typeList.first() shouldBe AnnotationType.ObjectIdChanged
-                annotations[1].typeList.first() shouldBe AnnotationType.ZoneTransfer_af5a
-            }
-
-            persistent.size shouldBe 1
         }
 
         test("castSpell announce no longer emits UAT (deferred to SpellCast event handler)") {

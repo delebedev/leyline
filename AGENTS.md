@@ -63,10 +63,10 @@ Kotest FunSpec (JUnit Platform). Engine test guidance lives in
 
 - `just test-one <ClassName> [module]` — single class; defaults to `engine`
 - `just test-many "<ClassA> <ClassB>" [module]` — several classes in one run (space-separated, one string)
-- `just test-gate` — pre-commit (all modules + fmt)
+- `just test-gate` - run the full gate at meaningful integration boundaries and before publishing a change. Local commits use focused checks.
 - `just test-integration` — risky engine changes
 - `just test-acceptance` — puzzle-backed scripted acceptance suites
-- **Scope tests to changed modules, don't run everything.**
+- During iteration, start with tests for the affected classes and expand to the changed modules as needed.
 
 ## Debugging
 

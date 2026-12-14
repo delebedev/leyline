@@ -149,36 +149,35 @@ class CastRailsTest :
             }
         }
 
-        test("Beam me up names the row of the keyword instance cast, else the keyword's base ability") {
-            val beam = KeywordAbilityIds.BEAM_ME_UP
+        test("grant-aware cast rails name the row of the keyword instance cast, else the keyword's base ability") {
+            for (kind in listOf(AltCostKind.BEAM_ME_UP, AltCostKind.MAYHEM)) {
+                val baseId = kind.keywordBaseId
 
-            fun lookup(
-                granted: AbilityLookup<Int>?,
-                own: Int?,
-            ) = CastRails.lookupGrantableKeywordRow(beam, grantedLookup = { granted }, ownRow = { own })?.valueOrNull()
-            val grantingRow = AbilityLookup.Resolved(7501, AbilityIdentitySource.GrantedKeyword)
-            val noGrantingRow = AbilityLookup.Missing(AbilityLookupMiss.NoRow)
-            assertSoftly {
-                CastRails.fromGraveyard.single { it.kind == AltCostKind.BEAM_ME_UP }.bindsGrantedKeyword shouldBe true
-                // The card's own instance: the granted lookup does not answer.
-                lookup(granted = null, own = 7401) shouldBe 7401
-                lookup(granted = null, own = null) shouldBe beam
-                // A granted instance, or one a copy effect adds as an exception, names its granting
-                // row even when the card has its own row, and never falls back to that own row.
-                lookup(granted = grantingRow, own = 7401) shouldBe 7501
-                lookup(granted = grantingRow, own = null) shouldBe 7501
-                lookup(granted = noGrantingRow, own = 7401) shouldBe beam
+                fun lookup(
+                    granted: AbilityLookup<Int>?,
+                    own: Int?,
+                ) = CastRails.lookupGrantableKeywordRow(baseId, grantedLookup = { granted }, ownRow = { own })?.valueOrNull()
+                val grantingRow = AbilityLookup.Resolved(7501, AbilityIdentitySource.GrantedKeyword)
+                val noGrantingRow = AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+                assertSoftly {
+                    CastRails.fromGraveyard.single { it.kind == kind }.bindsGrantedKeyword shouldBe true
+                    lookup(granted = null, own = 7401) shouldBe 7401
+                    lookup(granted = null, own = null) shouldBe baseId
+                    lookup(granted = grantingRow, own = 7401) shouldBe 7501
+                    lookup(granted = grantingRow, own = null) shouldBe 7501
+                    lookup(granted = noGrantingRow, own = 7401) shouldBe baseId
+                }
             }
         }
 
-        test("Only beam me up takes the granted-keyword lookup order") {
+        test("Only beam me up and Mayhem take the granted-keyword lookup order") {
             val bindingKinds =
                 CastRails.all
                     .filterIsInstance<ZoneCastRail>()
                     .filter { it.bindsGrantedKeyword }
                     .map { it.kind }
             assertSoftly {
-                bindingKinds shouldContainExactly listOf(AltCostKind.BEAM_ME_UP)
+                bindingKinds shouldContainExactly listOf(AltCostKind.BEAM_ME_UP, AltCostKind.MAYHEM)
                 CastRails.lookupGrantableKeywordRow(KeywordAbilityIds.FLASHBACK, {
                     AbilityLookup.Resolved(7201, AbilityIdentitySource.GrantedKeyword)
                 }, { 7101 }) shouldBe
@@ -287,6 +286,7 @@ class CastRailsTest :
                         AltCostKind.JUMP_START,
                         AltCostKind.RETRACE,
                         AltCostKind.HARMONIZE,
+                        AltCostKind.MAYHEM,
                     )
                 CastRails.handWithAltCost.map { it.kind } shouldContainExactly
                     listOf(

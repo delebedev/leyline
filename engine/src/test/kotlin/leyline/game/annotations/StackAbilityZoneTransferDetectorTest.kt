@@ -9,10 +9,11 @@ import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.event.GameEvent
 import leyline.game.iid
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.InstanceIdRegistry
 import leyline.testkit.detailInt
@@ -36,14 +37,14 @@ private fun stackZone(
 
 private fun stackContext(
     previousZones: Map<Int, Int>,
-    forgeIdLookup: (InstanceId) -> ForgeCardId?,
+    keyLookup: (InstanceId) -> ProjectionKey?,
     idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-    idLookup: (ForgeCardId) -> InstanceId,
+    idLookup: (ProjectionKey) -> InstanceId,
     grpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
 ): ZoneTransferContext =
     ZoneTransferContext(
         previousZones = previousZones,
-        forgeIdLookup = forgeIdLookup,
+        keyLookup = keyLookup,
         idAllocator = idAllocator,
         idLookup = idLookup,
         grpIdResolver = grpIdResolver,
@@ -54,7 +55,7 @@ class StackAbilityZoneTransferDetectorTest :
         tags(UnitTag)
 
         val sourceForgeId = ForgeCardId(42)
-        val abilityForgeId = FrameIdResolver.stackAbilityForgeId(sourceForgeId)
+        val abilityForgeId = StackAbilityKey.FromCard(sourceForgeId)
         val sourceCardIid = 300
         val abilityIid = 500
         val cardGrpId = 12345
@@ -72,18 +73,18 @@ class StackAbilityZoneTransferDetectorTest :
                 .setType(GameObjectType.Ability)
                 .build()
 
-        val forgeIdLookup: (InstanceId) -> ForgeCardId? = { iid ->
+        val keyLookup: (InstanceId) -> ProjectionKey? = { iid ->
             when (iid.value) {
                 abilityIid -> abilityForgeId
                 sourceCardIid -> sourceForgeId
                 else -> null
             }
         }
-        val idLookup: (ForgeCardId) -> InstanceId = { fid ->
-            when (fid) {
-                sourceForgeId -> InstanceId(sourceCardIid)
-                abilityForgeId -> InstanceId(abilityIid)
-                else -> InstanceId(fid.value + 1000)
+        val idLookup: (ProjectionKey) -> InstanceId = { fid ->
+            when {
+                fid == sourceForgeId -> InstanceId(sourceCardIid)
+                fid == abilityForgeId -> InstanceId(abilityIid)
+                else -> InstanceId((fid as ForgeCardId).value + 1000)
             }
         }
         val noOpAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation = { fid ->
@@ -99,7 +100,7 @@ class StackAbilityZoneTransferDetectorTest :
                     context =
                         stackContext(
                             previousZones = mapOf(sourceCardIid to ZoneIds.BATTLEFIELD),
-                            forgeIdLookup = forgeIdLookup,
+                            keyLookup = keyLookup,
                             idAllocator = noOpAllocator,
                             idLookup = idLookup,
                         ),
@@ -133,7 +134,7 @@ class StackAbilityZoneTransferDetectorTest :
                     context =
                         stackContext(
                             previousZones = mapOf(sourceCardIid to ZoneIds.STACK),
-                            forgeIdLookup = forgeIdLookup,
+                            keyLookup = keyLookup,
                             idAllocator = noOpAllocator,
                             idLookup = idLookup,
                         ).copy(stackAbilityLookup = { StackAbilitySourceFacts(sourceForgeId, false) }),
@@ -159,7 +160,7 @@ class StackAbilityZoneTransferDetectorTest :
                     context =
                         stackContext(
                             previousZones = mapOf(sourceCardIid to ZoneIds.BATTLEFIELD),
-                            forgeIdLookup = forgeIdLookup,
+                            keyLookup = keyLookup,
                             idAllocator = noOpAllocator,
                             idLookup = idLookup,
                         ).copy(stackAbilityLookup = { StackAbilitySourceFacts(sourceForgeId, false) }),
@@ -170,7 +171,7 @@ class StackAbilityZoneTransferDetectorTest :
 
         test("detectZoneTransfers finds stack ability disappearance") {
             val result =
-                detectStackAbilityDisappearance(hasFizzled = false, forgeIdLookup, noOpAllocator, idLookup, sourceForgeId, cardGrpId)
+                detectStackAbilityDisappearance(hasFizzled = false, keyLookup, noOpAllocator, idLookup, sourceForgeId, cardGrpId)
 
             result.stackAbilityDisappearances shouldHaveSize 1
             val disappearance = result.stackAbilityDisappearances[0]
@@ -184,7 +185,7 @@ class StackAbilityZoneTransferDetectorTest :
 
         test("stack ability fizzle sets hasFizzled") {
             val result =
-                detectStackAbilityDisappearance(hasFizzled = true, forgeIdLookup, noOpAllocator, idLookup, sourceForgeId, cardGrpId)
+                detectStackAbilityDisappearance(hasFizzled = true, keyLookup, noOpAllocator, idLookup, sourceForgeId, cardGrpId)
 
             result.stackAbilityDisappearances shouldHaveSize 1
             result.stackAbilityDisappearances[0].hasFizzled shouldBe true
@@ -234,9 +235,9 @@ class StackAbilityZoneTransferDetectorTest :
                     context =
                         stackContext(
                             previousZones = emptyMap(),
-                            forgeIdLookup = { null },
+                            keyLookup = { null },
                             idAllocator = noOpAllocator,
-                            idLookup = { fid -> InstanceId(fid.value + 1000) },
+                            idLookup = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
                         ),
                 )
 
@@ -252,7 +253,7 @@ class StackAbilityZoneTransferDetectorTest :
                     context =
                         stackContext(
                             previousZones = mapOf(abilityIid to ZoneIds.STACK, sourceCardIid to ZoneIds.BATTLEFIELD),
-                            forgeIdLookup = forgeIdLookup,
+                            keyLookup = keyLookup,
                             idAllocator = noOpAllocator,
                             idLookup = idLookup,
                         ),
@@ -265,8 +266,8 @@ class StackAbilityZoneTransferDetectorTest :
         test("same-source trigger appearances retain their exact Void classification") {
             val voidRuntimeId = 7
             val otherRuntimeId = 8
-            val voidAbilityForgeId = FrameIdResolver.triggerStackAbilityForgeId(voidRuntimeId)
-            val otherAbilityForgeId = FrameIdResolver.triggerStackAbilityForgeId(otherRuntimeId)
+            val voidAbilityForgeId = StackAbilityKey.FromAbility(voidRuntimeId)
+            val otherAbilityForgeId = StackAbilityKey.FromAbility(otherRuntimeId)
             val voidAbilityIid = 500
             val otherAbilityIid = 501
             val sourceIid = 300
@@ -305,7 +306,7 @@ class StackAbilityZoneTransferDetectorTest :
                     context =
                         stackContext(
                             previousZones = mapOf(sourceIid to ZoneIds.BATTLEFIELD),
-                            forgeIdLookup = { iid ->
+                            keyLookup = { iid ->
                                 when (iid.value) {
                                     voidAbilityIid -> voidAbilityForgeId
                                     otherAbilityIid -> otherAbilityForgeId
@@ -328,9 +329,9 @@ class StackAbilityZoneTransferDetectorTest :
 
 private fun detectStackAbilityDisappearance(
     hasFizzled: Boolean,
-    forgeIdLookup: (InstanceId) -> ForgeCardId?,
+    keyLookup: (InstanceId) -> ProjectionKey?,
     idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
-    idLookup: (ForgeCardId) -> InstanceId,
+    idLookup: (ProjectionKey) -> InstanceId,
     sourceForgeId: ForgeCardId,
     cardGrpId: Int,
 ): TransferResult =
@@ -341,7 +342,7 @@ private fun detectStackAbilityDisappearance(
         context =
             stackContext(
                 previousZones = mapOf(500 to ZoneIds.STACK, 300 to ZoneIds.BATTLEFIELD),
-                forgeIdLookup = forgeIdLookup,
+                keyLookup = keyLookup,
                 idAllocator = idAllocator,
                 idLookup = idLookup,
                 grpIdResolver = { fid -> GrpId(if (fid == sourceForgeId) cardGrpId else 0) },

@@ -1,0 +1,23 @@
+# Design Narrative
+# The only mana source is a tapped land whose entry choice fixes its output.
+# Choose blue, wait for the land to untap, and spend its mana to cast Pteramander.
+# Ornithopter keeps priority open after entry so the tapped state is observable before auto-pass.
+# The opponent has no playable cards. The turn limit leaves time to untap.
+# If the land enters but never offers mana, the scenario stops at the activation checkpoint.
+# The color choice, ActivateMana offer, and subsequent cast travel through the match session.
+
+[metadata]
+Name:Shimmerdrift Vale Chosen Color
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Choose blue as Shimmerdrift Vale enters, then tap it to cast Pteramander after it untaps.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Shimmerdrift Vale;Pteramander;Ornithopter
+humanlibrary=Island;Island;Island;Island;Island
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain

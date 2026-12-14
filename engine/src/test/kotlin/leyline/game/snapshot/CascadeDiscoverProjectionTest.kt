@@ -6,8 +6,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.BoardTag
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -15,6 +13,7 @@ import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
 import leyline.testkit.battlefield
 import leyline.testkit.detailInt
+import leyline.testkit.detailString
 import leyline.testkit.gameStateMessages
 import leyline.testkit.hand
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -116,17 +115,34 @@ class CascadeDiscoverProjectionTest :
             "Etali free cast after a cascade spell keeps the optional cast prompt",
             forgeCatalog = true,
             puzzle = ETALI_PUZZLE,
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1321: the free-cast frame's ordering rules form a cycle",
-                    InvariantCheck.AnnotationOrdering,
-                ),
         ) {
             castSpellByName("Etali, Primal Conqueror") shouldBe true
             passUntil(maxPasses = 8) { hasPendingSelectNPrompt() } shouldBe true
+            val etali = human.battlefield.iid("Etali, Primal Conqueror")
+            val opening = allMessages.gameStateMessages().flatMap { it.annotationsList }
+            val trigger =
+                opening
+                    .single { AnnotationType.AbilityInstanceCreated in it.typeList && it.affectorId == etali }
+                    .affectedIdsList
+                    .single()
+            opening.any { AnnotationType.ResolutionStart in it.typeList && it.affectorId == trigger } shouldBe true
             val bloodbraid = human.getZone(forge.game.zone.ZoneType.Exile).cards.single { it.name == "Bloodbraid Elf" }
+            val beforeBloodbraid = messageSnapshot()
             respondToSelectN(listOf(bridge.instanceId(bloodbraid)))
             passUntil(maxPasses = 4) { hasPendingSelectNPrompt() } shouldBe true
+
+            // Etali is still choosing spells. The newly cast Elf waits above its trigger.
+            val castRows = messagesSince(beforeBloodbraid).gameStateMessages().flatMap { it.annotationsList }
+            val transfer =
+                castRows.single {
+                    AnnotationType.ZoneTransfer_af5a in it.typeList && it.detailString("category") == "CastSpell"
+                }
+            val elfId = transfer.affectedIdsList.single()
+            assertSoftly {
+                transfer.detailInt("zone_src") shouldBe ZoneIds.EXILE
+                transfer.detailInt("zone_dest") shouldBe ZoneIds.STACK
+                castRows.none { AnnotationType.ResolutionStart in it.typeList && it.affectorId == elfId } shouldBe true
+            }
 
             val elves = ai.getZone(forge.game.zone.ZoneType.Exile).cards.single { it.name == "Llanowar Elves" }
             holdNextOptionalAction()
@@ -143,6 +159,8 @@ class CascadeDiscoverProjectionTest :
             respondToOptionalAction(accept = true)
             val battlefield = human.getZone(forge.game.zone.ZoneType.Battlefield)
             passUntil(maxPasses = 12) { battlefield.cards.any { it.name == "Llanowar Elves" } } shouldBe true
+            val closing = messagesSince(beforeElves).gameStateMessages().flatMap { it.annotationsList }
+            closing.any { AnnotationType.ResolutionComplete in it.typeList && it.affectorId == trigger } shouldBe true
             isGameOver() shouldBe false
         }
 

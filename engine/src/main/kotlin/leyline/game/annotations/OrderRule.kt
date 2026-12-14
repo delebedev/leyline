@@ -230,7 +230,10 @@ data object PhaseOrStepFirstRule : OrderRule {
     }
 }
 
-/** Resolution-owned effects begin before completion, and deletion follows completion. */
+/**
+ * Resolution effects precede completion. A spell becoming a permanent keeps its
+ * stack ID, so that ID can also name a layer or attachment created on entry.
+ */
 data object ResolutionLifecycleRule : OrderRule {
     override val name: String = "resolution_lifecycle"
 
@@ -241,25 +244,13 @@ data object ResolutionLifecycleRule : OrderRule {
         executionOwners: Map<Int, Int>,
         sagaInstanceIds: Set<Int> = emptySet(),
     ): List<Pair<Int, Int>> {
-        val starts = mutableMapOf<Int, Int>()
-        val completions = mutableMapOf<Int, Int>()
-        val deletions = mutableMapOf<Int, MutableList<Int>>()
+        val lifecycle = indexLifecycle(annotations)
         val sourceAbilities = sourceResolutionOwners(annotations, executionOwners)
-        for ((index, annotation) in annotations.withIndex()) {
-            when {
-                AnnotationType.ResolutionStart in annotation.typeList -> starts.putIfAbsent(annotation.affectorId, index)
-                AnnotationType.ResolutionComplete in annotation.typeList -> completions[annotation.affectorId] = index
-                AnnotationType.AbilityInstanceDeleted in annotation.typeList ->
-                    annotation.affectedIdsList.forEach {
-                        deletions.getOrPut(it) { mutableListOf() }.add(index)
-                    }
-            }
-        }
         return buildList {
-            for ((abilityId, completion) in completions) {
-                deletions[abilityId]?.forEach { add(completion to it) }
+            for ((abilityId, completion) in lifecycle.completions) {
+                lifecycle.deletions[abilityId]?.forEach { add(completion to it) }
             }
-            addAll(sagaRetirementEdges(annotations, completions, sagaInstanceIds))
+            addAll(sagaRetirementEdges(annotations, lifecycle.completions, sagaInstanceIds))
             for ((index, annotation) in annotations.withIndex()) {
                 val reallocation =
                     if (AnnotationType.ZoneTransfer_af5a in annotation.typeList) {
@@ -271,7 +262,9 @@ data object ResolutionLifecycleRule : OrderRule {
                         -1
                     }
                 val originalId = annotations.getOrNull(reallocation)?.detailInt(DetailKeys.ORIG_ID)
-                if (!isResolutionEffect(annotation, starts.keys, originalId)) continue
+                if (!isResolutionEffect(annotation, lifecycle.starts.keys, originalId)) continue
+                val id = annotation.affectorId
+                if (addEntryEffect(annotation, index, lifecycle.completions[id], lifecycle.entries[id])) continue
                 if (AnnotationType.LayeredEffectCreated in annotation.typeList && annotation.affectorId in sourceAbilities) {
                     annotations.indices
                         .filter {
@@ -279,13 +272,72 @@ data object ResolutionLifecycleRule : OrderRule {
                                 annotations[it].affectorId == annotation.affectorId
                         }.forEach { add(it to index) }
                 }
-                val owner = if (annotation.affectorId in starts) annotation.affectorId else sourceAbilities[annotation.affectorId]
-                if (reallocation >= 0) starts[owner]?.let { add(it to reallocation) }
-                starts[owner]?.let { add(it to index) }
-                completions[owner]?.let { add(index to it) }
+                val owner = if (annotation.affectorId in lifecycle.starts) annotation.affectorId else sourceAbilities[annotation.affectorId]
+                if (reallocation >= 0) lifecycle.starts[owner]?.let { add(it to reallocation) }
+                lifecycle.starts[owner]?.let { add(it to index) }
+                lifecycle.completions[owner]?.let { add(index to it) }
             }
         }
     }
+
+    private data class Lifecycle(
+        val starts: Map<Int, Int>,
+        val completions: Map<Int, Int>,
+        val deletions: Map<Int, List<Int>>,
+        val entries: Map<Int, Int>,
+    )
+
+    private fun indexLifecycle(annotations: List<AnnotationInfo>): Lifecycle {
+        val starts = mutableMapOf<Int, Int>()
+        val completions = mutableMapOf<Int, Int>()
+        val deletions = mutableMapOf<Int, MutableList<Int>>()
+        val entries = mutableMapOf<Int, Int>()
+        val ambiguous = mutableSetOf<Int>()
+        for ((index, annotation) in annotations.withIndex()) {
+            when {
+                AnnotationType.ResolutionStart in annotation.typeList -> starts.putIfAbsent(annotation.affectorId, index)
+                AnnotationType.ResolutionComplete in annotation.typeList ->
+                    if (completions.put(annotation.affectorId, index) != null) ambiguous.add(annotation.affectorId)
+                annotation.isPermanentEntry() ->
+                    annotation.affectedIdsList.singleOrNull()?.let { id ->
+                        if (entries.put(id, index) != null) ambiguous.add(id)
+                    }
+                AnnotationType.AbilityInstanceDeleted in annotation.typeList ->
+                    annotation.affectedIdsList.forEach {
+                        deletions.getOrPut(it) { mutableListOf() }.add(index)
+                    }
+            }
+        }
+        entries.keys.removeAll(ambiguous)
+        return Lifecycle(starts, completions, deletions, entries)
+    }
+
+    private fun MutableList<Pair<Int, Int>>.addEntryEffect(
+        annotation: AnnotationInfo,
+        index: Int,
+        complete: Int?,
+        entry: Int?,
+    ): Boolean {
+        if (entry == null || complete == null) return false
+        when {
+            AnnotationType.LayeredEffectCreated in annotation.typeList -> {
+                add(complete to index)
+                add(index to entry)
+            }
+            AnnotationType.AttachmentCreated in annotation.typeList -> {
+                add(complete to entry)
+                add(entry to index)
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun AnnotationInfo.isPermanentEntry(): Boolean =
+        AnnotationType.ZoneTransfer_af5a in typeList &&
+            detailString(DetailKeys.CATEGORY) == TransferCategory.Resolve.label &&
+            detailInt(DetailKeys.ZONE_SRC) == ZoneIds.STACK &&
+            detailInt(DetailKeys.ZONE_DEST) == ZoneIds.BATTLEFIELD
 
     private fun isResolutionEffect(
         annotation: AnnotationInfo,
@@ -418,6 +470,11 @@ data object ResolveTransferOrderingRule : OrderRule {
  * already places ahead — excluding it here avoids a cycle). Constraining
  * only PSuT keeps the rest of the frame stable instead of hoisting
  * unconstrained annotations past the payment block.
+ *
+ * A targeted activation already has an instance when its target request
+ * appears. Creation belongs to that earlier frame. Submission names the
+ * same instance and precedes the mana abilities used to pay for it.
+ * Repeating the activation starts a fresh instance before targeting again.
  *
  * PSuT references the spell's stack iid from allocation, never a same-frame
  * ObjectIdChanged new_id — otherwise [ObjectIdChangedFirstRule] would demand

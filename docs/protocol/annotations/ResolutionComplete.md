@@ -36,6 +36,13 @@ the same GSM or, when a prompt follows the resolution, a later one:
   `category` `Resolve` that moves the card off the stack;
 - for an ability, its [AbilityInstanceDeleted](AbilityInstanceDeleted.md).
 
+When a permanent keeps its stack ID as it resolves, its entry can publish
+effects under that same ID. A [LayeredEffectCreated](LayeredEffectCreated.md)
+for the entering permanent follows completion and precedes the transfer to
+the battlefield. An Aura's `AttachmentCreated` follows its entry. A separate
+ability attaching a permanent during resolution still reports its effects
+before that ability completes.
+
 For example, Lightning Bolt resolving publishes, in order, `ResolutionStart`,
 `DamageDealt`, `ResolutionComplete`, `ObjectIdChanged` and the `Resolve`
 `ZoneTransfer` to its owner's graveyard.

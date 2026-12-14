@@ -7,6 +7,7 @@ import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.StackEntry
 import leyline.game.snapshot.StackSnapshot
@@ -25,13 +26,13 @@ class ZoneMapperSnapshotTest :
         val ability = spell.copy(isSpell = false, grpId = 9002, forgeAbilityId = 7)
         val secondSpell = spell.copy(forgeCardId = ForgeCardId(102))
         val secondAbility = ability.copy(forgeCardId = ForgeCardId(102), forgeAbilityId = 8)
-        val abilityId = FrameIdResolver.triggerStackAbilityForgeId(7)
+        val abilityId = StackAbilityKey.FromAbility(7)
         val ids =
             mapOf(
                 ForgeCardId(101) to InstanceId(201),
                 abilityId to InstanceId(202),
                 ForgeCardId(102) to InstanceId(203),
-                FrameIdResolver.triggerStackAbilityForgeId(8) to InstanceId(204),
+                StackAbilityKey.FromAbility(8) to InstanceId(204),
             )
         for (case in listOf(
             StackOrderCase("ability above spell", listOf(ability, spell), listOf(201), listOf(202, 201)),
@@ -75,7 +76,7 @@ class ZoneMapperSnapshotTest :
                 zones.single().objectInstanceIdsList shouldContainExactly case.expected
                 objects.map { it.instanceId } shouldContainExactly
                     case.entries.filterNot { it.isSpell }.map {
-                        ids.getValue(FrameIdResolver.triggerStackAbilityForgeId(it.forgeAbilityId)).value
+                        ids.getValue(StackAbilityKey.FromAbility(it.forgeAbilityId)).value
                     }
             }
         }

@@ -25,6 +25,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.AnnotationLossReason
 import leyline.game.codes.DetailKeys
@@ -33,7 +34,6 @@ import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.CapturedStateFrame
-import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.OrderPromptProjection
 import leyline.game.mapping.OrderZoneMoveFact
@@ -1803,10 +1803,10 @@ class BundleBuilder(
         routes: List<ViewerRoute>,
     ): PreparedViewerCut<SettledPromptMaterialization> {
         requireChooserPrompted(routes)
-        val sourceForgeId =
+        val sourceKey =
             window.source
                 ?.takeIf { it.abilityOnStack && it.forgeAbilityId != 0 }
-                ?.let { FrameIdResolver.triggerStackAbilityForgeId(it.forgeAbilityId) }
+                ?.let { StackAbilityKey.FromAbility(it.forgeAbilityId) }
                 ?: window.source?.hostCardId
         val intent =
             ViewerProjectionIntent.of(
@@ -1817,7 +1817,7 @@ class BundleBuilder(
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it.forgeAbilityId) },
                     ),
             )
-        val privatePrompt = PrivateCardPromptProjection.of(window.candidates.map { it.forgeCardId }, sourceForgeId)
+        val privatePrompt = PrivateCardPromptProjection.of(window.candidates.map { it.forgeCardId }, sourceKey)
         val frame =
             prepareViewerPromptProjection(
                 game,
@@ -2107,18 +2107,17 @@ class BundleBuilder(
         transientSourceCard: BoundCard?,
         kind: TargetingInteractionKind,
     ): List<ProjectionSupplement> {
-        val abilityId = window.forgeAbilityId.takeIf { (window.isTriggeredAbility || window.isActivatedAbility) && it != 0 }
+        val usesStackAbility = window.isTriggeredAbility || window.isActivatedAbility
+        val abilityId = window.forgeAbilityId.takeIf { usesStackAbility && it != 0 }
         val sourceId = window.sourceForgeCardId
         return buildList {
-            transientSourceCard?.let { add(ProjectionSupplement.PreStackSpell(it)) }
+            if (!usesStackAbility && transientSourceCard != null) {
+                add(ProjectionSupplement.PreStackSpell(transientSourceCard))
+            }
             if (sourceId != null && abilityId == null && window.castAlternateCostGrpId != 0) {
                 add(ProjectionSupplement.SelectedCastOption(sourceId, window.castAlternateCostGrpId, window.castAbilityGrpId))
             }
-            if ((window.isTriggeredAbility || window.isActivatedAbility) &&
-                abilityId != null &&
-                sourceId != null &&
-                transientSourceCard != null
-            ) {
+            if (abilityId != null && sourceId != null && transientSourceCard != null) {
                 val source = transientSourceCard.snapshot
                 add(
                     ProjectionSupplement.PreStackAbility(

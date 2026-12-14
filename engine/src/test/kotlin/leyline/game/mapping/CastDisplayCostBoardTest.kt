@@ -261,6 +261,19 @@ class CastDisplayCostBoardTest :
             inactive shouldHaveSize 0
         }
 
+        // protocol: Cast.static-reduction
+        test("a reducer for casts outside the hand leaves a hand spell at full cost") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Bilbo, Thief in the Night", human)
+                    addCard("Divination", human, ZoneType.Hand)
+                    repeat(2) { addCard("Island", human) }
+                }
+            val (active, inactive) = castOffers(b, game, "Divination")
+            active.shouldBeEmpty()
+            inactive.single() should haveManaCost(generic = 2, blue = 1)
+        }
+
         test("AlternateAdditionalCost card yields one Cast offer at base cost") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->

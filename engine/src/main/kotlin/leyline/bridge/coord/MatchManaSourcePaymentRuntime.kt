@@ -405,7 +405,7 @@ internal class MatchManaSourcePaymentRuntime(
             val optionEntries =
                 value.candidates.map { candidate ->
                     val instanceId =
-                        projection.identities.forgeIdToInstanceId[candidate.forgeCardId]?.value
+                        projection.identities.keyToInstanceId[candidate.forgeCardId]?.value
                             ?: owner.failPrompt(
                                 IllegalStateException("Mana-source candidate ${candidate.forgeCardId.value} was not projected"),
                                 exact,

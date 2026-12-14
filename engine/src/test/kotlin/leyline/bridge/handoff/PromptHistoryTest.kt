@@ -21,9 +21,11 @@ class PromptHistoryTest :
             assertSoftly {
                 history.defaults.map { it.message } shouldBe listOf("second", "third")
                 history.droppedDefaults shouldBe 1
+                history.dropped shouldBe 4
                 history.snapshot.map { it.message } shouldBe listOf("second", "third")
             }
             history.clear()
+            history.dropped shouldBe 0
             history.droppedDefaults shouldBe 0
         }
 

@@ -161,7 +161,7 @@ class MatchStaticChoiceInteractionRuntimeTest :
                 val sourceInstanceId =
                     board.bridge
                         .projectionStateSnapshot()
-                        .identities.forgeIdToInstanceId
+                        .identities.keyToInstanceId
                         .getValue(ForgeCardId(sourceId(board)))
                         .value
                 val sourceParameter = message.prompt.parametersList.single()

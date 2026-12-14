@@ -434,27 +434,22 @@ object ActionMapper {
             }
         }
 
-        // --- Battlefield: room door casts (for the unlocked-door's locked sibling) ---
-        // A bf Room with one door already unlocked still offers CastLeftRoom /
-        // CastRightRoom for the still-locked door. Stack/resolve runs the same
-        // way as a hand cast — the cast emits a new stack iid that resolves
-        // back onto the same bf room. Once both doors are unlocked
-        // `getLockedRooms()` returns empty and no offer fires.
+        // Battlefield unlocks use the door's CastLeftRoom or CastRightRoom envelope.
+        // Forge supplies the exact unlock ability when that action is available.
         for (fid in battlefield) {
             val cardSnap = snap.objects[fid] ?: continue
             if (cardSnap.controller.value != seatId) continue
             if (!cardSnap.isRoom) continue
             val player = bridge.getPlayer(SeatId(seatId)) ?: continue
             val forgeCard = bridge.findCard(fid) ?: continue
-            if (forgeCard.lockedRooms.isEmpty()) continue
+            val castable = candidates?.forCard(forgeCard)?.casts?.takeIf { it.isNotEmpty() } ?: continue
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             addRoomCastActions(
                 forgeCard,
                 player,
                 instanceId,
                 builder,
-                checkLegality = true,
-                castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
+                castable = castable,
                 onInactive = accounting::inactive,
             ) { action, abilityIndex, ability ->
                 bindOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
@@ -532,10 +527,7 @@ object ActionMapper {
             if (cardSnap.isLand) continue
             val player = bridge.getPlayer(SeatId(seatId)) ?: continue
             val forgeCard = bridge.findCard(fid) ?: continue
-            // Rooms ride a dedicated CastLeftRoom / CastRightRoom rail handled
-            // below — they have no plain `Cast` offer. The unlock SAs are part
-            // of `getAllCastableAbilities` (so cast index resolution works),
-            // but the hand-cast emit must skip them.
+            // Room spells in hand use the door-cast actions.
             if (cardSnap.isRoom) {
                 val instanceId = bridge.getOrAllocInstanceId(fid).value
                 addRoomCastActions(
@@ -543,7 +535,6 @@ object ActionMapper {
                     player,
                     instanceId,
                     builder,
-                    checkLegality = true,
                     castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
                     onInactive = accounting::inactive,
                 ) { action, abilityIndex, ability ->
@@ -593,7 +584,9 @@ object ActionMapper {
                 }
             }
             val choices = AdditionalCostChoices.of(forgeCard, castable, player)
-            choices.foldedInHand.forEach { accounting.suppress(it, OfferSuppression.AdditionalCostChoice) }
+            choices.foldedInHand.filterNot(::isUnsupportedLifeCostFaceCast).forEach {
+                accounting.suppress(it, OfferSuppression.AdditionalCostChoice)
+            }
             if (sa == null) {
                 // Hand special actions remain available when the card itself
                 // cannot be cast, such as suspend on a card without a mana cost.
@@ -888,7 +881,10 @@ object ActionMapper {
         allCastable: List<SpellAbility>,
     ): SpellAbility? {
         // Hand special actions (suspend) are not casts of the card, and a linked face has its own action.
-        val castable = allCastable.filterNot { isSuspendHandAction(it) || isLinkedFaceCast(it) }
+        val castable =
+            allCastable.filterNot {
+                isSuspendHandAction(it) || isLinkedFaceCast(it) || GrantedAlternativeCosts.lifeCostGrant(it) != null
+            }
         castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
         if (!hasAdditionalCostChoice(card)) {
             return castable.firstOrNull()
@@ -1207,6 +1203,7 @@ object ActionMapper {
                         ?.valueOrNull()
                 else -> null
             }
+        if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.lifeCostGrant(sa) != null) return null
         when {
             rail != null && grantedAlternativeGrpId == null ->
                 configureZoneCastRailShape(actionBuilder, sa, rail, bound, player, bridge.abilityIdentities.ledger)
@@ -1532,7 +1529,7 @@ object ActionMapper {
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
-        val backSpell = castable.firstOrNull(::isMdfcBackSpell)
+        val backSpell = castable.firstOrNull { isMdfcBackSpell(it) && GrantedAlternativeCosts.lifeCostGrant(it) == null }
         if (backSpell != null) {
             val action = buildMdfcSpellAction(backSpell, player, instanceId, parentGrpId, cardRepository)
             if (action != null) {
@@ -1669,7 +1666,7 @@ object ActionMapper {
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         if (cardSnap.isAdventureCard) {
-            val adventureSa = castable.firstOrNull { it.isAdventure }
+            val adventureSa = castable.firstOrNull { it.isAdventure && GrantedAlternativeCosts.lifeCostGrant(it) == null }
             val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = true) }
             if (advAction != null) {
                 builder.addActions(advAction)
@@ -1682,7 +1679,7 @@ object ActionMapper {
             }
         }
         if (cardSnap.isOmenCard) {
-            val omenSa = castable.firstOrNull { it.isOmen }
+            val omenSa = castable.firstOrNull { it.isOmen && GrantedAlternativeCosts.lifeCostGrant(it) == null }
             val omenAction = omenSa?.let { buildOmenAction(it, player, instanceId, checkLegality = true) }
             if (omenAction != null) {
                 builder.addActions(omenAction)
@@ -1737,37 +1734,26 @@ object ActionMapper {
     }
 
     /**
-     * Emit one CastLeftRoom and/or CastRightRoom action per locked door whose
-     * SA is castable. Each emit carries `actionType + instanceId + manaCost`
-     * only — door identity is encoded by `actionType` alone (no grpId,
-     * facetId, abilityGrpId, alternativeGrpId).
-     *
-     * From hand, Forge surfaces door SAs via `card.getSpells()` (the split-cast
-     * shape — `cardStateName=LeftSplit/RightSplit`). From battlefield, the
-     * locked door's SA comes from `card.getUnlockAbility(state)`.
+     * Emit one action per available door, with the door identified by `actionType`.
+     * [castable] carries Forge's split-face spells from hand or its exact unlock abilities
+     * on the battlefield. Keep indices in that full list for execution.
      */
     private fun addRoomCastActions(
         card: Card,
         player: Player,
         instanceId: Int,
         builder: ActionsAvailableReq.Builder,
-        checkLegality: Boolean,
-        castable: List<SpellAbility> = getAllCastableAbilities(card, player, checkTiming = checkLegality),
+        castable: List<SpellAbility>,
         onInactive: (SpellAbility) -> Unit = {},
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
-        // Forge returns the locked doors as a hash set; the left door comes first.
-        for (state in card.lockedRooms.sorted()) {
-            val descriptor = RoomDoorCastDescriptors.forState(state) ?: continue
-            val abilityIndex = castable.indexOfFirst { it.cardStateName == state }
-            val sa = castable.getOrNull(abilityIndex) ?: continue
-            sa.setActivatingPlayer(player)
-            val canPay =
-                if (checkLegality) {
-                    canExecute(sa, player)
-                } else {
-                    true
+        for (descriptor in RoomDoorCastDescriptors.all) {
+            val abilityIndex =
+                castable.indexOfFirst {
+                    it.cardStateName == descriptor.state && if (card.isInPlay) it.isUnlock else it.isSpell
                 }
+            val sa = castable.getOrNull(abilityIndex) ?: continue
+            val canPay = canExecute(sa, player)
             val actionBuilder =
                 Action
                     .newBuilder()
@@ -2010,11 +1996,19 @@ object ActionMapper {
         // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
         val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
         for ((abilityIndex, sa, canPay) in ordered) {
+            if (isUnsupportedLifeCostFaceCast(sa)) {
+                accounting?.unaccounted(sa, "no cast rail represents a life-cost grant on a linked face")
+                continue
+            }
             // Another option of an additional-cost choice; its way's Cast asks for it after submission.
             if (folded.any { it === sa }) continue
             val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
             // A cost granted by another object's static has no hand rail.
             val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
+            if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.lifeCostGrant(sa) != null) {
+                accounting?.unaccounted(sa, "no catalog row identifies the life-cost grant")
+                continue
+            }
             if (rail == null && grantedAlternativeGrpId == null && !isUnrailedAlternativeCast(sa, primary)) continue
             val (payCost, railAlternativeGrpId) =
                 when {
@@ -2097,6 +2091,9 @@ object ActionMapper {
 
     /** A cast of an Adventure or Omen face or a modal double-faced back face, each offered by its own action. */
     private fun isLinkedFaceCast(sa: SpellAbility): Boolean = sa.isAdventure || sa.isOmen || isMdfcBackSpell(sa)
+
+    private fun isUnsupportedLifeCostFaceCast(sa: SpellAbility): Boolean =
+        isLinkedFaceCast(sa) && GrantedAlternativeCosts.lifeCostGrant(sa) != null
 
     /** A zone cast: the ability it submits, at [index] of the card's casts, and the option whose cost it shows. */
     private data class ZoneCast(

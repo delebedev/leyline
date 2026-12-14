@@ -119,10 +119,15 @@ class MatchFlowHarness(
 
     private val registry = MatchRegistry()
     val sink = ListMessageSink()
+    private val cardRepository: CardRepository get() = cardRepositoryOverride ?: TestCardRegistry.repo
 
     /** Validating decorator — null only when the selected validation set is empty. */
     val validatingSink: ValidatingMessageSink? =
-        if (!validation.isEmpty()) ValidatingMessageSink(sink, strict = validationStrict, selection = validation) else null
+        if (!validation.isEmpty()) {
+            ValidatingMessageSink(sink, strict = validationStrict, selection = validation, cardRepository = cardRepository)
+        } else {
+            null
+        }
 
     /** The [MessageSink] receiving local-seat connection output. */
     private val effectiveSink get() = validatingSink ?: sink
@@ -455,29 +460,28 @@ class MatchFlowHarness(
         cacheSeatPlayers()
     }
 
-    private fun cardRepositoryForConstructedDecks(): CardRepository =
+    private fun cardRepositoryForConstructedDecks(): CardRepository {
         if (cardRepositoryOverride != null) {
             ensureForgeKnowsDeck(deckList)
             ensureForgeKnowsDeck(opponentDeckList)
-            cardRepositoryOverride
         } else {
             TestCardRegistry.ensureRegistered()
             if (deckList != null) TestCardRegistry.ensureDeckRegistered(deckList)
             if (opponentDeckList != null) TestCardRegistry.ensureDeckRegistered(opponentDeckList)
-            TestCardRegistry.repo
         }
+        return cardRepository
+    }
 
-    private fun cardRepositoryForPuzzle(): CardRepository =
-        if (cardRepositoryOverride != null) {
-            cardRepositoryOverride
-        } else {
+    private fun cardRepositoryForPuzzle(): CardRepository {
+        if (cardRepositoryOverride == null) {
             // Pre-register the fixture catalog so GameBridge's puzzle-card
             // lookups resolve client identity directly from the one in-memory
             // repository — no synthetic ids, no source-selection wrapper.
             TestCardRegistry.ensureRegistered()
             TestCardRegistry.ensureFixtureCatalogRegistered()
-            TestCardRegistry.repo
         }
+        return cardRepository
+    }
 
     private val effectiveMatchConfig: EngineSettings = engineSettings.copy(seed = seed, costChoicePresentation = costChoicePresentation)
 

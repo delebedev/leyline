@@ -3,19 +3,21 @@ package leyline.behavior.cards
 import forge.card.MagicColor
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import leyline.acceptance.AcceptancePaths
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.coord.resolveActionOffer
 import leyline.bridge.handoff.ActionResponseKey
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ActionMapper
+import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GrpIdResolver
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.*
@@ -160,14 +162,10 @@ class TreasureTokenTest :
             }
         }
 
+        // protocol: ManaPaid.single-consumer ManaPaid.source-affector Activate_Mana.bracket
         session(
             "full treasure token flow: cast Innkeeper, ETB treasure, bolt for lethal",
             puzzle = puzzleText,
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1323: a Treasure payment frame's ordering rules form a cycle",
-                    InvariantCheck.AnnotationOrdering,
-                ),
         ) {
             // --- Preconditions ---
             assertSoftly {
@@ -233,6 +231,8 @@ class TreasureTokenTest :
             val castActions = actions.actionsList.filter { it.actionType == ActionType.Cast }
             castActions.size shouldBe 1
 
+            val beforeBolt = messageSnapshot()
+
             // --- Cast Lightning Bolt (Treasure provides R via auto-pay) ---
             castSpellByName("Lightning Bolt").shouldBeTrue()
 
@@ -246,44 +246,144 @@ class TreasureTokenTest :
             }
             isGameOver().shouldBeTrue()
 
-            // --- Assert: Sacrifice ZoneTransfer + mana-ability bracket annotations exist ---
-            // Treasure sacrifice fires during bolt resolution (Forge auto-pays mana at resolution
-            // time). The engine-owned terminal cut drains these events into a GSM before game-over output.
-            val allAnnotations =
-                allMessages
-                    .filter { it.hasGameStateMessage() }
-                    .flatMap { it.gameStateMessage.annotationsList }
-
-            // Sacrifice ZoneTransfer must exist (Treasure consumed for mana)
-            val sacrificeTransfer =
-                allAnnotations.filter { ann ->
-                    ann.typeList.any { it.name.startsWith("ZoneTransfer") } &&
-                        ann.detailsList.any { d -> d.key == "category" && "Sacrifice" in d.valueStringList }
+            val castAnnotations = messagesSince(beforeBolt).allAnnotations()
+            val sacrifice =
+                castAnnotations.single {
+                    AnnotationType.ZoneTransfer_af5a in it.typeList && it.detailString("category") == "Sacrifice"
                 }
-            sacrificeTransfer.shouldNotBeEmpty()
-
-            // Mana-ability bracket annotation types must be present
-            // (AbilityInstanceCreated etc. also appear for Forest taps during Innkeeper cast)
-            val types = allAnnotations.flatMap { it.typeList }.toSet()
+            val castAction =
+                castAnnotations.single {
+                    AnnotationType.UserActionTaken in it.typeList && it.detailInt("actionType") == ActionType.Cast.number
+                }
+            val creation =
+                castAnnotations.filter { AnnotationType.AbilityInstanceCreated in it.typeList && it.affectorId == treasureInstanceId }
+            val payments = castAnnotations.filter { AnnotationType.ManaPaid in it.typeList }
+            val manaActivations =
+                castAnnotations.filter {
+                    AnnotationType.UserActionTaken in it.typeList && it.detailInt("actionType") == ActionType.ActivateMana.number
+                }
+            val deletions = castAnnotations.filter { AnnotationType.AbilityInstanceDeleted in it.typeList }
+            val tap = castAnnotations.single { AnnotationType.TappedUntappedPermanent in it.typeList }
             assertSoftly {
-                types shouldContain AnnotationType.AbilityInstanceCreated
-                types shouldContain AnnotationType.TappedUntappedPermanent
-                types shouldContain AnnotationType.ManaPaid
-                types shouldContain AnnotationType.AbilityInstanceDeleted
+                sacrifice.detailInt("zone_src") shouldBe ZoneIds.BATTLEFIELD
+                payments.map { it.affectorId } shouldBe listOf(treasureInstanceId)
+                payments.map { it.affectedIdsList } shouldBe listOf(castAction.affectedIdsList)
+                payments.map { it.detailInt("color") } shouldBe listOf(ManaColor.Red_afc9.number)
+                creation.size shouldBe 1
+                tap.affectedIdsList shouldBe listOf(treasureInstanceId)
+                tap.affectorId shouldBe creation.single().affectedIdsList.single()
+                manaActivations.map { it.affectedIdsList } shouldBe creation.map { it.affectedIdsList }
+                deletions.map { it.affectedIdsList } shouldBe creation.map { it.affectedIdsList }
             }
 
-            // UserActionTaken with actionType=4 (ActivateMana) must exist
-            val manaActivateAnnotations =
-                allAnnotations.filter { ann ->
-                    AnnotationType.UserActionTaken in ann.typeList &&
-                        ann.detailsList.any { d -> d.key == "actionType" && d.getValueInt32(0) == 4 }
+            val contract = ProtocolContract.load(AcceptancePaths.resolve("conformance/contracts/treasure-token-payment.yaml"))
+            contract.verify(allMessages)
+            val payment = payments.single()
+            val duplicatePayment =
+                allMessages.map { message ->
+                    if (payment in message.gameStateMessage.annotationsList) {
+                        message.toBuilder().setGameStateMessage(message.gameStateMessage.toBuilder().addAnnotations(payment)).build()
+                    } else {
+                        message
+                    }
                 }
-            manaActivateAnnotations.shouldNotBeEmpty()
+            val rejected = shouldThrow<AssertionError> { contract.verify(duplicatePayment) }
+            rejected.message.orEmpty() shouldContain "exact count for {type=ManaPaid"
 
             // --- Assert: game over, human wins ---
             assertSoftly {
                 isGameOver().shouldBeTrue()
                 human.hasWon().shouldBeTrue()
+                ai.life shouldBe 0
+            }
+        }
+
+        for ((source, battlefield, residual) in listOf(
+            Triple("Goldspan Treasure", "Goldspan Dragon;T:c_a_treasure_sac", 1),
+            Triple("Black Lotus", "Black Lotus", 2),
+        )) {
+            session(
+                "$source spends residual mana on another Bolt without activating again",
+                fullControl = true,
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=Lightning Bolt;Lightning Bolt
+                    humanbattlefield=$battlefield
+                    humanlibrary=Mountain;Mountain;Mountain
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+            ) {
+                val sourceIid = human.battlefield.iid(if (source == "Goldspan Treasure") "Treasure Token" else source)
+                val firstCast = messageSnapshot()
+                castSpellByName("Lightning Bolt").shouldBeTrue()
+                selectTargets(listOf(OPPONENT_SEAT))
+                passUntilResolved()
+                val firstPayment = messagesSince(firstCast).annotationsOfType(AnnotationType.ManaPaid).single()
+                assertSoftly {
+                    firstPayment.affectorId shouldBe sourceIid
+                    ai.life shouldBe 17
+                    human.manaPool.totalMana() shouldBe residual
+                }
+
+                val beforeSecond = messageSnapshot()
+                castSpellByName("Lightning Bolt").shouldBeTrue()
+                selectTargets(listOf(OPPONENT_SEAT))
+                passUntilResolved()
+                val messages = messagesSince(beforeSecond)
+                assertSoftly {
+                    ai.life shouldBe 14
+                    human.manaPool.totalMana() shouldBe residual - 1
+                    val secondPayment = messages.annotationsOfType(AnnotationType.ManaPaid).single()
+                    secondPayment.affectorId shouldBe sourceIid
+                    secondPayment.affectedIdsList.size shouldBe 1
+                    secondPayment.affectedIdsList shouldNotBe firstPayment.affectedIdsList
+                    secondPayment.detailInt("color") shouldBe ManaColor.Red_afc9.number
+                    messages.annotationsOfType(AnnotationType.AbilityInstanceCreated) shouldBe emptyList()
+                    messages.annotationsOfType(AnnotationType.AbilityInstanceDeleted) shouldBe emptyList()
+                    val manaActivations =
+                        messages
+                            .annotationsOfType(AnnotationType.UserActionTaken)
+                            .count { it.detailInt("actionType") == ActionType.ActivateMana.number }
+                    manaActivations shouldBe 0
+                }
+            }
+        }
+
+        session(
+            "Goldspan Dragon's Treasure spends two units in one activation bracket",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=3
+
+                humanhand=Lightning Strike
+                humanbattlefield=Goldspan Dragon;T:c_a_treasure_sac
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val treasureIid = human.battlefield.iid("Treasure Token")
+            val beforeCast = messageSnapshot()
+            castSpellByName("Lightning Strike").shouldBeTrue()
+            selectTargets(listOf(OPPONENT_SEAT))
+            passUntilResolved()
+
+            val rows = messagesSince(beforeCast).allAnnotations()
+            val payments = rows.filter { AnnotationType.ManaPaid in it.typeList }
+            val created = rows.single { AnnotationType.AbilityInstanceCreated in it.typeList && it.affectorId == treasureIid }
+            val deleted = rows.single { AnnotationType.AbilityInstanceDeleted in it.typeList && it.affectorId == treasureIid }
+            assertSoftly {
+                payments.map { it.affectorId } shouldBe listOf(treasureIid, treasureIid)
+                payments.map { it.detailInt("color") } shouldBe listOf(ManaColor.Red_afc9.number, ManaColor.Red_afc9.number)
+                payments.map { it.detailInt("id") }.distinct().size shouldBe 2
+                deleted.affectedIdsList shouldBe created.affectedIdsList
                 ai.life shouldBe 0
             }
         }
