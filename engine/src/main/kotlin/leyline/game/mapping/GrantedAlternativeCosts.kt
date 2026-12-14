@@ -34,7 +34,8 @@ internal object GrantedAlternativeCosts {
     /** A Forge permission that substitutes life for mana without granting a new casting zone. */
     fun lifeCostGrant(sa: SpellAbility): StaticAbility? {
         val option = sa.mayPlayOption ?: return null
-        val replacesManaWithLife = option.altManaCost?.costParts.orEmpty().any { it is CostPayLife }
+        val alternative = option.altManaCost ?: return null
+        val replacesManaWithLife = alternative.costParts.any { it is CostPayLife }
         return option.ability.takeIf { sa.isSpell && !option.grantsZonePermissions() && replacesManaWithLife }
     }
 
