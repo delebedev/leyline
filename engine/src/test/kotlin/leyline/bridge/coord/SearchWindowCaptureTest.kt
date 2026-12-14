@@ -16,9 +16,12 @@ import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.PromptCandidateRefDto
 import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.ProjectionViewerRole
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import leyline.testkit.hiddenLibraryIdsFor
+import leyline.testkit.libraryDisclosureViolations
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -456,14 +459,11 @@ class SearchWindowCaptureTest :
             effect.hostCard.clearRemembered()
             offered.forEach(effect.hostCard::addRemembered)
             effect.setActivatingPlayer(activator)
-            val offeredIds = offered.map { board.instanceId(it.id) }.toSet()
-            val hiddenIds =
-                board.bridge
-                    .getPlayer(librarySeat)!!
-                    .getZone(ZoneType.Library)
-                    .cards
-                    .map { board.instanceId(it.id) }
-                    .toSet() - offeredIds
+            val grants = offered.mapTo(mutableSetOf()) { ForgeCardId(it.id) }
+            val offeredIds = grants.map { board.instanceId(it.value) }.toSet()
+            val snapshot = GsmSnapshot.capture(board.game, board.bridge, Board.TEST_MATCH_ID, 0)
+            val hiddenForChooser = snapshot.hiddenLibraryIdsFor(SeatId(1), { board.instanceId(it.value) }, grants)
+            val hiddenForOther = snapshot.hiddenLibraryIdsFor(SeatId(2), { board.instanceId(it.value) })
             val failure =
                 java.util.concurrent.atomic
                     .AtomicReference<Throwable>()
@@ -480,26 +480,23 @@ class SearchWindowCaptureTest :
                 Thread.onSpinWait()
             }
             val messages = coordinator.drain(SeatId(1)).flatten()
-            val otherObjects =
-                coordinator
-                    .drain(SeatId(2))
-                    .flatten()
-                    .filter { it.hasGameStateMessage() }
-                    .flatMap { it.gameStateMessage.gameObjectsList }
+            val otherMessages = coordinator.drain(SeatId(2)).flatten()
             val prompt =
                 checkNotNull(messages.singleOrNull { it.hasSelectNReq() || it.hasSearchReq() }) {
                     "No choice prompt: messages=${messages.map { it.type }}, failure=${failure.get()}"
                 }
             val objects = messages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.gameObjectsList }
-            val shown =
-                objects
-                    .filter { it.zoneId == ZoneIds.libraryOf(librarySeat) && it.type == GameObjectType.Card }
-                    .map { it.instanceId }
-                    .toSet()
+            val otherObjects = otherMessages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.gameObjectsList }
+            // protocol: IdentityAndZones.hidden-identity
             assertSoftly {
+                libraryDisclosureViolations(messages, SeatId(1), hiddenForChooser).shouldBeEmpty()
+                libraryDisclosureViolations(otherMessages, SeatId(2), hiddenForOther).shouldBeEmpty()
                 prompt.hasSearchReq() shouldBe false
                 prompt.selectNReq.idsList.toSet() shouldBe offeredIds
-                (shown intersect hiddenIds).shouldBeEmpty()
+                objects
+                    .filter { it.zoneId == ZoneIds.libraryOf(librarySeat) && it.type == GameObjectType.Card && it.grpId != 0 }
+                    .map { it.instanceId }
+                    .toSet() shouldBe offeredIds
                 (objects + otherObjects).filter { it.type == GameObjectType.RevealedCard }.shouldBeEmpty()
             }
             val picks = prompt.selectNReq.idsList.take(pick)

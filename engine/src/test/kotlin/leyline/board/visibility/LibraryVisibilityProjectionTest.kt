@@ -5,6 +5,8 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
@@ -18,6 +20,9 @@ import leyline.game.state.MechanicSourceFacts
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.StateMapperShell
+import leyline.testkit.hiddenLibraryIdsFor
+import leyline.testkit.libraryDisclosureViolations
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
@@ -44,7 +49,14 @@ class LibraryVisibilityProjectionTest :
             }
             val ownerGsm = project(board, snapshot, viewingSeatId = 1)
             val ownerTop = ownerGsm.objectFor(board, top.id)
+            val owner = SeatId(1)
+            val hiddenForOwner = snapshot.hiddenLibraryIdsFor(owner, { board.instanceId(it.value) })
+            val evidence = listOf(GREToClientMessage.newBuilder().setGameStateMessage(ownerGsm).build())
             assertSoftly {
+                hiddenForOwner shouldNotContain board.instanceId(top.id)
+                hiddenForOwner shouldContain board.human.library.iid("Lightning Bolt")
+                libraryDisclosureViolations(evidence, owner, hiddenForOwner).shouldBeEmpty()
+                ownerTop.grpId shouldBe snapshot.objects.getValue(ForgeCardId(top.id)).grpId
                 ownerTop.visibility shouldBe Visibility.Private
                 ownerTop.viewersList shouldBe listOf(1)
                 project(board, snapshot, viewingSeatId = 2)
