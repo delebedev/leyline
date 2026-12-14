@@ -896,7 +896,11 @@ object AnnotationPipeline {
                     .filterIsInstance<GameEvent.CountersChanged>()
                     .filter { CounterTypes.counterTypeId(it.counterType) in PT_COUNTER_TYPES }
                     .map { frameIds.cardIid(it.cardId).value }
-        val exiledCards = snap.zones[ZoneIds.EXILE]?.contents.orEmpty().toSet()
+        val exiledCards =
+            snap.zones[ZoneIds.EXILE]
+                ?.contents
+                .orEmpty()
+                .toSet()
         val mechanicResult =
             MechanicAnnotations.mechanicAnnotations(
                 events,

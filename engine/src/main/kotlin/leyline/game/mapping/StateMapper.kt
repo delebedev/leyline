@@ -491,6 +491,7 @@ object StateMapper {
                 promptFacts = promptFacts,
                 persistentFeedFacts = persistentFeedFacts,
                 references = environment.cardReferences,
+                previousExilePlaySourceIds = persistentState.exilePlaySourceIds,
             )
         val activeHolderRecords = editor.delayedTriggerHolders.toMap()
         val carriedHolders =
@@ -690,6 +691,7 @@ object StateMapper {
                 activeAnnotations = remaining.batch.allAnnotations.associateBy { it.id },
                 nextPersistentId = remaining.batch.nextPersistentId,
                 imprintDisplayIds = remaining.batch.imprintDisplayIds,
+                exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
             )
         editor.transientLinkedFaceFamilyIds =
             transferResult.transientHiddenFamilyIds.mapTo(mutableSetOf(), ::InstanceId)

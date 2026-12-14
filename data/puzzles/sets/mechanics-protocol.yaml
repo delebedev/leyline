@@ -1586,3 +1586,23 @@ scenarios:
           all:
             - zone_contains: { side: opponent, zone: exile, card: Ornithopter }
             - zone_contains: { side: opponent, zone: exile, card: Grizzly Bears }
+  - id: reckless-impulse-permission
+    puzzle: reckless-impulse-permission
+    run: resolve Reckless Impulse and leave its two exiled cards unused
+    expect: Forest is playable from exile during the permission and remains exiled without an offer after it expires
+    steps:
+      - cast: Reckless Impulse
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: Forest }
+            - zone_contains: { side: ours, zone: exile, card: Shock }
+            - action: { type: play_land, card: Forest }
+      - pass_until:
+          zone_contains: { side: ours, zone: hand, card: Island }
+          max_passes: 40
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: Forest }
+            - zone_contains: { side: ours, zone: exile, card: Shock }
+            - action_not_available: { type: play_land, card: Forest }

@@ -157,7 +157,7 @@ Rows are grouped by family and sorted by entity name.
 | [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `compat-only` |
 | [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `compat-only` |
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
-| [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `QualificationKind`, `QualificationType` | `partial` |
+| [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
 | [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
@@ -1587,15 +1587,15 @@ seat and state without a response ID.
 
 #### Qualification
 
-- **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and adventure casting
-  - Contract: rows publish every qualifying predicate, including doesn't
-    untap, can't be countered, cost changes, cast permissions granted by
-    other cards and player-scoped predicates, with `parent_grpid` and the
-    duration keys where they apply.
-  - Leyline: emits `QualificationType` `30`, `31`, `32` and `40`, and `47`
-    only for an adventure card in exile. It never writes `parent_grpid` or a
-    duration key.
-  - Owner: `PersistentFeedBuilder`, `QualificationType`
+- **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and supported exile play permissions
+  - Leyline: publishes `QualificationType` `30`, `31`, `32` and `40`, and
+    `47` for Adventure and visible exiled cards covered by a spell-created
+    play permission with resolvable source identities.
+  - Owner: `PersistentFeedBuilder`, `QualificationType`, `ExilePlayPermissionProjection`
+- **`absent`** — [Lifecycle](annotations/Qualification.md#lifecycle), expiry warning
+  - Leyline: the grant row remains until Forge's permission ends and then
+    retires. The row carries no `durationWarning` update.
+  - Owner: `ExilePlayPermissionProjection`
 
 #### ReplacementEffect
 

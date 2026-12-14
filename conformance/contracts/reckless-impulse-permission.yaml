@@ -1,0 +1,70 @@
+# protocol: Qualification.exile-play-permission, Qualification.exile-play-spell-source
+name: Reckless Impulse grants and retires each exile play permission
+scenario: {suite: mechanics-protocol, id: reckless-impulse-permission}
+frames:
+  - id: granting-spell
+    events:
+      - id: spell
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+  - id: granted
+    events:
+      - id: first-exile
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [Exile]}}
+        fields: {details.zone_dest: [29]}
+      - id: second-exile
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [Exile]}}
+        fields: {details.zone_dest: [29]}
+      - id: first-permission
+        type: Qualification
+        lane: persistent
+        op: create
+        where: {fields: {details.QualificationType: [47]}}
+        keys: [QualificationType, QualificationSubtype, SourceParent, grpid, parent_grpid]
+        fields: {details.QualificationType: [47], details.QualificationSubtype: [0]}
+        present: ["details.grpid[0]"]
+        equals:
+          affectorId: spell.affectorId
+          affectedIds: first-exile.affectedIds
+          "details.SourceParent[0]": spell.affectorId
+          "details.parent_grpid[0]": spell.raw.grpId
+      - id: second-permission
+        type: Qualification
+        lane: persistent
+        op: create
+        where: {fields: {details.QualificationType: [47]}}
+        keys: [QualificationType, QualificationSubtype, SourceParent, grpid, parent_grpid]
+        fields: {details.QualificationType: [47], details.QualificationSubtype: [0]}
+        equals:
+          affectorId: spell.affectorId
+          affectedIds: second-exile.affectedIds
+          "details.SourceParent[0]": spell.affectorId
+          "details.parent_grpid[0]": spell.raw.grpId
+          details.grpid: first-permission.details.grpid
+  - id: expired
+    events:
+      - id: first-retired
+        type: Qualification
+        lane: persistent
+        op: delete
+        sameRow: first-permission
+      - id: second-retired
+        type: Qualification
+        lane: persistent
+        op: delete
+        sameRow: second-permission
+windows:
+  - id: first-permission-stays-until-expiry
+    holds: first-permission
+    until: first-retired
+  - id: second-permission-stays-until-expiry
+    holds: second-permission
+    until: second-retired
+counts:
+  - match: {type: Qualification, lane: persistent, op: create, fields: {details.QualificationType: [47]}}
+    exactly: 2

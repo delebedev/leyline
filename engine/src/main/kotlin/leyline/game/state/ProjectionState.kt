@@ -72,6 +72,7 @@ data class ProjectionState(
                 persistentAnnotations =
                     persistentAnnotations.copy(
                         activeAnnotations = persistentAnnotations.activeAnnotations.toMap(),
+                        exilePlaySourceIds = persistentAnnotations.exilePlaySourceIds.toMap(),
                     ),
                 delayedTriggerHolders = delayedTriggerHolders.toMap(),
                 transientLinkedFaceFamilyIds = transientLinkedFaceFamilyIds.toSet(),
