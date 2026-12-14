@@ -11,6 +11,7 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.event.ZoneMove
+import leyline.game.event.ZoneMovePublicFace
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.InstanceIdRegistry
 import leyline.game.state.ZoneHandoff
@@ -125,8 +126,8 @@ data class TransferResult(
     val idReallocations: List<InstanceIdRegistry.IdReallocation> = emptyList(),
     /** Degraded transfers with no matching ordered Forge zone operation. */
     val snapshotFallbacks: List<SnapshotTransferFallback> = emptyList(),
-    /** Linked-face family objects exposed only for the transfer into a hidden zone. */
-    val transientHiddenFamilyIds: Set<Int> = emptySet(),
+    /** Temporary headers and linked faces exposed only for this transfer frame. */
+    val transientTransferObjectIds: Set<Int> = emptySet(),
 )
 
 internal data class ZoneTransferContext(
@@ -205,9 +206,16 @@ object ZoneTransferDetector {
         val patchedZones = projection.zones
         val transfers = mutableListOf<AppliedTransfer>()
         val snapshotFallbacks = mutableListOf<SnapshotTransferFallback>()
+        val chains = publicTransferChains(projection, context, ledgerIntents, events)
+        val chainMoves = chains.flatten()
+        val chainIntents = chainMoves.associate { (transfer, intent) -> transfer.newId to intent }
+        val moveOrders = chainMoves.associate { (transfer, intent) -> transfer.newId to intent.move.order }.toMutableMap()
+        val chainIds = chainMoves.mapTo(mutableSetOf()) { it.first.newId }
+        transfers.addAll(chainMoves.map { it.first })
 
         for (i in patchedObjects.indices) {
             val obj = patchedObjects[i]
+            if (obj.instanceId in chainIds) continue
             val prevZone = previousZones[obj.instanceId]?.let(::logicalZone)
             if (prevZone != null && prevZone != logicalZone(obj.zoneId)) {
                 // A reveal follows the underlying card's zone. Its view never moves a card
@@ -307,6 +315,7 @@ object ZoneTransferDetector {
                     }
                 val origId = handoff.realloc.old.value
                 val newId = handoff.realloc.new.value
+                ledgerIntent?.let { moveOrders[newId] = it.move.order }
                 log.debug("zone transfer: iid {} → {} category={}", origId, newId, category)
                 projection.apply(handoff, objectIndex = i)
                 // Resolve affectorId: the ability instance that caused this transfer.
@@ -318,56 +327,7 @@ object ZoneTransferDetector {
                     if (category == TransferCategory.Warp || events.any { it is GameEvent.CompanionToHand && it.cardId == forgeCardId }) {
                         origId
                     } else if (ledgerIntent?.sourceCardId != null) {
-                        val sourceCardId = ledgerIntent.sourceCardId
-                        val intentAbilityIds =
-                            setOf(
-                                ledgerIntent.sourceAbilityForgeId,
-                                ledgerIntent.rootAbilityForgeId,
-                                ledgerIntent.stackAbilityForgeId,
-                            ) - 0
-                        val lifecycleAbilities =
-                            events.mapNotNull { event ->
-                                when (event) {
-                                    is GameEvent.SpellCast ->
-                                        event
-                                            .takeIf {
-                                                event.cardId == sourceCardId && (event.isAbility || event.isTrigger)
-                                            }?.let {
-                                                Triple(it.abilityForgeId, it.rootAbilityForgeId, it.stackAbilityForgeId)
-                                            }
-
-                                    is GameEvent.SpellResolved ->
-                                        event
-                                            .takeIf {
-                                                event.cardId == sourceCardId && (event.isAbility || event.isTrigger)
-                                            }?.let {
-                                                Triple(it.abilityForgeId, it.rootAbilityForgeId, it.stackAbilityForgeId)
-                                            }
-
-                                    else -> null
-                                }
-                            }
-                        val stackAbilityForgeId =
-                            lifecycleAbilities
-                                .firstOrNull { (abilityId, rootId, stackId) ->
-                                    intentAbilityIds.any { it == abilityId || it == rootId || it == stackId }
-                                }?.first
-                        val sourceIdentity =
-                            if (stackAbilityForgeId != null) {
-                                StackAbilityKey.FromAbility(stackAbilityForgeId)
-                            } else {
-                                sourceCardId
-                            }
-                        if (sourceIdentity == sourceCardId) {
-                            previousZones.entries
-                                .firstOrNull { (iid, zone) ->
-                                    zone == ZoneIds.STACK &&
-                                        forgeIdLookup(InstanceId(iid)) == sourceCardId
-                                }?.key
-                                ?: idLookup(sourceIdentity).value
-                        } else {
-                            idLookup(sourceIdentity).value
-                        }
+                        moveAffectorId(ledgerIntent, events, context)
                     } else if (forgeCardId != null && events.isNotEmpty()) {
                         val sourceCardId = TransferCategoryResolver.affectorSourceFromEvents(forgeCardId, events)
                         if (sourceCardId != null) {
@@ -518,6 +478,7 @@ object ZoneTransferDetector {
             idAllocator,
             grpIdResolver,
             pendingSpellResolutionLookup,
+            moveOrders,
         )
 
         // Post-pass: detect triggered ability lifecycle on the stack.
@@ -579,15 +540,209 @@ object ZoneTransferDetector {
             }
         }
 
+        val orderedTransfers =
+            if (chains.isEmpty()) {
+                transfers
+            } else {
+                orderChainedTransfers(transfers, chainIntents, moveOrders, events, context)
+            }
         return TransferResult(
-            transfers,
+            orderedTransfers,
             patchedObjects,
             patchedZones,
             projection.lifecycle(),
             stackAbilityAppearances = appearances,
             stackAbilityDisappearances = disappearances,
             snapshotFallbacks = snapshotFallbacks,
+            transientTransferObjectIds = chains.mapTo(mutableSetOf()) { it.first().first.newId },
         )
+    }
+
+    /** Preserve a complete two-hop path through an observed public face. */
+    private fun publicTransferChains(
+        projection: ZoneHandoffProjection,
+        context: ZoneTransferContext,
+        intents: List<ZoneMoveIntent>,
+        events: List<GameEvent>,
+    ): List<List<Pair<AppliedTransfer, ZoneMoveIntent>>> {
+        val candidates = intents.groupBy { it.move.cardId }.values.filter { it.size == 2 && it.first().move.publicFace != null }
+        if (candidates.isEmpty()) return emptyList()
+        // Damage rows identify a Forge card, without identifying which of its same-frame lifetimes dealt or took damage.
+        val damageParticipants =
+            buildSet {
+                events.filterIsInstance<GameEvent.DamageDealtToCard>().forEach {
+                    add(it.sourceCardId)
+                    add(it.targetCardId)
+                }
+                events.filterIsInstance<GameEvent.DamageDealtToPlayer>().forEach { add(it.sourceCardId) }
+            }
+        val objectIndices = projection.objects.withIndex().associate { (index, obj) -> obj.instanceId to index }
+        val destinations =
+            projection.zones
+                .filter { it.zoneId != ZoneIds.LIMBO }
+                .flatMap { zone ->
+                    zone.objectInstanceIdsList.mapNotNull { iid ->
+                        (context.keyLookup(InstanceId(iid)) as? ForgeCardId)?.let {
+                            it to
+                                (iid to zone.zoneId)
+                        }
+                    }
+                }.toMap()
+        return candidates.mapNotNull { (first, second) ->
+            val cardId = first.move.cardId
+            if (cardId in damageParticipants) return@mapNotNull null
+            val (iid, destination) = destinations[cardId] ?: return@mapNotNull null
+            val source = context.previousZones[iid] ?: return@mapNotNull null
+            val middle = first.move.to.protocolZone(first.move.toSeat) ?: return@mapNotNull null
+            val face = first.move.publicFace ?: return@mapNotNull null
+            if (source == middle || middle == destination) return@mapNotNull null
+            val exactPath =
+                first.move.order < second.move.order &&
+                    first.move.from.protocolZone(first.move.fromSeat) == source &&
+                    second.move.from.protocolZone(second.move.fromSeat) == middle &&
+                    second.move.to.protocolZone(second.move.toSeat) == destination
+            // Stack casts and resolutions have dedicated projection paths.
+            if (!exactPath || ZoneIds.STACK in listOf(source, middle, destination)) return@mapNotNull null
+
+            val index = objectIndices[iid]
+            if (index != null && projection.objects[index].zoneId != destination) return@mapNotNull null
+            val landPlayed = events.filterIsInstance<GameEvent.LandPlayed>().firstOrNull { it.cardId == cardId }
+            val handoffs = listOf(middle, destination).map { ZoneHandoff.fromRealloc(context.idAllocator(cardId), it) }
+            projection.applyChain(handoffs, objectIndex = index)
+            projection.objects.add(
+                intermediateObject(
+                    handoffs
+                        .first()
+                        .realloc.new.value,
+                    face,
+                ),
+            )
+            listOf(first, second).zip(handoffs).map { (intent, handoff) ->
+                val play = landPlayed.takeIf { intent.category == TransferCategory.PlayLand }
+                AppliedTransfer(
+                    origId = handoff.realloc.old.value,
+                    newId = handoff.realloc.new.value,
+                    category = intent.category,
+                    srcZoneId = if (intent == first) source else middle,
+                    destZoneId = handoff.zoneAssignment.second,
+                    forgeCardId = cardId,
+                    grpId = face.grpId.value,
+                    ownerSeatId = face.ownerSeat.value,
+                    colorOrdinals = play?.colorOrdinals.orEmpty(),
+                    isMdfcLandPlay = play?.isMdfc == true,
+                    landPlaySeat = play?.seatId,
+                ) to intent
+            }
+        }
+    }
+
+    private fun intermediateObject(
+        iid: Int,
+        face: ZoneMovePublicFace,
+    ): GameObjectInfo =
+        GameObjectInfo
+            .newBuilder()
+            .setInstanceId(iid)
+            .setType(GameObjectType.Card)
+            .setZoneId(ZoneIds.LIMBO)
+            .setGrpId(face.grpId.value)
+            .setOverlayGrpId(face.grpId.value)
+            .setOwnerSeatId(face.ownerSeat.value)
+            .setControllerSeatId(face.controllerSeat.value)
+            .setVisibility(Visibility.Public)
+            .build()
+
+    private fun orderChainedTransfers(
+        transfers: List<AppliedTransfer>,
+        chainIntents: Map<Int, ZoneMoveIntent>,
+        moveOrders: Map<Int, Int>,
+        events: List<GameEvent>,
+        context: ZoneTransferContext,
+    ): List<AppliedTransfer> {
+        val castIids =
+            transfers
+                .filter { it.category == TransferCategory.CastSpell }
+                .mapNotNull { t ->
+                    t.forgeCardId?.let { it to t.newId }
+                }.toMap()
+        val ordered = transfers.filter { it.newId in moveOrders }.sortedBy { moveOrders.getValue(it.newId) }.iterator()
+        return transfers.map { original ->
+            val transfer = if (original.newId in moveOrders) ordered.next() else original
+            val intent = chainIntents[transfer.newId] ?: return@map transfer
+            transfer.copy(affectorId = moveAffectorId(intent, events, context, castIids))
+        }
+    }
+
+    private fun Zone.protocolZone(seat: SeatId?): Int? =
+        when (this) {
+            Zone.Hand -> seat?.let(ZoneIds::handOf)
+            Zone.Library -> seat?.let(ZoneIds::libraryOf)
+            Zone.Graveyard -> seat?.let(ZoneIds::graveyardOf)
+            Zone.Battlefield -> ZoneIds.BATTLEFIELD
+            Zone.Exile -> ZoneIds.EXILE
+            Zone.Stack -> ZoneIds.STACK
+            Zone.Command -> ZoneIds.COMMAND
+            Zone.Sideboard -> seat?.let(ZoneIds::sideboardOf)
+            Zone.Other -> null
+        }
+
+    private fun moveAffectorId(
+        ledgerIntent: ZoneMoveIntent,
+        events: List<GameEvent>,
+        context: ZoneTransferContext,
+        castIids: Map<ForgeCardId, Int> = emptyMap(),
+    ): Int {
+        val sourceCardId = ledgerIntent.sourceCardId ?: return 0
+        val intentAbilityIds =
+            setOf(
+                ledgerIntent.sourceAbilityForgeId,
+                ledgerIntent.rootAbilityForgeId,
+                ledgerIntent.stackAbilityForgeId,
+            ) - 0
+        val lifecycleAbilities =
+            events.mapNotNull { event ->
+                when (event) {
+                    is GameEvent.SpellCast ->
+                        event
+                            .takeIf {
+                                event.cardId == sourceCardId && (event.isAbility || event.isTrigger)
+                            }?.let {
+                                Triple(it.abilityForgeId, it.rootAbilityForgeId, it.stackAbilityForgeId)
+                            }
+
+                    is GameEvent.SpellResolved ->
+                        event
+                            .takeIf {
+                                event.cardId == sourceCardId && (event.isAbility || event.isTrigger)
+                            }?.let {
+                                Triple(it.abilityForgeId, it.rootAbilityForgeId, it.stackAbilityForgeId)
+                            }
+
+                    else -> null
+                }
+            }
+        val stackAbilityForgeId =
+            lifecycleAbilities
+                .firstOrNull { (abilityId, rootId, stackId) ->
+                    intentAbilityIds.any { it == abilityId || it == rootId || it == stackId }
+                }?.first
+        val sourceIdentity =
+            if (stackAbilityForgeId != null) {
+                StackAbilityKey.FromAbility(stackAbilityForgeId)
+            } else {
+                sourceCardId
+            }
+        return if (sourceIdentity == sourceCardId) {
+            context.previousZones.entries
+                .firstOrNull { (iid, zone) ->
+                    zone == ZoneIds.STACK &&
+                        context.keyLookup(InstanceId(iid)) == sourceCardId
+                }?.key
+                ?: castIids[sourceCardId]
+                ?: context.idLookup(sourceIdentity).value
+        } else {
+            context.idLookup(sourceIdentity).value
+        }
     }
 
     private fun detectEventOnlyParadigmCopyCasts(
@@ -968,6 +1123,7 @@ object ZoneTransferDetector {
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
         grpIdResolver: (ForgeCardId) -> GrpId,
         pendingSpellResolutionLookup: (ForgeCardId) -> GameEvent.SpellResolved?,
+        moveOrders: MutableMap<Int, Int>,
     ) {
         val patchedZones = projection.zones
         val currentZoneById =
@@ -1053,6 +1209,7 @@ object ZoneTransferDetector {
                 }
             val origId = handoff.realloc.old.value
             val newId = handoff.realloc.new.value
+            ledgerIntent?.let { moveOrders[newId] = it.move.order }
 
             projection.apply(handoff)
             transfers.add(

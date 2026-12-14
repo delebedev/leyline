@@ -1594,7 +1594,7 @@ scenarios:
       - pass_until: { prompt: DeclareAttackersReq, max_passes: 10 }
       - attack_all: {}
       - pass_until: { prompt: SelectTargetsReq, max_passes: 10 }
-      - target: { side: opponent, zone: battlefield, card: Ornithopter }
+      - targets: [{ side: opponent, zone: battlefield, card: Ornithopter }]
       - pass_until:
           zone_contains: { side: opponent, zone: exile, card: Ornithopter }
           max_passes: 10

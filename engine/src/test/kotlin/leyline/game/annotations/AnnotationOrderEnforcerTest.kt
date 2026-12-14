@@ -123,6 +123,16 @@ class AnnotationOrderEnforcerTest :
                 )
         }
 
+        test("a second rename waits for the transfer into a public intermediate zone") {
+            val firstRename = AnnotationBuilder.objectIdChanged(100.iid, 101.iid)
+            val secondRename = AnnotationBuilder.objectIdChanged(101.iid, 102.iid)
+            val firstTransfer = AnnotationBuilder.zoneTransfer(101.iid, ZoneIds.P2_LIBRARY, ZoneIds.P2_GRAVEYARD, "Mill")
+            val secondTransfer = AnnotationBuilder.zoneTransfer(102.iid, ZoneIds.P2_GRAVEYARD, ZoneIds.P2_HAND, "Return")
+
+            AnnotationOrderEnforcer.enforce(listOf(firstRename, secondRename, secondTransfer, firstTransfer)) shouldBe
+                listOf(firstRename, firstTransfer, secondRename, secondTransfer)
+        }
+
         test("reorders when ZoneTransfer precedes ObjectIdChanged") {
             val oic = AnnotationBuilder.objectIdChanged(origId = 100.iid, newId = 200.iid)
             val zt =

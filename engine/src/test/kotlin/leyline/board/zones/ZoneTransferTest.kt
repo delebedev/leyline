@@ -10,9 +10,13 @@ import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.StackAbilityKey
+import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
 import leyline.game.seedDiffBaseline
 import leyline.testkit.BoardTest
@@ -25,6 +29,8 @@ import leyline.testkit.hasEnteredZoneThisTurn
 import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CounterType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 /**
  * Zone transfer subsystem tests — every zone pair the Arena client expects.
@@ -37,6 +43,120 @@ import wotc.mtgo.gre.external.messaging.Messages.CounterType
  */
 class ZoneTransferTest :
     BoardTest({
+
+        test("an opponent's land play followed by a sacrifice keeps both transfers") {
+            val board = startWithBoard { _, _, _ -> }
+            val forest = board.addCard("Forest", board.ai, ZoneType.Hand)
+            val harrow = board.addCard("Harrow", board.ai, ZoneType.Hand)
+            val original = board.instanceId(forest.id)
+            val source = board.instanceId(harrow.id)
+            val payment = harrow.firstSpellAbility.also { it.activatingPlayer = board.ai }
+            val gsm =
+                board.snapshotDiff {
+                    val land = board.ai.playLand(forest, null)
+                    board.game.fireEvent(forge.game.event.GameEventCardSacrificed(land, payment, null))
+                    board.game.action.moveToGraveyard(land, payment)
+                }
+
+            val ids =
+                gsm.assertPublicTransferChain(
+                    original,
+                    ZoneIds.P2_HAND,
+                    ZoneIds.BATTLEFIELD,
+                    ZoneIds.P2_GRAVEYARD,
+                    "PlayLand",
+                    "Sacrifice",
+                )
+            assertSoftly {
+                gsm.gameObjectsList.single { it.instanceId == ids.first }.grpId shouldBe
+                    board.bridge.cardRepository.findGrpIdByName("Forest")
+                gsm.gameObjectsList.single { it.instanceId == ids.second }.zoneId shouldBe ZoneIds.P2_GRAVEYARD
+                gsm.annotationsList
+                    .single {
+                        AnnotationType.ZoneTransfer_af5a in it.typeList && ids.second in it.affectedIdsList
+                    }.affectorId shouldBe
+                    source
+            }
+        }
+
+        test("mill followed by an opponent taking a land publishes the graveyard face only") {
+            val board = startWithBoard { _, _, _ -> }
+            val farmer = board.addCard("Eccentric Farmer", board.ai, ZoneType.Battlefield)
+            val forest = board.addCard("Forest", board.ai, ZoneType.Library)
+            val other = board.addCard("Grizzly Bears", board.ai, ZoneType.Library)
+            val directDraw = board.addCard("Island", board.ai, ZoneType.Library)
+            val original = board.instanceId(forest.id)
+            val source = board.instanceId(farmer.id)
+            val drawOriginal = board.instanceId(directDraw.id)
+            val gsm =
+                board.snapshotDiff {
+                    val effect =
+                        farmer.triggers
+                            .single()
+                            .overridingAbility
+                            .also { it.activatingPlayer = board.ai }
+                    val land = board.game.action.moveToGraveyard(forest, effect)
+                    board.game.action.moveToGraveyard(other, effect)
+                    board.game.action.moveToHand(land, effect.subAbility)
+                    board.game.action.moveToHand(directDraw, null)
+                }
+
+            val (publicId, hiddenId) =
+                gsm.assertPublicTransferChain(original, ZoneIds.P2_LIBRARY, ZoneIds.P2_GRAVEYARD, ZoneIds.P2_HAND, "Mill", "Return")
+            assertSoftly {
+                gsm.gameObjectsList.single { it.instanceId == publicId }.grpId shouldBe
+                    board.bridge.cardRepository.findGrpIdByName("Forest")
+                val transfers = gsm.annotationsList.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }
+                transfers.filter { it.affectedIdsList.single() in setOf(publicId, hiddenId) }.map { it.affectorId } shouldBe
+                    listOf(source, source)
+                val otherMill = transfers.single { board.instanceId(other.id) in it.affectedIdsList }
+                val returned = transfers.single { hiddenId in it.affectedIdsList }
+                transfers.indexOf(otherMill) shouldBeLessThan transfers.indexOf(returned)
+                val hand = gsm.zonesList.single { it.zoneId == ZoneIds.P2_HAND }
+                hand.objectInstanceIdsList shouldContain hiddenId
+                gsm.gameObjectsList.none { it.instanceId == hiddenId && it.grpId != 0 }.shouldBeTrue()
+                val draw =
+                    gsm.annotationsList.single {
+                        AnnotationType.ObjectIdChanged in it.typeList && drawOriginal in it.affectedIdsList
+                    }
+                gsm.gameObjectsList.none { it.instanceId == draw.detailInt(DetailKeys.NEW_ID) && it.grpId != 0 }.shouldBeTrue()
+
+                board.stateOnlyDiff().diffDeletedInstanceIdsList shouldContain publicId
+            }
+        }
+
+        test("concealing an exiled card after its move event does not disclose an intermediate face") {
+            val board = startWithBoard { _, _, _ -> }
+            val island = board.addCard("Island", board.ai, ZoneType.Library)
+            val original = board.instanceId(island.id)
+            val gsm =
+                board.snapshotDiff {
+                    val exiled = board.game.action.exile(island, null, AbilityKey.newMap())
+                    exiled.turnFaceDown(true)
+                    board.game.action.moveToHand(exiled, null)
+                }
+
+            val rename = gsm.annotationsList.single { AnnotationType.ObjectIdChanged in it.typeList && original in it.affectedIdsList }
+            val final = rename.detailInt(DetailKeys.NEW_ID)
+            gsm.findZoneTransfer(final)?.zoneDest shouldBe ZoneIds.P2_HAND
+            gsm.gameObjectsList.none { it.grpId == board.bridge.cardRepository.findGrpIdByName("Island") }.shouldBeTrue()
+        }
+
+        test("damage to a permanent that leaves and returns keeps the previously published target") {
+            val board = startWithBoard { _, _, _ -> }
+            val victim = board.addCard("Grizzly Bears", board.ai, ZoneType.Battlefield)
+            val attacker = board.addCard("Runeclaw Bear", board.human, ZoneType.Battlefield)
+            val original = board.instanceId(victim.id)
+            val gsm =
+                board.snapshotDiff {
+                    board.game.fireEvent(
+                        GameEventCardDamaged(CardView.get(victim), CardView.get(attacker), 2, GameEventCardDamaged.DamageType.Normal, true),
+                    )
+                    moveToBattlefield(board.game.action.moveToGraveyard(victim, null), board.game)
+                }
+
+            gsm.annotation(AnnotationType.DamageDealt_af5a).affectedIdsList shouldBe listOf(original)
+        }
 
         // ===================================================================
         // Battlefield exits
@@ -475,3 +595,46 @@ class ZoneTransferTest :
             }
         }
     })
+
+// protocol: ZoneTransfer.single-object ZoneTransfer.post-transfer-id ObjectIdChanged.precedes-transfer ObjectIdChanged.limbo
+private fun GameStateMessage.assertPublicTransferChain(
+    original: Int,
+    source: Int,
+    middle: Int,
+    destination: Int,
+    firstCategory: String,
+    secondCategory: String,
+): Pair<Int, Int> {
+    val changes = annotationsList.filter { AnnotationType.ObjectIdChanged in it.typeList }
+    val firstRename = changes.single { it.detailInt(DetailKeys.ORIG_ID) == original }
+    val intermediate = firstRename.detailInt(DetailKeys.NEW_ID)
+    val secondRename = changes.single { it.detailInt(DetailKeys.ORIG_ID) == intermediate }
+    val final = secondRename.detailInt(DetailKeys.NEW_ID)
+    setOf(original, intermediate, final).size shouldBe 3
+    val transfers = annotationsList.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }
+    val firstTransfer = transfers.single { it.affectedIdsList == listOf(intermediate) }
+    val secondTransfer = transfers.single { it.affectedIdsList == listOf(final) }
+    val ordered = listOf(firstRename, firstTransfer, secondRename, secondTransfer).map(annotationsList::indexOf)
+    ordered shouldBe ordered.sorted()
+    assertSoftly {
+        with(checkNotNull(findZoneTransfer(intermediate))) {
+            zoneSrc shouldBe source
+            zoneDest shouldBe middle
+            category shouldBe firstCategory
+        }
+        with(checkNotNull(findZoneTransfer(final))) {
+            zoneSrc shouldBe middle
+            zoneDest shouldBe destination
+            category shouldBe secondCategory
+        }
+        val header = gameObjectsList.single { it.instanceId == intermediate }
+        header.zoneId shouldBe ZoneIds.LIMBO
+        header.visibility shouldBe Visibility.Public
+        val zoneIds = zonesList.single { it.zoneId == ZoneIds.LIMBO }.objectInstanceIdsList
+        zoneIds shouldContain original
+        zoneIds shouldContain intermediate
+        zoneIds shouldNotContain final
+        zonesList.none { it.zoneId != ZoneIds.LIMBO && intermediate in it.objectInstanceIdsList }.shouldBeTrue()
+    }
+    return intermediate to final
+}

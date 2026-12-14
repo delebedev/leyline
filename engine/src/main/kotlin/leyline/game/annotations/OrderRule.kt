@@ -55,10 +55,14 @@ data object ObjectIdChangedFirstRule : OrderRule {
 
     override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> {
         val newIdToOicIndex = mutableMapOf<Int, Int>()
+        val transferById = mutableMapOf<Int, Int>()
         for ((i, ann) in annotations.withIndex()) {
             if (AnnotationType.ObjectIdChanged in ann.typeList) {
                 val newId = ann.detailInt(DetailKeys.NEW_ID)
                 if (newId != 0) newIdToOicIndex[newId] = i
+            }
+            if (AnnotationType.ZoneTransfer_af5a in ann.typeList) {
+                ann.affectedIdsList.singleOrNull()?.let { transferById[it] = i }
             }
         }
         if (newIdToOicIndex.isEmpty()) return emptyList()
@@ -69,6 +73,18 @@ data object ObjectIdChangedFirstRule : OrderRule {
             for (refId in referencedIds(ann)) {
                 val oicIndex = newIdToOicIndex[refId] ?: continue
                 edges.add(oicIndex to i) // OIC must come before this annotation
+            }
+        }
+        // The arrival must play before the rename that retires its intermediate identity.
+        for ((newId, renameIndex) in newIdToOicIndex) {
+            val original = annotations[renameIndex].detailInt(DetailKeys.ORIG_ID)
+            if (original !in newIdToOicIndex) continue
+            val arrivalIndex = transferById[original] ?: continue
+            val departureIndex = transferById[newId] ?: continue
+            val middle = annotations[arrivalIndex].detailInt(DetailKeys.ZONE_DEST)
+            val publicMiddle = middle == ZoneIds.BATTLEFIELD || middle == ZoneIds.P1_GRAVEYARD || middle == ZoneIds.P2_GRAVEYARD
+            if (publicMiddle && annotations[departureIndex].detailInt(DetailKeys.ZONE_SRC) == middle) {
+                edges.add(arrivalIndex to renameIndex)
             }
         }
         return edges

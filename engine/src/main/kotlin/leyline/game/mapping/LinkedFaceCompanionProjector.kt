@@ -56,7 +56,7 @@ object LinkedFaceCompanionProjector {
             }
         return transferResult.copy(
             patchedObjects = parents + companions,
-            transientHiddenFamilyIds = transientHiddenFamilyIds,
+            transientTransferObjectIds = transferResult.transientTransferObjectIds + transientHiddenFamilyIds,
         )
     }
 

@@ -82,6 +82,7 @@ object ZoneMoveLedger {
                 move.to == Zone.Battlefield -> TransferCategory.Put
             events.any { it is GameEvent.LandPlayed && it.cardId == cardId } &&
                 move.to == Zone.Battlefield -> TransferCategory.PlayLand
+            move.from == Zone.Hand && move.to == Zone.Battlefield && move.cause != null -> TransferCategory.Put
             move.to == Zone.Stack && cast?.isAbility != true -> TransferCategory.CastSpell
             move.from == Zone.Stack && resolved?.hasFizzled == true -> TransferCategory.Countered
             move.from == Zone.Battlefield &&

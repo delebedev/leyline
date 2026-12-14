@@ -1,0 +1,19 @@
+[metadata]
+Name:Opponent Harrow Land Sacrifice
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:The opponent plays Forest and sacrifices it to cast Harrow.
+
+[state]
+ActivePlayer=AI
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Plains
+humanbattlefield=Plains
+humanlibrary=Plains;Plains;Plains;Plains
+aihand=Harrow;Forest
+aibattlefield=Breeding Pool;Overgrown Tomb
+ailibrary=Forest;Mountain;Island;Swamp;Plains;Forest;Forest;Forest

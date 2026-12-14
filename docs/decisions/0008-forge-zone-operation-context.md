@@ -206,6 +206,17 @@ paths. Search-to-hand prompt correlation and the migration switch have been
 removed. `TransferCategoryResolver` is invoked only when no authoritative move
 intent matches the snapshot transfer.
 
+Leyline records the public face when a card arrives face up on the battlefield
+or in a graveyard. When two moves of that card join at this zone and
+match the prior and final projected zones, the detector emits both moves in
+ledger order. It projects the intermediate face under its own Limbo ID for
+one update, and uses the final snapshot for final zone membership and
+visibility. Stack moves and battlefield-to-exile-to-battlefield round trips
+retain their existing lifecycle paths. Exile visibility can be set after the
+move event, so that event alone cannot authorize an intermediate exile face.
+Cards that deal or take damage in the same update retain the existing damage
+projection until the damage fact identifies the correct lifetime.
+
 ## Alternatives Considered
 
 - **Store `SpellAbility` on the event** — rejected: mutable engine objects are
@@ -217,3 +228,5 @@ intent matches the snapshot transfer.
   existing lifecycle facts without evidence of an irreducible new dimension.
 - **Keep snapshots as the primary transfer source** — rejected: final state
   cannot represent ordered intermediate moves.
+- **Reuse the final face to show an intermediate object** — rejected: the
+  final object can have a different face or be visible only to its owner.

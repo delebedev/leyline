@@ -1,5 +1,6 @@
 package leyline.game.event
 
+import forge.card.CardStateName
 import forge.card.MagicColor
 import forge.game.ability.AbilityKey
 import forge.game.card.CardView
@@ -17,12 +18,17 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.bootstrap.ForgeGames
+import leyline.bridge.buildMdfcBackLandAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.game.data.CardRepository
 import leyline.game.event.DestructionCause
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.state.GameBridge
 import leyline.testkit.BoardTest
+import leyline.testkit.TestCardRegistry
 import leyline.testkit.aiPlayer
 import leyline.testkit.humanPlayer
 
@@ -420,6 +426,34 @@ class GameEventCollectorTest :
                     listOf(ForgeCardId(source.id), ForgeCardId(source.id))
                 moves.map { it.cause?.abilityForgeId } shouldContainExactly listOf(cause.id, cause.id)
             }
+        }
+
+        test("a land played on its back face records that face even when only the primary face has a primary lookup") {
+            val landName = "Bala Ged Sanctuary"
+            val repo =
+                object : CardRepository by TestCardRegistry.repo {
+                    override fun findGrpIdByName(name: String): Int? =
+                        TestCardRegistry.repo.findGrpIdByName(name).takeUnless { name == landName }
+                }
+            val bridge = GameBridge(cardRepository = repo)
+            useBridge(bridge)
+            val game = ForgeGames.createGame()
+            bridge.wrapGame(game)
+            val card = addCard("Bala Ged Recovery", game.aiPlayer, ZoneType.Hand)
+            val play = checkNotNull(buildMdfcBackLandAbility(card)).also { it.activatingPlayer = game.aiPlayer }
+            val expected = checkNotNull(repo.findGrpIdByNameAnyFace(landName))
+
+            card.changeToState(CardStateName.Backside)
+            val land = game.aiPlayer.playLand(card, play)
+            game.action.moveToGraveyard(land, null)
+
+            val arrival =
+                bridge.eventCollector
+                    .shouldNotBeNull()
+                    .closeFrame()
+                    .zoneMoves
+                    .single { it.to == Zone.Battlefield }
+            arrival.publicFace?.grpId?.value shouldBe expected
         }
 
         test("legacy three-argument Forge zone event records an unknown-cause ZoneMove") {

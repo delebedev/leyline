@@ -256,7 +256,7 @@ object AnnotationPipeline {
                     sacrificeMana = ctx?.sacrificeManaBracket(transfer),
                 )
             annotations.addAll(transient)
-            transferPersistent.addAll(persistent)
+            if (transfer.newId !in transferResult.transientTransferObjectIds) transferPersistent.addAll(persistent)
         }
 
         for (transfer in immediateTransfers) emitTransfer(transfer)

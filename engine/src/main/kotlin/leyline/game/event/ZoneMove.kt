@@ -1,6 +1,8 @@
 package leyline.game.event
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
+import leyline.bridge.types.SeatId
 
 /** Immutable Forge-native cause identity frozen when a card moves zones. */
 data class ZoneMoveCause(
@@ -19,4 +21,14 @@ data class ZoneMove(
     val from: Zone,
     val to: Zone,
     val cause: ZoneMoveCause?,
+    val fromSeat: SeatId? = null,
+    val toSeat: SeatId? = null,
+    val publicFace: ZoneMovePublicFace? = null,
+)
+
+/** The face visible on arrival, before any later move changes or conceals it. */
+data class ZoneMovePublicFace(
+    val grpId: GrpId,
+    val ownerSeat: SeatId,
+    val controllerSeat: SeatId,
 )

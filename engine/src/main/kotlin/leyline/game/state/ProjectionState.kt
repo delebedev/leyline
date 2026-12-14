@@ -27,7 +27,7 @@ data class ProjectionState(
     val protoZones: Map<Int, Int> = emptyMap(),
     val persistentAnnotations: PersistentAnnotationState = PersistentAnnotationState.INITIAL,
     val delayedTriggerHolders: Map<Int, HolderRecord> = emptyMap(),
-    val transientLinkedFaceFamilyIds: Set<InstanceId> = emptySet(),
+    val transientTransferObjectIds: Set<InstanceId> = emptySet(),
     val tokenGrpIds: Map<Int, Int> = emptyMap(),
     val emblemLineage: Map<ForgeCardId, EmblemSnapshot> = emptyMap(),
     /** Instance ID of the spell or ability each token was created by, fixed when the token first appears. */
@@ -50,7 +50,7 @@ data class ProjectionState(
         val protoZones = prior.protoZones.toMutableMap()
         var persistentAnnotations: PersistentAnnotationState = prior.persistentAnnotations
         val delayedTriggerHolders = prior.delayedTriggerHolders.toMutableMap()
-        var transientLinkedFaceFamilyIds = prior.transientLinkedFaceFamilyIds
+        var transientTransferObjectIds = prior.transientTransferObjectIds
         val tokenGrpIds = prior.tokenGrpIds.toMutableMap()
         val emblemLineage = prior.emblemLineage.toMutableMap()
         val tokenParentInstanceIds = prior.tokenParentInstanceIds.toMutableMap()
@@ -76,7 +76,7 @@ data class ProjectionState(
                         exilePlaySourceIds = persistentAnnotations.exilePlaySourceIds.toMap(),
                     ),
                 delayedTriggerHolders = delayedTriggerHolders.toMap(),
-                transientLinkedFaceFamilyIds = transientLinkedFaceFamilyIds.toSet(),
+                transientTransferObjectIds = transientTransferObjectIds.toSet(),
                 tokenGrpIds = tokenGrpIds.toMap(),
                 emblemLineage = emblemLineage.toMap(),
                 tokenParentInstanceIds = tokenParentInstanceIds.toMap(),

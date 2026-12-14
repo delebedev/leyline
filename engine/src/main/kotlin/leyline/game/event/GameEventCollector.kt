@@ -23,6 +23,7 @@ import leyline.bridge.forge.PlayerController
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ResolvedAbilityIdentity
@@ -953,6 +954,9 @@ class GameEventCollector(
                 from = from?.let(Zone::fromForge) ?: Zone.Other,
                 to = to?.let(Zone::fromForge) ?: Zone.Other,
                 cause = moveCause,
+                fromSeat = seatOf(ev.from()?.player()),
+                toSeat = seatOf(ev.to()?.player()),
+                publicFace = publicZoneArrivalFace(ForgeCardId(card.id), to),
             ),
         )
         if (to == null) return
@@ -1035,6 +1039,21 @@ class GameEventCollector(
             frame.add(GameEvent.TokenDestroyed(ForgeCardId(card.id), seat))
             log.debug("event: TokenDestroyed card={} seat={}", card.name, seat)
         }
+    }
+
+    private fun publicZoneArrivalFace(
+        cardId: ForgeCardId,
+        destination: ZoneType?,
+    ): ZoneMovePublicFace? {
+        // Some effects set exile's face-down state after Forge publishes the zone operation.
+        if (destination != ZoneType.Battlefield && destination != ZoneType.Graveyard) return null
+        // The event can reference the pre-move CardView. Use the current object accepted by the destination.
+        val card = bridge.findCard(cardId) ?: return null
+        if (card.zone?.zoneType != destination || card.isFaceDown || card.isToken || card.isPhasedOut) return null
+        val owner = seatOf(card.owner) ?: return null
+        val controller = seatOf(card.controller) ?: return null
+        val grpId = bridge.cardGrpId(card) ?: return null
+        return ZoneMovePublicFace(GrpId(grpId), owner, controller)
     }
 
     override fun visit(ev: GameEventCardPhased) {
