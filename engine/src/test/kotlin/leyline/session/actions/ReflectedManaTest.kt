@@ -110,12 +110,14 @@ class ReflectedManaTest :
                 val card = human.battlefield.card(source)
                 card.isTapped shouldBe false
                 val messages = after { submitAction(offer) }.messages
-                val activation = messages.annotationsOfType(AnnotationType.UserActionTaken).single {
-                    it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number
-                }
-                val tap = messages.annotationsOfType(AnnotationType.TappedUntappedPermanent).single {
-                    sourceId in it.affectedIdsList
-                }
+                val activation =
+                    messages.annotationsOfType(AnnotationType.UserActionTaken).single {
+                        it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number
+                    }
+                val tap =
+                    messages.annotationsOfType(AnnotationType.TappedUntappedPermanent).single {
+                        sourceId in it.affectedIdsList
+                    }
                 assertSoftly {
                     offer.abilityGrpId shouldNotBe 0
                     offer.isBatchable shouldBe false
