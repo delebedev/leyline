@@ -2,6 +2,7 @@ package leyline.game.event
 
 import com.google.common.eventbus.Subscribe
 import forge.card.CardStateName
+import forge.card.CardTypeView
 import forge.game.ability.AbilityKey
 import forge.game.ability.ApiType
 import forge.game.card.Card
@@ -19,6 +20,7 @@ import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
+import forge.trackable.TrackableProperty
 import leyline.bridge.forge.PlayerController
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.AbilityDefinitionRef
@@ -957,13 +959,8 @@ class GameEventCollector(
                 fromSeat = seatOf(ev.from()?.player()),
                 toSeat = seatOf(ev.to()?.player()),
                 publicFace = publicZoneArrivalFace(ForgeCardId(card.id), to),
-                // Forge supplies the departing CardView, which still has its battlefield characteristics.
                 zeroToughness =
-                    cause == null &&
-                        from == ZoneType.Battlefield &&
-                        to == ZoneType.Graveyard &&
-                        card.currentState.isCreature &&
-                        card.currentState.toughness <= 0,
+                    cause == null && from == ZoneType.Battlefield && to == ZoneType.Graveyard && card.hasZeroToughnessAtDeparture(),
             ),
         )
         if (to == null) return
@@ -1046,6 +1043,15 @@ class GameEventCollector(
             frame.add(GameEvent.TokenDestroyed(ForgeCardId(card.id), seat))
             log.debug("event: TokenDestroyed card={} seat={}", card.name, seat)
         }
+    }
+
+    private fun CardView.hasZeroToughnessAtDeparture(): Boolean {
+        val state = currentState
+        // Forge freezes view publication while checking state-based actions, including across repeated passes.
+        val queued = tracker?.getDelayedPropsFor(state).orEmpty()
+        val type = queued[TrackableProperty.Type] as? CardTypeView ?: state.type
+        val toughness = queued[TrackableProperty.Toughness] as? Int ?: state.toughness
+        return type.isCreature && toughness <= 0
     }
 
     private fun publicZoneArrivalFace(

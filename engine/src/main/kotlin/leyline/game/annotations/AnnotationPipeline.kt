@@ -98,9 +98,14 @@ object AnnotationPipeline {
             VehicleAttachContributor,
         )
 
-    /** Death categories whose transfers defer behind same-frame DamageDealt emission. */
-    private val deathTransferCategories =
-        setOf(TransferCategory.Destroy, TransferCategory.SbaDamage, TransferCategory.SbaDeathtouch)
+    private val stateBasedTransfers =
+        setOf(
+            TransferCategory.SbaDamage,
+            TransferCategory.SbaDeathtouch,
+            TransferCategory.SbaZeroToughness,
+            TransferCategory.SbaLegendRule,
+            TransferCategory.SbaUnattachedAura,
+        )
 
     /** Unfinalized transients plus persistent annotation computation. */
     internal data class RemainingAnnotationsResult(
@@ -234,8 +239,8 @@ object AnnotationPipeline {
             }
         val (deferredTransfers, immediateTransfers) =
             patchedTransfers.partition { transfer ->
-                transfer.category == TransferCategory.SbaZeroToughness ||
-                    (transfer.category in deathTransferCategories && transfer.forgeCardId in lethalDamageVictims)
+                transfer.category in stateBasedTransfers ||
+                    (transfer.category == TransferCategory.Destroy && transfer.forgeCardId in lethalDamageVictims)
             }
 
         fun emitTransfer(transfer: AppliedTransfer) {
@@ -380,7 +385,8 @@ object AnnotationPipeline {
         }
         if (!resolutionOwnedDamageInserted) annotations.addAll(combatResult.annotations)
         annotations.addAll(damageResidualLifeAnnotations)
-        for (transfer in deferredTransfers) emitTransfer(transfer)
+        // The next SBA pass can depend on a move from the previous pass. Snapshot order follows zones.
+        for (transfer in deferredTransfers.sortedBy { it.moveOrder ?: Int.MAX_VALUE }) emitTransfer(transfer)
         return annotations to transferPersistent
     }
 

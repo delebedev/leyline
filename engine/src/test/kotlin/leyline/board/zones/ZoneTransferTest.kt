@@ -510,6 +510,46 @@ class ZoneTransferTest :
             checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "SBA_Damage"
         }
 
+        test("losing a lord during state-based actions uses the next pass's toughness") {
+            val board = startWithBoard { _, _, _ -> }
+            val lord = board.addCard("Chief of the Foundry", board.ai)
+            val ballista = board.addCard("Walking Ballista", board.ai)
+            val attacker = board.addCard("Centaur Courser", board.human)
+            val game = board.game
+            game.action.checkStaticAbilities()
+            ballista.netToughness shouldBe 1
+            val gsm =
+                board.snapshotDiff(checkSba = true) {
+                    val assignments = CardDamageTable().apply { put(attacker, lord, 3) }
+                    game.action.dealDamage(true, assignments, CardDamageTable(), GameEntityCounterTable(), null)
+                }
+
+            assertSoftly {
+                checkNotNull(gsm.findZoneTransfer(board.instanceId(lord.id))).category shouldBe "SBA_Damage"
+                checkNotNull(gsm.findZoneTransfer(board.instanceId(ballista.id))).category shouldBe "SBA_ZeroToughness"
+            }
+        }
+
+        test("a zero-toughness death precedes the lethal damage SBA it causes") {
+            val board = startWithBoard { _, _, _ -> }
+            val lord = board.addCard("Lord of the Accursed", board.ai)
+            val corpse = board.addCard("Walking Corpse", board.ai)
+            val game = board.game
+            game.action.checkStaticAbilities()
+            corpse.damage = 2
+            corpse.netToughness shouldBe 3
+            val gsm = board.snapshotDiff(checkSba = true) { lord.baseToughness = 0 }
+            val lordIid = board.instanceId(lord.id)
+            val corpseIid = board.instanceId(corpse.id)
+            val transfers = gsm.annotationsList.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }
+
+            assertSoftly {
+                checkNotNull(gsm.findZoneTransfer(lordIid)).category shouldBe "SBA_ZeroToughness"
+                checkNotNull(gsm.findZoneTransfer(corpseIid)).category shouldBe "SBA_Damage"
+                transfers.map { it.affectedIdsList.single() } shouldBe listOf(lordIid, corpseIid)
+            }
+        }
+
         test("SBA: deathtouch damage → SBA_Deathtouch") {
             val board =
                 startWithBoard { _, human, _ ->
