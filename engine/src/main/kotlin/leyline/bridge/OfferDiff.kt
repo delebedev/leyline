@@ -27,8 +27,9 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
  *   every graveyard and command zone.
  * - **C**: Leyline's [PriorityActionCandidates] for the window.
  * - **O**: the published offers. Active offers map back to Forge abilities
- *   through [ActionOffer.command]; inactive offers carry no Forge ability and
- *   match by card and [Kind], each standing for at most one F ability. An F
+ *   through [ActionOffer.command]; inactive Casts match the signature bound to
+ *   their published action. Other inactive actions match by card and [Kind],
+ *   each standing for at most one F ability. An F
  *   ability counts as offered inactive only
  *   when Leyline's own availability check rejects it; otherwise the inactive
  *   action belongs to another ability and this one was dropped. Candidate
@@ -54,11 +55,12 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 object OfferDiff {
     enum class Kind { Spell, Land, Ability, Mana }
 
-    /** One inactive action, by card, [Kind] and, for a land play, whether it plays the card's back face. */
+    /** One inactive action, by exact [signature] when bound, or by card, [Kind] and land face. */
     data class InactiveOffer(
         val cardId: Int,
         val kind: Kind,
         val backFace: Boolean = false,
+        val signature: String? = null,
     )
 
     fun compare(
@@ -136,9 +138,25 @@ object OfferDiff {
         // A spell with required additional costs is played through Forge's variants of it, so those decide it.
         fun isExecutable(sa: SpellAbility): Boolean = GameActionUtil.getAdditionalCostSpell(sa).any(canExecute)
 
-        fun inactiveKey(sa: SpellAbility): InactiveOffer {
+        val boundInactiveByFamily =
+            accounting
+                ?.inactiveCasts
+                .orEmpty()
+                .values
+                .groupBy { family(it) }
+
+        fun inactiveKeys(sa: SpellAbility): List<InactiveOffer> {
             val kind = kindOf(sa)
-            return InactiveOffer(sa.hostCard.id, kind, kind == Kind.Land && isBackFace(sa))
+            val key = InactiveOffer(sa.hostCard.id, kind, kind == Kind.Land && isBackFace(sa))
+            val bound = boundInactiveByFamily[family(sa)].orEmpty()
+            if (bound.isEmpty()) return listOf(key)
+            val exact = signature(sa)
+            if (bound.any { signature(it) == exact }) return listOf(key.copy(signature = exact))
+            if (!needsVariant(sa)) return listOf(key)
+            return bound
+                .filter { isCostVariant(it, sa) }
+                .map { key.copy(signature = signature(it)) }
+                .ifEmpty { listOf(key) }
         }
         val unoffered =
             forge.distinctBy { signature(it) }.filterNot { sa ->
@@ -148,15 +166,14 @@ object OfferDiff {
             }
         // Each inactive action stands for at most one F ability; candidates claim first.
         val unclaimedInactive = inactive.groupingBy { it }.eachCount().toMutableMap()
-        val claimed = java.util.IdentityHashMap<SpellAbility, Unit>()
+        val claimed = java.util.IdentityHashMap<SpellAbility, InactiveOffer>()
         for (sa in unoffered.filter(::isCandidate) + unoffered.filterNot(::isCandidate)) {
-            val key = inactiveKey(sa)
-            val left = unclaimedInactive[key] ?: 0
-            if (left == 0 || isExecutable(sa)) continue
-            unclaimedInactive[key] = left - 1
-            claimed[sa] = Unit
+            val key = inactiveKeys(sa).firstOrNull { (unclaimedInactive[it] ?: 0) > 0 } ?: continue
+            if (isExecutable(sa)) continue
+            unclaimedInactive[key] = unclaimedInactive.getValue(key) - 1
+            claimed[sa] = key
         }
-        val shown = claimed.keys.mapTo(mutableSetOf()) { inactiveKey(it).copy(backFace = false) }
+        val shown = claimed.values.mapTo(mutableSetOf()) { it.copy(backFace = false) }
         val suppressions = accounting?.suppressed.orEmpty().associate { (sa, rule) -> signature(sa) to rule }
         val unaccountedBySignature = accounting?.unaccounted.orEmpty().associate { (sa, outcome) -> signature(sa) to outcome }
 
@@ -175,7 +192,7 @@ object OfferDiff {
                     sa,
                     costVariant = false,
                     unaffordable = bucket == OfferDiffBucket.ProjectionDrop && !isExecutable(sa),
-                    inactiveShown = inactiveKey(sa).copy(backFace = false) in shown,
+                    inactiveShown = inactiveKeys(sa).any { it.copy(backFace = false) in shown },
                     suppression =
                         suppressions[key]?.takeIf {
                             bucket == OfferDiffBucket.ProjectionDrop &&

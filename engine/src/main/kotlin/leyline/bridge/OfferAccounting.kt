@@ -5,6 +5,7 @@ import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.IndistinguishableOffer
 import leyline.bridge.handoff.forgeAbility
+import wotc.mtgo.gre.external.messaging.Messages.Action
 import java.util.IdentityHashMap
 
 /**
@@ -39,6 +40,7 @@ class OfferAccounting(
 
     private val active = IdentityHashMap<SpellAbility, Unit>()
     private val inactive = IdentityHashMap<SpellAbility, Unit>()
+    private val inactiveCasts = mutableMapOf<Action, SpellAbility>()
     private val suppressed = IdentityHashMap<SpellAbility, OfferSuppression>()
     private val hints = IdentityHashMap<SpellAbility, String>()
 
@@ -49,6 +51,15 @@ class OfferAccounting(
 
     fun inactive(sa: SpellAbility) {
         inactive[sa] = Unit
+    }
+
+    /** Binds a Cast to its ability so the diagnostic can verify the actual published action. */
+    internal fun inactiveCast(
+        sa: SpellAbility,
+        action: Action,
+    ) {
+        inactive(sa)
+        inactiveCasts.putIfAbsent(action, sa)
     }
 
     fun suppress(
@@ -106,7 +117,7 @@ class OfferAccounting(
                             else -> Outcome.Unaccounted()
                         }
                 }
-        return Result(outcomes)
+        return Result(outcomes, inactiveCasts.toMap())
     }
 
     private fun playableNow(sa: SpellAbility): Boolean =
@@ -122,6 +133,7 @@ class OfferAccounting(
     /** Each candidate with its outcome, in candidate order. */
     class Result(
         val outcomes: List<Pair<SpellAbility, Outcome>>,
+        internal val inactiveCasts: Map<Action, SpellAbility> = emptyMap(),
     ) {
         val suppressed: List<Pair<SpellAbility, OfferSuppression>>
             get() = outcomes.mapNotNull { (sa, outcome) -> (outcome as? Outcome.Suppressed)?.let { sa to it.rule } }

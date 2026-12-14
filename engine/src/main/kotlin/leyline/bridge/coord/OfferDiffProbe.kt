@@ -68,6 +68,17 @@ internal object OfferDiffProbe {
                 .orEmpty()
                 .flatMap { action ->
                     val cardId = bridge.getForgeCardId(InstanceId(action.instanceId)) ?: return@flatMap emptyList()
+                    if (action.actionType == ActionType.Cast && accounting != null) {
+                        val ability = accounting.inactiveCasts[action] ?: return@flatMap emptyList()
+                        if (ability.hostCard.id != cardId.value) return@flatMap emptyList()
+                        val exact =
+                            OfferDiff.InactiveOffer(
+                                cardId.value,
+                                OfferDiff.kindOf(ability),
+                                signature = OfferDiff.signature(ability),
+                            )
+                        return@flatMap listOf(exact)
+                    }
                     val onBattlefield = bridge.findCard(cardId)?.isInZone(ZoneType.Battlefield) == true
                     kindsOf(action.actionType, onBattlefield).map {
                         OfferDiff.InactiveOffer(cardId.value, it, backFace = action.actionType == ActionType.PlayMdfc)

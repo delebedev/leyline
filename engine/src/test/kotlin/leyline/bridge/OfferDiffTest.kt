@@ -8,11 +8,16 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import leyline.bridge.coord.OfferDiffProbe
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
+import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.ActionMapper
+import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
 import leyline.testkit.lostPlays
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -181,6 +186,68 @@ class OfferDiffTest :
                     Triple(OfferDiffBucket.OfferedInactive, null, OfferDiffRule.InactiveUnaffordable),
                     Triple(OfferDiffBucket.OfferedInactive, "Warp", OfferDiffRule.InactiveUnaffordable),
                 )
+        }
+
+        test("inactive Plot and printed Cast each require their own action for each card instance") {
+            val name = "Slickshot Show-Off"
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Hand)
+                    repeat(2) { addCard(name, human, ZoneType.Hand) }
+                }
+            val (bridge, game) = board
+            val repo = bridge.cardRepository
+            val grpId = requireNotNull(repo.findGrpIdByName(name))
+            val plotRow = requireNotNull(repo.findKeywordAbilityGrpId(grpId, KeywordAbilityIds.PLOT))
+            val otherGrpId = requireNotNull(repo.findGrpIdByName("Railway Brawler"))
+            val wrongRow = requireNotNull(repo.findKeywordAbilityGrpId(otherGrpId, KeywordAbilityIds.PLOT))
+            val candidates = PriorityActionCandidates.query(game, board.human)
+            val projection =
+                ActionMapper.buildProjectionFromSnapshot(
+                    1,
+                    SnapshotCapture.run(game, bridge, "test", 0),
+                    bridge,
+                    candidates,
+                    accountCandidates = true,
+                )
+            val wire = projection.actions.inactiveActionsList
+            val copies = wire.filter { it.actionType == ActionType.Cast && it.grpId == grpId }.groupBy { it.instanceId }
+            copies.values shouldHaveSize 2
+            copies.values.forEach { it.map(Action::getAlternativeGrpId).toSet() shouldBe setOf(0, plotRow) }
+
+            fun compare(
+                actions: List<Action>,
+                kind: OfferDiff.Kind,
+            ) = OfferDiffProbe
+                .compare(
+                    bridge,
+                    game,
+                    board.human,
+                    candidates,
+                    projection.offers,
+                    projection.actions
+                        .toBuilder()
+                        .clearInactiveActions()
+                        .addAllInactiveActions(actions)
+                        .build(),
+                    projection.accounting,
+                ).filter { it.card == name && it.kind == kind }
+                .map { it.bucket to it.rule }
+
+            val offered = OfferDiffBucket.OfferedInactive to OfferDiffRule.InactiveUnaffordable
+            val dropped = OfferDiffBucket.ProjectionDrop to null
+            assertSoftly {
+                compare(wire, OfferDiff.Kind.Spell) shouldBe listOf(offered, offered)
+                compare(wire, OfferDiff.Kind.Ability) shouldBe listOf(offered, offered)
+                for (actions in copies.values) {
+                    val printed = actions.single { it.alternativeGrpId == 0 }
+                    val plot = actions.single { it.alternativeGrpId == plotRow }
+                    val wrongPlot = plot.toBuilder().setAlternativeGrpId(wrongRow).build()
+                    compare(wire - plot, OfferDiff.Kind.Ability) shouldContainExactlyInAnyOrder listOf(offered, dropped)
+                    compare(wire - plot + wrongPlot, OfferDiff.Kind.Ability) shouldContainExactlyInAnyOrder listOf(offered, dropped)
+                    compare(wire - printed, OfferDiff.Kind.Spell) shouldContainExactlyInAnyOrder listOf(offered, dropped)
+                }
+            }
         }
 
         test("a card whose only unaffordable cast is dropped entirely is unnamed") {
