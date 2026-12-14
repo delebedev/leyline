@@ -169,7 +169,7 @@ Rows are grouped by family and sorted by entity name.
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
-| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer` | `partial` |
+| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame. | `partial` |
 
 Annotation types without a page have no Contract to check. This table records
 only whether Leyline emits each one and which builder owns it. A type moves to

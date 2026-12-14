@@ -694,8 +694,8 @@ object StateMapper {
                 imprintDisplayIds = remaining.batch.imprintDisplayIds,
                 exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
             )
-        editor.transientLinkedFaceFamilyIds =
-            transferResult.transientHiddenFamilyIds.mapTo(mutableSetOf(), ::InstanceId)
+        editor.transientTransferObjectIds =
+            transferResult.transientTransferObjectIds.mapTo(mutableSetOf(), ::InstanceId)
 
         // ═══ COLLECT assembly metadata (always) ═══
         val output =
@@ -1155,7 +1155,7 @@ object StateMapper {
                 viewingSeatId,
                 parentIidLookup = priorProjection.identities.keyToInstanceId::get,
             )
-        val previousTransientHiddenFamilyIds = priorProjection.transientLinkedFaceFamilyIds.map { it.value }
+        val previousTransientTransferObjectIds = priorProjection.transientTransferObjectIds.map { it.value }
 
         // Cards that kept their Forge id but received a new instance id since the prior projection,
         // such as a permanent that left and returned within one update. Snapshots are keyed by Forge
@@ -1321,7 +1321,7 @@ object StateMapper {
                     deletedDisturbBackIds +
                     deletedCompanionIds
             ).filter { it !in currentObjIds && it !in currentZoneTrackedIds } +
-                previousTransientHiddenFamilyIds
+                previousTransientTransferObjectIds
 
         val previousTurnInfo = GsmFrame.Companion.from(prev).turnInfo()
         val includeTurnInfo =

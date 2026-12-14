@@ -61,6 +61,7 @@ class ZoneMoveLedgerTest :
                     TransferCategory.PlayLand,
                     events = listOf(GameEvent.LandPlayed(cardId, seat)),
                 ),
+                Case("put onto battlefield from hand", Zone.Hand, Zone.Battlefield, TransferCategory.Put, api = "ChangeZone"),
                 Case(
                     "play graveyard land",
                     Zone.Graveyard,

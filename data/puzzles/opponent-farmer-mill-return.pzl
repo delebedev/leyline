@@ -1,0 +1,19 @@
+[metadata]
+Name:Opponent Eccentric Farmer Mill and Return
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:The opponent mills cards with Eccentric Farmer and returns a land to hand.
+
+[state]
+ActivePlayer=AI
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Plains
+humanbattlefield=Plains
+humanlibrary=Plains;Plains;Plains;Plains
+aihand=Eccentric Farmer;Grizzly Bears
+aibattlefield=Forest;Forest;Forest
+ailibrary=Forest;Mountain;Island;Swamp;Plains;Forest;Forest;Forest

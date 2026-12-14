@@ -43,3 +43,19 @@ scenarios:
     steps:
       - expect:
           zone_contains: { side: opponent, zone: battlefield, card: Forest }
+  - id: opponent-harrow-land-sacrifice
+    puzzle: opponent-harrow-land-sacrifice
+    run: let the opponent play Forest and pay Harrow's additional cost
+    expect: the Forest reaches the graveyard and Harrow is cast
+    steps:
+      - expect:
+          zone_contains: { side: opponent, zone: graveyard, card: Forest }
+  - id: opponent-farmer-mill-return
+    puzzle: opponent-farmer-mill-return
+    run: let the opponent resolve Eccentric Farmer and take a milled land
+    expect: Eccentric Farmer remains on the battlefield and two milled cards stay in the graveyard
+    steps:
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: battlefield, card: Eccentric Farmer }
+            - zone_count_at_least: { side: opponent, zone: graveyard, count: 2 }

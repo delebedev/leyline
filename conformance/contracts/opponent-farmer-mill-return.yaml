@@ -1,0 +1,29 @@
+# protocol: ZoneTransfer.single-object, ZoneTransfer.post-transfer-id, ObjectIdChanged.precedes-transfer
+name: Eccentric Farmer mills a public card before returning it to hand
+scenario: {suite: core-actions, id: opponent-farmer-mill-return}
+frames:
+  - id: movements
+    events:
+      - id: graveyard-face
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 30, raw.ownerSeatId: 2}}
+        fields: {raw.visibility: Public}
+      - id: mill-rename
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.new_id[0]': graveyard-face.affectorId}}
+      - id: milled
+        type: ZoneTransfer
+        lane: transient
+        where: {equals: {affectedIds: mill-rename.details.new_id}}
+        fields: {details.category: [Mill], details.zone_src: [36], details.zone_dest: [37], affectedIds.length: 1}
+      - id: return-rename
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {affectedIds: milled.affectedIds}}
+      - id: returned
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Return], details.zone_src: [37], details.zone_dest: [35], affectedIds.length: 1}
+        equals: {affectedIds: return-rename.details.new_id, affectorId: milled.affectorId}

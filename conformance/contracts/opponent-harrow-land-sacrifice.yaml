@@ -1,0 +1,33 @@
+# protocol: ZoneTransfer.play-land, ZoneTransfer.post-transfer-id, ObjectIdChanged.precedes-transfer
+name: A land played and sacrificed in one update retains both zone transfers
+scenario: {suite: core-actions, id: opponent-harrow-land-sacrifice}
+frames:
+  - id: movements
+    events:
+      - id: harrow
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27, raw.ownerSeatId: 2}}
+      - id: battlefield-face
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 30, raw.ownerSeatId: 2}}
+        fields: {raw.visibility: Public}
+      - id: land-rename
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.new_id[0]': battlefield-face.affectorId}}
+      - id: played
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [PlayLand], details.zone_src: [35], details.zone_dest: [28]}
+        equals: {affectedIds: land-rename.details.new_id}
+      - id: sacrifice-rename
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {affectedIds: played.affectedIds}}
+      - id: sacrificed
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Sacrifice], details.zone_src: [28], details.zone_dest: [37]}
+        equals: {affectedIds: sacrifice-rename.details.new_id, affectorId: harrow.affectorId}
