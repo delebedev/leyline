@@ -135,6 +135,60 @@ class AutomaticManaPaymentTest :
             }
         }
 
+        session(
+            "spending Ancient Tomb's remaining mana does not retire its next activation",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Expedition Map;Chromatic Star;Guardian Idol
+                humanbattlefield=Ancient Tomb;Ley Druid
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val tombIid = human.battlefield.iid("Ancient Tomb")
+            castSpellByName("Expedition Map").shouldBeTrue()
+            passUntilResolved()
+            human.manaPool.totalMana() shouldBe 1
+            human.life shouldBe 18
+
+            val residualSpend =
+                after {
+                    castSpellByName("Chromatic Star").shouldBeTrue()
+                    passUntilResolved()
+                }.messages
+            assertSoftly {
+                residualSpend.annotationsOfType(AnnotationType.ManaPaid).single().affectorId shouldBe tombIid
+                residualSpend.annotationsOfType(AnnotationType.AbilityInstanceCreated).filter { it.affectorId == tombIid }.shouldBeEmpty()
+                human.manaPool.totalMana() shouldBe 0
+                human.life shouldBe 18
+            }
+
+            activateAbility("Ley Druid").shouldBeTrue()
+            selectTargets(listOf(tombIid))
+            check(passUntil(maxPasses = 5) { !human.battlefield.card("Ancient Tomb").isTapped }) {
+                "Ley Druid did not untap Ancient Tomb"
+            }
+            val reactivation =
+                after {
+                    castSpellByName("Guardian Idol").shouldBeTrue()
+                    passUntilResolved()
+                }.messages
+            val created = reactivation.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { it.affectorId == tombIid }
+            val deleted = reactivation.annotationsOfType(AnnotationType.AbilityInstanceDeleted).single { it.affectorId == tombIid }
+            assertSoftly {
+                reactivation.annotationsOfType(AnnotationType.ManaPaid).map { it.affectorId } shouldBe listOf(tombIid, tombIid)
+                deleted.affectedIdsList shouldBe created.affectedIdsList
+                human.battlefield.card("Ancient Tomb").isTapped shouldBe true
+                human.life shouldBe 16
+            }
+        }
+
         val requiredTomb = PuzzleSource.definitionFromResource("data/puzzles/required-multi-mana-generic-payment.pzl").content
 
         session(

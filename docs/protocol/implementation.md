@@ -578,8 +578,9 @@ grouped by family, then by entity.
     point on the page.
   - Leyline: reports a floated activation's whole bracket, including
     `AbilityInstanceDeleted`, in the frame that makes the mana; the spell
-    that later spends it adds only `ManaPaid`. An activation that floats
-    mana by sacrificing its source (a Treasure) reports no
+    that later spends it adds only `ManaPaid`. Mana left over from an
+    automatic spell payment also adds only `ManaPaid` when spent later.
+    An activation that floats mana by sacrificing its source (a Treasure) reports no
     `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`
 
