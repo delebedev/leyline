@@ -1052,7 +1052,7 @@ class GameEventCollector(
         if (card.zone?.zoneType != destination || card.isFaceDown || card.isToken || card.isPhasedOut) return null
         val owner = seatOf(card.owner) ?: return null
         val controller = seatOf(card.controller) ?: return null
-        val grpId = bridge.cardRepository.findGrpIdByName(card.name) ?: return null
+        val grpId = bridge.cardGrpId(card) ?: return null
         return ZoneMovePublicFace(GrpId(grpId), owner, controller)
     }
 
