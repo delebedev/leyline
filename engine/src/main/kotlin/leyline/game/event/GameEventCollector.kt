@@ -19,6 +19,7 @@ import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
+import leyline.bridge.forge.PlayerController
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
@@ -158,8 +159,14 @@ class GameEventCollector(
      */
     private val floatedSources: MutableSet<ForgeCardId> = ConcurrentHashMap.newKeySet()
 
-    /** Live Forge units left over from automatic activations reported with an accepted payment. */
+    /** Reported production, keyed by exact Forge units still in a pool or an open payment. */
     private val reportedResidualMana = IdentityHashMap<Mana, InstanceId?>()
+
+    /** Sacrificed sources become prior-frame producers when the current event cut closes. */
+    private val sacrificeManaInFrame = IdentityHashMap<Mana, InstanceId>()
+
+    /** Source instance for a live pool unit whose production was already observed. */
+    internal fun manaPoolSourceInstanceId(mana: Mana): InstanceId? = sacrificeManaInFrame[mana] ?: reportedResidualMana[mana]
 
     /** Stack iids for Paradigm copy casts, keyed by Forge SpellAbility id until resolution. */
     private val pendingParadigmCopyStackIids = ConcurrentHashMap<Int, Int>()
@@ -198,6 +205,7 @@ class GameEventCollector(
     fun closeFrame(): FrameEventLog {
         val outEvents = frame
         val outMoves = zoneMoves
+        advanceReportedMana()
         frame = mutableListOf()
         zoneMoves = mutableListOf()
         return FrameEventLog(SimultaneousEventOrder.canonical(outEvents), outMoves)
@@ -1112,7 +1120,6 @@ class GameEventCollector(
         val outsidePayment = game != null && game.costPaymentStack.peek() == null
         val floated = outsidePayment && !game.stack.isResolving
         if (outsidePayment) floatedSources.add(cardId) else floatedSources.remove(cardId)
-        val abilityGrpId = if (floated) producingAbilityGrpId(cardId) else 0
         val payingFor =
             game
                 ?.costPaymentStack
@@ -1120,8 +1127,59 @@ class GameEventCollector(
                 ?.payment()
                 ?.ability
         val consumer = payingFor?.hostCard?.let { GameEvent.ManaPaymentConsumer(ForgeCardId(it.id), originalRootAbilityId(payingFor)) }
-        frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated, abilityGrpId, consumer))
+        val sacrificeProducer = payingFor?.takeIf { it.isSpell }?.let { recordSacrificeMana(cardId) }
+        val abilityGrpId =
+            when {
+                sacrificeProducer != null ->
+                    bridge.resolveAbilityIdentity(sacrificeProducer.hostCard, sacrificeProducer)?.abilityGrpId ?: 0
+                floated -> producingAbilityGrpId(cardId, ev.produced())
+                else -> 0
+            }
+        frame.add(
+            GameEvent.ManaAbilityActivated(
+                cardId,
+                seat,
+                ev.produced(),
+                floated,
+                abilityGrpId,
+                consumer,
+                sacrificeTapsSource = sacrificeProducer?.paidByTappingSource(),
+            ),
+        )
         log.debug("event: ManaAbilityActivated card={} seat={} produced={}", card.name, seat, ev.produced())
+    }
+
+    private fun recordSacrificeMana(source: ForgeCardId): SpellAbility? {
+        val sacrifice =
+            frame.lastOrNull { it is GameEvent.CardSacrificed && it.cardId == source } as? GameEvent.CardSacrificed
+                ?: return null
+        if (!sacrifice.costPayment || sacrifice.sourceCardId != source) return null
+        val sourceIid = bridge.peekInstanceId(source) ?: return null
+        val game = bridge.getGame() ?: return null
+        // The production event is fired synchronously after Forge put these exact units in the pool.
+        val units =
+            game.players.flatMap { player ->
+                player.manaPool.filter { unit ->
+                    val part = unit.manaAbility
+                    unit.sourceCard?.id == source.value &&
+                        part?.sourceSA?.rootAbility?.id == sacrifice.sourceAbilityForgeId &&
+                        part.lastManaProduced.any { it === unit }
+                }
+            }
+        val producer = units.firstOrNull()?.manaAbility?.sourceSA ?: return null
+        for (unit in units) sacrificeManaInFrame[unit] = sourceIid
+        return producer
+    }
+
+    private fun advanceReportedMana() {
+        if (reportedResidualMana.isEmpty() && sacrificeManaInFrame.isEmpty()) return
+        val game = bridge.getGame() ?: return
+        val live = Collections.newSetFromMap(IdentityHashMap<Mana, Boolean>())
+        game.players.forEach { live.addAll(it.manaPool) }
+        game.costPaymentStack.forEach { live.addAll(it.payment().ability.payingMana) }
+        reportedResidualMana.putAll(sacrificeManaInFrame)
+        reportedResidualMana.keys.retainAll(live)
+        sacrificeManaInFrame.clear()
     }
 
     private fun projectManaPayment(
@@ -1142,11 +1200,10 @@ class GameEventCollector(
 
     /** A producing ability makes fresh Mana objects on each activation, even for the same color. */
     private fun rememberResidualMana(paidNow: List<Mana>) {
-        if (paidNow.isEmpty() && reportedResidualMana.isEmpty()) return
+        if (paidNow.isEmpty()) return
         val game = bridge.getGame() ?: return
         val stillInPools = Collections.newSetFromMap(IdentityHashMap<Mana, Boolean>())
         game.players.forEach { stillInPools.addAll(it.manaPool) }
-        reportedResidualMana.keys.retainAll(stillInPools)
         for (unit in paidNow) {
             val batch = unit.manaAbility?.lastManaProduced.orEmpty()
             // Trust the batch only if it contains this unit. Forge also reuses the exact
@@ -1164,11 +1221,21 @@ class GameEventCollector(
     private fun SpellAbility?.paidByTappingSource(): Boolean = this?.rootAbility?.payCosts?.hasTapCost() == true
 
     /**
-     * The grpId of the mana ability of [cardId] that just made mana: the one whose last mana is in
-     * its controller's pool now (Forge adds those same objects). 0 when none or several qualify.
+     * Identify the ability by the mana units Forge placed in the pool. A manual activation that
+     * produced zero mana has no such units, so use its controller's activation context instead.
      */
-    private fun producingAbilityGrpId(cardId: ForgeCardId): Int {
+    private fun producingAbilityGrpId(
+        cardId: ForgeCardId,
+        produced: String,
+    ): Int {
         val card = bridge.findCard(cardId) ?: return 0
+        if (produced == "0") {
+            val activeAbility = (card.controller.controller as? PlayerController)?.activeManaAbility
+            return activeAbility
+                ?.takeIf { it.hostCard.id == card.id }
+                ?.let { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+                ?: 0
+        }
         val pool = card.controller.manaPool.toList()
         val ability =
             card.manaAbilities.singleOrNull { sa ->

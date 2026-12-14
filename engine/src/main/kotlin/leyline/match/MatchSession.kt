@@ -292,16 +292,20 @@ class MatchSession(
             if (numericInputHandler.onNumericInputResp(greMsg)) runtimeContinuation.awaitHorizon(completedActionId)
         }
 
-    /** Handle SelectTargetsResp — delegates to [TargetingHandler]. */
-    override fun onSelectTargets(greMsg: ClientToGREMessage) =
-        withValidResponse(greMsg) { completedActionId ->
-            awaitHandlerResult(targetingHandler.onSelectTargets(greMsg), completedActionId)
-        }
+    override fun onSelectTargets(greMsg: ClientToGREMessage) = answerTargetRequest(greMsg)
 
-    /** Handle SubmitTargetsReq — finalizes two-phase targeting. */
-    override fun onSubmitTargets(greMsg: ClientToGREMessage) =
-        withValidResponse(greMsg) { completedActionId ->
-            awaitHandlerResult(targetingHandler.onSubmitTargets(greMsg), completedActionId)
+    override fun onSubmitTargets(greMsg: ClientToGREMessage) = answerTargetRequest(greMsg)
+
+    private fun answerTargetRequest(message: ClientToGREMessage): Unit =
+        synchronized(sessionLock) {
+            val completedActionId = gameBridge.actionBridge(seatId).getPending()?.actionId
+            val result = targetingHandler.onTargetResponse(message)
+            if (result == HandlerResult.NotHandled) {
+                rejectResponse(message, FailureReason.ReqRespMismatch)
+            } else {
+                logAcceptedResponse(message)
+                awaitHandlerResult(result, completedActionId)
+            }
         }
 
     override fun onEffectCost(greMsg: ClientToGREMessage) =
@@ -352,31 +356,50 @@ class MatchSession(
         block: (completedActionId: String?) -> Unit,
     ): Unit =
         synchronized(sessionLock) {
-            val failure = ResponseEnvelopeGuard.mismatchReason(greMsg, gameBridge.committedSequence(), gameBridge.responseAcceptance)
+            val failure =
+                synchronized(gameBridge.cutCoordinator.feedLock) {
+                    val target = lastPrompt?.takeIf { it.hasSelectTargetsReq() }
+                    if (target?.msgId == greMsg.respId || gameBridge.cutCoordinator.targeting.current() != null) {
+                        FailureReason.ReqRespMismatch
+                    } else {
+                        ResponseEnvelopeGuard.mismatchReason(greMsg, gameBridge.committedSequence(), gameBridge.responseAcceptance)
+                    }
+                }
             if (failure == null) {
-                log
-                    .atDebug()
-                    .addKeyValue("event", "match.response_accepted")
-                    .addKeyValue("match_id", matchId)
-                    .addKeyValue("seat", seatId.value)
-                    .addKeyValue("response_type", greMsg.type.name)
-                    .addKeyValue("game_state_id", greMsg.gameStateId)
-                    .log("Client response accepted")
+                logAcceptedResponse(greMsg)
                 block(gameBridge.actionBridge(seatId).getPending()?.actionId)
             } else {
-                log
-                    .atDebug()
-                    .addKeyValue("event", "match.response_rejected")
-                    .addKeyValue("match_id", matchId)
-                    .addKeyValue("seat", seatId.value)
-                    .addKeyValue("response_type", greMsg.type.name)
-                    .addKeyValue("game_state_id", greMsg.gameStateId)
-                    .addKeyValue("reason", failure.name)
-                    .log("Client response rejected")
-                gameBridge.cutCoordinator.publishIllegalRequest(seatId, greMsg, failure)
-                drainCoordinatorFeed()
+                rejectResponse(greMsg, failure)
             }
         }
+
+    private fun logAcceptedResponse(greMsg: ClientToGREMessage) {
+        log
+            .atDebug()
+            .addKeyValue("event", "match.response_accepted")
+            .addKeyValue("match_id", matchId)
+            .addKeyValue("seat", seatId.value)
+            .addKeyValue("response_type", greMsg.type.name)
+            .addKeyValue("game_state_id", greMsg.gameStateId)
+            .log("Client response accepted")
+    }
+
+    private fun rejectResponse(
+        greMsg: ClientToGREMessage,
+        failure: FailureReason,
+    ) {
+        log
+            .atDebug()
+            .addKeyValue("event", "match.response_rejected")
+            .addKeyValue("match_id", matchId)
+            .addKeyValue("seat", seatId.value)
+            .addKeyValue("response_type", greMsg.type.name)
+            .addKeyValue("game_state_id", greMsg.gameStateId)
+            .addKeyValue("reason", failure.name)
+            .log("Client response rejected")
+        gameBridge.cutCoordinator.publishIllegalRequest(seatId, greMsg, failure)
+        drainCoordinatorFeed()
+    }
 
     private fun awaitHandlerResult(
         result: HandlerResult,

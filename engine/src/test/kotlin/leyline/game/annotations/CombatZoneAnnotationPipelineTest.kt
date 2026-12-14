@@ -89,14 +89,18 @@ class CombatZoneAnnotationPipelineTest :
             val mana =
                 TransferAnnotations.SacrificeManaBracket(
                     abilityIid = 200100.iid,
-                    consumerIid = 300.iid,
                     seatId = 1.sid,
-                    units =
-                        listOf(
-                            IndexedValue(1, GameEvent.ManaPayment(ForgeCardId(7), MagicColor.RED.toInt())),
-                            IndexedValue(2, GameEvent.ManaPayment(ForgeCardId(7), MagicColor.GREEN.toInt())),
-                        ),
                     abilityGrpIds = listOf(GrpId(183)),
+                    tapsSource = true,
+                    payment =
+                        TransferAnnotations.SacrificeManaPayment(
+                            consumerIid = 300.iid,
+                            units =
+                                listOf(
+                                    IndexedValue(1, GameEvent.ManaPayment(ForgeCardId(7), MagicColor.RED.toInt())),
+                                    IndexedValue(2, GameEvent.ManaPayment(ForgeCardId(7), MagicColor.GREEN.toInt())),
+                                ),
+                        ),
                 )
             val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid, sacrificeMana = mana)
 
@@ -154,10 +158,14 @@ class CombatZoneAnnotationPipelineTest :
             val mana =
                 TransferAnnotations.SacrificeManaBracket(
                     abilityIid = 200100.iid,
-                    consumerIid = 300.iid,
                     seatId = 1.sid,
-                    units = listOf(IndexedValue(0, GameEvent.ManaPayment(ForgeCardId(7), color = 8))),
                     abilityGrpIds = listOf(GrpId(183)),
+                    tapsSource = true,
+                    payment =
+                        TransferAnnotations.SacrificeManaPayment(
+                            consumerIid = 300.iid,
+                            units = listOf(IndexedValue(0, GameEvent.ManaPayment(ForgeCardId(7), color = 8))),
+                        ),
                 )
             val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid, sacrificeMana = mana)
 

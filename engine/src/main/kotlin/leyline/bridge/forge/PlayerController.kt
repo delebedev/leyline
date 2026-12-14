@@ -355,6 +355,9 @@ class PlayerController(
 
     private var manaActivation: ManaActivation? = null
 
+    /** The manual activation in progress, available while Forge sends its synchronous events. */
+    internal val activeManaAbility: SpellAbility? get() = manaActivation?.ability
+
     /**
      * Runs a player-initiated mana activation on the engine thread. [selectedColor] answers the
      * first color choice of [ability]'s own chain. Color choices of other mana abilities during

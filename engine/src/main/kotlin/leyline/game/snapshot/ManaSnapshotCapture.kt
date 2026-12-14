@@ -28,7 +28,7 @@ internal object ManaSnapshotCapture {
         for (mana in player.manaPool) {
             val color = ManaColorMapping.fromProduced(MagicColor.toShortString(mana.color)) ?: continue
             val source = mana.sourceCard ?: continue
-            val srcInstanceId = bridge.instanceId(source)
+            val srcInstanceId = bridge.eventCollector?.manaPoolSourceInstanceId(mana)?.value ?: bridge.instanceId(source)
             val sourceGrpId = bridge.resolveGrpId(source, srcInstanceId)
             val manaAbility = mana.manaAbility
             val sourceAbility = manaAbility?.sourceSA

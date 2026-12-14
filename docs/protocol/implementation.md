@@ -572,6 +572,10 @@ grouped by family, then by entity.
     colors, including single-color ones. For a color already chosen on the
     source, Leyline uses Forge's resolved mana production. An ability that
     makes several mana of that color offers its full output in one option.
+    When Forge finds no colors for a tap-only ability that reflects cards'
+    colors, Leyline offers the activation with no payment options or
+    selections and sets `isBatchable` to false. The player can still tap the
+    source and the activation reports its ability without a mana payment.
   - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
@@ -586,6 +590,17 @@ grouped by family, then by entity.
     An activation that floats mana by sacrificing its source (a Treasure) reports no
     `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`
+- **`diverges`** — [Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket) and [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), spell payment across an additional-cost prompt
+  - Contract: activation follows the cost's state changes, and `ManaPaid`
+    for a spell precedes the producer's `AbilityInstanceDeleted`.
+  - Leyline: when paying for a spell sacrifices the source before an
+    additional-cost prompt, `UserActionTaken` precedes the sacrifice transfer
+    and the ability is deleted in the same frame. The later payment frame
+    names the original source instance and the spell's stack instance in
+    `ManaPaid`. If Forge returns the mana on cancellation, its pool entries
+    name the original source instance as well. A same-frame cast still
+    places `ManaPaid` inside the bracket.
+  - Owner: `GameEventCollector`, `SacrificeManaPlan`, `TransferAnnotations`, `ManaSnapshotCapture`
 
 #### Cast
 
@@ -1231,6 +1246,11 @@ grouped by family, then by entity.
   - Owner: `ReplacementWindowMaterializer`
 
 #### SelectTargetsReq
+
+`MatchTargetingInteractionRuntime` checks the connected seat, game state and
+latest request ID when accepting a selection or submission. A stale
+reply leaves the current choice outstanding. Cancellation uses the choosing
+seat and state without a response ID.
 
 - **`diverges`** — [SelectTargetsReq.groups-together](prompts/SelectTargetsReq.md#SelectTargetsReq.groups-together)
   - Contract: a targeting ability with several target requirements presents

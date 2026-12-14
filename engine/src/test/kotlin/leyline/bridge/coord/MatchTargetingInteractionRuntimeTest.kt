@@ -299,11 +299,21 @@ class MatchTargetingInteractionRuntimeTest :
             }.start()
 
             val published = awaitPublished(coordinator)
-            coordinator.drain(SeatId(1))
+            val prompt = coordinator.drain(SeatId(1)).flatten().single { it.hasSelectTargetsReq() }
+            val tracker = board.bridge.responseAcceptance
+            val accepted = tracker.responsesAccepted()
             finished.await(3, TimeUnit.SECONDS) shouldBe true
 
             assertSoftly {
                 result.get() shouldContainExactly listOf(0)
+                tracker.hasOutstandingPrompt(prompt.msgId) shouldBe false
+                coordinator.targeting
+                    .submitClientCommand(
+                        SeatId(1),
+                        prompt.msgId,
+                        TargetingCommand.Submit(published.interactionId, published.gameStateId),
+                    ).shouldBeNull()
+                tracker.responsesAccepted() shouldBe accepted
                 coordinator.targeting
                     .current()
                     .shouldBeNull()

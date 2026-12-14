@@ -13,6 +13,9 @@ import leyline.tooling.offerdiff.CardPoolPlayProbe.Step
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
+import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
+import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 
 /** The probe's judgments, on constructed requests and signal counts. */
 class PlayProbeJudgmentTest :
@@ -36,6 +39,52 @@ class PlayProbeJudgmentTest :
                 PlayThroughDriver.duplicateOfferKeys(listOf(mana, action(ActionType.ActivateMana, 1006))).shouldBeEmpty()
                 PlayThroughDriver.duplicateOfferKeys(List(2) { action(ActionType.Pass, 0) }).shouldBeEmpty()
                 PlayThroughDriver.duplicateOfferKeys(List(2) { action(ActionType.FloatMana, 0) }).shouldBeEmpty()
+            }
+        }
+
+        test("a zero-output mana ability must newly tap the offered source") {
+            val mana =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.ActivateMana)
+                    .setInstanceId(124)
+                    .build()
+            val source = GameObjectInfo.newBuilder().setInstanceId(mana.instanceId).build()
+            val other = GameObjectInfo.newBuilder().setInstanceId(125).build()
+            val before = ClientView(mapOf(source.instanceId to source, other.instanceId to other), emptyMap(), emptyMap())
+            val tappedSource = before.copy(objects = before.objects + (source.instanceId to source.toBuilder().setIsTapped(true).build()))
+            val tappedOther = before.copy(objects = before.objects + (other.instanceId to other.toBuilder().setIsTapped(true).build()))
+            val noTap = PlayThroughDriver.Failure(Kind.NoChange, "source did not tap")
+            assertSoftly {
+                PlayThroughDriver.noChange(mana, true, before, tappedSource, expectsTapOnly = true).shouldBeNull()
+                PlayThroughDriver.noChange(mana, true, before, tappedOther, expectsTapOnly = true) shouldBe noTap
+                PlayThroughDriver.noChange(mana, true, tappedSource, tappedSource, expectsTapOnly = true) shouldBe noTap
+            }
+        }
+
+        test("a mana ability expected to produce mana still fails if it only taps the source") {
+            val mana =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.ActivateMana)
+                    .setInstanceId(124)
+                    .build()
+            val source = GameObjectInfo.newBuilder().setInstanceId(mana.instanceId).build()
+            val before = ClientView(mapOf(source.instanceId to source), emptyMap(), emptyMap())
+            val tappedSource = before.copy(objects = mapOf(source.instanceId to source.toBuilder().setIsTapped(true).build()))
+            val player =
+                PlayerInfo
+                    .newBuilder()
+                    .setSystemSeatNumber(1)
+                    .addManaPool(ManaInfo.newBuilder().setCount(1))
+                    .build()
+            val producedMana = tappedSource.copy(players = mapOf(player.systemSeatNumber to player))
+            assertSoftly {
+                PlayThroughDriver.noChange(mana, true, before, tappedSource, expectsTapOnly = false) shouldBe
+                    PlayThroughDriver.Failure(Kind.NoChange, "no mana")
+                PlayThroughDriver.noChange(mana, true, before, producedMana, expectsTapOnly = false).shouldBeNull()
+                PlayThroughDriver.noChange(mana, true, before, producedMana, expectsTapOnly = true) shouldBe
+                    PlayThroughDriver.Failure(Kind.NoChange, "unexpected mana")
             }
         }
 

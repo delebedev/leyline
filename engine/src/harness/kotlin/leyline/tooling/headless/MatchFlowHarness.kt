@@ -260,7 +260,9 @@ class MatchFlowHarness(
         bridge.actionBridge(seatId).getPending()?.let { pending ->
             val kind = pending.state.kind
             val main1 = kind == PendingActionKind.PRIORITY && phase() == "MAIN1" && !isAiTurn()
-            if (main1 || kind in DECLARATION_KINDS && awaitsHumanDecision(kind)) awaitPendingActionHorizon(pending, outputStart)
+            if (main1 || policyOwnsAction(kind)) {
+                awaitPendingActionHorizon(pending, outputStart)
+            }
         }
         if (awaitsHumanDecision(null)) awaitDecisionRequest()
         if (fullControl) updateSettings(SettingsMessage.newBuilder().setAutoPassOption(AutoPassOption.FullControl).build())
@@ -272,7 +274,7 @@ class MatchFlowHarness(
      * In test mode, declarations and prompts that [drainSink] answers automatically keep the wait going.
      */
     private fun awaitsHumanDecision(pendingKind: PendingActionKind?): Boolean {
-        if (pendingKind in DECLARATION_KINDS && responseMode != HeadlessResponseMode.AutoForTests) return true
+        if (policyOwnsAction(pendingKind)) return true
         if (!bridge.hasPendingNonActionInteraction()) return false
         if (responseMode != HeadlessResponseMode.AutoForTests) return true
         return when (bridge.cutCoordinator.currentBlockingInteraction()?.interaction) {
@@ -281,6 +283,10 @@ class MatchFlowHarness(
             else -> true
         }
     }
+
+    // Even an upkeep before the first land play can offer a spell with an alternative cost.
+    private fun policyOwnsAction(kind: PendingActionKind?): Boolean =
+        responseMode == HeadlessResponseMode.PolicyVisible && (kind == PendingActionKind.PRIORITY || kind in DECLARATION_KINDS)
 
     /**
      * A pending interaction's request is committed before the interaction becomes current,
