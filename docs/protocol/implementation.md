@@ -1243,11 +1243,13 @@ grouped by family, then by entity.
     bracket. The bracket has one `AbilityInstanceCreated`, a
     `TappedUntappedPermanent` when any of those activations taps the source,
     one `UserActionTaken` (`actionType` `4`) per distinct mana ability, one
-    `ManaPaid` per mana, and one `AbilityInstanceDeleted`. The Contract
+    `ManaPaid` per mana, and one `AbilityInstanceDeleted`. A permanent
+    tapped to pay for another source's activation retains its tap event
+    when its own triggered ability contributes mana. The Contract
     expects one bracket per activation
     ([Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket)).
     One activation that makes several mana, such as Sol Ring, matches it.
-  - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`
+  - Owner: `FrameIdResolver.manaAbilityForgeId`, `TransferAnnotations`, `AnnotationPipeline`
 - **`diverges`** — [Lifecycle](annotations/AbilityInstanceCreated.md#lifecycle), stack branch of a modal triggered ability not being ordered
   - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
     ability on the stack.
