@@ -150,3 +150,15 @@ scenarios:
       - expect:
           all:
             - battlefield_stats: { side: ours, card: Raging Goblin, power: 1, toughness: 1 }
+  - id: access-maze-life-cast
+    puzzle: access-maze-life-cast
+    run: cast Grizzly Bears from hand through the unlocked Access Maze
+    expect: Grizzly Bears enters the battlefield and the player pays exactly two life
+    steps:
+      - cast: Grizzly Bears
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 18
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: hand, card: Rumbling Baloth }

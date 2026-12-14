@@ -2,22 +2,20 @@ package leyline.game.mapping
 
 import forge.game.card.Card
 import forge.game.cost.Cost
+import forge.game.cost.CostPayLife
 import forge.game.player.Player
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbility
 import forge.game.staticability.StaticAbilityMode
 import forge.game.zone.ZoneType
+import leyline.game.data.CardRepository
 import leyline.game.state.GameBridge
 
 /**
- * Spell alternative costs granted by another object's `AlternativeCost` static,
- * such as Dream Halls or Jodah, Archmage Eternal.
- *
- * Forge substitutes the static's cost into a copy of the spell's basic ability
- * and keeps no reference to the static. The granting static is recovered from
- * its applicability and the substituted cost. Its ability row on the granting
- * object identifies the cost branch as `alternativeGrpId`.
+ * The granting object's ability row identifies an alternative cast as `alternativeGrpId`.
+ * Forge keeps the exact permission on a life-cost play option. For an `AlternativeCost` static
+ * such as Dream Halls, recover the static from its applicability and the substituted cost.
  */
 internal object GrantedAlternativeCosts {
     /** The granting static's ability row, or null when [sa] is not such an alternative cast. */
@@ -26,10 +24,32 @@ internal object GrantedAlternativeCosts {
         player: Player,
         bridge: GameBridge,
     ): Int? {
+        lifeCostGrant(sa)?.let { return lifeCostAbilityGrpId(it, bridge.cardRepository) }
         val static = grantingStatic(sa, player) ?: return null
         val host = static.hostCard
         val registry = bridge.abilityRegistryFor(host, bridge.cardRepository.findByGrpId(bridge.resolveGrpId(host)))
         return registry?.forStaticAbility(static.definitionId)?.takeIf { it > 0 }
+    }
+
+    /** A Forge permission that substitutes life for mana without granting a new casting zone. */
+    fun lifeCostGrant(sa: SpellAbility): StaticAbility? {
+        val option = sa.mayPlayOption ?: return null
+        val replacesManaWithLife = option.altManaCost?.costParts.orEmpty().any { it is CostPayLife }
+        return option.ability.takeIf { sa.isSpell && !option.grantsZonePermissions() && replacesManaWithLife }
+    }
+
+    /** Require an exact catalog row from the declaring face, including for a Room with two distinct doors. */
+    fun lifeCostAbilityGrpId(
+        static: StaticAbility,
+        cards: CardRepository,
+    ): Int? {
+        val face = static.cardState?.name?.let(cards::findGrpIdByNameAnyFace) ?: return null
+        val description = static.getOriginalParam("Description")?.takeIf { it.isNotBlank() } ?: return null
+        return cards
+            .findByGrpId(face)
+            ?.abilityIds
+            ?.map { it.first }
+            ?.singleOrNull { cards.findAbilityLocalization(it)?.text == description }
     }
 
     /** The static on another object whose cost Forge substituted into [sa]. */
