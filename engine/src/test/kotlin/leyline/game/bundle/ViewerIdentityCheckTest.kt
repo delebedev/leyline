@@ -1,6 +1,7 @@
 package leyline.game.bundle
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
@@ -26,6 +27,41 @@ class ViewerIdentityCheckTest :
                 .setVisibility(Visibility.Private)
                 .addViewers(1)
                 .build()
+
+        val adventure =
+            opponentLibraryCard
+                .toBuilder()
+                .setType(GameObjectType.Adventure_a4aa)
+                .setInstanceId(202)
+                .setGrpId(5001)
+                .setParentId(opponentLibraryCard.instanceId)
+                .build()
+
+        fun library(vararg ids: Int) =
+            ZoneInfo
+                .newBuilder()
+                .setZoneId(ZoneIds.P2_LIBRARY)
+                .addAllObjectInstanceIds(ids.toList())
+                .build()
+
+        fun searchReq(
+            vararg ids: Int,
+            gsId: Int = 1,
+            seat: Int = 1,
+            zoneId: Int = ZoneIds.P2_LIBRARY,
+            sought: List<Int> = emptyList(),
+        ) = GREToClientMessage
+            .newBuilder()
+            .setType(GREMessageType.SearchReq_695e)
+            .setGameStateId(gsId)
+            .addSystemSeatIds(seat)
+            .setSearchReq(
+                SearchReq
+                    .newBuilder()
+                    .addZonesToSearch(zoneId)
+                    .addAllItemsToSearch(ids.toList())
+                    .addAllItemsSought(sought),
+            ).build()
 
         fun gsm(
             gsId: Int,
@@ -271,6 +307,131 @@ class ViewerIdentityCheckTest :
             checker.process(groupReq(201))
 
             checker.violations.map { it.gsId } shouldBe listOf(1)
+        }
+
+        // protocol: Adventure.face-identity Adventure.shares-parent-state SearchReq.items-published IdentityAndZones.hidden-identity
+        test("a search can explain the named card's Adventure before or after its GSM") {
+            val state = gsm(1, listOf(adventure, opponentLibraryCard), zones = listOf(library(201)))
+            val search = searchReq(201)
+            assertSoftly {
+                violations(listOf(state, search)).shouldBeEmpty()
+                violations(listOf(search, state)).shouldBeEmpty()
+                violations(listOf(state, gsm(2), searchReq(201, gsId = 2))).shouldBeEmpty()
+                // The zone may be held from a preceding state when no membership changed.
+                violations(
+                    listOf(gsm(1, zones = listOf(library(201)))),
+                    listOf(gsm(2, listOf(opponentLibraryCard, adventure)), searchReq(201, gsId = 2)),
+                ).shouldBeEmpty()
+            }
+        }
+
+        test("search authority requires the parent in itemsToSearch for the receiving seat") {
+            val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
+            val otherCard = opponentLibraryCard.toBuilder().setInstanceId(203).build()
+
+            fun expectAdventureReport(batch: List<GREToClientMessage>) {
+                violations(batch).single { "object 202" in it } shouldContain "no request to it names"
+            }
+
+            assertSoftly {
+                expectAdventureReport(listOf(state))
+                expectAdventureReport(listOf(state, searchReq(201, seat = 2)))
+                expectAdventureReport(listOf(state, searchReq(201).toBuilder().addSystemSeatIds(2).build()))
+                expectAdventureReport(listOf(state, searchReq(201, zoneId = ZoneIds.P2_HAND)))
+                expectAdventureReport(listOf(state, searchReq(sought = listOf(201))))
+                expectAdventureReport(listOf(state, groupReq(201)))
+                expectAdventureReport(
+                    listOf(
+                        gsm(1, listOf(opponentLibraryCard, otherCard, adventure), zones = listOf(library(201, 203))),
+                        searchReq(203),
+                    ),
+                )
+            }
+        }
+
+        test("search authority requires the exact visible Card parent in the companion's GSM") {
+            val otherCard = opponentLibraryCard.toBuilder().setInstanceId(203).build()
+
+            fun expectOnlyAdventureReport(objects: List<GameObjectInfo>) {
+                violations(listOf(gsm(1, objects, zones = listOf(library(201, 203))), searchReq(201, 203)))
+                    .single() shouldContain "object 202"
+            }
+
+            assertSoftly {
+                expectOnlyAdventureReport(listOf(adventure, otherCard))
+                expectOnlyAdventureReport(listOf(adventure, opponentLibraryCard.toBuilder().setType(GameObjectType.Token).build()))
+                expectOnlyAdventureReport(listOf(adventure, opponentLibraryCard.toBuilder().setGrpId(0).build()))
+                violations(
+                    listOf(
+                        gsm(1, listOf(opponentLibraryCard), zones = listOf(library(201))),
+                        gsm(2, listOf(adventure)),
+                        searchReq(201, gsId = 2),
+                    ),
+                ).single() shouldContain "object 202"
+            }
+        }
+
+        test("a mismatched Adventure or another companion type gains no search authority") {
+            val mismatches =
+                listOf(
+                    "zone" to adventure.toBuilder().setZoneId(ZoneIds.P2_HAND).build(),
+                    "visibility" to adventure.toBuilder().setVisibility(Visibility.Public).build(),
+                    "viewers" to adventure.toBuilder().addViewers(3).build(),
+                    "owner" to adventure.toBuilder().setOwnerSeatId(1).build(),
+                    "controller" to adventure.toBuilder().setControllerSeatId(1).build(),
+                    "other type" to adventure.toBuilder().setType(GameObjectType.Omen_a4aa).build(),
+                )
+            for ((label, malformed) in mismatches) {
+                withClue(label) {
+                    violations(listOf(gsm(1, listOf(opponentLibraryCard, malformed), zones = listOf(library(201))), searchReq(201)))
+                        .single() shouldContain "object 202"
+                }
+            }
+        }
+
+        test("an Adventure listed in any zone cannot inherit its parent's search disclosure") {
+            val otherZone =
+                ZoneInfo
+                    .newBuilder()
+                    .setZoneId(ZoneIds.P2_HAND)
+                    .addObjectInstanceIds(202)
+                    .build()
+            assertSoftly {
+                violations(
+                    listOf(gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201, 202))), searchReq(201)),
+                ).single() shouldContain "object 202"
+                violations(
+                    listOf(gsm(1, zones = listOf(library(201), otherZone))),
+                    listOf(gsm(2, listOf(opponentLibraryCard, adventure)), searchReq(201, gsId = 2)),
+                ).single() shouldContain "object 202"
+                violations(
+                    listOf(gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library())), searchReq(201)),
+                ).single() shouldContain "object 202"
+            }
+        }
+
+        test("a replacement request retires search authority and settles previously unexplained Adventure objects") {
+            val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
+            assertSoftly {
+                violations(listOf(searchReq(201), groupReq(201), state)).single() shouldContain "object 202"
+                violations(listOf(searchReq(201), searchReq(203), state)).count { "object 202" in it } shouldBe 1
+                violations(listOf(state, groupReq(201), searchReq(201))).single() shouldContain "object 202"
+                violations(listOf(state, searchReq(201), groupReq(201))).shouldBeEmpty()
+            }
+        }
+
+        test("a later valid search does not explain an earlier glimpse of the same Adventure") {
+            val earlier = gsm(1, listOf(adventure), zones = listOf(library(201)))
+            val later = gsm(2, listOf(opponentLibraryCard, adventure))
+            val checker = InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+
+            checker.processAll(listOf(earlier, later, searchReq(201, gsId = 2)))
+
+            val found = checker.violations.single()
+            assertSoftly {
+                found.gsId shouldBe 1
+                found.message shouldContain "object 202"
+            }
         }
 
         test("a request to one seat explains nothing another seat receives") {

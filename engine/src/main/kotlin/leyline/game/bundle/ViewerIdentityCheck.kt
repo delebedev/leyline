@@ -5,10 +5,13 @@ import com.google.protobuf.Message
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
+import wotc.mtgo.gre.external.messaging.Messages.SearchReq
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 /**
@@ -21,12 +24,25 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
  *   the receiving seat as a viewer (a revealed hand); the object's own viewers list the seat
  *   and the zone's owner (a granted look); or a request to the seat names the object, the latest
  *   one before the GSM or the next one after it. A request settles what it leaves unexplained, and
- *   so does the end of the batch.
+ *   so does the end of the batch. A SearchReq can also explain an Adventure
+ *   when its parent Card in the same GSM is one of the searched items.
  */
 internal class ViewerIdentityCheck {
+    /** Each Adventure observation has its own same-GSM evidence of parent linkage. */
+    private data class Observation(
+        val instanceId: Int,
+        val adventureGsId: Int?,
+    )
+
+    private data class SearchParent(
+        val instanceId: Int,
+        val zoneId: Int,
+    )
+
     private class Unexplained(
         val gsId: Int,
         val message: String,
+        val searchParent: SearchParent?,
     )
 
     private class SeatState {
@@ -35,10 +51,12 @@ internal class ViewerIdentityCheck {
 
         /** Zone id to the viewers it was last delivered with. */
         val zoneViewers = mutableMapOf<Int, List<Int>>()
+        val zoneMembers = mutableMapOf<Int, List<Int>>()
 
         /** Card ids the seat's latest request offers; a new request replaces them and settles what it leaves unexplained. */
         val named = mutableSetOf<Int>()
-        val unexplained = linkedMapOf<Int, Unexplained>()
+        var search: SearchReq? = null
+        val unexplained = linkedMapOf<Observation, Unexplained>()
     }
 
     private val seats = mutableMapOf<Int, SeatState>()
@@ -70,7 +88,10 @@ internal class ViewerIdentityCheck {
             if (msg.type in PROMPT_GRE_TYPES && msg.systemSeatIdsCount == 1) {
                 state.named.clear()
                 collectCandidateIds(msg, state.named)
-                state.unexplained.keys.removeAll(state.named)
+                state.search = msg.searchReq.takeIf { msg.type == GREMessageType.SearchReq_695e && msg.hasSearchReq() }
+                state.unexplained.entries.removeAll { (observation, unexplained) ->
+                    observation.instanceId in state.named || state.search.discloses(unexplained.searchParent)
+                }
                 flush(state, report)
             }
             return
@@ -85,11 +106,15 @@ internal class ViewerIdentityCheck {
                 )
             }
             if (revealsHiddenCard(state, obj, seat)) {
-                state.unexplained[obj.instanceId] =
+                val parent = searchParent(state, gsm, obj, seat)
+                if (state.search.discloses(parent)) continue
+                val observation = Observation(obj.instanceId, gsm.gameStateId.takeIf { obj.type == GameObjectType.Adventure_a4aa })
+                state.unexplained[observation] =
                     Unexplained(
                         gsm.gameStateId,
                         "seat $seat received grpId ${obj.grpId} for object ${obj.instanceId} in hidden zone ${obj.zoneId} " +
                             "of seat ${HIDDEN_ZONE_OWNERS[obj.zoneId]} that no request to it names",
+                        parent,
                     )
             }
         }
@@ -130,7 +155,11 @@ internal class ViewerIdentityCheck {
         seat: Int,
     ) {
         gsm.diffDeletedInstanceIdsList.forEach(state.concealed::remove)
-        gsm.zonesList.forEach { state.zoneViewers[it.zoneId] = it.viewersList }
+        if (gsm.type == GameStateType.Full) state.zoneMembers.clear()
+        gsm.zonesList.forEach {
+            state.zoneViewers[it.zoneId] = it.viewersList
+            state.zoneMembers[it.zoneId] = it.objectInstanceIdsList
+        }
         for (obj in gsm.gameObjectsList) {
             if (obj.isFacedown && seat !in obj.viewersList) {
                 state.concealed[obj.instanceId] = obj.grpId
@@ -155,6 +184,32 @@ internal class ViewerIdentityCheck {
         if (seat in obj.viewersList && owner in obj.viewersList) return false
         return obj.type != GameObjectType.RevealedCard && obj.grpId != 0 && obj.instanceId !in state.named
     }
+
+    /** A visible Card and its unlisted Adventure share the search disclosure for the Card. */
+    private fun searchParent(
+        state: SeatState,
+        gsm: GameStateMessage,
+        obj: GameObjectInfo,
+        seat: Int,
+    ): SearchParent? {
+        if (obj.type != GameObjectType.Adventure_a4aa || obj.parentId == 0) return null
+        if (obj.visibility != Visibility.Private || seat !in obj.viewersList || obj.isFacedown) return null
+        val parent = gsm.gameObjectsList.singleOrNull { it.instanceId == obj.parentId } ?: return null
+        if (parent.type != GameObjectType.Card || parent.grpId == 0 || parent.isFacedown) return null
+        val sharesVisibility =
+            parent.zoneId == obj.zoneId &&
+                parent.visibility == obj.visibility &&
+                parent.viewersList.toSet() == obj.viewersList.toSet()
+        val sharesControl = parent.ownerSeatId == obj.ownerSeatId && parent.controllerSeatId == obj.controllerSeatId
+        if (!sharesVisibility || !sharesControl) return null
+        if (parent.instanceId !in state.zoneMembers[parent.zoneId].orEmpty()) return null
+        return SearchParent(parent.instanceId, parent.zoneId).takeUnless {
+            state.zoneMembers.values.any { members -> obj.instanceId in members }
+        }
+    }
+
+    private fun SearchReq?.discloses(parent: SearchParent?): Boolean =
+        this != null && parent != null && parent.instanceId in itemsToSearchList && parent.zoneId in zonesToSearchList
 
     /** Collects the object ids a request offers as candidates or targets. */
     private fun collectCandidateIds(
