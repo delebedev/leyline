@@ -191,7 +191,12 @@ class CompanionSessionTest :
             submitAction(companion)
             val payment = messagesSince(beforeCompanion).annotationsOfType(AnnotationType.ManaPaid)
             payment.shouldHaveSize(3)
-            val sourceWithRemainder = payment.groupBy { it.affectorId }.entries.single { it.value.size == 1 }.key
+            val sourceWithRemainder =
+                payment
+                    .groupBy { it.affectorId }
+                    .entries
+                    .single { it.value.size == 1 }
+                    .key
             human.manaPool.totalMana() shouldBe 1
             human.life shouldBe 16
 
