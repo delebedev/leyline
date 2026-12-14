@@ -1,0 +1,41 @@
+# protocol: DisplayCardUnderCard.temporary-return
+name: Delayed exile return is marked while the permanent is exiled
+scenario: {suite: mechanics-protocol, id: delayed-exile-return}
+frames:
+  - id: source
+    events:
+      - id: phelia
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, "raw.subtypes[0]": Dog}}
+  - id: exile
+    events:
+      - id: exile-transfer
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.zone_src: [28], details.zone_dest: [29]}}
+      - id: display
+        type: DisplayCardUnderCard
+        lane: persistent
+        op: create
+        keys: [Disable, TemporaryZoneTransfer]
+        fields: {details.Disable: [0], details.TemporaryZoneTransfer: [1]}
+        equals: {affectorId: phelia.affectorId, affectedIds: exile-transfer.affectedIds}
+  - id: return
+    events:
+      - id: return-transfer
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.zone_src: [29], details.zone_dest: [28]}}
+      - id: display-gone
+        type: DisplayCardUnderCard
+        lane: persistent
+        op: delete
+        sameRow: display
+windows:
+  - id: display-stays-until-return
+    holds: display
+    until: display-gone
+accepts:
+  - mutation: "drop phelia"
+    reason: the attacking update publishes the same permanent again before the exile

@@ -137,6 +137,7 @@ Rows are grouped by family and sorted by entity name.
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector` | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
+| [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
 | [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `compat-only` |
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
@@ -156,7 +157,7 @@ Rows are grouped by family and sorted by entity name.
 | [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `compat-only` |
 | [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `compat-only` |
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
-| [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `QualificationKind`, `QualificationType` | `partial` |
+| [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
 | [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
@@ -186,7 +187,6 @@ the table above when its page is written.
 | `CounterRemoved` | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved` | emitted |
 | `CrewedThisTurn` | `AnnotationBuilder.crewedThisTurn` | emitted |
 | `Designation` | `AnnotationBuilder.designation` | emitted |
-| `DisplayCardUnderCard` | `AnnotationBuilder.displayCardUnderCard` | emitted |
 | `DisqualifiedEffect` | — | `absent` |
 | `DynamicAbility` | — | `absent` |
 | `GainDesignation` | `AnnotationBuilder.gainDesignation` | emitted |
@@ -1587,15 +1587,17 @@ seat and state without a response ID.
 
 #### Qualification
 
-- **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and adventure casting
-  - Contract: rows publish every qualifying predicate, including doesn't
-    untap, can't be countered, cost changes, cast permissions granted by
-    other cards and player-scoped predicates, with `parent_grpid` and the
-    duration keys where they apply.
-  - Leyline: emits `QualificationType` `30`, `31`, `32` and `40`, and `47`
-    only for an adventure card in exile. It never writes `parent_grpid` or a
-    duration key.
-  - Owner: `PersistentFeedBuilder`, `QualificationType`
+- **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and supported exile play permissions
+  - Leyline: publishes `QualificationType` `30`, `31`, `32` and `40`, and
+    `47` for Adventure and visible exiled cards covered by a spell-created
+    play permission with a tracked stack-to-zone resolution and a unique
+    catalog effect row. The supported shape excludes copied spells that
+    cease to exist on resolution.
+  - Owner: `PersistentFeedBuilder`, `QualificationType`, `ExilePlayPermissionProjection`
+- **`absent`** — [Lifecycle](annotations/Qualification.md#lifecycle), expiry warning
+  - Leyline: the grant row remains until Forge's permission ends and then
+    retires. The row carries no `durationWarning` update.
+  - Owner: `ExilePlayPermissionProjection`
 
 #### ReplacementEffect
 

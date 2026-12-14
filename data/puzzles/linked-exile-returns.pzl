@@ -1,0 +1,18 @@
+[metadata]
+Name:Linked Exile Returns
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Exile Ornithopter with Leonin Relic-Warder and Grizzly Bears with Banishing Light.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=2
+
+humanhand=Leonin Relic-Warder;Banishing Light
+humanbattlefield=Plains;Plains;Plains;Plains;Plains
+humanlibrary=Plains;Plains;Plains
+aibattlefield=Ornithopter;Grizzly Bears
+ailibrary=Forest;Forest;Forest

@@ -91,7 +91,7 @@ class PersistentAnnotationPipelineTest :
 
         // -- DisplayCardUnderCard --
 
-        test("cardExiledWithSourceEmitsDisplayCardUnderCard") {
+        test("a source with a tracked exile return marks the display temporary") {
             val events =
                 listOf(
                     GameEvent.CardExiled(
@@ -101,7 +101,12 @@ class PersistentAnnotationPipelineTest :
                         fromBattlefield = true,
                     ),
                 )
-            val result = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver)
+            val result =
+                MechanicAnnotations.mechanicAnnotations(
+                    events,
+                    idResolver = ::testResolver,
+                    hasExileReturn = { source, affected -> source.value == 90 && affected.value == 80 },
+                )
 
             result.transient.shouldBeEmpty()
             result.persistent.size shouldBe 1
@@ -154,8 +159,8 @@ class PersistentAnnotationPipelineTest :
             result.exileSourceLeftPlayForgeCardIds shouldBe listOf(ForgeCardId(90))
         }
 
-        test("settled imprint replaces carried and incoming temporary rows without touching other pairs") {
-            val temporary =
+        test("settled imprint replaces event displays and keeps independent retention") {
+            val eventDisplay =
                 AnnotationBuilder
                     .displayCardUnderCard(1090.iid, 1080.iid)
                     .toBuilder()
@@ -170,7 +175,7 @@ class PersistentAnnotationPipelineTest :
             val imprint = AnnotationBuilder.displayCardUnderCard(1090.iid, 1080.iid, temporaryZoneTransfer = null)
             val result =
                 PersistentAnnotationStore.computeBatch(
-                    currentActive = mapOf(5 to temporary, 6 to unrelated),
+                    currentActive = mapOf(5 to eventDisplay, 6 to unrelated),
                     startPersistentId = 10,
                     effectPersistent = emptyList(),
                     effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
@@ -178,13 +183,70 @@ class PersistentAnnotationPipelineTest :
                     mechanicResult =
                         MechanicAnnotationResult(
                             transient = emptyList(),
-                            persistent = listOf(temporary.toBuilder().setId(0).build()),
+                            persistent = listOf(eventDisplay.toBuilder().setId(0).build()),
                             perKindPersistent = mapOf(ImprintDisplayKind to listOf(imprint)),
                         ),
                     resolveInstanceId = ::testResolver,
                 )
-            result.deletedIds shouldBe listOf(5)
-            result.allAnnotations shouldBe listOf(unrelated, imprint.toBuilder().setId(10).build())
+            val stable =
+                PersistentAnnotationStore.computeBatch(
+                    currentActive = result.allAnnotations.associateBy { it.id },
+                    startPersistentId = result.nextPersistentId,
+                    effectPersistent = emptyList(),
+                    effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
+                    transferPersistent = emptyList(),
+                    mechanicResult =
+                        MechanicAnnotationResult(
+                            transient = emptyList(),
+                            persistent = emptyList(),
+                            perKindPersistent = mapOf(ImprintDisplayKind to listOf(imprint)),
+                        ),
+                    previousImprintDisplayIds = result.imprintDisplayIds,
+                    resolveInstanceId = ::testResolver,
+                )
+            val unlinked =
+                PersistentAnnotationStore.computeBatch(
+                    currentActive = stable.allAnnotations.associateBy { it.id },
+                    startPersistentId = stable.nextPersistentId,
+                    effectPersistent = emptyList(),
+                    effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
+                    transferPersistent = emptyList(),
+                    mechanicResult = MechanicAnnotationResult(transient = emptyList(), persistent = emptyList()),
+                    previousImprintDisplayIds = stable.imprintDisplayIds,
+                    resolveInstanceId = ::testResolver,
+                )
+            assertSoftly {
+                result.deletedIds shouldBe listOf(5)
+                result.allAnnotations shouldBe listOf(unrelated, imprint.toBuilder().setId(10).build())
+                stable.deletedIds.shouldBeEmpty()
+                stable.allAnnotations shouldBe result.allAnnotations
+                unlinked.allAnnotations shouldBe listOf(unrelated)
+                unlinked.deletedIds shouldBe listOf(10)
+            }
+        }
+
+        test("an exile display retires when the affected card leaves even if the host stays") {
+            val row =
+                AnnotationBuilder
+                    .displayCardUnderCard(affectorId = 1090.iid, instanceId = 1080.iid)
+                    .toBuilder()
+                    .setId(1)
+                    .build()
+            val result =
+                PersistentAnnotationStore.computeBatch(
+                    currentActive = mapOf(row.id to row),
+                    startPersistentId = 2,
+                    frame = FrameContext.INERT.copy(displayCardAffectors = setOf(1090), displayCardExileIds = emptySet()),
+                    effectPersistent = emptyList(),
+                    effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
+                    transferPersistent = emptyList(),
+                    mechanicResult = MechanicAnnotationResult(transient = emptyList(), persistent = emptyList()),
+                    resolveInstanceId = ::testResolver,
+                )
+            assertSoftly {
+                result.allAnnotations.shouldBeEmpty()
+                result.deletedIds shouldBe listOf(row.id)
+            }
         }
 
         test("computeBatchRemovesDisplayCardUnderCardWhenSourceLeavesPlay") {

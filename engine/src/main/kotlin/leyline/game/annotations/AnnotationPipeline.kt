@@ -28,6 +28,7 @@ import leyline.game.state.ModifiedTypeForCrewKind
 import leyline.game.state.MutateLayeredEffectKind
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.PersistentAnnotationStore
+import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.QualificationKind
 import leyline.game.state.SaddledThisTurnKind
@@ -843,6 +844,7 @@ object AnnotationPipeline {
         removalDiff: EffectTracker.RemovalDiffResult = EffectTracker.RemovalDiffResult(emptyList(), emptyList()),
         combatResult: CombatAnnotationResult = CombatAnnotationResult(emptyList()),
         persistentFeeds: PersistentFeedSet = PersistentFeedSet(),
+        returningExiles: List<PersistentFeedFacts.ReturningExile>,
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
         transferResult: TransferResult,
         sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>>,
@@ -896,6 +898,11 @@ object AnnotationPipeline {
                     .filterIsInstance<GameEvent.CountersChanged>()
                     .filter { CounterTypes.counterTypeId(it.counterType) in PT_COUNTER_TYPES }
                     .map { frameIds.cardIid(it.cardId).value }
+        val exiledCards =
+            snap.zones[ZoneIds.EXILE]
+                ?.contents
+                .orEmpty()
+                .toSet()
         val mechanicResult =
             MechanicAnnotations.mechanicAnnotations(
                 events,
@@ -939,6 +946,10 @@ object AnnotationPipeline {
                         .firstOrNull { it.displaysAffectedCards && affected in it.affectedCardIds }
                         ?.let { pending -> frameIds.cardIid(pending.holderForgeId) }
                 },
+                hasExileReturn = { source, affected ->
+                    returningExiles.any { it.hostId == source && it.exiledId == affected }
+                },
+                isExiled = exiledCards::contains,
                 ptRowCardIids = ptRowCardIids,
                 ptModCardIids = boostCreatedIids,
             )
@@ -1077,6 +1088,7 @@ object AnnotationPipeline {
                 activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
                 resolveInstanceId = ctx.editor.identities::getOrAlloc,
                 resolveForgeCardId = ctx.editor.identities::getForgeCardId,
+                previousImprintDisplayIds = ctx.editor.persistentAnnotations.imprintDisplayIds,
             )
 
         // Emit LayeredEffectDestroyed for reverted steals

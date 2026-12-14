@@ -43,6 +43,9 @@ Current contracts cover:
 | `siege/zendikar-defeat-cast` | Battle identity, Defense counter type and detail types, exact add/remove deltas, persistent counts, and retirement of the replaced count row. |
 | `mechanics-protocol/ability-word-delirium-metalcraft` | One seat-named row per name for Delirium and Metalcraft, listing every source card, with no `AbilityGrpId`. |
 | `mechanics-protocol/sorin-look-top` | A top card looked at in the owner's own library reaches that owner as a private Library object before the optional reveal that names it. |
+| `mechanics-protocol/linked-exile-returns` | Separate-return and temporary exile markers, host and exiled object identities, and display persistence. |
+| `mechanics-protocol/delayed-exile-return` | Delayed return exile marker and display retirement when the permanent returns. |
+| `mechanics-protocol/reckless-impulse-permission` | One play permission per exiled card with the original spell identity, retained until the granted permission expires. |
 | `mechanics-protocol/druid-class-levels` | Reached Class levels on the same permanent, replacement at level 3, and retirement when the Class leaves. |
 | `mechanics-protocol/case-gateway-express-lifecycle` | Solve progress and reset on one row, trigger identity, solved effects, and exactly one solve trigger within the threshold-to-resolution window. |
 | `mechanics-protocol/warp-quantum-riddler` | Delayed holder source and parent identity, pending-row update, exile reallocation, ability and row retirement, and later exile-cast permission, option lifetime and entry draw. |

@@ -103,6 +103,8 @@ object MechanicAnnotations {
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
         sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>> = emptyMap(),
         delayedTriggerHolderResolver: (ForgeCardId) -> InstanceId? = { null },
+        hasExileReturn: (source: ForgeCardId, affected: ForgeCardId) -> Boolean = { _, _ -> false },
+        isExiled: (ForgeCardId) -> Boolean = { true },
         ptRowCardIids: Set<Int> = emptySet(),
         ptModCardIids: Set<Int> = emptySet(),
     ): MechanicAnnotationResult {
@@ -341,10 +343,18 @@ object MechanicAnnotations {
                 is GameEvent.CardBounced -> exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 is GameEvent.CardExiled -> {
                     val sourceId = ev.sourceCardId
-                    if (sourceId != null) {
-                        val sourceIid = delayedTriggerHolderResolver(ev.cardId) ?: idResolver(sourceId)
+                    if (sourceId != null && isExiled(ev.cardId)) {
+                        val delayedHolder = delayedTriggerHolderResolver(ev.cardId)
+                        val sourceIid = delayedHolder ?: idResolver(sourceId)
                         val exiledIid = idResolver(ev.cardId)
-                        persistent.add(AnnotationBuilder.displayCardUnderCard(affectorId = sourceIid, instanceId = exiledIid))
+                        val temporary = delayedHolder != null || hasExileReturn(sourceId, ev.cardId)
+                        persistent.add(
+                            AnnotationBuilder.displayCardUnderCard(
+                                affectorId = sourceIid,
+                                instanceId = exiledIid,
+                                temporaryZoneTransfer = if (temporary) 1 else null,
+                            ),
+                        )
                         log.debug("mechanic: displayCardUnderCard source={} exiled={}", sourceIid.value, exiledIid.value)
                     }
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)

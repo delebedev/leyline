@@ -1,6 +1,7 @@
 package leyline.behavior.annotations.displaycardundercard
 
 import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -9,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.beInExileOf
+import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
@@ -42,6 +44,7 @@ private val SELF_EXILE_PUZZLE =
 
 class DisplayCardUnderCardTest :
     SessionTest({
+        // protocol: DisplayCardUnderCard.temporary-return
         session(
             "Banishing Light exile emits DisplayCardUnderCard, Disenchant removes it",
             """
@@ -94,16 +97,17 @@ class DisplayCardUnderCardTest :
             val gsms = phase1.messages.mapNotNull { if (it.hasGameStateMessage()) it.gameStateMessage else null }
             gsms.size shouldBeGreaterThan 0
 
-            val underCardAnns =
+            val display =
                 gsms
                     .flatMap { it.persistentAnnotationsList }
-                    .filter { it.typeList.any { t -> t == AnnotationType.DisplayCardUnderCard } }
+                    .single { AnnotationType.DisplayCardUnderCard in it.typeList }
 
-            underCardAnns.size shouldBe 1
-            // Resolve Banishing Light iid (on battlefield, stable at this point)
             val banishingIid = human.battlefield.iid("Banishing Light")
-            underCardAnns[0].affectorId shouldBe banishingIid
-            underCardAnns[0].affectedIdsCount shouldBe 1
+            assertSoftly {
+                display.affectorId shouldBe banishingIid
+                display.affectedIdsCount shouldBe 1
+                display.detailInt("TemporaryZoneTransfer") shouldBe 1
+            }
 
             // --- Phase 2: Cast Disenchant to destroy Banishing Light ---
 

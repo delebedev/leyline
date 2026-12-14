@@ -41,6 +41,8 @@ data class FrameContext(
     /** Authoritative set of legal DisplayCardUnderCard affectors for this frame.
      *  Null disables this lifecycle check for unit callers without a full frame. */
     val displayCardAffectors: Set<Int>? = null,
+    /** Exile identities eligible to appear under a host. */
+    val displayCardExileIds: Set<Int>? = null,
     /** Pending-holder iid to live stack-ability iid transitions for delayed effects. */
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
 ) {
@@ -764,14 +766,13 @@ data object TriggeringObjectKind : PersistentAnnotationKind {
     ): Boolean = ann.affectorId !in frame.stackIids || ann.affectorId in frame.resolvingStackIids
 }
 
-/** Imprint rows are rebuilt from current membership and have no temporary-return marker. */
+/** Imprint rows are rebuilt from current membership. The store records which rows it created here. */
 data object ImprintDisplayKind : PersistentAnnotationKind {
     override val name = "ImprintDisplay"
     override val pruneStale = true
     override val collisionStrategy = CollisionStrategy.KEEP_EXISTING
 
-    override fun matches(ann: AnnotationInfo): Boolean =
-        DisplayCardUnderCardKind.matches(ann) && ann.detailsList.none { it.key == DetailKeys.TEMPORARY_ZONE_TRANSFER }
+    override fun matches(ann: AnnotationInfo): Boolean = DisplayCardUnderCardKind.matches(ann)
 
     override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId to ann.affectedIdsList
 }
@@ -788,7 +789,9 @@ data object DisplayCardUnderCardKind : PersistentAnnotationKind {
     override fun shouldExpire(
         ann: AnnotationInfo,
         frame: FrameContext,
-    ): Boolean = frame.displayCardAffectors?.let { ann.affectorId !in it } ?: false
+    ): Boolean =
+        frame.displayCardAffectors?.let { ann.affectorId !in it } == true ||
+            frame.displayCardExileIds?.let { exiled -> ann.affectedIdsList.none(exiled::contains) } == true
 }
 
 data object CardRevealedKind : PersistentAnnotationKind {

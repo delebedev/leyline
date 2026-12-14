@@ -60,6 +60,7 @@ internal data class PersistentFeedSet(
 internal data class PersistentFeedBuildResult(
     val feeds: PersistentFeedSet,
     val currentHolders: List<HolderRecord>,
+    val exilePlaySourceIds: Map<ForgeCardId, InstanceId>,
 )
 
 internal object PersistentFeedBuilder {
@@ -73,8 +74,16 @@ internal object PersistentFeedBuilder {
         promptFacts: PromptProjectionFacts = PromptProjectionFacts(),
         persistentFeedFacts: PersistentFeedFacts = PersistentFeedFacts(),
         references: ProjectionCardReferences,
+        previousExilePlaySourceIds: Map<ForgeCardId, InstanceId> = emptyMap(),
     ): PersistentFeedBuildResult {
         val qualification = buildQualificationAnnotations(snap, frameIds, persistentFeedFacts)
+        val exilePlay =
+            ExilePlayPermissionProjection.build(
+                persistentFeedFacts.exilePlayPermissions,
+                previousExilePlaySourceIds,
+                transferResult,
+                frameIds,
+            )
         val temporaryPermanent =
             PersistentTemporaryFeedBuilder.build(
                 snap,
@@ -112,7 +121,7 @@ internal object PersistentFeedBuilder {
                                         )
                                     }
                                 },
-                            QualificationKind to qualification,
+                            QualificationKind to (qualification + exilePlay.annotations),
                             ImprintDisplayKind to buildImprintDisplays(snap, frameIds),
                             TemporaryPermanentKind to temporaryPermanent.temporaryPermanent,
                             DelayedTriggerAffecteesKind to temporaryPermanent.delayedTriggerAffectees,
@@ -130,6 +139,7 @@ internal object PersistentFeedBuilder {
                         ) + designations,
                 ),
             currentHolders = temporaryPermanent.currentHolders,
+            exilePlaySourceIds = exilePlay.sourceIds,
         )
     }
 

@@ -1,0 +1,45 @@
+# protocol: DisplayCardUnderCard.temporary-return, DisplayCardUnderCard.separate-return
+name: Linked exile distinguishes a tracked return from a separate ability
+scenario: {suite: mechanics-protocol, id: linked-exile-returns}
+frames:
+  - id: warder-enters
+    events:
+      - id: warder
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, "raw.subtypes[0]": Cat}}
+  - id: warder-resolves
+    events:
+      - id: warder-exile
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [Exile]}}
+        fields: {details.zone_src: [28], details.zone_dest: [29], affectedIds.length: 1}
+      - id: warder-display
+        type: DisplayCardUnderCard
+        lane: persistent
+        op: create
+        keys: [Disable]
+        fields: {details.Disable: [0]}
+        equals: {affectorId: warder.affectorId, affectedIds: warder-exile.affectedIds}
+  - id: light-resolves
+    events:
+      - id: light-exile
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [Exile]}}
+        fields: {details.zone_src: [28], details.zone_dest: [29], affectedIds.length: 1}
+      - id: light-display
+        type: DisplayCardUnderCard
+        lane: persistent
+        op: create
+        keys: [Disable, TemporaryZoneTransfer]
+        fields: {details.Disable: [0], details.TemporaryZoneTransfer: [1]}
+        equals: {affectedIds: light-exile.affectedIds}
+windows:
+  - id: warder-display-stays-without-temporary-marker
+    holds: warder-display
+    until: light-display
+counts:
+  - match: {type: DisplayCardUnderCard, lane: persistent, op: create}
+    exactly: 2

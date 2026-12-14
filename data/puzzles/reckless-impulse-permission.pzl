@@ -1,0 +1,17 @@
+[metadata]
+Name:Reckless Impulse Permission
+Goal:Win
+Turns:5
+Difficulty:Easy
+Description:Exile Forest and Shock with Reckless Impulse and watch their play permission expire.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=2
+
+humanhand=Reckless Impulse;Forest
+humanbattlefield=Mountain;Mountain
+humanlibrary=Forest;Shock;Mountain;Island;Mountain;Mountain
+ailibrary=Swamp;Swamp;Swamp;Swamp;Swamp

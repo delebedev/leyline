@@ -973,7 +973,7 @@ object AnnotationBuilder {
      */
     fun qualification(
         instanceId: InstanceId,
-        qualificationType: QualificationType = QualificationType.Adventure,
+        qualificationType: QualificationType = QualificationType.PlayFromExile,
         qualificationSubtype: Int = 0,
         grpId: GrpId = AnnotationConstants.ADVENTURE_QUALIFICATION_GRP_ID,
         sourceParent: InstanceId = InstanceId(0),
@@ -986,6 +986,22 @@ object AnnotationBuilder {
             .addDetails(qualificationDetail(DetailKeys.GRPID, grpId.value))
             .addDetails(qualificationDetail(DetailKeys.QUALIFICATION_SUBTYPE, qualificationSubtype))
             .addDetails(qualificationDetail(DetailKeys.QUALIFICATION_TYPE, qualificationType.wireValue))
+            .build()
+
+    fun exilePlayQualification(
+        instanceId: InstanceId,
+        sourceId: InstanceId,
+        sourceGrpId: GrpId,
+        grantGrpId: GrpId,
+    ): AnnotationInfo =
+        qualification(
+            affectorId = sourceId,
+            instanceId = instanceId,
+            grpId = grantGrpId,
+            qualificationType = QualificationType.PlayFromExile,
+            sourceParent = sourceId,
+        ).toBuilder()
+            .addDetails(qualificationDetail(DetailKeys.PARENT_GRP_ID, sourceGrpId.value))
             .build()
 
     // -- Tier 1 state annotations (abilities, effects, designations) --
@@ -1536,7 +1552,7 @@ object AnnotationBuilder {
         affectorId: InstanceId,
         instanceId: InstanceId,
         disable: Int = 0,
-        temporaryZoneTransfer: Int? = 1,
+        temporaryZoneTransfer: Int? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()

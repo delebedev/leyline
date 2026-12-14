@@ -36,6 +36,17 @@ class ProjectionCardReferences internal constructor(
             ?: cardGrpId
     }
 
+    /** A spell grant can name a catalog effect only if that source has exactly one such row. */
+    fun soleSpellEffectAbilityGrpId(cardGrpId: Int): Int? {
+        val data = cards.findByGrpId(cardGrpId) ?: return null
+        if (data.abilityIds.size != data.abilityCategories.size) return null
+        return data.abilityIds
+            .zip(data.abilityCategories)
+            .singleOrNull { (_, category) -> category == SPELL_EFFECT_CATEGORY }
+            ?.first
+            ?.first
+    }
+
     fun collectEvidenceAbilityGrpId(cardName: String): Int {
         val grpId = cards.findGrpIdByName(cardName) ?: return 0
         val data = cards.findByGrpId(grpId) ?: return 0

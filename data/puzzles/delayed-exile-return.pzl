@@ -1,0 +1,18 @@
+[metadata]
+Name:Delayed Exile Return
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Attack with Phelia, exile Ornithopter, and let it return at the end step.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=10
+
+humanhand=Giant Growth
+humanbattlefield=Phelia, Exuberant Shepherd;Forest
+humanlibrary=Plains;Plains;Plains
+aibattlefield=Ornithopter
+ailibrary=Forest;Forest;Forest

@@ -20,6 +20,6 @@ enum class QualificationType(
     /** Combat keyword qualification (e.g. Menace). */
     CombatKeyword(40),
 
-    /** Adventure-cast eligibility qualification. */
-    Adventure(47),
+    /** Adventure or a granted permission to play a card from exile. */
+    PlayFromExile(47),
 }

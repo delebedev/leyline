@@ -77,6 +77,7 @@ object DetailKeys {
     const val QUALIFICATION_TYPE = "QualificationType"
     const val QUALIFICATION_SUBTYPE = "QualificationSubtype"
     const val SOURCE_PARENT = "SourceParent"
+    const val PARENT_GRP_ID = "parent_grpid"
     const val CANT_BLOCK_OBJECTS = "CantBlockObjects"
     const val CANT_BE_BLOCKED_BY_OBJECTS = "CantBeBlockedByObjects"
     const val ALTERNATIVE_GRP_ID = "alternativeGrpId"

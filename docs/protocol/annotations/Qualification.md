@@ -27,7 +27,7 @@ the branches below are those with a known meaning:
 | `31` | Can't block | `CantBlockObjects` when limited to listed attackers | A creature that can't block |
 | `32` | Can't be blocked | `CantBeBlockedByObjects` when limited to listed blockers | A creature that can't be blocked this turn |
 | `40` | Combat keyword | none | Menace |
-| `47` | May be cast from another zone | none | An adventure card in exile; a card exiled with permission to cast it |
+| `47` | May be played from exile | `parent_grpid` on a spell-created grant, with `durationWarning` on an expiry warning | An Adventure in exile or a card exiled by Reckless Impulse |
 | `21` | Doesn't untap | none | Colossus of Sardia |
 | `10` | Can't be countered | none | A spell that can't be countered |
 | `1` | Cost change | none | A cost reduction for a class of spells |
@@ -70,6 +70,10 @@ for "can't be blocked by", `affectedIds` is the attacker and
 3. The row is deleted when the predicate stops applying: its source leaves,
    the effect ends, a duration expires, or the qualified object leaves.
 
+For Reckless Impulse, the grant remains linked to the spell's stack instance
+after the spell moves to the graveyard. Each remaining card's row gains
+`durationWarning` at the start of the last turn the grant is available.
+
 ## Sibling shapes
 
 `ShouldntPlay` is a transient advisory about one option at one moment;
@@ -94,6 +98,17 @@ player-level effects and can share a row with `Qualification`.
   *(provisional)* When `affectorId` names a card or permanent that the
   receiving seat has seen, `SourceParent` `MUST` equal it. When it names an
   ability object, `SourceParent` `MUST` equal that object's `parentId`.
+
+- <a id="Qualification.exile-play-permission"></a>**Qualification.exile-play-permission.**
+  *(provisional)* When a spell exiles cards and grants permission to play
+  them through the end of the player's next turn, each exiled card `MUST`
+  have its own type `47` row with the granting ability's definition in
+  `grpid` and the spell's card definition in `parent_grpid`.
+- <a id="Qualification.exile-play-spell-source"></a>**Qualification.exile-play-spell-source.**
+  *(provisional)* When a spell such as Reckless Impulse resolves to the
+  graveyard and grants a timed exile-play permission, the grant's
+  `affectorId` and `SourceParent` `MUST` name the spell's resolving
+  stack instance.
 
 ## Open points
 

@@ -1,9 +1,13 @@
 package leyline.game.bundle
 
+import forge.game.ability.ApiType
+import forge.game.card.Card
 import forge.game.card.CardLists
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
+import leyline.game.mapping.ProjectionCardReferences
 import leyline.game.mapping.StateProjectionEnvironment
+import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.GameBridge
 import leyline.game.state.PersistentFeedFacts
@@ -26,6 +30,8 @@ object PersistentFeedFactsCapture {
                 ),
             collectEvidence = collectEvidence(promptFacts, bridge, environment),
             endStepTokenSources = endStepTokenSources(snapshot, bridge),
+            exilePlayPermissions = exilePlayPermissions(snapshot, bridge, environment.cardReferences),
+            returningExiles = returningExiles(snapshot, bridge),
         )
 
     private fun collectEvidence(
@@ -62,4 +68,85 @@ object PersistentFeedFactsCapture {
                         ?.let { ForgeCardId(it.id) }
                 PersistentFeedFacts.EndStepTokenSource(token.forgeCardId, source)
             }
+
+    private fun returningExiles(
+        snapshot: GsmSnapshot,
+        bridge: GameBridge,
+    ): List<PersistentFeedFacts.ReturningExile> {
+        val exiledCards =
+            snapshot.zones[ZoneIds.EXILE]
+                ?.contents
+                .orEmpty()
+                .toSet()
+        if (exiledCards.isEmpty()) return emptyList()
+        val untilHostLeaves =
+            snapshot.objects.values
+                .filter { it.isOnBattlefield }
+                .flatMap { host ->
+                    bridge
+                        .findCard(host.forgeCardId)
+                        ?.untilLeavesBattlefield
+                        .orEmpty()
+                        .mapNotNull { exiled ->
+                            val exiledId = ForgeCardId(exiled.id)
+                            if (exiledId in exiledCards) PersistentFeedFacts.ReturningExile(host.forgeCardId, exiledId) else null
+                        }
+                }
+        return untilHostLeaves + delayedExileReturns(bridge, exiledCards)
+    }
+
+    /** Read registered Forge returns independently of the client trigger-holder visual policy. */
+    private fun delayedExileReturns(
+        bridge: GameBridge,
+        exiledCards: Set<ForgeCardId>,
+    ): List<PersistentFeedFacts.ReturningExile> =
+        bridge.getGame()?.triggerHandler?.delayedTriggersSnapshot.orEmpty().flatMap { trigger ->
+            val host = trigger.spawningAbility?.hostCard ?: return@flatMap emptyList()
+            val returnsRememberedCard =
+                generateSequence(trigger.overridingAbility) { it.subAbility }.any { ability ->
+                    ability.api == ApiType.ChangeZone &&
+                        ability.getParam("Destination") == "Battlefield" &&
+                        ability.getParam("Origin")?.let { ZoneType.Exile in ZoneType.listValueOf(it) } == true &&
+                        ability.getParam("Defined") in listOf("DelayTriggerRememberedLKI", "DelayTriggerRemembered")
+                }
+            if (!returnsRememberedCard) return@flatMap emptyList()
+            val sourceId = ForgeCardId((host.effectSource ?: host).id)
+            trigger.triggerRemembered.filterIsInstance<Card>().mapNotNull { remembered ->
+                val affectedId = ForgeCardId(remembered.id)
+                val current = bridge.findCard(affectedId)
+                if (affectedId in exiledCards && current != null && remembered.equalsWithGameTimestamp(current)) {
+                    PersistentFeedFacts.ReturningExile(sourceId, affectedId)
+                } else {
+                    null
+                }
+            }
+        }
+
+    private fun exilePlayPermissions(
+        snapshot: GsmSnapshot,
+        bridge: GameBridge,
+        references: ProjectionCardReferences,
+    ): List<PersistentFeedFacts.ExilePlayPermission> =
+        snapshot.zones[ZoneIds.EXILE]?.contents.orEmpty().flatMap { affectedId ->
+            val affected = bridge.findCard(affectedId) ?: return@flatMap emptyList()
+            if (affected.isFaceDown) return@flatMap emptyList()
+            affected.mayPlay.values.mapNotNull { permission ->
+                if (!permission.grantsZonePermissions()) return@mapNotNull null
+                val effect = permission.host
+                val grant = effect.effectSourceAbility?.takeIf { it.api == ApiType.Effect } ?: return@mapNotNull null
+                val spell = grant.rootAbility.takeIf { it.isSpell } ?: return@mapNotNull null
+                val source = spell.hostCard ?: return@mapNotNull null
+                val sourceGrpId = bridge.resolveGrpId(source).takeIf { it > 0 } ?: return@mapNotNull null
+                val printed = source.spellAbilities.orEmpty().singleOrNull { it.isSpell && it.isIntrinsic } ?: return@mapNotNull null
+                if (printed.originalMapParams != spell.originalMapParams) return@mapNotNull null
+                val grantGrpId = references.soleSpellEffectAbilityGrpId(sourceGrpId) ?: return@mapNotNull null
+                PersistentFeedFacts.ExilePlayPermission(
+                    effectForgeId = ForgeCardId(effect.id),
+                    sourceForgeId = ForgeCardId(source.id),
+                    affectedForgeId = affectedId,
+                    sourceGrpId = sourceGrpId,
+                    grantGrpId = grantGrpId,
+                )
+            }
+        }
 }

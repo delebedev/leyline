@@ -267,6 +267,7 @@ data class ActionAvailableCondition(
     val card: String,
     val altCost: AcceptanceAltCost? = null,
     val abilityGrpId: Int? = null,
+    val zone: AcceptanceZone? = null,
 ) : AcceptanceCondition {
     override val label: String = "action ${type.yamlName} $card${altCost?.let { " via ${it.yamlName}" } ?: ""}"
 }
@@ -276,6 +277,7 @@ data class ActionUnavailableCondition(
     val card: String,
     val altCost: AcceptanceAltCost? = null,
     val abilityGrpId: Int? = null,
+    val zone: AcceptanceZone? = null,
 ) : AcceptanceCondition {
     override val label: String = "action ${type.yamlName} $card unavailable${altCost?.let { " via ${it.yamlName}" } ?: ""}"
 }

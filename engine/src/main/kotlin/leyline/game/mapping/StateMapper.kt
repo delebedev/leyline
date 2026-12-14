@@ -491,6 +491,7 @@ object StateMapper {
                 promptFacts = promptFacts,
                 persistentFeedFacts = persistentFeedFacts,
                 references = environment.cardReferences,
+                previousExilePlaySourceIds = persistentState.exilePlaySourceIds,
             )
         val activeHolderRecords = editor.delayedTriggerHolders.toMap()
         val carriedHolders =
@@ -583,6 +584,12 @@ object StateMapper {
                 stackIids = stackIids,
                 resolvingStackIids = resolvingStackIids,
                 displayCardAffectors = battlefieldIids + postDiffActiveIids + (stackIids - resolvingStackIids),
+                displayCardExileIds =
+                    transferResult.patchedZones
+                        .firstOrNull { it.zoneId == ZoneIds.EXILE }
+                        ?.objectInstanceIdsList
+                        .orEmpty()
+                        .toSet(),
                 delayedTriggerAffectorReplacements = delayedTriggerAffectorReplacements,
             )
         // Stage-4-5 contributors may need the frame's pre-reallocation identities.
@@ -616,6 +623,7 @@ object StateMapper {
                 removalDiff = removalDiff,
                 combatResult = combatResult,
                 persistentFeeds = persistentFeeds,
+                returningExiles = persistentFeedFacts.returningExiles,
                 convokePaymentsBySource = convokePaymentsBySource,
                 transferResult = transferResult,
                 sacrificePaymentUnitsByCastEvent = transferAnnotations.sacrificePaymentUnitsByCastEvent,
@@ -683,6 +691,8 @@ object StateMapper {
             editor.persistentAnnotations.copy(
                 activeAnnotations = remaining.batch.allAnnotations.associateBy { it.id },
                 nextPersistentId = remaining.batch.nextPersistentId,
+                imprintDisplayIds = remaining.batch.imprintDisplayIds,
+                exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
             )
         editor.transientLinkedFaceFamilyIds =
             transferResult.transientHiddenFamilyIds.mapTo(mutableSetOf(), ::InstanceId)

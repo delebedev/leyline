@@ -204,7 +204,7 @@ class AnnotationShapeConformanceTest :
         }
 
         test("DisplayCardUnderCard shape: {Disable, TemporaryZoneTransfer}") {
-            detailKeys(AnnotationBuilder.displayCardUnderCard(affectorId = 0.iid, instanceId = 1.iid)) shouldBe
+            detailKeys(AnnotationBuilder.displayCardUnderCard(affectorId = 0.iid, instanceId = 1.iid, temporaryZoneTransfer = 1)) shouldBe
                 setOf("Disable", "TemporaryZoneTransfer")
         }
 
@@ -341,7 +341,8 @@ class AnnotationShapeConformanceTest :
                 "TriggeringObject" to detailKeys(AnnotationBuilder.triggeringObject(1.iid, 2.iid, 27)),
                 "TargetSpec" to detailKeys(AnnotationBuilder.targetSpec(1.iid, 1.iid, 1.grp, 1, 1, 1)),
                 "PowerToughnessModCreated" to detailKeys(AnnotationBuilder.powerToughnessModCreated(1.iid, 1, 1)),
-                "DisplayCardUnderCard" to detailKeys(AnnotationBuilder.displayCardUnderCard(affectorId = 0.iid, instanceId = 1.iid)),
+                "DisplayCardUnderCard" to
+                    detailKeys(AnnotationBuilder.displayCardUnderCard(affectorId = 0.iid, instanceId = 1.iid, temporaryZoneTransfer = 1)),
                 "PredictedDirectDamage" to detailKeys(AnnotationBuilder.predictedDirectDamage(1.iid, 1)),
             )
 
