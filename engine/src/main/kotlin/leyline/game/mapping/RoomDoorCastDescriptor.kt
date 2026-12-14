@@ -9,11 +9,9 @@ internal data class RoomDoorCastDescriptor(
 )
 
 internal object RoomDoorCastDescriptors {
-    private val all =
+    val all =
         listOf(
             RoomDoorCastDescriptor(CardStateName.LeftSplit, ActionType.CastLeftRoom),
             RoomDoorCastDescriptor(CardStateName.RightSplit, ActionType.CastRightRoom),
         )
-
-    fun forState(state: CardStateName): RoomDoorCastDescriptor? = all.firstOrNull { it.state == state }
 }
