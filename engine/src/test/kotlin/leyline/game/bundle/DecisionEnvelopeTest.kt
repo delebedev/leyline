@@ -1,5 +1,6 @@
 package leyline.game.bundle
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -31,9 +32,11 @@ class DecisionEnvelopeTest :
                     ).build()
 
             // protocol: Messages.hifi-no-pending
-            violations(state(GameStateUpdate.SendHiFi, 0)).shouldBeEmpty()
-            violations(state(GameStateUpdate.SendAndRecord, 1)).shouldBeEmpty()
-            violations(state(GameStateUpdate.SendHiFi, 1)) shouldBe listOf(InvariantCheck.HiFiPending.id)
+            assertSoftly {
+                violations(state(GameStateUpdate.SendHiFi, 0)).shouldBeEmpty()
+                violations(state(GameStateUpdate.SendAndRecord, 1)).shouldBeEmpty()
+                violations(state(GameStateUpdate.SendHiFi, 1)) shouldBe listOf(InvariantCheck.HiFiPending.id)
+            }
         }
 
         test("inactive offers cannot carry execution details from an active action") {
