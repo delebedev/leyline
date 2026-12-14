@@ -137,7 +137,7 @@ Rows are grouped by family and sorted by entity name.
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector` | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
-| [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` |
+| [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` |
 | [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `compat-only` |
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |

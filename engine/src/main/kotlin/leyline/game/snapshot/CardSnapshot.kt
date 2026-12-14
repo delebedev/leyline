@@ -39,8 +39,6 @@ data class CardSnapshot(
     val hasParadigmKeyword: Boolean = false,
     /** Cards currently imprinted by this battlefield permanent. */
     val imprintedCardIds: List<ForgeCardId> = emptyList(),
-    /** Cards assigned a return by this permanent's until effect. */
-    val returningExileCardIds: List<ForgeCardId> = emptyList(),
     // --- ActionMapper shape flags ---
     /** True when Forge considers this card a land (type.isLand). */
     val isLand: Boolean = false,

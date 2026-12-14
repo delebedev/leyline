@@ -817,7 +817,7 @@ class AbilityRegistry private constructor(
         internal const val TRIGGER_CATEGORY = 2
         private const val ACTIVATED_CATEGORY = 1
         internal const val STATIC_CATEGORY_FLOOR = 3
-        internal const val SPELL_EFFECT_CATEGORY = 4
+        private const val SPELL_EFFECT_CATEGORY = 4
 
         private val KEYWORD_FAMILIES =
             mapOf(

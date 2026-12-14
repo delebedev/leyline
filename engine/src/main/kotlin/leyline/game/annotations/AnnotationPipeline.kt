@@ -944,7 +944,9 @@ object AnnotationPipeline {
                         .firstOrNull { it.displaysAffectedCards && affected in it.affectedCardIds }
                         ?.let { pending -> frameIds.cardIid(pending.holderForgeId) }
                 },
-                hasExileReturn = { source, affected -> affected in snap.objects[source]?.returningExileCardIds.orEmpty() },
+                hasExileReturn = { source, affected ->
+                    ctx.returningExiles.any { it.hostId == source && it.exiledId == affected }
+                },
                 isExiled = exiledCards::contains,
                 ptRowCardIids = ptRowCardIids,
                 ptModCardIids = boostCreatedIids,

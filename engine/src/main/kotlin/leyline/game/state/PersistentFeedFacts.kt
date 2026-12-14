@@ -11,6 +11,7 @@ data class PersistentFeedFacts private constructor(
     val collectEvidence: List<CollectEvidenceDisplay> = emptyList(),
     val endStepTokenSources: List<EndStepTokenSource> = emptyList(),
     val exilePlayPermissions: List<ExilePlayPermission> = emptyList(),
+    val returningExiles: List<ReturningExile> = emptyList(),
 ) {
     companion object {
         operator fun invoke(
@@ -18,12 +19,14 @@ data class PersistentFeedFacts private constructor(
             collectEvidence: List<CollectEvidenceDisplay> = emptyList(),
             endStepTokenSources: List<EndStepTokenSource> = emptyList(),
             exilePlayPermissions: List<ExilePlayPermission> = emptyList(),
+            returningExiles: List<ReturningExile> = emptyList(),
         ): PersistentFeedFacts =
             PersistentFeedFacts(
                 unmodifiable(combatQualifications),
                 unmodifiable(collectEvidence),
                 unmodifiable(endStepTokenSources),
                 unmodifiable(exilePlayPermissions),
+                unmodifiable(returningExiles),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
@@ -67,6 +70,12 @@ data class PersistentFeedFacts private constructor(
         val threshold: Int,
         val graveyardManaValue: Int,
         val abilityGrpId: Int,
+    )
+
+    /** One exiled card whose host has registered a return effect. */
+    data class ReturningExile(
+        val hostId: ForgeCardId,
+        val exiledId: ForgeCardId,
     )
 
     /** One live permission from a resolving spell's effect to play an exiled card. */

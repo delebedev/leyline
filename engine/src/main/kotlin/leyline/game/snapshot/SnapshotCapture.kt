@@ -711,7 +711,6 @@ object SnapshotCapture {
             effectSourceForgeCardId = card.effectSource?.let { ForgeCardId(it.id) },
             hasParadigmKeyword = card.hasKeyword("Paradigm"),
             imprintedCardIds = if (onBf) card.imprintedCards.map { ForgeCardId(it.id) } else emptyList(),
-            returningExileCardIds = if (onBf) card.untilLeavesBattlefield.map { ForgeCardId(it.id) } else emptyList(),
             isLand = isLand,
             isAdventureCard = isAdventureCard,
             isOmenCard = isOmenCard,

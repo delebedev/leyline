@@ -27,12 +27,12 @@ frames:
         where: {fields: {details.QualificationType: [47]}}
         keys: [QualificationType, QualificationSubtype, SourceParent, grpid, parent_grpid]
         fields: {details.QualificationType: [47], details.QualificationSubtype: [0]}
-        present: ["details.grpid[0]"]
         equals:
           affectorId: spell.affectorId
           affectedIds: first-exile.affectedIds
           "details.SourceParent[0]": spell.affectorId
           "details.parent_grpid[0]": spell.raw.grpId
+          "details.grpid[0]": "spell.raw.uniqueAbilities[0].grpId"
       - id: second-permission
         type: Qualification
         lane: persistent
@@ -46,6 +46,13 @@ frames:
           "details.SourceParent[0]": spell.affectorId
           "details.parent_grpid[0]": spell.raw.grpId
           details.grpid: first-permission.details.grpid
+  - id: next-turn
+    events:
+      - id: next-turn-draw
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [Draw], details.zone_dest: [31]}}
+        fields: {state.turnInfo.turnNumber: 3}
   - id: expired
     events:
       - id: first-retired
@@ -59,6 +66,12 @@ frames:
         op: delete
         sameRow: second-permission
 windows:
+  - id: first-permission-stays-to-the-next-turn
+    holds: first-permission
+    until: next-turn-draw
+  - id: second-permission-stays-to-the-next-turn
+    holds: second-permission
+    until: next-turn-draw
   - id: first-permission-stays-until-expiry
     holds: first-permission
     until: first-retired

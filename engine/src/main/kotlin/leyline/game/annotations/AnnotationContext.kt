@@ -14,6 +14,7 @@ import leyline.game.state.AbilityExhaustionFacts
 import leyline.game.state.ConvokePayment
 import leyline.game.state.EffectProjectionFacts
 import leyline.game.state.MechanicSourceFacts
+import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.ProjectionState
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.SyntheticEffectProjection
@@ -44,6 +45,7 @@ class AnnotationContext(
     val promptFacts: PromptProjectionFacts = PromptProjectionFacts(),
     val effectFacts: EffectProjectionFacts = EffectProjectionFacts(),
     val mechanicSourceFacts: MechanicSourceFacts = MechanicSourceFacts(),
+    val returningExiles: List<PersistentFeedFacts.ReturningExile> = emptyList(),
     val abilityExhaustionFacts: AbilityExhaustionFacts,
     val opponentKnowledge: List<InstanceId> = emptyList(),
     val transferResult: TransferResult? = null,

@@ -606,6 +606,7 @@ object StateMapper {
                 opponentKnowledge = opponentKnowledge,
                 transferResult = transferResult,
                 mechanicSourceFacts = mechanicSourceFacts,
+                returningExiles = persistentFeedFacts.returningExiles,
                 abilityExhaustionFacts = abilityExhaustionFacts,
             )
         val remaining =

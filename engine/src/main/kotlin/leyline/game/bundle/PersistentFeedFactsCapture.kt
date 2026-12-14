@@ -1,16 +1,13 @@
 package leyline.game.bundle
 
 import forge.game.ability.ApiType
-import forge.game.card.Card
 import forge.game.card.CardLists
-import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
-import leyline.game.data.CardData
+import leyline.game.mapping.ProjectionCardReferences
 import leyline.game.mapping.StateProjectionEnvironment
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
-import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.PromptProjectionFacts
@@ -32,7 +29,8 @@ object PersistentFeedFactsCapture {
                 ),
             collectEvidence = collectEvidence(promptFacts, bridge, environment),
             endStepTokenSources = endStepTokenSources(snapshot, bridge),
-            exilePlayPermissions = exilePlayPermissions(snapshot, bridge),
+            exilePlayPermissions = exilePlayPermissions(snapshot, bridge, environment.cardReferences),
+            returningExiles = returningExiles(snapshot, bridge),
         )
 
     private fun collectEvidence(
@@ -70,9 +68,34 @@ object PersistentFeedFactsCapture {
                 PersistentFeedFacts.EndStepTokenSource(token.forgeCardId, source)
             }
 
+    private fun returningExiles(
+        snapshot: GsmSnapshot,
+        bridge: GameBridge,
+    ): List<PersistentFeedFacts.ReturningExile> {
+        val exiledCards =
+            snapshot.zones[ZoneIds.EXILE]
+                ?.contents
+                .orEmpty()
+                .toSet()
+        if (exiledCards.isEmpty()) return emptyList()
+        return snapshot.objects.values
+            .filter { it.isOnBattlefield }
+            .flatMap { host ->
+                bridge
+                    .findCard(host.forgeCardId)
+                    ?.untilLeavesBattlefield
+                    .orEmpty()
+                    .mapNotNull { exiled ->
+                        val exiledId = ForgeCardId(exiled.id)
+                        if (exiledId in exiledCards) PersistentFeedFacts.ReturningExile(host.forgeCardId, exiledId) else null
+                    }
+            }
+    }
+
     private fun exilePlayPermissions(
         snapshot: GsmSnapshot,
         bridge: GameBridge,
+        references: ProjectionCardReferences,
     ): List<PersistentFeedFacts.ExilePlayPermission> =
         snapshot.zones[ZoneIds.EXILE]?.contents.orEmpty().flatMap { affectedId ->
             val affected = bridge.findCard(affectedId) ?: return@flatMap emptyList()
@@ -84,8 +107,9 @@ object PersistentFeedFactsCapture {
                 val spell = grant.rootAbility.takeIf { it.isSpell } ?: return@mapNotNull null
                 val source = spell.hostCard ?: return@mapNotNull null
                 val sourceGrpId = bridge.resolveGrpId(source).takeIf { it > 0 } ?: return@mapNotNull null
-                val data = bridge.cardRepository.findByGrpId(sourceGrpId) ?: return@mapNotNull null
-                val grantGrpId = soleSpellEffectGrpId(source, spell, data) ?: return@mapNotNull null
+                val printed = source.spellAbilities.orEmpty().singleOrNull { it.isSpell && it.isIntrinsic } ?: return@mapNotNull null
+                if (printed.originalMapParams != spell.originalMapParams) return@mapNotNull null
+                val grantGrpId = references.soleSpellEffectAbilityGrpId(sourceGrpId) ?: return@mapNotNull null
                 PersistentFeedFacts.ExilePlayPermission(
                     effectForgeId = ForgeCardId(effect.id),
                     sourceForgeId = ForgeCardId(source.id),
@@ -95,20 +119,4 @@ object PersistentFeedFactsCapture {
                 )
             }
         }
-
-    /** Bind the spell-created grant only when its printed spell and catalog effect row are unique. */
-    private fun soleSpellEffectGrpId(
-        source: Card,
-        spell: SpellAbility,
-        data: CardData,
-    ): Int? {
-        if (data.abilityIds.size != data.abilityCategories.size) return null
-        val printed = source.spellAbilities.orEmpty().singleOrNull { it.isSpell && it.isIntrinsic } ?: return null
-        if (printed.originalMapParams != spell.originalMapParams) return null
-        return data.abilityIds
-            .zip(data.abilityCategories)
-            .singleOrNull { (_, category) -> category == AbilityRegistry.SPELL_EFFECT_CATEGORY }
-            ?.first
-            ?.first
-    }
 }
