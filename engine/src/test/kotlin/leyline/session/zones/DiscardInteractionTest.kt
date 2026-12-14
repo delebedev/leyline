@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeInRange
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.bridge.coord.acceptSettled
@@ -291,7 +292,7 @@ class DiscardInteractionTest :
             val link = result.persistentAnnotationsOfType(AnnotationType.DisplayCardUnderCard).single()
             assertSoftly {
                 human.battlefield.iid(name) shouldBe source
-                (rows.indexOf(rename) < rows.indexOf(transfer)) shouldBe true
+                rows.indexOf(rename) shouldBeLessThan rows.indexOf(transfer)
                 rename.detailInt("orig_id") shouldBe selected
                 rename.detailInt("new_id") shouldBe exiled
                 transfer.detailString("category") shouldBe "Exile"
