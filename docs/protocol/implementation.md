@@ -44,7 +44,7 @@ Rows are grouped by family and sorted by entity name.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [AnnotationOrdering](stream/annotation-ordering.md) | `OrderRules`, `ObjectIdChangedFirstRule`, `SameCardIncrementalRule`, `ResolutionLifecycleRule`, `ResolveTransferOrderingRule`, `PhaseOrStepFirstRule`, `AnnotationPipeline` | `partial` |
+| [AnnotationOrdering](stream/annotation-ordering.md) | `OrderRules`, `ObjectIdChangedFirstRule`, `SameCardIncrementalRule`, `ResolutionLifecycleRule`, `ResolveTransferOrderingRule`, `PhaseOrStepFirstRule`, `DamageLifetimeRule`, `AnnotationPipeline` | `partial` |
 | [Enums](model/enums.md) | `PlayerMapper.mapPhase`, `PlayerMapper.mapStep`, `AnnotationBuilder.userActionTaken` | `implemented` |
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `BundleBuilder`, `GsmBuilder`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
@@ -134,7 +134,7 @@ Rows are grouped by family and sorted by entity name.
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
-| [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector` | `implemented` |
+| [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
 | [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
@@ -169,7 +169,7 @@ Rows are grouped by family and sorted by entity name.
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit` | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
-| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame. | `partial` |
+| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame and can take or deal damage during its battlefield lifetime. | `partial` |
 
 Annotation types without a page have no Contract to check. This table records
 only whether Leyline emits each one and which builder owns it. A type moves to
@@ -1694,11 +1694,10 @@ seat and state without a response ID.
     when no player has priority. An opponent's instant that resolves while the
     active player receives priority is attributed to the active player.
   - Owner: `TransferAnnotations.annotationsForTransfer`, `StateMapper`
-- **`absent`** — [Variants](annotations/ZoneTransfer.md#variants), `SBA_ZeroToughness` and `SBA_ZeroLoyalty`
-  - Contract: a creature put into the graveyard for zero toughness, or a
-    planeswalker for zero loyalty, moves with its own state-based category.
-  - Leyline: has neither category; both moves fall back to the Battlefield to
-    Graveyard `Destroy` category.
+- **`absent`** — [Variants](annotations/ZoneTransfer.md#variants), `SBA_ZeroLoyalty`
+  - Contract: a planeswalker put into the graveyard for zero loyalty moves
+    with its own state-based category.
+  - Leyline: the move falls back to the Battlefield to Graveyard `Destroy` category.
   - Owner: `TransferCategory`, `TransferCategoryResolver`
 
 ### Mechanic exceptions

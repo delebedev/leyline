@@ -125,16 +125,18 @@ object AnnotationPipeline {
         annotationJournal: AnnotationProjectionState.Planner = ctx.editor.annotations,
     ): AnnotationPipelineResult {
         val events = ctx.events
-        val combatTransferredIds =
-            transferResult.transfers
-                .mapNotNull { transfer -> transfer.forgeCardId?.let { it to transfer.origId } }
-                .toMap()
+        val movesByCard = transferResult.transfers.groupBy { it.forgeCardId }
         val combatResult =
             CombatAnnotations.combatAnnotations(
                 events = events,
-                idResolver = { fid ->
-                    val transferred = combatTransferredIds[fid]
-                    if (transferred != null) InstanceId(transferred) else ctx.frameIds.cardIid(fid)
+                idResolver = { cardId, precedingMoves ->
+                    val moves = movesByCard[cardId].orEmpty()
+                    // Damage from the stack or an earlier battlefield lifetime uses its original identity.
+                    val arrival = moves.lastOrNull { transfer ->
+                        precedingMoves != null && transfer.moveOrder?.let { it < precedingMoves } == true &&
+                            transfer.destZoneId == ZoneIds.BATTLEFIELD
+                    }
+                    (arrival?.newId ?: moves.firstOrNull()?.origId)?.let(::InstanceId) ?: ctx.frameIds.cardIid(cardId)
                 },
             )
         val stateZoneFacts = StateZoneProjection.zoneTransferFacts(ctx.snap)
@@ -226,9 +228,8 @@ object AnnotationPipeline {
             }
         val (deferredTransfers, immediateTransfers) =
             patchedTransfers.partition { transfer ->
-                transfer.category in deathTransferCategories &&
-                    transfer.forgeCardId != null &&
-                    transfer.forgeCardId in lethalDamageVictims
+                transfer.category == TransferCategory.SbaZeroToughness ||
+                    (transfer.category in deathTransferCategories && transfer.forgeCardId in lethalDamageVictims)
             }
 
         fun emitTransfer(transfer: AppliedTransfer) {

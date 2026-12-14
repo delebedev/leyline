@@ -55,6 +55,7 @@ data class AppliedTransfer(
     val openingHandAbilityInstanceId: Int = 0,
     val openingHandAbilityGrpId: Int = 0,
     val openingHandSeatId: Int = 0,
+    internal val moveOrder: Int? = null,
 )
 
 /** A triggered or activated ability that just appeared on the stack (no previousZone entry).
@@ -209,7 +210,6 @@ object ZoneTransferDetector {
         val chains = publicTransferChains(projection, context, ledgerIntents, events)
         val chainMoves = chains.flatten()
         val chainIntents = chainMoves.associate { (transfer, intent) -> transfer.newId to intent }
-        val moveOrders = chainMoves.associate { (transfer, intent) -> transfer.newId to intent.move.order }.toMutableMap()
         val chainIds = chainMoves.mapTo(mutableSetOf()) { it.first.newId }
         transfers.addAll(chainMoves.map { it.first })
 
@@ -315,7 +315,6 @@ object ZoneTransferDetector {
                     }
                 val origId = handoff.realloc.old.value
                 val newId = handoff.realloc.new.value
-                ledgerIntent?.let { moveOrders[newId] = it.move.order }
                 log.debug("zone transfer: iid {} → {} category={}", origId, newId, category)
                 projection.apply(handoff, objectIndex = i)
                 // Resolve affectorId: the ability instance that caused this transfer.
@@ -430,6 +429,7 @@ object ZoneTransferDetector {
                         openingHandAbilityInstanceId = openingHandAbilityInstanceId,
                         openingHandAbilityGrpId = openingHandAction?.abilityGrpId ?: 0,
                         openingHandSeatId = openingHandAction?.seatId?.value ?: 0,
+                        moveOrder = ledgerIntent?.move?.order,
                     ),
                 )
             } else {
@@ -478,7 +478,6 @@ object ZoneTransferDetector {
             idAllocator,
             grpIdResolver,
             pendingSpellResolutionLookup,
-            moveOrders,
         )
 
         // Post-pass: detect triggered ability lifecycle on the stack.
@@ -544,7 +543,7 @@ object ZoneTransferDetector {
             if (chains.isEmpty()) {
                 transfers
             } else {
-                orderChainedTransfers(transfers, chainIntents, moveOrders, events, context)
+                orderChainedTransfers(transfers, chainIntents, events, context)
             }
         return TransferResult(
             orderedTransfers,
@@ -567,15 +566,6 @@ object ZoneTransferDetector {
     ): List<List<Pair<AppliedTransfer, ZoneMoveIntent>>> {
         val candidates = intents.groupBy { it.move.cardId }.values.filter { it.size == 2 && it.first().move.publicFace != null }
         if (candidates.isEmpty()) return emptyList()
-        // Damage rows identify a Forge card, without identifying which of its same-frame lifetimes dealt or took damage.
-        val damageParticipants =
-            buildSet {
-                events.filterIsInstance<GameEvent.DamageDealtToCard>().forEach {
-                    add(it.sourceCardId)
-                    add(it.targetCardId)
-                }
-                events.filterIsInstance<GameEvent.DamageDealtToPlayer>().forEach { add(it.sourceCardId) }
-            }
         val objectIndices = projection.objects.withIndex().associate { (index, obj) -> obj.instanceId to index }
         val destinations =
             projection.zones
@@ -590,7 +580,6 @@ object ZoneTransferDetector {
                 }.toMap()
         return candidates.mapNotNull { (first, second) ->
             val cardId = first.move.cardId
-            if (cardId in damageParticipants) return@mapNotNull null
             val (iid, destination) = destinations[cardId] ?: return@mapNotNull null
             val source = context.previousZones[iid] ?: return@mapNotNull null
             val middle = first.move.to.protocolZone(first.move.toSeat) ?: return@mapNotNull null
@@ -631,6 +620,7 @@ object ZoneTransferDetector {
                     colorOrdinals = play?.colorOrdinals.orEmpty(),
                     isMdfcLandPlay = play?.isMdfc == true,
                     landPlaySeat = play?.seatId,
+                    moveOrder = intent.move.order,
                 ) to intent
             }
         }
@@ -655,7 +645,6 @@ object ZoneTransferDetector {
     private fun orderChainedTransfers(
         transfers: List<AppliedTransfer>,
         chainIntents: Map<Int, ZoneMoveIntent>,
-        moveOrders: Map<Int, Int>,
         events: List<GameEvent>,
         context: ZoneTransferContext,
     ): List<AppliedTransfer> {
@@ -665,9 +654,9 @@ object ZoneTransferDetector {
                 .mapNotNull { t ->
                     t.forgeCardId?.let { it to t.newId }
                 }.toMap()
-        val ordered = transfers.filter { it.newId in moveOrders }.sortedBy { moveOrders.getValue(it.newId) }.iterator()
+        val ordered = transfers.filter { it.moveOrder != null }.sortedBy { it.moveOrder }.iterator()
         return transfers.map { original ->
-            val transfer = if (original.newId in moveOrders) ordered.next() else original
+            val transfer = if (original.moveOrder != null) ordered.next() else original
             val intent = chainIntents[transfer.newId] ?: return@map transfer
             transfer.copy(affectorId = moveAffectorId(intent, events, context, castIids))
         }
@@ -1123,7 +1112,6 @@ object ZoneTransferDetector {
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
         grpIdResolver: (ForgeCardId) -> GrpId,
         pendingSpellResolutionLookup: (ForgeCardId) -> GameEvent.SpellResolved?,
-        moveOrders: MutableMap<Int, Int>,
     ) {
         val patchedZones = projection.zones
         val currentZoneById =
@@ -1209,12 +1197,12 @@ object ZoneTransferDetector {
                 }
             val origId = handoff.realloc.old.value
             val newId = handoff.realloc.new.value
-            ledgerIntent?.let { moveOrders[newId] = it.move.order }
 
             projection.apply(handoff)
             transfers.add(
                 AppliedTransfer(
                     origId = origId,
+                    moveOrder = ledgerIntent?.move?.order,
                     newId = newId,
                     category = category,
                     srcZoneId = prevZone,

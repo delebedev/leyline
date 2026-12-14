@@ -1,0 +1,17 @@
+[metadata]
+Name:Bail Out Combat Return
+Goal:Block Juggernaut.
+Turns:2
+Difficulty:Easy
+Description:Give Savannah Lions Bail Out before combat. It blocks Juggernaut, dies, returns, and deals damage before dying again under Kaervek.
+
+[state]
+ActivePlayer=AI
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Bail Out
+humanbattlefield=Swamp;Savannah Lions|Counters:P1P1=1
+humanlibrary=Plains;Plains;Plains
+aibattlefield=Juggernaut;Kaervek, the Spiteful
+ailibrary=Mountain;Mountain;Mountain

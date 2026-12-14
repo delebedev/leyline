@@ -53,11 +53,11 @@ object CombatAnnotations {
      *
      * Takes frame values and an identity resolver for independent testability.
      *
-     * [idResolver] maps forgeCardId → instanceId.
+     * [idResolver] finds the wire identity after the number of zone moves preceding each hit.
      */
     internal fun combatAnnotations(
         events: List<GameEvent>,
-        idResolver: (ForgeCardId) -> InstanceId,
+        idResolver: (ForgeCardId, Int?) -> InstanceId,
     ): CombatAnnotationResult {
         val cardDamage = events.filterIsInstance<GameEvent.DamageDealtToCard>()
         val playerDamage = events.filterIsInstance<GameEvent.DamageDealtToPlayer>()
@@ -77,25 +77,25 @@ object CombatAnnotations {
         // PhaseOrStepModified is now emitted from GameEvent.PhaseChanged in Stage 2b.
         // CombatDamage phase fires via GameEventTurnPhase before damage events.
 
-        // --- DamageDealt: creature → creature ---
-        for (ev in cardDamage) {
-            val sourceIid = idResolver(ev.sourceCardId)
-            val targetIid = idResolver(ev.targetCardId)
-            annotations.add(
-                AnnotationBuilder.damageDealt(sourceIid, targetId = targetIid.toWireId(), ev.amount, sourceKind = ev.sourceKind),
-            )
-        }
-
-        // --- DamageDealt: creature → player ---
+        val victims = linkedSetOf<InstanceId>()
         var firstPlayerDamageAttacker: InstanceId? = null
         var playerDamageSeat: SeatId? = null
-        for (ev in playerDamage) {
-            val sourceIid = idResolver(ev.sourceCardId)
-            annotations.add(
-                AnnotationBuilder.damageDealt(sourceIid, targetId = ev.targetSeatId.toWireId(), ev.amount, sourceKind = ev.sourceKind),
-            )
-            if (firstPlayerDamageAttacker == null) firstPlayerDamageAttacker = sourceIid
-            playerDamageSeat = ev.targetSeatId
+        for (event in events) {
+            when (event) {
+                is GameEvent.DamageDealtToCard -> {
+                    val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
+                    val target = idResolver(event.targetCardId, event.precedingZoneMoves)
+                    annotations.add(AnnotationBuilder.damageDealt(source, target.toWireId(), event.amount, event.sourceKind))
+                    victims.add(target)
+                }
+                is GameEvent.DamageDealtToPlayer -> {
+                    val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
+                    annotations.add(AnnotationBuilder.damageDealt(source, event.targetSeatId.toWireId(), event.amount, event.sourceKind))
+                    if (firstPlayerDamageAttacker == null) firstPlayerDamageAttacker = source
+                    playerDamageSeat = event.targetSeatId
+                }
+                else -> Unit
+            }
         }
 
         // --- SyntheticEvent when player takes combat damage ---
@@ -119,9 +119,8 @@ object CombatAnnotations {
         }
 
         val damagedThisTurnPersistent =
-            if (cardDamage.isNotEmpty()) {
-                val victims = cardDamage.map { idResolver(it.targetCardId) }.distinct()
-                listOf(AnnotationBuilder.damagedThisTurn(affectedIds = victims))
+            if (victims.isNotEmpty()) {
+                listOf(AnnotationBuilder.damagedThisTurn(affectedIds = victims.toList()))
             } else {
                 emptyList()
             }

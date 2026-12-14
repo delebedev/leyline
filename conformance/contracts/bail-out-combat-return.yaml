@@ -1,0 +1,64 @@
+# protocol: ObjectIdChanged.precedes-transfer, ZoneTransfer.post-transfer-id, ZoneTransfer.sba-no-affector
+# protocol: DamageDealt.combat-type, DamageDealt.noncombat-type, DamageDealt.player-life
+# protocol: AnnotationOrdering.damage-before-death, AnnotationOrdering.resolution-bracket
+name: Bail Out attributes damage to the returned creature's battlefield identity
+scenario: {suite: combat-warmup, id: bail-out-combat-return}
+frames:
+  - id: combat
+    events:
+      - id: blocker-damage
+        type: DamageDealt
+        lane: transient
+        where: {fields: {details.damage: [2], details.type: [1]}}
+      - id: first-death-id
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': blocker-damage.affectorId}}
+      - id: lethal
+        type: ZoneTransfer
+        lane: transient
+        where: {equals: {affectedIds: first-death-id.details.new_id}}
+        fields: {details.zone_src: [28], details.zone_dest: [33], details.category: [SBA_Damage]}
+        equals: {affectedIds: first-death-id.details.new_id}
+  - id: return-and-damage
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+      - id: return-id
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': 'lethal.affectedIds[0]'}}
+      - id: returned
+        type: ZoneTransfer
+        lane: transient
+        where: {equals: {affectedIds: return-id.details.new_id}}
+        fields: {details.zone_src: [33], details.zone_dest: [28], details.category: [Return]}
+        equals: {affectorId: start.affectorId, affectedIds: return-id.details.new_id}
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        fields: {details.damage: [1], details.type: [2], affectedIds: [2]}
+        equals: {affectorId: 'returned.affectedIds[0]'}
+      - id: lost-life
+        type: ModifiedLife
+        lane: transient
+        fields: {details.life: [-1], affectedIds: [2]}
+        equals: {affectorId: hit.affectorId}
+      - id: complete
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: start.affectorId}
+  - id: state-based-death
+    events:
+      - id: second-death-id
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': 'returned.affectedIds[0]'}}
+      - id: zero-toughness
+        type: ZoneTransfer
+        lane: transient
+        where: {equals: {affectedIds: second-death-id.details.new_id}}
+        keys: [category, zone_src, zone_dest]
+        fields: {affectorId: 0, details.zone_src: [28], details.zone_dest: [33], details.category: [SBA_ZeroToughness]}
+        equals: {affectedIds: second-death-id.details.new_id}

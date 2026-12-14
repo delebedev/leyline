@@ -957,6 +957,8 @@ class GameEventCollector(
                 fromSeat = seatOf(ev.from()?.player()),
                 toSeat = seatOf(ev.to()?.player()),
                 publicFace = publicZoneArrivalFace(ForgeCardId(card.id), to),
+                zeroToughness = cause == null && from == ZoneType.Battlefield && to == ZoneType.Graveyard &&
+                    card.currentState.isCreature && card.currentState.toughness <= 0,
             ),
         )
         if (to == null) return
@@ -1272,6 +1274,7 @@ class GameEventCollector(
                 amount = ev.amount(),
                 deathtouch = ev.type() == GameEventCardDamaged.DamageType.Deathtouch,
                 sourceKind = ev.sourceKind().toLeyline(),
+                precedingZoneMoves = zoneMoves.size,
             ),
         )
     }
@@ -1285,6 +1288,7 @@ class GameEventCollector(
                 targetSeatId = seat,
                 amount = ev.amount(),
                 sourceKind = ev.sourceKind().toLeyline(),
+                precedingZoneMoves = zoneMoves.size,
                 changesLife = !ev.infect(),
             ),
         )

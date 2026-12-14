@@ -122,7 +122,7 @@ object TransferAnnotations {
                 TransferCategory.Mill, TransferCategory.Surveil, TransferCategory.Exile,
                 TransferCategory.Foretell, TransferCategory.Warp,
                 TransferCategory.Return, TransferCategory.Search, TransferCategory.Put,
-                TransferCategory.SbaDamage, TransferCategory.SbaDeathtouch,
+                TransferCategory.SbaDamage, TransferCategory.SbaDeathtouch, TransferCategory.SbaZeroToughness,
                 TransferCategory.SbaLegendRule, TransferCategory.SbaUnattachedAura,
                 TransferCategory.ZoneTransfer,
                 -> {

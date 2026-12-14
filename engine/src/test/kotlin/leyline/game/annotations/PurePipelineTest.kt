@@ -354,7 +354,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = emptyList(),
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             result.annotations.shouldBeEmpty()
@@ -377,7 +377,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             result.hasCombatDamage shouldBe true
@@ -413,7 +413,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             assertSoftly {
@@ -445,7 +445,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             assertSoftly {
@@ -475,7 +475,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid ->
+                    idResolver = { fid, _ ->
                         when (fid.value) {
                             10 -> InstanceId(121)
                             20 -> InstanceId(125)
@@ -509,7 +509,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             val lifeAnnotation = result.annotations.first { it.getType(0) == AnnotationType.ModifiedLife }
@@ -546,7 +546,7 @@ class PurePipelineTest :
                                 sourceKind = DamageSourceKind.Combat,
                             ),
                         ),
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             val (annotations, _) =
@@ -607,7 +607,7 @@ class PurePipelineTest :
                                 sourceKind = DamageSourceKind.Combat,
                             ),
                         ),
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             val (annotations, _) =
@@ -730,7 +730,7 @@ class PurePipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = { fid -> InstanceId((fid as ForgeCardId).value + 1000) },
+                    idResolver = { fid, _ -> InstanceId((fid as ForgeCardId).value + 1000) },
                 )
 
             result.annotations.shouldBeEmpty()

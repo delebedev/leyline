@@ -34,6 +34,7 @@ object OrderRules {
     val all: List<OrderRule> =
         listOf(
             ObjectIdChangedFirstRule,
+            DamageLifetimeRule,
             SameCardIncrementalRule,
             TokenCreatedFirstRule,
             PhaseOrStepFirstRule,
@@ -88,6 +89,52 @@ data object ObjectIdChangedFirstRule : OrderRule {
             }
         }
         return edges
+    }
+}
+
+/**
+ * A hit to or from an identity introduced onto the battlefield follows its arrival.
+ * A temporary battlefield object's hit also precedes the rename that retires it.
+ */
+data object DamageLifetimeRule : OrderRule {
+    override val name = "damage_lifetime"
+
+    override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> {
+        val hits = annotations.withIndex().filter { AnnotationType.DamageDealt_af5a in it.value.typeList }
+        if (hits.isEmpty()) return emptyList()
+        val renames =
+            annotations.withIndex()
+                .filter { AnnotationType.ObjectIdChanged in it.value.typeList }
+                .associateBy { it.value.detailInt(DetailKeys.NEW_ID) }
+        val arrivals = mutableMapOf<Int, Int>()
+        val departures = mutableMapOf<Int, Int>()
+        for ((index, annotation) in annotations.withIndex()) {
+            if (AnnotationType.ZoneTransfer_af5a !in annotation.typeList) continue
+            val id = annotation.affectedIdsList.singleOrNull() ?: continue
+            val rename = renames[id] ?: continue
+            if (annotation.detailInt(DetailKeys.ZONE_DEST) == ZoneIds.BATTLEFIELD) arrivals[id] = index
+            if (annotation.detailInt(DetailKeys.ZONE_SRC) == ZoneIds.BATTLEFIELD) {
+                departures[rename.value.detailInt(DetailKeys.ORIG_ID)] = rename.index
+            }
+        }
+        if (arrivals.isEmpty()) return emptyList()
+        return buildList {
+            for ((index, hit) in hits) {
+                for (id in hit.affectedIdsList + hit.affectorId) {
+                    val arrival = arrivals[id] ?: continue
+                    add(arrival to index)
+                    departures[id]?.let { add(index to it) }
+                }
+            }
+            if (isEmpty()) return@buildList
+            hits.zipWithNext().forEach { (before, after) -> add(before.index to after.index) }
+            val playerHits = hits.groupBy { it.value.affectedIdsList.singleOrNull() }
+            for ((index, ann) in annotations.withIndex()) {
+                if (AnnotationType.ModifiedLife in ann.typeList || AnnotationType.SyntheticEvent in ann.typeList) {
+                    playerHits[ann.affectedIdsList.singleOrNull()]?.forEach { add(it.index to index) }
+                }
+            }
+        }
     }
 }
 

@@ -24,6 +24,7 @@ data class ZoneMove(
     val fromSeat: SeatId? = null,
     val toSeat: SeatId? = null,
     val publicFace: ZoneMovePublicFace? = null,
+    val zeroToughness: Boolean = false,
 )
 
 /** The face visible on arrival, before any later move changes or conceals it. */
