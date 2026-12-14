@@ -10,6 +10,7 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import leyline.acceptance.AcceptancePaths
 import leyline.bridge.bootstrap.GameBootstrap
@@ -294,6 +295,62 @@ class TreasureTokenTest :
                 isGameOver().shouldBeTrue()
                 human.hasWon().shouldBeTrue()
                 ai.life shouldBe 0
+            }
+        }
+
+        for ((source, battlefield, residual) in listOf(
+            Triple("Goldspan Treasure", "Goldspan Dragon;T:c_a_treasure_sac", 1),
+            Triple("Black Lotus", "Black Lotus", 2),
+        )) {
+            session(
+                "$source spends residual mana on another Bolt without activating again",
+                fullControl = true,
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=Lightning Bolt;Lightning Bolt
+                    humanbattlefield=$battlefield
+                    humanlibrary=Mountain;Mountain;Mountain
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+            ) {
+                val sourceIid = human.battlefield.iid(if (source == "Goldspan Treasure") "Treasure Token" else source)
+                val firstCast = messageSnapshot()
+                castSpellByName("Lightning Bolt").shouldBeTrue()
+                selectTargets(listOf(OPPONENT_SEAT))
+                passUntilResolved()
+                val firstPayment = messagesSince(firstCast).annotationsOfType(AnnotationType.ManaPaid).single()
+                assertSoftly {
+                    firstPayment.affectorId shouldBe sourceIid
+                    ai.life shouldBe 17
+                    human.manaPool.totalMana() shouldBe residual
+                }
+
+                val beforeSecond = messageSnapshot()
+                castSpellByName("Lightning Bolt").shouldBeTrue()
+                selectTargets(listOf(OPPONENT_SEAT))
+                passUntilResolved()
+                val messages = messagesSince(beforeSecond)
+                assertSoftly {
+                    ai.life shouldBe 14
+                    human.manaPool.totalMana() shouldBe residual - 1
+                    val secondPayment = messages.annotationsOfType(AnnotationType.ManaPaid).single()
+                    secondPayment.affectorId shouldBe sourceIid
+                    secondPayment.affectedIdsList.size shouldBe 1
+                    secondPayment.affectedIdsList shouldNotBe firstPayment.affectedIdsList
+                    secondPayment.detailInt("color") shouldBe ManaColor.Red_afc9.number
+                    messages.annotationsOfType(AnnotationType.AbilityInstanceCreated) shouldBe emptyList()
+                    messages.annotationsOfType(AnnotationType.AbilityInstanceDeleted) shouldBe emptyList()
+                    val manaActivations =
+                        messages
+                            .annotationsOfType(AnnotationType.UserActionTaken)
+                            .count { it.detailInt("actionType") == ActionType.ActivateMana.number }
+                    manaActivations shouldBe 0
+                }
             }
         }
 

@@ -11,6 +11,7 @@ import forge.game.event.*
 import forge.game.event.GameEventManaAbilityActivated
 import forge.game.event.GameEventSpellMovedToStack
 import forge.game.keyword.Keyword
+import forge.game.mana.Mana
 import forge.game.player.Player
 import forge.game.player.PlayerView
 import forge.game.spellability.AlternativeCost
@@ -37,6 +38,8 @@ import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import forge.game.event.DamageSourceKind as ForgeDamageSourceKind
 
@@ -154,6 +157,9 @@ class GameEventCollector(
      * resolving spell or trigger); their payments are [GameEvent.ManaPayment.fromPool].
      */
     private val floatedSources: MutableSet<ForgeCardId> = ConcurrentHashMap.newKeySet()
+
+    /** Live Forge units left over from automatic activations already reported by an accepted cast. */
+    private val reportedResidualMana = IdentityHashMap<Mana, InstanceId?>()
 
     /** Stack iids for Paradigm copy casts, keyed by Forge SpellAbility id until resolution. */
     private val pendingParadigmCopyStackIids = ConcurrentHashMap<Int, Int>()
@@ -273,6 +279,7 @@ class GameEventCollector(
                 ?.firstOrNull { it.spellAbility.id == ev.sa().id }
                 ?.spellAbility
         val livePayments = eventSa?.payingMana.orEmpty().filter { it.sourceCard != null }
+        val newlyReportedMana = mutableListOf<Mana>()
         val payments =
             ev.manaPayments().mapIndexed { index, mp ->
                 val sourceCardId = ForgeCardId(mp.sourceCardId())
@@ -289,21 +296,23 @@ class GameEventCollector(
                             }
                         }?.abilityGrpId
                         ?: 0
-                // A triggered mana ability can make mana during payment without tapping its own source.
-                val producingAbility =
-                    livePayments
-                        .getOrNull(index)
-                        ?.takeIf { it.sourceCard.id == mp.sourceCardId() && it.color == mp.color() }
-                        ?.manaAbility
-                        ?.sourceSA
-                        ?.takeIf { it.definitionId == abilityDefinitionId }
-                        ?: sourceAbility
+                val liveUnit =
+                    livePayments.getOrNull(index)?.takeIf {
+                        it.sourceCard.id == mp.sourceCardId() &&
+                            it.color == mp.color() &&
+                            (it.manaAbility?.sourceSA?.definitionId ?: 0) == abilityDefinitionId
+                    }
+                val reportedRemainder = reportedResidualMana.containsKey(liveUnit)
+                val fromPool = reportedRemainder || sourceCardId in floatedSources
+                if (!fromPool && liveUnit != null) newlyReportedMana.add(liveUnit)
+                val producingAbility = liveUnit?.manaAbility?.sourceSA ?: sourceAbility
                 GameEvent.ManaPayment(
                     sourceCardId = sourceCardId,
                     color = mp.color().toInt() and 0xFF,
                     abilityGrpId = abilityGrpId,
                     tapsSource = producingAbility.paidByTappingSource(),
-                    fromPool = sourceCardId in floatedSources,
+                    fromPool = fromPool,
+                    sourceInstanceId = reportedResidualMana[liveUnit],
                 )
             }
         val realCard = eventSa?.hostCard ?: bridge.findCard(ForgeCardId(card.id))
@@ -561,6 +570,7 @@ class GameEventCollector(
                 stackAbilityForgeId = ev.cause()?.stackAbilityId() ?: 0,
             ),
         )
+        if (!isTrigger) rememberResidualMana(newlyReportedMana)
         log.debug(
             "event: SpellCast card={} seat={} manaPayments={} adventure={} omen={} " +
                 "altCost={} trigger={} abilityForgeId={} kicker={} additionalCost={} chosenX={}",
@@ -1132,6 +1142,25 @@ class GameEventCollector(
         val consumer = payingFor?.hostCard?.let { GameEvent.ManaPaymentConsumer(ForgeCardId(it.id), originalRootAbilityId(payingFor)) }
         frame.add(GameEvent.ManaAbilityActivated(cardId, seat, ev.produced(), floated, abilityGrpId, consumer))
         log.debug("event: ManaAbilityActivated card={} seat={} produced={}", card.name, seat, ev.produced())
+    }
+
+    /** A producing ability makes fresh Mana objects on each activation, even for the same color. */
+    private fun rememberResidualMana(paidNow: List<Mana>) {
+        if (paidNow.isEmpty() && reportedResidualMana.isEmpty()) return
+        val game = bridge.getGame() ?: return
+        val stillInPools = Collections.newSetFromMap(IdentityHashMap<Mana, Boolean>())
+        game.players.forEach { stillInPools.addAll(it.manaPool) }
+        reportedResidualMana.keys.retainAll(stillInPools)
+        for (unit in paidNow) {
+            val batch = unit.manaAbility?.lastManaProduced.orEmpty()
+            // Trust the batch only if it contains this unit. Forge also reuses the exact
+            // Mana reference for all units of one color produced by the same activation.
+            val sameActivation = if (batch.any { it === unit }) batch else listOf(unit)
+            val sourceIid = bridge.peekInstanceId(ForgeCardId(unit.sourceCard.id))
+            for (remaining in sameActivation) {
+                if (remaining in stillInPools) reportedResidualMana[remaining] = sourceIid
+            }
+        }
     }
 
     private fun originalRootAbilityId(sa: SpellAbility): Int = sa.rootAbility.let { it.originalAbility ?: it }.id

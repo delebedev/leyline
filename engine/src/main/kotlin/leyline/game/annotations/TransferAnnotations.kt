@@ -325,13 +325,13 @@ object TransferAnnotations {
         val bySource = payments.groupBy { it.value.sourceCardId }
         for ((sourceCardId, sourcePayments) in bySource) {
             val landIid = idResolver(sourceCardId)
-            // Floated mana: its activation was published when it was made, so only ManaPaid remains.
-            val activatedNow = !sourcePayments.all { it.value.fromPool }
+            // Mana with an earlier activation bracket only adds its ManaPaid.
+            val activatedNow = sourcePayments.filterNot { it.value.fromPool }
             val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(sourceCardId))
-            if (activatedNow) {
-                emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, sourcePayments.any { it.value.tapsSource })
+            if (activatedNow.isNotEmpty()) {
+                emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, activatedNow.any { it.value.tapsSource })
                 // A source paying through more than one of its mana abilities names each of them.
-                sourcePayments
+                activatedNow
                     .map { MechanicSourceProjection.paymentAbilityGrpId(it.value, manaAbilityGrpIdResolver) }
                     .distinct()
                     .forEach { abilityGrpId ->
@@ -345,8 +345,8 @@ object TransferAnnotations {
                         )
                     }
             }
-            for (unit in sourcePayments) annotations.add(paidMana(unit, spellIid, landIid))
-            if (activatedNow) annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
+            for (unit in sourcePayments) annotations.add(paidMana(unit, spellIid, unit.value.sourceInstanceId ?: landIid))
+            if (activatedNow.isNotEmpty()) annotations.add(AnnotationBuilder.abilityInstanceDeleted(manaAbilityIid, landIid))
         }
         return annotations
     }
