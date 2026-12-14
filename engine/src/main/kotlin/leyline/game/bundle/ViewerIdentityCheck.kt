@@ -210,9 +210,9 @@ internal class ViewerIdentityCheck(
                 parent.viewersList.toSet() == obj.viewersList.toSet()
         val sharesControl = parent.ownerSeatId == obj.ownerSeatId && parent.controllerSeatId == obj.controllerSeatId
         if (!sharesVisibility || !sharesControl) return null
-        if (parent.instanceId !in state.zoneMembers[parent.zoneId].orEmpty()) return null
-        if (state.zoneMembers.values.any { members -> obj.instanceId in members }) return null
-        if (adventureFaceGrpId(parent.grpId) != obj.grpId) return null
+        val parentListed = parent.instanceId in state.zoneMembers[parent.zoneId].orEmpty()
+        val companionListed = state.zoneMembers.values.any { obj.instanceId in it }
+        if (!parentListed || companionListed || adventureFaceGrpId(parent.grpId) != obj.grpId) return null
         return SearchParent(parent.instanceId, parent.zoneId)
     }
 
