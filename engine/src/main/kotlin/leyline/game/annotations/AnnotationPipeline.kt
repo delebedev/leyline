@@ -132,10 +132,12 @@ object AnnotationPipeline {
                 idResolver = { cardId, precedingMoves ->
                     val moves = movesByCard[cardId].orEmpty()
                     // Damage from the stack or an earlier battlefield lifetime uses its original identity.
-                    val arrival = moves.lastOrNull { transfer ->
-                        precedingMoves != null && transfer.moveOrder?.let { it < precedingMoves } == true &&
-                            transfer.destZoneId == ZoneIds.BATTLEFIELD
-                    }
+                    val arrival =
+                        moves.lastOrNull { transfer ->
+                            precedingMoves != null &&
+                                transfer.moveOrder?.let { it < precedingMoves } == true &&
+                                transfer.destZoneId == ZoneIds.BATTLEFIELD
+                        }
                     (arrival?.newId ?: moves.firstOrNull()?.origId)?.let(::InstanceId) ?: ctx.frameIds.cardIid(cardId)
                 },
             )

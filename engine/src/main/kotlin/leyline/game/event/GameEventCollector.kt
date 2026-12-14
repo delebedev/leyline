@@ -957,8 +957,13 @@ class GameEventCollector(
                 fromSeat = seatOf(ev.from()?.player()),
                 toSeat = seatOf(ev.to()?.player()),
                 publicFace = publicZoneArrivalFace(ForgeCardId(card.id), to),
-                zeroToughness = cause == null && from == ZoneType.Battlefield && to == ZoneType.Graveyard &&
-                    card.currentState.isCreature && card.currentState.toughness <= 0,
+                // Forge supplies the departing CardView, which still has its battlefield characteristics.
+                zeroToughness =
+                    cause == null &&
+                        from == ZoneType.Battlefield &&
+                        to == ZoneType.Graveyard &&
+                        card.currentState.isCreature &&
+                        card.currentState.toughness <= 0,
             ),
         )
         if (to == null) return

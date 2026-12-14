@@ -103,7 +103,8 @@ data object DamageLifetimeRule : OrderRule {
         val hits = annotations.withIndex().filter { AnnotationType.DamageDealt_af5a in it.value.typeList }
         if (hits.isEmpty()) return emptyList()
         val renames =
-            annotations.withIndex()
+            annotations
+                .withIndex()
                 .filter { AnnotationType.ObjectIdChanged in it.value.typeList }
                 .associateBy { it.value.detailInt(DetailKeys.NEW_ID) }
         val arrivals = mutableMapOf<Int, Int>()
@@ -128,11 +129,20 @@ data object DamageLifetimeRule : OrderRule {
             }
             if (isEmpty()) return@buildList
             hits.zipWithNext().forEach { (before, after) -> add(before.index to after.index) }
-            val playerHits = hits.groupBy { it.value.affectedIdsList.singleOrNull() }
+            // Keep a published player-damage bundle together if its source's arrival delays the hit.
+            val playerHits =
+                hits
+                    .filter { it.value.affectorId in arrivals }
+                    .groupBy { it.value.affectorId to it.value.affectedIdsList }
             for ((index, ann) in annotations.withIndex()) {
-                if (AnnotationType.ModifiedLife in ann.typeList || AnnotationType.SyntheticEvent in ann.typeList) {
-                    playerHits[ann.affectedIdsList.singleOrNull()]?.forEach { add(it.index to index) }
-                }
+                val followsDamage =
+                    AnnotationType.SyntheticEvent in ann.typeList ||
+                        (AnnotationType.ModifiedLife in ann.typeList && ann.detailInt(DetailKeys.LIFE) < 0)
+                if (!followsDamage) continue
+                playerHits[ann.affectorId to ann.affectedIdsList]
+                    .orEmpty()
+                    .filter { it.index < index }
+                    .forEach { add(it.index to index) }
             }
         }
     }

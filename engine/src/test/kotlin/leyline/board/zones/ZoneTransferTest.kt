@@ -1,7 +1,9 @@
 package leyline.board.zones
 
+import forge.game.GameEntityCounterTable
 import forge.game.GameStage
 import forge.game.ability.AbilityKey
+import forge.game.card.CardDamageTable
 import forge.game.card.CardView
 import forge.game.card.CounterEnumType
 import forge.game.event.GameEventCardDamaged
@@ -140,6 +142,92 @@ class ZoneTransferTest :
             val final = rename.detailInt(DetailKeys.NEW_ID)
             gsm.findZoneTransfer(final)?.zoneDest shouldBe ZoneIds.P2_HAND
             gsm.gameObjectsList.none { it.grpId == board.bridge.cardRepository.findGrpIdByName("Island") }.shouldBeTrue()
+        }
+
+        // protocol: AnnotationOrdering.damage-before-death, DamageDealt.combat-type, ZoneTransfer.post-transfer-id
+        test("simultaneous hits use a transient battlefield identity before either creature dies") {
+            val board = startWithBoard { _, _, _ -> }
+            val returning = board.addCard("Grizzly Bears", board.ai, ZoneType.Graveyard)
+            val other = board.addCard("Runeclaw Bear", board.human)
+            val original = board.instanceId(returning.id)
+            val otherIid = board.instanceId(other.id)
+            val game = board.game
+            val gsm =
+                board.snapshotDiff {
+                    val arrived = game.action.moveToPlay(returning, null, AbilityKey.newMap())
+                    val assignments =
+                        CardDamageTable().apply {
+                            put(arrived, other, 2)
+                            put(other, arrived, 2)
+                        }
+                    game.action.dealDamage(true, assignments, CardDamageTable(), GameEntityCounterTable(), null)
+                    game.action.checkStateEffects(true)
+                }
+
+            val (battlefieldIid, finalIid) =
+                gsm.assertPublicTransferChain(
+                    original,
+                    ZoneIds.P2_GRAVEYARD,
+                    ZoneIds.BATTLEFIELD,
+                    ZoneIds.P2_GRAVEYARD,
+                    "Return",
+                    "SBA_Damage",
+                )
+            val hits = gsm.annotationsList.filter { AnnotationType.DamageDealt_af5a in it.typeList }
+            val arrival =
+                gsm.annotationsList.single {
+                    AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                        battlefieldIid in it.affectedIdsList
+                }
+            val departures =
+                gsm.annotationsList.filter {
+                    AnnotationType.ObjectIdChanged in it.typeList && it.detailInt(DetailKeys.ORIG_ID) in setOf(battlefieldIid, otherIid)
+                }
+            assertSoftly {
+                hits.map { it.affectorId to it.affectedIdsList.single() }.toSet() shouldBe
+                    setOf(battlefieldIid to otherIid, otherIid to battlefieldIid)
+                hits.size shouldBe 2
+                departures.size shouldBe 2
+                gsm.annotationsList.indexOf(arrival) shouldBeLessThan gsm.annotationsList.indexOf(hits.first())
+                gsm.annotationsList.indexOf(hits.last()) shouldBeLessThan gsm.annotationsList.indexOf(departures.first())
+                gsm.gameObjectsList.single { it.instanceId == finalIid }.zoneId shouldBe ZoneIds.P2_GRAVEYARD
+            }
+        }
+
+        // protocol: DamageDealt.single-recipient, ZoneTransfer.post-transfer-id
+        test("prevented damage emits no hit from the transient identity") {
+            val board = startWithBoard { _, _, _ -> }
+            val returning = board.addCard("Goblin Piker", board.ai, ZoneType.Graveyard)
+            val other = board.addCard("Silver Knight", board.human)
+            val original = board.instanceId(returning.id)
+            val otherIid = board.instanceId(other.id)
+            val game = board.game
+            val gsm =
+                board.snapshotDiff {
+                    val arrived = game.action.moveToPlay(returning, null, AbilityKey.newMap())
+                    val assignments =
+                        CardDamageTable().apply {
+                            put(arrived, other, 2)
+                            put(other, arrived, 2)
+                        }
+                    game.action.dealDamage(true, assignments, CardDamageTable(), GameEntityCounterTable(), null)
+                    game.action.checkStateEffects(true)
+                }
+
+            val (battlefieldIid, _) =
+                gsm.assertPublicTransferChain(
+                    original,
+                    ZoneIds.P2_GRAVEYARD,
+                    ZoneIds.BATTLEFIELD,
+                    ZoneIds.P2_GRAVEYARD,
+                    "Return",
+                    "SBA_Damage",
+                )
+            val hit = gsm.annotationsList.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            assertSoftly {
+                hit.affectorId shouldBe otherIid
+                hit.affectedIdsList shouldBe listOf(battlefieldIid)
+            }
         }
 
         test("damage to a permanent that leaves and returns keeps the previously published target") {
@@ -396,25 +484,27 @@ class ZoneTransferTest :
         // SBA death paths
         // ===================================================================
 
-        test("SBA: zero toughness → Destroy") {
+        test("losing the last counter on a 0/0 is a zero-toughness state-based action") {
             val board =
                 startWithBoard { _, human, _ ->
-                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    addCard("Walking Ballista", human, ZoneType.Battlefield)
+                        .addCounterInternal(CounterEnumType.P1P1, 1, human, true, null, AbilityKey.newMap())
                 }
             val (gsm, newId) =
-                board.transferCard("Grizzly Bears", checkSba = true) { card, _ ->
-                    card.baseToughness = 0
+                board.transferCard("Walking Ballista", checkSba = true) { card, _ ->
+                    card.subtractCounter(CounterEnumType.P1P1, 1, null)
                 }
-            checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "Destroy"
+            checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "SBA_ZeroToughness"
         }
 
-        test("SBA: lethal damage → SBA_Damage") {
+        test("lethal damage to a 0/0 with a counter uses its battlefield toughness") {
             val board =
                 startWithBoard { _, human, _ ->
-                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    addCard("Walking Ballista", human, ZoneType.Battlefield)
+                        .addCounterInternal(CounterEnumType.P1P1, 1, human, true, null, AbilityKey.newMap())
                 }
             val (gsm, newId) =
-                board.transferCard("Grizzly Bears", checkSba = true) { card, _ ->
+                board.transferCard("Walking Ballista", checkSba = true) { card, _ ->
                     card.damage = card.netToughness
                 }
             checkNotNull(gsm.findZoneTransfer(newId)).category shouldBe "SBA_Damage"

@@ -323,7 +323,11 @@ object ZoneTransferDetector {
                 // — see [StackAbilityKey.FromAbility]. Falls back to
                 // source-card-keyed when no in-window SpellCast carries the SA id.
                 val affectorId =
-                    if (category == TransferCategory.Warp || events.any { it is GameEvent.CompanionToHand && it.cardId == forgeCardId }) {
+                    if (category == TransferCategory.SbaZeroToughness) {
+                        0
+                    } else if (category == TransferCategory.Warp ||
+                        events.any { it is GameEvent.CompanionToHand && it.cardId == forgeCardId }
+                    ) {
                         origId
                     } else if (ledgerIntent?.sourceCardId != null) {
                         moveAffectorId(ledgerIntent, events, context)
@@ -566,6 +570,15 @@ object ZoneTransferDetector {
     ): List<List<Pair<AppliedTransfer, ZoneMoveIntent>>> {
         val candidates = intents.groupBy { it.move.cardId }.values.filter { it.size == 2 && it.first().move.publicFace != null }
         if (candidates.isEmpty()) return emptyList()
+        val departingDamageSources =
+            events
+                .mapNotNull { event ->
+                    when (event) {
+                        is GameEvent.DamageDealtToCard -> event.sourceCardId to event.precedingZoneMoves
+                        is GameEvent.DamageDealtToPlayer -> event.sourceCardId to event.precedingZoneMoves
+                        else -> null
+                    }
+                }.groupBy({ it.first }, { it.second })
         val objectIndices = projection.objects.withIndex().associate { (index, obj) -> obj.instanceId to index }
         val destinations =
             projection.zones
@@ -584,6 +597,9 @@ object ZoneTransferDetector {
             val source = context.previousZones[iid] ?: return@mapNotNull null
             val middle = first.move.to.protocolZone(first.move.toSeat) ?: return@mapNotNull null
             val face = first.move.publicFace ?: return@mapNotNull null
+            // A delayed hit from a departed source needs last known information outside this staged lifetime.
+            val damageAfterDeparture = departingDamageSources[cardId].orEmpty().any { it == null || it > second.move.order }
+            if (middle == ZoneIds.BATTLEFIELD && damageAfterDeparture) return@mapNotNull null
             if (source == middle || middle == destination) return@mapNotNull null
             val exactPath =
                 first.move.order < second.move.order &&
@@ -681,6 +697,7 @@ object ZoneTransferDetector {
         context: ZoneTransferContext,
         castIids: Map<ForgeCardId, Int> = emptyMap(),
     ): Int {
+        if (ledgerIntent.category == TransferCategory.SbaZeroToughness) return 0
         val sourceCardId = ledgerIntent.sourceCardId ?: return 0
         val intentAbilityIds =
             setOf(

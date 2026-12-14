@@ -476,4 +476,3 @@ Warp.pending-exile
 Waterbend.cost-entry
 Waterbend.option-row
 ZoneTransfer.resolve-affector
-ZoneTransfer.sba-no-affector
