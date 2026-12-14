@@ -5,4 +5,3 @@ An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseType
 Cramped Vents | Battlefield | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
 Cramped Vents | Hand | CastLeftRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
 Cramped Vents | Hand | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
-Etali, Primal Conqueror | Hand with humanlibrary=Bloodbraid Elf, ailibrary=Llanowar Elves | Cast | Validation | annotation_ordering: Annotation ordering: rules object_id_changed_first, resolution_lifecycle form a cycle over rows 0, 3 of frame [0:ObjectIdChanged, 1:ZoneTransfer_af5a, 2:UserActionTaken, 3:ResolutionStart]; the frame keeps its original order (gsId=13) #1321
