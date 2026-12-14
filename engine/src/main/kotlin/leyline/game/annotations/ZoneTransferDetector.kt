@@ -226,6 +226,12 @@ object ZoneTransferDetector {
             val obj = patchedObjects[i]
             val prevZone = previousZones[obj.instanceId]?.let(::logicalZone)
             if (prevZone != null && prevZone != logicalZone(obj.zoneId)) {
+                // A reveal follows the underlying card's zone. Its view never moves a card
+                // and must not borrow a resolving spell's identity from a shared grpId.
+                if (obj.type == GameObjectType.RevealedCard) {
+                    projection.recordZone(obj.instanceId to obj.zoneId)
+                    continue
+                }
                 if (prevZone == ZoneIds.STACK && obj.zoneId == ZoneIds.SUPPRESSED) {
                     projection.recordZone(obj.instanceId to obj.zoneId)
                     continue

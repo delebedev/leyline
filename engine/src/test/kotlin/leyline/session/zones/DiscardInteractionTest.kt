@@ -13,9 +13,11 @@ import leyline.bridge.types.SeatId
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.annotationsOfType
 import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.assertGsIdChain
 import leyline.testkit.detailInt
+import leyline.testkit.detailString
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.*
 import forge.game.zone.ZoneType as ForgeZoneType
@@ -253,6 +255,49 @@ class DiscardInteractionTest :
             assertSoftly {
                 batIds shouldContain underCard.affectorId
                 underCard.affectedIdsList shouldBe listOf(exiledDivinationId)
+            }
+        }
+
+        // protocol: ObjectIdChanged.precedes-transfer
+        session(
+            "revealing and exiling another Deep-Cavern Bat preserves the Bat on the battlefield",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Deep-Cavern Bat
+                humanbattlefield=Swamp;Swamp
+                humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp
+                aihand=Deep-Cavern Bat;Walking Corpse;Swamp
+                ailibrary=Island;Island;Island;Island;Island
+                """,
+        ) {
+            val name = "Deep-Cavern Bat"
+            val before = messageSnapshot()
+            castSpellByName(name) shouldBe true
+            passUntil(maxPasses = 10) { messagesSince(before).any { it.hasSelectTargetsReq() } } shouldBe true
+            selectTargets(listOf(2))
+            passUntil(maxPasses = 10) { messagesSince(before).any { it.hasSelectNReq() } } shouldBe true
+
+            val source = human.battlefield.iid(name)
+            val choices = messagesSince(before).last { it.hasSelectNReq() }.selectNReq
+            val selected = findInstanceId(choices.idsList, name)
+            val result = after { respondToSelectN(listOf(selected)) }.messages
+            val exiled = instanceIdOf(name, ai, ForgeZoneType.Exile)
+            val transfer = result.annotationsOfType(AnnotationType.ZoneTransfer_af5a).single()
+            val rename = result.annotationsOfType(AnnotationType.ObjectIdChanged).single()
+            val rows = result.flatMap { it.gameStateMessage.annotationsList }
+            val link = result.persistentAnnotationsOfType(AnnotationType.DisplayCardUnderCard).single()
+            assertSoftly {
+                human.battlefield.iid(name) shouldBe source
+                (rows.indexOf(rename) < rows.indexOf(transfer)) shouldBe true
+                rename.detailInt("orig_id") shouldBe selected
+                rename.detailInt("new_id") shouldBe exiled
+                transfer.detailString("category") shouldBe "Exile"
+                transfer.affectedIdsList shouldBe listOf(exiled)
+                link.affectorId shouldBe source
+                link.affectedIdsList shouldBe listOf(exiled)
             }
         }
 
