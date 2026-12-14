@@ -2,6 +2,7 @@ package leyline.tooling.headless
 
 import leyline.game.bundle.InvariantChecker
 import leyline.game.bundle.InvariantSelection
+import leyline.game.data.CardRepository
 import leyline.infra.ListMessageSink
 import leyline.infra.MessageSink
 import wotc.mtgo.gre.external.messaging.Messages.*
@@ -23,8 +24,9 @@ class ValidatingMessageSink(
     val inner: ListMessageSink = ListMessageSink(),
     private val strict: Boolean = true,
     selection: InvariantSelection = InvariantSelection.protocolFacts(),
+    cardRepository: CardRepository? = null,
 ) : MessageSink {
-    private val checker = InvariantChecker(selection)
+    private val checker = InvariantChecker(selection, cardRepository)
 
     /** Accumulated violation descriptions (useful when [strict] = false). */
     val violations = mutableListOf<String>()

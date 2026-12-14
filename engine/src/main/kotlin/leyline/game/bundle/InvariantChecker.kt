@@ -5,6 +5,7 @@ import leyline.game.annotations.AnnotationOrderEnforcer
 import leyline.game.annotations.PhaseOrStepFirstRule
 import leyline.game.annotations.TransferCategory
 import leyline.game.codes.DetailKeys
+import leyline.game.data.CardRepository
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.*
 import kotlin.collections.iterator
@@ -15,9 +16,11 @@ import kotlin.text.get
  * post-hoc diagnostics.
  *
  * The default selection is [InvariantSelection.protocolFacts], every check.
+ * [cardRepository] proves linked-face identity when a search discloses the parent.
  */
 class InvariantChecker(
     private val selection: InvariantSelection = InvariantSelection.protocolFacts(),
+    cardRepository: CardRepository? = null,
 ) {
     @Serializable
     data class Violation(
@@ -35,7 +38,7 @@ class InvariantChecker(
     private val seenMsgIds = mutableMapOf<Pair<Int, Int>, GREMessageType>()
     private var messageIndex = 0
     private val aicAffectorByAbilityIid = mutableMapOf<Int, Int>()
-    private val viewerIdentity = ViewerIdentityCheck()
+    private val viewerIdentity = ViewerIdentityCheck(cardRepository)
     private val seatState = SeatStateCheck()
     private val detailKeys = lazy { AnnotationDetailKeyCheck() }
 

@@ -3,7 +3,9 @@ package leyline.game.bundle
 import com.google.protobuf.Descriptors.FieldDescriptor.JavaType
 import com.google.protobuf.Message
 import leyline.game.codes.DetailKeys
+import leyline.game.data.CardRepository
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.LinkedFaceRole
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -25,9 +27,12 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
  *   and the zone's owner (a granted look); or a request to the seat names the object, the latest
  *   one before the GSM or the next one after it. A request settles what it leaves unexplained, and
  *   so does the end of the batch. A SearchReq can also explain an Adventure
- *   when its parent Card in the same GSM is one of the searched items.
+ *   within the batch when its parent Card in the same GSM is one of the searched items and
+ *   the catalog confirms the exact Adventure face.
  */
-internal class ViewerIdentityCheck {
+internal class ViewerIdentityCheck(
+    private val cardRepository: CardRepository?,
+) {
     /** Each Adventure observation has its own same-GSM evidence of parent linkage. */
     private data class Observation(
         val instanceId: Int,
@@ -138,7 +143,10 @@ internal class ViewerIdentityCheck {
 
     /** Reports identities that no request explained by the end of their batch. */
     fun endBatch(report: (Int, String) -> Unit) {
-        seats.values.forEach { flush(it, report) }
+        seats.values.forEach {
+            flush(it, report)
+            it.search = null
+        }
     }
 
     private fun flush(
@@ -203,9 +211,26 @@ internal class ViewerIdentityCheck {
         val sharesControl = parent.ownerSeatId == obj.ownerSeatId && parent.controllerSeatId == obj.controllerSeatId
         if (!sharesVisibility || !sharesControl) return null
         if (parent.instanceId !in state.zoneMembers[parent.zoneId].orEmpty()) return null
-        return SearchParent(parent.instanceId, parent.zoneId).takeUnless {
-            state.zoneMembers.values.any { members -> obj.instanceId in members }
+        if (state.zoneMembers.values.any { members -> obj.instanceId in members }) return null
+        if (adventureFaceGrpId(parent.grpId) != obj.grpId) return null
+        return SearchParent(parent.instanceId, parent.zoneId)
+    }
+
+    private fun adventureFaceGrpId(parentGrpId: Int): Int? {
+        val repo = cardRepository ?: return null
+        val role = LinkedFaceRole.Adventure
+        val parent = repo.findByGrpId(parentGrpId) ?: return null
+        if (parent.grpId != parentGrpId || parent.linkedFaceType != role.parentLinkedType) return null
+
+        var faceGrpId: Int? = null
+        for (linkedId in parent.linkedFaceGrpIds) {
+            val face = repo.findByGrpId(linkedId) ?: return null
+            if (linkedId <= 0 || face.grpId != linkedId) return null
+            if (face.linkedFaceType != role.faceLinkedType) continue
+            if (faceGrpId != null) return null
+            faceGrpId = linkedId
         }
+        return faceGrpId
     }
 
     private fun SearchReq?.discloses(parent: SearchParent?): Boolean =
