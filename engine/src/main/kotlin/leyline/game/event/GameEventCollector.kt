@@ -165,8 +165,7 @@ class GameEventCollector(
     private val sacrificeManaInFrame = IdentityHashMap<Mana, InstanceId>()
 
     /** Source instance for a live pool unit whose production was already observed. */
-    internal fun manaPoolSourceInstanceId(mana: Mana): InstanceId? =
-        sacrificeManaInFrame[mana] ?: reportedResidualMana[mana]
+    internal fun manaPoolSourceInstanceId(mana: Mana): InstanceId? = sacrificeManaInFrame[mana] ?: reportedResidualMana[mana]
 
     /** Stack iids for Paradigm copy casts, keyed by Forge SpellAbility id until resolution. */
     private val pendingParadigmCopyStackIids = ConcurrentHashMap<Int, Int>()
