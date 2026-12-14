@@ -562,6 +562,7 @@ object ZoneTransferDetector {
     }
 
     /** Preserve a complete two-hop path through an observed public face. */
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only damage events can identify a departed source.
     private fun publicTransferChains(
         projection: ZoneHandoffProjection,
         context: ZoneTransferContext,

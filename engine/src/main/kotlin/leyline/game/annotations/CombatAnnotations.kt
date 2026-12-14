@@ -55,6 +55,7 @@ object CombatAnnotations {
      *
      * [idResolver] finds the wire identity after the number of zone moves preceding each hit.
      */
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only damage events contribute hit rows.
     internal fun combatAnnotations(
         events: List<GameEvent>,
         idResolver: (ForgeCardId, Int?) -> InstanceId,

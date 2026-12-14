@@ -131,14 +131,18 @@ object AnnotationPipeline {
                 events = events,
                 idResolver = { cardId, precedingMoves ->
                     val moves = movesByCard[cardId].orEmpty()
-                    // Damage from the stack or an earlier battlefield lifetime uses its original identity.
                     val arrival =
                         moves.lastOrNull { transfer ->
                             precedingMoves != null &&
                                 transfer.moveOrder?.let { it < precedingMoves } == true &&
-                                transfer.destZoneId == ZoneIds.BATTLEFIELD
+                                (transfer.destZoneId == ZoneIds.BATTLEFIELD || transfer.destZoneId == ZoneIds.STACK)
                         }
-                    (arrival?.newId ?: moves.firstOrNull()?.origId)?.let(::InstanceId) ?: ctx.frameIds.cardIid(cardId)
+                    // Staged paths start with the published pre-frame identity. Specialized spell paths
+                    // can synthesize moves without an order and use the last transfer's original stack ID.
+                    val previous =
+                        moves.firstOrNull()?.takeIf { it.newId in transferResult.transientTransferObjectIds }
+                            ?: moves.lastOrNull()
+                    (arrival?.newId ?: previous?.origId)?.let(::InstanceId) ?: ctx.frameIds.cardIid(cardId)
                 },
             )
         val stateZoneFacts = StateZoneProjection.zoneTransferFacts(ctx.snap)
