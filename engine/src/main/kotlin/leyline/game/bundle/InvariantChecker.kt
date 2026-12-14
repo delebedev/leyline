@@ -59,6 +59,9 @@ class InvariantChecker(
     fun process(msg: GREToClientMessage) {
         messageIndex++
 
+        if (selection.includes(InvariantCheck.InactiveExecution) && msg.hasActionsAvailableReq()) {
+            checkInactiveActions(msg)
+        }
         if (selection.includes(InvariantCheck.MsgIdUnique)) {
             checkMsgIdUnique(msg)
         }
@@ -72,6 +75,9 @@ class InvariantChecker(
         if (msg.hasGameStateMessage()) {
             val gsm = msg.gameStateMessage
             checkGsIdChain(gsm)
+            if (selection.includes(InvariantCheck.HiFiPending) && gsm.update == GameStateUpdate.SendHiFi && gsm.pendingMessageCount != 0) {
+                record(gsm.gameStateId, InvariantCheck.HiFiPending.id, "SendHiFi carries pendingMessageCount=${gsm.pendingMessageCount}")
+            }
             if (selection.includes(InvariantCheck.PersistentPacket)) {
                 checkPersistentPacket(gsm)
             }
@@ -201,6 +207,22 @@ class InvariantChecker(
         for (seat in msg.systemSeatIdsList.ifEmpty { listOf(0) }) {
             val earlier = seenMsgIds.putIfAbsent(seat to msgId, msg.type) ?: continue
             record(msg.gameStateId, InvariantCheck.MsgIdUnique.id, "Duplicate msgId $msgId: ${msg.type} repeats $earlier (seat $seat)")
+        }
+    }
+
+    private fun checkInactiveActions(msg: GREToClientMessage) {
+        for (action in msg.actionsAvailableReq.inactiveActionsList) {
+            if (action.targetsCount != 0 ||
+                action.hasAutoTapSolution() ||
+                action.manaPaymentOptionsCount != 0 ||
+                action.manaSelectionsCount != 0
+            ) {
+                record(
+                    msg.gameStateId,
+                    InvariantCheck.InactiveExecution.id,
+                    "Inactive ${action.actionType} for ${action.instanceId} carries targets or payment instructions",
+                )
+            }
         }
     }
 

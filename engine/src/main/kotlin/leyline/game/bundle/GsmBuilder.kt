@@ -529,6 +529,9 @@ object GsmBuilder {
             gsm
                 .toBuilder()
                 .setPendingMessageCount(1)
+        // A player can receive a decision on the opponent's turn while controlling them.
+        // Attaching the request makes this a decision state, even if the diff began as an echo.
+        if (gsm.update == GameStateUpdate.SendHiFi) builder.update = GameStateUpdate.SendAndRecord
         val seatForActions = if (recipientSeatId != 0) recipientSeatId else frame.prioritySeat
         for (action in actions.actionsList) {
             builder.addActions(

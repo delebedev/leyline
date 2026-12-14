@@ -5,6 +5,8 @@ enum class InvariantCheck(
     val id: String,
 ) {
     MsgIdUnique("msgid_unique"),
+    HiFiPending("hifi_pending"),
+    InactiveExecution("inactive_execution"),
     GsIdMonotonicity("gsid_monotonicity"),
     GsIdUnique("gsid_unique"),
     GsIdNoSelfRef("gsid_self_ref"),

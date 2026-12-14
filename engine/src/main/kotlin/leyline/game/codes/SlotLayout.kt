@@ -42,7 +42,7 @@ data class SlotLayout(
         val slot = slots.indexOfFirst { it.abilityGrpId == abilityGrpId }
         if (slot < 0) return null
         return when (slots[slot].kind) {
-            SlotKind.Keyword -> slot - keywordCount
+            SlotKind.Keyword -> -slots.drop(slot).count { it.kind == SlotKind.Keyword }
             SlotKind.Activated -> slots.take(slot).count { it.kind == SlotKind.Activated }
             SlotKind.Mana -> 0
             SlotKind.Intrinsic -> null

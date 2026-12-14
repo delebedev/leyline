@@ -139,6 +139,30 @@ class ViewerIdentityCheckTest :
                 .violations
                 .map { it.message }
 
+        test("an unauthorized library disclosure fails even when a search request names the object") {
+            val id = opponentLibraryCard.instanceId
+            val grpId = opponentLibraryCard.grpId
+            val resolution =
+                AnnotationInfo
+                    .newBuilder()
+                    .addType(AnnotationType.ResolutionStart)
+                    .setAffectorId(id)
+                    .addDetails(KeyValuePairInfo.newBuilder().setKey(DetailKeys.GRPID).addValueInt32(grpId))
+                    .build()
+            val batch = listOf(gsm(1, listOf(opponentLibraryCard), listOf(resolution)), searchReq(id))
+            val diagnostic = ViewerIdentityCheck(linkedFaceCatalog)
+            val found = mutableListOf<String>()
+
+            violations(batch).shouldBeEmpty()
+            batch.forEach { diagnostic.checkLibraryDisclosure(it, seat = 1, hiddenLibraryIds = setOf(id)) { _, error -> found += error } }
+            found shouldBe
+                listOf(
+                    "seat 1 received grpId $grpId for hidden library object $id",
+                    "seat 1 received grpid $grpId in ${resolution.typeList} for hidden library object $id",
+                    "seat 1 received hidden library candidate $id in ${batch.last().type}",
+                )
+        }
+
         test("a private object whose viewers exclude the receiving seat fails") {
             // protocol: IdentityAndZones.private-viewers
             val found =

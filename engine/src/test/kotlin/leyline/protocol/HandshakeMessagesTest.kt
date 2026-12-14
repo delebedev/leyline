@@ -95,6 +95,9 @@ class HandshakeMessagesTest :
                     dieRollWinner = b.dieRollWinner,
                 )
 
+            // protocol: Messages.connect-seat
+            val firstSeat = bundle.viewers.single { it.first == SeatId(1) }.second
+            firstSeat.single { it.hasConnectResp() }.systemSeatIdsList shouldBe listOf(1)
             val rolls =
                 bundle.viewers.map { (_, messages) ->
                     messages.single { it.type == GREMessageType.DieRollResultsResp_695e }.dieRollResultsResp.playerDieRollsList

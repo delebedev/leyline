@@ -97,6 +97,76 @@ class AbilityRegistryKeywordTest :
             return card to data
         }
 
+        for (equipFirst in listOf(true, false)) {
+            test("printed activations keep their own rows when the equip row comes ${if (equipFirst) "first" else "last"}") {
+                val board = startWithBoard { _, _, _ -> }
+                val rules =
+                    CardRules.Reader().readCard(
+                        listOf(
+                            "Name:Research Equipment",
+                            "ManaCost:1",
+                            "Types:Artifact Equipment",
+                            "A:AB$ Draw | Cost$ 2 | NumCards$ 1 | SpellDescription$ Draw a card.",
+                            "K:Equip:3",
+                        ),
+                    )
+                val card = Card.fromPaperCard(PaperCard(rules, "TST", CardRarity.Common), board.human)
+                val equip =
+                    card.keywords
+                        .single { it.keyword == Keyword.EQUIP }
+                        .abilities
+                        .single()
+                val draw = card.spellAbilities.single { it.api == ApiType.Draw }
+                val rows = listOf(EQUIP_ROW to 1, ACTIVATED_ROW to 1)
+                val data = catalogCard(EQUIPMENT_GRP_ID, if (equipFirst) rows else rows.reversed())
+                val registry = AbilityRegistry.build(card, data, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
+                val identities = listOf(equip, draw).map { AbilityRegistry.resolveActivated(card, it, { data }, { _, _ -> registry }) }
+                assertSoftly {
+                    identities.map { it.abilityGrpId } shouldBe listOf(EQUIP_ROW, ACTIVATED_ROW)
+                    identities.map { it.uniqueAbilityId } shouldBe if (equipFirst) listOf(50, 51) else listOf(51, 50)
+                }
+
+                card.removeIntrinsicKeyword(Keyword.EQUIP)
+                val remaining = AbilityRegistry.build(card, data, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
+                remaining.forSpellAbility(draw) shouldBe ACTIVATED_ROW
+                val legacy = data.copy(abilityKinds = emptyList())
+                val rebuilt = AbilityRegistry.build(card, legacy, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
+                assertSoftly {
+                    rebuilt.forSpellAbility(draw) shouldBe ACTIVATED_ROW
+                    rebuilt.slotLayout.forgeIndexFor(ACTIVATED_ROW) shouldBe 0
+                    rebuilt.slotLayout.forgeIndexFor(EQUIP_ROW) shouldBe -1
+                }
+            }
+        }
+
+        test("a deferred mana root uses the spare activated row after equip is bound") {
+            val board = startWithBoard { _, _, _ -> }
+            val rules =
+                CardRules.Reader().readCard(
+                    listOf(
+                        "Name:Chiming Equipment",
+                        "ManaCost:1",
+                        "Types:Artifact Equipment",
+                        "A:AB$ ChoosePlayer | Cost$ T | Choices$ Player | SubAbility$ DBMana | SpellDescription$ Choose a player.",
+                        "SVar:DBMana:DB$ Mana | Produced$ C | Defined$ ChosenPlayer",
+                        "K:Equip:3",
+                    ),
+                )
+            val card = Card.fromPaperCard(PaperCard(rules, "TST", CardRarity.Common), board.human)
+            val mana = card.manaAbilities.single { it.manaPart == null }
+            val equip =
+                card.keywords
+                    .single { it.keyword == Keyword.EQUIP }
+                    .abilities
+                    .single()
+            val data = catalogCard(EQUIPMENT_GRP_ID, listOf(EQUIP_ROW to 1, ACTIVATED_ROW to 1))
+            val registry = AbilityRegistry.build(card, data, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
+            assertSoftly {
+                registry.forSpellAbility(equip) shouldBe EQUIP_ROW
+                registry.forSpellAbility(mana) shouldBe ACTIVATED_ROW
+            }
+        }
+
         test("distinct intrinsic equip declarations retain separate catalog and recipient identities") {
             val board =
                 startWithBoard { _, human, _ ->
@@ -401,6 +471,8 @@ class AbilityRegistryKeywordTest :
         const val CYCLING_ROW = 9103
         const val PROWLER_GRP_ID = 9200
         const val ACTIVATED_ROW = 9201
+        const val EQUIPMENT_GRP_ID = 9300
+        const val EQUIP_ROW = 9301
 
         fun catalogCard(
             grpId: Int,

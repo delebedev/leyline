@@ -6,6 +6,7 @@ import leyline.game.codes.DetailKeys
 import leyline.game.data.CardRepository
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.LinkedFaceRole
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -81,6 +82,42 @@ internal class ViewerIdentityCheck(
         msg.systemSeatIdsList.forEach { seat -> check(msg, seat, report) }
     }
 
+    /**
+     * Checks a single library window with independent, per-seat disclosure evidence.
+     * The caller supplies the instances still hidden after applying that window's look and
+     * chooser grants. The request and its claimed viewers cannot grant access here.
+     */
+    fun checkLibraryDisclosure(
+        msg: GREToClientMessage,
+        seat: Int,
+        hiddenLibraryIds: Set<Int>,
+        report: (Int, String) -> Unit,
+    ) {
+        if (msg.hasGameStateMessage()) {
+            val gsm = msg.gameStateMessage
+            for (obj in gsm.gameObjectsList) {
+                val libraryId = obj.parentId.takeIf { it in hiddenLibraryIds } ?: obj.instanceId
+                if (libraryId in hiddenLibraryIds && obj.grpId != 0) {
+                    report(gsm.gameStateId, "seat $seat received grpId ${obj.grpId} for hidden library object $libraryId")
+                }
+            }
+            for (annotation in gsm.annotationsList + gsm.persistentAnnotationsList) {
+                val id = annotation.affectorId
+                if (id !in hiddenLibraryIds) continue
+                val grpId = identityGrpId(annotation) ?: continue
+                if (grpId != 0) {
+                    report(gsm.gameStateId, "seat $seat received grpid $grpId in ${annotation.typeList} for hidden library object $id")
+                }
+            }
+        } else if (msg.type in PROMPT_GRE_TYPES) {
+            val candidates = mutableSetOf<Int>()
+            collectCandidateIds(msg, candidates)
+            for (id in candidates intersect hiddenLibraryIds) {
+                report(msg.gameStateId, "seat $seat received hidden library candidate $id in ${msg.type}")
+            }
+        }
+    }
+
     /** A message addressed to several seats reaches each of them. */
     private fun check(
         msg: GREToClientMessage,
@@ -124,12 +161,7 @@ internal class ViewerIdentityCheck(
             }
         }
         for (annotation in gsm.annotationsList + gsm.persistentAnnotationsList) {
-            if (annotation.typeList.none { it in IDENTITY_ANNOTATIONS }) continue
-            val shown =
-                annotation.detailsList
-                    .firstOrNull { it.key == DetailKeys.GRPID }
-                    ?.valueInt32List
-                    ?.singleOrNull() ?: continue
+            val shown = identityGrpId(annotation) ?: continue
             val faceDown = state.concealed[annotation.affectorId] ?: continue
             if (shown != 0 && shown != faceDown) {
                 report(
@@ -235,6 +267,14 @@ internal class ViewerIdentityCheck(
 
     private fun SearchReq?.discloses(parent: SearchParent?): Boolean =
         this != null && parent != null && parent.instanceId in itemsToSearchList && parent.zoneId in zonesToSearchList
+
+    private fun identityGrpId(annotation: AnnotationInfo): Int? {
+        if (annotation.typeList.none { it in IDENTITY_ANNOTATIONS }) return null
+        return annotation.detailsList
+            .firstOrNull { it.key == DetailKeys.GRPID }
+            ?.valueInt32List
+            ?.singleOrNull()
+    }
 
     /** Collects the object ids a request offers as candidates or targets. */
     private fun collectCandidateIds(

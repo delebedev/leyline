@@ -3,7 +3,6 @@ package leyline.behavior.cards
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContainAll
-import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContainAnyOf
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -14,6 +13,7 @@ import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
@@ -24,10 +24,12 @@ class EmrakulTurnControlTest :
     SessionTest({
         session(
             "the controlling player sees and plays the controlled player's hand until control ends",
-            puzzle = PUZZLE,
+            // Keep a response available so that the client gets priority on the extra turn.
+            puzzle = PUZZLE.replace("humanhand=Emrakul, the Promised End", "humanhand=Emrakul, the Promised End;Gut Shot"),
         ) {
             val bearsIid = ai.hand.iid("Grizzly Bears")
             val mountainIid = ai.hand.iid("Mountain")
+            val unplayedIid = ai.hand.iid("Colossal Dreadmaw")
             castSpellByName("Emrakul, the Promised End").shouldBeTrue()
             if (allMessages.lastOrNull()?.hasSelectTargetsReq() == true) selectTargets(listOf(OPPONENT_SEAT))
 
@@ -35,11 +37,23 @@ class EmrakulTurnControlTest :
             passUntil(maxPasses = 40) { turn() == 2 && offeredDuringTurn(2).contains(bearsIid) }.shouldBeTrue()
             val firstControlledRequest =
                 allMessages.firstOrNull { it.hasActionsAvailableReq() && activeSeatAt(it) == OPPONENT_SEAT }.shouldNotBeNull()
+            // The controlling seat must receive a decision state on either player's turn.
+            val ownRequest = allMessages.first { it.hasActionsAvailableReq() && activeSeatAt(it) == HUMAN_SEAT }
+            for (request in listOf(ownRequest, firstControlledRequest)) {
+                val state = allMessages.takeWhile { it !== request }.last().gameStateMessage
+                assertSoftly {
+                    state.gameStateId shouldBe request.gameStateId
+                    state.pendingMessageCount shouldBe 1
+                    state.update shouldBe GameStateUpdate.SendAndRecord
+                }
+            }
             val seenAtRequest =
                 ClientAccumulator().apply { processAll(allMessages.takeWhile { it !== firstControlledRequest }) }.objects
             assertSoftly {
-                seenAtRequest[bearsIid]?.grpId shouldNotBe 0
-                seenAtRequest[mountainIid]?.grpId shouldNotBe 0
+                turn() shouldBe 2
+                seenAtRequest[bearsIid].shouldNotBeNull().grpId shouldNotBe 0
+                seenAtRequest[mountainIid].shouldNotBeNull().grpId shouldNotBe 0
+                seenAtRequest[unplayedIid].shouldNotBeNull().grpId shouldNotBe 0
                 offeredDuringTurn(2) shouldContainAll listOf(bearsIid, mountainIid)
             }
 
@@ -64,12 +78,14 @@ class EmrakulTurnControlTest :
             }
 
             // Extra turn: control has ended, so the hand is hidden and nothing of the opponent's is offered.
-            passUntilTurn(3, maxPasses = 60)
-            passUntil(maxPasses = 20) { phase() == "MAIN1" }
+            passUntil(maxPasses = 60) { turn() == 3 && offeredDuringTurn(3).contains(human.hand.iid("Gut Shot")) }.shouldBeTrue()
             val handNow = ai.getZone(ForgeZoneType.Hand).cards.map { bridge.instanceId(it) }
             val seenAfter = ClientAccumulator().apply { processAll(allMessages) }.objects
             assertSoftly {
-                handNow.map { seenAfter[it]?.grpId ?: 0 }.toSet() shouldContainExactlyInAnyOrder setOf(0)
+                turn() shouldBe 3
+                offeredDuringTurn(3) shouldContainAll listOf(human.hand.iid("Gut Shot"))
+                ai.hand.iid("Colossal Dreadmaw") shouldBe unplayedIid
+                seenAfter[unplayedIid].shouldNotBeNull().grpId shouldBe 0
                 offeredDuringTurn(3) shouldNotContainAnyOf handNow
             }
         }
@@ -129,14 +145,14 @@ class EmrakulTurnControlTest :
             humanhand=Emrakul, the Promised End
             humanbattlefield=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
             humanlibrary=Forest;Forest;Forest
-            aihand=Mountain;Grizzly Bears
+            aihand=Mountain;Grizzly Bears;Colossal Dreadmaw
             aibattlefield=Forest;Forest
             ailibrary=Island;Island;Island
             """.trimIndent()
 
         val COMMANDER_PUZZLE =
             PUZZLE
-                .replace("aihand=Mountain;Grizzly Bears", "aihand=Island")
+                .replace("aihand=Mountain;Grizzly Bears;Colossal Dreadmaw", "aihand=Island")
                 .replace("ailibrary=Island;Island;Island", "ailibrary=Island;Island;Island\naicommand=Ayula, Queen Among Bears|IsCommander")
 
         val LOOK_AT_TOP_PUZZLE = PUZZLE.replace("aibattlefield=Forest;Forest", "aibattlefield=Forest;Forest;Bolas's Citadel")
