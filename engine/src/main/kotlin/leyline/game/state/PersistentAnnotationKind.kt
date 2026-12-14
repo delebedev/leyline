@@ -41,6 +41,8 @@ data class FrameContext(
     /** Authoritative set of legal DisplayCardUnderCard affectors for this frame.
      *  Null disables this lifecycle check for unit callers without a full frame. */
     val displayCardAffectors: Set<Int>? = null,
+    /** Exile identities eligible to appear under a host. */
+    val displayCardExileIds: Set<Int>? = null,
     /** Pending-holder iid to live stack-ability iid transitions for delayed effects. */
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
 ) {
@@ -787,7 +789,9 @@ data object DisplayCardUnderCardKind : PersistentAnnotationKind {
     override fun shouldExpire(
         ann: AnnotationInfo,
         frame: FrameContext,
-    ): Boolean = frame.displayCardAffectors?.let { ann.affectorId !in it } ?: false
+    ): Boolean =
+        frame.displayCardAffectors?.let { ann.affectorId !in it } == true ||
+            frame.displayCardExileIds?.let { exiled -> ann.affectedIdsList.none(exiled::contains) } == true
 }
 
 data object CardRevealedKind : PersistentAnnotationKind {

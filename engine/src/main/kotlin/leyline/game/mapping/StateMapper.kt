@@ -583,6 +583,12 @@ object StateMapper {
                 stackIids = stackIids,
                 resolvingStackIids = resolvingStackIids,
                 displayCardAffectors = battlefieldIids + postDiffActiveIids + (stackIids - resolvingStackIids),
+                displayCardExileIds =
+                    transferResult.patchedZones
+                        .firstOrNull { it.zoneId == ZoneIds.EXILE }
+                        ?.objectInstanceIdsList
+                        .orEmpty()
+                        .toSet(),
                 delayedTriggerAffectorReplacements = delayedTriggerAffectorReplacements,
             )
         // Stage-4-5 contributors may need the frame's pre-reallocation identities.

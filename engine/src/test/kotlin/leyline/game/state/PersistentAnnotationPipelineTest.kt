@@ -225,6 +225,30 @@ class PersistentAnnotationPipelineTest :
             }
         }
 
+        test("an exile display retires when the affected card leaves even if the host stays") {
+            val row =
+                AnnotationBuilder
+                    .displayCardUnderCard(affectorId = 1090.iid, instanceId = 1080.iid)
+                    .toBuilder()
+                    .setId(1)
+                    .build()
+            val result =
+                PersistentAnnotationStore.computeBatch(
+                    currentActive = mapOf(row.id to row),
+                    startPersistentId = 2,
+                    frame = FrameContext.INERT.copy(displayCardAffectors = setOf(1090), displayCardExileIds = emptySet()),
+                    effectPersistent = emptyList(),
+                    effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
+                    transferPersistent = emptyList(),
+                    mechanicResult = MechanicAnnotationResult(transient = emptyList(), persistent = emptyList()),
+                    resolveInstanceId = ::testResolver,
+                )
+            assertSoftly {
+                result.allAnnotations.shouldBeEmpty()
+                result.deletedIds shouldBe listOf(row.id)
+            }
+        }
+
         test("computeBatchRemovesDisplayCardUnderCardWhenSourceLeavesPlay") {
             val ann =
                 AnnotationBuilder

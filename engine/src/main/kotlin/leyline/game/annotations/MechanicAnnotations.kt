@@ -104,6 +104,7 @@ object MechanicAnnotations {
         sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>> = emptyMap(),
         delayedTriggerHolderResolver: (ForgeCardId) -> InstanceId? = { null },
         hasExileReturn: (source: ForgeCardId, affected: ForgeCardId) -> Boolean = { _, _ -> false },
+        isExiled: (ForgeCardId) -> Boolean = { true },
         ptRowCardIids: Set<Int> = emptySet(),
         ptModCardIids: Set<Int> = emptySet(),
     ): MechanicAnnotationResult {
@@ -342,7 +343,7 @@ object MechanicAnnotations {
                 is GameEvent.CardBounced -> exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 is GameEvent.CardExiled -> {
                     val sourceId = ev.sourceCardId
-                    if (sourceId != null) {
+                    if (sourceId != null && isExiled(ev.cardId)) {
                         val delayedHolder = delayedTriggerHolderResolver(ev.cardId)
                         val sourceIid = delayedHolder ?: idResolver(sourceId)
                         val exiledIid = idResolver(ev.cardId)

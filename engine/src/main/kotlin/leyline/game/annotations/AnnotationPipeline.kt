@@ -896,6 +896,7 @@ object AnnotationPipeline {
                     .filterIsInstance<GameEvent.CountersChanged>()
                     .filter { CounterTypes.counterTypeId(it.counterType) in PT_COUNTER_TYPES }
                     .map { frameIds.cardIid(it.cardId).value }
+        val exiledCards = snap.zones[ZoneIds.EXILE]?.contents.orEmpty().toSet()
         val mechanicResult =
             MechanicAnnotations.mechanicAnnotations(
                 events,
@@ -940,6 +941,7 @@ object AnnotationPipeline {
                         ?.let { pending -> frameIds.cardIid(pending.holderForgeId) }
                 },
                 hasExileReturn = { source, affected -> affected in snap.objects[source]?.returningExileCardIds.orEmpty() },
+                isExiled = exiledCards::contains,
                 ptRowCardIids = ptRowCardIids,
                 ptModCardIids = boostCreatedIids,
             )

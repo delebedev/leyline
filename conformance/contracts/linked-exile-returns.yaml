@@ -2,6 +2,12 @@
 name: Linked exile distinguishes a tracked return from a separate ability
 scenario: {suite: mechanics-protocol, id: linked-exile-returns}
 frames:
+  - id: warder-enters
+    events:
+      - id: warder
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, "raw.subtypes[0]": Cat}}
   - id: warder-resolves
     events:
       - id: warder-exile
@@ -15,7 +21,7 @@ frames:
         op: create
         keys: [Disable]
         fields: {details.Disable: [0]}
-        equals: {affectedIds: warder-exile.affectedIds}
+        equals: {affectorId: warder.affectorId, affectedIds: warder-exile.affectedIds}
   - id: light-resolves
     events:
       - id: light-exile
