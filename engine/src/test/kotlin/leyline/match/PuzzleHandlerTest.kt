@@ -30,6 +30,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
 import java.io.File
 
@@ -124,7 +125,10 @@ class PuzzleHandlerTest :
                             GREMessageType.GameStateMessage_695e,
                             GREMessageType.ActionsAvailableReq_695e,
                         )
-                    gre.first { it.hasGameStateMessage() }.gameStateMessage.actionsCount shouldBe 4
+                    val openingState = gre.first { it.hasGameStateMessage() }.gameStateMessage
+                    openingState.type shouldBe GameStateType.Full
+                    openingState.pendingMessageCount shouldBe 1
+                    openingState.actionsCount shouldBe 4
                     sink.messages.none { it.type == GREMessageType.IllegalRequest } shouldBe true
                     session.gameBridge shouldBeSameInstanceAs bridge
                 }
@@ -164,7 +168,10 @@ class PuzzleHandlerTest :
                 handler.sendPuzzleInitialBundle(session, "puzzle-opponent-turn", 1)
 
                 assertSoftly {
-                    sink.messages.any { it.hasGameStateMessage() } shouldBe true
+                    val openingState = sink.messages.first { it.hasGameStateMessage() }.gameStateMessage
+                    openingState.type shouldBe GameStateType.Full
+                    openingState.pendingMessageCount shouldBe 0
+                    openingState.actionsCount shouldBe 0
                     sink.messages.none { it.hasActionsAvailableReq() } shouldBe true
                     bridge
                         .seat(SeatId(1))
