@@ -1,5 +1,6 @@
 package leyline.mechanics.rooms
 
+import forge.card.CardStateName
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -7,14 +8,18 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.kotest.matchers.types.shouldBeSameInstanceAs
+import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
 import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
+import leyline.testkit.haveManaCost
 import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -132,6 +137,28 @@ class RoomActionTest :
             roomOffersForIid(actions.inactiveActionsList, iid).shouldBeEmpty()
         }
 
+        test("a Room with both doors locked shows each available unlock at its own cost") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    repeat(2) { addCard("Plains", human, ZoneType.Battlefield) }
+                    addCard("Surgical Suite", human, ZoneType.Battlefield)
+                }
+            val room = game.humanPlayer.getCardsIn(ZoneType.Battlefield).single { it.isRoom }
+            room.updateRooms()
+            room.currentStateName shouldBe CardStateName.EmptyRoom
+
+            val iid = b.instanceId(room)
+            val actions = ActionMapper.buildFromSnapshot(1, SnapshotCapture.run(game, b, "test", 0), b)
+            val active = roomOffersForIid(actions.actionsList, iid).single()
+            val inactive = roomOffersForIid(actions.inactiveActionsList, iid).single()
+            assertSoftly {
+                active.actionType shouldBe ActionType.CastLeftRoom
+                active should haveManaCost(generic = 1, white = 1)
+                inactive.actionType shouldBe ActionType.CastRightRoom
+                inactive should haveManaCost(generic = 3, white = 1)
+            }
+        }
+
         test("room on battlefield with left already unlocked → only CastRightRoom offered") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
@@ -148,10 +175,19 @@ class RoomActionTest :
             val iid = b.instanceId(card)
 
             val snap = SnapshotCapture.run(game, b, "test", 0)
-            val actions = ActionMapper.buildFromSnapshot(1, snap, b)
-
-            val offers = roomOffersForIid(actions.actionsList, iid)
-            offers.map { it.actionType } shouldContainExactlyInAnyOrder listOf(ActionType.CastRightRoom)
+            val projection = ActionMapper.buildProjectionFromSnapshot(1, snap, b)
+            val offer = roomOffersForIid(projection.actions.actionsList, iid).single()
+            val command =
+                projection.offers
+                    .single { it.action == offer }
+                    .command
+                    .shouldBeInstanceOf<PlayerAction.CastSpell>()
+            val rechecked = getAllCastableAbilities(card, human)
+            assertSoftly {
+                offer.actionType shouldBe ActionType.CastRightRoom
+                command.ability shouldBeSameInstanceAs card.getUnlockAbility(CardStateName.RightSplit)
+                rechecked.getOrNull(checkNotNull(command.abilityId)) shouldBeSameInstanceAs command.ability
+            }
         }
 
         test("room on battlefield with both doors unlocked → no door cast offers") {
@@ -188,7 +224,7 @@ class RoomActionTest :
             val projection = ActionMapper.buildProjectionFromSnapshot(1, SnapshotCapture.run(game, b, "test", 0), b)
             val offers = roomOffersForIid(projection.actions.actionsList, iid)
 
-            val castable = leyline.bridge.getAllCastableAbilities(card, human)
+            val castable = getAllCastableAbilities(card, human)
             offers.map { it.actionType } shouldContainExactlyInAnyOrder
                 listOf(ActionType.CastLeftRoom, ActionType.CastRightRoom)
             assertSoftly {

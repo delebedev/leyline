@@ -2,17 +2,7 @@
 # Fixing a finding fails the gate until its line is deleted; a new finding fails it until fixed or listed with an issue.
 # Accepted limit, no fix planned: docs/protocol/implementation.md, Forge-text choice labels.
 An Unexpected Party | Hand | Cast | PromptOptionGap | UnmappedValue | ChooseTypeEffect#resolve | choose_type | StaticSubtypeChoice #937
-Bottomless Pool | Battlefield | CastLeftRoom | OfferAfterPlay | Bottomless Pool Battlefield OfferedNotInForge UnlockDoor Ability {4}{U} #1114
-Bottomless Pool | Battlefield | CastRightRoom | OfferAfterPlay | Locker Room Battlefield OfferedNotInForge UnlockDoor Ability {U} #1114
-Central Elevator | Battlefield | CastLeftRoom | OfferAfterPlay | Central Elevator Battlefield OfferedNotInForge UnlockDoor Ability {2}{U} #1114
-Central Elevator | Battlefield | CastRightRoom | OfferAfterPlay | Promising Stairs Battlefield OfferedNotInForge UnlockDoor Ability {3}{U} #1114
-Charred Foyer | Battlefield | CastLeftRoom | OfferAfterPlay | Charred Foyer Battlefield OfferedNotInForge UnlockDoor Ability {4}{R}{R} #1114
-Charred Foyer | Battlefield | CastRightRoom | OfferAfterPlay | Warped Space Battlefield OfferedNotInForge UnlockDoor Ability {3}{R} #1114
-Cramped Vents | Battlefield | CastLeftRoom | OfferAfterPlay | Cramped Vents Battlefield OfferedNotInForge UnlockDoor Ability {5}{B}{B} #1114
-Cramped Vents | Battlefield | CastRightRoom | OfferAfterPlay | Access Maze Battlefield OfferedNotInForge UnlockDoor Ability {3}{B} #1114
 Cramped Vents | Battlefield | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
 Cramped Vents | Hand | CastLeftRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
 Cramped Vents | Hand | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
-Crude Abattoir | Battlefield | CastLeftRoom | OfferAfterPlay | Crude Abattoir Battlefield OfferedNotInForge UnlockDoor Ability {2}{R} #1114
-Crude Abattoir | Battlefield | CastRightRoom | OfferAfterPlay | Unsavory Kitchen Battlefield OfferedNotInForge UnlockDoor Ability {R} #1114
 Etali, Primal Conqueror | Hand with humanlibrary=Bloodbraid Elf, ailibrary=Llanowar Elves | Cast | Validation | annotation_ordering: Annotation ordering: rules object_id_changed_first, resolution_lifecycle form a cycle over rows 0, 3 of frame [0:ObjectIdChanged, 1:ZoneTransfer_af5a, 2:UserActionTaken, 3:ResolutionStart]; the frame keeps its original order (gsId=13) #1321

@@ -434,27 +434,22 @@ object ActionMapper {
             }
         }
 
-        // --- Battlefield: room door casts (for the unlocked-door's locked sibling) ---
-        // A bf Room with one door already unlocked still offers CastLeftRoom /
-        // CastRightRoom for the still-locked door. Stack/resolve runs the same
-        // way as a hand cast — the cast emits a new stack iid that resolves
-        // back onto the same bf room. Once both doors are unlocked
-        // `getLockedRooms()` returns empty and no offer fires.
+        // Battlefield unlocks use the door's CastLeftRoom or CastRightRoom envelope.
+        // Forge supplies the exact unlock ability when that action is available.
         for (fid in battlefield) {
             val cardSnap = snap.objects[fid] ?: continue
             if (cardSnap.controller.value != seatId) continue
             if (!cardSnap.isRoom) continue
             val player = bridge.getPlayer(SeatId(seatId)) ?: continue
             val forgeCard = bridge.findCard(fid) ?: continue
-            if (forgeCard.lockedRooms.isEmpty()) continue
+            val castable = candidates?.forCard(forgeCard)?.casts?.takeIf { it.isNotEmpty() } ?: continue
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             addRoomCastActions(
                 forgeCard,
                 player,
                 instanceId,
                 builder,
-                checkLegality = true,
-                castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
+                castable = castable,
                 onInactive = accounting::inactive,
             ) { action, abilityIndex, ability ->
                 bindOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
@@ -532,10 +527,7 @@ object ActionMapper {
             if (cardSnap.isLand) continue
             val player = bridge.getPlayer(SeatId(seatId)) ?: continue
             val forgeCard = bridge.findCard(fid) ?: continue
-            // Rooms ride a dedicated CastLeftRoom / CastRightRoom rail handled
-            // below — they have no plain `Cast` offer. The unlock SAs are part
-            // of `getAllCastableAbilities` (so cast index resolution works),
-            // but the hand-cast emit must skip them.
+            // Room spells in hand use the door-cast actions.
             if (cardSnap.isRoom) {
                 val instanceId = bridge.getOrAllocInstanceId(fid).value
                 addRoomCastActions(
@@ -543,7 +535,6 @@ object ActionMapper {
                     player,
                     instanceId,
                     builder,
-                    checkLegality = true,
                     castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
                     onInactive = accounting::inactive,
                 ) { action, abilityIndex, ability ->
@@ -1737,37 +1728,26 @@ object ActionMapper {
     }
 
     /**
-     * Emit one CastLeftRoom and/or CastRightRoom action per locked door whose
-     * SA is castable. Each emit carries `actionType + instanceId + manaCost`
-     * only — door identity is encoded by `actionType` alone (no grpId,
-     * facetId, abilityGrpId, alternativeGrpId).
-     *
-     * From hand, Forge surfaces door SAs via `card.getSpells()` (the split-cast
-     * shape — `cardStateName=LeftSplit/RightSplit`). From battlefield, the
-     * locked door's SA comes from `card.getUnlockAbility(state)`.
+     * Emit one action per available door, with the door identified by `actionType`.
+     * [castable] carries Forge's split-face spells from hand or its exact unlock abilities
+     * on the battlefield. Keep indices in that full list for execution.
      */
     private fun addRoomCastActions(
         card: Card,
         player: Player,
         instanceId: Int,
         builder: ActionsAvailableReq.Builder,
-        checkLegality: Boolean,
-        castable: List<SpellAbility> = getAllCastableAbilities(card, player, checkTiming = checkLegality),
+        castable: List<SpellAbility>,
         onInactive: (SpellAbility) -> Unit = {},
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
-        // Forge returns the locked doors as a hash set; the left door comes first.
-        for (state in card.lockedRooms.sorted()) {
-            val descriptor = RoomDoorCastDescriptors.forState(state) ?: continue
-            val abilityIndex = castable.indexOfFirst { it.cardStateName == state }
-            val sa = castable.getOrNull(abilityIndex) ?: continue
-            sa.setActivatingPlayer(player)
-            val canPay =
-                if (checkLegality) {
-                    canExecute(sa, player)
-                } else {
-                    true
+        for (descriptor in RoomDoorCastDescriptors.all) {
+            val abilityIndex =
+                castable.indexOfFirst {
+                    it.cardStateName == descriptor.state && if (card.isInPlay) it.isUnlock else it.isSpell
                 }
+            val sa = castable.getOrNull(abilityIndex) ?: continue
+            val canPay = canExecute(sa, player)
             val actionBuilder =
                 Action
                     .newBuilder()

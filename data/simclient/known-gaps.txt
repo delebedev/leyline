@@ -5,4 +5,3 @@
 # <card> | <zone> | <bucket> | <api type> | <ability>; other findings start with their kind.
 # A listed gap that the fixed-seed decks reach only through opponent timing needs a gate puzzle row.
 Slickshot Show-Off | Hand | ProjectionDrop | Ability | Ability {1}{R} #943
-Unholy Annex | Battlefield | OfferedNotInForge | UnlockDoor | Ability {3}{B}{B} #943

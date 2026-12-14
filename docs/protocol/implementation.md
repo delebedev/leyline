@@ -710,8 +710,10 @@ grouped by family, then by entity.
   - Contract: a locked door of a Room on the Battlefield is unlocked through a
     `Special` action that applies the designation at once, without the stack.
   - Leyline: offers `CastLeftRoom` or `CastRightRoom` for the Battlefield
-    Room's locked door and runs it as a spell through the stack.
-  - Owner: `ActionMapper.addRoomCastActions`
+    Room's locked door when Forge enumerates its unlock ability. Forge pays
+    and applies the selected unlock on the Battlefield without using the
+    stack. Any abilities triggered by the unlock can use the stack.
+  - Owner: `PriorityActionCandidates`, `ActionMapper.addRoomCastActions`
 
 #### Special
 
