@@ -302,7 +302,8 @@ object SnapshotCapture {
                 ),
             )
         }
-        val resolvingAbilityId = stack.takeIf { it.isResolving }?.peekAbility()?.id
+        // A resolving effect can put a spell above itself while it still owns the next choice.
+        val resolvingAbilityId = stack.resolvingAbility?.id
         // An ordered trigger leaves Pending once Forge puts it on the stack.
         val placed = entries.mapTo(HashSet()) { it.forgeAbilityId }
         return StackSnapshot(
