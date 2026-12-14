@@ -58,25 +58,7 @@ internal class TargetingWindowCapture(
         val stackRoot = stackRoot(request, targetingAbility)
         val stackIdentity =
             stackRoot?.let { root -> root.hostCard?.let { owner.bridge.resolveAbilityIdentity(it, root) } } ?: abilityIdentity
-        val castRoot = targetingAbility?.rootAbility
-        val lifeCostGrpId =
-            castRoot?.let(GrantedAlternativeCosts::lifeCostGrant)?.let {
-                GrantedAlternativeCosts.lifeCostAbilityGrpId(it, owner.bridge.cardRepository)
-            }
-        val castAlternateCostGrpId =
-            lifeCostGrpId ?: castRoot
-                ?.alternativeCost
-                ?.name
-                ?.let(KeywordAbilityIds::fromForgeAltCostName)
-                ?.let { keywordId ->
-                    val ownRow = { owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, keywordId) }
-                    CastRails
-                        .lookupGrantableKeywordRow(
-                            keywordId,
-                            grantedLookup = { owner.bridge.abilityIdentities.grantedKeywordAbility(castRoot) },
-                            ownRow = ownRow,
-                        )?.valueOrNull() ?: ownRow()
-                } ?: 0
+        val castAlternateCostGrpId = resolveCastAlternateCostGrpId(targetingAbility?.rootAbility, sourceGrpId)
         return TargetingWindowValue(
             sourceForgeCardId = sourceId,
             sourceGrpId = sourceGrpId,
@@ -114,6 +96,29 @@ internal class TargetingWindowCapture(
             castAbilityGrpId = if (SpellAbilityShapes.usesCostOnlyCastingOption(targetingAbility)) 0 else castAlternateCostGrpId,
             allowCancel = !(request.route is ResolvedPromptRoute.Targeting && request.isTriggeredAbility),
         )
+    }
+
+    private fun resolveCastAlternateCostGrpId(
+        castRoot: SpellAbility?,
+        sourceGrpId: Int,
+    ): Int {
+        val lifeCostGrpId =
+            castRoot?.let(GrantedAlternativeCosts::lifeCostGrant)?.let {
+                GrantedAlternativeCosts.lifeCostAbilityGrpId(it, owner.bridge.cardRepository)
+            }
+        return lifeCostGrpId ?: castRoot
+            ?.alternativeCost
+            ?.name
+            ?.let(KeywordAbilityIds::fromForgeAltCostName)
+            ?.let { keywordId ->
+                val ownRow = { owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, keywordId) }
+                CastRails
+                    .lookupGrantableKeywordRow(
+                        keywordId,
+                        grantedLookup = { owner.bridge.abilityIdentities.grantedKeywordAbility(castRoot) },
+                        ownRow = ownRow,
+                    )?.valueOrNull() ?: ownRow()
+            } ?: 0
     }
 
     /**
