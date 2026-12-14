@@ -24,6 +24,7 @@ import leyline.game.state.ProjectionViewerRole
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import java.util.concurrent.CompletableFuture
 
 class MatchLifecycleRuntimeTest :
@@ -616,6 +617,7 @@ class MatchLifecycleRuntimeTest :
             }
         }
 
+        // protocol: Messages.pending-count
         test("puzzle startup publishes full state and synchronization transition as one cut") {
             val bridge = syncPuzzleBridge()
             val coordinator = bridge.cutCoordinator
@@ -629,6 +631,11 @@ class MatchLifecycleRuntimeTest :
                 batch.first().type shouldBe GREMessageType.ConnectResp_695e
                 batch.count { it.hasGameStateMessage() } shouldBe 4
                 batch.none { it.hasActionsAvailableReq() } shouldBe true
+                val opening = batch[1].gameStateMessage
+                opening.type shouldBe GameStateType.Full
+                opening.pendingMessageCount shouldBe 0
+                opening.actionsCount shouldBe 0
+                batch[2].gameStateMessage.prevGameStateId shouldBe opening.gameStateId
                 bridge.projectionStateSnapshot().revision shouldBe priorRevision + 1
             }
         }

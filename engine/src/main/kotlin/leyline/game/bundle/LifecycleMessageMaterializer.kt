@@ -557,7 +557,7 @@ object LifecycleMessageMaterializer {
      * Puzzle initial bundle — ConnectResp + Full GSM with stage=Play and
      * all zones populated from the live game state. No DieRoll, no mulligan.
      *
-     * pendingMessageCount=1 because ActionsAvailableReq follows immediately.
+     * Embed a pending request only when ActionsAvailableReq follows the snapshot.
      */
     internal fun puzzleInitialBundle(
         seatId: SeatId,
@@ -565,6 +565,7 @@ object LifecycleMessageMaterializer {
         msgIdStart: Int,
         gameStateId: Int,
         bridge: GameBridge,
+        includePriorityPrompt: Boolean = true,
     ): LifecycleMessages {
         var msgId = msgIdStart
         val messages = mutableListOf<GREToClientMessage>()
@@ -586,7 +587,6 @@ object LifecycleMessageMaterializer {
                 priorProjectionOverride = priorProjection,
                 includePreviousSnapshot = false,
             ) { _, _ -> GameStateUpdate.SendAndRecord }
-        val snap = input.state.snapshot
         val fullResult =
             StateProjectionCompiler.compileOneViewer(
                 environment = bridge.stateProjectionEnvironment,
@@ -595,13 +595,19 @@ object LifecycleMessageMaterializer {
                 intent = ViewerProjectionIntent.EMPTY,
             )
         val transition = fullResult.transition
-        val tentative = transition.nextState.copy(revision = transition.expectedRevision)
-        val (actions, nextProjection) =
-            bridge.editProjection(tentative) {
-                ActionMapper.buildFromSnapshot(seatId.value, snap, bridge, fullResult.output.activationOccurrences)
+        val (gsm, preparedTransition) =
+            if (includePriorityPrompt) {
+                val snap = input.state.snapshot
+                val tentative = transition.nextState.copy(revision = transition.expectedRevision)
+                val (actions, nextProjection) =
+                    bridge.editProjection(tentative) {
+                        ActionMapper.buildFromSnapshot(seatId.value, snap, bridge, fullResult.output.activationOccurrences)
+                    }
+                GsmBuilder.embedActions(fullResult.gsm, actions, GsmFrame.from(snap), recipientSeatId = seatId.value) to
+                    transition.copy(nextState = nextProjection)
+            } else {
+                fullResult.gsm to transition
             }
-        val preparedTransition = transition.copy(nextState = nextProjection)
-        val gsm = GsmBuilder.embedActions(fullResult.gsm, actions, GsmFrame.from(snap), recipientSeatId = seatId.value)
 
         messages.add(
             GREToClientMessage

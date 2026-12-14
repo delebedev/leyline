@@ -382,7 +382,10 @@ grouped by family, then by entity.
     array, including a `PromptReq` before the decision message.
   - Leyline: sets `pendingMessageCount=1` when it sends a coin-flip or
     starting-player `PromptReq` before the request, so the count is one short.
-  - Owner: `BundleBuilder`, `GsmBuilder.embedActions`
+    A puzzle opening that only synchronizes state omits the pending count.
+    A puzzle opening that includes an actions request announces one message.
+  - Owner: `BundleBuilder`, `GsmBuilder.embedActions`, `MatchLifecycleRuntime`,
+    `LifecycleMessageMaterializer`
 - **`diverges`** — [Messages.action-rail-envelope](stream/messages.md#Messages.action-rail-envelope)
   - Contract: the GSM action rail carries no `Pass` or `FloatMana` rows.
   - Leyline: copies every action of the following `ActionsAvailableReq` onto
