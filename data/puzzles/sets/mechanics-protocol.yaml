@@ -815,8 +815,6 @@ scenarios:
             - stack_empty: true
   - id: waterbend-giant-koi
     puzzle: waterbend-giant-koi
-    web:
-      skip: Browser runner does not reach the expected board state for this mechanic — deterministic gap on the per-mechanic ledger.
     run: activate Giant Koi and pay Waterbend with creature and artifact reducers
     expect: Waterbend emits PayCostsReq payment actions and accepts MakePayment clicks
     steps:
@@ -1024,8 +1022,6 @@ scenarios:
     expect: Clue leaves battlefield and a card is drawn
     native:
       xfail: Clue token activation UI is selected but not committed by the native runner yet.
-    web:
-      skip: GRE Clue activation leaves the token on battlefield after action submission.
     steps:
       - expect:
           action: { type: cast, card: Novice Inspector }
@@ -1242,8 +1238,6 @@ scenarios:
             - stack_empty: true
   - id: disguise-forum-familiar
     puzzle: disguise-forum-familiar
-    web:
-      skip: Web runner does not yet activate this face-down action path.
     run: cast Forum Familiar face-down, then turn it face up
     expect: Forum Familiar flips face up and resolves its target prompt
     steps:
@@ -1289,8 +1283,6 @@ scenarios:
             - stack_empty: true
   - id: manifest-whisperwood-courser
     puzzle: manifest-whisperwood-courser
-    web:
-      skip: Web runner does not yet activate this face-down action path.
     run: let Whisperwood Elemental manifest Centaur Courser at the end step, then turn it face up for its mana cost
     expect: Manifest resolves a face-down 2/2 and its creature turn-face-up action reveals Centaur Courser
     steps:
@@ -1307,8 +1299,6 @@ scenarios:
             - stack_empty: true
   - id: manifest-whisperwood-mystic
     puzzle: manifest-whisperwood-mystic
-    web:
-      skip: Web runner does not yet activate this face-down action path.
     run: let Whisperwood Elemental manifest Mystic of the Hidden Way at the end step, then turn it face up for its morph cost
     expect: only the morph cost is affordable, and the morph turn-face-up action reveals Mystic of the Hidden Way
     steps:
@@ -1325,8 +1315,6 @@ scenarios:
             - stack_empty: true
   - id: cloak-cryptic-coat
     puzzle: cloak-cryptic-coat
-    web:
-      skip: Web runner does not yet activate this face-down action path.
     run: cast Cryptic Coat, cloak Centaur Courser, then turn it face up for its mana cost
     expect: Cryptic Coat remains attached while Centaur Courser turns face up as a 4/3
     steps:
@@ -1485,8 +1473,6 @@ scenarios:
           stack_empty: true
   - id: planeswalker-combat-destroy
     puzzle: planeswalker-combat-destroy
-    web:
-      skip: Browser runner does not reach the expected board state for this mechanic — deterministic gap on the per-mechanic ledger.
     run: attack Liliana of the Veil with Raging Goblin
     expect: Liliana is destroyed and opponent life stays unchanged
     steps:

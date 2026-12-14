@@ -121,8 +121,6 @@ scenarios:
             - stack_empty: true
   - id: reconfigure-attach-unattach
     puzzle: reconfigure-rabbit-battery
-    web:
-      skip: Browser runner does not reach the expected board state for this mechanic — deterministic gap on the per-mechanic ledger.
     run: attach Rabbit Battery to Grizzly Bears, move it to Raging Goblin, then unattach it
     expect: each creature gets +1/+1 while equipped and returns to its printed size after
     steps:
