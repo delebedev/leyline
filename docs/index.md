@@ -89,3 +89,5 @@ All ADRs remain part of the decision history, including superseded decisions.
   across selection, cancellation and nested resolution
 - [`0020`](decisions/0020-mana-payment-ownership.md) - ownership of mana production
   and subsequent spending
+- [`0021`](decisions/0021-damage-at-object-lifetime.md) - damage identities and
+  state-based transfers within one projection

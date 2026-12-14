@@ -43,7 +43,7 @@ object ZoneMoveLedger {
         val resolutions = events.filterIsInstance<GameEvent.SpellResolved>()
         return moves.sortedBy { it.order }.map { move ->
             val cardEvents = eventsByCard[move.cardId].orEmpty()
-            val eventBacked = move.cause != null || hasSpecificOperationEvent(move, cardEvents)
+            val eventBacked = move.cause != null || move.zeroToughness || hasSpecificOperationEvent(move, cardEvents)
             ZoneMoveIntent(
                 move = move,
                 category = category(move, cardEvents, resolutions),
@@ -111,6 +111,7 @@ object ZoneMoveLedger {
             events.any { it is GameEvent.CardSacrificed && it.cardId == cardId } &&
                 move.from == Zone.Battlefield &&
                 move.to == Zone.Graveyard -> TransferCategory.Sacrifice
+            move.zeroToughness -> TransferCategory.SbaZeroToughness
             destruction != null &&
                 move.from == Zone.Battlefield &&
                 move.to == Zone.Graveyard -> TransferCategoryResolver.destructionCategory(destruction)

@@ -30,6 +30,7 @@ enum class TransferCategory(
     Foretell("Foretell"),
     Warp("Warp"),
     SbaDamage("SBA_Damage"),
+    SbaZeroToughness("SBA_ZeroToughness"),
     SbaDeathtouch("SBA_Deathtouch"),
     SbaLegendRule("SBA_LegendRule"),
     SbaUnattachedAura("SBA_UnattachedAura"),

@@ -284,6 +284,7 @@ sealed interface GameEvent {
         val amount: Int,
         val deathtouch: Boolean = false,
         val sourceKind: DamageSourceKind,
+        val precedingZoneMoves: Int? = null,
     ) : GameEvent
 
     /** Damage was dealt to a player. */
@@ -293,6 +294,7 @@ sealed interface GameEvent {
         val amount: Int,
         val sourceKind: DamageSourceKind,
         val changesLife: Boolean,
+        val precedingZoneMoves: Int? = null,
     ) : GameEvent
 
     /** A player's life total changed. */

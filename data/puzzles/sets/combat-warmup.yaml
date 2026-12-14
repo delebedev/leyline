@@ -25,3 +25,25 @@ scenarios:
           phase: Main2
           max_passes: 12
       - expect: { phase: Main2 }
+  - id: bail-out-combat-return
+    puzzle: bail-out-combat-return
+    run: cast Bail Out on Savannah Lions, then block Juggernaut with it
+    expect: Savannah Lions deals 1 damage after returning and dies under Kaervek
+    steps:
+      - pass_until:
+          action: { type: cast, card: Bail Out }
+          max_passes: 10
+      - cast: Bail Out
+      - target: { side: ours, zone: battlefield, card: Savannah Lions }
+      - resolve_stack: {}
+      - pass_until:
+          prompt: DeclareBlockersReq
+          max_passes: 15
+      - block: { blocker: Savannah Lions, attacker: Juggernaut }
+      - pass_until:
+          opponent_life: 19
+          max_passes: 15
+      - expect:
+          all:
+            - opponent_life: 19
+            - zone_contains: { side: ours, zone: graveyard, card: Savannah Lions }

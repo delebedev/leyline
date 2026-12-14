@@ -536,6 +536,7 @@ internal class MatchLifecycleRuntime(
                 planner.nextMsgId(),
                 gameStateId,
                 owner.bridge,
+                includePriorityPrompt = pending.state.kind != PendingActionKind.SYNC_ONLY,
             )
         if (pending.state.kind != PendingActionKind.SYNC_ONLY) {
             val actions = checkNotNull(owner.bridge.bindInitialPuzzleHorizon(actionId, gameStateId))

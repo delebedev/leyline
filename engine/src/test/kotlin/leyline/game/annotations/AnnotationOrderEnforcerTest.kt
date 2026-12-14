@@ -102,6 +102,19 @@ class AnnotationOrderEnforcerTest :
             AnnotationOrderEnforcer.enforce(input) shouldBe input
         }
 
+        test("a battlefield arrival orders its hit without moving an earlier life change") {
+            val enteredId = 200.iid
+            val arrived = AnnotationBuilder.zoneTransfer(enteredId, ZoneIds.P2_GRAVEYARD, ZoneIds.BATTLEFIELD, "Return")
+            val rename = AnnotationBuilder.objectIdChanged(100.iid, enteredId)
+            val priorLoss = AnnotationBuilder.modifiedLife(1.sid, -3, enteredId)
+            val hit = AnnotationBuilder.damageDealt(enteredId, 1.sid.toWireId(), 2, DamageSourceKind.SpellOrAbility)
+            val loss = AnnotationBuilder.modifiedLife(1.sid, -2, enteredId)
+            val gain = AnnotationBuilder.modifiedLife(1.sid, 4, 500.iid)
+            val input = listOf(rename, priorLoss, hit, loss, gain, arrived)
+
+            AnnotationOrderEnforcer.enforce(input) shouldBe listOf(rename, priorLoss, gain, arrived, hit, loss)
+        }
+
         test("no-op when already ordered: ObjectIdChanged before ZoneTransfer") {
             val oic = AnnotationBuilder.objectIdChanged(origId = 100.iid, newId = 200.iid)
             val zt =

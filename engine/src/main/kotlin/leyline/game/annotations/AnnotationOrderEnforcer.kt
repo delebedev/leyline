@@ -90,6 +90,7 @@ object AnnotationOrderEnforcer {
                     SameCardIncrementalRule -> SameCardIncrementalRule.edges(annotations, resolutionSourceOwners)
                     ResolutionLifecycleRule -> ResolutionLifecycleRule.edges(annotations, resolutionSourceOwners, sagaInstanceIds)
                     ObjectIdChangedFirstRule,
+                    DamageLifetimeRule,
                     TokenCreatedFirstRule,
                     AbilityCreationFirstRule,
                     ResolveTransferOrderingRule,

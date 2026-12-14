@@ -98,9 +98,14 @@ object AnnotationPipeline {
             VehicleAttachContributor,
         )
 
-    /** Death categories whose transfers defer behind same-frame DamageDealt emission. */
-    private val deathTransferCategories =
-        setOf(TransferCategory.Destroy, TransferCategory.SbaDamage, TransferCategory.SbaDeathtouch)
+    private val stateBasedTransfers =
+        setOf(
+            TransferCategory.SbaDamage,
+            TransferCategory.SbaDeathtouch,
+            TransferCategory.SbaZeroToughness,
+            TransferCategory.SbaLegendRule,
+            TransferCategory.SbaUnattachedAura,
+        )
 
     /** Unfinalized transients plus persistent annotation computation. */
     internal data class RemainingAnnotationsResult(
@@ -125,16 +130,24 @@ object AnnotationPipeline {
         annotationJournal: AnnotationProjectionState.Planner = ctx.editor.annotations,
     ): AnnotationPipelineResult {
         val events = ctx.events
-        val combatTransferredIds =
-            transferResult.transfers
-                .mapNotNull { transfer -> transfer.forgeCardId?.let { it to transfer.origId } }
-                .toMap()
+        val movesByCard = transferResult.transfers.groupBy { it.forgeCardId }
         val combatResult =
             CombatAnnotations.combatAnnotations(
                 events = events,
-                idResolver = { fid ->
-                    val transferred = combatTransferredIds[fid]
-                    if (transferred != null) InstanceId(transferred) else ctx.frameIds.cardIid(fid)
+                idResolver = { cardId, precedingMoves ->
+                    val moves = movesByCard[cardId].orEmpty()
+                    val arrival =
+                        moves.lastOrNull { transfer ->
+                            precedingMoves != null &&
+                                transfer.moveOrder?.let { it < precedingMoves } == true &&
+                                (transfer.destZoneId == ZoneIds.BATTLEFIELD || transfer.destZoneId == ZoneIds.STACK)
+                        }
+                    // Staged paths start with the published pre-frame identity. Specialized spell paths
+                    // can synthesize moves without an order and use the last transfer's original stack ID.
+                    val previous =
+                        moves.firstOrNull()?.takeIf { it.newId in transferResult.transientTransferObjectIds }
+                            ?: moves.lastOrNull()
+                    (arrival?.newId ?: previous?.origId)?.let(::InstanceId) ?: ctx.frameIds.cardIid(cardId)
                 },
             )
         val stateZoneFacts = StateZoneProjection.zoneTransferFacts(ctx.snap)
@@ -226,9 +239,8 @@ object AnnotationPipeline {
             }
         val (deferredTransfers, immediateTransfers) =
             patchedTransfers.partition { transfer ->
-                transfer.category in deathTransferCategories &&
-                    transfer.forgeCardId != null &&
-                    transfer.forgeCardId in lethalDamageVictims
+                transfer.category in stateBasedTransfers ||
+                    (transfer.category == TransferCategory.Destroy && transfer.forgeCardId in lethalDamageVictims)
             }
 
         fun emitTransfer(transfer: AppliedTransfer) {
@@ -373,7 +385,8 @@ object AnnotationPipeline {
         }
         if (!resolutionOwnedDamageInserted) annotations.addAll(combatResult.annotations)
         annotations.addAll(damageResidualLifeAnnotations)
-        for (transfer in deferredTransfers) emitTransfer(transfer)
+        // The next SBA pass can depend on a move from the previous pass. Snapshot order follows zones.
+        for (transfer in deferredTransfers.sortedBy { it.moveOrder ?: Int.MAX_VALUE }) emitTransfer(transfer)
         return annotations to transferPersistent
     }
 

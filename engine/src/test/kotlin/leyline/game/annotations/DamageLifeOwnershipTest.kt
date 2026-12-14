@@ -84,6 +84,41 @@ class DamageLifeOwnershipTest :
             }
         }
 
+        // protocol: DamageDealt.spell-source, AnnotationOrdering.resolution-bracket
+        test("damage uses the stack identity when cast and resolve are synthesized together") {
+            val resolution = resolvingSpellTransfer(instanceId = 200).copy(newId = 300)
+            val cast =
+                resolution.copy(
+                    origId = 100,
+                    newId = resolution.origId,
+                    category = TransferCategory.CastSpell,
+                    srcZoneId = ZoneIds.P1_HAND,
+                    destZoneId = ZoneIds.STACK,
+                )
+            val annotations =
+                damageFrame(
+                    events =
+                        listOf(
+                            GameEvent.DamageDealtToPlayer(
+                                ForgeCardId(10),
+                                SeatId(2),
+                                amount = 3,
+                                sourceKind = DamageSourceKind.SpellOrAbility,
+                                changesLife = true,
+                                precedingZoneMoves = 2,
+                            ),
+                        ),
+                    transfers = listOf(cast, resolution),
+                )
+
+            val start = annotations.single { AnnotationType.ResolutionStart in it.typeList }
+            val hit = annotations.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            assertSoftly {
+                start.affectorId shouldBe resolution.origId
+                hit.affectorId shouldBe start.affectorId
+            }
+        }
+
         test("resolving creature damage precedes lifecycle completion and atomic death transfer") {
             val targetDeath =
                 AppliedTransfer(

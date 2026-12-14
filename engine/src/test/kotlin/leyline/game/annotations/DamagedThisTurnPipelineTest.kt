@@ -53,7 +53,7 @@ class DamagedThisTurnPipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = ::idResolver,
+                    idResolver = { fid, _ -> idResolver(fid) },
                 )
 
             result.annotations
@@ -90,7 +90,7 @@ class DamagedThisTurnPipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = ::idResolver,
+                    idResolver = { fid, _ -> idResolver(fid) },
                 )
 
             result.damagedThisTurnPersistent.size shouldBe 1
@@ -109,7 +109,7 @@ class DamagedThisTurnPipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = ::idResolver,
+                    idResolver = { fid, _ -> idResolver(fid) },
                 )
 
             result.clearDamagedThisTurn.shouldBeTrue()
@@ -128,7 +128,7 @@ class DamagedThisTurnPipelineTest :
             val result =
                 CombatAnnotations.combatAnnotations(
                     events = events,
-                    idResolver = ::idResolver,
+                    idResolver = { fid, _ -> idResolver(fid) },
                 )
 
             assertSoftly {
