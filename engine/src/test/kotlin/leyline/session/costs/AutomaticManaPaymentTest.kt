@@ -9,18 +9,18 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import leyline.bridge.coord.acceptSettled
 import leyline.bridge.types.ForgeCardId
 import leyline.game.codes.DetailKeys
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.SessionTest
+import leyline.testkit.SessionTest.Companion.HUMAN_SEAT
 import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
 import leyline.testkit.after
 import leyline.testkit.allAnnotations
 import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
-import leyline.testkit.selectNResp
+import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -504,12 +504,11 @@ class AutomaticManaPaymentTest :
             val sources = human.getZone(ZoneType.Battlefield).cards.map { human.battlefield.iid(it) }
             val before = after { castSpellByName("Tormenting Voice").shouldBeTrue() }.messages
             before.annotationsOfType(AnnotationType.AbilityInstanceCreated).map { it.affectorId } shouldContainExactlyInAnyOrder sources
-            val pending = checkNotNull(bridge.cutCoordinator.cardSelect.current())
+            before.single { it.hasSelectNReq() }.selectNReq.minSel shouldBe 0
             val cancelled =
                 after {
-                    bridge.cutCoordinator.acceptSettled(selectNResp(emptyList()), pending.gameStateId).shouldBeTrue()
-                    bridge.awaitPriority()
-                    drainSink()
+                    respondToSelectN(emptyList())
+                    awaitDeliveredStop()
                 }.messages
             assertSoftly {
                 cancelled.annotationsOfType(AnnotationType.ManaPaid).shouldBeEmpty()
@@ -517,6 +516,12 @@ class AutomaticManaPaymentTest :
                 human.getZone(ZoneType.Graveyard).cards.shouldBeEmpty()
                 human.hand.card("Tormenting Voice")
                 human.manaPool.totalMana() shouldBe 2
+                cancelled
+                    .gameStateMessages()
+                    .flatMap { it.playersList }
+                    .last { it.systemSeatNumber == HUMAN_SEAT }
+                    .manaPoolList
+                    .flatMap { mana -> List(mana.count) { mana.srcInstanceId } } shouldContainExactlyInAnyOrder sources
             }
 
             val retry =

@@ -49,7 +49,8 @@ After     Forge events -> assign units to one producer per payment
    keep only units still in a pool or an open payment. Use reference identity
    to recognize a later spend. Preserve multiplicity by payment position
    because several units can share a reference. If Forge returns units from a
-   cancelled payment to a pool, their producer identity stays with them.
+   cancelled payment to a pool, the pool projection and later payment both
+   name the original producer instance.
    A fresh activation produces a fresh batch.
 
 ## Consequences and alternatives

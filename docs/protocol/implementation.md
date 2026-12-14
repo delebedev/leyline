@@ -593,8 +593,10 @@ grouped by family, then by entity.
     additional-cost prompt, `UserActionTaken` precedes the sacrifice transfer
     and the ability is deleted in the same frame. The later payment frame
     names the original source instance and the spell's stack instance in
-    `ManaPaid`. A same-frame cast still places `ManaPaid` inside the bracket.
-  - Owner: `GameEventCollector`, `SacrificeManaPlan`, `TransferAnnotations`
+    `ManaPaid`. If Forge returns the mana on cancellation, its pool entries
+    name the original source instance as well. A same-frame cast still
+    places `ManaPaid` inside the bracket.
+  - Owner: `GameEventCollector`, `SacrificeManaPlan`, `TransferAnnotations`, `ManaSnapshotCapture`
 
 #### Cast
 
