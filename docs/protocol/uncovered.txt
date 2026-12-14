@@ -356,7 +356,6 @@ RemoveAbility.instance-keys
 RemoveAbility.loses-all-projection
 RemoveAbility.persistent
 RemoveAbility.value-shape
-ResolutionComplete.self-affected
 ResolutionStart.self-affected
 RevealedCard.no-lineage
 RevealedCard.source-zone
