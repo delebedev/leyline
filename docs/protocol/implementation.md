@@ -75,7 +75,7 @@ Rows are grouped by family and sorted by entity name.
 | Entity | Owner | Status |
 |---|---|---|
 | [Activate_Mana](actions/Activate_Mana.md) | `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer` | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `ActionMapper.addSplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -625,8 +625,10 @@ grouped by family, then by entity.
     keep their dedicated actions for printed costs, and life-cost options on
     those faces remain unaccounted until a cast shape represents both the
     face and the cost. Forge applies the life payment and controls the grant's
-    scope and uses.
-  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
+    scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
+    the life-cost offer leaves additional mana out of `manaCost`. The cast
+    retains the payable Forge option and pays its additional cost.
+  - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.

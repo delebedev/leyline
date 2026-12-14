@@ -600,7 +600,7 @@ object ActionMapper {
                     builder = builder,
                     castable = castable,
                     primary = null,
-                    folded = choices.folded,
+                    choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
@@ -633,7 +633,7 @@ object ActionMapper {
                     builder = builder,
                     castable = castable,
                     primary = sa,
-                    folded = choices.folded,
+                    choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
@@ -663,7 +663,7 @@ object ActionMapper {
                         builder = builder,
                         castable = castable,
                         primary = sa,
-                        folded = choices.folded,
+                        choices = choices,
                         accounting = accounting,
                         onActive = { action, index, ability ->
                             bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
@@ -697,7 +697,7 @@ object ActionMapper {
                     builder = builder,
                     castable = castable,
                     primary = sa,
-                    folded = choices.folded,
+                    choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
                         bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
@@ -1988,11 +1988,12 @@ object ActionMapper {
         builder: ActionsAvailableReq.Builder,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player),
         primary: SpellAbility? = null,
-        folded: List<SpellAbility> = emptyList(),
+        choices: AdditionalCostChoices = AdditionalCostChoices.of(card, castable, player),
         accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         val emitted = mutableMapOf<Pair<Int, List<ManaRequirement>>, SpellAbility>()
+        val folded = choices.folded
         // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
         val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
         for ((abilityIndex, sa, canPay) in ordered) {
@@ -2013,7 +2014,7 @@ object ActionMapper {
             val (payCost, railAlternativeGrpId) =
                 when {
                     rail != null -> computeEffectiveCostForOffer(rail, sa, player, altCosts, bridge.abilityIdentities.ledger)
-                    grantedAlternativeGrpId != null -> effectiveCostRequirements(sa, player) to 0
+                    grantedAlternativeGrpId != null -> effectiveCostRequirements(choices.wayOf(sa)?.shown ?: sa, player) to 0
                     else ->
                         effectiveCostRequirements(sa, player) to
                             (bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa) ?: keywordRowFallback(sa, bridge))

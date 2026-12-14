@@ -322,6 +322,30 @@ class GrantedAlternativeCostLifecycleTest :
             labels shouldContainExactlyInAnyOrder listOf("Discard a card", "{5}")
         }
 
+        // protocol: Cast.choose-or-cost
+        session(
+            "Access Maze omits Lightning Axe's additional mana from its life offer and still pays it",
+            puzzle =
+                roomPuzzle
+                    .replace("Grizzly Bears;Rumbling Baloth", "Lightning Axe")
+                    .replace("UnlockedRoom:RightSplit", "UnlockedRoom:RightSplit;Mountain;Mountain;Mountain;Mountain;Mountain")
+                    .replace("ailibrary=", "aibattlefield=Hill Giant\nailibrary="),
+            fullControl = true,
+        ) {
+            val lifeOffer = activeCasts("Lightning Axe").single()
+            lifeOffer.alternativeGrpId shouldBe sourceRow("Access Maze")
+            lifeOffer.manaCostList.shouldBeEmpty()
+
+            submitAction(lifeOffer)
+            selectTargets(listOf(ai.battlefield.iid("Hill Giant")))
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 19
+                human.getCardsIn(ZoneType.Battlefield).count { it.name == "Mountain" && it.isTapped } shouldBe 5
+                "Hill Giant" should beInGraveyardOf(ai)
+            }
+        }
+
         session(
             "Demon's life offer is limited to enchantments and leaves their normal casts selectable",
             puzzle =
