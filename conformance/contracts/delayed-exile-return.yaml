@@ -36,3 +36,6 @@ windows:
   - id: display-stays-until-return
     holds: display
     until: display-gone
+accepts:
+  - mutation: "drop phelia"
+    reason: the attacking update publishes the same permanent again before the exile
