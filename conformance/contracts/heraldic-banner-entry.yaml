@@ -1,0 +1,22 @@
+# protocol: LayeredEffectCreated.no-details, ResolutionComplete.before-resolve-transfer
+name: Heraldic Banner creates its layer after completion and before entry
+scenario: {suite: modal-warmup, id: heraldic-banner-static-choice}
+frames:
+  - id: entry
+    events:
+      - id: resolved
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+        fields: {affectedIds.length: 1}
+      - id: layer
+        type: LayeredEffectCreated
+        lane: transient
+        keys: []
+        fields: {affectedIds.length: 1}
+        equals: {affectorId: resolved.affectorId}
+      - id: entered
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [28]}
+        equals: {"affectedIds[0]": resolved.affectorId}
