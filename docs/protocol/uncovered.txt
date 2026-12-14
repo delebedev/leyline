@@ -1,7 +1,6 @@
 Ability.zone
 AbilityInstanceCreated.mana-stackless
 ActionsAvailableReq.follows-state
-ActionsAvailableReq.inactive-no-execution
 ActionsAvailableReq.resp-offered
 ActionsAvailableReq.resp-single
 Activate_Mana.color-in-option
@@ -257,8 +256,6 @@ Mentor.counter
 Mentor.prompt-source
 Messages.action-rail-envelope
 Messages.action-rail-opponent
-Messages.connect-seat
-Messages.hifi-no-pending
 Messages.queued-closure
 Messages.queued-other-seat
 Messages.queued-shape

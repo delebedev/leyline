@@ -13,6 +13,7 @@ import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
@@ -35,6 +36,16 @@ class EmrakulTurnControlTest :
             passUntil(maxPasses = 40) { turn() == 2 && offeredDuringTurn(2).contains(bearsIid) }.shouldBeTrue()
             val firstControlledRequest =
                 allMessages.firstOrNull { it.hasActionsAvailableReq() && activeSeatAt(it) == OPPONENT_SEAT }.shouldNotBeNull()
+            // The controlling seat must receive a decision state on either player's turn.
+            val ownRequest = allMessages.first { it.hasActionsAvailableReq() && activeSeatAt(it) == HUMAN_SEAT }
+            for (request in listOf(ownRequest, firstControlledRequest)) {
+                val state = allMessages.takeWhile { it !== request }.last().gameStateMessage
+                assertSoftly {
+                    state.gameStateId shouldBe request.gameStateId
+                    state.pendingMessageCount shouldBe 1
+                    state.update shouldBe GameStateUpdate.SendAndRecord
+                }
+            }
             val seenAtRequest =
                 ClientAccumulator().apply { processAll(allMessages.takeWhile { it !== firstControlledRequest }) }.objects
             assertSoftly {
@@ -66,10 +77,10 @@ class EmrakulTurnControlTest :
 
             // Extra turn: control has ended, so the hand is hidden and nothing of the opponent's is offered.
             passUntil(maxPasses = 60) { turn() == 3 && phase() == "MAIN1" }.shouldBeTrue()
-            ai.hand.iid("Colossal Dreadmaw") shouldBe unplayedIid
             val handNow = ai.getZone(ForgeZoneType.Hand).cards.map { bridge.instanceId(it) }
             val seenAfter = ClientAccumulator().apply { processAll(allMessages) }.objects
             assertSoftly {
+                ai.hand.iid("Colossal Dreadmaw") shouldBe unplayedIid
                 seenAfter[unplayedIid].shouldNotBeNull().grpId shouldBe 0
                 offeredDuringTurn(3) shouldNotContainAnyOf handNow
             }
