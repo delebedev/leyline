@@ -212,7 +212,11 @@ class InvariantChecker(
 
     private fun checkInactiveActions(msg: GREToClientMessage) {
         for (action in msg.actionsAvailableReq.inactiveActionsList) {
-            if (action.targetsCount != 0 || action.hasAutoTapSolution() || action.manaPaymentOptionsCount != 0 || action.manaSelectionsCount != 0) {
+            if (action.targetsCount != 0 ||
+                action.hasAutoTapSolution() ||
+                action.manaPaymentOptionsCount != 0 ||
+                action.manaSelectionsCount != 0
+            ) {
                 record(
                     msg.gameStateId,
                     InvariantCheck.InactiveExecution.id,

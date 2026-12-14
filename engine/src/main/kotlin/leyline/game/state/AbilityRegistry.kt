@@ -600,7 +600,9 @@ class AbilityRegistry private constructor(
         ) {
             val candidates =
                 activationCandidates(card).filter {
-                    it.definitionId !in saMap && it.isActivatedAbility && !isReconfigureUnattach(it) &&
+                    it.definitionId !in saMap &&
+                        it.isActivatedAbility &&
+                        !isReconfigureUnattach(it) &&
                         (!it.isManaAbility() || it.manaPart == null)
                 }
             // Some catalogs classify a mana-producing chain by its non-mana root.
