@@ -19,6 +19,7 @@ import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
+import leyline.bridge.forge.PlayerController
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
@@ -1131,7 +1132,7 @@ class GameEventCollector(
             when {
                 sacrificeProducer != null ->
                     bridge.resolveAbilityIdentity(sacrificeProducer.hostCard, sacrificeProducer)?.abilityGrpId ?: 0
-                floated -> producingAbilityGrpId(cardId)
+                floated -> producingAbilityGrpId(cardId, ev.produced())
                 else -> 0
             }
         frame.add(
@@ -1220,11 +1221,18 @@ class GameEventCollector(
     private fun SpellAbility?.paidByTappingSource(): Boolean = this?.rootAbility?.payCosts?.hasTapCost() == true
 
     /**
-     * The grpId of the mana ability of [cardId] that just made mana: the one whose last mana is in
-     * its controller's pool now (Forge adds those same objects). 0 when none or several qualify.
+     * Identify the ability by the mana units Forge placed in the pool. A manual activation that
+     * produced zero mana has no such units, so use its controller's activation context instead.
      */
-    private fun producingAbilityGrpId(cardId: ForgeCardId): Int {
+    private fun producingAbilityGrpId(cardId: ForgeCardId, produced: String): Int {
         val card = bridge.findCard(cardId) ?: return 0
+        if (produced == "0") {
+            val activeAbility = (card.controller.controller as? PlayerController)?.activeManaAbility
+            return activeAbility
+                ?.takeIf { it.hostCard.id == card.id }
+                ?.let { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+                ?: 0
+        }
         val pool = card.controller.manaPool.toList()
         val ability =
             card.manaAbilities.singleOrNull { sa ->

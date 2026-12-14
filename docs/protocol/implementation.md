@@ -572,6 +572,10 @@ grouped by family, then by entity.
     colors, including single-color ones. For a color already chosen on the
     source, Leyline uses Forge's resolved mana production. An ability that
     makes several mana of that color offers its full output in one option.
+    When Forge finds no colors for a tap-only ability that reflects cards'
+    colors, Leyline offers the activation with no payment options or
+    selections and sets `isBatchable` to false. The player can still tap the
+    source and the activation reports its ability without a mana payment.
   - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,

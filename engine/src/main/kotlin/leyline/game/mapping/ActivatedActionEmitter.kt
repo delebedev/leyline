@@ -210,9 +210,11 @@ internal object ActivatedActionEmitter {
                 sa.manaPart?.isSpecialMana == true ||
                     (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
                     allocatesMana
-            val colors = if (hasDeferredMana) emptyList() else producedManaColors(sa)
-            val noColour = colors.isEmpty() && !hasDeferredMana
-            if (noColour) return@mapNotNull null.also { accounting?.unaccounted(sa, "the ability names no colour it can make") }
+            val colors = if (hasDeferredMana) emptyList() else offeredManaColors(sa)
+            if (colors == null) {
+                accounting?.unaccounted(sa, "the ability names no colour it can make")
+                return@mapNotNull null
+            }
 
             val actionBuilder =
                 Action
@@ -221,11 +223,11 @@ internal object ActivatedActionEmitter {
                     .setInstanceId(instanceId)
                     .setGrpId(grpId)
                     .setFacetId(instanceId)
-                    .setIsBatchable(isBatchable(card, sa, hasDeferredMana))
+                    .setIsBatchable(isBatchable(card, sa, predictsMana = colors.isNotEmpty()))
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
             identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
 
-            val fixedMana = if (hasDeferredMana) emptyList() else fixedManaProduced(sa)
+            val fixedMana = if (colors.isEmpty()) emptyList() else fixedManaProduced(sa)
             if (fixedMana.size > 1) {
                 // An ability that makes all of its mana at once offers that mana as one option, not a color choice.
                 val counts = fixedMana.groupingBy { it }.eachCount()
@@ -359,18 +361,18 @@ internal object ActivatedActionEmitter {
     }
 
     /**
-     * A mana ability is batchable unless its mana is decided later, its cost includes mana
+     * A mana ability is batchable when its mana can be predicted, unless its cost includes mana
      * (protocol: Activate_Mana, Offer), or its source is not on the battlefield, such as a card
      * that exiles itself from a hand or graveyard. Tap, sacrifice and life costs stay batchable.
      */
     private fun isBatchable(
         card: Card,
         sa: SpellAbility,
-        hasDeferredMana: Boolean,
+        predictsMana: Boolean,
     ): Boolean {
         val manaCost = sa.payCosts?.totalMana
         val costsMana = manaCost != null && !manaCost.isNoCost && !manaCost.isZero
-        return !hasDeferredMana && !costsMana && card.isInZone(ZoneType.Battlefield)
+        return predictsMana && !costsMana && card.isInZone(ZoneType.Battlefield)
     }
 
     /** A granted mana ability is never the recipient's basic-land ability, whatever subtypes the recipient has. */
@@ -440,15 +442,30 @@ internal object ActivatedActionEmitter {
         return AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa).coerceAtLeast(1)
     }
 
+    fun producedManaColors(sa: SpellAbility): List<ManaColor> = offeredManaColors(sa).orEmpty()
+
+    /** Null when the output is unmapped; empty when a player can tap the source for zero mana. */
+    private fun offeredManaColors(sa: SpellAbility): List<ManaColor>? {
+        if (sa.api != ApiType.ManaReflected) return directManaColors(sa).takeIf { it.isNotEmpty() }
+        val reflectable = CardUtil.getReflectableManaColors(sa)
+        if (reflectable.isEmpty() && reflectsCurrentColors(sa)) return emptyList()
+        return reflectable
+            .map(MagicColor::toShortString)
+            .mapNotNull(ActionManaCosts::producedToManaColor)
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+    }
+
+    // Tap-only color reflection reads current colors. Other reflection can read what was paid as a cost.
+    private fun reflectsCurrentColors(sa: SpellAbility): Boolean =
+        sa.getParam("ReflectProperty") == "Is" &&
+            sa.payCosts.costParts.singleOrNull() is CostTap &&
+            sa.subAbility == null &&
+            sa.additionalAbilities.isEmpty() &&
+            sa.additionalAbilityLists.isEmpty()
+
     /** An unrestricted color choice publishes five colors, never generic or colorless mana. */
-    fun producedManaColors(sa: SpellAbility): List<ManaColor> {
-        if (sa.api == ApiType.ManaReflected) {
-            return CardUtil
-                .getReflectableManaColors(sa)
-                .map(MagicColor::toShortString)
-                .mapNotNull(ActionManaCosts::producedToManaColor)
-                .distinct()
-        }
+    private fun directManaColors(sa: SpellAbility): List<ManaColor> {
         val mana = sa.manaPart ?: return emptyList()
         // Asking Forge for special mana may update its express choice.
         if (mana.isSpecialMana) return emptyList()
