@@ -4,6 +4,7 @@ import forge.card.MagicColor
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -125,7 +126,7 @@ class ReflectedManaTest :
                     activation.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe offer.abilityGrpId
                     tap.affectorId shouldBe activation.affectedIdsList.single()
                     tap.detailInt(DetailKeys.TAPPED) shouldBe 1
-                    messages.annotationsOfType(AnnotationType.ManaPaid).isEmpty() shouldBe true
+                    messages.annotationsOfType(AnnotationType.ManaPaid).shouldBeEmpty()
                 }
             }
 

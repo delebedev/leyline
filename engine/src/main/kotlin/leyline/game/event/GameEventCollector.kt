@@ -1224,7 +1224,10 @@ class GameEventCollector(
      * Identify the ability by the mana units Forge placed in the pool. A manual activation that
      * produced zero mana has no such units, so use its controller's activation context instead.
      */
-    private fun producingAbilityGrpId(cardId: ForgeCardId, produced: String): Int {
+    private fun producingAbilityGrpId(
+        cardId: ForgeCardId,
+        produced: String,
+    ): Int {
         val card = bridge.findCard(cardId) ?: return 0
         if (produced == "0") {
             val activeAbility = (card.controller.controller as? PlayerController)?.activeManaAbility

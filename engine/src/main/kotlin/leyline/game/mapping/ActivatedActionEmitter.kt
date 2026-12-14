@@ -210,11 +210,9 @@ internal object ActivatedActionEmitter {
                 sa.manaPart?.isSpecialMana == true ||
                     (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
                     allocatesMana
-            val colors = if (hasDeferredMana) emptyList() else offeredManaColors(sa)
-            if (colors == null) {
-                accounting?.unaccounted(sa, "the ability names no colour it can make")
-                return@mapNotNull null
-            }
+            val colors =
+                (if (hasDeferredMana) emptyList() else offeredManaColors(sa))
+                    ?: return@mapNotNull null.also { accounting?.unaccounted(sa, "the ability names no colour it can make") }
 
             val actionBuilder =
                 Action
