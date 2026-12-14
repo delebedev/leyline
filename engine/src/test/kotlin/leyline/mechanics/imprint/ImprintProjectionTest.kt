@@ -8,6 +8,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 class ImprintProjectionTest :
     BoardTest({
+        // protocol: DisplayCardUnderCard.imprint
         test("resync preserves only actual imprint membership and clearing it retires the display") {
             val board =
                 startPuzzleAtMain1(
