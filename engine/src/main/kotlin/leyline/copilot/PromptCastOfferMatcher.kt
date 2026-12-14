@@ -49,7 +49,12 @@ internal fun choosePromptCastOfferForAbility(
                 actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
             }
             sa.isBasicSpell && variant == ExpectedCastVariant.Base -> actions.filter { it.alternativeGrpId == 0 }
-            else -> actions
+            else -> {
+                val host = sa.hostCard ?: return null
+                val currentCard = player.game.findById(host.id) ?: host
+                val lifeCostRows = GrantedAlternativeCosts.lifeCostOfferRows(currentCard, player, cardRepository)
+                if (lifeCostRows.isEmpty()) actions else actions.filterNot { it.alternativeGrpId in lifeCostRows }
+            }
         }
     return choosePromptCastOffer(
         actions = eligible,

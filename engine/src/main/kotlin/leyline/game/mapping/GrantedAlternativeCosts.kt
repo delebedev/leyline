@@ -1,6 +1,7 @@
 package leyline.game.mapping
 
 import forge.game.card.Card
+import forge.game.card.CardPlayOption
 import forge.game.cost.Cost
 import forge.game.cost.CostPayLife
 import forge.game.player.Player
@@ -32,12 +33,23 @@ internal object GrantedAlternativeCosts {
     }
 
     /** A Forge permission that substitutes life for mana without granting a new casting zone. */
-    fun lifeCostGrant(sa: SpellAbility): StaticAbility? {
-        val option = sa.mayPlayOption ?: return null
+    fun lifeCostGrant(sa: SpellAbility): StaticAbility? = sa.mayPlayOption?.takeIf { sa.isSpell }?.let(::lifeCostGrant)
+
+    private fun lifeCostGrant(option: CardPlayOption): StaticAbility? {
         val alternative = option.altManaCost ?: return null
         val replacesManaWithLife = alternative.costParts.any { it is CostPayLife }
-        return option.ability.takeIf { sa.isSpell && !option.grantsZonePermissions() && replacesManaWithLife }
+        return option.ability.takeIf { !option.grantsZonePermissions() && replacesManaWithLife }
     }
+
+    /** Rows for the life-payment permissions that Forge currently grants this card. */
+    fun lifeCostOfferRows(
+        card: Card,
+        player: Player,
+        cards: CardRepository,
+    ): Set<Int> =
+        card.mayPlay(player).mapNotNullTo(mutableSetOf()) { option ->
+            lifeCostGrant(option)?.let { lifeCostAbilityGrpId(it, cards) }
+        }
 
     /** Require an exact catalog row from the declaring face, including for a Room with two distinct doors. */
     fun lifeCostAbilityGrpId(

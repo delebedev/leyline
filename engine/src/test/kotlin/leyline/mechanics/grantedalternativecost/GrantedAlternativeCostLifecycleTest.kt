@@ -14,6 +14,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.getAllCastableAbilities
+import leyline.config.CostChoicePresentation
 import leyline.copilot.chooseCastVariant
 import leyline.copilot.choosePromptCastOfferForAbility
 import leyline.game.generator.PuzzleSource
@@ -63,6 +64,10 @@ class GrantedAlternativeCostLifecycleTest :
             discard: String,
         ): Pair<Action, Int> {
             val offer = castOffer(card)
+            val spell = human.hand.card(card)
+            val ability = getAllCastableAbilities(spell, human).single { GrantedAlternativeCosts.grantingStatic(it, human) != null }
+            val match = choosePromptCastOfferForAbility(listOf(offer), ability, human, bridge.cardRepository, offer.instanceId, offer.grpId)
+            match shouldBe offer
             val castStart = messageSnapshot()
             submitAction(offer)
             val discardIid = human.hand.iid(discard)
@@ -283,6 +288,38 @@ class GrantedAlternativeCostLifecycleTest :
             fullControl = true,
         ) {
             activeCasts("Grizzly Bears").shouldBeEmpty()
+        }
+
+        session(
+            "Lightning Axe keeps each printed additional cost separate from the Access Maze offer",
+            puzzle =
+                roomPuzzle
+                    .replace("Grizzly Bears;Rumbling Baloth", "Lightning Axe;Grizzly Bears")
+                    .replace("UnlockedRoom:RightSplit", "UnlockedRoom:RightSplit;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain")
+                    .replace("ailibrary=", "aibattlefield=Hill Giant\nailibrary="),
+            fullControl = true,
+            costChoicePresentation = CostChoicePresentation.ForgeText,
+        ) {
+            val offers = activeCasts("Lightning Axe")
+            val printed = offers.single { it.alternativeGrpId == 0 }
+            val lifeOffer = offers.single { it.alternativeGrpId == sourceRow("Access Maze") }
+            val choices = getAllCastableAbilities(human.hand.card("Lightning Axe"), human)
+            val printedChoices = choices.filter { it.mayPlayOption == null }
+            val repo = bridge.cardRepository
+            assertSoftly {
+                printedChoices.map { it.payCosts.totalMana.cmc } shouldContainExactlyInAnyOrder listOf(1, 6)
+                printedChoices.map { it.isBasicSpell } shouldBe listOf(false, false)
+                printedChoices.forAll { choice ->
+                    choosePromptCastOfferForAbility(offers, choice, human, repo, printed.instanceId, printed.grpId) shouldBe printed
+                    choosePromptCastOfferForAbility(listOf(lifeOffer), choice, human, repo, printed.instanceId, printed.grpId) shouldBe null
+                }
+            }
+
+            submitAction(printed)
+            val option = lastCastingTimeOptionsReq().castingTimeOptionReqList.single()
+            val parameters = option.selectNReq.prompt.parametersList
+            val labels = parameters.map { it.stringValue.substringAfter("Additional cost: ").removeSuffix(")") }
+            labels shouldContainExactlyInAnyOrder listOf("Discard a card", "{5}")
         }
 
         session(
