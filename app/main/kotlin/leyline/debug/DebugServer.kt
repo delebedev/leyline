@@ -216,17 +216,18 @@ class DebugServer(
             return
         }
         val session = sessionProvider?.invoke()
+        val connectedSeat = session?.seatId?.value
         val tracker = session?.gameBridge?.responseAcceptance
         val prompt = session?.lastPromptMessage()?.takeIf { tracker?.hasOutstandingPrompt(it.msgId) == true }
         val snapshot =
             ResponseAcceptance(
                 session?.matchId,
-                session?.seatId?.value,
+                connectedSeat,
                 prompt?.let { OfferedPrompt(it.msgId, it.gameStateId, it.type.name) },
                 tracker?.acceptedSnapshot()?.map { AcceptedResponse(it.ordinal, it.respId) } ?: emptyList(),
                 tracker
                     ?.targetingCancellationSnapshot()
-                    ?.takeIf { it.seatId == session?.seatId?.value }
+                    ?.takeIf { it.seatId == connectedSeat }
                     ?.let { TargetingCancellation(it.ordinal, it.msgId, it.gameStateId) },
                 ServerBuild(
                     buildIdentity.getProperty("revision"),
