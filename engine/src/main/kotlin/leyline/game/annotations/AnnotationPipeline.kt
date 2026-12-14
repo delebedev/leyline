@@ -28,6 +28,7 @@ import leyline.game.state.ModifiedTypeForCrewKind
 import leyline.game.state.MutateLayeredEffectKind
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.PersistentAnnotationStore
+import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.QualificationKind
 import leyline.game.state.SaddledThisTurnKind
@@ -843,6 +844,7 @@ object AnnotationPipeline {
         removalDiff: EffectTracker.RemovalDiffResult = EffectTracker.RemovalDiffResult(emptyList(), emptyList()),
         combatResult: CombatAnnotationResult = CombatAnnotationResult(emptyList()),
         persistentFeeds: PersistentFeedSet = PersistentFeedSet(),
+        returningExiles: List<PersistentFeedFacts.ReturningExile>,
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
         transferResult: TransferResult,
         sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>>,
@@ -945,7 +947,7 @@ object AnnotationPipeline {
                         ?.let { pending -> frameIds.cardIid(pending.holderForgeId) }
                 },
                 hasExileReturn = { source, affected ->
-                    ctx.returningExiles.any { it.hostId == source && it.exiledId == affected }
+                    returningExiles.any { it.hostId == source && it.exiledId == affected }
                 },
                 isExiled = exiledCards::contains,
                 ptRowCardIids = ptRowCardIids,

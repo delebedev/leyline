@@ -1590,7 +1590,9 @@ seat and state without a response ID.
 - **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and supported exile play permissions
   - Leyline: publishes `QualificationType` `30`, `31`, `32` and `40`, and
     `47` for Adventure and visible exiled cards covered by a spell-created
-    play permission with resolvable source identities.
+    play permission with a tracked stack-to-zone resolution and a unique
+    catalog effect row. The supported shape excludes copied spells that
+    cease to exist on resolution.
   - Owner: `PersistentFeedBuilder`, `QualificationType`, `ExilePlayPermissionProjection`
 - **`absent`** — [Lifecycle](annotations/Qualification.md#lifecycle), expiry warning
   - Leyline: the grant row remains until Forge's permission ends and then

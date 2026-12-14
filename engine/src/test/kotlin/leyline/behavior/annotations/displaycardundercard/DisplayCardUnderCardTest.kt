@@ -97,12 +97,11 @@ class DisplayCardUnderCardTest :
             val gsms = phase1.messages.mapNotNull { if (it.hasGameStateMessage()) it.gameStateMessage else null }
             gsms.size shouldBeGreaterThan 0
 
-            val underCardAnns =
+            val display =
                 gsms
                     .flatMap { it.persistentAnnotationsList }
-                    .filter { it.typeList.any { t -> t == AnnotationType.DisplayCardUnderCard } }
+                    .single { AnnotationType.DisplayCardUnderCard in it.typeList }
 
-            val display = underCardAnns.single()
             val banishingIid = human.battlefield.iid("Banishing Light")
             assertSoftly {
                 display.affectorId shouldBe banishingIid

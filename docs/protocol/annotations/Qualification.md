@@ -105,9 +105,10 @@ player-level effects and can share a row with `Qualification`.
   have its own type `47` row with the granting ability's definition in
   `grpid` and the spell's card definition in `parent_grpid`.
 - <a id="Qualification.exile-play-spell-source"></a>**Qualification.exile-play-spell-source.**
-  *(provisional)* When the granting exile-play permission comes from a
-  resolving spell, the grant's `affectorId` and `SourceParent` `MUST`
-  name that spell's resolving stack instance.
+  *(provisional)* When a spell such as Reckless Impulse resolves to the
+  graveyard and grants a timed exile-play permission, the grant's
+  `affectorId` and `SourceParent` `MUST` name the spell's resolving
+  stack instance.
 
 ## Open points
 

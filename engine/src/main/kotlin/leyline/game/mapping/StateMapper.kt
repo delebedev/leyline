@@ -606,7 +606,6 @@ object StateMapper {
                 opponentKnowledge = opponentKnowledge,
                 transferResult = transferResult,
                 mechanicSourceFacts = mechanicSourceFacts,
-                returningExiles = persistentFeedFacts.returningExiles,
                 abilityExhaustionFacts = abilityExhaustionFacts,
             )
         val remaining =
@@ -624,6 +623,7 @@ object StateMapper {
                 removalDiff = removalDiff,
                 combatResult = combatResult,
                 persistentFeeds = persistentFeeds,
+                returningExiles = persistentFeedFacts.returningExiles,
                 convokePaymentsBySource = convokePaymentsBySource,
                 transferResult = transferResult,
                 sacrificePaymentUnitsByCastEvent = transferAnnotations.sacrificePaymentUnitsByCastEvent,
