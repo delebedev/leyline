@@ -650,8 +650,7 @@ object ActionMapper {
                         .setGrpId(grpId)
                         .setFacetId(instanceId)
                         .addAllManaCost(displayedManaCost)
-                builder.addInactiveActions(inactiveBuilder)
-                accounting.inactive(sa)
+                emitInactiveCast(builder, inactiveBuilder.build(), sa, accounting)
                 if (!preferAltCostFirst) {
                     addHandAltCostCastActions(
                         bridge = bridge,
@@ -1002,8 +1001,7 @@ object ActionMapper {
                             null,
                         )
                     } else {
-                        builder.addInactiveActions(actionBuilder)
-                        accounting.inactive(sa)
+                        emitInactiveCast(builder, actionBuilder.build(), sa, accounting)
                     }
                 }
             }
@@ -1135,6 +1133,16 @@ object ActionMapper {
         } else {
             accounting.unaccounted(dropped, "its action equals another cast's of the card, which does something else")
         }
+    }
+
+    private fun emitInactiveCast(
+        builder: ActionsAvailableReq.Builder,
+        action: Action,
+        ability: SpellAbility,
+        accounting: OfferAccounting?,
+    ) {
+        builder.addInactiveActions(action)
+        accounting?.inactiveCast(ability, action)
     }
 
     @Suppress("LongParameterList") // source identity, rail bucket, and legality inputs stay coupled.
@@ -1808,8 +1816,7 @@ object ActionMapper {
                 builder.addActions(built)
                 onActive(built, abilityIndex, sa, faceGrpId)
             } else {
-                builder.addInactiveActions(action)
-                accounting.inactive(sa)
+                emitInactiveCast(builder, action.build(), sa, accounting)
             }
         }
     }
@@ -2050,8 +2057,7 @@ object ActionMapper {
                 builder.addActions(action)
                 onActive(action, abilityIndex, sa)
             } else {
-                builder.addInactiveActions(actionBuilder)
-                accounting?.inactive(sa)
+                emitInactiveCast(builder, actionBuilder.build(), sa, accounting)
             }
         }
     }

@@ -6,8 +6,8 @@
 # Failure modes:
 #   WIN = the human survives to the next upkeep; the puzzle is a fixed state for the simclient gate.
 #   The gate compares each published priority window with Forge's ability
-#   enumeration. This state reaches the plot offer difference on every run, so its
-#   known-gaps line cannot go stale through opponent timing.
+#   enumeration. This state reaches both the inactive printed Cast and the
+#   inactive Plot Cast in the same window on every run.
 # Card roles:
 #   Slickshot Show-Off - plot ability whose cost no available mana can pay.
 #   Forest - the land play that makes the window executable; it cannot pay {R}.
