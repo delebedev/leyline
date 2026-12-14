@@ -101,6 +101,7 @@ class DebugServerTest :
                     offered["prompt"]!!.jsonObject["msgId"]!!.jsonPrimitive.content shouldBe "17"
                     offered["prompt"]!!.jsonObject["gameStateId"]!!.jsonPrimitive.content shouldBe "42"
                     offered["responses"]!!.jsonArray.size shouldBe 0
+                    offered["targetingCancellation"].toString() shouldBe "null"
                     offered["server"]!!.jsonObject.containsKey("checkoutRoot") shouldBe false
                 }
 
@@ -109,6 +110,7 @@ class DebugServerTest :
                 val response = accepted["responses"]!!.jsonArray.single().jsonObject
                 assertSoftly {
                     accepted["prompt"].toString() shouldBe "null"
+                    accepted["targetingCancellation"].toString() shouldBe "null"
                     response["ordinal"]!!.jsonPrimitive.content shouldBe "1"
                     response["respId"]!!.jsonPrimitive.content shouldBe "17"
                 }

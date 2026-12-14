@@ -41,7 +41,11 @@ Needed for end-to-end local playtesting only.
 Scripted local acceptance can inspect `GET :8090/api/response-acceptance`.
 The read-only diagnostic returns the offered prompt identity, recent accepted
 response identities, and the server's build revisions. Handled defaults do not
-count as accepted responses. Check the expected state transition separately.
+count as accepted responses. A client cancellation during targeting has a
+separate `targetingCancellation` receipt for the connected seat. Compare its
+ordinal before and after the action and match the original prompt's `msgId`
+and `gameStateId`. A timeout leaves this receipt unchanged. Check the expected
+state transition separately.
 Build source digests are unavailable when the build has untracked files.
 
 - Local-only.

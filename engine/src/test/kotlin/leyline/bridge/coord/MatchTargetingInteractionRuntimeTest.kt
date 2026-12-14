@@ -273,13 +273,28 @@ class MatchTargetingInteractionRuntimeTest :
 
             val (cancelResult, cancelFinished) = runChoice(minTargets = 0)
             val cancelWindow = awaitPublished(coordinator)
-            coordinator.drain(SeatId(1)).flatten().single { it.hasSelectTargetsReq() }
+            val prompt = coordinator.drain(SeatId(1)).flatten().single { it.hasSelectTargetsReq() }
+            val tracker = board.bridge.responseAcceptance
+            val acceptedCount = tracker.responsesAccepted()
+            val cancel = TargetingCommand.Cancel(cancelWindow.interactionId, cancelWindow.gameStateId)
             assertSoftly {
+                coordinator.targeting.submitClientCommand(SeatId(2), 0, cancel).shouldBeNull()
                 coordinator.targeting
-                    .cancel(cancelWindow.interactionId, cancelWindow.gameStateId)
-                    .shouldNotBeNull()
+                    .submitClientCommand(SeatId(1), 0, cancel.copy(gameStateId = cancelWindow.gameStateId - 1))
+                    .shouldBeNull()
+                tracker.targetingCancellationSnapshot().shouldBeNull()
+                tracker.hasOutstandingPrompt(prompt.msgId) shouldBe true
+
+                coordinator.targeting.submitClientCommand(SeatId(1), 0, cancel).shouldNotBeNull()
                 cancelFinished.await(3, TimeUnit.SECONDS) shouldBe true
                 cancelResult.get() shouldBe emptyList()
+                val receipt = tracker.targetingCancellationSnapshot().shouldNotBeNull()
+                receipt.seatId shouldBe 1
+                receipt.msgId shouldBe prompt.msgId
+                receipt.gameStateId shouldBe prompt.gameStateId
+                receipt.ordinal shouldBe 1
+                tracker.responsesAccepted() shouldBe acceptedCount
+                tracker.hasOutstandingPrompt(prompt.msgId) shouldBe false
             }
         }
 
@@ -314,6 +329,7 @@ class MatchTargetingInteractionRuntimeTest :
                         TargetingCommand.Submit(published.interactionId, published.gameStateId),
                     ).shouldBeNull()
                 tracker.responsesAccepted() shouldBe accepted
+                tracker.targetingCancellationSnapshot().shouldBeNull()
                 coordinator.targeting
                     .current()
                     .shouldBeNull()
