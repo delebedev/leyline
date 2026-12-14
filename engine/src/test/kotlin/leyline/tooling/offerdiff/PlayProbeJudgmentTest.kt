@@ -43,11 +43,12 @@ class PlayProbeJudgmentTest :
         }
 
         test("a zero-output mana ability must newly tap the offered source") {
-            val mana = Action
-                .newBuilder()
-                .setActionType(ActionType.ActivateMana)
-                .setInstanceId(124)
-                .build()
+            val mana =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.ActivateMana)
+                    .setInstanceId(124)
+                    .build()
             val source = GameObjectInfo.newBuilder().setInstanceId(mana.instanceId).build()
             val other = GameObjectInfo.newBuilder().setInstanceId(125).build()
             val before = ClientView(mapOf(source.instanceId to source, other.instanceId to other), emptyMap(), emptyMap())
@@ -62,19 +63,21 @@ class PlayProbeJudgmentTest :
         }
 
         test("a mana ability expected to produce mana still fails if it only taps the source") {
-            val mana = Action
-                .newBuilder()
-                .setActionType(ActionType.ActivateMana)
-                .setInstanceId(124)
-                .build()
+            val mana =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.ActivateMana)
+                    .setInstanceId(124)
+                    .build()
             val source = GameObjectInfo.newBuilder().setInstanceId(mana.instanceId).build()
             val before = ClientView(mapOf(source.instanceId to source), emptyMap(), emptyMap())
             val tappedSource = before.copy(objects = mapOf(source.instanceId to source.toBuilder().setIsTapped(true).build()))
-            val player = PlayerInfo
-                .newBuilder()
-                .setSystemSeatNumber(1)
-                .addManaPool(ManaInfo.newBuilder().setCount(1))
-                .build()
+            val player =
+                PlayerInfo
+                    .newBuilder()
+                    .setSystemSeatNumber(1)
+                    .addManaPool(ManaInfo.newBuilder().setCount(1))
+                    .build()
             val producedMana = tappedSource.copy(players = mapOf(player.systemSeatNumber to player))
             assertSoftly {
                 PlayThroughDriver.noChange(mana, true, before, tappedSource, expectsTapOnly = false) shouldBe
