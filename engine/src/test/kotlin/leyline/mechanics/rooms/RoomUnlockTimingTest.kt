@@ -41,12 +41,15 @@ class RoomUnlockTimingTest :
             passUntilResolved()
             val room = human.battlefield.card(ANNEX)
             val roomId = human.battlefield.iid(room)
-            room.unlockedRooms shouldBe setOf(CardStateName.LeftSplit)
-            latestActions().actionsList.single { it.instanceId == roomId && it.actionType in DOOR_ACTIONS } should
-                haveManaCost(generic = 3, black = 2)
-
-            castSpellByName(RITUAL).shouldBeTrue()
             assertSoftly {
+                room.unlockedRooms shouldBe setOf(CardStateName.LeftSplit)
+                latestActions().actionsList.single { it.instanceId == roomId && it.actionType in DOOR_ACTIONS } should
+                    haveManaCost(generic = 3, black = 2)
+            }
+
+            val cast = castSpellByName(RITUAL)
+            assertSoftly {
+                cast.shouldBeTrue()
                 game().phaseHandler.playerTurn shouldBe human
                 game().phaseHandler.phase shouldBe PhaseType.MAIN1
                 game().stack.isEmpty shouldBe false
@@ -61,8 +64,9 @@ class RoomUnlockTimingTest :
                 room.unlockedRooms shouldBe setOf(CardStateName.LeftSplit, CardStateName.RightSplit)
                 human.battlefield.iid(room) shouldBe roomId
             }
-            passUntil(maxPasses = 8) { game().stack.isEmpty }.shouldBeTrue()
+            val resolved = passUntil(maxPasses = 8) { game().stack.isEmpty }
             assertSoftly {
+                resolved.shouldBeTrue()
                 human.battlefield.card("Demon Token").isToken shouldBe true
                 latestActions().doorOffers(roomId).shouldBeEmpty()
             }
