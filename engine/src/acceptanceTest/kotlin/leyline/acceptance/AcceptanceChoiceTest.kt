@@ -1,5 +1,6 @@
 package leyline.acceptance
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.string.shouldContain
@@ -23,10 +24,12 @@ class AcceptanceChoiceTest :
 
             val failure = shouldThrow<IllegalStateException> { executor.runScenario(scenario.copy(steps = steps)) }
             val message = failure.message.orEmpty()
-            message shouldContain "sculpting-steel-copy-sol-ring step"
-            message shouldContain "unexpected automatic choice AllowYes for OptionalActionMessage"
-            message shouldContain "seat=1"
-            message shouldContain "Use an explicit optional_action step."
+            assertSoftly {
+                message shouldContain "sculpting-steel-copy-sol-ring step"
+                message shouldContain "unexpected automatic choice AllowYes for OptionalActionMessage"
+                message shouldContain "seat=1"
+                message shouldContain "Use an explicit optional_action step."
+            }
         }
 
         test("rejects an unscripted numeric input even when the default gives the intended count") {
@@ -35,10 +38,12 @@ class AcceptanceChoiceTest :
 
             val failure = shouldThrow<IllegalStateException> { executor.runScenario(scenario.copy(steps = steps)) }
             val message = failure.message.orEmpty()
-            message shouldContain "replicate-0 step 1 (cast Shattering Spree)"
-            message shouldContain "unexpected automatic choice 0 for NumericInputReq"
-            message shouldContain "seat=1"
-            message shouldContain "Use an explicit numeric_input step."
+            assertSoftly {
+                message shouldContain "replicate-0 step 1 (cast Shattering Spree)"
+                message shouldContain "unexpected automatic choice 0 for NumericInputReq"
+                message shouldContain "seat=1"
+                message shouldContain "Use an explicit numeric_input step."
+            }
         }
 
         test("rejects a scenario that ends at a second optional request") {

@@ -131,7 +131,11 @@ class AbilityRegistryKeywordTest :
                 remaining.forSpellAbility(draw) shouldBe ACTIVATED_ROW
                 val legacy = data.copy(abilityKinds = emptyList())
                 val rebuilt = AbilityRegistry.build(card, legacy, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
-                rebuilt.forSpellAbility(draw) shouldBe ACTIVATED_ROW
+                assertSoftly {
+                    rebuilt.forSpellAbility(draw) shouldBe ACTIVATED_ROW
+                    rebuilt.slotLayout.forgeIndexFor(ACTIVATED_ROW) shouldBe 0
+                    rebuilt.slotLayout.forgeIndexFor(EQUIP_ROW) shouldBe -1
+                }
             }
         }
 
