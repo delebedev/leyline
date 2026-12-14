@@ -138,6 +138,13 @@ private fun readPuzzleText(puzzle: String): String {
 private val OUR_SEAT = SeatId(1)
 private val OPPONENT_SEAT = SeatId(2)
 
+internal fun CastStep.selectCastOffer(candidates: List<Action>): Action? =
+    if (zone == AcceptanceZone.Hand && altCost == null) {
+        candidates.firstOrNull { it.alternativeGrpId == 0 } ?: candidates.firstOrNull()
+    } else {
+        candidates.firstOrNull()
+    }
+
 internal fun stackResolutionNeedsAdvance(
     passCount: Int,
     stackEmpty: Boolean,
@@ -292,13 +299,15 @@ private class ScenarioRun(
     }
 
     private fun cast(step: CastStep) {
-        val action =
-            harness.accumulator.actions?.actionsList.orEmpty().firstOrNull { action ->
+        val candidates =
+            harness.accumulator.actions?.actionsList.orEmpty().filter { action ->
                 action.actionType == ActionType.Cast &&
                     actionCardName(action).equals(step.card, ignoreCase = true) &&
                     actionMatchesZone(action, step.zone) &&
                     actionMatchesAltCost(action, step.altCost)
-            } ?: error(
+            }
+        val action =
+            step.selectCastOffer(candidates) ?: error(
                 "$context no cast action for ${step.card} in ${step.zone.yamlName}; " +
                     "actions=${harness.accumulator.actions?.actionsList.orEmpty().map(::actionSummary)}",
             )

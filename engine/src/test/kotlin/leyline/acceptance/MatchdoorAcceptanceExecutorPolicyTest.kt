@@ -5,10 +5,37 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.handoff.PendingActionKind
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 class MatchdoorAcceptanceExecutorPolicyTest :
     FunSpec({
         tags(UnitTag)
+
+        val printedCast =
+            Action
+                .newBuilder()
+                .setActionType(ActionType.Cast)
+                .setInstanceId(100)
+                .build()
+        val alternativeCast = printedCast.toBuilder().setAlternativeGrpId(123).build()
+        val alternativeFirst = listOf(alternativeCast, printedCast)
+        val handCast = CastStep("Force of Negation")
+
+        test("an unspecified hand cast chooses the printed price even when offered second") {
+            handCast.selectCastOffer(alternativeFirst) shouldBe printedCast
+        }
+
+        test("an unspecified hand cast falls back to its only alternative offer") {
+            handCast.selectCastOffer(listOf(alternativeCast)) shouldBe alternativeCast
+        }
+
+        test("explicit alternate prices and non-hand casts preserve their matching offer order") {
+            assertSoftly {
+                handCast.copy(altCost = AcceptanceAltCost.Generic).selectCastOffer(alternativeFirst) shouldBe alternativeCast
+                handCast.copy(zone = AcceptanceZone.Graveyard).selectCastOffer(alternativeFirst) shouldBe alternativeCast
+            }
+        }
 
         test("a published post-action priority horizon needs no further pass") {
             stackResolutionNeedsAdvance(
