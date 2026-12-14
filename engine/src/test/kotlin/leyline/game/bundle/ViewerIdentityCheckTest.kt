@@ -8,8 +8,12 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.game.InMemoryCardRepository
 import leyline.game.codes.DetailKeys
+import leyline.game.data.CardData
+import leyline.game.data.CardRepository
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.LinkedFaceRole
 import wotc.mtgo.gre.external.messaging.Messages.*
 
 class ViewerIdentityCheckTest :
@@ -69,6 +73,7 @@ class ViewerIdentityCheckTest :
             annotations: List<AnnotationInfo> = emptyList(),
             zones: List<ZoneInfo> = emptyList(),
             seat: Int = 1,
+            type: GameStateType = GameStateType.None_acfa,
         ) = GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.GameStateMessage_695e)
@@ -77,6 +82,7 @@ class ViewerIdentityCheckTest :
                 GameStateMessage
                     .newBuilder()
                     .setGameStateId(gsId)
+                    .setType(type)
                     .addAllGameObjects(objects)
                     .addAllAnnotations(annotations)
                     .addAllZones(zones),
@@ -92,8 +98,43 @@ class ViewerIdentityCheckTest :
             .setGroupReq(GroupReq.newBuilder().addAllInstanceIds(ids.toList()))
             .build()
 
-        fun violations(vararg batches: List<GREToClientMessage>): List<String> =
-            InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+        val adventureRole = LinkedFaceRole.Adventure
+        val parentData =
+            CardData(
+                grpId = opponentLibraryCard.grpId,
+                titleId = 0,
+                power = "",
+                toughness = "",
+                colors = emptyList(),
+                types = emptyList(),
+                subtypes = emptyList(),
+                supertypes = emptyList(),
+                abilityIds = emptyList(),
+                manaCost = emptyList(),
+                linkedFaceType = adventureRole.parentLinkedType,
+                linkedFaceGrpIds = listOf(adventure.grpId),
+            )
+        val adventureData =
+            parentData.copy(
+                grpId = adventure.grpId,
+                linkedFaceType = adventureRole.faceLinkedType,
+                linkedFaceGrpIds = listOf(parentData.grpId),
+            )
+
+        fun catalog(vararg rows: CardData): CardRepository {
+            val repo = InMemoryCardRepository()
+            rows.forEach { repo.registerData(it, "Card ${it.grpId}") }
+            return repo
+        }
+
+        val linkedFaceCatalog = catalog(parentData, adventureData)
+        val viewerIdentity = InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity)
+
+        fun violations(
+            vararg batches: List<GREToClientMessage>,
+            cardRepository: CardRepository? = linkedFaceCatalog,
+        ): List<String> =
+            InvariantChecker(viewerIdentity, cardRepository)
                 .apply { batches.forEach(::processAll) }
                 .violations
                 .map { it.message }
@@ -389,6 +430,45 @@ class ViewerIdentityCheckTest :
             }
         }
 
+        test("an Adventure with an unrelated grpId cannot inherit search disclosure") {
+            val wrongFace = adventure.toBuilder().setGrpId(5002).build()
+            val state = gsm(1, listOf(opponentLibraryCard, wrongFace), zones = listOf(library(201)))
+            val otherFaceCatalog = catalog(parentData, adventureData, adventureData.copy(grpId = wrongFace.grpId))
+
+            violations(listOf(state, searchReq(201)), cardRepository = otherFaceCatalog).single() shouldContain "object 202"
+        }
+
+        test("a search companion needs a known and unique Adventure link in the catalog") {
+            val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
+            val batch = listOf(state, searchReq(201))
+            val otherFace = adventureData.copy(grpId = 5002)
+            val multipleLinks = parentData.copy(linkedFaceGrpIds = listOf(adventureData.grpId, otherFace.grpId))
+
+            val defaultChecker = InvariantChecker(viewerIdentity)
+            defaultChecker.processAll(batch)
+
+            assertSoftly {
+                defaultChecker.violations.single().message shouldContain "object 202"
+                violations(batch, cardRepository = catalog(adventureData)).single() shouldContain "object 202"
+                violations(batch, cardRepository = catalog(parentData)).single() shouldContain "object 202"
+                violations(batch, cardRepository = catalog(multipleLinks, adventureData)).single() shouldContain "object 202"
+                violations(batch, cardRepository = catalog(multipleLinks, adventureData, otherFace)).single() shouldContain "object 202"
+            }
+        }
+
+        test("a search does not disclose its companion in a later batch") {
+            val objects = listOf(opponentLibraryCard, adventure)
+            val zones = listOf(library(201))
+
+            val checker = InvariantChecker(viewerIdentity, linkedFaceCatalog)
+            checker.processAll(listOf(gsm(1, objects, zones = zones), searchReq(201)))
+            checker.processAll(listOf(gsm(2, objects, zones = zones, type = GameStateType.Full)))
+
+            val found = checker.violations.single()
+            found.gsId shouldBe 2
+            found.message shouldContain "object 202"
+        }
+
         test("an Adventure listed in any zone cannot inherit its parent's search disclosure") {
             val otherZone =
                 ZoneInfo
@@ -423,7 +503,7 @@ class ViewerIdentityCheckTest :
         test("a later valid search does not explain an earlier glimpse of the same Adventure") {
             val earlier = gsm(1, listOf(adventure), zones = listOf(library(201)))
             val later = gsm(2, listOf(opponentLibraryCard, adventure))
-            val checker = InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))
+            val checker = InvariantChecker(viewerIdentity, linkedFaceCatalog)
 
             checker.processAll(listOf(earlier, later, searchReq(201, gsId = 2)))
 
