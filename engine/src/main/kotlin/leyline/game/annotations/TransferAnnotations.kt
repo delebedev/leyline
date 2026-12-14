@@ -82,7 +82,7 @@ object TransferAnnotations {
                     annotations.add(AnnotationBuilder.objectIdChanged(origId, newId))
                     annotations.add(AnnotationBuilder.zoneTransfer(newId, srcZone, destZone, category.label))
                     val actionType = if (transfer.isMdfcLandPlay) ActionType.PlayMdfc else ActionType.Play_add3
-                    annotations.add(AnnotationBuilder.userActionTaken(newId, actingSeat, actionType = actionType))
+                    annotations.add(AnnotationBuilder.userActionTaken(newId, transfer.landPlaySeat ?: actingSeat, actionType = actionType))
                 }
                 TransferCategory.CastSpell -> {
                     // Cast-time content split: OIC + ZT ride the announcement frame
