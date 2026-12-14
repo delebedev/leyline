@@ -401,18 +401,9 @@ class AbilityRegistry private constructor(
                         else -> SlotKind.Activated
                     }
                 }
-            // Indices in abilityIds that are eligible for non-mana activated SAs.
-            // For Arena-sourced cards: slots whose ability metadata is Activated.
-            // For data without per-slot kinds (legacy / puzzle deriver): fall back
-            // to "all slots after keywords are activated" — matches old behavior.
+            // A named keyword can occupy an activated row anywhere in the catalog.
             val activatedSlotIndices =
-                if (cardData.abilityKinds.size == abilityIds.size) {
-                    abilityIds.indices.filter {
-                        slotKinds[it] == SlotKind.Activated
-                    }
-                } else {
-                    (keywordCount until abilityIds.size).toList()
-                }
+                abilityIds.indices.filter { slotKinds[it] == SlotKind.Activated && it !in keywordRows.slots }
             val manaSlotIndices =
                 if (cardData.abilityKinds.size == abilityIds.size) {
                     abilityIds.indices.filter {
@@ -607,26 +598,17 @@ class AbilityRegistry private constructor(
             activatedSlotIndices: List<Int>,
             saMap: MutableMap<Int, Int>,
         ) {
-            val candidates = activationCandidates(card)
-            // Some catalogs classify a mana-producing chain by its non-mana root.
-            // Use those activated rows only when the complete candidate layout agrees.
-            val includesDeferredMana =
-                activatedSlotIndices.size ==
-                    candidates.count {
-                        it.isActivatedAbility && !isReconfigureUnattach(it) && (!it.isManaAbility() || it.manaPart == null)
-                    }
-            var idx = 0
-            for (sa in candidates) {
-                if (!sa.isActivatedAbility || (sa.isManaAbility() && !(includesDeferredMana && sa.manaPart == null))) continue
-                // mapReconfigureUnattachAbilities owns the unattach row; it takes no printed activated slot.
-                if (isReconfigureUnattach(sa)) continue
-                if (idx >= activatedSlotIndices.size) {
-                    idx++
-                    continue
+            val candidates =
+                activationCandidates(card).filter {
+                    it.definitionId !in saMap && it.isActivatedAbility && !isReconfigureUnattach(it) &&
+                        (!it.isManaAbility() || it.manaPart == null)
                 }
-                val slotIdx = activatedSlotIndices[idx]
-                if (slotIdx < abilityIds.size) saMap[sa.definitionId] = abilityIds[slotIdx].first
-                idx++
+            // Some catalogs classify a mana-producing chain by its non-mana root.
+            // Compare the remaining definitions to the remaining rows after keyword binding.
+            val includeDeferredMana = activatedSlotIndices.size == candidates.size
+            val printed = if (includeDeferredMana) candidates else candidates.filterNot { it.isManaAbility() }
+            for ((ability, slot) in printed.zip(activatedSlotIndices)) {
+                saMap[ability.definitionId] = abilityIds[slot].first
             }
         }
 
