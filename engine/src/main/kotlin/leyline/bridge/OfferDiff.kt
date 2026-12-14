@@ -158,10 +158,11 @@ object OfferDiff {
         }
         val shown = claimed.keys.mapTo(mutableSetOf()) { inactiveKey(it).copy(backFace = false) }
         val suppressions = accounting?.suppressed.orEmpty().associate { (sa, rule) -> signature(sa) to rule }
-        val unaccountedSignatures = accounting?.unaccounted.orEmpty().mapTo(mutableSetOf()) { (sa, _) -> signature(sa) }
+        val unaccountedBySignature = accounting?.unaccounted.orEmpty().associate { (sa, outcome) -> signature(sa) to outcome }
 
         val missing =
             unoffered.map { sa ->
+                val key = signature(sa)
                 val bucket =
                     when {
                         sa in claimed -> OfferDiffBucket.OfferedInactive
@@ -176,11 +177,12 @@ object OfferDiff {
                     unaffordable = bucket == OfferDiffBucket.ProjectionDrop && !isExecutable(sa),
                     inactiveShown = inactiveKey(sa).copy(backFace = false) in shown,
                     suppression =
-                        suppressions[signature(sa)]?.takeIf {
+                        suppressions[key]?.takeIf {
                             bucket == OfferDiffBucket.ProjectionDrop &&
                                 it != OfferSuppression.NotPlayableNow &&
-                                signature(sa) !in unaccountedSignatures
+                                key !in unaccountedBySignature
                         },
+                    hint = unaccountedBySignature[key]?.hint,
                 )
             }
         val extra =

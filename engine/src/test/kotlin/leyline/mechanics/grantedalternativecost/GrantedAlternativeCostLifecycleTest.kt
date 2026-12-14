@@ -10,6 +10,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.getAllCastableAbilities
@@ -22,6 +23,8 @@ import leyline.testkit.annotationsOfType
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
 import leyline.testkit.detailInt
+import leyline.testkit.detailString
+import leyline.testkit.gameStateMessages
 import leyline.testkit.persistentAnnotationsOfType
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -168,10 +171,14 @@ class GrantedAlternativeCostLifecycleTest :
                 human.life shouldBe 18
                 activeCasts("Rumbling Baloth").shouldBeEmpty()
             }
-            passUntil(maxPasses = 40) {
-                game().phaseHandler.playerTurn == ai && game().phaseHandler.phase == PhaseType.MAIN1
-            }.shouldBeTrue()
-            activeCasts("Rumbling Baloth").shouldBeEmpty()
+            val reachedOpponentMain =
+                passUntil(maxPasses = 40) {
+                    game().phaseHandler.playerTurn == ai && game().phaseHandler.phase == PhaseType.MAIN1
+                }
+            assertSoftly {
+                reachedOpponentMain.shouldBeTrue()
+                activeCasts("Rumbling Baloth").shouldBeEmpty()
+            }
             passUntil(maxPasses = 40) {
                 game().phaseHandler.playerTurn == human && game().phaseHandler.phase == PhaseType.MAIN1
             }.shouldBeTrue()
@@ -182,6 +189,91 @@ class GrantedAlternativeCostLifecycleTest :
             assertSoftly {
                 "Rumbling Baloth" should beOnBattlefieldOf(human)
                 human.life shouldBe 14
+            }
+        }
+
+        // protocol: CastingTimeOption.spell-envelope, CastingTimeOption.alternative-matches-action
+        session(
+            "Access Maze records a targeted spell's life cost in the frame that moves it onto the stack",
+            puzzle = roomPuzzle.replace("Grizzly Bears;Rumbling Baloth", "Lightning Bolt"),
+            fullControl = true,
+        ) {
+            val offer = activeCasts("Lightning Bolt").single()
+            val grantedRow = sourceRow("Access Maze")
+            val castStart = messageSnapshot()
+            submitAction(offer)
+            val messages = messagesSince(castStart)
+            val targetPrompt = messages.single { it.hasSelectTargetsReq() }
+            val frame = messages.takeWhile { it != targetPrompt }.gameStateMessages().single { it.gameStateId == targetPrompt.gameStateId }
+            val stackId = targetPrompt.selectTargetsReq.sourceId
+            val rename = frame.annotationsList.single { AnnotationType.ObjectIdChanged in it.typeList }
+            val transfer = frame.annotationsList.single { AnnotationType.ZoneTransfer_af5a in it.typeList }
+            val markers = frame.persistentAnnotationsList.filter { AnnotationType.CastingTimeOption in it.typeList }
+            markers shouldHaveSize 1
+            val marker = markers.single()
+            assertSoftly {
+                offer.alternativeGrpId shouldBe grantedRow
+                rename.detailInt("orig_id") shouldBe offer.instanceId
+                rename.detailInt("new_id") shouldBe stackId
+                transfer.detailString("category") shouldBe "CastSpell"
+                transfer.affectedIdsList shouldBe listOf(stackId)
+                marker.affectorId shouldBe stackId
+                marker.affectedIdsList shouldBe listOf(stackId)
+                marker.detailInt("alternateCostGrpId") shouldBe grantedRow
+                marker.detailInt("castAbilityGrpId") shouldBe grantedRow
+            }
+
+            selectTargets(listOf(OPPONENT_SEAT))
+            passUntilResolved()
+            val settled = messagesSince(castStart)
+            val cast =
+                settled.annotationsOfType(AnnotationType.UserActionTaken).single {
+                    it.detailInt("actionType") == ActionType.Cast.number
+                }
+            assertSoftly {
+                settled.persistentAnnotationsOfType(AnnotationType.CastingTimeOption) shouldBe listOf(marker)
+                cast.detailInt("alternativeGrpId") shouldBe grantedRow
+                human.life shouldBe 19
+                ai.life shouldBe 17
+            }
+        }
+
+        // protocol: CastAdventure.parent-instance, CastAdventure.face-cost, CastAdventure.minimal-fields
+        session(
+            "Access Maze leaves the printed instant Adventure castable on both players' turns",
+            puzzle =
+                roomPuzzle
+                    .replace("Grizzly Bears;Rumbling Baloth", "Bonecrusher Giant")
+                    .replace("UnlockedRoom:RightSplit", "UnlockedRoom:RightSplit;Mountain;Mountain"),
+            fullControl = true,
+        ) {
+            val parentId = human.hand.iid("Bonecrusher Giant")
+            val grantedRow = sourceRow("Access Maze")
+            val turnOffers = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+            val onTurn = turnOffers.filter { it.instanceId == parentId }
+            val printed = onTurn.single { it.actionType == ActionType.CastAdventure }
+            assertSoftly {
+                onTurn.filter { it.actionType == ActionType.Cast }.map { it.alternativeGrpId } shouldBe listOf(grantedRow)
+                printed.alternativeGrpId shouldBe 0
+                printed.abilityGrpId shouldBe 0
+                printed.sourceId shouldBe 0
+                printed.alternativeSourceZcid shouldBe 0
+                printed.manaCostList.sumOf { it.count } shouldBe 2
+            }
+
+            val beforeOpponentTurn = messageSnapshot()
+            passUntil(maxPasses = 40) {
+                game().phaseHandler.playerTurn == ai && game().phaseHandler.phase == PhaseType.MAIN1
+            }.shouldBeTrue()
+            val offTurn =
+                messagesSince(beforeOpponentTurn)
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.instanceId == parentId }
+            assertSoftly {
+                offTurn.map { it.actionType } shouldBe listOf(ActionType.CastAdventure)
+                offTurn.map { it.alternativeGrpId } shouldBe listOf(0)
+                offTurn.map { offer -> offer.manaCostList.sumOf { it.count } } shouldBe listOf(2)
             }
         }
 
@@ -214,7 +306,9 @@ class GrantedAlternativeCostLifecycleTest :
             val base = anthem.single { it.alternativeGrpId == 0 }
             val alternative = anthem.single { it.alternativeGrpId == grantedRow }
             val anthemCard = human.hand.card("Glorious Anthem")
-            val lifeAbility = getAllCastableAbilities(anthemCard, human).single { GrantedAlternativeCosts.lifeCostGrant(it) != null }
+            val abilities = getAllCastableAbilities(anthemCard, human)
+            val lifeAbility = abilities.single { GrantedAlternativeCosts.lifeCostGrant(it) != null }
+            val manaAbility = abilities.single { it.isBasicSpell }
             val repo = bridge.cardRepository
             val otherCopy = alternative.toBuilder().setInstanceId(human.hand.iid("Honor of the Pure")).build()
             val unavailable = listOf(base, otherCopy)
@@ -223,6 +317,8 @@ class GrantedAlternativeCostLifecycleTest :
                 chooseCastVariant(lifeAbility, base.grpId, repo, unavailable, base.instanceId) shouldBe null
                 choosePromptCastOfferForAbility(anthem, lifeAbility, human, repo, base.instanceId, base.grpId) shouldBe alternative
                 choosePromptCastOfferForAbility(unavailable, lifeAbility, human, repo, base.instanceId, base.grpId) shouldBe null
+                choosePromptCastOfferForAbility(anthem, manaAbility, human, repo, base.instanceId, base.grpId) shouldBe base
+                choosePromptCastOfferForAbility(listOf(alternative), manaAbility, human, repo, base.instanceId, base.grpId) shouldBe null
             }
             submitAction(base)
             passUntilResolved()

@@ -129,7 +129,7 @@ Rows are grouped by family and sorted by entity name.
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations` | `implemented` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
-| [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TransferAnnotations` | `partial` |
+| [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime` | `partial` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
@@ -601,8 +601,12 @@ grouped by family, then by entity.
     in `alternativeGrpId`.
   - Leyline: when Forge supplies a life-cost play option that replaces mana
     without granting a new casting zone, the offer uses the granting face's
-    exact ability row. A grant with no matching row has no separate offer.
-    Forge applies the life payment and controls the grant's scope and uses.
+    exact ability row. A targeting spell carries that row in its first stack
+    frame. A grant with no matching row has no separate offer. Linked faces
+    keep their dedicated actions for printed costs, and life-cost options on
+    those faces remain unaccounted until a cast shape represents both the
+    face and the cost. Forge applies the life payment and controls the grant's
+    scope and uses.
   - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;

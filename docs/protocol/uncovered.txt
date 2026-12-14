@@ -44,7 +44,6 @@ Cascade.reveal-affector
 Cascade.triggering-object
 Cast.rails-agree
 CastAdventure.accepted
-CastAdventure.minimal-fields
 CastAdventure.no-grp-id
 CastAdventure.request-face
 CastOmen.face-cost
