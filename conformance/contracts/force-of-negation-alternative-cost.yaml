@@ -1,0 +1,96 @@
+# protocol: Cast.accepted, CastingTimeOption.spell-envelope, CastingTimeOption.alternative-matches-action
+# protocol: ZoneTransfer.single-object, ZoneTransfer.post-transfer-id, ObjectIdChanged.precedes-transfer
+name: Force of Negation pays with the selected hand card
+scenario: {suite: force-of-negation, id: alternative-cost}
+frames:
+  - id: opponent-stack
+    events:
+      - id: bolt-on-stack
+        type: Card
+        lane: object
+        op: update
+        where: {fields: {raw.zoneId: 27, raw.controllerSeatId: 2}}
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 2}
+  - id: competing-prices
+    events:
+      - id: printed
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: Cast, raw.manaCost.length: 2}}
+        fields: {raw.actionType: Cast, raw.alternativeGrpId: 0, raw.manaCost.length: 2}
+        equals: {gameStateId: bolt-on-stack.gameStateId}
+      - id: exile-price
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: Cast}, equals: {raw.instanceId: printed.raw.instanceId}}
+        fields: {raw.actionType: Cast, raw.manaCost.length: 0}
+        equals: {raw.instanceId: printed.raw.instanceId}
+  - id: force-cast
+    events:
+      - id: force-on-stack
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.orig_id[0]": exile-price.raw.instanceId}}
+        equals: {"details.orig_id[0]": exile-price.raw.instanceId}
+  - id: hand-payment
+    events:
+      - id: choose-opt
+        type: SelectTargetsReq
+        lane: prompt
+        where:
+          fields: {"raw.selectTargetsReq.targets[0].targetSourceZoneId": 31}
+        fields:
+          raw.selectTargetsReq.targets.length: 1
+          "raw.selectTargetsReq.targets[0].targetSourceZoneId": 31
+          "raw.selectTargetsReq.targets[0].minTargets": 1
+          "raw.selectTargetsReq.targets[0].maxTargets": 1
+          "raw.selectTargetsReq.targets[0].targets.length": 1
+          "raw.selectTargetsReq.targets[0].targets[0].legalAction": Select
+        equals: {raw.selectTargetsReq.sourceId: "force-on-stack.details.new_id[0]"}
+  - id: accepted-exile-price
+    events:
+      - id: opt-reallocated
+        type: ObjectIdChanged
+        lane: transient
+        equals: {"details.orig_id[0]": "choose-opt.raw.selectTargetsReq.targets[0].targets[0].targetInstanceId"}
+      - id: opt-exiled
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Exile], details.zone_src: [31], details.zone_dest: [29]}
+        equals: {affectedIds: opt-reallocated.details.new_id, affectorId: "force-on-stack.details.new_id[0]"}
+      - id: cast-accepted
+        type: UserActionTaken
+        lane: transient
+        fields: {details.actionType: [1], affectorId: 1}
+        equals: {affectedIds: force-on-stack.details.new_id, "details.alternativeGrpId[0]": exile-price.raw.alternativeGrpId}
+      - id: cast-marker
+        type: CastingTimeOption
+        lane: persistent
+        op: create
+        fields: {details.type: [13]}
+        equals:
+          affectorId: "force-on-stack.details.new_id[0]"
+          affectedIds: force-on-stack.details.new_id
+          details.alternateCostGrpId: cast-accepted.details.alternativeGrpId
+  - id: countered-bolt
+    events:
+      - id: bolt-reallocated
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.orig_id[0]": bolt-on-stack.affectorId}}
+        equals: {"details.orig_id[0]": bolt-on-stack.affectorId}
+      - id: bolt-exiled
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Exile], details.zone_src: [27], details.zone_dest: [29]}
+        equals: {affectedIds: bolt-reallocated.details.new_id, affectorId: "force-on-stack.details.new_id[0]"}
+counts:
+  - match: {type: ManaPaid, lane: transient, equals: {affectedIds: force-on-stack.details.new_id}}
+    exactly: 0
+  # Only the opponent's Mountain tapped.
+  - match: {type: TappedUntappedPermanent, lane: transient, fields: {details.tapped: [1]}}
+    exactly: 1
+  - match: {type: Card, lane: object, fields: {raw.zoneId: 28, raw.controllerSeatId: 1, raw.isTapped: true}}
+    exactly: 0

@@ -1,0 +1,72 @@
+# protocol: Cast.accepted, TappedUntappedPermanent.flag, TappedUntappedPermanent.single-permanent
+# protocol: ManaPaid.single-consumer, ManaPaid.source-affector, ManaPaid.mana-keys, ManaPaid.color-value
+name: Force of Negation pays one blue mana from each of the three Islands
+scenario: {suite: force-of-negation, id: normal-cost}
+frames:
+  - id: printed-offer
+    events:
+      - id: printed
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: Cast, raw.manaCost.length: 2}}
+        fields: {raw.actionType: Cast, raw.alternativeGrpId: 0, raw.manaCost.length: 2}
+  - id: force-cast
+    events:
+      - id: force-on-stack
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.orig_id[0]": printed.raw.instanceId}}
+        equals: {"details.orig_id[0]": printed.raw.instanceId}
+  - id: printed-payment
+    events:
+      - id: first-island
+        type: Card
+        lane: object
+        op: update
+        where: {fields: {raw.isTapped: true, raw.controllerSeatId: 1}}
+        fields: {raw.isTapped: true, raw.controllerSeatId: 1, raw.zoneId: 28, "raw.subtypes[0]": Island}
+      - id: second-island
+        type: Card
+        lane: object
+        op: update
+        fields: {raw.isTapped: true, raw.controllerSeatId: 1, raw.zoneId: 28, "raw.subtypes[0]": Island}
+      - id: third-island
+        type: Card
+        lane: object
+        op: update
+        fields: {raw.isTapped: true, raw.controllerSeatId: 1, raw.zoneId: 28, "raw.subtypes[0]": Island}
+      - id: mana-ability
+        type: AbilityInstanceCreated
+        lane: transient
+        fields: {affectedIds.length: 1}
+        equals: {affectorId: first-island.affectorId}
+      - id: tap
+        type: TappedUntappedPermanent
+        lane: transient
+        fields: {affectedIds.length: 1, details.tapped: [1], detailTypes.tapped: Int32}
+        equals: {"affectedIds[0]": first-island.affectorId, affectorId: "mana-ability.affectedIds[0]"}
+      - id: paid
+        type: ManaPaid
+        lane: transient
+        keys: [id, color]
+        fields: {details.color: [2], detailTypes.id: Int32, detailTypes.color: Int32}
+        equals: {affectedIds: force-on-stack.details.new_id, affectorId: mana-ability.affectorId}
+      - id: cast-accepted
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [1]}}
+        keys: [actionType, abilityGrpId]
+        fields: {details.actionType: [1], affectorId: 1}
+        equals: {affectedIds: force-on-stack.details.new_id}
+counts:
+  - match: {type: ManaPaid, lane: transient, equals: {affectedIds: cast-accepted.affectedIds}}
+    exactly: 3
+  - match: {type: ManaPaid, lane: transient, fields: {details.color: [2]}, equals: {affectorId: first-island.affectorId, affectedIds: cast-accepted.affectedIds}}
+    exactly: 1
+  - match: {type: ManaPaid, lane: transient, fields: {details.color: [2]}, equals: {affectorId: second-island.affectorId, affectedIds: cast-accepted.affectedIds}}
+    exactly: 1
+  - match: {type: ManaPaid, lane: transient, fields: {details.color: [2]}, equals: {affectorId: third-island.affectorId, affectedIds: cast-accepted.affectedIds}}
+    exactly: 1
+  - match: {type: CastingTimeOption, lane: persistent, op: create, equals: {affectorId: "force-on-stack.details.new_id[0]"}}
+    exactly: 0

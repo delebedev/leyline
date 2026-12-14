@@ -243,6 +243,57 @@ class GrantedAlternativeCostLifecycleTest :
             }
         }
 
+        val roomWithManaPuzzle =
+            roomPuzzle
+                .replace("Grizzly Bears;Rumbling Baloth", "Lightning Bolt;Shock")
+                .replace("UnlockedRoom:RightSplit", "UnlockedRoom:RightSplit;Mountain")
+
+        for (payLifeFirst in listOf(true, false)) {
+            val firstPrice = if (payLifeFirst) "life" else "mana"
+            session(
+                "Access Maze preserves the other price after casting Lightning Bolt for $firstPrice",
+                puzzle = roomWithManaPuzzle,
+                fullControl = true,
+            ) {
+                val grantedRow = sourceRow("Access Maze")
+                val bolt = human.hand.card("Lightning Bolt").id
+                val shock = human.hand.card("Shock").id
+                val mountain = human.battlefield.card("Mountain")
+                val firstOffers = activeCasts("Lightning Bolt")
+                val printedOffer = firstOffers.single { it.alternativeGrpId == 0 }
+                val lifeOffer = firstOffers.single { it.alternativeGrpId == grantedRow }
+                assertSoftly {
+                    firstOffers shouldHaveSize 2
+                    lifeOffer.instanceId shouldBe printedOffer.instanceId
+                    lifeOffer.manaCostList.shouldBeEmpty()
+                    printedOffer.manaCostList.sumOf { it.count } shouldBe 1
+                }
+
+                submitAction(if (payLifeFirst) lifeOffer else printedOffer)
+                selectTargets(listOf(OPPONENT_SEAT))
+                passUntilResolved()
+                assertSoftly {
+                    human.graveyard.card("Lightning Bolt").id shouldBe bolt
+                    human.hand.card("Shock").id shouldBe shock
+                    ai.life shouldBe 17
+                    human.life shouldBe if (payLifeFirst) 19 else 20
+                    mountain.isTapped shouldBe !payLifeFirst
+                }
+
+                val followUp = activeCasts("Shock").single()
+                followUp.alternativeGrpId shouldBe if (payLifeFirst) 0 else grantedRow
+                submitAction(followUp)
+                selectTargets(listOf(OPPONENT_SEAT))
+                passUntilResolved()
+                assertSoftly {
+                    human.graveyard.card("Shock").id shouldBe shock
+                    ai.life shouldBe 15
+                    human.life shouldBe 19
+                    mountain.isTapped shouldBe true
+                }
+            }
+        }
+
         // protocol: CastAdventure.parent-instance, CastAdventure.face-cost, CastAdventure.minimal-fields
         session(
             "Access Maze leaves the printed instant Adventure castable on both players' turns",

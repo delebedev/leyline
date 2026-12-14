@@ -1,10 +1,10 @@
 name: force-of-negation
-description: Force of Negation alternate and normal casting paths.
+description: Counter the same lethal spell using either Force of Negation price on one board.
 scenarios:
   - id: alternative-cost
-    puzzle: force-of-negation-alternative-cost
-    run: counter lethal Lightning Bolt by exiling Opt instead of paying mana
-    expect: the alternative cast exiles Opt and the countered Lightning Bolt while preserving the player's life total
+    puzzle: force-of-negation-normal-cost
+    run: counter lethal Lightning Bolt by exiling Opt while three Islands are available
+    expect: the alternative cast exiles Opt and Lightning Bolt, keeps all three Islands untapped, and preserves the player's life total
     steps:
       - pass_until:
           action: { type: cast, card: Force of Negation, alt_cost: generic }
@@ -12,20 +12,38 @@ scenarios:
       - cast: { card: Force of Negation, alt_cost: generic }
       - target: { side: opponent, zone: stack, card: Lightning Bolt }
       - select_cost: { zone: hand, cards: [Opt] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: Opt }
+            - zone_not_contains: { side: ours, zone: hand, card: Opt }
+            - zone_contains: { side: ours, zone: graveyard, card: Force of Negation }
+            - zone_contains: { side: opponent, zone: exile, card: Lightning Bolt }
+            - our_life: 3
+            - stack_empty: true
       - pass_until:
           winner: ours
           loser: opponent
           max_passes: 2
   - id: normal-cost
     puzzle: force-of-negation-normal-cost
-    run: counter lethal Lightning Bolt by paying Force of Negation's printed mana cost
-    expect: the normal cast counters and exiles Lightning Bolt while preserving the player's life total
+    run: counter lethal Lightning Bolt with the three Islands while Opt is available to exile
+    expect: the normal cast taps all three Islands, keeps Opt in hand, exiles Lightning Bolt, and preserves the player's life total
     steps:
       - pass_until:
-          action: { type: cast, card: Force of Negation }
+          action: { type: cast, card: Force of Negation, alt_cost: generic }
           max_passes: 8
       - cast: Force of Negation
       - target: { side: opponent, zone: stack, card: Lightning Bolt }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: Opt }
+            - zone_not_contains: { side: ours, zone: exile, card: Opt }
+            - zone_contains: { side: ours, zone: graveyard, card: Force of Negation }
+            - zone_contains: { side: opponent, zone: exile, card: Lightning Bolt }
+            - our_life: 3
+            - stack_empty: true
       - pass_until:
           winner: ours
           loser: opponent

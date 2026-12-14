@@ -1,24 +1,26 @@
 # Design Narrative
-# Mechanic: Cast Force of Negation for its printed mana cost during the opponent's turn.
-# Forcing: The opponent's Lightning Bolt is lethal, Force has no other blue card to exile, and three Islands supply exactly its printed cost.
-# AI behavior: The opponent starts its main phase at three opposing life and has exactly one castable spell, so it casts Lightning Bolt at the player.
+# Mechanic: Compare Force of Negation's printed and alternative costs during the opponent's turn.
+# Forcing: Lightning Bolt is lethal. Both the three Islands and Opt are available to pay for Force.
+# AI behavior: The opponent has exactly one castable spell and uses it against the player at three life.
 # Failure modes:
-#   WIN = three Islands pay for Force of Negation, which counters and exiles Lightning Bolt before it resolves.
-#   LOSE = Lightning Bolt resolves because the normal cast or payment path is unavailable.
-#   TIMEOUT = the response window, target selection, mana payment, or stack resolution stops advancing.
+#   WIN = Force of Negation counters and exiles Lightning Bolt before it resolves.
+#   WRONG PAYMENT = the winner is the same but Opt or the Islands were spent on the wrong branch.
+#   LOSE = Lightning Bolt resolves because the counter or selected payment is unavailable.
+#   TIMEOUT = the response window, target selection, payment, or resolution stops advancing.
 # Card roles:
-#   Force of Negation — normal-cost counterspell control path.
-#   Lightning Bolt — deterministic lethal noncreature spell to counter.
-#   Islands — exact payment for Force of Negation's printed cost.
-#   Mountain — lets the opponent cast Lightning Bolt.
-# Protocol path: opponent priority, normal hand-cast action, stack targeting, mana payment, countered spell exile, and stack resolution.
+#   Force of Negation - counterspell under test.
+#   Opt - the only blue card available for the alternative payment.
+#   Islands - exact payment for the printed cost.
+#   Lightning Bolt - deterministic lethal noncreature spell to counter.
+#   Mountain - lets the opponent cast Lightning Bolt.
+# Protocol path: paired hand-cast offers, stack targeting, hand-exile or mana payment, and countered spell exile.
 
 [metadata]
-Name:Force of Negation Normal Cost
+Name:Force of Negation With Both Costs
 Goal:Survive
 Turns:1
 Difficulty:Tutorial
-Description:Pay three mana for Force of Negation and counter a lethal Lightning Bolt.
+Description:Counter a lethal Lightning Bolt by paying three mana or exiling Opt.
 
 [state]
 ActivePlayer=AI
@@ -26,7 +28,7 @@ ActivePhase=Main1
 HumanLife=3
 AILife=20
 
-humanhand=Force of Negation
+humanhand=Force of Negation;Opt
 humanbattlefield=Island;Island;Island
 humanlibrary=Island
 aibattlefield=Mountain
