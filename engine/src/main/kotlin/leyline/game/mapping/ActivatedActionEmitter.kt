@@ -441,7 +441,7 @@ internal object ActivatedActionEmitter {
     }
 
     /** An unrestricted color choice publishes five colors, never generic or colorless mana. */
-    fun producedManaColors(sa: forge.game.spellability.SpellAbility): List<ManaColor> {
+    fun producedManaColors(sa: SpellAbility): List<ManaColor> {
         if (sa.api == ApiType.ManaReflected) {
             return CardUtil
                 .getReflectableManaColors(sa)
@@ -450,10 +450,15 @@ internal object ActivatedActionEmitter {
                 .distinct()
         }
         val mana = sa.manaPart ?: return emptyList()
+        // Asking Forge for special mana may update its express choice.
+        if (mana.isSpecialMana) return emptyList()
         if (mana.origProduced == "Any") {
             return listOf(ManaColor.White_afc9, ManaColor.Blue_afc9, ManaColor.Black_afc9, ManaColor.Red_afc9, ManaColor.Green_afc9)
         }
-        val produced = if (mana.isComboMana) mana.getComboColors(sa) else mana.origProduced
-        return produced.split(" ").mapNotNull { ActionManaCosts.producedToManaColor(it) }.distinct()
+        return mana
+            .mana(sa)
+            .split(" ")
+            .mapNotNull(ActionManaCosts::producedToManaColor)
+            .distinct()
     }
 }

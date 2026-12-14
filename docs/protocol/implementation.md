@@ -569,8 +569,10 @@ grouped by family, then by entity.
   - Leyline: sets `isBatchable` false for abilities whose mana is decided
     later, such as special mana, and for every source outside the
     battlefield; sends `manaSelections` for every ability that names its
-    colors, including single-color ones.
-  - Owner: `ActivatedActionEmitter`
+    colors, including single-color ones. For a color already chosen on the
+    source, Leyline uses Forge's resolved mana production. An ability that
+    makes several mana of that color offers its full output in one option.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
     `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The

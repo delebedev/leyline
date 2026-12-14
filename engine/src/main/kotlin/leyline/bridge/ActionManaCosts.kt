@@ -342,13 +342,13 @@ internal object ActionManaCosts {
 
     /**
      * Every mana one activation of a fixed-output ability makes, as produced tokens, such as `W B` for a
-     * Signet or `C C` for Sol Ring. Null when the ability chooses or reflects its colour.
+     * Signet or `C C` for Sol Ring. Null when its output is unresolved or offered as a choice.
      */
     fun fixedManaTokens(sa: SpellAbility): List<String>? {
         if (sa.api == ApiType.ManaReflected) return null
         val mana = sa.manaPart ?: return null
-        if (mana.isComboMana || mana.isAnyMana) return null
-        val tokens = mana.origProduced.split(" ").filter { it.isNotBlank() }
+        if (mana.isComboMana || mana.isAnyMana || mana.isSpecialMana) return null
+        val tokens = mana.mana(sa).split(" ").filter { it.isNotBlank() }
         if (tokens.isEmpty() || tokens.any { producedToManaColor(it) == null }) return null
         val amount = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa)
         return if (amount < 1) null else List(amount) { tokens }.flatten()
