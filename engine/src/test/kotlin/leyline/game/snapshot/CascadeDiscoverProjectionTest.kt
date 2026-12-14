@@ -121,8 +121,10 @@ class CascadeDiscoverProjectionTest :
             val etali = human.battlefield.iid("Etali, Primal Conqueror")
             val opening = allMessages.gameStateMessages().flatMap { it.annotationsList }
             val trigger =
-                opening.single { AnnotationType.AbilityInstanceCreated in it.typeList && it.affectorId == etali }
-                    .affectedIdsList.single()
+                opening
+                    .single { AnnotationType.AbilityInstanceCreated in it.typeList && it.affectorId == etali }
+                    .affectedIdsList
+                    .single()
             opening.any { AnnotationType.ResolutionStart in it.typeList && it.affectorId == trigger } shouldBe true
             val bloodbraid = human.getZone(forge.game.zone.ZoneType.Exile).cards.single { it.name == "Bloodbraid Elf" }
             val beforeBloodbraid = messageSnapshot()
