@@ -1,0 +1,57 @@
+# protocol: ClassLevel.permanent-level
+name: Druid Class publishes its reached levels on the same permanent
+scenario: {suite: mechanics-protocol, id: druid-class-levels}
+frames:
+  - id: permanent
+    events:
+      - id: class-card
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {state.type: Full, raw.zoneId: 28, "raw.subtypes[0]": Class}}
+  - id: level-two
+    events:
+      - id: level-two
+        type: ClassLevel
+        lane: persistent
+        op: create
+        where: {fields: {details.Level: [2]}}
+        keys: [Level]
+        fields: {details.Level: [2], affectedIds.length: 1}
+        equals: {affectorId: class-card.affectorId, "affectedIds[0]": class-card.affectorId}
+  - id: level-three
+    events:
+      - id: level-three
+        type: ClassLevel
+        lane: persistent
+        op: create
+        where: {fields: {details.Level: [3]}}
+        keys: [Level]
+        fields: {details.Level: [3]}
+        equals: {affectorId: level-two.affectorId, affectedIds: level-two.affectedIds}
+      - id: level-two-retired
+        type: ClassLevel
+        lane: persistent
+        op: delete
+        sameRow: level-two
+  - id: destroyed
+    events:
+      - id: destroyed
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.orig_id[0]": level-three.affectorId}}
+      - id: level-three-retired
+        type: ClassLevel
+        lane: persistent
+        op: delete
+        sameRow: level-three
+counts:
+  - match: {type: ClassLevel, lane: persistent, op: create}
+    exactly: 2
+windows:
+  - id: keep-level-two-until-replacement
+    holds: level-two
+    until: level-two-retired
+  - id: keep-level-three-until-departure
+    holds: level-three
+    until: level-three-retired

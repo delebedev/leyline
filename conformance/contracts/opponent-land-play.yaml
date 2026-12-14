@@ -1,0 +1,24 @@
+# protocol: UserActionTaken.seat-affector, UserActionTaken.play-land
+name: Opponent land play credits the acting seat
+scenario: {suite: core-actions, id: opponent-land-play}
+frames:
+  - id: play
+    events:
+      - id: land
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 2}}
+      - id: moved
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [PlayLand], details.zone_src: [35], details.zone_dest: [28]}
+        equals: {"affectedIds[0]": land.affectorId}
+      - id: accepted
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [3]}}
+        fields: {affectorId: 2, details.actionType: [3], details.abilityGrpId: [0], affectedIds.length: 1}
+        equals: {affectedIds: moved.affectedIds}
+counts:
+  - match: {type: UserActionTaken, lane: transient, fields: {details.actionType: [3]}}
+    exactly: 1

@@ -7,11 +7,6 @@ import io.kotest.matchers.shouldBe
 import leyline.session.combat.COMBAT_DECK
 import leyline.testkit.SessionTest
 import leyline.testkit.after
-import leyline.testkit.allGameObjects
-import leyline.testkit.annotationsOfType
-import leyline.testkit.detailInt
-import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 /**
@@ -21,35 +16,6 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
  */
 class LandPlayLaneShapeTest :
     SessionTest({
-        // protocol: UserActionTaken.seat-affector
-        session(
-            "an opponent land play credits the opponent in the viewer's stream",
-            puzzle = """
-                ActivePlayer=AI
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                aihand=Forest
-                humanhand=Burst Lightning
-                humanbattlefield=Mountain
-                humanlibrary=Mountain;Mountain;Mountain
-                ailibrary=Forest;Forest;Forest
-                """,
-            turns = 3,
-        ) {
-            val landIid = instanceIdOf("Forest", ai)
-            val play =
-                allMessages.annotationsOfType(AnnotationType.UserActionTaken).single {
-                    it.detailInt("actionType") == ActionType.Play_add3.number
-                }
-
-            assertSoftly {
-                play.affectorId shouldBe 2
-                play.affectedIdsList shouldBe listOf(landIid)
-                allMessages.allGameObjects().last { it.instanceId == landIid }.controllerSeatId shouldBe 2
-            }
-        }
 
         session(
             "post-LAND_PLAY SendAndRecord GSM is immediately followed by ActionsAvailableReq",
