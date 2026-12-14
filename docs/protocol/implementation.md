@@ -596,6 +596,14 @@ grouped by family, then by entity.
     resolves, the cast is not offered. Prototype is offered this way, not as
     a separate action type.
   - Owner: `ActionMapper.addHandAltCostCastActions`, `ActionMapper.configureZoneCastFallback`
+- **`compat`** — [Offer](actions/Cast.md#offer), life in place of mana
+  - Contract: an alternative-cost cast carries its cost's ability definition
+    in `alternativeGrpId`.
+  - Leyline: when Forge supplies a life-cost play option that replaces mana
+    without granting a new casting zone, the offer uses the granting face's
+    exact ability row. A grant with no matching row has no separate offer.
+    Forge applies the life payment and controls the grant's scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.

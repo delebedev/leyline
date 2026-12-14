@@ -24,9 +24,6 @@ Charred Foyer | Battlefield | CastLeftRoom | OfferAfterPlay | Charred Foyer Batt
 Charred Foyer | Battlefield | CastRightRoom | OfferAfterPlay | Warped Space Battlefield OfferedNotInForge UnlockDoor Ability {3}{R} #1114
 Cramped Vents | Battlefield | CastLeftRoom | OfferAfterPlay | Cramped Vents Battlefield OfferedNotInForge UnlockDoor Ability {5}{B}{B} #1114
 Cramped Vents | Battlefield | CastRightRoom | OfferAfterPlay | Access Maze Battlefield OfferedNotInForge UnlockDoor Ability {3}{B} #1114
-Cramped Vents | Battlefield | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
-Cramped Vents | Hand | CastLeftRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
-Cramped Vents | Hand | CastRightRoom | OfferAfterPlay | Grizzly Bears Hand ProjectionDrop PermanentCreature Spell {0}, Pay 2 life #1113
 Crude Abattoir | Battlefield | CastLeftRoom | OfferAfterPlay | Crude Abattoir Battlefield OfferedNotInForge UnlockDoor Ability {2}{R} #1114
 Crude Abattoir | Battlefield | CastRightRoom | OfferAfterPlay | Unsavory Kitchen Battlefield OfferedNotInForge UnlockDoor Ability {R} #1114
 Dire Flail | Battlefield | Activate Equip {1} | Validation | annotation_ordering: Annotation ordering: rules ability_creation_first, submitted_targets_leads_frame form a cycle over rows 0, 7 of frame [0:AbilityInstanceCreated, 1:AbilityInstanceCreated, 2:TappedUntappedPermanent, 3:UserActionTaken, 4:ManaPaid, 5:AbilityInstanceDeleted, 6:UserActionTaken, 7:PlayerSubmittedTargets]; the frame keeps its original order (gsId=13) #1322

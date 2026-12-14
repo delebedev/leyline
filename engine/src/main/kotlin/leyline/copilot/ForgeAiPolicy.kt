@@ -386,8 +386,7 @@ class ForgeAiPolicy(
                         (it.grpId == grpId || it.instanceId == mappedInstanceId)
                 }
             val ledger = bridge.abilityIdentities.ledger
-            return chooseCastVariant(sa, grpId, bridge.cardRepository, candidates.filter { it.instanceId == mappedInstanceId }, ledger)
-                ?: chooseCastVariant(sa, grpId, bridge.cardRepository, candidates, ledger)
+            return chooseCastVariant(sa, grpId, bridge.cardRepository, candidates, mappedInstanceId, ledger)
         }
 
         val hostCard = sa.hostCard ?: return null
