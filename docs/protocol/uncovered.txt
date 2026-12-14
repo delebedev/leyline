@@ -5,7 +5,6 @@ ActionsAvailableReq.inactive-no-execution
 ActionsAvailableReq.resp-offered
 ActionsAvailableReq.resp-single
 Activate_Mana.color-in-option
-Activate_Mana.offer-identity
 AddAbility.layered-cotype
 AddAbility.persistent
 Adventure.stack-face

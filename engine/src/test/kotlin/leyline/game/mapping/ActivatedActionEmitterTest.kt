@@ -33,6 +33,15 @@ class ActivatedActionEmitterTest :
             }
         }
 
+        test("an unset entry color gives no active mana offer") {
+            val name = "Shimmerdrift Vale"
+            val board = startWithBoard { _, player, _ -> addCard(name, player, ZoneType.Battlefield) }
+            val source = board.human.battlefield.card(name)
+            source.hasChosenColor() shouldBe false
+            val iid = board.human.battlefield.iid(name)
+            board.actions().actionsList.none { it.actionType == ActionType.ActivateMana && it.instanceId == iid } shouldBe true
+        }
+
         test("resolution-granted mana ability keeps an identity distinct from the printed basic ability") {
             var landForgeId = 0
             val (b, game, _) =

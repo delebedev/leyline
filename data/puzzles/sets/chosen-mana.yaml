@@ -1,0 +1,23 @@
+name: chosen-mana
+description: A land offers the mana color its controller chose when it entered.
+scenarios:
+  - id: shimmerdrift-vale-blue
+    puzzle: shimmerdrift-vale-chosen-color
+    headless: { full_control: true }
+    run: choose blue for Shimmerdrift Vale, let it untap, then spend its mana
+    expect: Shimmerdrift Vale offers blue mana that pays for Pteramander
+    steps:
+      - play_land: Shimmerdrift Vale
+      - static_choice: { id: 2, label: Blue }
+      - expect:
+          action_not_available: { type: activate_mana, card: Shimmerdrift Vale }
+      - pass_until:
+          all:
+            - phase: Main1
+            - action: { type: activate_mana, card: Shimmerdrift Vale }
+          max_passes: 24
+      - activate_mana: { card: Shimmerdrift Vale, color: blue }
+      - cast: Pteramander
+      - resolve_stack: {}
+      - expect:
+          zone_contains: { side: ours, zone: battlefield, card: Pteramander }

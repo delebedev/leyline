@@ -8,10 +8,12 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.StaticChoiceIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
@@ -19,6 +21,81 @@ import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
 class ManaAbilityInteractionTest :
     SessionTest({
+        session(
+            "Throne of Eldraine offers four mana of the chosen color and still offers its draw ability",
+            fullControl = true,
+            puzzle = """
+                [metadata]
+                Name:Chosen Color Mana
+                Goal:Survive
+                Turns:4
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Throne of Eldraine;Murmuring Mystic;Solemn Simulacrum
+                humanbattlefield=Plains;Plains;Plains;Plains;Plains;Island;Island;Island
+                humanlibrary=Island;Island;Island;Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain;Mountain
+            """,
+        ) {
+            // protocol: Activate_Mana.offer-identity, Activate_Mana.chosen-color-count
+            castSpellByName("Throne of Eldraine").shouldBeTrue()
+            val choice =
+                after {
+                    passUntil(maxPasses = 5) { pendingPrompt()?.hasSelectNReq() == true }.shouldBeTrue()
+                }.expectOneSelectNReq()
+            choice.staticList shouldBe StaticList.Colors
+            respondToSelectN(listOf(checkNotNull(StaticChoiceIds.colorIdForMask(MagicColor.BLUE))))
+            val iid = human.battlefield.iid("Throne of Eldraine")
+            val offer =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.actionType == ActionType.ActivateMana && it.instanceId == iid }
+            val payment = offer.manaPaymentOptionsList.single()
+            val mana = payment.manaList.single()
+            val selection = offer.manaSelectionsList.single()
+            val fixedOption = selection.optionsList.single()
+            val selectedMana = fixedOption.manaList.single()
+            assertSoftly {
+                offer.abilityGrpId shouldBeGreaterThan 0
+                mana.abilityGrpId shouldBe offer.abilityGrpId
+                mana.srcInstanceId shouldBe iid
+                mana.color shouldBe ManaColor.Blue_afc9
+                mana.count shouldBe 4
+                selection.instanceId shouldBe iid
+                selection.abilityGrpId shouldBe offer.abilityGrpId
+                selection.selectionCount shouldBe 0
+                fixedOption.selectedColor shouldBe ManaColor.None_afc9
+                selectedMana.color shouldBe ManaColor.Blue_afc9
+                selectedMana.count shouldBe 4
+            }
+            submitAction(offer)
+            human.manaPool.getAmountOfColor(MagicColor.BLUE) shouldBe 4
+            val solemnId = human.hand.iid("Solemn Simulacrum")
+            val casting = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq
+            casting.inactiveActionsList.any { it.actionType == ActionType.Cast && it.instanceId == solemnId }.shouldBeTrue()
+            resolveSpell("Murmuring Mystic").shouldBeTrue()
+            human.battlefield.card("Murmuring Mystic")
+            human.manaPool.totalMana() shouldBe 0
+
+            passUntilTurn(3)
+            passUntil(maxPasses = 10) { game().phaseHandler.phase == PhaseType.MAIN1 }.shouldBeTrue()
+            turn() shouldBe 3
+            val draw =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.actionType == ActionType.Activate_add3 && it.instanceId == iid }
+            val beforeDraw = human.getZone(ZoneType.Hand).size()
+            submitAction(draw)
+            passUntil(maxPasses = 5) { game().stack.isEmpty }.shouldBeTrue()
+            human.getZone(ZoneType.Hand).size() shouldBe beforeDraw + 2
+        }
+
         session(
             "reveal mana activation retains the chosen hand cards and produces their amount",
             fullControl = true,
