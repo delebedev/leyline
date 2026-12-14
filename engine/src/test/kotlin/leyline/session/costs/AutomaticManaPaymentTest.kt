@@ -6,16 +6,21 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.bridge.coord.acceptSettled
 import leyline.bridge.types.ForgeCardId
 import leyline.game.codes.DetailKeys
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.SessionTest
 import leyline.testkit.SessionTest.Companion.OPPONENT_SEAT
 import leyline.testkit.after
+import leyline.testkit.allAnnotations
 import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
+import leyline.testkit.detailString
+import leyline.testkit.selectNResp
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -367,6 +372,171 @@ class AutomaticManaPaymentTest :
                     .annotationsOfType(AnnotationType.UserActionTaken)
                     .count { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number } shouldBe 2
                 messages.annotationsOfType(AnnotationType.ManaPaid).map { it.affectorId } shouldContainAll tapped
+            }
+        }
+
+        // protocol: ManaPaid.single-consumer ManaPaid.source-affector
+        // protocol: UserActionTaken.activate-mana TappedUntappedPermanent.mana-ability-affector
+        session(
+            "Treasure activation precedes discard and its mana pays for Tormenting Voice",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Tormenting Voice;Plains;Plains
+                humanbattlefield=T:c_a_treasure_sac;T:c_a_treasure_sac
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val sources = human.getZone(ZoneType.Battlefield).cards.map { human.battlefield.iid(it) }
+            sources.size shouldBe 2
+            val offered = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Cast }
+            val offeredProducers = offered.autoTapSolution.autoTapActionsList.associate { it.instanceId to it.abilityGrpId }
+            offeredProducers.keys shouldContainExactlyInAnyOrder sources
+
+            val before = after { castSpellByName("Tormenting Voice").shouldBeTrue() }.messages
+            val discard = before.single { it.hasSelectNReq() }.selectNReq
+            val after = after { respondToSelectN(listOf(discard.idsList.first())) }.messages
+            val rows = before.allAnnotations()
+            val created = before.annotationsOfType(AnnotationType.AbilityInstanceCreated)
+            val tapped = before.annotationsOfType(AnnotationType.TappedUntappedPermanent)
+            val activated =
+                before
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .filter { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number }
+            val deleted = before.annotationsOfType(AnnotationType.AbilityInstanceDeleted)
+            val sacrifices =
+                before
+                    .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
+                    .filter { it.detailString("category") == "Sacrifice" }
+            val cast =
+                after
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .single { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Cast.number }
+            val stackTransfer =
+                (before + after)
+                    .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
+                    .single { it.detailString("category") == "CastSpell" }
+            val payments = after.annotationsOfType(AnnotationType.ManaPaid)
+            val tokenDeletions = before.annotationsOfType(AnnotationType.TokenDeleted)
+
+            passUntilResolved()
+            assertSoftly {
+                created.map { it.affectorId } shouldContainExactlyInAnyOrder sources
+                tapped.flatMap { it.affectedIdsList } shouldContainExactlyInAnyOrder sources
+                activated.map { it.affectedIdsList } shouldContainExactlyInAnyOrder created.map { it.affectedIdsList }
+                deleted.map { it.affectorId } shouldContainExactlyInAnyOrder sources
+                deleted.map { it.affectedIdsList } shouldContainExactlyInAnyOrder created.map { it.affectedIdsList }
+                sacrifices.size shouldBe 2
+                tokenDeletions.map { it.affectedIdsList } shouldContainExactlyInAnyOrder sacrifices.map { it.affectedIdsList }
+                before.annotationsOfType(AnnotationType.ManaPaid).shouldBeEmpty()
+                after.annotationsOfType(AnnotationType.TokenDeleted).shouldBeEmpty()
+                after.annotationsOfType(AnnotationType.AbilityInstanceCreated).shouldBeEmpty()
+                after.annotationsOfType(AnnotationType.TappedUntappedPermanent).shouldBeEmpty()
+                after.annotationsOfType(AnnotationType.AbilityInstanceDeleted).shouldBeEmpty()
+                after
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .filter { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number }
+                    .shouldBeEmpty()
+                payments.map { it.affectorId } shouldContainExactlyInAnyOrder sources
+                cast.affectedIdsList shouldBe stackTransfer.affectedIdsList
+                payments.map { it.affectedIdsList } shouldBe List(2) { stackTransfer.affectedIdsList }
+                human.getZone(ZoneType.Battlefield).cards.shouldBeEmpty()
+                human.getZone(ZoneType.Hand).cards.size shouldBe 3
+                human
+                    .getZone(ZoneType.Graveyard)
+                    .cards
+                    .map { it.name }
+                    .sorted() shouldBe listOf("Plains", "Tormenting Voice")
+            }
+
+            for (creation in created) {
+                val ability = creation.affectedIdsList
+                val tap = tapped.single { it.affectorId == ability.single() }
+                val activation = activated.single { it.affectedIdsList == ability }
+                val grpId = activation.detailInt(DetailKeys.ABILITY_GRP_ID)
+                val reallocation =
+                    rows.single {
+                        AnnotationType.ObjectIdChanged in it.typeList && it.detailInt("orig_id") == creation.affectorId
+                    }
+                val transfer = sacrifices.single { it.affectedIdsList == listOf(reallocation.detailInt("new_id")) }
+                val deletion = deleted.single { it.affectedIdsList == ability }
+                val tokenDeletion = tokenDeletions.single { it.affectedIdsList == transfer.affectedIdsList }
+                val departedIds = listOf(creation.affectorId, reallocation.detailInt("new_id"))
+
+                assertSoftly {
+                    grpId shouldNotBe 0
+                    grpId shouldBe offeredProducers.getValue(creation.affectorId)
+                    rows.indexOf(creation) shouldBeLessThan rows.indexOf(tap)
+                    rows.indexOf(tap) shouldBeLessThan rows.indexOf(activation)
+                    rows.indexOf(activation) shouldBeLessThan rows.indexOf(reallocation)
+                    rows.indexOf(reallocation) shouldBeLessThan rows.indexOf(transfer)
+                    rows.indexOf(transfer) shouldBeLessThan rows.indexOf(deletion)
+                    rows.indexOf(activation) shouldBeLessThan rows.indexOf(tokenDeletion)
+                    after
+                        .filter { it.hasGameStateMessage() }
+                        .flatMap { it.gameStateMessage.gameObjectsList }
+                        .filter { it.instanceId in departedIds }
+                        .shouldBeEmpty()
+                }
+            }
+        }
+
+        session(
+            "cancelled discard leaves sacrificed mana available for another spell without another activation",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Tormenting Voice;Mind Stone;Plains
+                humanbattlefield=T:c_a_treasure_sac;T:c_a_treasure_sac
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val sources = human.getZone(ZoneType.Battlefield).cards.map { human.battlefield.iid(it) }
+            val before = after { castSpellByName("Tormenting Voice").shouldBeTrue() }.messages
+            before.annotationsOfType(AnnotationType.AbilityInstanceCreated).map { it.affectorId } shouldContainExactlyInAnyOrder sources
+            val pending = checkNotNull(bridge.cutCoordinator.cardSelect.current())
+            val cancelled =
+                after {
+                    bridge.cutCoordinator.acceptSettled(selectNResp(emptyList()), pending.gameStateId).shouldBeTrue()
+                    bridge.awaitPriority()
+                    drainSink()
+                }.messages
+            assertSoftly {
+                cancelled.annotationsOfType(AnnotationType.ManaPaid).shouldBeEmpty()
+                cancelled.annotationsOfType(AnnotationType.AbilityInstanceDeleted).shouldBeEmpty()
+                human.getZone(ZoneType.Graveyard).cards.shouldBeEmpty()
+                human.hand.card("Tormenting Voice")
+                human.manaPool.totalMana() shouldBe 2
+            }
+
+            val retry =
+                after {
+                    castSpellByName("Mind Stone").shouldBeTrue()
+                    passUntilResolved()
+                }.messages
+            val cast =
+                retry
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .single { it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Cast.number }
+            val payments = retry.annotationsOfType(AnnotationType.ManaPaid)
+            assertSoftly {
+                payments.map { it.affectorId } shouldContainExactlyInAnyOrder sources
+                payments.map { it.affectedIdsList } shouldBe List(2) { cast.affectedIdsList }
+                retry.annotationsOfType(AnnotationType.AbilityInstanceCreated).shouldBeEmpty()
+                retry.annotationsOfType(AnnotationType.AbilityInstanceDeleted).shouldBeEmpty()
+                retry.annotationsOfType(AnnotationType.TappedUntappedPermanent).shouldBeEmpty()
+                human.battlefield.card("Mind Stone")
+                human.manaPool.totalMana() shouldBe 0
             }
         }
 

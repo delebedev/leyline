@@ -1,6 +1,7 @@
 package leyline.game.annotations
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.game.codes.CounterTypes
 import leyline.game.data.KeywordAbilityIds
@@ -74,7 +75,16 @@ class AnnotationContext(
         }
 
     internal fun sacrificeManaBracket(transfer: AppliedTransfer): TransferAnnotations.SacrificeManaBracket? {
-        val claim = sacrificeManaPlan.byOriginalInstanceId[transfer.origId] ?: return null
+        val claim = sacrificeManaPlan.byOriginalInstanceId[transfer.origId]
+        if (claim == null) {
+            val activation = sacrificeManaPlan.productionBeforePaymentByOriginalInstanceId[transfer.origId] ?: return null
+            return TransferAnnotations.SacrificeManaBracket(
+                abilityIid = frameIds.manaAbilityIid(activation.cardId),
+                seatId = activation.seatId,
+                abilityGrpIds = listOf(GrpId(activation.abilityGrpId)),
+                tapsSource = checkNotNull(activation.sacrificeTapsSource),
+            )
+        }
         val source = checkNotNull(transfer.forgeCardId)
         val cast = events[claim.castEventIndex] as GameEvent.SpellCast
         val consumerIid =
@@ -86,11 +96,11 @@ class AnnotationContext(
                     MechanicSourceProjection.paymentAbilityGrpId(unit) { fid -> MechanicSourceProjection.manaAbilityGrpId(snap, fid) }
                 }.distinct()
         return TransferAnnotations.SacrificeManaBracket(
-            abilityIid = frameIds.cardIid(FrameIdResolver.manaAbilityForgeId(source)),
-            consumerIid = consumerIid,
+            abilityIid = frameIds.manaAbilityIid(source),
             seatId = cast.seatId,
-            units = units,
             abilityGrpIds = abilityGrpIds,
+            tapsSource = units.any { it.value.tapsSource },
+            payment = TransferAnnotations.SacrificeManaPayment(consumerIid, units),
         )
     }
 

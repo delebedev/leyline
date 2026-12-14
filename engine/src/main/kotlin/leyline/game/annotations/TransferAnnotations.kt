@@ -229,10 +229,15 @@ object TransferAnnotations {
 
     internal data class SacrificeManaBracket(
         val abilityIid: InstanceId,
-        val consumerIid: InstanceId,
         val seatId: SeatId,
-        val units: List<IndexedValue<GameEvent.ManaPayment>>,
         val abilityGrpIds: List<GrpId>,
+        val tapsSource: Boolean,
+        val payment: SacrificeManaPayment? = null,
+    )
+
+    internal data class SacrificeManaPayment(
+        val consumerIid: InstanceId,
+        val units: List<IndexedValue<GameEvent.ManaPayment>>,
     )
 
     private fun emitManaSacrificeBracket(
@@ -242,13 +247,22 @@ object TransferAnnotations {
     ) {
         val origId = InstanceId(transfer.origId)
         val newId = InstanceId(transfer.newId)
-        emitManaTap(annotations, bracket.abilityIid, origId, transfer.srcZoneId, bracket.units.any { it.value.tapsSource })
+
+        fun emitActivation() {
+            for (abilityGrpId in bracket.abilityGrpIds) {
+                annotations.add(
+                    AnnotationBuilder.userActionTaken(bracket.abilityIid, bracket.seatId, ActionType.ActivateMana, abilityGrpId),
+                )
+            }
+        }
+        emitManaTap(annotations, bracket.abilityIid, origId, transfer.srcZoneId, bracket.tapsSource)
+        if (bracket.payment == null) emitActivation()
         if (origId != newId) annotations.add(AnnotationBuilder.objectIdChanged(origId, newId))
         annotations.add(AnnotationBuilder.zoneTransfer(newId, transfer.srcZoneId, transfer.destZoneId, transfer.category.label))
-        for (abilityGrpId in bracket.abilityGrpIds) {
-            annotations.add(AnnotationBuilder.userActionTaken(bracket.abilityIid, bracket.seatId, ActionType.ActivateMana, abilityGrpId))
+        if (bracket.payment != null) {
+            emitActivation()
+            for (unit in bracket.payment.units) annotations.add(paidMana(unit, bracket.payment.consumerIid, origId))
         }
-        for (unit in bracket.units) annotations.add(paidMana(unit, bracket.consumerIid, origId))
         annotations.add(AnnotationBuilder.abilityInstanceDeleted(bracket.abilityIid, origId))
     }
 
@@ -324,10 +338,10 @@ object TransferAnnotations {
         // is created, tapped and deleted once, with one ManaPaid per mana inside it.
         val bySource = payments.groupBy { it.value.sourceCardId }
         for ((sourceCardId, sourcePayments) in bySource) {
-            val landIid = idResolver(sourceCardId)
-            // Mana with an earlier activation bracket only adds its ManaPaid.
+            // A payment from a departed producer already carries its original identity.
+            val landIid by lazy(LazyThreadSafetyMode.NONE) { idResolver(sourceCardId) }
             val activatedNow = sourcePayments.filterNot { it.value.fromPool }
-            val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(sourceCardId))
+            val manaAbilityIid by lazy(LazyThreadSafetyMode.NONE) { idResolver(FrameIdResolver.manaAbilityForgeId(sourceCardId)) }
             if (activatedNow.isNotEmpty()) {
                 emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, activatedNow.any { it.value.tapsSource })
                 // A source paying through more than one of its mana abilities names each of them.

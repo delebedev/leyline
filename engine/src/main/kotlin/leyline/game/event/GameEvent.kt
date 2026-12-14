@@ -442,6 +442,8 @@ sealed interface GameEvent {
         val floated: Boolean = false,
         val abilityGrpId: Int = 0,
         val paymentConsumer: ManaPaymentConsumer? = null,
+        /** Cost of a self-sacrificing producer whose units can outlive the current frame. */
+        val sacrificeTapsSource: Boolean? = null,
     ) : GameEvent
 
     /** Root action whose cost was open when a mana ability produced mana. */

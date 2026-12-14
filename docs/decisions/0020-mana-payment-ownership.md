@@ -17,7 +17,8 @@ A Treasure can disappear while paying for one spell and still have mana
 left for a second. The sacrifice transfer and the cast both have evidence
 of the first payment. Emitting the full sequence from both duplicates the
 activation. Reconstructing production from the second cast can activate a
-source that has already left play.
+source that has already left play. An additional-cost prompt can split the
+sacrifice and its payment across frames even for the first spell.
 
 ## Decision
 
@@ -31,26 +32,32 @@ Before    sacrifice -> activation and payment
 After     Forge events -> assign units to one producer per payment
                             +-> sacrifice sequence owns claimed units
                             +-> cast owns remaining units
-          later spend  -> report use of pooled units
+          prompt      -> publish activation with sacrifice
+          later spend -> report use of units from the original source
 ```
 
 1. Match a self-sacrifice to a producing activation and its consuming cast
    by source lifetime, consumer card and root ability. Assign the matching
-   payment positions to the sacrifice. Leave ambiguous pairs unclaimed.
+   payment positions to the sacrifice when both events are in one frame.
+   If the sacrifice is projected first, publish and retire the activation
+   in the sacrifice frame. The frame that spends its mana emits only the
+   payment rows for those units.
 2. Derive a tap from the producing ability's cost. A triggered producer can
    add mana as a different permanent taps.
-3. For spell and companion payments, remember the Forge mana objects still
-   in the pool from a reported batch and the source instance when known.
-   Use reference identity to recognize a later spend. Preserve multiplicity
-   by payment position because several units can share a reference.
-   A fresh activation after untap produces a fresh batch.
+3. For spell and companion payments, retain the Forge mana objects from a
+   reported batch and the source instance when known. At each frame boundary
+   keep only units still in a pool or an open payment. Use reference identity
+   to recognize a later spend. Preserve multiplicity by payment position
+   because several units can share a reference. If Forge returns units from a
+   cancelled payment to a pool, their producer identity stays with them.
+   A fresh activation produces a fresh batch.
 
 ## Consequences and alternatives
 
 Deduplicating final rows by source would suppress a genuine second activation.
 Counting mana by color would merge unrelated producers. Replaying a payment
 plan would duplicate Forge's rules. Instead, the event collector keeps
-short-lived references and checks pool membership when updating them.
+short-lived references bounded by the lifetime of the mana.
 A change to Forge's object reuse or conversion behavior needs a new check
 at that boundary. Manual payments split across prompts remain separate.
 
@@ -58,5 +65,6 @@ at that boundary. Manual payments split across prompts remain separate.
 
 `SacrificeManaPlanTest` and `TreasureTokenTest` cover split ownership and
 later spending. `AutomaticManaPaymentTest` checks real and triggered taps
-and fresh production. `CompanionSessionTest` exercises residual mana in
+and fresh production, plus sacrifice before a discard prompt and reuse after
+a cancelled cast. `CompanionSessionTest` exercises residual mana in
 both directions between spells and companions.

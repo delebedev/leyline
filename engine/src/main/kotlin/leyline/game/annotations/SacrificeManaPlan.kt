@@ -11,6 +11,7 @@ internal data class SacrificeManaClaim(
 /** Assigns cast payment units to the self-sacrificing activation that produced them. */
 internal class SacrificeManaPlan private constructor(
     val byOriginalInstanceId: Map<Int, SacrificeManaClaim>,
+    val productionBeforePaymentByOriginalInstanceId: Map<Int, GameEvent.ManaAbilityActivated>,
 ) {
     val claimedUnitsByCastEvent: Map<Int, Set<Int>> =
         byOriginalInstanceId.values
@@ -23,44 +24,55 @@ internal class SacrificeManaPlan private constructor(
             events: List<GameEvent>,
         ): SacrificeManaPlan {
             val sacrifices = transfers.filter { it.category == TransferCategory.Sacrifice && it.forgeCardId != null }
-            if (sacrifices.isEmpty()) return SacrificeManaPlan(emptyMap())
+            if (sacrifices.isEmpty()) return SacrificeManaPlan(emptyMap(), emptyMap())
             val sacrificesBySource =
                 events
                     .withIndex()
                     .mapNotNull { (index, event) -> (event as? GameEvent.CardSacrificed)?.let { IndexedValue(index, it) } }
                     .groupBy { it.value.cardId }
-            return SacrificeManaPlan(
-                buildMap {
-                    for ((source, sourceTransfers) in sacrifices.groupBy { it.forgeCardId }) {
-                        val sourceEvents = sacrificesBySource[source].orEmpty()
-                        // Collapsed snapshots can hide a transfer. Pair only unambiguous source lifetimes.
-                        if (sourceTransfers.size != sourceEvents.size) continue
-                        for ((ordinal, transfer) in sourceTransfers.withIndex()) {
-                            val nextSacrifice = sourceEvents.getOrNull(ordinal + 1)?.index ?: events.size
-                            val claim = claim(sourceEvents[ordinal], nextSacrifice, events)
-                            if (claim != null) put(transfer.origId, claim)
-                        }
+            val claims = mutableMapOf<Int, SacrificeManaClaim>()
+            val productionBeforePayment = mutableMapOf<Int, GameEvent.ManaAbilityActivated>()
+            for ((source, sourceTransfers) in sacrifices.groupBy { it.forgeCardId }) {
+                val sourceEvents = sacrificesBySource[source].orEmpty()
+                // Collapsed snapshots can hide a transfer. Pair only unambiguous source lifetimes.
+                if (sourceTransfers.size != sourceEvents.size) continue
+                for ((ordinal, transfer) in sourceTransfers.withIndex()) {
+                    val sacrifice = sourceEvents[ordinal]
+                    val end = sourceEvents.getOrNull(ordinal + 1)?.index ?: events.size
+                    val activation = activationAfter(sacrifice, end, events) ?: continue
+                    val claim = claim(activation, end, events)
+                    if (claim != null) {
+                        claims[transfer.origId] = claim
+                    } else if (activation.value.sacrificeTapsSource != null) {
+                        productionBeforePayment[transfer.origId] = activation.value
                     }
-                },
-            )
+                }
+            }
+            return SacrificeManaPlan(claims, productionBeforePayment)
         }
 
-        private fun claim(
+        private fun activationAfter(
             sacrifice: IndexedValue<GameEvent.CardSacrificed>,
             nextSacrifice: Int,
             events: List<GameEvent>,
-        ): SacrificeManaClaim? {
+        ): IndexedValue<GameEvent.ManaAbilityActivated>? {
             val source = sacrifice.value.cardId
             if (sacrifice.value.sourceCardId != source || !sacrifice.value.costPayment) return null
-            val activationIndex =
-                (sacrifice.index + 1 until nextSacrifice).firstOrNull { index ->
-                    val event = events[index]
-                    event is GameEvent.ManaAbilityActivated && event.cardId == source
-                } ?: return null
-            val activation = events[activationIndex] as GameEvent.ManaAbilityActivated
-            val consumer = activation.paymentConsumer ?: return null
+            return (sacrifice.index + 1 until nextSacrifice).firstNotNullOfOrNull { index ->
+                val event = events[index] as? GameEvent.ManaAbilityActivated
+                event?.takeIf { it.cardId == source }?.let { IndexedValue(index, it) }
+            }
+        }
+
+        private fun claim(
+            activation: IndexedValue<GameEvent.ManaAbilityActivated>,
+            nextSacrifice: Int,
+            events: List<GameEvent>,
+        ): SacrificeManaClaim? {
+            val source = activation.value.cardId
+            val consumer = activation.value.paymentConsumer ?: return null
             val castIndex =
-                (activationIndex + 1 until nextSacrifice).firstOrNull { index ->
+                (activation.index + 1 until nextSacrifice).firstOrNull { index ->
                     val event = events[index]
                     event is GameEvent.SpellCast &&
                         !event.isTrigger &&

@@ -586,6 +586,15 @@ grouped by family, then by entity.
     An activation that floats mana by sacrificing its source (a Treasure) reports no
     `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`
+- **`diverges`** — [Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket) and [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), spell payment across an additional-cost prompt
+  - Contract: activation follows the cost's state changes, and `ManaPaid`
+    for a spell precedes the producer's `AbilityInstanceDeleted`.
+  - Leyline: when paying for a spell sacrifices the source before an
+    additional-cost prompt, `UserActionTaken` precedes the sacrifice transfer
+    and the ability is deleted in the same frame. The later payment frame
+    names the original source instance and the spell's stack instance in
+    `ManaPaid`. A same-frame cast still places `ManaPaid` inside the bracket.
+  - Owner: `GameEventCollector`, `SacrificeManaPlan`, `TransferAnnotations`
 
 #### Cast
 
