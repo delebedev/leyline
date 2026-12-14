@@ -63,6 +63,43 @@ class AutomaticManaPaymentTest :
             }
         }
 
+        // protocol: TappedUntappedPermanent.agrees-with-object TappedUntappedPermanent.mana-ability-affector
+        session(
+            "Loam Dryad taps Badgermole Cub for mana and both creatures pay for Grizzly Bears",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Grizzly Bears
+                humanbattlefield=Loam Dryad;Badgermole Cub
+                humanlibrary=Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val dryadIid = human.battlefield.iid("Loam Dryad")
+            val cubIid = human.battlefield.iid("Badgermole Cub")
+            val messages =
+                after {
+                    castSpellByName("Grizzly Bears").shouldBeTrue()
+                    passUntilResolved()
+                }.messages
+            val payments = messages.annotationsOfType(AnnotationType.ManaPaid)
+            val taps = messages.annotationsOfType(AnnotationType.TappedUntappedPermanent)
+            val dryadAbility = messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { it.affectorId == dryadIid }
+            assertSoftly {
+                human.battlefield.card("Grizzly Bears")
+                human.battlefield.card("Loam Dryad").isTapped shouldBe true
+                human.battlefield.card("Badgermole Cub").isTapped shouldBe true
+                payments.map { it.affectorId } shouldContainExactlyInAnyOrder listOf(dryadIid, cubIid)
+                taps.map { it.affectedIdsList.single() } shouldContainExactlyInAnyOrder listOf(dryadIid, cubIid)
+                taps.map { it.detailInt("tapped") } shouldBe listOf(1, 1)
+                taps.single { dryadIid in it.affectedIdsList }.affectorId shouldBe dryadAbility.affectedIdsList.single()
+            }
+        }
+
         session(
             "mana from The First Eruption's second chapter is spent without tapping the Saga",
             puzzle =

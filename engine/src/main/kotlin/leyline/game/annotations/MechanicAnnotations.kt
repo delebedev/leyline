@@ -87,7 +87,7 @@ object MechanicAnnotations {
     @Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
     fun mechanicAnnotations(
         events: List<GameEvent>,
-        manaPaidForgeCardIds: Set<ForgeCardId> = emptySet(),
+        bracketTapForgeCardIds: Set<ForgeCardId> = emptySet(),
         preEmittedTapEventIndices: Set<Int> = emptySet(),
         idResolver: (ForgeCardId) -> InstanceId,
         effectIdAllocator: () -> EffectId = { EffectId(0) },
@@ -245,8 +245,8 @@ object MechanicAnnotations {
                 }
                 is GameEvent.CardTapped -> {
                     if (eventIndex in preEmittedTapEventIndices) continue
-                    if (ev.cardId in manaPaidForgeCardIds) {
-                        log.debug("mechanic: skipping tapped for mana-paid land forgeId={}", ev.cardId)
+                    if (ev.tapped && ev.cardId in bracketTapForgeCardIds) {
+                        log.debug("mechanic: bracket owns tap for forgeId={}", ev.cardId)
                     } else {
                         val instanceId = idResolver(ev.cardId)
                         annotations.add(

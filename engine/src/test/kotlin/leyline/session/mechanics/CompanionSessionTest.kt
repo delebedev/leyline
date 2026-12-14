@@ -3,6 +3,7 @@ package leyline.session.mechanics
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeLessThan
@@ -15,6 +16,8 @@ import leyline.game.state.EffectProjectionFacts
 import leyline.game.state.GameBridge
 import leyline.testkit.SessionTest
 import leyline.testkit.StateMapperShell
+import leyline.testkit.after
+import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -127,6 +130,26 @@ class CompanionSessionTest :
                 bridge
                     .projectionStateSnapshot()
                     .revealProxies.entries.size shouldBe 0
+            }
+        }
+
+        // protocol: TappedUntappedPermanent.agrees-with-object
+        session(
+            "companion payment reports each real tap even when an assisting creature produces bonus mana",
+            puzzle = COMPANION_PUZZLE.replace("Plains;Plains;Plains;Plains;Plains;Plains", "Loam Dryad;Badgermole Cub;Forest"),
+        ) {
+            val action = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Special_add3 }
+            val dryadIid = human.battlefield.iid("Loam Dryad")
+            val cubIid = human.battlefield.iid("Badgermole Cub")
+            val forestIid = human.battlefield.iid("Forest")
+            val messages = after { submitAction(action) }.messages
+            val payments = messages.annotationsOfType(AnnotationType.ManaPaid)
+            val taps = messages.annotationsOfType(AnnotationType.TappedUntappedPermanent)
+            assertSoftly {
+                human.hand.card("Lurrus of the Dream-Den")
+                human.battlefield.card("Badgermole Cub").isTapped shouldBe true
+                payments.map { it.affectorId } shouldContainExactlyInAnyOrder listOf(dryadIid, cubIid, forestIid)
+                taps.map { it.affectedIdsList.single() } shouldContainExactlyInAnyOrder listOf(dryadIid, cubIid, forestIid)
             }
         }
 
