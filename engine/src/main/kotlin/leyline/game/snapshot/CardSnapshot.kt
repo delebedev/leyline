@@ -172,6 +172,8 @@ data class CardSnapshot(
     val isSuspected: Boolean = false,
     /** True when a Case permanent is solved. Drives DesignationType=15. */
     val isSolved: Boolean = false,
+    /** Forge's level for a face-up battlefield Class. */
+    val classLevel: Int? = null,
     /**
      * True when the card is currently in Exile with the foretold state.
      * Drives the Foretell FaceDown and SuppressedPowerAndToughness annotations. Foretell

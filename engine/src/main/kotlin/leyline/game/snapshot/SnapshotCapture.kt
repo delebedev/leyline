@@ -763,6 +763,7 @@ object SnapshotCapture {
             isSaddled = onBf && card.isSaddled,
             isSuspected = onBf && card.isSuspected,
             isSolved = onBf && card.isSolved,
+            classLevel = if (onBf && !card.isFaceDown && card.isClassCard) card.classLevel else null,
             isForetold = Foretell.isForetold(card),
             isFaceDownInExile = isFaceDownInExile,
             faceDownKind = FaceDown.kind(card),

@@ -1,0 +1,17 @@
+[metadata]
+Name:Druid Class Levels
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Advance Druid Class to level 3 and animate an untapped Forest for lethal.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=8
+
+humanhand=Naturalize
+humanbattlefield=Druid Class;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+humanlibrary=Forest;Forest;Forest
+ailibrary=Island;Island;Island

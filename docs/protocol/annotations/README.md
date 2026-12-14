@@ -175,7 +175,7 @@ the type's page. Types without a page are described only by their row.
 | `CounterAdded` | transient | `counter_type`, `transaction_amount` | Counters were added; `transaction_amount` is the change and `Counter` carries the result. |
 | `CounterRemoved` | transient | `counter_type`, `transaction_amount` | Counters were removed; `transaction_amount` is the change and `Counter` carries the result. |
 | `AbilityExhausted` | persistent | `UniqueAbilityId`, `UsesRemaining`, `AbilityGrpId` | An activated ability with limited uses, and how many remain. |
-| `ClassLevel` | persistent | `Level` | The current level of a Class. |
+| [ClassLevel](ClassLevel.md) | persistent | `Level` | The current level of a Class. |
 | `CrewedThisTurn` | persistent | none | A Vehicle crewed this turn, related to the creatures that crewed it. |
 | `SaddledThisTurn` | persistent | none | A Mount saddled this turn, related to the creatures that saddled it. |
 | `GamewideHistoryCount` | not established | not established | A game-wide count tracked for a player and the ability that uses it. |
