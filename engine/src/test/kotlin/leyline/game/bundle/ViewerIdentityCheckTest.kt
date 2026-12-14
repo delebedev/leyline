@@ -366,12 +366,15 @@ class ViewerIdentityCheckTest :
             }
         }
 
+        fun hiddenFaceMessage(face: GameObjectInfo = adventure) =
+            "seat 1 received grpId ${face.grpId} for object 202 in hidden zone ${face.zoneId} of seat 2 that no request to it names"
+
         test("search authority requires the parent in itemsToSearch for the receiving seat") {
             val state = gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201)))
             val otherCard = opponentLibraryCard.toBuilder().setInstanceId(203).build()
 
             fun expectAdventureReport(batch: List<GREToClientMessage>) {
-                violations(batch).single { "object 202" in it } shouldContain "no request to it names"
+                violations(batch).single { "object 202" in it } shouldBe hiddenFaceMessage()
             }
 
             assertSoftly {
@@ -395,7 +398,7 @@ class ViewerIdentityCheckTest :
 
             fun expectOnlyAdventureReport(objects: List<GameObjectInfo>) {
                 violations(listOf(gsm(1, objects, zones = listOf(library(201, 203))), searchReq(201, 203)))
-                    .single() shouldContain "object 202"
+                    .single() shouldBe hiddenFaceMessage()
             }
 
             assertSoftly {
@@ -408,7 +411,7 @@ class ViewerIdentityCheckTest :
                         gsm(2, listOf(adventure)),
                         searchReq(201, gsId = 2),
                     ),
-                ).single() shouldContain "object 202"
+                ).single() shouldBe hiddenFaceMessage()
             }
         }
 
@@ -425,7 +428,7 @@ class ViewerIdentityCheckTest :
             for ((label, malformed) in mismatches) {
                 withClue(label) {
                     violations(listOf(gsm(1, listOf(opponentLibraryCard, malformed), zones = listOf(library(201))), searchReq(201)))
-                        .single() shouldContain "object 202"
+                        .single() shouldBe hiddenFaceMessage(malformed)
                 }
             }
         }
@@ -435,7 +438,7 @@ class ViewerIdentityCheckTest :
             val state = gsm(1, listOf(opponentLibraryCard, wrongFace), zones = listOf(library(201)))
             val otherFaceCatalog = catalog(parentData, adventureData, adventureData.copy(grpId = wrongFace.grpId))
 
-            violations(listOf(state, searchReq(201)), cardRepository = otherFaceCatalog).single() shouldContain "object 202"
+            violations(listOf(state, searchReq(201)), cardRepository = otherFaceCatalog).single() shouldBe hiddenFaceMessage(wrongFace)
         }
 
         test("a search companion needs a known and unique Adventure link in the catalog") {
@@ -448,11 +451,11 @@ class ViewerIdentityCheckTest :
             defaultChecker.processAll(batch)
 
             assertSoftly {
-                defaultChecker.violations.single().message shouldContain "object 202"
-                violations(batch, cardRepository = catalog(adventureData)).single() shouldContain "object 202"
-                violations(batch, cardRepository = catalog(parentData)).single() shouldContain "object 202"
-                violations(batch, cardRepository = catalog(multipleLinks, adventureData)).single() shouldContain "object 202"
-                violations(batch, cardRepository = catalog(multipleLinks, adventureData, otherFace)).single() shouldContain "object 202"
+                defaultChecker.violations.single().message shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(adventureData)).single() shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(parentData)).single() shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(multipleLinks, adventureData)).single() shouldBe hiddenFaceMessage()
+                violations(batch, cardRepository = catalog(multipleLinks, adventureData, otherFace)).single() shouldBe hiddenFaceMessage()
             }
         }
 
@@ -466,7 +469,7 @@ class ViewerIdentityCheckTest :
 
             val found = checker.violations.single()
             found.gsId shouldBe 2
-            found.message shouldContain "object 202"
+            found.message shouldBe hiddenFaceMessage()
         }
 
         test("an Adventure listed in any zone cannot inherit its parent's search disclosure") {
@@ -479,14 +482,14 @@ class ViewerIdentityCheckTest :
             assertSoftly {
                 violations(
                     listOf(gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library(201, 202))), searchReq(201)),
-                ).single() shouldContain "object 202"
+                ).single() shouldBe hiddenFaceMessage()
                 violations(
                     listOf(gsm(1, zones = listOf(library(201), otherZone))),
                     listOf(gsm(2, listOf(opponentLibraryCard, adventure)), searchReq(201, gsId = 2)),
-                ).single() shouldContain "object 202"
+                ).single() shouldBe hiddenFaceMessage()
                 violations(
                     listOf(gsm(1, listOf(opponentLibraryCard, adventure), zones = listOf(library())), searchReq(201)),
-                ).single() shouldContain "object 202"
+                ).single() shouldBe hiddenFaceMessage()
             }
         }
 
