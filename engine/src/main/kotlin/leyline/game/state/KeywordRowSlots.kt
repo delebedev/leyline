@@ -1,16 +1,18 @@
 package leyline.game.state
 
+import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import leyline.game.data.normalizedKeyword
 
 /** Binds intrinsic keyword declarations to the catalog rows that hold them. */
 internal object KeywordRowSlots {
     /**
-     * Catalog row index for each bound declaration: by keyword definition first, then by unclaimed position. The
+     * Catalog row index for each declaration: by keyword definition first, then by unclaimed position. The
      * positional pass skips a row whose [categories] entry is a different kind than the keyword's abilities, such
      * as a printed trigger row in front of Cycling.
      */
     fun bind(
+        declarations: List<String>,
         bindings: Map<Int, KeywordInterface>,
         abilityIds: List<Pair<Int, Int>>,
         rowKeywords: (Int) -> Set<String>,
@@ -18,11 +20,15 @@ internal object KeywordRowSlots {
     ): Map<Int, Int> {
         val named = abilityIds.map { rowKeywords(it.first) }
         val slots = mutableMapOf<Int, Int>()
-        for ((declaration, keyword) in bindings.toSortedMap()) {
-            val name = normalizedKeyword(keyword.keyword.toString())
-            abilityIds.indices
-                .firstOrNull { it !in slots.values && name in named[it] }
-                ?.let { slots[declaration] = it }
+        // Removing a keyword cannot move its catalog row onto a surviving printed ability.
+        if (named.any { it.isNotEmpty() }) {
+            for ((declaration, text) in declarations.withIndex()) {
+                val keyword = bindings[declaration] ?: Keyword.getInstance(text)
+                val name = normalizedKeyword(keyword.keyword.toString())
+                abilityIds.indices
+                    .firstOrNull { it !in slots.values && name in named[it] }
+                    ?.let { slots[declaration] = it }
+            }
         }
         for (declaration in bindings.keys.sorted()) {
             if (declaration in slots || declaration in slots.values || named[declaration].isNotEmpty()) continue

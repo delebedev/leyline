@@ -24,7 +24,8 @@ class EmrakulTurnControlTest :
     SessionTest({
         session(
             "the controlling player sees and plays the controlled player's hand until control ends",
-            puzzle = PUZZLE,
+            // Keep a response available so that the client gets priority on the extra turn.
+            puzzle = PUZZLE.replace("humanhand=Emrakul, the Promised End", "humanhand=Emrakul, the Promised End;Gut Shot"),
         ) {
             val bearsIid = ai.hand.iid("Grizzly Bears")
             val mountainIid = ai.hand.iid("Mountain")
@@ -49,6 +50,7 @@ class EmrakulTurnControlTest :
             val seenAtRequest =
                 ClientAccumulator().apply { processAll(allMessages.takeWhile { it !== firstControlledRequest }) }.objects
             assertSoftly {
+                turn() shouldBe 2
                 seenAtRequest[bearsIid].shouldNotBeNull().grpId shouldNotBe 0
                 seenAtRequest[mountainIid].shouldNotBeNull().grpId shouldNotBe 0
                 seenAtRequest[unplayedIid].shouldNotBeNull().grpId shouldNotBe 0
@@ -76,10 +78,12 @@ class EmrakulTurnControlTest :
             }
 
             // Extra turn: control has ended, so the hand is hidden and nothing of the opponent's is offered.
-            passUntil(maxPasses = 60) { turn() == 3 && phase() == "MAIN1" }.shouldBeTrue()
+            passUntil(maxPasses = 60) { turn() == 3 && offeredDuringTurn(3).contains(human.hand.iid("Gut Shot")) }.shouldBeTrue()
             val handNow = ai.getZone(ForgeZoneType.Hand).cards.map { bridge.instanceId(it) }
             val seenAfter = ClientAccumulator().apply { processAll(allMessages) }.objects
             assertSoftly {
+                turn() shouldBe 3
+                offeredDuringTurn(3) shouldContainAll listOf(human.hand.iid("Gut Shot"))
                 ai.hand.iid("Colossal Dreadmaw") shouldBe unplayedIid
                 seenAfter[unplayedIid].shouldNotBeNull().grpId shouldBe 0
                 offeredDuringTurn(3) shouldNotContainAnyOf handNow

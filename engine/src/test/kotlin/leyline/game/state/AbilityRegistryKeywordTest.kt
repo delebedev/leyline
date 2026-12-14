@@ -111,7 +111,11 @@ class AbilityRegistryKeywordTest :
                         ),
                     )
                 val card = Card.fromPaperCard(PaperCard(rules, "TST", CardRarity.Common), board.human)
-                val equip = card.keywords.single { it.keyword == Keyword.EQUIP }.abilities.single()
+                val equip =
+                    card.keywords
+                        .single { it.keyword == Keyword.EQUIP }
+                        .abilities
+                        .single()
                 val draw = card.spellAbilities.single { it.api == ApiType.Draw }
                 val rows = listOf(EQUIP_ROW to 1, ACTIVATED_ROW to 1)
                 val data = catalogCard(EQUIPMENT_GRP_ID, if (equipFirst) rows else rows.reversed())
@@ -121,6 +125,13 @@ class AbilityRegistryKeywordTest :
                     identities.map { it.abilityGrpId } shouldBe listOf(EQUIP_ROW, ACTIVATED_ROW)
                     identities.map { it.uniqueAbilityId } shouldBe if (equipFirst) listOf(50, 51) else listOf(51, 50)
                 }
+
+                card.removeIntrinsicKeyword(Keyword.EQUIP)
+                val remaining = AbilityRegistry.build(card, data, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
+                remaining.forSpellAbility(draw) shouldBe ACTIVATED_ROW
+                val legacy = data.copy(abilityKinds = emptyList())
+                val rebuilt = AbilityRegistry.build(card, legacy, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
+                rebuilt.forSpellAbility(draw) shouldBe ACTIVATED_ROW
             }
         }
 
@@ -139,7 +150,11 @@ class AbilityRegistryKeywordTest :
                 )
             val card = Card.fromPaperCard(PaperCard(rules, "TST", CardRarity.Common), board.human)
             val mana = card.manaAbilities.single { it.manaPart == null }
-            val equip = card.keywords.single { it.keyword == Keyword.EQUIP }.abilities.single()
+            val equip =
+                card.keywords
+                    .single { it.keyword == Keyword.EQUIP }
+                    .abilities
+                    .single()
             val data = catalogCard(EQUIPMENT_GRP_ID, listOf(EQUIP_ROW to 1, ACTIVATED_ROW to 1))
             val registry = AbilityRegistry.build(card, data, rowKeywords = { if (it == EQUIP_ROW) setOf("equip") else emptySet() })
             assertSoftly {

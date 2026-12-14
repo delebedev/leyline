@@ -397,7 +397,7 @@ class AbilityRegistry private constructor(
                 abilityIds.mapIndexed { i, _ ->
                     when {
                         cardData.abilityKinds.size == abilityIds.size -> cardData.abilityKinds[i]
-                        i < keywordCount -> SlotKind.Keyword
+                        i in keywordRows.slots -> SlotKind.Keyword
                         else -> SlotKind.Activated
                     }
                 }
@@ -512,9 +512,10 @@ class AbilityRegistry private constructor(
                     ?: card.rules?.mainPart
             val abilityIds = cardData.abilityIds
             val keywordStrings = declaredFace?.keywords?.toList().orEmpty()
-            val bindings = bindKeywordDeclarations(keywordStrings.take(abilityIds.size), card.getKeywords().orEmpty())
+            val declarations = keywordStrings.take(abilityIds.size)
+            val bindings = bindKeywordDeclarations(declarations, card.getKeywords().orEmpty())
             val categories = cardData.abilityCategories.takeIf { it.size == abilityIds.size }
-            val slots = KeywordRowSlots.bind(bindings, abilityIds, rowKeywords, categories)
+            val slots = KeywordRowSlots.bind(declarations, bindings, abilityIds, rowKeywords, categories)
             val declarationCount = keywordStrings.size
 
             for ((declaration, kw) in bindings) {
@@ -535,7 +536,7 @@ class AbilityRegistry private constructor(
                     family?.let { keywordFamilies[AbilityDefinitionRef.StaticAbility(st.definitionId)] = it }
                 }
             }
-            // Declarations with no live keyword keep their position, as when keywords lead the catalog.
+            // Without a named row, a missing keyword reserves its original position.
             // A live keyword neither pass could bind claims no row.
             val claimed =
                 (0 until minOf(declarationCount, abilityIds.size)).mapNotNullTo(mutableSetOf()) {

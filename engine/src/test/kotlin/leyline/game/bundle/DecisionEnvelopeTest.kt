@@ -14,7 +14,10 @@ class DecisionEnvelopeTest :
             InvariantChecker().apply { process(message) }.violations.map { it.check }
 
         test("only the decision state may announce a pending message") {
-            fun state(update: GameStateUpdate, pending: Int): GREToClientMessage =
+            fun state(
+                update: GameStateUpdate,
+                pending: Int,
+            ): GREToClientMessage =
                 GREToClientMessage
                     .newBuilder()
                     .setType(GREMessageType.GameStateMessage_695e)
@@ -34,9 +37,17 @@ class DecisionEnvelopeTest :
         }
 
         test("inactive offers cannot carry execution details from an active action") {
-            val plain = Action.newBuilder().setActionType(ActionType.Cast).setInstanceId(101).build()
+            val plain =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.Cast)
+                    .setInstanceId(101)
+                    .build()
 
-            fun request(active: Action, inactive: Action): GREToClientMessage =
+            fun request(
+                active: Action,
+                inactive: Action,
+            ): GREToClientMessage =
                 GREToClientMessage
                     .newBuilder()
                     .setType(GREMessageType.ActionsAvailableReq_695e)

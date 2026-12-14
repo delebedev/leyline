@@ -490,6 +490,7 @@ class SearchWindowCaptureTest :
             // protocol: IdentityAndZones.hidden-identity
             assertSoftly {
                 libraryDisclosureViolations(messages, SeatId(1), hiddenForChooser).shouldBeEmpty()
+                otherMessages.any { it.hasGameStateMessage() && it.gameStateMessage.gameStateId == prompt.gameStateId } shouldBe true
                 libraryDisclosureViolations(otherMessages, SeatId(2), hiddenForOther).shouldBeEmpty()
                 prompt.hasSearchReq() shouldBe false
                 prompt.selectNReq.idsList.toSet() shouldBe offeredIds
