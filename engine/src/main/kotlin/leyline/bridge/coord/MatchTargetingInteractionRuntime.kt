@@ -417,7 +417,7 @@ internal class MatchTargetingInteractionRuntime(
             val request = pending.request ?: return@submit false
             val responses = owner.bridge.responseAcceptance
             if (command is TargetingCommand.Cancel) {
-                responses.markPromptHandled(request.msgId)
+                responses.markTargetingCancellationAccepted(seatId.value, request.msgId, request.gameStateId)
             } else {
                 if (request.msgId != responseId) return@submit false
                 responses.markResponseAccepted(responseId)

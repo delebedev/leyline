@@ -16,6 +16,24 @@ import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 class UncertainAffordabilityTest :
     SessionTest({
         session(
+            "Vivi keeps Divination playable on the first main phase without full control",
+            puzzleFile = "data/puzzles/vivi-ornitier-once-per-turn.pzl",
+        ) {
+            // The two Islands alone cannot cast Divination. There is no other play to hold priority.
+            game().phaseHandler.phase shouldBe PhaseType.MAIN1
+            offersCast("Divination") shouldBe true
+            val vivi = human.battlefield.card("Vivi Ornitier")
+            check(resolveSpell("Divination"))
+            assertSoftly {
+                human.graveyard.card("Divination")
+                human.getCardsIn(ZoneType.Hand).size shouldBe 2
+                vivi.isTapped shouldBe false
+                vivi.manaAbilities.single().activationsThisTurn shouldBe 1
+                allMessages.none { it.type == GREMessageType.IllegalRequest } shouldBe true
+            }
+        }
+
+        session(
             "a paid any-color filter keeps a white spell offered after automatic passing",
             puzzle =
                 """

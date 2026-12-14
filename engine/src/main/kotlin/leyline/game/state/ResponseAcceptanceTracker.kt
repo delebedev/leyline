@@ -10,12 +10,33 @@ class ResponseAcceptanceTracker {
         val respId: Int,
     )
 
+    data class TargetingCancellation(
+        val ordinal: Int,
+        val seatId: Int,
+        val msgId: Int,
+        val gameStateId: Int,
+    )
+
+    private val lastTargetingCancellation = AtomicReference<TargetingCancellation?>()
     private val accepted = AtomicReference<List<AcceptedResponse>>(emptyList())
     private val lastHandledPromptMsgId = AtomicInteger(0)
 
     fun responsesAccepted(): Int = accepted.get().lastOrNull()?.ordinal ?: 0
 
     fun acceptedSnapshot(): List<AcceptedResponse> = accepted.get()
+
+    fun targetingCancellationSnapshot(): TargetingCancellation? = lastTargetingCancellation.get()
+
+    internal fun markTargetingCancellationAccepted(
+        seatId: Int,
+        msgId: Int,
+        gameStateId: Int,
+    ) {
+        lastTargetingCancellation.updateAndGet { prior ->
+            TargetingCancellation((prior?.ordinal ?: 0) + 1, seatId, msgId, gameStateId)
+        }
+        markPromptHandled(msgId)
+    }
 
     fun markResponseAccepted(respId: Int) {
         // ponytail: retain 32 responses for short diagnostic probes; widen only for longer compound inputs.

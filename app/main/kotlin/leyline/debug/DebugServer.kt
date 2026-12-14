@@ -179,6 +179,13 @@ class DebugServer(
     )
 
     @Serializable
+    private data class TargetingCancellation(
+        val ordinal: Int,
+        val msgId: Int,
+        val gameStateId: Int,
+    )
+
+    @Serializable
     private data class OfferedPrompt(
         val msgId: Int,
         val gameStateId: Int,
@@ -191,6 +198,7 @@ class DebugServer(
         val seatId: Int?,
         val prompt: OfferedPrompt?,
         val responses: List<AcceptedResponse>,
+        val targetingCancellation: TargetingCancellation?,
         val server: ServerBuild,
     )
 
@@ -208,14 +216,19 @@ class DebugServer(
             return
         }
         val session = sessionProvider?.invoke()
+        val connectedSeat = session?.seatId?.value
         val tracker = session?.gameBridge?.responseAcceptance
         val prompt = session?.lastPromptMessage()?.takeIf { tracker?.hasOutstandingPrompt(it.msgId) == true }
         val snapshot =
             ResponseAcceptance(
                 session?.matchId,
-                session?.seatId?.value,
+                connectedSeat,
                 prompt?.let { OfferedPrompt(it.msgId, it.gameStateId, it.type.name) },
                 tracker?.acceptedSnapshot()?.map { AcceptedResponse(it.ordinal, it.respId) } ?: emptyList(),
+                tracker
+                    ?.targetingCancellationSnapshot()
+                    ?.takeIf { it.seatId == connectedSeat }
+                    ?.let { TargetingCancellation(it.ordinal, it.msgId, it.gameStateId) },
                 ServerBuild(
                     buildIdentity.getProperty("revision"),
                     buildIdentity.getProperty("forgeRevision"),
