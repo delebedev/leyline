@@ -248,7 +248,7 @@ Leyline cannot play at all is `absent`.
 | [Casualty](mechanics/Casualty.md) | `DeferredCastCostPlanMaterializer`, `TransferCategoryResolver` | `partial` |
 | [Cleave](mechanics/Cleave.md) | `CastRails`, `BoundCard`, `AnnotationBuilder.castingTimeOption` | `implemented` |
 | [CollectEvidence](mechanics/CollectEvidence.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedFactsCapture`, `TransferCategoryResolver` | `implemented` |
-| [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder` | `implemented` |
+| [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
 | [Convoke](mechanics/Convoke.md) | `ManaSourcePaymentMaterializer`, `TransferAnnotations`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `implemented` |
 | CraftWith | `ActivatedActionEmitter`, `PlayerController` | `implemented` |
 | [Crew](mechanics/Crew.md) | `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `implemented` |
@@ -579,7 +579,8 @@ grouped by family, then by entity.
   - Leyline: reports a floated activation's whole bracket, including
     `AbilityInstanceDeleted`, in the frame that makes the mana; the spell
     that later spends it adds only `ManaPaid`. Mana left over from an
-    automatic spell payment also adds only `ManaPaid` when spent later.
+    automatic spell or companion payment also adds only `ManaPaid` on a later
+    automatic payment when Forge retains the same mana units.
     An activation that floats mana by sacrificing its source (a Treasure) reports no
     `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`

@@ -153,6 +153,62 @@ class CompanionSessionTest :
             }
         }
 
+        val residualPuzzle =
+            COMPANION_PUZZLE.replace(
+                "humanbattlefield=Plains;Plains;Plains;Plains;Plains;Plains",
+                "humanhand=Expedition Map\nhumanbattlefield=Ancient Tomb;Ancient Tomb",
+            )
+
+        session("companion spends a prior spell's residual mana without reactivating its source", puzzle = residualPuzzle) {
+            val firstCast = messageSnapshot()
+            resolveSpell("Expedition Map") shouldBe true
+            val firstTomb = messagesSince(firstCast).annotationsOfType(AnnotationType.ManaPaid).single().affectorId
+            human.manaPool.totalMana() shouldBe 1
+            human.life shouldBe 18
+
+            val companion = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Special_add3 }
+            val beforeCompanion = messageSnapshot()
+            submitAction(companion)
+            val messages = messagesSince(beforeCompanion)
+            val paid = messages.annotationsOfType(AnnotationType.ManaPaid)
+            val created = messages.annotationsOfType(AnnotationType.AbilityInstanceCreated)
+            assertSoftly {
+                human.getCardsIn(ZoneType.Hand).single().name shouldBe "Lurrus of the Dream-Den"
+                human.manaPool.totalMana() shouldBe 0
+                human.life shouldBe 16
+                paid.shouldHaveSize(3)
+                paid.count { it.affectorId == firstTomb } shouldBe 1
+                paid.all { it.affectedIdsList == listOf(companion.instanceId) } shouldBe true
+                val secondTomb = paid.first { it.affectorId != firstTomb }.affectorId
+                paid.count { it.affectorId == secondTomb } shouldBe 2
+                created.map { it.affectorId } shouldBe listOf(secondTomb)
+            }
+        }
+
+        session("casting a spell spends the companion payment's residual mana without reactivating its source", puzzle = residualPuzzle) {
+            val companion = accumulator.actions!!.actionsList.single { it.actionType == ActionType.Special_add3 }
+            val beforeCompanion = messageSnapshot()
+            submitAction(companion)
+            val payment = messagesSince(beforeCompanion).annotationsOfType(AnnotationType.ManaPaid)
+            payment.shouldHaveSize(3)
+            val sourceWithRemainder = payment.groupBy { it.affectorId }.entries.single { it.value.size == 1 }.key
+            human.manaPool.totalMana() shouldBe 1
+            human.life shouldBe 16
+
+            val beforeCast = messageSnapshot()
+            resolveSpell("Expedition Map") shouldBe true
+            val messages = messagesSince(beforeCast)
+            assertSoftly {
+                human.getCardsIn(ZoneType.Battlefield).single { it.name == "Expedition Map" }.isTapped shouldBe false
+                human.getCardsIn(ZoneType.Hand).single().name shouldBe "Lurrus of the Dream-Den"
+                human.manaPool.totalMana() shouldBe 0
+                human.life shouldBe 16
+                messages.annotationsOfType(AnnotationType.ManaPaid).single().affectorId shouldBe sourceWithRemainder
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).shouldBeEmpty()
+                messages.annotationsOfType(AnnotationType.AbilityInstanceDeleted).shouldBeEmpty()
+            }
+        }
+
         session(
             "companion cannot be taken without three mana",
             fullControl = true,
