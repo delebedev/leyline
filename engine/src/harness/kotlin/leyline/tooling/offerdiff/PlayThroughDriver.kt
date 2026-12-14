@@ -1,5 +1,9 @@
 package leyline.tooling.offerdiff
 
+import forge.game.ability.ApiType
+import forge.game.card.CardUtil
+import forge.game.cost.CostTap
+import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.SeatId
 import leyline.copilot.SimDecision
 import leyline.tooling.headless.MatchFlowHarness
@@ -36,7 +40,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
  * that was accepted often enough this step. The driver never reads Forge or
  * bridge state to build an answer: a prompt of a family outside [ANSWERABLE] is
  * a failure, as is a request that keeps coming back unchanged after its answer
- * ([RequestJudge]). Only whether the game was won is read from Forge.
+ * ([RequestJudge]). The verifier checks the resolved outcome and the expected
+ * output of a mana ability against Forge, independently of the client's answers.
  */
 internal class PlayThroughDriver(
     private val harness: MatchFlowHarness,
@@ -110,11 +115,36 @@ internal class PlayThroughDriver(
         ledger.markHandled(window)
         judge.stepStarted()
         val sent = harness.allMessages.size
+        val expectsTapOnly = expectsTapOnly(action)
         harness.submitAction(action)
         val failure =
             settle(startTurn)
-                ?: noChange(action, first, before, ClientView.capture(harness.accumulator)).takeUnless { countersChanged(sent) }
+                ?: noChange(action, first, before, ClientView.capture(harness.accumulator), expectsTapOnly)
+                    .takeUnless { !expectsTapOnly && countersChanged(sent) }
         return StepResult(failure, before)
+    }
+
+    /** Verify zero output against the exact offered Forge ability, before paying its tap cost. */
+    private fun expectsTapOnly(action: Action): Boolean {
+        if (action.actionType != ActionType.ActivateMana ||
+            action.manaPaymentOptionsCount != 0 ||
+            action.manaSelectionsCount != 0 ||
+            action.isBatchable
+        ) {
+            return false
+        }
+        val pending = harness.bridge.actionBridge(SeatId(SEAT)).getPending() ?: return false
+        val runtime = harness.bridge.cutCoordinator.actions
+        val offers = runtime.actionOffersForTest(pending.actionId)
+        val command = offers.singleOrNull { it.action == action }?.command
+        val ability = (command as? PlayerAction.ActivateMana)?.ability ?: return false
+        return ability.api == ApiType.ManaReflected &&
+            ability.getParam("ReflectProperty") == "Is" &&
+            ability.payCosts.costParts.singleOrNull() is CostTap &&
+            ability.subAbility == null &&
+            ability.additionalAbilities.isEmpty() &&
+            ability.additionalAbilityLists.isEmpty() &&
+            CardUtil.getReflectableManaColors(ability).isEmpty()
     }
 
     /**
@@ -127,26 +157,6 @@ internal class PlayThroughDriver(
             .filter { it.hasGameStateMessage() }
             .flatMap { it.gameStateMessage.annotationsList }
             .any { annotation -> annotation.typeList.any { it == AnnotationType.CounterAdded || it == AnnotationType.CounterRemoved } }
-
-    /**
-     * A settled play that changed nothing the client sees. A mana ability's effect
-     * is its mana, so on the state as built one that added none failed even though
-     * paying it tapped its source.
-     */
-    private fun noChange(
-        action: Action,
-        first: Boolean,
-        before: ClientView,
-        after: ClientView,
-    ): Failure? {
-        if (after == before) return Failure(CardPoolPlayProbe.Kind.NoChange)
-        val addedMana = after.manaPool().size > before.manaPool().size
-        return Failure(CardPoolPlayProbe.Kind.NoChange, "no mana").takeIf {
-            first &&
-                action.actionType == ActionType.ActivateMana &&
-                !addedMana
-        }
-    }
 
     /**
      * Passes priority through the rest of this turn and the opponent's, declaring
@@ -264,6 +274,28 @@ internal class PlayThroughDriver(
     private fun typeName(type: GREMessageType): String = type.name.replace(ENUM_TAG_SUFFIX, "")
 
     companion object {
+        /** A zero-output mana activation must visibly tap its source. Other first mana plays must produce mana. */
+        internal fun noChange(
+            action: Action,
+            first: Boolean,
+            before: ClientView,
+            after: ClientView,
+            expectsTapOnly: Boolean,
+        ): Failure? {
+            if (expectsTapOnly) {
+                val source = action.instanceId
+                val newlyTapped = before.objects[source]?.isTapped == false && after.objects[source]?.isTapped == true
+                if (!newlyTapped) return Failure(CardPoolPlayProbe.Kind.NoChange, "source did not tap")
+                val addedUnexpectedMana = after.manaPool() != before.manaPool()
+                return Failure(CardPoolPlayProbe.Kind.NoChange, "unexpected mana").takeIf { addedUnexpectedMana }
+            }
+            if (after == before) return Failure(CardPoolPlayProbe.Kind.NoChange)
+            val addedMana = after.manaPool().size > before.manaPool().size
+            return Failure(CardPoolPlayProbe.Kind.NoChange, "no mana").takeIf {
+                first && action.actionType == ActionType.ActivateMana && !addedMana
+            }
+        }
+
         /** Plays offered more than once with one identity, as `<action type> ability <ability grpId>`. */
         internal fun duplicateOfferKeys(actions: List<Action>): Set<String> =
             actions
