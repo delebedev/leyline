@@ -36,3 +36,10 @@ scenarios:
             - zone_contains: { side: ours, zone: graveyard, card: Repeal }
             - zone_contains: { side: ours, zone: hand, card: Island }
             - stack_empty: true
+  - id: opponent-land-play
+    puzzle: opponent-land-play
+    run: let the opponent play the Forest from their opening hand
+    expect: the opponent controls the Forest
+    steps:
+      - expect:
+          zone_contains: { side: opponent, zone: battlefield, card: Forest }

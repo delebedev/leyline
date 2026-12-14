@@ -328,6 +328,18 @@ object AnnotationBuilder {
                 }
             }.build()
 
+    fun classLevel(
+        instanceId: InstanceId,
+        level: Int,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.ClassLevel)
+            .setAffectorId(instanceId.value)
+            .addAffectedIds(instanceId.value)
+            .addDetails(int32Detail(DetailKeys.CLASS_LEVEL, level))
+            .build()
+
     fun manaDetails(
         sourceInstanceId: InstanceId,
         manaId: Int,

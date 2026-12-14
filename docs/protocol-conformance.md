@@ -23,6 +23,7 @@ Current contracts cover:
 |---|---|
 | `warmup/attack-main2` | Offered and selected attacker identity, recipient, tap and attacking state, combat damage and second-main continuation. |
 | `combat-warmup/block-trade` | Offered and selected blocker relationship, reciprocal combat damage and independently ordered graveyard identity chains. Two contracts share one execution. |
+| `core-actions/opponent-land-play` | Opponent seat attribution and the played land's battlefield identity. |
 | `core-actions/counterspell-response` | Visible priority reference, offered hand identity, stack target binding, countered target retirement inside resolution and ordinary resolving-spell exit. Two contracts share one execution. |
 | `force-of-negation/alternative-cost` | Competing cast offers, selected hand payment identity, accepted alternative cost and marker, no Island tap or mana payment, and the targeted spell's move to exile. |
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
@@ -42,6 +43,7 @@ Current contracts cover:
 | `siege/zendikar-defeat-cast` | Battle identity, Defense counter type and detail types, exact add/remove deltas, persistent counts, and retirement of the replaced count row. |
 | `mechanics-protocol/ability-word-delirium-metalcraft` | One seat-named row per name for Delirium and Metalcraft, listing every source card, with no `AbilityGrpId`. |
 | `mechanics-protocol/sorin-look-top` | A top card looked at in the owner's own library reaches that owner as a private Library object before the optional reveal that names it. |
+| `mechanics-protocol/druid-class-levels` | Reached Class levels on the same permanent, replacement at level 3, and retirement when the Class leaves. |
 | `mechanics-protocol/case-gateway-express-lifecycle` | Solve progress and reset on one row, trigger identity, solved effects, and exactly one solve trigger within the threshold-to-resolution window. |
 | `mechanics-protocol/warp-quantum-riddler` | Delayed holder source and parent identity, pending-row update, exile reallocation, ability and row retirement, and later exile-cast permission, option lifetime and entry draw. |
 | `mechanics-protocol/daynight-roundtrip-cathar` | Battlefield identity and reciprocal runtime face identities across the night transformation. |

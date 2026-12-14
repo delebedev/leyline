@@ -4,6 +4,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.ProjectionKey
+import leyline.bridge.types.SeatId
 import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.data.KeywordAbilityIds
@@ -34,6 +35,7 @@ data class AppliedTransfer(
     val colorOrdinals: List<Int> = emptyList(),
     /** True when this PlayLand transfer came from a modal DFC land face. */
     val isMdfcLandPlay: Boolean = false,
+    val landPlaySeat: SeatId? = null,
     /** True if this transfer is an adventure spell cast (UserActionTaken actionType=16). */
     val isAdventureCast: Boolean = false,
     /** True if this transfer is an Omen spell cast (UserActionTaken actionType=24). */
@@ -388,23 +390,18 @@ object ZoneTransferDetector {
                         0
                     }
 
-                // Extract color ordinals from LandPlayed event for ColorProduction annotation.
-                val colorOrdinals =
-                    if (category == TransferCategory.PlayLand && forgeCardId != null) {
-                        events
-                            .filterIsInstance<GameEvent.LandPlayed>()
-                            .firstOrNull { it.cardId == forgeCardId }
-                            ?.colorOrdinals ?: emptyList()
+                val landPlayed =
+                    if (category == TransferCategory.PlayLand) {
+                        events.filterIsInstance<GameEvent.LandPlayed>().firstOrNull { it.cardId == forgeCardId }
                     } else {
-                        emptyList()
+                        null
                     }
-                val isMdfcLandPlay =
-                    category == TransferCategory.PlayLand &&
-                        forgeCardId != null &&
-                        events
-                            .filterIsInstance<GameEvent.LandPlayed>()
-                            .firstOrNull { it.cardId == forgeCardId }
-                            ?.isMdfc == true
+                val landPlaySeat =
+                    if (category == TransferCategory.PlayLand) {
+                        landPlayed?.seatId ?: obj.controllerSeatId.takeIf { it > 0 }?.let(::SeatId)
+                    } else {
+                        null
+                    }
 
                 // Extract mana payment info + adventure flag + alt-cost info from
                 // SpellCast events.
@@ -459,8 +456,9 @@ object ZoneTransferDetector {
                         grpId = transferGrpId,
                         ownerSeatId = obj.ownerSeatId,
                         affectorId = openingHandAbilityInstanceId.takeIf { it != 0 } ?: transferAffectorId,
-                        colorOrdinals = colorOrdinals,
-                        isMdfcLandPlay = isMdfcLandPlay,
+                        colorOrdinals = landPlayed?.colorOrdinals.orEmpty(),
+                        isMdfcLandPlay = landPlayed?.isMdfc == true,
+                        landPlaySeat = landPlaySeat,
                         isAdventureCast = isAdventureCast,
                         isOmenCast = isOmenCast,
                         altCostAbilityGrpId = altCostAbilityGrpId,

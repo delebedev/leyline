@@ -1552,3 +1552,19 @@ scenarios:
             - zone_contains: { side: ours, zone: battlefield, card: Woodland Wanderer }
             - battlefield_stats: { side: ours, card: Woodland Wanderer, power: 4, toughness: 4 }
             - stack_empty: true
+  - id: druid-class-levels
+    puzzle: druid-class-levels
+    run: reach Druid Class levels 2 and 3, animate a Forest, then destroy the Class
+    expect: Naturalize puts Druid Class into the graveyard
+    steps:
+      - activate: { card: Druid Class, ability_index: 0 }
+      - resolve_stack: {}
+      - activate: { card: Druid Class, ability_index: 0 }
+      - pass_until: { prompt: SelectTargetsReq, max_passes: 10 }
+      - target: { side: ours, zone: battlefield, card: Forest }
+      - resolve_stack: {}
+      - cast: Naturalize
+      - target: { side: ours, zone: battlefield, card: Druid Class }
+      - resolve_stack: {}
+      - expect:
+          zone_contains: { side: ours, zone: graveyard, card: Druid Class }

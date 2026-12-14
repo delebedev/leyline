@@ -701,6 +701,16 @@ data object LinkInfoStackAbilityKind : PersistentAnnotationKind {
     ): Boolean = ann.affectorId !in frame.stackIids || ann.affectorId in frame.resolvingStackIids
 }
 
+data object ClassLevelKind : PersistentAnnotationKind {
+    override val name = "ClassLevel"
+    override val pruneStale = true
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.ClassLevel in ann.typeList
+
+    override fun identityKey(ann: AnnotationInfo): Any = firstAffectedId(ann)
+}
+
 data object ManaDetailsKind : PersistentAnnotationKind {
     override val name = "ManaDetails"
     override val pruneStale = true
@@ -842,6 +852,7 @@ object PersistentAnnotationKinds {
             ColorProductionKind,
             LinkInfoChoiceKind,
             ManaDetailsKind,
+            ClassLevelKind,
             AbilityExhaustedKind,
             PreparedDesignationKind,
             PlottedDesignationKind,

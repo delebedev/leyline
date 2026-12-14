@@ -15,6 +15,7 @@ import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.PreparedRole
 import leyline.game.state.AbilityWordActiveKind
 import leyline.game.state.BattleProtectorDesignationKind
+import leyline.game.state.ClassLevelKind
 import leyline.game.state.ColorProductionKind
 import leyline.game.state.CommanderDesignationKind
 import leyline.game.state.CompanionDesignationKind
@@ -124,6 +125,7 @@ internal object PersistentFeedBuilder {
                             FaceDownCloakKind to faceDownCloak,
                             FaceDownManifestDreadKind to faceDownManifestDread,
                             ColorProductionKind to colorProduction,
+                            ClassLevelKind to buildClassLevelAnnotations(snap, frameIds),
                             LinkInfoChoiceKind to linkInfo,
                         ) + designations,
                 ),
@@ -392,6 +394,15 @@ internal object PersistentFeedBuilder {
                     abilityGrpId = GrpId(KeywordAbilityIds.CLOAK),
                 )
             }
+
+    private fun buildClassLevelAnnotations(
+        snap: GsmSnapshot,
+        frameIds: FrameIdResolver,
+    ): List<AnnotationInfo> =
+        snap.objects.values.mapNotNull { card ->
+            val level = card.classLevel?.takeIf { it > 1 } ?: return@mapNotNull null
+            AnnotationBuilder.classLevel(frameIds.cardIid(card.forgeCardId), level)
+        }
 
     private fun buildColorProductionAnnotations(
         snap: GsmSnapshot,
