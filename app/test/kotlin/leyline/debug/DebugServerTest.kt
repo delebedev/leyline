@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -101,7 +102,7 @@ class DebugServerTest :
                     offered["prompt"]!!.jsonObject["msgId"]!!.jsonPrimitive.content shouldBe "17"
                     offered["prompt"]!!.jsonObject["gameStateId"]!!.jsonPrimitive.content shouldBe "42"
                     offered["responses"]!!.jsonArray.size shouldBe 0
-                    offered["targetingCancellation"].toString() shouldBe "null"
+                    offered["targetingCancellation"] shouldBe JsonNull
                     offered["server"]!!.jsonObject.containsKey("checkoutRoot") shouldBe false
                 }
 
@@ -109,8 +110,8 @@ class DebugServerTest :
                 val accepted = Json.parseToJsonElement(getBody(port, "/api/response-acceptance")).jsonObject
                 val response = accepted["responses"]!!.jsonArray.single().jsonObject
                 assertSoftly {
-                    accepted["prompt"].toString() shouldBe "null"
-                    accepted["targetingCancellation"].toString() shouldBe "null"
+                    accepted["prompt"] shouldBe JsonNull
+                    accepted["targetingCancellation"] shouldBe JsonNull
                     response["ordinal"]!!.jsonPrimitive.content shouldBe "1"
                     response["respId"]!!.jsonPrimitive.content shouldBe "17"
                 }
