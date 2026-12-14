@@ -98,4 +98,35 @@ class GrantedAlternativeCostActionTest :
                 drake.single { it.alternativeGrpId != 0 }.manaCostList shouldBe emptyList()
             }
         }
+
+        test("Access Maze leaves a payable Adventure life cast unaccounted instead of offering it as the parent spell") {
+            val board =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Access Maze with Fertile Footsteps
+                    Goal:Survive
+                    Turns:1
+
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=5
+                    AILife=20
+                    humanbattlefield=Cramped Vents|UnlockedRoom:RightSplit
+                    humanhand=Beanstalk Giant
+                    humanlibrary=Forest
+                    ailibrary=Mountain
+                    """.trimIndent(),
+                )
+            val parentId = with(board) { human.hand.iid("Beanstalk Giant") }
+            val offers = board.actions()
+            val inactive = offers.inactiveActionsList.filter { it.instanceId == parentId }
+            assertSoftly {
+                offers.actionsList.filter { it.instanceId == parentId } shouldBe emptyList()
+                inactive.map { it.actionType }.distinct() shouldContainExactly listOf(ActionType.Cast, ActionType.CastAdventure)
+                board.offerDiff().mapNotNull { it.hint } shouldContainExactly
+                    listOf("no cast rail represents a life-cost grant on a linked face")
+            }
+        }
     })

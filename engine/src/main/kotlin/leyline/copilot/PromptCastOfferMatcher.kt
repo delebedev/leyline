@@ -43,11 +43,13 @@ internal fun choosePromptCastOfferForAbility(
 ): Action? {
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val eligible =
-        if (GrantedAlternativeCosts.lifeCostGrant(sa) != null) {
-            val id = (variant as? ExpectedCastVariant.Alternative)?.alternativeGrpId ?: return null
-            actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
-        } else {
-            actions
+        when {
+            GrantedAlternativeCosts.lifeCostGrant(sa) != null -> {
+                val id = (variant as? ExpectedCastVariant.Alternative)?.alternativeGrpId ?: return null
+                actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
+            }
+            sa.isBasicSpell && variant == ExpectedCastVariant.Base -> actions.filter { it.alternativeGrpId == 0 }
+            else -> actions
         }
     return choosePromptCastOffer(
         actions = eligible,

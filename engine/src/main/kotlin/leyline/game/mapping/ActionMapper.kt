@@ -584,7 +584,9 @@ object ActionMapper {
                 }
             }
             val choices = AdditionalCostChoices.of(forgeCard, castable, player)
-            choices.foldedInHand.forEach { accounting.suppress(it, OfferSuppression.AdditionalCostChoice) }
+            choices.foldedInHand.filterNot(::isUnsupportedLifeCostFaceCast).forEach {
+                accounting.suppress(it, OfferSuppression.AdditionalCostChoice)
+            }
             if (sa == null) {
                 // Hand special actions remain available when the card itself
                 // cannot be cast, such as suspend on a card without a mana cost.
@@ -1527,7 +1529,7 @@ object ActionMapper {
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
-        val backSpell = castable.firstOrNull(::isMdfcBackSpell)
+        val backSpell = castable.firstOrNull { isMdfcBackSpell(it) && GrantedAlternativeCosts.lifeCostGrant(it) == null }
         if (backSpell != null) {
             val action = buildMdfcSpellAction(backSpell, player, instanceId, parentGrpId, cardRepository)
             if (action != null) {
@@ -1664,7 +1666,7 @@ object ActionMapper {
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         if (cardSnap.isAdventureCard) {
-            val adventureSa = castable.firstOrNull { it.isAdventure }
+            val adventureSa = castable.firstOrNull { it.isAdventure && GrantedAlternativeCosts.lifeCostGrant(it) == null }
             val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = true) }
             if (advAction != null) {
                 builder.addActions(advAction)
@@ -1677,7 +1679,7 @@ object ActionMapper {
             }
         }
         if (cardSnap.isOmenCard) {
-            val omenSa = castable.firstOrNull { it.isOmen }
+            val omenSa = castable.firstOrNull { it.isOmen && GrantedAlternativeCosts.lifeCostGrant(it) == null }
             val omenAction = omenSa?.let { buildOmenAction(it, player, instanceId, checkLegality = true) }
             if (omenAction != null) {
                 builder.addActions(omenAction)
@@ -1994,6 +1996,10 @@ object ActionMapper {
         // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
         val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
         for ((abilityIndex, sa, canPay) in ordered) {
+            if (isUnsupportedLifeCostFaceCast(sa)) {
+                accounting?.unaccounted(sa, "no cast rail represents a life-cost grant on a linked face")
+                continue
+            }
             // Another option of an additional-cost choice; its way's Cast asks for it after submission.
             if (folded.any { it === sa }) continue
             val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
@@ -2085,6 +2091,9 @@ object ActionMapper {
 
     /** A cast of an Adventure or Omen face or a modal double-faced back face, each offered by its own action. */
     private fun isLinkedFaceCast(sa: SpellAbility): Boolean = sa.isAdventure || sa.isOmen || isMdfcBackSpell(sa)
+
+    private fun isUnsupportedLifeCostFaceCast(sa: SpellAbility): Boolean =
+        isLinkedFaceCast(sa) && GrantedAlternativeCosts.lifeCostGrant(sa) != null
 
     /** A zone cast: the ability it submits, at [index] of the card's casts, and the option whose cost it shows. */
     private data class ZoneCast(

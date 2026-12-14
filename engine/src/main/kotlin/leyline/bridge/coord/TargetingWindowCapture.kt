@@ -16,6 +16,7 @@ import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
+import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.BoundCard
@@ -58,8 +59,12 @@ internal class TargetingWindowCapture(
         val stackIdentity =
             stackRoot?.let { root -> root.hostCard?.let { owner.bridge.resolveAbilityIdentity(it, root) } } ?: abilityIdentity
         val castRoot = targetingAbility?.rootAbility
+        val lifeCostGrpId =
+            castRoot?.let(GrantedAlternativeCosts::lifeCostGrant)?.let {
+                GrantedAlternativeCosts.lifeCostAbilityGrpId(it, owner.bridge.cardRepository)
+            }
         val castAlternateCostGrpId =
-            castRoot
+            lifeCostGrpId ?: castRoot
                 ?.alternativeCost
                 ?.name
                 ?.let(KeywordAbilityIds::fromForgeAltCostName)
