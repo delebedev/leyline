@@ -11,6 +11,7 @@ import leyline.bridge.handoff.TargetingInteractionRuntime
 import leyline.bridge.handoff.TargetingInteractionTimeoutException
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.types.ResolvedAbilityIdentity
+import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.bundle.BundleBuilder
 import leyline.game.bundle.LogicalSequencePlanner
@@ -391,6 +392,7 @@ internal class MatchTargetingInteractionRuntime(
                 return@synchronized checkNotNull(pending.exchange.pollQueuedLocked())
             }
             if (window === pending) {
+                pending.request?.let { owner.bridge.responseAcceptance.markPromptHandled(it.msgId) }
                 clearChosenCostCorrelation(pending)
                 window = null
             }
@@ -404,12 +406,35 @@ internal class MatchTargetingInteractionRuntime(
         }
     }
 
-    private fun submit(command: TargetingCommand): TargetingCommandReceipt? {
+    /** The same lock chooses the winner of a response, a reconnect and the window deadline. */
+    fun submitClientCommand(
+        seatId: SeatId,
+        responseId: Int,
+        command: TargetingCommand,
+    ): TargetingCommandReceipt? =
+        submit(command) { pending ->
+            if (pending.value.chooserSeatId != seatId) return@submit false
+            val request = pending.request ?: return@submit false
+            val responses = owner.bridge.responseAcceptance
+            if (command is TargetingCommand.Cancel) {
+                responses.markPromptHandled(request.msgId)
+            } else {
+                if (request.msgId != responseId) return@submit false
+                responses.markResponseAccepted(responseId)
+            }
+            true
+        }
+
+    private fun submit(
+        command: TargetingCommand,
+        accept: (TargetingWindow) -> Boolean = { true },
+    ): TargetingCommandReceipt? {
         val pending =
             synchronized(owner.feedLock) {
                 owner.ensureOpen()
                 val current = matching(commandInteractionId(command), commandGameStateId(command)) ?: return null
                 if (command is TargetingCommand.Cancel && !current.value.allowCancel) return null
+                if (!accept(current)) return null
                 current.exchange.admitLocked(command)
                 afterCommandClaim?.invoke()
                 current

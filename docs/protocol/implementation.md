@@ -1232,6 +1232,11 @@ grouped by family, then by entity.
 
 #### SelectTargetsReq
 
+`MatchTargetingInteractionRuntime` checks the connected seat, game state and
+latest request ID when accepting a selection or submission. A stale
+reply leaves the current choice outstanding. Cancellation uses the choosing
+seat and state without a response ID.
+
 - **`diverges`** — [SelectTargetsReq.groups-together](prompts/SelectTargetsReq.md#SelectTargetsReq.groups-together)
   - Contract: a targeting ability with several target requirements presents
     every requirement's group in each request.

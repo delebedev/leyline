@@ -1,18 +1,18 @@
 package leyline.match
 
 import leyline.DevCheck
+import leyline.bridge.coord.TargetingCommand
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.TargetToggleValue
 import leyline.bridge.handoff.TargetingCommandReceipt
-import leyline.bridge.handoff.TargetingInteractionKind
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 
 /**
  * Handles targeting-related client messages.
  *
- * Response admission reads the committed prompt horizon through [SessionCounters].
+ * The interaction owner checks the connected seat and request when it accepts the command.
  */
 class TargetingHandler(
     private val sink: GreMessageSink,
@@ -47,82 +47,23 @@ class TargetingHandler(
             .discard()
     }
 
-    /**
-     * Handle SelectTargetsResp (phase 1): store selection, send echo-back re-prompt.
-     *
-     * Does NOT submit to engine — waits for [onSubmitTargets] (SubmitTargetsReq).
-     * The echo-back re-prompt reflects the selection per client wire spec:
-     * only selected targets, legalAction=Unselect, selectedTargets count set.
-     *
-     * Player targets use seatId (1/2) as instanceId.
-     */
-    internal fun onSelectTargets(greMsg: ClientToGREMessage): HandlerResult {
-        val bridge = ctx.bridge
-        val resp = greMsg.selectTargetsResp
-        val compatibility = bridge.cutCoordinator.compatibilityCostSelection.current()
-        if (compatibility != null) {
-            val receipt =
-                bridge.cutCoordinator.compatibilityCostSelection.submitToggle(
-                    compatibility.interactionId,
-                    greMsg.gameStateId,
-                    resp.target.targetIdx,
-                    resp.target.targetsList.map { target ->
-                        TargetToggleValue(target.targetInstanceId, target.legalAction != SelectAction.Unselect)
-                    },
-                ) ?: return HandlerResult.Waiting
-            return deliverCompatibilityReceipt(receipt)
-        }
-        val targeting =
-            bridge.cutCoordinator.targeting
-                .current()
-                ?.takeIf { it.kind == TargetingInteractionKind.Targeting }
-        if (targeting != null) {
-            val receipt =
-                bridge.cutCoordinator.targeting.submitToggle(
-                    targeting.interactionId,
-                    greMsg.gameStateId,
-                    resp.target.targetIdx,
-                    resp.target.targetsList.map { target ->
-                        TargetToggleValue(
-                            instanceId = target.targetInstanceId,
-                            selected = target.legalAction != SelectAction.Unselect,
-                        )
-                    },
-                ) ?: return HandlerResult.Waiting
-            return deliverTargetingReceipt(receipt)
-        }
-        log.warn("TargetingHandler: SelectTargetsResp did not match a coordinator-owned window")
-        DevCheck.failOnAutoPass { "SelectTargetsResp but no coordinator-owned window" }
-        return HandlerResult.NotHandled
-    }
-
-    /**
-     * Handle SubmitTargetsReq (phase 2): submit stored selection to engine.
-     *
-     * Type-only message (no payload). Uses selection stored by [onSelectTargets].
-     */
-    internal fun onSubmitTargets(greMsg: ClientToGREMessage): HandlerResult {
-        val bridge = ctx.bridge
-        val compatibility = bridge.cutCoordinator.compatibilityCostSelection.current()
-        val compatibilityReceipt =
-            bridge.cutCoordinator.compatibilityCostSelection.submitTargets(
-                compatibility?.interactionId,
-                greMsg.gameStateId,
-            )
-        if (compatibilityReceipt != null) {
-            return deliverCompatibilityReceipt(compatibilityReceipt)
-        }
-        val targeting =
-            bridge.cutCoordinator.targeting
-                .current()
-                ?.takeIf { it.kind == TargetingInteractionKind.Targeting }
-        val migrated = bridge.cutCoordinator.targeting.submitTargets(targeting?.interactionId, greMsg.gameStateId)
-        if (migrated != null) {
-            return deliverTargetingReceipt(migrated)
-        }
-        log.warn("TargetingHandler: SubmitTargetsReq did not match a coordinator-owned window")
-        DevCheck.failOnAutoPass { "SubmitTargetsReq but no coordinator-owned window" }
-        return HandlerResult.NotHandled
+    /** Real targets and entity-cost choices share the same two-phase request owner. */
+    internal fun onTargetResponse(message: ClientToGREMessage): HandlerResult {
+        val targeting = ctx.bridge.cutCoordinator.targeting
+        val id = targeting.current()?.interactionId ?: return HandlerResult.NotHandled
+        val command =
+            when (message.type) {
+                ClientMessageType.SelectTargetsResp_097b -> {
+                    val group = message.selectTargetsResp.target
+                    val toggles = group.targetsList.map { TargetToggleValue(it.targetInstanceId, it.legalAction != SelectAction.Unselect) }
+                    TargetingCommand.Toggle(id, message.gameStateId, group.targetIdx, toggles)
+                }
+                ClientMessageType.SubmitTargetsReq -> TargetingCommand.Submit(id, message.gameStateId)
+                ClientMessageType.CancelActionReq_097b -> TargetingCommand.Cancel(id, message.gameStateId)
+                else -> return HandlerResult.NotHandled
+            }
+        val receipt = targeting.submitClientCommand(counters.seatId, message.respId, command) ?: return HandlerResult.NotHandled
+        return deliverTargetingReceipt(receipt)
     }
 
     internal fun onEffectCost(greMsg: ClientToGREMessage): HandlerResult {
@@ -167,24 +108,9 @@ class TargetingHandler(
             return cancelDeferredCast(greMsg.gameStateId)
         }
 
-        val compatibility = bridge.cutCoordinator.compatibilityCostSelection.current()
-        if (compatibility != null) {
-            bridge.cutCoordinator.compatibilityCostSelection.cancel(compatibility.interactionId, greMsg.gameStateId)?.let { receipt ->
-                return deliverCompatibilityReceipt(receipt)
-            }
-        }
-        val targeting =
-            bridge.cutCoordinator.targeting
-                .current()
-                ?.takeIf { it.kind == TargetingInteractionKind.Targeting }
-        if (targeting != null && !targeting.allowCancel) {
-            log.warn("TargetingHandler: CancelActionReq rejected; triggered-ability targeting is mandatory")
-            return HandlerResult.Waiting
-        }
-        if (targeting != null) {
-            bridge.cutCoordinator.targeting.cancel(targeting.interactionId, greMsg.gameStateId)?.let { receipt ->
-                return deliverTargetingReceipt(receipt)
-            }
+        if (bridge.cutCoordinator.targeting.current() != null) {
+            val result = onTargetResponse(greMsg)
+            return if (result == HandlerResult.NotHandled) HandlerResult.Waiting else result
         }
 
         val payment = manaSourcePaymentHandler.tryHandleCancel(greMsg)
@@ -205,22 +131,7 @@ class TargetingHandler(
         return HandlerResult.Resume
     }
 
-    private fun deliverTargetingReceipt(receipt: TargetingCommandReceipt): HandlerResult =
-        deliverReceipt(receipt) { interactionId, deliveryToken ->
-            ctx.bridge.cutCoordinator.targeting
-                .acknowledgeDelivery(interactionId, deliveryToken)
-        }
-
-    private fun deliverCompatibilityReceipt(receipt: TargetingCommandReceipt): HandlerResult =
-        deliverReceipt(receipt) { interactionId, deliveryToken ->
-            ctx.bridge.cutCoordinator.compatibilityCostSelection
-                .acknowledgeDelivery(interactionId, deliveryToken)
-        }
-
-    private fun deliverReceipt(
-        receipt: TargetingCommandReceipt,
-        acknowledge: (interactionId: String, deliveryToken: Long) -> Boolean,
-    ): HandlerResult {
+    private fun deliverTargetingReceipt(receipt: TargetingCommandReceipt): HandlerResult {
         val bridge = ctx.bridge
         receipt.deliveryToken?.let { deliveryToken ->
             val batches = bridge.cutCoordinator.drain(counters.seatId)
@@ -229,7 +140,7 @@ class TargetingHandler(
             } catch (ex: Exception) {
                 bridge.cutCoordinator.failDelivery(ex)
             }
-            check(acknowledge(receipt.interactionId, deliveryToken)) {
+            check(bridge.cutCoordinator.targeting.acknowledgeDelivery(receipt.interactionId, deliveryToken)) {
                 "Targeting delivery acknowledgement was stale"
             }
         }
