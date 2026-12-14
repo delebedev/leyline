@@ -2107,18 +2107,17 @@ class BundleBuilder(
         transientSourceCard: BoundCard?,
         kind: TargetingInteractionKind,
     ): List<ProjectionSupplement> {
-        val abilityId = window.forgeAbilityId.takeIf { (window.isTriggeredAbility || window.isActivatedAbility) && it != 0 }
+        val usesStackAbility = window.isTriggeredAbility || window.isActivatedAbility
+        val abilityId = window.forgeAbilityId.takeIf { usesStackAbility && it != 0 }
         val sourceId = window.sourceForgeCardId
         return buildList {
-            transientSourceCard?.let { add(ProjectionSupplement.PreStackSpell(it)) }
+            if (!usesStackAbility && transientSourceCard != null) {
+                add(ProjectionSupplement.PreStackSpell(transientSourceCard))
+            }
             if (sourceId != null && abilityId == null && window.castAlternateCostGrpId != 0) {
                 add(ProjectionSupplement.SelectedCastOption(sourceId, window.castAlternateCostGrpId, window.castAbilityGrpId))
             }
-            if ((window.isTriggeredAbility || window.isActivatedAbility) &&
-                abilityId != null &&
-                sourceId != null &&
-                transientSourceCard != null
-            ) {
+            if (abilityId != null && sourceId != null && transientSourceCard != null) {
                 val source = transientSourceCard.snapshot
                 add(
                     ProjectionSupplement.PreStackAbility(
