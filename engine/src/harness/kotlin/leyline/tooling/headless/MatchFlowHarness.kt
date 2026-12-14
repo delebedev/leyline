@@ -67,6 +67,8 @@ class MatchFlowHarness(
     val responseMode: HeadlessResponseMode = HeadlessResponseMode.AutoForTests,
     private val fullControl: Boolean = false,
     costChoicePresentation: CostChoicePresentation = engineSettings.costChoicePresentation,
+    /** Called before the harness submits an automatic optional or numeric choice. */
+    private val beforeAutomaticChoice: (GREToClientMessage, ClientToGREMessage) -> Unit = { _, _ -> },
 ) {
     companion object {
         /** Forge AI search limit for headless and simclient games. */
@@ -2180,6 +2182,7 @@ class MatchFlowHarness(
                         .newBuilder()
                         .setResponse(response),
                 ).build()
+        beforeAutomaticChoice(msg, greMsg)
         submitAndAwaitClientResult(greMsg, "optional action response", autoRespond = false)
         return true
     }
@@ -2220,6 +2223,7 @@ class MatchFlowHarness(
                         .newBuilder()
                         .setNumericInputValue(value),
                 ).build()
+        beforeAutomaticChoice(msg, greMsg)
         submitAndAwaitClientResult(greMsg, "numeric input response", autoRespond = false)
         return true
     }

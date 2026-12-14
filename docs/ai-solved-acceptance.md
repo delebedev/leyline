@@ -69,9 +69,12 @@ Acceptance assertions describe semantic actions and gameplay outcomes; exact
 client identities belong to conformance checks. Native execution still requires
 a card available in that client's catalog.
 
-Numeric responses use `numeric_input: 2`, including `numeric_input: 0` for an
-optional payment of zero. Scenarios with explicit numeric steps retain the prompt
-until the corresponding step submits its correlated response.
+Script each optional or numeric decision. Use `optional_action: { accept: true }`
+or `optional_action: { accept: false }` for an optional action, and
+`numeric_input: 2` for a numeric response. Use `numeric_input: 0` if the
+intended payment is zero. Headless acceptance fails if the harness would supply
+one of these answers automatically or if either choice remains pending when a
+scenario ends.
 
 Card naming uses `name_card: Grizzly Bears`. The mandatory text request stays
 pending until that semantic step answers it. The `card-name` suite covers found

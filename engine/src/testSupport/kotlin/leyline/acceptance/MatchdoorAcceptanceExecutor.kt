@@ -4,6 +4,7 @@ import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.zone.ZoneType
 import leyline.bridge.coord.GameLoopPoller
+import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.handoff.PromptOptionGap
@@ -38,6 +39,7 @@ class MatchdoorAcceptanceExecutor(
     ): Int {
         require(scenario.steps.isNotEmpty()) { "scenario ${scenario.id} has no executable steps" }
         val expectedGaps = scenario.promptOptionGaps.map(PromptOptionGap::valueOf).toSet()
+        var context = "${scenario.id} setup"
         val harness =
             MatchFlowHarness(
                 seed = seed,
@@ -53,12 +55,22 @@ class MatchdoorAcceptanceExecutor(
                             *scenario.streamCheckGaps.keys.toTypedArray(),
                         )
                     },
+                // Explicit response scripts may start at a policy-owned stop before the first main phase.
                 responseMode =
                     if (scenario.steps.any { it is OptionalActionStep || it is NumericInputStep || it is NameCardStep }) {
                         HeadlessResponseMode.PolicyVisible
                     } else {
                         HeadlessResponseMode.AutoForTests
                     },
+                beforeAutomaticChoice = { prompt, response ->
+                    val answer =
+                        if (response.hasOptionalResp()) {
+                            response.optionalResp.response.name
+                        } else {
+                            response.numericInputResp.numericInputValue.toString()
+                        }
+                    error("$context: unexpected automatic choice $answer for ${prompt.choiceDescription()}. ${prompt.choiceStepHint()}")
+                },
                 cardRepositoryOverride =
                     leyline.game.data.ForgeCardRepository
                         .open(),
@@ -66,14 +78,10 @@ class MatchdoorAcceptanceExecutor(
         try {
             scenario.puzzle?.let { harness.connectAndKeepPuzzleText(readPuzzleText(it)) } ?: harness.connectAndKeep()
             val run = ScenarioRun(harness, scenario.id)
-            var remainingOptionalActions = scenario.steps.count { it is OptionalActionStep }
-            if (remainingOptionalActions > 0) harness.holdNextOptionalAction()
             try {
                 scenario.steps.forEachIndexed { index, step ->
+                    context = scenarioStepContext(scenario.id, index, step)
                     run.executeStep(index, step)
-                    if (step is OptionalActionStep && --remainingOptionalActions > 0) {
-                        harness.holdNextOptionalAction()
-                    }
                     if (!harness.isGameOver()) {
                         harness.accumulator.assertConsistent("${scenario.id} step ${index + 1} ${step.label}")
                     }
@@ -82,6 +90,15 @@ class MatchdoorAcceptanceExecutor(
                 // A hidden or misfit Forge option usually explains the step failure that follows it.
                 // The bridge does not exist yet when setup itself failed.
                 throw runCatching { harness.bridge.promptOptionGapFailure(failure, expectedGaps) }.getOrNull() ?: failure
+            }
+            harness.awaitDeliveredStop()
+            val pending = harness.bridge.cutCoordinator.currentBlockingInteraction()
+            if (pending?.interaction is BlockingInteraction.Optional || pending?.interaction is BlockingInteraction.Numeric) {
+                val prompt =
+                    harness.allMessages.last {
+                        it.gameStateId == pending.gameStateId && (it.hasOptionalActionMessage() || it.hasNumericInputReq())
+                    }
+                error("$context: scenario ended with an unanswered choice for ${prompt.choiceDescription()}. ${prompt.choiceStepHint()}")
             }
             harness.bridge.promptOptionGapFailure(expected = expectedGaps)?.let { throw it }
             val gaps =
@@ -98,6 +115,20 @@ class MatchdoorAcceptanceExecutor(
         }
     }
 }
+
+private fun scenarioStepContext(
+    scenarioId: String,
+    index: Int,
+    step: AcceptanceStep,
+): String = "$scenarioId step ${index + 1} (${step.label})"
+
+private fun GREToClientMessage.choiceDescription(): String {
+    val seats = if (systemSeatIdsCount == 0) OUR_SEAT.value.toString() else systemSeatIdsList.joinToString()
+    return "${promptName()}#${prompt.promptId} (seat=$seats, msgId=$msgId, gsId=$gameStateId)"
+}
+
+private fun GREToClientMessage.choiceStepHint(): String =
+    if (hasOptionalActionMessage()) "Use an explicit optional_action step." else "Use an explicit numeric_input step."
 
 private fun readPuzzleText(puzzle: String): String {
     val fileName = if (puzzle.endsWith(".pzl")) puzzle else "$puzzle.pzl"
@@ -170,7 +201,7 @@ private class ScenarioRun(
         index: Int,
         step: AcceptanceStep,
     ) {
-        context = "$scenarioId step ${index + 1} (${step.label})"
+        context = scenarioStepContext(scenarioId, index, step)
         if (step !is WaitStep && step !is ExpectStep && step !is ResolveStackStep) {
             postActionMessageStart = harness.messageSnapshot()
         }
@@ -691,7 +722,7 @@ private class ScenarioRun(
             if (harness.bridge.cutCoordinator
                     .currentBlockingInteraction()
                     ?.interaction is
-                    leyline.bridge.handoff.BlockingInteraction.Optional
+                    BlockingInteraction.Optional
             ) {
                 return
             }
@@ -733,7 +764,7 @@ private class ScenarioRun(
                 harness.bridge.cutCoordinator
                     .currentBlockingInteraction()
                     ?.interaction is
-                    leyline.bridge.handoff.BlockingInteraction.Optional
+                    BlockingInteraction.Optional
             }
         require(ready) { "$context optional action did not become pending" }
         harness.respondToOptionalAction(step.accept)
@@ -746,7 +777,7 @@ private class ScenarioRun(
                 step.conditions.all { matchesPassUntilCondition(it) }
             }
             true
-        } catch (_: Throwable) {
+        } catch (_: AssertionError) {
             false
         }
 
