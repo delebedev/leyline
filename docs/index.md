@@ -85,3 +85,7 @@ All ADRs remain part of the decision history, including superseded decisions.
   decisions from proof execution
 - [`0018`](decisions/0018-runtime-embedding-boundary.md) — ownership around one
   embedded Leyline runtime
+- [`0019`](decisions/0019-stack-instance-lifetimes.md) - stack instance lifetimes
+  across selection, cancellation and nested resolution
+- [`0020`](decisions/0020-mana-payment-ownership.md) - ownership of mana production
+  and subsequent spending
