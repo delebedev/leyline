@@ -1,6 +1,7 @@
 package leyline.game.bundle
 
 import forge.game.ability.ApiType
+import forge.game.card.Card
 import forge.game.card.CardLists
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
@@ -78,19 +79,48 @@ object PersistentFeedFactsCapture {
                 .orEmpty()
                 .toSet()
         if (exiledCards.isEmpty()) return emptyList()
-        return snapshot.objects.values
-            .filter { it.isOnBattlefield }
-            .flatMap { host ->
-                bridge
-                    .findCard(host.forgeCardId)
-                    ?.untilLeavesBattlefield
-                    .orEmpty()
-                    .mapNotNull { exiled ->
-                        val exiledId = ForgeCardId(exiled.id)
-                        if (exiledId in exiledCards) PersistentFeedFacts.ReturningExile(host.forgeCardId, exiledId) else null
-                    }
-            }
+        val untilHostLeaves =
+            snapshot.objects.values
+                .filter { it.isOnBattlefield }
+                .flatMap { host ->
+                    bridge
+                        .findCard(host.forgeCardId)
+                        ?.untilLeavesBattlefield
+                        .orEmpty()
+                        .mapNotNull { exiled ->
+                            val exiledId = ForgeCardId(exiled.id)
+                            if (exiledId in exiledCards) PersistentFeedFacts.ReturningExile(host.forgeCardId, exiledId) else null
+                        }
+                }
+        return untilHostLeaves + delayedExileReturns(bridge, exiledCards)
     }
+
+    /** Read registered Forge returns independently of the client trigger-holder visual policy. */
+    private fun delayedExileReturns(
+        bridge: GameBridge,
+        exiledCards: Set<ForgeCardId>,
+    ): List<PersistentFeedFacts.ReturningExile> =
+        bridge.getGame()?.triggerHandler?.delayedTriggersSnapshot.orEmpty().flatMap { trigger ->
+            val host = trigger.spawningAbility?.hostCard ?: return@flatMap emptyList()
+            val returnsRememberedCard =
+                generateSequence(trigger.overridingAbility) { it.subAbility }.any { ability ->
+                    ability.api == ApiType.ChangeZone &&
+                        ability.getParam("Destination") == "Battlefield" &&
+                        ability.getParam("Origin")?.let { ZoneType.Exile in ZoneType.listValueOf(it) } == true &&
+                        ability.getParam("Defined") in listOf("DelayTriggerRememberedLKI", "DelayTriggerRemembered")
+                }
+            if (!returnsRememberedCard) return@flatMap emptyList()
+            val sourceId = ForgeCardId((host.effectSource ?: host).id)
+            trigger.triggerRemembered.filterIsInstance<Card>().mapNotNull { remembered ->
+                val affectedId = ForgeCardId(remembered.id)
+                val current = bridge.findCard(affectedId)
+                if (affectedId in exiledCards && current != null && remembered.equalsWithGameTimestamp(current)) {
+                    PersistentFeedFacts.ReturningExile(sourceId, affectedId)
+                } else {
+                    null
+                }
+            }
+        }
 
     private fun exilePlayPermissions(
         snapshot: GsmSnapshot,

@@ -434,6 +434,7 @@ object AcceptanceSuiteLoader {
             card = map.requiredString("card", context),
             altCost = map.optionalString("alt_cost", context)?.let(AcceptanceAltCost::parse),
             abilityGrpId = map.optionalInt("ability_grp_id", context),
+            zone = map.optionalString("zone", context)?.let(AcceptanceZone::parse),
         )
     }
 
@@ -447,6 +448,7 @@ object AcceptanceSuiteLoader {
             card = map.requiredString("card", context),
             altCost = map.optionalString("alt_cost", context)?.let(AcceptanceAltCost::parse),
             abilityGrpId = map.optionalInt("ability_grp_id", context),
+            zone = map.optionalString("zone", context)?.let(AcceptanceZone::parse),
         )
     }
 

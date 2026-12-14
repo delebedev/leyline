@@ -23,7 +23,9 @@ link for an exiling effect or imprint.
 
 The row appears when the card becomes linked to its host. A delayed effect
 can hold the row through the transition from its holder to its stack
-ability. The row retires when its display relationship ends.
+ability. An exile can carry a temporary marker visually linked to the source
+permanent when its delayed return has no holder. The row retires when its
+display relationship ends.
 
 ## Contract
 

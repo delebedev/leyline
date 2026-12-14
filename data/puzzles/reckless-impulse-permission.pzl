@@ -11,7 +11,7 @@ ActivePhase=Main1
 HumanLife=20
 AILife=2
 
-humanhand=Reckless Impulse
+humanhand=Reckless Impulse;Forest
 humanbattlefield=Mountain;Mountain
 humanlibrary=Forest;Shock;Mountain;Island;Mountain;Mountain
 ailibrary=Swamp;Swamp;Swamp;Swamp;Swamp

@@ -1586,6 +1586,23 @@ scenarios:
           all:
             - zone_contains: { side: opponent, zone: exile, card: Ornithopter }
             - zone_contains: { side: opponent, zone: exile, card: Grizzly Bears }
+  - id: delayed-exile-return
+    puzzle: delayed-exile-return
+    run: attack with Phelia, exile Ornithopter, and wait for the delayed return
+    expect: Ornithopter returns at the next end step while Phelia remains on the battlefield
+    steps:
+      - pass_until: { prompt: DeclareAttackersReq, max_passes: 10 }
+      - attack_all: {}
+      - pass_until: { prompt: SelectTargetsReq, max_passes: 10 }
+      - target: { side: opponent, zone: battlefield, card: Ornithopter }
+      - pass_until:
+          zone_contains: { side: opponent, zone: exile, card: Ornithopter }
+          max_passes: 10
+      - pass_until:
+          zone_contains: { side: opponent, zone: battlefield, card: Ornithopter }
+          max_passes: 20
+      - expect:
+          zone_contains: { side: ours, zone: battlefield, card: "Phelia, Exuberant Shepherd" }
   - id: reckless-impulse-permission
     puzzle: reckless-impulse-permission
     run: resolve Reckless Impulse and leave its two exiled cards unused
@@ -1597,7 +1614,7 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: exile, card: Forest }
             - zone_contains: { side: ours, zone: exile, card: Shock }
-            - action: { type: play_land, card: Forest }
+            - action: { type: play_land, card: Forest, zone: exile }
       - pass_until:
           zone_contains: { side: ours, zone: hand, card: Island }
           max_passes: 40
@@ -1605,4 +1622,5 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: exile, card: Forest }
             - zone_contains: { side: ours, zone: exile, card: Shock }
-            - action_not_available: { type: play_land, card: Forest }
+            - action_not_available: { type: play_land, card: Forest, zone: exile }
+            - action: { type: play_land, card: Forest, zone: hand }

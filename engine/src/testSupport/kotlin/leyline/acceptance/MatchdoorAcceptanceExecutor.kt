@@ -826,6 +826,7 @@ private class ScenarioRun(
                             card = condition.card,
                             altCost = condition.altCost,
                             abilityGrpId = condition.abilityGrpId,
+                            zone = condition.zone,
                         ),
                     ),
                     "actions=${harness.accumulator.actions?.actionsList.orEmpty().joinToString { actionSummary(it) }}",
@@ -1009,7 +1010,7 @@ private class ScenarioRun(
             harness.accumulator.actions
                 ?.actionsList
                 .orEmpty()
-                .filter { it.actionType == expectedType }
+                .filter { it.actionType == expectedType && (condition.zone == null || actionMatchesZone(it, condition.zone)) }
         val namedMatch =
             candidates.any { action ->
                 action.actionType == expectedType &&
