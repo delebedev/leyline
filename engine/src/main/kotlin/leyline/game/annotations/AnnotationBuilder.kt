@@ -1536,7 +1536,7 @@ object AnnotationBuilder {
         affectorId: InstanceId,
         instanceId: InstanceId,
         disable: Int = 0,
-        temporaryZoneTransfer: Int? = 1,
+        temporaryZoneTransfer: Int? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()

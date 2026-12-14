@@ -1438,7 +1438,7 @@ class AnnotationBuilderTest :
         // --- DisplayCardUnderCard (Tier 2) ---
 
         test("displayCardUnderCardFields") {
-            val ann = AnnotationBuilder.displayCardUnderCard(affectorId = 200.iid, instanceId = 304.iid)
+            val ann = AnnotationBuilder.displayCardUnderCard(affectorId = 200.iid, instanceId = 304.iid, temporaryZoneTransfer = 1)
             assertSoftly {
                 ann.typeList shouldContain AnnotationType.DisplayCardUnderCard
                 ann.affectorId shouldBe 200

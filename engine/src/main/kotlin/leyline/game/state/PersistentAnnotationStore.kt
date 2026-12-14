@@ -78,6 +78,8 @@ object PersistentAnnotationStore {
         val revertedEffectIds: List<Int> = emptyList(),
         /** Controller-steal membership after this same persistent lifecycle batch. */
         val activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+        /** Active display rows sourced from settled imprint membership. */
+        val imprintDisplayIds: Set<Int> = emptySet(),
     )
 
     /** Transient annotation IDs start at 50 to avoid collision with persistent IDs. */
@@ -142,6 +144,7 @@ object PersistentAnnotationStore {
         resolveInstanceId: (ForgeCardId) -> InstanceId,
         resolveForgeCardId: (InstanceId) -> ForgeCardId? = { null },
         destroyedEffectIds: List<Int> = emptyList(),
+        previousImprintDisplayIds: Set<Int> = emptySet(),
     ): BatchResult {
         val active = currentActive.toMutableMap()
         val deletions = mutableListOf<Int>()
@@ -208,7 +211,7 @@ object PersistentAnnotationStore {
         //     rows go through CounterKind's REPLACE_ALWAYS collision
         //     handling; non-Counter rows pure-append since their lifecycle
         //     is cleanup-driven (steps 4-6).
-        for (ann in normalizeImprintDisplays(active, deletions, mechanicResult)) {
+        for (ann in normalizeImprintDisplays(active, deletions, mechanicResult, previousImprintDisplayIds)) {
             if (isExistingCastingOption(ann, active.values)) {
                 continue
             }
@@ -231,17 +234,23 @@ object PersistentAnnotationStore {
 
         // 3c-3j. Other registry-driven kinds — full upsert dispatch via
         //        identity + collision strategy declared on each row.
+        val imprintDisplayIds = previousImprintDisplayIds.toMutableSet()
         for (kind in PersistentAnnotationKinds.upsertable) {
             if (kind === CounterKind) continue // Counter handled above with mechanicResult.persistent.
             if (kind === QualificationKind) continue // Qualification handled before Attachment above.
+            val firstNewId = nextId
             nextId =
                 upsertByKind(
                     active,
                     deletions,
                     nextId,
                     kind,
-                    mechanicResult.perKindPersistent[kind] ?: emptyList(),
+                    mechanicResult.perKindPersistent[kind].orEmpty(),
+                    existingIds = imprintDisplayIds.takeIf { kind === ImprintDisplayKind },
                 )
+            if (kind === ImprintDisplayKind) {
+                imprintDisplayIds.addAll(firstNewId until nextId)
+            }
         }
         cleanupFinishedDelayedTriggerDisplays(active, deletions, delayedTriggerAffectorsAtFrameStart)
 
@@ -269,14 +278,22 @@ object PersistentAnnotationStore {
         val nextActiveSteals =
             (activeStealForgeCardIds + mechanicResult.controllerChangedEffects.map { it.forgeCardId }) -
                 mechanicResult.controllerRevertedForgeCardIds.toSet()
-        return BatchResult(active.values.toList(), deletions, nextId, cleanupReverts, nextActiveSteals)
+        return BatchResult(
+            allAnnotations = active.values.toList(),
+            deletedIds = deletions,
+            nextPersistentId = nextId,
+            revertedEffectIds = cleanupReverts,
+            activeStealForgeCardIds = nextActiveSteals,
+            imprintDisplayIds = imprintDisplayIds.intersect(active.keys),
+        )
     }
 
-    /** Settled imprint membership supersedes temporary rows born during an exile move. */
+    /** Settled imprint membership supersedes an exile-event display for the same pair. */
     private fun normalizeImprintDisplays(
         active: MutableMap<Int, AnnotationInfo>,
         deletions: MutableList<Int>,
         mechanicResult: MechanicAnnotationResult,
+        previousImprintDisplayIds: Set<Int>,
     ): List<AnnotationInfo> {
         val imprintKeys =
             mechanicResult.perKindPersistent[ImprintDisplayKind]
@@ -285,7 +302,7 @@ object PersistentAnnotationStore {
 
         fun supersededDisplay(ann: AnnotationInfo): Boolean =
             DisplayCardUnderCardKind.matches(ann) &&
-                !ImprintDisplayKind.matches(ann) &&
+                ann.id !in previousImprintDisplayIds &&
                 ImprintDisplayKind.identityKey(ann) in imprintKeys
         active.filterValues(::supersededDisplay).keys.forEach { id ->
             active.remove(id)
@@ -347,6 +364,7 @@ object PersistentAnnotationStore {
         startId: Int,
         kind: PersistentAnnotationKind,
         incoming: List<AnnotationInfo>,
+        existingIds: Set<Int>? = null,
     ): Int {
         var nextId = startId
         val incomingByKey = mutableMapOf<Any, AnnotationInfo>()
@@ -358,8 +376,9 @@ object PersistentAnnotationStore {
         if (kind.pruneStale) {
             val staleIds =
                 active.entries
-                    .filter { (_, ann) ->
-                        kind.matches(ann) &&
+                    .filter { (id, ann) ->
+                        existingIds?.contains(id) != false &&
+                            kind.matches(ann) &&
                             (kind.identityKey(ann)?.let { it !in incomingByKey.keys } ?: false)
                     }.map { it.key }
             for (id in staleIds) {
@@ -370,8 +389,8 @@ object PersistentAnnotationStore {
 
         for ((key, ann) in incomingByKey) {
             val existingEntry =
-                active.entries.firstOrNull { (_, e) ->
-                    kind.matches(e) && kind.identityKey(e) == key
+                active.entries.firstOrNull { (id, existing) ->
+                    existingIds?.contains(id) != false && kind.matches(existing) && kind.identityKey(existing) == key
                 }
             if (existingEntry == null) {
                 val numbered = ann.toBuilder().setId(nextId++).build()

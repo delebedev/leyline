@@ -939,6 +939,7 @@ object AnnotationPipeline {
                         .firstOrNull { it.displaysAffectedCards && affected in it.affectedCardIds }
                         ?.let { pending -> frameIds.cardIid(pending.holderForgeId) }
                 },
+                hasExileReturn = { source, affected -> affected in snap.objects[source]?.returningExileCardIds.orEmpty() },
                 ptRowCardIids = ptRowCardIids,
                 ptModCardIids = boostCreatedIids,
             )
@@ -1077,6 +1078,7 @@ object AnnotationPipeline {
                 activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
                 resolveInstanceId = ctx.editor.identities::getOrAlloc,
                 resolveForgeCardId = ctx.editor.identities::getForgeCardId,
+                previousImprintDisplayIds = ctx.editor.persistentAnnotations.imprintDisplayIds,
             )
 
         // Emit LayeredEffectDestroyed for reverted steals

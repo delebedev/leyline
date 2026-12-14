@@ -330,6 +330,7 @@ class ModalETBFlowTest :
                     AnnotationType.DisplayCardUnderCard in it.typeList && it.affectorId == holder.instanceId
                 }
             assertSoftly {
+                displayCardUnderCard.detailInt("TemporaryZoneTransfer") shouldBe 1
                 holder.zoneId shouldBe leyline.game.mapping.ZoneIds.LIMBO
                 holder.uniqueAbilitiesList.map { it.grpId } shouldContain princeReturnGrpId
                 delayedAffectees.also { ann ->

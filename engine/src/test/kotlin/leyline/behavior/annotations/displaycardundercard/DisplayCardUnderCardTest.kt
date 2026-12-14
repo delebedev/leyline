@@ -9,7 +9,10 @@ import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.beInExileOf
+import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
+import leyline.testkit.hasDetail
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
@@ -42,6 +45,7 @@ private val SELF_EXILE_PUZZLE =
 
 class DisplayCardUnderCardTest :
     SessionTest({
+        // protocol: DisplayCardUnderCard.temporary-return
         session(
             "Banishing Light exile emits DisplayCardUnderCard, Disenchant removes it",
             """
@@ -104,6 +108,7 @@ class DisplayCardUnderCardTest :
             val banishingIid = human.battlefield.iid("Banishing Light")
             underCardAnns[0].affectorId shouldBe banishingIid
             underCardAnns[0].affectedIdsCount shouldBe 1
+            underCardAnns[0].detailInt("TemporaryZoneTransfer") shouldBe 1
 
             // --- Phase 2: Cast Disenchant to destroy Banishing Light ---
 
@@ -131,6 +136,34 @@ class DisplayCardUnderCardTest :
                 lastGsm2.persistentAnnotationsList
                     .filter { it.typeList.any { t -> t == AnnotationType.DisplayCardUnderCard } }
             remainingUnderCard.shouldBeEmpty()
+        }
+
+        // protocol: DisplayCardUnderCard.separate-return
+        session(
+            "Leonin Relic-Warder keeps its linked exile without a temporary marker",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Leonin Relic-Warder
+                humanbattlefield=Plains;Plains
+                humanlibrary=Plains;Plains;Plains
+                aibattlefield=Ornithopter
+                ailibrary=Forest;Forest;Forest
+                """,
+        ) {
+            val artifact = instanceIdOf("Ornithopter", ai)
+            castSpellByName("Leonin Relic-Warder").shouldBeTrue()
+            passUntil(maxPasses = 10) { allMessages.any { it.hasSelectTargetsReq() } }.shouldBeTrue()
+            selectTargets(listOf(artifact))
+            passUntilResolved()
+            "Ornithopter" should beInExileOf(ai)
+
+            val row = allMessages.persistentAnnotationsOfType(AnnotationType.DisplayCardUnderCard).single()
+            row.affectorId shouldBe instanceIdOf("Leonin Relic-Warder")
+            row.affectedIdsList shouldBe listOf(instanceIdOf("Ornithopter", ai, ZoneType.Exile))
+            row.hasDetail("TemporaryZoneTransfer") shouldBe false
         }
 
         session(

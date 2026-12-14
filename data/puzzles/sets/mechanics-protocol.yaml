@@ -1568,3 +1568,21 @@ scenarios:
       - resolve_stack: {}
       - expect:
           zone_contains: { side: ours, zone: graveyard, card: Druid Class }
+  - id: linked-exile-returns
+    puzzle: linked-exile-returns
+    run: exile Ornithopter with Leonin Relic-Warder and Grizzly Bears with Banishing Light
+    expect: Ornithopter and Grizzly Bears remain in exile after both abilities resolve
+    steps:
+      - cast: Leonin Relic-Warder
+      - pass_until: { prompt: SelectTargetsReq, max_passes: 12 }
+      - target: { side: opponent, zone: battlefield, card: Ornithopter }
+      - optional_action: { accept: true }
+      - resolve_stack: {}
+      - cast: Banishing Light
+      - pass_until: { prompt: SelectTargetsReq, max_passes: 12 }
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: exile, card: Ornithopter }
+            - zone_contains: { side: opponent, zone: exile, card: Grizzly Bears }

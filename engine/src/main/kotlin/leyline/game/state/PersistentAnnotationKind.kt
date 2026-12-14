@@ -764,14 +764,13 @@ data object TriggeringObjectKind : PersistentAnnotationKind {
     ): Boolean = ann.affectorId !in frame.stackIids || ann.affectorId in frame.resolvingStackIids
 }
 
-/** Imprint rows are rebuilt from current membership and have no temporary-return marker. */
+/** Imprint rows are rebuilt from current membership. The store records which rows it created here. */
 data object ImprintDisplayKind : PersistentAnnotationKind {
     override val name = "ImprintDisplay"
     override val pruneStale = true
     override val collisionStrategy = CollisionStrategy.KEEP_EXISTING
 
-    override fun matches(ann: AnnotationInfo): Boolean =
-        DisplayCardUnderCardKind.matches(ann) && ann.detailsList.none { it.key == DetailKeys.TEMPORARY_ZONE_TRANSFER }
+    override fun matches(ann: AnnotationInfo): Boolean = DisplayCardUnderCardKind.matches(ann)
 
     override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId to ann.affectedIdsList
 }

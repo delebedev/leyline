@@ -683,6 +683,7 @@ object StateMapper {
             editor.persistentAnnotations.copy(
                 activeAnnotations = remaining.batch.allAnnotations.associateBy { it.id },
                 nextPersistentId = remaining.batch.nextPersistentId,
+                imprintDisplayIds = remaining.batch.imprintDisplayIds,
             )
         editor.transientLinkedFaceFamilyIds =
             transferResult.transientHiddenFamilyIds.mapTo(mutableSetOf(), ::InstanceId)

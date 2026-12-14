@@ -7,6 +7,7 @@ data class PersistentAnnotationState(
     val activeAnnotations: Map<Int, AnnotationInfo>,
     val nextAnnotationId: Int,
     val nextPersistentId: Int,
+    val imprintDisplayIds: Set<Int> = emptySet(),
 ) {
     companion object {
         val INITIAL: PersistentAnnotationState =
