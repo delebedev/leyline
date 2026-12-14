@@ -9,8 +9,10 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.SimClientTag
+import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.SeatId
 import leyline.copilot.ForgeAiPolicy
+import leyline.game.data.ForgeCardRepository
 import leyline.game.generator.PuzzleSource
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -80,6 +82,27 @@ class SimClientE2ETest :
                     writer.close()
                     runCatching { harness.shutdown() }
                 }
+            }
+        }
+
+        test("the policy can answer priority in the first upkeep before main phase") {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            val harness =
+                MatchFlowHarness(
+                    seed = 2L,
+                    deckList = "Deck\n20 Island\n20 Subtlety\n20 Shardless Agent",
+                    opponentDeckList = "Deck\n60 Forest",
+                    cardRepositoryOverride = ForgeCardRepository.open(),
+                    responseMode = HeadlessResponseMode.PolicyVisible,
+                )
+            try {
+                harness.connectAndKeep()
+                harness.phase() shouldBe "UPKEEP"
+                harness.pendingPrompt()?.hasActionsAvailableReq() shouldBe true
+                harness.passPriority()
+                harness.phase() shouldNotBe "UPKEEP"
+            } finally {
+                harness.shutdown()
             }
         }
 
