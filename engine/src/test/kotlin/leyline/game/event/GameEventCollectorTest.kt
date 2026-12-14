@@ -447,7 +447,12 @@ class GameEventCollectorTest :
             val land = game.aiPlayer.playLand(card, play)
             game.action.moveToGraveyard(land, null)
 
-            val arrival = bridge.eventCollector.shouldNotBeNull().closeFrame().zoneMoves.single { it.to == Zone.Battlefield }
+            val arrival =
+                bridge.eventCollector
+                    .shouldNotBeNull()
+                    .closeFrame()
+                    .zoneMoves
+                    .single { it.to == Zone.Battlefield }
             arrival.publicFace?.grpId?.value shouldBe expected
         }
 
