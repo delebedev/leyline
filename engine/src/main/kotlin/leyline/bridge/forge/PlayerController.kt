@@ -1386,6 +1386,21 @@ class PlayerController(
         }
     }
 
+    override fun payCombatCost(
+        c: Card,
+        cost: Cost,
+        sa: SpellAbility,
+        prompt: String,
+    ): Boolean {
+        // Specialized mana parts can act before applyManaToCost (for example, Waterbend taps permanents).
+        if (cost.costParts.singleOrNull()?.javaClass != CostPartMana::class.java) {
+            return super.payCombatCost(c, cost, sa, prompt)
+        }
+        return costPaymentCoordinator.withCombatManaPayment(sa) {
+            super.payCombatCost(c, cost, sa, prompt)
+        }
+    }
+
     // -- Mana Payment ------------------------------------------------------
     override fun payManaCost(
         toPay: ManaCost,

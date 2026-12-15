@@ -389,6 +389,49 @@ class CombatInteractionTest :
             }
         }
 
+        val atraxa = "Atraxa, Praetors' Voice"
+        val kami = "Kami of Whispered Hopes"
+        val prisonAttacks =
+            listOf(
+                listOf(kami, atraxa) to false,
+                listOf(atraxa, kami) to false,
+                listOf(atraxa) to false,
+                listOf(atraxa) to true,
+            )
+        for ((attackers, funded) in prisonAttacks) {
+            val forest = if (funded) "Forest" else "Forest|Tapped"
+            session(
+                "Ghostly Prison payment with $forest after declaring ${attackers.joinToString()}",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=Forest
+                    humanbattlefield=$atraxa;$kami;$forest
+                    humanlibrary=Forest;Forest;Forest
+                    aibattlefield=Ghostly Prison
+                    ailibrary=Plains;Plains;Plains
+                    """,
+                fullControl = true,
+                validation = combatValidation,
+            ) {
+                passUntil { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+                human.manaPool.totalMana() shouldBe 0
+                val attackTurn = turn()
+                declareAttackers(attackers.map { human.battlefield.iid(it) })
+                assertSoftly {
+                    human.battlefield.card(kami).isTapped shouldBe funded
+                    human.battlefield.card("Forest").isTapped.shouldBeTrue()
+                    human.manaPool.totalMana() shouldBe 0
+                }
+                passThroughCombat(attackTurn)
+                ai.life shouldBe if (funded) 16 else 20
+            }
+        }
+
         session(
             "combat damage frame carries persistent DamagedThisTurn badge",
             puzzle =

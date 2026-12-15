@@ -65,6 +65,21 @@ class CostPaymentCoordinator(
 
     private var cancelledManaPayment = false
     private var manaPaymentFailed = false
+    private var combatManaPayment: SpellAbility? = null
+
+    /** Tracks the plain-mana combat ability across Forge's nested payment callbacks. */
+    fun withCombatManaPayment(
+        ability: SpellAbility,
+        block: () -> Boolean,
+    ): Boolean {
+        val previous = combatManaPayment
+        combatManaPayment = ability
+        return try {
+            block()
+        } finally {
+            combatManaPayment = previous
+        }
+    }
 
     /** Runs one mana payment; a refusal the player did not cancel is kept for [consumeManaPaymentFailure]. */
     fun withManaPayment(block: () -> Boolean): Boolean {
@@ -233,9 +248,21 @@ class CostPaymentCoordinator(
         matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
-        if (player.controller is PlayerControllerAi) {
+        fun pay(): Boolean {
+            // A failed combat payment may already have activated a mana ability.
+            // Probe the exact adjusted cost with the same conversion matrix first.
+            if (ability === combatManaPayment) {
+                val payable =
+                    ActionManaCosts.preservingPaymentProbeState(ability, player) {
+                        NonInteractiveScope.bestEffort {
+                            ComputerUtilMana.canPayManaCost(toPay, ability, player, effect)
+                        }
+                    }
+                if (!payable) return false
+            }
             return ComputerUtilMana.payManaCost(toPay, ability, player, effect)
         }
+        if (player.controller is PlayerControllerAi) return pay()
         // Under a controlling layer ComputerUtilMana skips the mana conversions Forge already
         // gathered into [matrix] (statics, play options); apply them as the desktop input does.
         val pool = player.manaPool
@@ -252,7 +279,7 @@ class CostPaymentCoordinator(
             false,
         )
         return try {
-            ComputerUtilMana.payManaCost(toPay, ability, player, effect)
+            pay()
         } finally {
             player.removeController(Long.MAX_VALUE, false)
             pool.restoreColorReplacements()
