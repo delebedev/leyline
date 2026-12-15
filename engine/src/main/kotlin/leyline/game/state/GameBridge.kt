@@ -1362,10 +1362,7 @@ class GameBridge(
     ): ResolvedAbilityIdentity? = abilityIdentities.lookup(card, definition).valueOrNull()
 
     private fun abilityCardData(card: Card): CardData? =
-        if (card.isEmblem ||
-            leyline.game.data.RingCatalog
-                .isRing(card)
-        ) {
+        if (card.isEmblem || RingCatalog.isRing(card)) {
             leyline.game.snapshot.EmblemSnapshot
                 .abilityData(card, this)
         } else {
