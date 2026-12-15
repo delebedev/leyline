@@ -9,6 +9,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.io.PrintStream
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 
 internal object SimClientLogging {
     private val stdioLock = Any()
@@ -25,7 +28,7 @@ internal object SimClientLogging {
         }
     }
 
-    fun <T> withSuppressedStderr(block: () -> T): T =
+    private fun <T> withSuppressedStderr(block: () -> T): T =
         synchronized(stdioLock) {
             val original = System.err
             System.setErr(PrintStream(OutputStream.nullOutputStream()))
@@ -36,24 +39,81 @@ internal object SimClientLogging {
             }
         }
 
-    fun <T> withRedirectedStdio(
-        file: File,
+    fun <T> withRowStdio(
+        file: File?,
+        errors: RowConsoleErrors,
         block: () -> T,
     ): T =
         synchronized(stdioLock) {
-            file.parentFile?.mkdirs()
-            FileOutputStream(file, false).use { stream ->
-                val redirected = PrintStream(stream, true)
+            file?.parentFile?.mkdirs()
+            val output = file?.let { FileOutputStream(it, false) }
+            output.use {
                 val originalOut = System.out
                 val originalErr = System.err
-                System.setOut(redirected)
-                System.setErr(redirected)
+                val stdout = errors.tap(output ?: originalOut)
+                val stderr = if (output == null) errors.tap(originalErr) else stdout
+                System.setOut(stdout)
+                System.setErr(stderr)
                 try {
                     block()
                 } finally {
                     System.setOut(originalOut)
                     System.setErr(originalErr)
+                    stdout.flush()
+                    stderr.flush()
                 }
             }
         }
+}
+
+/** Forge's asynchronous AI can print a failed evaluation and return a fallback move. */
+internal class RowConsoleErrors(
+    threadName: String,
+) {
+    val threadGroup = ThreadGroup(threadName)
+    private val counts = mutableMapOf<String, Int>()
+    private val samples = mutableListOf<String>()
+
+    fun tap(output: OutputStream): PrintStream =
+        object : PrintStream(output, true) {
+            override fun println(value: Any?) {
+                // Throwable.printStackTrace(PrintStream) prints the Throwable itself before its frames.
+                // A row worker and its child game threads inherit this group, including Forge's AI tasks.
+                if (value is Throwable && Thread.currentThread().threadGroup === threadGroup) {
+                    record(value)
+                }
+                super.println(value)
+            }
+        }
+
+    @Synchronized
+    private fun record(printed: Throwable) {
+        val failure =
+            when (printed) {
+                is ExecutionException -> printed.cause
+                is Error -> printed
+                else -> null
+            } ?: return
+        when (failure) {
+            is CancellationException, is InterruptedException, is TimeoutException -> return
+        }
+        val type = failure.javaClass.name
+        counts.merge(type, 1, Int::plus)
+        if (samples.size < MAX_SAMPLES) {
+            val frame = failure.stackTrace.firstOrNull()
+            samples += if (frame == null) type else "$type @ $frame"
+        }
+    }
+
+    @Synchronized
+    fun addTo(stats: GameStats): GameStats {
+        if (counts.isEmpty()) return stats
+        val merged = stats.errorsByType.toMutableMap()
+        counts.forEach { (type, count) -> merged.merge(type, count, Int::plus) }
+        return stats.copy(errorsByType = merged.toSortedMap(), logErrorSamples = (samples + stats.logErrorSamples).take(MAX_SAMPLES))
+    }
+
+    private companion object {
+        const val MAX_SAMPLES = 10
+    }
 }

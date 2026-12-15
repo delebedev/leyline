@@ -136,26 +136,31 @@ class SimClientRunner internal constructor(
     }
 
     private fun runRow(row: SimClientRow): GameStats {
-        val logFile = File(config.outDir, "${row.tag}.log")
+        val consoleFile = if (config.verbose) null else File(config.outDir, "${row.tag}.console.log")
+        val consoleErrors = RowConsoleErrors("simclient-${row.tag}")
         val stats =
-            runWithTimeout(
-                run =
-                    TimedRunContext(
-                        tag = row.tag,
-                        logFile = logFile,
-                        consoleLogFile = File(config.outDir, "${row.tag}.console.log"),
-                        runLabel = row.runLabel,
-                        opponentRunLabel = row.opponentRunLabel,
-                        seed = row.seed,
-                        runKind = row.runKind,
-                        deckOverlay = (row as? DeckSimClientRow)?.overlay,
-                        opponentDeckOverlay = (row as? DeckSimClientRow)?.opponentOverlay,
-                    ),
-                createHarness = { createHarness(row) },
-                runGame = { harness, playerLog, aiTimeouts ->
-                    gameOverride?.invoke(harness) ?: createDriver(row, harness, playerLog, aiTimeouts).runOneGame()
-                },
-            )
+            SimClientLogging.withRowStdio(consoleFile, consoleErrors) {
+                val result =
+                    runWithTimeout(
+                        run =
+                            TimedRunContext(
+                                tag = row.tag,
+                                logFile = File(config.outDir, "${row.tag}.log"),
+                                runLabel = row.runLabel,
+                                opponentRunLabel = row.opponentRunLabel,
+                                seed = row.seed,
+                                runKind = row.runKind,
+                                deckOverlay = (row as? DeckSimClientRow)?.overlay,
+                                opponentDeckOverlay = (row as? DeckSimClientRow)?.opponentOverlay,
+                            ),
+                        threadGroup = consoleErrors.threadGroup,
+                        createHarness = { createHarness(row) },
+                        runGame = { harness, playerLog, aiTimeouts ->
+                            gameOverride?.invoke(harness) ?: createDriver(row, harness, playerLog, aiTimeouts).runOneGame()
+                        },
+                    )
+                consoleErrors.addTo(result)
+            }
         File(config.outDir, "${row.tag}.stats.json").writeText(statsToJson(row, stats, config.policy))
         return stats
     }
@@ -231,6 +236,7 @@ class SimClientRunner internal constructor(
 
     private fun runWithTimeout(
         run: TimedRunContext,
+        threadGroup: ThreadGroup,
         createHarness: () -> MatchFlowHarness,
         runGame: (MatchFlowHarness, SyntheticArtifactSink, AiTimeoutCounter) -> GameStats,
     ): GameStats {
@@ -253,39 +259,39 @@ class SimClientRunner internal constructor(
         val aiTimeouts = AiTimeoutCounter().apply { start() }
         val harnessRef = AtomicReference<MatchFlowHarness?>()
         val timeoutMs = config.gameTimeoutSeconds * 1_000
-        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "simclient-${run.tag}").apply { isDaemon = true } }
+        val executor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(threadGroup, runnable, threadGroup.name).apply { isDaemon = true }
+            }
         val future =
             executor.submit<GameStats> {
-                val runBody = {
-                    val harness = createHarness()
-                    harnessRef.set(harness)
-                    var fakeNow = LocalDateTime.of(2026, 5, 1, 12, 0, 0)
-                    val artifactRun =
-                        openSyntheticArtifactRun(
-                            logFile = run.logFile,
-                            identity = identity,
-                            clock = {
-                                fakeNow = fakeNow.plusSeconds(1)
-                                fakeNow
-                            },
+                val harness = createHarness()
+                harnessRef.set(harness)
+                var fakeNow = LocalDateTime.of(2026, 5, 1, 12, 0, 0)
+                val artifactRun =
+                    openSyntheticArtifactRun(
+                        logFile = run.logFile,
+                        identity = identity,
+                        clock = {
+                            fakeNow = fakeNow.plusSeconds(1)
+                            fakeNow
+                        },
+                    )
+                try {
+                    runGame(harness, artifactRun, aiTimeouts)
+                } finally {
+                    runCatching {
+                        artifactRun.finish(
+                            ingestTo =
+                                if (config.ingestScry) {
+                                    Path.of(System.getProperty("user.home"), ".scry", "games")
+                                } else {
+                                    null
+                                },
                         )
-                    try {
-                        runGame(harness, artifactRun, aiTimeouts)
-                    } finally {
-                        runCatching {
-                            artifactRun.finish(
-                                ingestTo =
-                                    if (config.ingestScry) {
-                                        Path.of(System.getProperty("user.home"), ".scry", "games")
-                                    } else {
-                                        null
-                                    },
-                            )
-                        }
-                        runCatching { harness.shutdown() }
                     }
+                    runCatching { harness.shutdown() }
                 }
-                if (config.verbose) runBody() else SimClientLogging.withRedirectedStdio(run.consoleLogFile, runBody)
             }
         val t0 = System.nanoTime()
         val stats =
@@ -569,7 +575,6 @@ internal fun openSimClientCardRepository(
 private data class TimedRunContext(
     val tag: String,
     val logFile: File,
-    val consoleLogFile: File,
     val runLabel: String,
     val opponentRunLabel: String?,
     val seed: Long,

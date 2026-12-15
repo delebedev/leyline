@@ -227,6 +227,8 @@ Start with these fields in `*.stats.json`:
 - `simFindings`: derived warnings such as repeated target-choice replay suspects.
 - `stalledPrompt`, `stalledFingerprint`: last repeated client-visible prompt.
 - `warnsByLogger`, `errorsByType`, `validationViolationsByCheck`: direct failure signals.
+  JVM errors and failed asynchronous evaluations printed directly by a row's
+  threads also count as strict findings, even when the game finishes naturally.
 - `aiTimeoutsByDecision`: Forge AI searches that ran past their time limit, by decision.
 - `exceptionMessage`, `exceptionStackTop`: root cause when scout mode converted a crash into a stats row.
 - `deckOverlay`, `opponentDeckOverlay`: in-memory quarantine applied to a deck row.
