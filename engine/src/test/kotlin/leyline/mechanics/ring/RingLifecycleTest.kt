@@ -1,8 +1,12 @@
 package leyline.mechanics.ring
 
+import forge.game.trigger.TriggerType
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.AbilityDefinitionRef
+import leyline.game.data.RingCatalog
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.allGameObjects
@@ -29,14 +33,16 @@ class RingLifecycleTest :
             passUntilResolved()
 
             val ring = allMessages.allGameObjects().last { it.type == GameObjectType.Emblem }
-            ring.objectSourceGrpId shouldBe 87496
-            ring.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427)
             val first =
                 allMessages
                     .persistentAnnotationsOfType(AnnotationType.Designation)
                     .single { it.detailInt("DesignationType") == 14 }
-            first.affectorId shouldBe 1
-            first.affectedIdsList shouldBe listOf(bear)
+            assertSoftly {
+                ring.objectSourceGrpId shouldBe 87496
+                ring.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427)
+                first.affectorId shouldBe 1
+                first.affectedIdsList shouldBe listOf(bear)
+            }
 
             val second = messageSnapshot()
             castSpellByName("Birthday Escape").shouldBeTrue()
@@ -44,10 +50,12 @@ class RingLifecycleTest :
             respondToSelectN(listOf(bear))
             passUntilResolved()
             val grew = messagesSince(second).allGameObjects().last { it.type == GameObjectType.Emblem }
-            grew.instanceId shouldBe ring.instanceId
-            grew.parentId shouldBe ring.parentId
-            grew.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427, 169428)
-            messagesSince(second).persistentAnnotationsOfType(AnnotationType.Designation).size shouldBe 0
+            assertSoftly {
+                grew.instanceId shouldBe ring.instanceId
+                grew.parentId shouldBe ring.parentId
+                grew.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427, 169428)
+                messagesSince(second).persistentAnnotationsOfType(AnnotationType.Designation).size shouldBe 0
+            }
 
             val third = messageSnapshot()
             castSpellByName("Birthday Escape").shouldBeTrue()
@@ -58,9 +66,11 @@ class RingLifecycleTest :
                 messagesSince(third)
                     .persistentAnnotationsOfType(AnnotationType.Designation)
                     .single { it.detailInt("DesignationType") == 14 }
-            newBearer.affectorId shouldBe 1
-            newBearer.affectedIdsList shouldBe listOf(elf)
-            messagesSince(third).deletedPersistentAnnotationIds() shouldContain first.id
+            assertSoftly {
+                newBearer.affectorId shouldBe 1
+                newBearer.affectedIdsList shouldBe listOf(elf)
+                messagesSince(third).deletedPersistentAnnotationIds() shouldContain first.id
+            }
 
             val remove = messageSnapshot()
             castSpellByName("Shock").shouldBeTrue()
@@ -76,9 +86,9 @@ class RingLifecycleTest :
                 ActivePhase=Main1
                 HumanLife=20
                 AILife=20
-                humanhand=Birthday Escape;Birthday Escape
-                humanbattlefield=Island;Island;Grizzly Bears
-                humanlibrary=Island;Swamp;Mountain
+                humanhand=Birthday Escape;Birthday Escape;Birthday Escape;Birthday Escape
+                humanbattlefield=Island;Island;Island;Island;Grizzly Bears
+                humanlibrary=Island;Swamp;Mountain;Island;Forest
                 ailibrary=Forest;Forest;Forest
             """,
         ) {
@@ -88,17 +98,35 @@ class RingLifecycleTest :
                 passUntilResolved()
             }
             val ring = allMessages.allGameObjects().last { it.type == GameObjectType.Emblem }
-            ring.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427, 169428)
-            ring.parentId shouldBe
+            val firstSpell =
                 allMessages
                     .annotationsOfType(AnnotationType.ZoneTransfer_af5a)
                     .first { it.detailsList.any { detail -> detail.key == "category" && "CastSpell" in detail.valueStringList } }
                     .affectedIdsList
                     .single()
-            allMessages
-                .persistentAnnotationsOfType(AnnotationType.Designation)
-                .single { it.detailInt("DesignationType") == 14 }
-                .affectedIdsList shouldBe listOf(bearer)
+            val designation =
+                allMessages
+                    .persistentAnnotationsOfType(AnnotationType.Designation)
+                    .single { it.detailInt("DesignationType") == 14 }
+            assertSoftly {
+                ring.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427, 169428)
+                ring.parentId shouldBe firstSpell
+                designation.affectedIdsList shouldBe listOf(bearer)
+            }
+
+            val forgeRing = requireNotNull(human.theRing)
+            requireNotNull(bridge.abilityRegistryFor(forgeRing, RingCatalog.source))
+            repeat(2) {
+                castSpellByName("Birthday Escape").shouldBeTrue()
+                passUntilResolved()
+            }
+            val fullRing = allMessages.allGameObjects().last { it.type == GameObjectType.Emblem }
+            val damage = forgeRing.triggers.single { it.mode == TriggerType.DamageDone }
+            assertSoftly {
+                fullRing.instanceId shouldBe ring.instanceId
+                fullRing.uniqueAbilitiesList.map { it.grpId } shouldBe listOf(169427, 169428, 169429, 169430)
+                bridge.resolveAbilityIdentity(forgeRing, AbilityDefinitionRef.Trigger(damage.definitionId))?.abilityGrpId shouldBe 169430
+            }
 
             passUntil(maxPasses = 12) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
             val attack = messageSnapshot()
@@ -108,11 +136,14 @@ class RingLifecycleTest :
             }.shouldBeTrue()
             val messages = messagesSince(attack)
             val trigger = messages.allGameObjects().first { it.type == GameObjectType.Ability && it.parentId == ring.instanceId }
-            trigger.grpId shouldBe 169428
-            trigger.objectSourceGrpId shouldBe 87496
-            messages
-                .annotationsOfType(AnnotationType.AbilityInstanceCreated)
-                .single { trigger.instanceId in it.affectedIdsList }
-                .detailInt("source_zone") shouldBe ZoneIds.COMMAND
+            val creation =
+                messages
+                    .annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                    .single { trigger.instanceId in it.affectedIdsList }
+            assertSoftly {
+                trigger.grpId shouldBe 169428
+                trigger.objectSourceGrpId shouldBe 87496
+                creation.detailInt("source_zone") shouldBe ZoneIds.COMMAND
+            }
         }
     })

@@ -50,16 +50,21 @@ class AbilityRegistry private constructor(
     private val ledger: AbilityIdentityLedger? = null,
 ) {
     /**
-     * True while [card] still exposes the spell ability definitions this registry was built from.
+     * True while the definitions this registry was built from still match the live card.
      *
      * Forge regenerates a card's [SpellAbility] instances on zone changes, so cached
      * definition-id rows go stale even though the printed slots are unchanged.
+     * The Ring earns triggered definitions independently of its spell-ability list.
      */
-    fun matchesLiveSpellAbilities(card: Card): Boolean {
+    fun matchesLiveDefinitions(card: Card): Boolean {
         val live = card.spellAbilities
-        if (live.size != builtSpellAbilityDefinitions.size) return false
-        return live.all { it.definitionId in builtSpellAbilityDefinitions }
+        val spellsMatch = live.size == builtSpellAbilityDefinitions.size && live.all { it.definitionId in builtSpellAbilityDefinitions }
+        return spellsMatch && (!RingCatalog.isRing(card) || ringTriggersMatch(card))
     }
+
+    private fun ringTriggersMatch(card: Card): Boolean =
+        card.triggers.size == triggerMap.size &&
+            card.triggers.all { triggerMap[it.definitionId] == RingCatalog.triggerGrpId(it) }
 
     /** Resolve a live or copied SpellAbility through its stable definition identity. */
     fun forSpellAbility(ability: SpellAbility): Int? = lookupRow(ability).valueOrNull()
