@@ -58,7 +58,7 @@ class AbilityIdentities(
     ): AbilityRegistry? {
         if (data == null) return null
         return registries.compute(card.id) { _, cached ->
-            cached?.takeIf { it.sourceCardGrpId == data.grpId && it.matchesLiveSpellAbilities(card) }
+            cached?.takeIf { it.sourceCardGrpId == data.grpId && it.matchesLiveDefinitions(card) }
                 ?: buildRegistry(card, data)
         }
     }

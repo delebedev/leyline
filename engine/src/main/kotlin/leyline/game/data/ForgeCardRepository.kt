@@ -29,7 +29,7 @@ class ForgeCardRepository private constructor(
     val catalogVersion: String,
     flavorNames: Map<String, List<FlavorName>>,
 ) : CardRepository {
-    private val rows = InMemoryCardRepository()
+    private val rows = InMemoryCardRepository().also(RingCatalog::register)
     private val loading = mutableSetOf<String>()
     private val tokens = mutableMapOf<String, MutableSet<Int>>()
     private val primaryIds = cardIndexByName.values.map { CARD_BASE + it }.toSet()

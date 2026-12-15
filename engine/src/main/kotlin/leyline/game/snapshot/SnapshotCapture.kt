@@ -19,6 +19,7 @@ import leyline.game.annotations.SeatDesignationRules
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
+import leyline.game.data.RingCatalog
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.ZoneIds
@@ -63,6 +64,7 @@ object SnapshotCapture {
                     startingLife = player.startingLife,
                     maxHandSize = player.maxHandSize,
                     speed = player.speed,
+                    ringBearer = player.ringBearer?.takeIf { it.isInPlay && it.controller == player }?.let { ForgeCardId(it.id) },
                     dungeon = DungeonSnapshot.capture(player, bridge),
                     designations = SeatDesignationRules.designationsOf(player),
                     manaPool = ManaSnapshotCapture.capturePool(player, bridge),
@@ -353,9 +355,13 @@ object SnapshotCapture {
         sourceCard: Card,
         bridge: GameBridge,
     ): Int =
-        bridge.resolveGrpId(sourceCard).takeIf { it != 0 }
-            ?: sourceCard.effectSource?.let(bridge::resolveGrpId)?.takeIf { it != 0 }
-            ?: 0
+        if (RingCatalog.isRing(sourceCard)) {
+            RingCatalog.SOURCE_GRP_ID
+        } else {
+            bridge.resolveGrpId(sourceCard).takeIf { it != 0 }
+                ?: sourceCard.effectSource?.let(bridge::resolveGrpId)?.takeIf { it != 0 }
+                ?: 0
+        }
 
     private fun captureZones(
         game: Game,
@@ -459,7 +465,8 @@ object SnapshotCapture {
     }
 
     /** Forge effect helpers model delayed/resolution machinery, not client-visible cards. */
-    internal fun isSnapshotVisibleCard(card: Card): Boolean = card.isEmblem || !card.isImmutable() || card.getEffectSource() == null
+    internal fun isSnapshotVisibleCard(card: Card): Boolean =
+        card.isEmblem || RingCatalog.isRing(card) || !card.isImmutable() || card.getEffectSource() == null
 
     // --- Object Capture ---
 

@@ -1,0 +1,83 @@
+# protocol: TheRingTemptsYou.emblem, TheRingTemptsYou.bearer
+name: The Ring grows in Command while the bearer designation follows the creature
+scenario: {suite: ring, id: ring-bearer-lifecycle}
+frames:
+  - id: first-cast
+    events:
+      - id: source
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [CastSpell]}}
+        fields: {affectedIds.length: 1}
+  - id: first-ring
+    events:
+      - id: ring
+        type: Emblem
+        lane: object
+        op: create
+        fields:
+          raw.grpId: 2
+          raw.overlayGrpId: 2
+          raw.objectSourceGrpId: 87496
+          raw.visibility: Public
+          raw.zoneId: 26
+          raw.ownerSeatId: 1
+          raw.uniqueAbilities.length: 1
+          "raw.uniqueAbilities[0].grpId": 169427
+        equals: {raw.parentId: "source.affectedIds[0]"}
+  - id: first-bearer
+    events:
+      - id: bear
+        type: Designation
+        lane: persistent
+        op: create
+        where: {fields: {details.DesignationType: [14]}}
+        keys: [DesignationType]
+        fields: {affectorId: 1, affectedIds.length: 1, detailTypes.DesignationType: Int32}
+  - id: second-temptation
+    events:
+      - id: second-level
+        type: Emblem
+        lane: object
+        op: update
+        where: {fields: {raw.uniqueAbilities.length: 2}}
+        fields: {raw.uniqueAbilities.length: 2, "raw.uniqueAbilities[1].grpId": 169428}
+        equals:
+          affectorId: ring.affectorId
+          raw.parentId: ring.raw.parentId
+          "raw.uniqueAbilities[0].id": "ring.raw.uniqueAbilities[0].id"
+          "raw.uniqueAbilities[0].grpId": "ring.raw.uniqueAbilities[0].grpId"
+  - id: second-bearer
+    events:
+      - id: elves
+        type: Designation
+        lane: persistent
+        op: create
+        where: {fields: {details.DesignationType: [14]}}
+        keys: [DesignationType]
+        fields: {affectorId: 1, affectedIds.length: 1}
+      - id: bear-retired
+        type: Designation
+        lane: persistent
+        op: delete
+        sameRow: bear
+  - id: elves-die
+    events:
+      - id: departure
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.orig_id[0]": "elves.affectedIds[0]"}}
+      - id: elves-retired
+        type: Designation
+        lane: persistent
+        op: delete
+        sameRow: elves
+counts:
+  - match: {type: Emblem, lane: object, op: create}
+    exactly: 1
+  - match: {type: Designation, lane: persistent, op: create, fields: {details.DesignationType: [14]}}
+    exactly: 2
+windows:
+  - id: reselection-keeps-the-bearer
+    holds: bear
+    until: bear-retired

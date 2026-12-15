@@ -1332,6 +1332,18 @@ object AnnotationBuilder {
             .addDetails(int32Detail(DetailKeys.DESIGNATION_TYPE, AnnotationConstants.DESIGNATION_TYPE_RIGHT_UNLOCKED))
             .build()
 
+    fun ringBearerDesignation(
+        seat: SeatId,
+        bearer: InstanceId,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.Designation)
+            .setAffectorId(seat.value)
+            .addAffectedIds(bearer.value)
+            .addDetails(int32Detail(DetailKeys.DESIGNATION_TYPE, AnnotationConstants.DESIGNATION_TYPE_RING_BEARER))
+            .build()
+
     /** LoseDesignation transient on a card. Fires when a card-state designation
      *  ends (e.g. prepared spell cast → source creature unprepared). */
     fun loseDesignation(

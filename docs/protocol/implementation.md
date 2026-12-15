@@ -100,6 +100,7 @@ activation and the emblem's own abilities.
 | [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper`, `PlayerSpeedTrigger`, `SnapshotCapture` | `implemented` |
 | [Plotted](designations/Plotted.md) | `CardStateDesignations`, `AnnotationBuilder.plottedDesignation`, `PlottedDesignationKind` | `partial` |
 | [Prepared](designations/Prepared.md) | `CardStateDesignations`, `AnnotationBuilder.preparedDesignation`, `PreparedDesignationKind`, `PersistentFeedBuilder` | `implemented` |
+| [Ring-bearer](mechanics/TheRingTemptsYou.md) | `SnapshotCapture`, `AnnotationBuilder.ringBearerDesignation`, `RingBearerKind` | implemented |
 | [Saddled](designations/Saddled.md) | `CardStateDesignations`, `AnnotationBuilder.saddledDesignation`, `SaddledDesignationKind` | `implemented` |
 | [Solved](designations/Solved.md) | `CardStateDesignations`, `AnnotationBuilder.solvedDesignation`, `SolvedDesignationKind` | `implemented` |
 | [Suspected](designations/Suspected.md) | `CardStateDesignations`, `AnnotationBuilder.suspectedDesignation`, `AnnotationPipeline` | `implemented` |
@@ -316,6 +317,7 @@ Leyline cannot play at all is `absent`.
 | [Spree](mechanics/Spree.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
 | [Station](mechanics/Station.md) | `OneShotPayCostsMaterializer`, `AbilityWordScanner` | `partial` |
 | [Storied](mechanics/Storied.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `SeatDesignation`, `AnnotationBuilder.seatDesignation` | `implemented` |
+| [TheRingTemptsYou](mechanics/TheRingTemptsYou.md) | `EmblemSnapshot`, `RingCatalog`, `PersistentFeedBuilder`, `RingBearerKind` | `partial` |
 | Surge | `CastRails` | `implemented` |
 | [Teamwork](mechanics/Teamwork.md) | `DeferredCastCostPlanMaterializer`, `TapPaymentDescriptor`, `GameEventCollector` | `partial` |
 | [Tiered](mechanics/Tiered.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
@@ -1200,6 +1202,10 @@ non-mana actions.
   - Owner: `SearchWindowCapture`, `SearchWindowMaterializer`
 
 #### SelectNReq
+
+- **`compat`** — [The Ring Tempts You](mechanics/TheRingTemptsYou.md#lifecycle), bearer selection
+  - Leyline: uses the general creature resolution choice when several bearers are eligible.
+  - Owner: `ChooseSingleEntityPlanner`
 
 - **`diverges`** — [SelectNReq.trigger-order-pick](prompts/SelectNReq.md#SelectNReq.trigger-order-pick) *(provisional statement)*
   - Contract: each picked ability goes onto the stack before the next request.

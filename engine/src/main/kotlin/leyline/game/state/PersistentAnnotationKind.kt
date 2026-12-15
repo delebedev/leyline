@@ -725,6 +725,18 @@ data object ManaDetailsKind : PersistentAnnotationKind {
     override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId to firstAffectedId(ann)
 }
 
+data object RingBearerKind : PersistentAnnotationKind {
+    override val name = "RingBearer"
+    override val pruneStale = true
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun matches(ann: AnnotationInfo): Boolean =
+        AnnotationType.Designation in ann.typeList &&
+            int32Detail(ann, DetailKeys.DESIGNATION_TYPE) == AnnotationConstants.DESIGNATION_TYPE_RING_BEARER
+
+    override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId
+}
+
 data object LoyaltyActivationsRemainingKind : PersistentAnnotationKind {
     override val name = "LoyaltyActivationsRemaining"
     override val pruneStale = true
@@ -875,6 +887,7 @@ object PersistentAnnotationKinds {
             ClassLevelKind,
             AbilityExhaustedKind,
             LoyaltyActivationsRemainingKind,
+            RingBearerKind,
             PreparedDesignationKind,
             PlottedDesignationKind,
             CommanderDesignationKind,
