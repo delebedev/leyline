@@ -1,0 +1,47 @@
+# protocol: LoyaltyActivationsRemaining.self-row
+name: Oath in effect for the second use leaves both Veil grants available
+scenario: {suite: mechanics-protocol, id: loyalty-oath-before-second-use}
+frames:
+  - id: initial
+    events:
+      - id: ugin
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Planeswalker}}
+      - id: original
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        equals: {affectorId: ugin.affectorId, "affectedIds[0]": ugin.affectorId}
+  - id: oath
+    events:
+      - id: doubled
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        where: {fields: {details.ActivationsRemaining: [2]}}
+        equals: {affectorId: ugin.affectorId, "affectedIds[0]": ugin.affectorId}
+  - id: second-use
+    events:
+      - {id: spent, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: doubled}
+      - {id: one, type: LoyaltyActivationsRemaining, lane: persistent, op: create, fields: {details.ActivationsRemaining: [1]}}
+  - id: second-veil
+    events:
+      - {id: replaced, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: one}
+      - id: restored
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        fields: {details.ActivationsRemaining: [2], affectedIds.length: 1}
+        equals: {affectorId: ugin.affectorId, "affectedIds[0]": ugin.affectorId}
+  - id: third-use
+    events:
+      - {id: consumed, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: restored}
+      - {id: last, type: LoyaltyActivationsRemaining, lane: persistent, op: create, fields: {details.ActivationsRemaining: [1]}}
+  - id: fourth-use
+    events:
+      - {id: done, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: last}
+counts:
+  - match: {type: LoyaltyActivationsRemaining, lane: persistent, op: create, fields: {details.ActivationsRemaining: [2]}}
+    exactly: 2

@@ -1,0 +1,24 @@
+# Ugin's +2 gains three life each time, so the life total counts resolved activations.
+# The opponent supplies Oath but has no actions. Mirage Mirror copies Oath without
+# an enters trigger. Copying it before or after the second use changes which
+# allowance that use consumes. Manifold Key lets the same Veil grant a second use.
+# Eleven Islands pay for Mirror, Key and two Veil activations. The Island in hand
+# keeps priority open after the final activation. The library supports four draws.
+
+[metadata]
+Name:Ugin - Two Veil grants and Oath of Teferi
+Goal:Survive
+Turns:1
+Difficulty:Medium
+Description:Activate Ugin twice with The Chain Veil. Copy Oath of Teferi before or after the second activation, untap the Veil and use it again.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Ugin, Eye of the Storms|Counters:LOYALTY=7;The Chain Veil;Manifold Key;Mirage Mirror;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+humanhand=Island
+humanlibrary=Island;Island;Island;Island;Island
+aibattlefield=Oath of Teferi
+ailibrary=Mountain
