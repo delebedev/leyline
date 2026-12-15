@@ -14,6 +14,8 @@ import leyline.bridge.OfferDiffBucket
 import leyline.bridge.OfferDiffDiagnostics
 import leyline.tooling.headless.TestCardRegistry
 import java.nio.file.Files
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 
 class SimClientRunnerTest :
     FunSpec({
@@ -106,6 +108,58 @@ class SimClientRunnerTest :
             assertSoftly {
                 stats.completionReason shouldBe "exception"
                 stats.aiTimeoutsByDecision shouldBe mapOf("block" to 1)
+            }
+        }
+
+        listOf(false, true).forEach { verbose ->
+            test("a printed Forge evaluation failure makes its row fail strict mode (verbose=$verbose)") {
+                registerRunnerCards()
+                val outDir = Files.createTempDirectory("simclient-runner-console-failure").toFile()
+                var firstRow = true
+                val result =
+                    SimClientRunner(
+                        SimClientConfig(
+                            deckSpec = "forest-only",
+                            seedSpec = "1..2",
+                            outDir = outDir,
+                            verbose = verbose,
+                            strict = true,
+                            excludeCardsFile = null,
+                        ),
+                        TestCardRegistry.repo,
+                        gameOverride = {
+                            if (firstRow) {
+                                firstRow = false
+                                val cause = StackOverflowError().apply { stackTrace = emptyArray() }
+                                ExecutionException(cause).printStackTrace()
+                            } else {
+                                val timeout = TimeoutException().apply { stackTrace = emptyArray() }
+                                ExecutionException(timeout).apply { stackTrace = emptyArray() }.printStackTrace()
+                                System.out.println("Caused by: java.lang.StackOverflowError")
+                                Thread({
+                                    StackOverflowError().apply { stackTrace = emptyArray() }.printStackTrace(System.out)
+                                }, "Game-1").apply { start() }.join()
+                            }
+                            failureStats().copy(gameOver = true, errorsByType = emptyMap(), completionReason = "natural")
+                        },
+                    ).run()
+
+                result.rows shouldHaveSize 2
+                val failed = result.strictFailures.single()
+                assertSoftly {
+                    failed.row.seed shouldBe 1L
+                    failed.stats.gameOver shouldBe true
+                    failed.stats.completionReason shouldBe "natural"
+                    failed.stats.errorsByType shouldBe mapOf("java.lang.StackOverflowError" to 1)
+                    failed.stats.logErrorSamples shouldBe listOf("java.lang.StackOverflowError")
+                    failureClass(failed.stats) shouldBe "log-error"
+                    failureClass(result.rows.last().stats) shouldBe "natural"
+                    outDir.resolve("forest-only-s1.stats.json").readText() shouldContain
+                        "\"errorsByType\":{\"java.lang.StackOverflowError\":1}"
+                    if (!verbose) {
+                        outDir.resolve("forest-only-s1.console.log").readText() shouldContain "Caused by: java.lang.StackOverflowError"
+                    }
+                }
             }
         }
 
