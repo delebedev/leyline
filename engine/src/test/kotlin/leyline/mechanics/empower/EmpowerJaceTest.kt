@@ -138,9 +138,11 @@ class EmpowerJaceTest :
                     .gameStateMessages()
                     .first { gsm -> gsm.annotationsList.any { AnnotationType.NewTurnStarted in it.typeList } }
             val refreshed = nextTurn.persistentAnnotationsList.single { AnnotationType.LoyaltyActivationsRemaining in it.typeList }
-            refreshed.id shouldNotBe loyalty.id
-            refreshed.affectedIdsList shouldContainExactly listOf(jaceIid)
-            refreshed.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            assertSoftly {
+                refreshed.id shouldNotBe loyalty.id
+                refreshed.affectedIdsList shouldContainExactly listOf(jaceIid)
+                refreshed.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            }
 
             passUntilTurn(3, maxPasses = 60)
             passUntil(maxPasses = 10) { offeredActivations(jaceIid).isNotEmpty() }.shouldBeTrue()
@@ -150,9 +152,11 @@ class EmpowerJaceTest :
                     .single { gsm -> refreshed.id in gsm.diffDeletedPersistentAnnotationIdsList }
             controllerTurn.turnInfo.turnNumber shouldBe 3
             val reissued = controllerTurn.persistentAnnotationsList.single { AnnotationType.LoyaltyActivationsRemaining in it.typeList }
-            reissued.id shouldNotBe refreshed.id
-            reissued.affectedIdsList shouldContainExactly listOf(jaceIid)
-            reissued.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            assertSoftly {
+                reissued.id shouldNotBe refreshed.id
+                reissued.affectedIdsList shouldContainExactly listOf(jaceIid)
+                reissued.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            }
             val handBefore = human.getZone(ZoneType.Hand).cards.size
             val minusThreeStart = messageSnapshot()
             submitAction(offeredActivations(jaceIid).single { it.abilityGrpId == minusThree })
