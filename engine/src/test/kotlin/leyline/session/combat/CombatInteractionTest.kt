@@ -549,7 +549,7 @@ class CombatInteractionTest :
             }
 
             // The second refresh consumes the cursor installed by the first.
-            repeat(2) {
+            repeat(2) { index ->
                 val beforeRefresh = messageSnapshot()
                 val published = matchSession().injectFullState()
                 drainSink()
@@ -564,7 +564,9 @@ class CombatInteractionTest :
                         .contains(planeswalkerIid)
                         .shouldBeTrue()
                     attackerAfterRefresh.attackState shouldBe AttackState.Attacking
-                    attackerAfterRefresh.attackInfo.targetId shouldBe planeswalkerIid
+                    withClue("Full refresh ${index + 1}") {
+                        attackerAfterRefresh.attackInfo.targetId shouldBe planeswalkerIid
+                    }
                 }
             }
             passThroughCombat(startTurn)

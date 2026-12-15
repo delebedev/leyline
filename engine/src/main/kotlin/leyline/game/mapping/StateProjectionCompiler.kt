@@ -116,7 +116,7 @@ object StateProjectionCompiler {
         val plannedOrder =
             projectOrder(
                 planned.gsm,
-                stagedCanonical.snapshot,
+                planned.projectionSnapshot,
                 canonical.input.viewingSeatId,
                 canonical.intent.orderPrompt,
                 environment,
@@ -348,7 +348,7 @@ object StateProjectionCompiler {
                 if (viewer.role == ProjectionViewerRole.Player) {
                     renderPlannedOrder(
                         privateOverlay,
-                        stagedInput.snapshot,
+                        snapshot,
                         viewer.input.viewingSeatId,
                         viewer.intent.orderPrompt,
                         plannedOrder,
