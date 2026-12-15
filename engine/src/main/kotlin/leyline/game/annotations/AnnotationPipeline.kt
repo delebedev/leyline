@@ -634,7 +634,7 @@ object AnnotationPipeline {
                     paradigmSourceStackIidLookup(cast.cardId, cast.paradigmSourceCardId)
                         ?: frameIds.cardIid(cast.cardId).value
                 } else {
-                    frameIds.cardIid(cast.cardId).value
+                    cast.sourceInstanceIdAtCast?.value ?: frameIds.cardIid(cast.cardId).value
                 }
             val abilityIid = ctx.stackAbilityIid(cast.abilityForgeId, cast.cardId)
             val enlistTriggeringObjectIid =

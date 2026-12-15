@@ -34,12 +34,14 @@ import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
+import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
+import leyline.game.state.PlayerSpeedTrigger
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import java.util.Collections
@@ -491,11 +493,18 @@ class GameEventCollector(
             pendingStackAbilities.recordActivation(abilityForgeId, ForgeCardId(card.id), abilityIdentity)
         }
         abilityIdentity?.let { bridge.recordStackAbilityIdentity(abilityForgeId, it) }
-        // Activation zone: only meaningful for activated abilities (cycling →
-        // Hand=31; unearth → Graveyard=33; …). Triggered abilities' "source
-        // zone" is wherever the source card lives, computed elsewhere.
+        // Inherent speed and delayed Paradigm triggers use their published source zones.
+        val speedHolder =
+            eventSa
+                ?.trigger
+                ?.takeIf(PlayerSpeedTrigger::matches)
+                ?.hostCard
+                ?.owner
+                ?.let(::seatOf)
+                ?.let(FrameIdResolver::speedTriggerHolderIid)
         val activationZoneId =
             when {
+                speedHolder != null -> ZoneIds.LIMBO
                 isTrigger && realCard != null && isParadigmDelayedTrigger(eventSa, realCard) -> ZoneIds.STACK
                 isAbility && !isTrigger -> resolveActivationZoneId(eventSa, card.id, seat, evSaId = ev.sa()?.id ?: 0)
                 else -> 0
@@ -542,7 +551,7 @@ class GameEventCollector(
                         ?.let { sa -> AbilityRegistry.activationOfferGrpId(sa, 0) }
                         ?: 0,
                 stackInstanceId = paradigmCopyStackIid,
-                sourceInstanceIdAtCast = if (isAbility) bridge.peekInstanceId(cardId) else null,
+                sourceInstanceIdAtCast = speedHolder ?: if (isAbility) bridge.peekInstanceId(cardId) else null,
                 isAbility = isAbility,
                 isTrigger = isTrigger,
                 abilityForgeId = abilityForgeId,
