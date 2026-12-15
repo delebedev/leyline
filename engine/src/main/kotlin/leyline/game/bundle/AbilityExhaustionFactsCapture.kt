@@ -5,6 +5,7 @@ import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityAdditionalActivations
 import leyline.bridge.getNonManaActivatedAbilities
+import leyline.bridge.perTurnActivationLimit
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
@@ -12,6 +13,7 @@ import leyline.game.data.CardData
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.AbilityExhaustionFacts
 import leyline.game.state.AbilityIdentityLedger
+import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 
 /** Live shell adapter for final ability-exhaustion display rows at one frame cut. */
@@ -24,11 +26,17 @@ object AbilityExhaustionFactsCapture {
         for (bound in snapshot.boundCards.values) {
             val card = bridge.findCard(bound.forgeCardId) ?: continue
             val player = card.controller ?: continue
-            val exhausted = exhaustedAbilities(card, player)
+            val exhausted = spentAbilities(card, player, bound.snapshot.isOnBattlefield)
             if (exhausted.isEmpty()) continue
-            val registry = bridge.abilityRegistryFor(card, bound.data) ?: continue
-            for (ability in exhausted) {
-                val row = registry.forSpellAbility(ability.definitionId)?.takeIf { it != 0 }
+            for ((ability, remaining) in exhausted) {
+                val identity =
+                    AbilityRegistry.resolveActivated(
+                        card,
+                        ability,
+                        { source -> if (source == card) bound.data else bridge.cardRepository.findByGrpId(bridge.resolveGrpId(source)) },
+                        bridge::abilityRegistryFor,
+                    )
+                val row = identity.abilityGrpId.takeIf { it != 0 }
                 bridge.abilityIdentities.ledger.record(
                     AbilityIdentityLedger.Site.Exhaustion,
                     row?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.Registry) }
@@ -39,55 +47,58 @@ object AbilityExhaustionFactsCapture {
                     AbilityExhaustionFacts.Row(
                         sourceForgeCardId = bound.forgeCardId,
                         abilityGrpId = abilityGrpId,
-                        usesRemaining = remainingUses(card, ability, player),
-                        uniqueAbilityId = uniqueAbilityIdFor(bound.data, abilityGrpId, ability),
+                        usesRemaining = remaining,
+                        uniqueAbilityId =
+                            when {
+                                ability.isBoast -> BOAST_UNIQUE_ABILITY_ID
+                                identity.uniqueAbilityId != null -> identity.uniqueAbilityId
+                                ability.isExhaust || ability.isPowerUp -> uniqueAbilityIdFor(bound.data, abilityGrpId)
+                                else -> continue
+                            },
                     )
             }
         }
         return AbilityExhaustionFacts(rows)
     }
 
-    private fun exhaustedAbilities(
+    private fun spentAbilities(
         card: Card,
         player: Player,
-    ): List<SpellAbility> =
+        onBattlefield: Boolean,
+    ): List<Pair<SpellAbility, Int>> =
         (
             card.allSpellAbilities.orEmpty() +
                 card.manaAbilities.orEmpty() +
                 getNonManaActivatedAbilities(card, player)
         ).distinctBy { it.id }
-            .filter { ability ->
-                when {
-                    ability.isBoast -> ability.activationsThisTurn > 0
-                    ability.isExhaust -> ability.activationsThisGame > 0
-                    ability.isPowerUp -> ability.activationsThisGame > 0
-                    else -> false
-                }
+            .mapNotNull { ability ->
+                val used =
+                    when {
+                        ability.isExhaust || ability.isPowerUp -> ability.activationsThisGame
+                        ability.isBoast || (onBattlefield && ability.isActivatedAbility) -> ability.activationsThisTurn
+                        else -> 0
+                    }
+                if (used == 0) return@mapNotNull null
+                val limit =
+                    when {
+                        ability.isBoast || ability.isExhaust || ability.isPowerUp ->
+                            StaticAbilityAdditionalActivations.getLimit(card, ability, player)
+                        else -> ability.perTurnActivationLimit()
+                    }
+                limit?.let { ability to (it - used).coerceAtLeast(0) }
             }
-
-    private fun remainingUses(
-        card: Card,
-        ability: SpellAbility,
-        player: Player,
-    ): Int {
-        val used = if (ability.isBoast) ability.activationsThisTurn else ability.activationsThisGame
-        return (StaticAbilityAdditionalActivations.getLimit(card, ability, player) - used).coerceAtLeast(0)
-    }
 
     private fun uniqueAbilityIdFor(
         cardData: CardData?,
         abilityGrpId: Int,
-        ability: SpellAbility,
-    ): Int {
-        if (ability.isBoast) return BOAST_UNIQUE_ABILITY_ID
-        return cardData
+    ): Int =
+        cardData
             ?.abilityIds
             .orEmpty()
             .indexOfFirst { (grpId, _) -> grpId == abilityGrpId }
             .takeIf { it >= 0 }
             ?.let { INITIAL_UNIQUE_ABILITY_ID + it }
             ?: INITIAL_UNIQUE_ABILITY_ID
-    }
 
     private const val INITIAL_UNIQUE_ABILITY_ID = 50
     private const val BOAST_UNIQUE_ABILITY_ID = 374

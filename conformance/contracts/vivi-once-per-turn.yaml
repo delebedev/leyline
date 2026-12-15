@@ -1,0 +1,39 @@
+# protocol: Activate_Mana.offer-identity
+name: Vivi mana activation publishes its per-turn usage
+scenario: {suite: mana-activation-limits, id: vivi-once-per-turn}
+frames:
+  - id: offer
+    events:
+      - id: capped-mana-ability
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: ActivateMana, raw.maxActivations: 1}}
+        fields: {raw.maxActivations: 1}
+  - id: activation
+    events:
+      - id: spent
+        type: AbilityExhausted
+        lane: persistent
+        op: create
+        keys: [AbilityGrpId, UniqueAbilityId, UsesRemaining]
+        fields: {details.UsesRemaining: [0], detailTypes.UsesRemaining: Int32, affectedIds.length: 1}
+        equals:
+          affectorId: capped-mana-ability.raw.instanceId
+          "affectedIds[0]": capped-mana-ability.raw.instanceId
+          "details.AbilityGrpId[0]": capped-mana-ability.raw.abilityGrpId
+          "details.UniqueAbilityId[0]": capped-mana-ability.raw.uniqueAbilityId
+  - id: reset
+    events:
+      - id: turn-started
+        type: NewTurnStarted
+        lane: transient
+      - id: old-use-retired
+        type: AbilityExhausted
+        lane: persistent
+        op: delete
+        sameRow: spent
+windows:
+  - id: exhaustion-holds-until-next-turn
+    holds: spent
+    until: old-use-retired

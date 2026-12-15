@@ -591,6 +591,7 @@ object StateMapper {
                         .orEmpty()
                         .toSet(),
                 delayedTriggerAffectorReplacements = delayedTriggerAffectorReplacements,
+                turnChanged = prev != null && prev.phase.turn != snap.phase.turn,
             )
         // Stage-4-5 contributors may need the frame's pre-reallocation identities.
         val annCtx =

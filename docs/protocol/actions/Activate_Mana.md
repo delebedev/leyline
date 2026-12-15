@@ -30,6 +30,7 @@ row with a color choice.
 | `facetId` | Usually the source's `instanceId`. |
 | `uniqueAbilityId` | The matching row of the source's `uniqueAbilities`, when present. |
 | `manaCost` | The activation cost of a mana ability that costs mana. |
+| `maxActivations` | The per-turn activation limit for a limited-use offer, such as Vivi Ornitier’s mana ability. |
 | `isBatchable` | Whether the client may batch this activation with others. False when the ability's cost includes mana; tap, sacrifice, life and other non-mana costs leave it batchable. |
 | `manaPaymentOptions` | One option per mana the ability can make. |
 | `manaSelections` | The color menu for an ability that makes one of several colors. |

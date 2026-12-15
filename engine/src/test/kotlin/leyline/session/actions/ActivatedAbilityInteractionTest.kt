@@ -7,7 +7,9 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.bridge.handoff.PlayerAction
+import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
@@ -95,6 +97,102 @@ class ActivatedAbilityInteractionTest :
                     }
                 }
             }
+        }
+
+        session(
+            "an extra loyalty use remains available after the first of the competing abilities is activated",
+            forgeCatalog = true,
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Ugin, Eye of the Storms|Counters:LOYALTY=7;Oath of Teferi
+                humanhand=Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+            """,
+        ) {
+            val uginIid = human.battlefield.iid("Ugin, Eye of the Storms")
+
+            fun offers() =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.instanceId == uginIid && it.actionType == ActionType.Activate_add3 }
+            val available = allMessages.persistentAnnotationsOfType(AnnotationType.LoyaltyActivationsRemaining).single()
+            available.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 2
+            val choices = offers()
+            choices.size shouldBe 2
+
+            val firstUseStart = messageSnapshot()
+            submitAction(choices.first())
+            passUntil(maxPasses = 5) { game().stack.isEmpty && offers().isNotEmpty() }.shouldBeTrue()
+            val firstUse = messagesSince(firstUseStart)
+            val remaining = firstUse.persistentAnnotationsOfType(AnnotationType.LoyaltyActivationsRemaining).single()
+            assertSoftly {
+                firstUse.deletedPersistentAnnotationIds() shouldContain available.id
+                remaining.affectorId shouldBe uginIid
+                remaining.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+                offers().map { it.abilityGrpId } shouldBe choices.map { it.abilityGrpId }
+            }
+
+            val secondUseStart = messageSnapshot()
+            submitAction(offers().single { it.abilityGrpId == choices.last().abilityGrpId })
+            passUntil(maxPasses = 5) { game().stack.isEmpty }.shouldBeTrue()
+            assertSoftly {
+                messagesSince(secondUseStart).deletedPersistentAnnotationIds() shouldContain remaining.id
+                messagesSince(secondUseStart).persistentAnnotationsOfType(AnnotationType.LoyaltyActivationsRemaining).size shouldBe 0
+                offers().size shouldBe 0
+                human.life shouldBe 23
+                human.manaPool.count { it.color == ManaAtom.COLORLESS.toByte() } shouldBe 3
+            }
+        }
+
+        session(
+            "an additional loyalty use restores the row after the original use is spent",
+            forgeCatalog = true,
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Ugin, Eye of the Storms|Counters:LOYALTY=7;The Chain Veil;Island;Island;Island;Island
+                humanhand=Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+            """,
+        ) {
+            val uginIid = human.battlefield.iid("Ugin, Eye of the Storms")
+            val initial = allMessages.persistentAnnotationsOfType(AnnotationType.LoyaltyActivationsRemaining).single()
+            initial.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+
+            fun offers() =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.instanceId == uginIid && it.actionType == ActionType.Activate_add3 }
+            val choices = offers()
+            choices.size shouldBe 2
+            submitAction(choices.first())
+            passUntil(maxPasses = 5) { game().stack.isEmpty }.shouldBeTrue()
+            allMessages.deletedPersistentAnnotationIds() shouldContain initial.id
+
+            val grantStart = messageSnapshot()
+            activateAbility("The Chain Veil").shouldBeTrue()
+            passUntil(maxPasses = 5) { game().stack.isEmpty && offers().isNotEmpty() }.shouldBeTrue()
+            val restored = messagesSince(grantStart).persistentAnnotationsOfType(AnnotationType.LoyaltyActivationsRemaining).single()
+            assertSoftly {
+                restored.id shouldNotBe initial.id
+                restored.affectorId shouldBe uginIid
+                restored.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            }
+            val secondChoice = offers().single { it.abilityGrpId == choices.last().abilityGrpId }
+            submitAction(secondChoice)
+            passUntil(maxPasses = 5) { game().stack.isEmpty }.shouldBeTrue()
+            allMessages.deletedPersistentAnnotationIds() shouldContain restored.id
         }
 
         fun MatchFlowHarness.enableStackAutoResolve() {

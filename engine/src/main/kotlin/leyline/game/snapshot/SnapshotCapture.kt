@@ -5,6 +5,7 @@ import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.CompanionAction
+import leyline.bridge.displayLoyaltyActivationsRemaining
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.ForgeCardId
@@ -731,6 +732,8 @@ object SnapshotCapture {
             hasSickness = onBf && type.isCreature && card.hasSickness(),
             damage = if (onBf && type.isCreature) card.damage else 0,
             currentLoyalty = if (onBf && type.isPlaneswalker) card.currentLoyalty else 0,
+            loyaltyActivationsRemaining =
+                if (onBf && type.isPlaneswalker && !card.isPhasedOut) card.displayLoyaltyActivationsRemaining() else null,
             isOnAdventure = card.isOnAdventure,
             endOfTurnLeavePlay = card.isToken && card.hasSVar("EndOfTurnLeavePlay"),
             grantedCastAbilityGrpId = card.castSA?.let { bridge.abilityIdentities.grantedKeywordAbilityGrpId(it) },

@@ -45,6 +45,8 @@ data class FrameContext(
     val displayCardExileIds: Set<Int>? = null,
     /** Pending-holder iid to live stack-ability iid transitions for delayed effects. */
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
+    /** A new turn replaces registrations scoped to the previous turn. */
+    val turnChanged: Boolean = false,
 ) {
     companion object {
         /** No-op context — phase=null, empty battlefield, empty stack, empty
@@ -723,6 +725,21 @@ data object ManaDetailsKind : PersistentAnnotationKind {
     override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId to firstAffectedId(ann)
 }
 
+data object LoyaltyActivationsRemainingKind : PersistentAnnotationKind {
+    override val name = "LoyaltyActivationsRemaining"
+    override val pruneStale = true
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.LoyaltyActivationsRemaining in ann.typeList
+
+    override fun identityKey(ann: AnnotationInfo): Any = firstAffectedId(ann)
+
+    override fun shouldExpire(
+        ann: AnnotationInfo,
+        frame: FrameContext,
+    ): Boolean = frame.turnChanged
+}
+
 data object AbilityExhaustedKind : PersistentAnnotationKind {
     override val name = "AbilityExhausted"
     override val pruneStale = true
@@ -857,6 +874,7 @@ object PersistentAnnotationKinds {
             ManaDetailsKind,
             ClassLevelKind,
             AbilityExhaustedKind,
+            LoyaltyActivationsRemainingKind,
             PreparedDesignationKind,
             PlottedDesignationKind,
             CommanderDesignationKind,
