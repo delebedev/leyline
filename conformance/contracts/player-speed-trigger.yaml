@@ -29,7 +29,7 @@ frames:
         type: AbilityInstanceCreated
         lane: transient
         where: {equals: {'affectedIds[0]': trigger.affectorId}}
-        fields: {details.source_zone: [30]}
+        fields: {details.source_zone: [30], affectedIds.length: 1}
         equals: {affectorId: holder.affectorId}
   - id: resolution
     events:
@@ -47,3 +47,6 @@ frames:
         sameRow: speed
         fields: {details.value: [4]}
         equals: {affectedIds: speed.affectedIds}
+counts:
+  - match: {type: Designation, lane: persistent, op: create, fields: {affectorId: 1, details.DesignationType: [21]}}
+    exactly: 1
