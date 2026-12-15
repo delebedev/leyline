@@ -65,6 +65,9 @@ enum class AbilityIdentitySource(
     /** An ability a copy took from the card it copied, matched to that card's catalog row. */
     CopiedCard("copied-card"),
 
+    /** An inherent ability of a player designation. */
+    PlayerDesignation("player-designation"),
+
     /** The cleanup row recorded for a pending trigger. */
     PendingTriggerCleanup("pending-trigger-cleanup"),
 

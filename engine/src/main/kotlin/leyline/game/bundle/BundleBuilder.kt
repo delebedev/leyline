@@ -1812,6 +1812,9 @@ class BundleBuilder(
             ViewerProjectionIntent.of(
                 supplements =
                     listOfNotNull(
+                        leyline.game.annotations.LibraryArrangementKind
+                            .of(window.context)
+                            ?.let { ProjectionSupplement.LibraryArrangementStarted(SeatId(seatId), it) },
                         window.source
                             ?.takeIf { it.abilityOnStack && it.forgeAbilityId != 0 }
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it.forgeAbilityId) },

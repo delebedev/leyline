@@ -63,25 +63,29 @@ class GsmSnapshot internal constructor(
         phase.priorityPlayer?.takeIf { priority -> seats.any { it.seatId == priority && it.controllingSeat == receiver } } ?: receiver
 
     internal fun withGameStateId(gameStateId: Int): GsmSnapshot =
-        if (gameStateId == this.gameStateId) {
-            this
-        } else {
-            GsmSnapshot(
-                matchId = matchId,
-                gameStateId = gameStateId,
-                seats = seats,
-                zones = zones,
-                boundCards = boundCards,
-                stack = stack,
-                phase = phase,
-                combat = combat,
-                abilityWordEntries = abilityWordEntries,
-                pendingTriggers = pendingTriggers,
-                capturedAt = capturedAt,
-                dayTime = dayTime,
-                activePlayerSpellsCastThisTurn = activePlayerSpellsCastThisTurn,
-            )
-        }
+        if (gameStateId == this.gameStateId) this else copy(gameStateId = gameStateId)
+
+    internal fun copy(
+        gameStateId: Int = this.gameStateId,
+        zones: Map<Int, ZoneSnapshot> = this.zones,
+        boundCards: Map<ForgeCardId, BoundCard> = this.boundCards,
+        stack: StackSnapshot = this.stack,
+    ): GsmSnapshot =
+        GsmSnapshot(
+            matchId = matchId,
+            gameStateId = gameStateId,
+            seats = seats,
+            zones = zones,
+            boundCards = boundCards,
+            stack = stack,
+            phase = phase,
+            combat = combat,
+            abilityWordEntries = abilityWordEntries,
+            pendingTriggers = pendingTriggers,
+            capturedAt = capturedAt,
+            dayTime = dayTime,
+            activePlayerSpellsCastThisTurn = activePlayerSpellsCastThisTurn,
+        )
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

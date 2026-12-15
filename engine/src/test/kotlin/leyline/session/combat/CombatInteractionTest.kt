@@ -8,6 +8,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.comparables.shouldBeGreaterThan
@@ -25,6 +26,7 @@ import leyline.game.PlaybackTerminalFailure
 import leyline.game.annotations.AnnotationConstants
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantSelection
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
@@ -34,6 +36,7 @@ import leyline.testkit.allGameObjects
 import leyline.testkit.annotationsOfType
 import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.assertGsIdChain
+import leyline.testkit.battlefield
 import leyline.testkit.declareAttackersResp
 import leyline.testkit.detailInt
 import leyline.tooling.headless.planeswalkerDamageRecipient
@@ -45,6 +48,7 @@ import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.Step
@@ -454,7 +458,14 @@ class CombatInteractionTest :
             passThroughCombat(startTurn)
 
             // Verify AI took damage (1/1 unblocked = 1 damage)
-            ai.life shouldBeLessThan lifeBefore
+            assertSoftly {
+                ai.life shouldBeLessThan lifeBefore
+                allMessages
+                    .allGameObjects()
+                    .filter { it.instanceId == attackerIid && it.attackState == AttackState.Attacking }
+                    .map { it.attackInfo.targetId }
+                    .toSet() shouldBe setOf(OPPONENT_SEAT)
+            }
 
             assertAccumulatorConsistent("after combat damage")
         }
@@ -473,6 +484,7 @@ class CombatInteractionTest :
                 """,
             turns = 5,
             validation = combatValidation,
+            fullControl = true,
         ) {
             val attacker =
                 TestCardInjector.inject(
@@ -529,7 +541,41 @@ class CombatInteractionTest :
             }
 
             submitAttackers()
-            passThroughCombat(startTurn)
+            passUntil(12) {
+                accumulator.turnInfo?.phase == Phase.Combat_a549 &&
+                    planeswalkerIid in accumulator.zones[ZoneIds.LIMBO]?.objectInstanceIdsList.orEmpty()
+            }.shouldBeTrue()
+            val attacking = accumulator.objects.getValue(attackerIid)
+            assertSoftly {
+                attacking.attackState shouldBe AttackState.Attacking
+                attacking.attackInfo.targetId shouldBe planeswalkerIid
+            }
+
+            // The second refresh consumes the cursor installed by the first.
+            repeat(2) { index ->
+                val beforeRefresh = messageSnapshot()
+                val published = matchSession().injectFullState()
+                drainSink()
+                val full = gameStateMessagesSince(beforeRefresh).single { it.gameStateId == published.gameStateId }
+                val attackerAfterRefresh = full.gameObjectsList.single { it.instanceId == attackerIid }
+                assertSoftly {
+                    full.type shouldBe GameStateType.Full
+                    full.turnInfo.phase shouldBe Phase.Combat_a549
+                    full.zonesList
+                        .single { it.zoneId == ZoneIds.LIMBO }
+                        .objectInstanceIdsList shouldContain planeswalkerIid
+                    attackerAfterRefresh.attackState shouldBe AttackState.Attacking
+                    withClue("Full refresh ${index + 1}") {
+                        attackerAfterRefresh.attackInfo.targetId shouldBe planeswalkerIid
+                    }
+                }
+            }
+            reconnectLocalSeat()
+            passUntil(15) { turn() > startTurn }.shouldBeTrue()
+            accumulator.objects
+                .getValue(attackerIid)
+                .hasAttackInfo()
+                .shouldBeFalse()
 
             val battlefieldPlaneswalker =
                 ai.getZone(ZoneType.Battlefield).cards.firstOrNull { it.id == planeswalker.forgeCardId }
@@ -544,6 +590,39 @@ class CombatInteractionTest :
                     battlefieldPlaneswalker.shouldBeNull()
                     graveyardPlaneswalker.shouldNotBeNull()
                 }
+            }
+        }
+
+        session(
+            "combat retains the original recipient when the planeswalker survives",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Raging Goblin
+                aibattlefield=Liliana of the Veil|Counters:LOYALTY=2
+                humanlibrary=Mountain;Mountain
+                ailibrary=Mountain;Mountain
+                """.trimIndent(),
+            validation = combatValidation,
+        ) {
+            val goblin = human.battlefield.iid("Raging Goblin")
+            val liliana = ai.battlefield.iid("Liliana of the Veil")
+            passUntil(8) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            val startTurn = turn()
+            declareAttackers(listOf(goblin), damageRecipients = mapOf(goblin to planeswalkerDamageRecipient(liliana)))
+            passThroughCombat(startTurn)
+
+            assertSoftly {
+                ai.battlefield.card("Liliana of the Veil").currentLoyalty shouldBe 1
+                ai.life shouldBe 20
+                allMessages
+                    .allGameObjects()
+                    .filter { it.instanceId == goblin && it.attackState == AttackState.Attacking }
+                    .map { it.attackInfo.targetId }
+                    .toSet() shouldBe setOf(liliana)
             }
         }
 

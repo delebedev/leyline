@@ -1,18 +1,25 @@
 package leyline.session.zones
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.bridge.types.SeatId
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
+import leyline.game.state.ProjectionViewerRole
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.allGameObjects
 import leyline.testkit.annotation
 import leyline.testkit.annotations
+import leyline.testkit.annotationsOfType
 import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.beInGraveyardOf
+import leyline.testkit.beInHandOf
 import leyline.testkit.beOnBattlefieldOf
 import leyline.testkit.detailIntList
 import leyline.testkit.detailString
@@ -93,7 +100,17 @@ class LibraryOrderInteractionTest :
                 .grouping
                 .current()
                 ?.interactionId shouldBe promptBefore.interactionId
+            val afterWrongReply = allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete)
+            afterWrongReply.shouldBeEmpty()
+            allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).shouldHaveSize(1)
+
+            val beforeReconnect = messageSnapshot()
+            reconnectLocalSeat()
+            messagesSince(beforeReconnect).annotationsOfType(AnnotationType.MultistepEffectStarted).shouldBeEmpty()
             respondToGroupReq(awayInstanceIds = emptyList(), allInstanceIds = cardIds)
+            passUntilResolved()
+
+            allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldHaveSize(1)
             human.library should haveOnTop("Grizzly Bears")
         }
 
@@ -219,7 +236,11 @@ class LibraryOrderInteractionTest :
                 orderReq.idsList.map(::cardName) shouldBe groupIds.map(::cardName)
             }
 
+            allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldBeEmpty()
             respondToOrder(orderedIds)
+            passUntilResolved()
+            allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).shouldHaveSize(1)
+            allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldHaveSize(1)
 
             val annotation =
                 allMessages
@@ -253,7 +274,35 @@ class LibraryOrderInteractionTest :
             }
         }
 
+        session(
+            "scry on a spell keeps its stack instance through the draw",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island
+                humanhand=Opt
+                humanlibrary=Grizzly Bears;Forest
+                ailibrary=Plains;Plains
+                """.trimIndent(),
+        ) {
+            val cardIds = castSpellUntilGroupReq("Opt").instanceIdsList
+            val spell = allMessages.allGameObjects().last { it.type == GameObjectType.Card && it.zoneId == ZoneIds.STACK }
+            val started = allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).single()
+            started.affectorId shouldBe spell.instanceId
+            respondToScry(bottomInstanceIds = cardIds, allInstanceIds = cardIds)
+            passUntilResolved()
+
+            allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).single().affectorId shouldBe spell.instanceId
+            "Forest" should beInHandOf(human)
+        }
+
         session("scry 1 — put on bottom", puzzleFile = "data/puzzles/scry-wall-of-runes.pzl") {
+            val observer = SeatId(3)
+            val coordinator = bridge.cutCoordinator
+            coordinator.registerViewer(observer, ProjectionViewerRole.Observer)
             val cardIds = castSpellUntilGroupReq("Wall of Runes").instanceIdsList
 
             respondToScry(bottomInstanceIds = cardIds, allInstanceIds = cardIds)
@@ -270,6 +319,18 @@ class LibraryOrderInteractionTest :
                 scryAnn.affectedIdsList shouldBe cardIds
                 scryAnn.detailIntList("topIds") shouldBe emptyList()
                 scryAnn.detailIntList("bottomIds") shouldBe cardIds
+            }
+
+            val observed = coordinator.drain(observer).flatten()
+            observed.filter { it.hasGroupReq() }.shouldBeEmpty()
+            listOf(AnnotationType.MultistepEffectStarted, AnnotationType.MultistepEffectComplete).forEach { type ->
+                val playerRow = allMessages.annotationsOfType(type).single()
+                val observerRow = observed.annotationsOfType(type).single()
+                assertSoftly {
+                    observerRow.affectorId shouldBe playerRow.affectorId
+                    observerRow.affectedIdsList shouldBe playerRow.affectedIdsList
+                    observerRow.detailsList shouldBe playerRow.detailsList
+                }
             }
 
             // Grizzly Bears moved to bottom — library top is now Forest

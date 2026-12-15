@@ -18,7 +18,6 @@ import leyline.game.event.GameEvent
 import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.StackEntry
-import leyline.game.snapshot.StackSnapshot
 import leyline.game.snapshot.ZoneSnapshot
 import leyline.game.state.InstanceIdRegistry
 import leyline.game.state.PendingSubmittedTargets
@@ -117,7 +116,7 @@ object StateProjectionCompiler {
         val plannedOrder =
             projectOrder(
                 planned.gsm,
-                stagedCanonical.snapshot,
+                planned.projectionSnapshot,
                 canonical.input.viewingSeatId,
                 canonical.intent.orderPrompt,
                 environment,
@@ -349,7 +348,7 @@ object StateProjectionCompiler {
                 if (viewer.role == ProjectionViewerRole.Player) {
                     renderPlannedOrder(
                         privateOverlay,
-                        stagedInput.snapshot,
+                        snapshot,
                         viewer.input.viewingSeatId,
                         viewer.intent.orderPrompt,
                         plannedOrder,
@@ -584,28 +583,14 @@ object StateProjectionCompiler {
         val frameIds = draft.idResolver
         for (supplement in supplements) {
             when (supplement) {
-                is ProjectionSupplement.ResolutionStarted -> {
-                    val entry = supplement.entry
-                    val instanceId =
-                        if (entry.isSpell) {
-                            frameIds.cardIid(entry.forgeCardId)
-                        } else {
-                            InstanceId(AnnotationContext.stackAbilityIid(entry.forgeAbilityId, entry.forgeCardId, frameIds))
-                        }
-                    val identity = editor.annotations.ability(instanceId.value)
-                    val unresolved =
-                        if (entry.isSpell) {
-                            editor.protoZones[instanceId.value] == ZoneIds.STACK &&
-                                editor.annotations.pendingSpellResolution(entry.forgeCardId, entry.sourceCardGrpId) == null
-                        } else {
-                            identity != null
-                        }
-                    val grpId = if (entry.isSpell) entry.sourceCardGrpId else identity?.abilityGrpId ?: entry.grpId
-                    if (unresolved) {
-                        annotations += AnnotationBuilder.resolutionStart(instanceId, leyline.bridge.types.GrpId(grpId))
-                        if (!entry.isSpell) resolutionSourceOwners[frameIds.cardIid(entry.forgeCardId).value] = instanceId.value
+                is ProjectionSupplement.ResolutionStarted ->
+                    appendResolutionStart(supplement.entry, frameIds, editor, annotations, resolutionSourceOwners)
+
+                is ProjectionSupplement.LibraryArrangementStarted ->
+                    input.snapshot.stack.resolvingEntry?.let { entry ->
+                        appendLibraryArrangementStart(supplement, entry, frameIds, editor.annotations, annotations)
                     }
-                }
+
                 ProjectionSupplement.NewTurnStarted ->
                     annotations += AnnotationBuilder.newTurnStarted(input.snapshot.phase.activePlayer)
 
@@ -682,6 +667,52 @@ object StateProjectionCompiler {
             }
         }
         return SupplementAnnotations(annotations, submittedTargetsConsumed, resolutionSourceOwners.toMap())
+    }
+
+    private fun resolutionInstanceId(
+        entry: leyline.game.snapshot.StackEntry,
+        frameIds: FrameIdResolver,
+    ): InstanceId =
+        if (entry.isSpell) {
+            frameIds.cardIid(entry.forgeCardId)
+        } else {
+            InstanceId(AnnotationContext.stackAbilityIid(entry.forgeAbilityId, entry.forgeCardId, frameIds))
+        }
+
+    private fun appendResolutionStart(
+        entry: leyline.game.snapshot.StackEntry,
+        frameIds: FrameIdResolver,
+        editor: ProjectionState.Editor,
+        annotations: MutableList<AnnotationInfo>,
+        resolutionSourceOwners: MutableMap<Int, Int>,
+    ) {
+        val instanceId = resolutionInstanceId(entry, frameIds)
+        val identity = editor.annotations.ability(instanceId.value)
+        val unresolved =
+            if (entry.isSpell) {
+                editor.protoZones[instanceId.value] == ZoneIds.STACK &&
+                    editor.annotations.pendingSpellResolution(entry.forgeCardId, entry.sourceCardGrpId) == null
+            } else {
+                identity != null
+            }
+        if (!unresolved) return
+        val grpId = if (entry.isSpell) entry.sourceCardGrpId else identity?.abilityGrpId ?: entry.grpId
+        annotations += AnnotationBuilder.resolutionStart(instanceId, leyline.bridge.types.GrpId(grpId))
+        if (!entry.isSpell) resolutionSourceOwners[frameIds.cardIid(entry.forgeCardId).value] = instanceId.value
+    }
+
+    private fun appendLibraryArrangementStart(
+        supplement: ProjectionSupplement.LibraryArrangementStarted,
+        entry: leyline.game.snapshot.StackEntry,
+        frameIds: FrameIdResolver,
+        journal: leyline.game.state.AnnotationProjectionState.Planner,
+        annotations: MutableList<AnnotationInfo>,
+    ) {
+        val source = resolutionInstanceId(entry, frameIds)
+        val startsHere = annotations.any { AnnotationType.ResolutionStart in it.typeList && it.affectorId == source.value }
+        if ((startsHere || journal.isResolving(source)) && journal.startLibraryArrangement(supplement.seat, supplement.kind, source)) {
+            annotations += AnnotationBuilder.libraryArrangement(supplement.kind, source, supplement.seat, finished = false)
+        }
     }
 
     private data class OrderResult(
@@ -767,7 +798,7 @@ object StateProjectionCompiler {
                 ?.singleOrNull { it.forgeAbilityId == reservation.forgeAbilityId }
                 ?.let { stack = stack.withTop(it) }
         }
-        return input.copy(snapshot = copySnapshot(input.snapshot, zones = zones, boundCards = boundCards, stack = stack))
+        return input.copy(snapshot = input.snapshot.copy(zones = zones, boundCards = boundCards, stack = stack))
     }
 
     /**
@@ -984,30 +1015,8 @@ object StateProjectionCompiler {
                     contents = if (move.putOnTop) move.forgeCardIds + remaining else remaining + move.forgeCardIds,
                 )
         }
-        return copySnapshot(snapshot, zones)
+        return snapshot.copy(zones = zones)
     }
-
-    private fun copySnapshot(
-        snapshot: GsmSnapshot,
-        zones: Map<Int, ZoneSnapshot> = snapshot.zones,
-        boundCards: Map<leyline.bridge.types.ForgeCardId, leyline.game.snapshot.BoundCard> = snapshot.boundCards,
-        stack: StackSnapshot = snapshot.stack,
-    ): GsmSnapshot =
-        GsmSnapshot(
-            matchId = snapshot.matchId,
-            gameStateId = snapshot.gameStateId,
-            seats = snapshot.seats,
-            zones = zones,
-            boundCards = boundCards,
-            stack = stack,
-            phase = snapshot.phase,
-            combat = snapshot.combat,
-            abilityWordEntries = snapshot.abilityWordEntries,
-            pendingTriggers = snapshot.pendingTriggers,
-            capturedAt = snapshot.capturedAt,
-            dayTime = snapshot.dayTime,
-            activePlayerSpellsCastThisTurn = snapshot.activePlayerSpellsCastThisTurn,
-        )
 
     private fun stagedOrderGsm(
         gsm: GameStateMessage,

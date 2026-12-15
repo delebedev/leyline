@@ -426,7 +426,7 @@ object ZoneMapper {
                 if (grpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER) {
                     paradigmSourceStackIidLookup(entry.forgeCardId) ?: 0
                 } else {
-                    instanceIdLookup(entry.forgeCardId).value
+                    entry.sourceTriggerHolderId?.value ?: instanceIdLookup(entry.forgeCardId).value
                 }
             return ObjectMapper.buildAbilityObject(
                 grpId = grpId,

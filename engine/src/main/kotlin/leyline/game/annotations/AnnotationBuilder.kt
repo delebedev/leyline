@@ -787,6 +787,20 @@ object AnnotationBuilder {
             .addDetails(int32ListDetail(DetailKeys.NEW_IDS, newIds))
             .build()
 
+    fun libraryArrangement(
+        kind: LibraryArrangementKind,
+        source: InstanceId,
+        seat: SeatId,
+        finished: Boolean,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(if (finished) AnnotationType.MultistepEffectComplete else AnnotationType.MultistepEffectStarted)
+            .setAffectorId(source.value)
+            .addAffectedIds(seat.value)
+            .addDetails(int32Detail("SubCategory", kind.subCategory))
+            .build()
+
     /** Scry action. client annotation type 65 (Scry_af5a). */
     fun scry(
         seatId: SeatId,
@@ -1330,6 +1344,18 @@ object AnnotationBuilder {
             .setAffectorId(instanceId.value)
             .addAffectedIds(instanceId.value)
             .addDetails(int32Detail(DetailKeys.DESIGNATION_TYPE, AnnotationConstants.DESIGNATION_TYPE_RIGHT_UNLOCKED))
+            .build()
+
+    fun ringBearerDesignation(
+        seat: SeatId,
+        bearer: InstanceId,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.Designation)
+            .setAffectorId(seat.value)
+            .addAffectedIds(bearer.value)
+            .addDetails(int32Detail(DetailKeys.DESIGNATION_TYPE, AnnotationConstants.DESIGNATION_TYPE_RING_BEARER))
             .build()
 
     /** LoseDesignation transient on a card. Fires when a card-state designation

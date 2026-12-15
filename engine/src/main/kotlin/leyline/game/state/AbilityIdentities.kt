@@ -58,7 +58,7 @@ class AbilityIdentities(
     ): AbilityRegistry? {
         if (data == null) return null
         return registries.compute(card.id) { _, cached ->
-            cached?.takeIf { it.sourceCardGrpId == data.grpId && it.matchesLiveSpellAbilities(card) }
+            cached?.takeIf { it.sourceCardGrpId == data.grpId && it.matchesLiveDefinitions(card) }
                 ?: buildRegistry(card, data)
         }
     }
@@ -141,6 +141,12 @@ class AbilityIdentities(
         trigger: Trigger,
     ): AbilityLookup<ResolvedAbilityIdentity> {
         val definition = AbilityDefinitionRef.Trigger(trigger.definitionId)
+        if (PlayerSpeedTrigger.matches(trigger)) {
+            return AbilityLookup.Resolved(
+                ResolvedAbilityIdentity(definition, PlayerSpeedTrigger.GRP_ID),
+                AbilityIdentitySource.PlayerDesignation,
+            )
+        }
         val data = cardData(card) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
         val registry = registryFor(card, data) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
         registry.resolve(definition)?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.Registry) }

@@ -131,7 +131,10 @@ the runtime maps it to the retained original handles before releasing the engine
 When kept cards require ordering, the arrangement remains pending until the ordered-card
 window returns, then records the final top order. Timeout retires the exact window and
 returns the existing default partition; publication and delivery failures use the match
-terminal path.
+terminal path. For a resolving library arrangement the same projection cut
+commits the opening annotation and the source instance. The Forge result
+closes that bracket after any follow-up ordering. A rejected reply or a
+replayed request leaves the committed bracket intact.
 
 ### Reveal Choice Lifecycle
 

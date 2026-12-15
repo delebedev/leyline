@@ -37,6 +37,7 @@ import leyline.game.state.PlayerSpeedDesignationKind
 import leyline.game.state.PreparedDesignationKind
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.QualificationKind
+import leyline.game.state.RingBearerKind
 import leyline.game.state.SeatDesignationKind
 import leyline.game.state.TemporaryPermanentKind
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
@@ -137,6 +138,11 @@ internal object PersistentFeedBuilder {
                             ColorProductionKind to colorProduction,
                             ClassLevelKind to buildClassLevelAnnotations(snap, frameIds),
                             LinkInfoChoiceKind to linkInfo,
+                            RingBearerKind to
+                                snap.seats.mapNotNull { seat ->
+                                    val bearer = seat.ringBearer?.takeIf { snap.objects[it]?.isOnBattlefield == true }
+                                    bearer?.let { AnnotationBuilder.ringBearerDesignation(seat.seatId, frameIds.cardIid(it)) }
+                                },
                             LoyaltyActivationsRemainingKind to
                                 snap.boundCards.values.mapNotNull { bound ->
                                     bound.snapshot.loyaltyActivationsRemaining?.let { remaining ->

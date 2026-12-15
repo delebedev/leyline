@@ -31,15 +31,18 @@ import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.SelectedAdditionalCost
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
+import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
+import leyline.game.state.PlayerSpeedTrigger
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import java.util.Collections
@@ -187,6 +190,9 @@ class GameEventCollector(
     // Forge numbers a trigger's stack object apart from the effect that creates the token, and the stack
     // object is gone by the time the token is snapshotted, so the id TokenCreated names is kept per token.
     private val tokenParentAbilityIds = ConcurrentHashMap<ForgeCardId, Int>()
+    private val ringParentIds = ConcurrentHashMap<ForgeCardId, InstanceId>()
+
+    internal fun ringParentId(cardId: ForgeCardId): InstanceId? = ringParentIds[cardId]
 
     /** Forge ability id of the stack object a token's [GameEvent.TokenCreated] names, when an ability made it. */
     fun tokenParentAbilityId(cardId: ForgeCardId): Int? = tokenParentAbilityIds[cardId]
@@ -491,11 +497,18 @@ class GameEventCollector(
             pendingStackAbilities.recordActivation(abilityForgeId, ForgeCardId(card.id), abilityIdentity)
         }
         abilityIdentity?.let { bridge.recordStackAbilityIdentity(abilityForgeId, it) }
-        // Activation zone: only meaningful for activated abilities (cycling →
-        // Hand=31; unearth → Graveyard=33; …). Triggered abilities' "source
-        // zone" is wherever the source card lives, computed elsewhere.
+        // Inherent speed and delayed Paradigm triggers use their published source zones.
+        val speedHolder =
+            eventSa
+                ?.trigger
+                ?.takeIf(PlayerSpeedTrigger::matches)
+                ?.hostCard
+                ?.owner
+                ?.let(::seatOf)
+                ?.let(FrameIdResolver::speedTriggerHolderIid)
         val activationZoneId =
             when {
+                speedHolder != null -> ZoneIds.LIMBO
                 isTrigger && realCard != null && isParadigmDelayedTrigger(eventSa, realCard) -> ZoneIds.STACK
                 isAbility && !isTrigger -> resolveActivationZoneId(eventSa, card.id, seat, evSaId = ev.sa()?.id ?: 0)
                 else -> 0
@@ -542,7 +555,7 @@ class GameEventCollector(
                         ?.let { sa -> AbilityRegistry.activationOfferGrpId(sa, 0) }
                         ?: 0,
                 stackInstanceId = paradigmCopyStackIid,
-                sourceInstanceIdAtCast = if (isAbility) bridge.peekInstanceId(cardId) else null,
+                sourceInstanceIdAtCast = speedHolder ?: if (isAbility) bridge.peekInstanceId(cardId) else null,
                 isAbility = isAbility,
                 isTrigger = isTrigger,
                 abilityForgeId = abilityForgeId,
@@ -873,6 +886,16 @@ class GameEventCollector(
         val spellGrpId = pendingSpellFaceGrpIds.remove(cardId) ?: bridge.pendingSpellCast(cardId)?.spellGrpId ?: 0
         val paradigmCopyStackIid = pendingParadigmCopyStackIids.remove(saId) ?: 0
         recordEarthbendResolution(card, saId, isTrigger || isAbility, abilityGrpId, ev.hasFizzled())
+        if (!ev.hasFizzled()) {
+            // The Ring is installed directly into Command, so Forge emits no zone move for its birth.
+            val resolving = bridge.getGame()?.stack?.resolvingAbility
+            resolving?.activatingPlayer?.theRing?.let { ring ->
+                ringParentIds.computeIfAbsent(ForgeCardId(ring.id)) {
+                    val parent = if (resolving.isSpell) cardId else StackAbilityKey.of(saId, cardId)
+                    bridge.getOrAllocInstanceId(parent)
+                }
+            }
+        }
         frame.add(
             GameEvent.SpellResolved(
                 cardId = cardId,

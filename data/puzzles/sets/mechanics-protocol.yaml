@@ -31,6 +31,18 @@ scenarios:
             - zone_contains: { side: ours, zone: battlefield, card: Leyline Axe }
             - annotation_seen:
                 type: UserActionTaken
+  - id: scry-wall-of-runes
+    puzzle: scry-wall-of-runes
+    run: cast Wall of Runes and keep the inspected card on top
+    expect: the scry trigger resolves after the card arrangement
+    steps:
+      - cast: Wall of Runes
+      - group_keep: {}
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Wall of Runes }
+            - stack_empty: true
   - id: llanowar-elves-mana
     puzzle: llanowar-elves-mana
     run: cast Grizzly Bears with Llanowar Elves as the required second mana source

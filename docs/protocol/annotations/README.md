@@ -84,8 +84,8 @@ the type's page. Types without a page are described only by their row.
 | [ResolutionComplete](ResolutionComplete.md) | transient | `grpid` | A spell or ability finished resolving. |
 | [TriggeringObject](TriggeringObject.md) | persistent | `source_zone` | Links a triggered ability instance to the object that triggered it. |
 | [DelayedTriggerAffectees](DelayedTriggerAffectees.md) | persistent | `abilityGrpId` | The objects a delayed triggered ability will act on, such as a card exiled until it returns. |
-| `MultistepEffectStarted` | transient | `SubCategory` | A multi-step effect such as scry began; `SubCategory` names the effect kind. |
-| `MultistepEffectComplete` | transient | `SubCategory` | The matching multi-step effect finished. |
+| [MultistepEffectStarted](MultistepEffectStarted.md) | transient | `SubCategory` | A multi-step effect such as scry began; `SubCategory` names the effect kind. |
+| [MultistepEffectComplete](MultistepEffectStarted.md#MultistepEffectStarted.completion) | transient | `SubCategory` | The matching multi-step effect finished. |
 | `PredictedDirectDamage` | persistent | `value` | The damage a damage-dealing stack object will deal on resolution, after modifiers such as kicker or X. Self-affecting: the stack object is both affector and affected. |
 | `TurnPermanent` | transient | `turned` | A seat took a special action specific to one permanent. |
 | [CastingTimeOption](CastingTimeOption.md) | both | `type` | How a spell was cast: alternative cost, kicker, additional cost or X. A record of the decision, not the prompt. |

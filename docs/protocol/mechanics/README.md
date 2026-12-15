@@ -85,6 +85,7 @@ that flag described under [designations](../designations/README.md).
 | [Reconfigure](Reconfigure.md) | Attach and unattach activations, attachment rows, type change | Attach an Equipment creature to a creature, or unattach it so it is a creature again. |
 | Renew | Ability word | Graveyard activated ability that exiles its source as a cost. |
 | Retrace | Alternative cast from the graveyard | Cast from the graveyard by discarding a land card as an additional cost. |
+| [The Ring Tempts You](TheRingTemptsYou.md) | Command emblem, earned abilities, bearer designation | A surviving emblem and the creature chosen to bear it. |
 | [Saddle](Saddle.md) | Activation, total-power helper payment, helper roster | Tap creatures with enough total power to make a Mount saddled this turn; see [Saddled](../designations/Saddled.md). |
 | [SagaChapter](SagaChapter.md) | Lore counters, chapter triggers, final sacrifice | Advance a Saga with lore counters, trigger each chapter, and sacrifice it after the last. |
 | [Sneak](Sneak.md) | Hand alternative cost, return cost | Cast a spell during declare blockers by returning an unblocked attacker; a permanent enters attacking. |

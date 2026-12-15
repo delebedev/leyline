@@ -51,6 +51,12 @@ published from, not a second state holder.
   speed increase `MUST` re-emit the same persistent row with the new `value`,
   and `MUST NOT` add a second speed row for the same seat.
 
+- <a id="PlayerSpeed.stack-source"></a>**PlayerSpeed.stack-source.** A speed
+  trigger's stack ability (`grpId` `355`) `MUST` name the designation's
+  `TriggerHolder` in `parentId` and use source definition `5`. Its
+  `AbilityInstanceCreated` has the same holder as affector and source zone
+  `30` (Limbo).
+
 ## Open points
 
 - What retires the row when a game ends?

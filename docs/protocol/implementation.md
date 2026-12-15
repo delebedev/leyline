@@ -57,7 +57,7 @@ Rows are grouped by family and sorted by entity name.
 |---|---|---|
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
-| [Card](object_types/Card.md) | `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder` | `implemented` |
+| [Card](object_types/Card.md) | `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -97,9 +97,10 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [AnimatedLand](designations/AnimatedLand.md) | `EarthbendEmitter`, `AnnotationBuilder.manaCreatureDesignation` | `partial` |
 | [DayNight](designations/DayNight.md) | `DayNightDesignationKind`, `AnnotationBuilder.dayNightDesignation`, `AnnotationBuilder.gainDesignationOnGame`, `AnnotationBuilder.loseDesignationOnGame` | `partial` |
-| [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper` | `implemented` |
+| [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper`, `PlayerSpeedTrigger`, `SnapshotCapture` | `implemented` |
 | [Plotted](designations/Plotted.md) | `CardStateDesignations`, `AnnotationBuilder.plottedDesignation`, `PlottedDesignationKind` | `partial` |
 | [Prepared](designations/Prepared.md) | `CardStateDesignations`, `AnnotationBuilder.preparedDesignation`, `PreparedDesignationKind`, `PersistentFeedBuilder` | `implemented` |
+| [Ring-bearer](mechanics/TheRingTemptsYou.md) | `SnapshotCapture`, `AnnotationBuilder.ringBearerDesignation`, `RingBearerKind` | implemented |
 | [Saddled](designations/Saddled.md) | `CardStateDesignations`, `AnnotationBuilder.saddledDesignation`, `SaddledDesignationKind` | `implemented` |
 | [Solved](designations/Solved.md) | `CardStateDesignations`, `AnnotationBuilder.solvedDesignation`, `SolvedDesignationKind` | `implemented` |
 | [Suspected](designations/Suspected.md) | `CardStateDesignations`, `AnnotationBuilder.suspectedDesignation`, `AnnotationPipeline` | `implemented` |
@@ -207,8 +208,8 @@ the table above when its page is written.
 | `ManaDetails` | `AnnotationBuilder.manaDetails` | emitted |
 | `ModifiedColor` | — | `absent` |
 | `ModifiedName` | — | `absent` |
-| `MultistepEffectComplete` | — | `absent` |
-| `MultistepEffectStarted` | — | `absent` |
+| `MultistepEffectComplete` | `AnnotationPipeline` | `partial` |
+| [MultistepEffectStarted](annotations/MultistepEffectStarted.md) | `BundleBuilder.prepareGroupingWindow`, `StateProjectionCompiler` | `partial` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted` | emitted |
 | `ObjectsSelected` | — | `absent` |
 | `ObjectsToDistinguish` | — | `absent` |
@@ -316,6 +317,7 @@ Leyline cannot play at all is `absent`.
 | [Spree](mechanics/Spree.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
 | [Station](mechanics/Station.md) | `OneShotPayCostsMaterializer`, `AbilityWordScanner` | `partial` |
 | [Storied](mechanics/Storied.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedBuilder`, `SeatDesignation`, `AnnotationBuilder.seatDesignation` | `implemented` |
+| [TheRingTemptsYou](mechanics/TheRingTemptsYou.md) | `EmblemSnapshot`, `RingCatalog`, `PersistentFeedBuilder`, `RingBearerKind` | `partial` |
 | Surge | `CastRails` | `implemented` |
 | [Teamwork](mechanics/Teamwork.md) | `DeferredCastCostPlanMaterializer`, `TapPaymentDescriptor`, `GameEventCollector` | `partial` |
 | [Tiered](mechanics/Tiered.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
@@ -991,6 +993,11 @@ non-mana actions.
 
 #### GroupReq
 
+- **`partial`** - [Library arrangement bracket](annotations/MultistepEffectStarted.md).
+  The scry and surveil GroupReq lifecycle publishes the pair for the chooser and
+  its observers. Automated arrangements without a GroupReq still lack a
+  pre-arrangement publication. Learn and other subcategories remain separate.
+
 - **`diverges`** — [GroupReq.source-card](prompts/GroupReq.md#GroupReq.source-card)
   - Contract: for scry and surveil, the `CardId` parameter names the source
     card.
@@ -1093,6 +1100,9 @@ non-mana actions.
     path (alternative costs, other faces, doors, other zones), for the cost
     of the ability the action submits; a free cast carries none;
     execution plans again with Forge and does not read the echoed solution.
+    Forge counts the pending activation when quoting discounts limited by
+    activations this turn. An unaffordable non-mana activation appears in
+    `inactiveActions` with its adjusted cost.
     The payment can still differ after hand taps or floated mana, after a
     cost change (targets, X, optional or additional costs), or when the
     player chooses a payment-time reduction (convoke, improvise, delve,
@@ -1109,7 +1119,7 @@ non-mana actions.
     families, Leyline rolls the action back, sends `IllegalRequest` reason
     `UnpayableCost` echoing the `PerformActionResp` that chose the action to
     the acting seat, and publishes the same action window again.
-  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `MatchCutCoordinator.publishUnpayableCost`
+  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `ActionManaCosts`, `MatchCutCoordinator.publishUnpayableCost`
 - **`partial`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
@@ -1197,6 +1207,10 @@ non-mana actions.
   - Owner: `SearchWindowCapture`, `SearchWindowMaterializer`
 
 #### SelectNReq
+
+- **`compat`** — [The Ring Tempts You](mechanics/TheRingTemptsYou.md#lifecycle), bearer selection
+  - Leyline: uses the general creature resolution choice when several bearers are eligible.
+  - Owner: `ChooseSingleEntityPlanner`
 
 - **`diverges`** — [SelectNReq.trigger-order-pick](prompts/SelectNReq.md#SelectNReq.trigger-order-pick) *(provisional statement)*
   - Contract: each picked ability goes onto the stack before the next request.

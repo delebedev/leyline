@@ -62,6 +62,11 @@ class PrivateCardPromptProjection private constructor(
 
 /** Ordered annotations and identity reservations that supplement the mapped frame. */
 sealed interface ProjectionSupplement {
+    data class LibraryArrangementStarted(
+        val seat: SeatId,
+        val kind: leyline.game.annotations.LibraryArrangementKind,
+    ) : ProjectionSupplement
+
     /** The executing stack item starts resolution before its blocking effect choice. */
     data class ResolutionStarted(
         val entry: StackEntry,

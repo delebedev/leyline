@@ -2,8 +2,10 @@ package leyline.game.snapshot
 
 import forge.game.card.Card
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.codes.SlotKind
 import leyline.game.data.CardData
+import leyline.game.data.RingCatalog
 import leyline.game.data.emblemAbilityVariables
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
@@ -22,6 +24,9 @@ data class EmblemSnapshot(
             card: Card,
             bridge: GameBridge,
         ): CardData? {
+            if (RingCatalog.isRing(card)) {
+                return RingCatalog.source
+            }
             if (!card.isEmblem) return null
             val lineage = bridge.emblemLineage(ForgeCardId(card.id))
             val creator = card.effectSourceAbility
@@ -61,6 +66,7 @@ data class EmblemSnapshot(
             card: Card,
             bridge: GameBridge,
         ): EmblemSnapshot? {
+            if (RingCatalog.isRing(card)) return captureRing(card, bridge)
             if (!card.isEmblem) return null
             bridge.emblemLineage(ForgeCardId(card.id))?.let { return it }
             val source = card.effectSource ?: return null
@@ -71,6 +77,23 @@ data class EmblemSnapshot(
                     card.staticAbilities.mapNotNull { registry.forStaticAbility(it.definitionId) } +
                     card.spellAbilities.mapNotNull { registry.forSpellAbility(it) }
             return EmblemSnapshot(data.grpId, bridge.instanceId(source), ids.distinct())
+        }
+
+        private fun captureRing(
+            card: Card,
+            bridge: GameBridge,
+        ): EmblemSnapshot {
+            val ringId = ForgeCardId(card.id)
+            val parent =
+                bridge.emblemLineage(ringId)?.parentInstanceId
+                    ?: bridge.eventCollector?.ringParentId(ringId)?.value
+                    ?: card.game.stack.resolvingAbility?.takeIf { it.activatingPlayer == card.owner }?.let { resolving ->
+                        val host = ForgeCardId(resolving.hostCard.id)
+                        val key = if (resolving.isSpell) host else StackAbilityKey.of(resolving.id, host)
+                        bridge.getOrAllocInstanceId(key).value
+                    }
+                    ?: 0
+            return EmblemSnapshot(RingCatalog.SOURCE_GRP_ID, parent, RingCatalog.earnedAbilities(card))
         }
     }
 }
