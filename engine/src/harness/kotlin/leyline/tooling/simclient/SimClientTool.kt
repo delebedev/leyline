@@ -137,7 +137,7 @@ class SimClientRunner internal constructor(
 
     private fun runRow(row: SimClientRow): GameStats {
         val consoleFile = if (config.verbose) null else File(config.outDir, "${row.tag}.console.log")
-        val consoleErrors = RowConsoleErrors("simclient-${row.tag}")
+        val consoleErrors = RowConsoleErrors()
         val stats =
             SimClientLogging.withRowStdio(consoleFile, consoleErrors) {
                 val result =
@@ -153,7 +153,7 @@ class SimClientRunner internal constructor(
                                 deckOverlay = (row as? DeckSimClientRow)?.overlay,
                                 opponentDeckOverlay = (row as? DeckSimClientRow)?.opponentOverlay,
                             ),
-                        threadGroup = consoleErrors.threadGroup,
+                        consoleErrors = consoleErrors,
                         createHarness = { createHarness(row) },
                         runGame = { harness, playerLog, aiTimeouts ->
                             gameOverride?.invoke(harness) ?: createDriver(row, harness, playerLog, aiTimeouts).runOneGame()
@@ -236,7 +236,7 @@ class SimClientRunner internal constructor(
 
     private fun runWithTimeout(
         run: TimedRunContext,
-        threadGroup: ThreadGroup,
+        consoleErrors: RowConsoleErrors,
         createHarness: () -> MatchFlowHarness,
         runGame: (MatchFlowHarness, SyntheticArtifactSink, AiTimeoutCounter) -> GameStats,
     ): GameStats {
@@ -261,12 +261,16 @@ class SimClientRunner internal constructor(
         val timeoutMs = config.gameTimeoutSeconds * 1_000
         val executor =
             Executors.newSingleThreadExecutor { runnable ->
-                Thread(threadGroup, runnable, threadGroup.name).apply { isDaemon = true }
+                Thread(runnable, "simclient-${run.tag}").apply {
+                    isDaemon = true
+                    consoleErrors.runnerThread = this
+                }
             }
         val future =
             executor.submit<GameStats> {
                 val harness = createHarness()
                 harnessRef.set(harness)
+                consoleErrors.gameThread = harness::engineThread
                 var fakeNow = LocalDateTime.of(2026, 5, 1, 12, 0, 0)
                 val artifactRun =
                     openSyntheticArtifactRun(

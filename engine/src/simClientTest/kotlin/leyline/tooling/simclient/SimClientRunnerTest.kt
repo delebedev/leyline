@@ -115,7 +115,6 @@ class SimClientRunnerTest :
             test("a printed Forge evaluation failure makes its row fail strict mode (verbose=$verbose)") {
                 registerRunnerCards()
                 val outDir = Files.createTempDirectory("simclient-runner-console-failure").toFile()
-                val otherThreads = Thread.currentThread().threadGroup
                 var firstRow = true
                 val result =
                     SimClientRunner(
@@ -131,17 +130,15 @@ class SimClientRunnerTest :
                         gameOverride = {
                             if (firstRow) {
                                 firstRow = false
-                                Thread {
-                                    val cause = StackOverflowError().apply { stackTrace = emptyArray() }
-                                    ExecutionException(cause).printStackTrace()
-                                }.apply { start() }.join()
+                                val cause = StackOverflowError().apply { stackTrace = emptyArray() }
+                                ExecutionException(cause).printStackTrace()
                             } else {
                                 val timeout = TimeoutException().apply { stackTrace = emptyArray() }
                                 ExecutionException(timeout).apply { stackTrace = emptyArray() }.printStackTrace()
                                 System.out.println("Caused by: java.lang.StackOverflowError")
-                                Thread(otherThreads, {
+                                Thread({
                                     StackOverflowError().apply { stackTrace = emptyArray() }.printStackTrace(System.out)
-                                }).apply { start() }.join()
+                                }, "Game-1").apply { start() }.join()
                             }
                             failureStats().copy(gameOver = true, errorsByType = emptyMap(), completionReason = "natural")
                         },

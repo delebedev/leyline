@@ -67,10 +67,13 @@ internal object SimClientLogging {
 }
 
 /** Forge's asynchronous AI can print a failed evaluation and return a fallback move. */
-internal class RowConsoleErrors(
-    threadName: String,
-) {
-    val threadGroup = ThreadGroup(threadName)
+internal class RowConsoleErrors {
+    @Volatile
+    var runnerThread: Thread? = null
+
+    @Volatile
+    var gameThread: () -> Thread? = { null }
+
     private val counts = mutableMapOf<String, Int>()
     private val samples = mutableListOf<String>()
 
@@ -78,13 +81,15 @@ internal class RowConsoleErrors(
         object : PrintStream(output, true) {
             override fun println(value: Any?) {
                 // Throwable.printStackTrace(PrintStream) prints the Throwable itself before its frames.
-                // A row worker and its child game threads inherit this group, including Forge's AI tasks.
-                if (value is Throwable && Thread.currentThread().threadGroup === threadGroup) {
+                // Forge reports AI evaluation failures on the thread waiting for the result.
+                if (value is Throwable && owns(Thread.currentThread())) {
                     record(value)
                 }
                 super.println(value)
             }
         }
+
+    private fun owns(thread: Thread): Boolean = thread === runnerThread || thread === gameThread()
 
     @Synchronized
     private fun record(printed: Throwable) {
