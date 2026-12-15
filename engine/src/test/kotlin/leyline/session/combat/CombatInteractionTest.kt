@@ -8,6 +8,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.comparables.shouldBeGreaterThan
@@ -457,12 +458,14 @@ class CombatInteractionTest :
             passThroughCombat(startTurn)
 
             // Verify AI took damage (1/1 unblocked = 1 damage)
-            ai.life shouldBeLessThan lifeBefore
-            allMessages
-                .allGameObjects()
-                .filter { it.instanceId == attackerIid && it.attackState == AttackState.Attacking }
-                .map { it.attackInfo.targetId }
-                .toSet() shouldBe setOf(OPPONENT_SEAT)
+            assertSoftly {
+                ai.life shouldBeLessThan lifeBefore
+                allMessages
+                    .allGameObjects()
+                    .filter { it.instanceId == attackerIid && it.attackState == AttackState.Attacking }
+                    .map { it.attackInfo.targetId }
+                    .toSet() shouldBe setOf(OPPONENT_SEAT)
+            }
 
             assertAccumulatorConsistent("after combat damage")
         }
@@ -560,9 +563,7 @@ class CombatInteractionTest :
                     full.turnInfo.phase shouldBe Phase.Combat_a549
                     full.zonesList
                         .single { it.zoneId == ZoneIds.LIMBO }
-                        .objectInstanceIdsList
-                        .contains(planeswalkerIid)
-                        .shouldBeTrue()
+                        .objectInstanceIdsList shouldContain planeswalkerIid
                     attackerAfterRefresh.attackState shouldBe AttackState.Attacking
                     withClue("Full refresh ${index + 1}") {
                         attackerAfterRefresh.attackInfo.targetId shouldBe planeswalkerIid

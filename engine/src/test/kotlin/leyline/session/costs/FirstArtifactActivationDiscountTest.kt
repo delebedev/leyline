@@ -1,6 +1,7 @@
 package leyline.session.costs
 
 import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.after
@@ -25,9 +26,11 @@ class FirstArtifactActivationDiscountTest :
             ) {
                 val tezzeret = "Tezzeret, Betrayer of Flesh"
                 resolveSpell(tezzeret) shouldBe true
-                human.isCardInPlay(tezzeret) shouldBe true
-                human.getCardsIn(ZoneType.Battlefield).count { it.isTapped } shouldBe 4
-                human.manaPool.totalMana() shouldBe 0
+                assertSoftly {
+                    human.isCardInPlay(tezzeret) shouldBe true
+                    human.getCardsIn(ZoneType.Battlefield).count { it.isTapped } shouldBe 4
+                    human.manaPool.totalMana() shouldBe 0
+                }
 
                 val bay = human.battlefield.card("Repurposing Bay")
                 val bayIid = human.battlefield.iid(bay.name)
@@ -81,10 +84,12 @@ class FirstArtifactActivationDiscountTest :
                 """,
             ) {
                 resolveSpell("Deduce") shouldBe true
-                phase() shouldBe "END_OF_TURN"
-                human.battlefield.card(lastLand).isTapped shouldBe true
-                human.battlefield.card("Island").isTapped shouldBe true
-                human.manaPool.totalMana() shouldBe 0
+                assertSoftly {
+                    phase() shouldBe "END_OF_TURN"
+                    human.battlefield.card(lastLand).isTapped shouldBe true
+                    human.battlefield.card("Island").isTapped shouldBe true
+                    human.manaPool.totalMana() shouldBe 0
+                }
 
                 val clueIid = human.battlefield.iid("Clue Token")
                 val menu = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq
