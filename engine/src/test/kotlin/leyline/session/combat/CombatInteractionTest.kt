@@ -569,7 +569,8 @@ class CombatInteractionTest :
                     }
                 }
             }
-            passThroughCombat(startTurn)
+            reconnectLocalSeat()
+            passUntil(15) { turn() > startTurn }.shouldBeTrue()
             accumulator.objects
                 .getValue(attackerIid)
                 .hasAttackInfo()
