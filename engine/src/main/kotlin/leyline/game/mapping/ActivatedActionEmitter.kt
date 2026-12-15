@@ -16,6 +16,7 @@ import leyline.bridge.OfferAccounting
 import leyline.bridge.OfferSuppression
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.getPlayableManaAbilities
+import leyline.bridge.perTurnActivationLimit
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.snapshot.ActivatedAbilityOccurrence
@@ -114,6 +115,7 @@ internal object ActivatedActionEmitter {
                 grpId = actionGrpId,
                 abilityGrpId = AbilityRegistry.activationOfferGrpId(ability, abilityGrpId),
                 uniqueAbilityId = occurrence?.uniqueAbilityId ?: identity?.uniqueAbilityId,
+                maxActivations = ability.perTurnActivationLimit(),
                 abilityCost = abilityCost,
                 autoTapSolution = autoTap,
                 canPay = canPay,
@@ -132,6 +134,7 @@ internal object ActivatedActionEmitter {
         abilityGrpId: Int,
         uniqueAbilityId: Int?,
         abilityCost: ManaCost?,
+        maxActivations: Int? = null,
         autoTapSolution: AutoTapSolution? = null,
         canPay: Boolean,
         envelope: Envelope,
@@ -150,6 +153,7 @@ internal object ActivatedActionEmitter {
         }
         if (abilityGrpId > 0) actionBuilder.setAbilityGrpId(abilityGrpId)
         uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
+        maxActivations?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
         if (canPay && envelope.activeShouldStop) {
             actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Activate_add3))
         }
@@ -224,6 +228,7 @@ internal object ActivatedActionEmitter {
                     .setIsBatchable(isBatchable(card, sa, predictsMana = colors.isNotEmpty()))
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
             identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
+            sa.perTurnActivationLimit()?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
 
             val fixedMana = if (colors.isEmpty()) emptyList() else fixedManaProduced(sa)
             if (fixedMana.size > 1) {

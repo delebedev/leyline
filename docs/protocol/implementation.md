@@ -144,7 +144,7 @@ Rows are grouped by family and sorted by entity name.
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
-| [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | — | `absent` |
+| [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
@@ -177,7 +177,7 @@ the table above when its page is written.
 
 | Type | Owner | Emission |
 |---|---|---|
-| `AbilityExhausted` | `AnnotationBuilder.abilityExhausted` | emitted |
+| `AbilityExhausted` | `AbilityExhaustionFactsCapture`, `AnnotationBuilder.abilityExhausted` | emitted for Boast, Exhaust, Power-Up and battlefield abilities with a scripted per-turn activation limit |
 | `Attachment` | `AnnotationBuilder.attachment` | emitted |
 | `AttachmentCreated` | `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
 | `ColorProduction` | `AnnotationBuilder.colorProduction` | emitted |
@@ -825,6 +825,10 @@ grouped by family, then by entity.
 ### Prompt exceptions
 
 #### ActionsAvailableReq
+
+Scripted per-turn limits are included as `maxActivations` on activation
+offers. `ActivatedActionEmitter` reads the same Forge limit for mana and
+non-mana actions.
 
 - **`compat`** — [ActionsAvailableReq.permission-window](prompts/ActionsAvailableReq.md#ActionsAvailableReq.permission-window), permissions other than cascade and discover
   - Contract: a cast-permission window, such as casting a card exiled by
@@ -1497,9 +1501,9 @@ seat and state without a response ID.
 
 #### LoyaltyActivationsRemaining
 
-- **`absent`** — [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md), the entity
-  - Leyline: publishes no `LoyaltyActivationsRemaining` row for any
-    planeswalker.
+- **`compat`** — [Open points](annotations/LoyaltyActivationsRemaining.md#open-points), additional activations
+  - Leyline: publishes the remaining shared allowance as a positive count and replaces the row when the count changes. If a doubling effect begins after two activations funded by an additional-use effect, the display omits the row for that overlap. Forge continues to determine the legal offers.
+  - Owner: `SnapshotCapture`, `LoyaltyActivationsRemainingKind`
 
 #### MiscContinuousEffect
 
@@ -1795,12 +1799,6 @@ seat and state without a response ID.
   - Leyline: places `CounterAdded` after `ResolutionComplete`, and after
     `AbilityInstanceDeleted` when an ability empowers.
   - Owner: `AnnotationPipeline`
-- **`absent`** — the token's `LoyaltyActivationsRemaining` row
-  - Contract: the token gets a `LoyaltyActivationsRemaining` row like any
-    planeswalker.
-  - Leyline: publishes none for any planeswalker; see the
-    [LoyaltyActivationsRemaining](#loyaltyactivationsremaining) exception.
-  - Owner: `MechanicAnnotations`
 - **`compat`** — [Open points](mechanics/EmpowerJace.md#open-points), the choice among two or more Jace tokens
   - Contract: the client's prompt for this choice is unknown.
   - Leyline: asks a `SelectNReq` with `Resolution` contexts, `idType`

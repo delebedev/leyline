@@ -30,6 +30,7 @@ import leyline.game.state.ForetellSuppressedKind
 import leyline.game.state.HolderRecord
 import leyline.game.state.ImprintDisplayKind
 import leyline.game.state.LinkInfoChoiceKind
+import leyline.game.state.LoyaltyActivationsRemainingKind
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.PlayerSpeedDesignationKind
@@ -136,6 +137,12 @@ internal object PersistentFeedBuilder {
                             ColorProductionKind to colorProduction,
                             ClassLevelKind to buildClassLevelAnnotations(snap, frameIds),
                             LinkInfoChoiceKind to linkInfo,
+                            LoyaltyActivationsRemainingKind to
+                                snap.boundCards.values.mapNotNull { bound ->
+                                    bound.snapshot.loyaltyActivationsRemaining?.let { remaining ->
+                                        AnnotationBuilder.loyaltyActivationsRemaining(frameIds.cardIid(bound.forgeCardId), remaining)
+                                    }
+                                },
                         ) + designations,
                 ),
             currentHolders = temporaryPermanent.currentHolders,

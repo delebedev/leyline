@@ -1052,6 +1052,18 @@ object AnnotationBuilder {
     /** RemoveAbility detail value for a permanent that loses all abilities. */
     const val REMOVE_ALL_ABILITIES = "all"
 
+    fun loyaltyActivationsRemaining(
+        instanceId: InstanceId,
+        remaining: Int,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.LoyaltyActivationsRemaining)
+            .setAffectorId(instanceId.value)
+            .addAffectedIds(instanceId.value)
+            .addDetails(int32Detail(DetailKeys.ACTIVATIONS_REMAINING, remaining))
+            .build()
+
     /** Per-ability use tracking. client type 82 (AbilityExhausted). */
     fun abilityExhausted(
         instanceId: InstanceId,

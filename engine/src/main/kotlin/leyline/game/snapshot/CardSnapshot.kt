@@ -82,6 +82,8 @@ data class CardSnapshot(
     val damage: Int = 0,
     /** Current loyalty counter value for planeswalkers. */
     val currentLoyalty: Int = 0,
+    /** Remaining uses of the shared loyalty allowance, if displayable. */
+    val loyaltyActivationsRemaining: Int? = null,
     /** True when Forge considers this a token. Used for GameObjectType selection. */
     val isToken: Boolean = false,
     /** True when this is a copy token or copied spell (Forge copy identity). */
