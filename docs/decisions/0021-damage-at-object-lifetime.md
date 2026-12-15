@@ -39,8 +39,9 @@ Forge keeps a band in combat when its defending permanent leaves. The live
 band's sentinel records that the defender is gone but identifies no card.
 Projection retains the last published permanent recipient from the same
 combat and attacking card lifetime. This keeps the relationship addressable
-while the old recipient is in Limbo. Projecting the sentinel as a card would
-announce an instance with no object or zone membership. In the absence of a
+while the old recipient is in Limbo. A Full refresh uses the viewer's committed
+combat history even when it has no diff baseline. Projecting the sentinel as
+a card would announce an instance with no object or zone membership. In the absence of a
 prior published recipient, the attacking state can appear without a target.
 
 ## Consequences and alternatives

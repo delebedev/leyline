@@ -188,6 +188,7 @@ object StateMapper {
         mechanicSourceFacts: MechanicSourceFacts,
         abilityExhaustionFacts: AbilityExhaustionFacts,
         editor: ProjectionState.Editor,
+        combatViewerSeatId: Int = viewingSeatId,
     ): Draft {
         val annotationJournal = editor.annotations
         val effectPlanner = editor.effects
@@ -212,7 +213,9 @@ object StateMapper {
                 nextEffectId = effectPlanner.effects::nextEffectId,
             )
         }
-        val snap = retainCombatDefenders(rawSnap, prev)
+        // A Full refresh has no diff baseline but still follows the viewer's published combat.
+        val combatBaseline = editor.viewerCursors[SeatId(combatViewerSeatId)]?.previousSnapshot ?: prev
+        val snap = retainCombatDefenders(rawSnap, combatBaseline)
         snap.objects.forEach { (cardId, card) ->
             card.emblem?.let { editor.emblemLineage.putIfAbsent(cardId, it) }
             if (card.tokenParentAbilityInstanceId != 0) editor.tokenParentInstanceIds.putIfAbsent(cardId, card.tokenParentAbilityInstanceId)
@@ -1041,6 +1044,7 @@ object StateMapper {
             mechanicSourceFacts = input.mechanicSourceFacts,
             abilityExhaustionFacts = input.abilityExhaustionFacts,
             editor = editor,
+            combatViewerSeatId = input.viewingSeatId,
         )
 
     /** Renders one viewer from an already planned shared lifecycle draft. */
