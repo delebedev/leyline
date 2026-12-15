@@ -1,0 +1,68 @@
+# protocol: LoyaltyActivationsRemaining.self-row, LoyaltyActivationsRemaining.retire-on-activate
+name: A second Veil grant restores one use when Oath arrived after the second activation
+scenario: {suite: mechanics-protocol, id: loyalty-oath-after-second-use}
+frames:
+  - id: initial
+    events:
+      - id: ugin
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Planeswalker}}
+      - id: original
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        equals: {affectorId: ugin.affectorId, "affectedIds[0]": ugin.affectorId}
+  - id: first-use
+    events:
+      - id: ugin-action
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [2]}}
+      - {id: first-spent, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: original}
+  - id: first-veil-activation
+    events:
+      - id: veil
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [2]}}
+  - id: first-veil
+    events:
+      - id: first-grant
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        equals: {affectorId: ugin.affectorId, "affectedIds[0]": ugin.affectorId}
+  - id: second-use
+    events:
+      - {id: second-spent, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: first-grant}
+  - id: second-veil-activation
+    events:
+      - id: veil-again
+        type: UserActionTaken
+        lane: transient
+        where:
+          fields: {details.actionType: [2]}
+          equals: {details.abilityGrpId: veil.details.abilityGrpId}
+  - id: second-veil
+    events:
+      - id: second-grant
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        fields: {details.ActivationsRemaining: [1], detailTypes.ActivationsRemaining: Int32, affectedIds.length: 1}
+        equals: {affectorId: ugin.affectorId, "affectedIds[0]": ugin.affectorId}
+  - id: third-use
+    events:
+      - id: activation
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [2]}}
+        equals: {details.abilityGrpId: ugin-action.details.abilityGrpId}
+      - {id: third-spent, type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: second-grant}
+counts:
+  - match: {type: LoyaltyActivationsRemaining, lane: persistent, op: create, fields: {details.ActivationsRemaining: [1]}}
+    exactly: 3
+  - match: {type: LoyaltyActivationsRemaining, lane: persistent, op: create}
+    exactly: 3

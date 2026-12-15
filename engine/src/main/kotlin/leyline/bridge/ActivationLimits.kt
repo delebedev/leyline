@@ -9,18 +9,8 @@ import forge.game.staticability.StaticAbilityNumLoyaltyAct
 internal fun SpellAbility.perTurnActivationLimit(): Int? =
     restrictions.limitToCheck?.let { AbilityUtils.calculateAmount(hostCard, it, this) }
 
-/** Display the shared allowance using Forge's use count and reported grants. */
-internal fun Card.displayLoyaltyActivationsRemaining(): Int? {
-    val used = planeswalkerAbilityActivated
-    val doubled = StaticAbilityNumLoyaltyAct.limitIncrease(this)
-    val additional =
-        spellAbilities
-            .asSequence()
-            .filter { it.isPwAbility }
-            .maxOfOrNull { StaticAbilityNumLoyaltyAct.additionalActivations(this, it) } ?: 0
-    // Forge tracks which allowance covered the second use. If doubling appeared after
-    // that use, overlapping grants do not give a reliable object-level display count.
-    if (doubled && additional > 0 && used >= 2 && !planeswalkerActivationLimitUsed()) return null
-    val allowance = (if (doubled) 2 else 1) + additional
-    return (allowance - used).takeIf { it > 0 }
-}
+/** One row per planeswalker. A grant can apply to just one of its loyalty abilities. */
+internal fun Card.displayLoyaltyActivationsRemaining(): Int? =
+    spellAbilities
+        .maxOfOrNull { StaticAbilityNumLoyaltyAct.remainingActivations(this, it) }
+        ?.takeIf { it > 0 }

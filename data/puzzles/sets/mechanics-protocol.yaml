@@ -1512,6 +1512,65 @@ scenarios:
             - zone_not_contains: { side: opponent, zone: battlefield, card: Liliana of the Veil }
             - zone_contains: { side: opponent, zone: graveyard, card: Liliana of the Veil }
             - opponent_life: 20
+  - id: loyalty-oath-after-second-use
+    puzzle: loyalty-veil-oath
+    run: copy Oath after the second Ugin activation and resolve The Chain Veil twice
+    expect: Ugin gains life 3 times and has no activation left
+    steps:
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - activate: The Chain Veil
+      - resolve_stack: {}
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - activate: Mirage Mirror
+      - target: { side: opponent, zone: battlefield, card: Oath of Teferi }
+      - resolve_stack: {}
+      - expect: { zone_contains: { side: ours, zone: battlefield, card: Oath of Teferi } }
+      - expect: { action_not_available: { type: activate, card: "Ugin, Eye of the Storms" } }
+      - activate: { card: Manifold Key, ability_index: 0 }
+      - target: { side: ours, zone: battlefield, card: The Chain Veil }
+      - resolve_stack: {}
+      - activate: The Chain Veil
+      - resolve_stack: {}
+      - expect: { action: { type: activate, card: "Ugin, Eye of the Storms" } }
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 29
+            - action_not_available: { type: activate, card: "Ugin, Eye of the Storms" }
+            - stack_empty: true
+  - id: loyalty-oath-before-second-use
+    puzzle: loyalty-veil-oath
+    run: copy Oath before the second Ugin activation and resolve The Chain Veil twice
+    expect: Ugin gains life 4 times and has no activation left
+    steps:
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - activate: The Chain Veil
+      - resolve_stack: {}
+      - activate: Mirage Mirror
+      - target: { side: opponent, zone: battlefield, card: Oath of Teferi }
+      - resolve_stack: {}
+      - expect: { zone_contains: { side: ours, zone: battlefield, card: Oath of Teferi } }
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - activate: { card: Manifold Key, ability_index: 0 }
+      - target: { side: ours, zone: battlefield, card: The Chain Veil }
+      - resolve_stack: {}
+      - activate: The Chain Veil
+      - resolve_stack: {}
+      - expect: { action: { type: activate, card: "Ugin, Eye of the Storms" } }
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - activate: { card: "Ugin, Eye of the Storms", ability_index: 0 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 32
+            - action_not_available: { type: activate, card: "Ugin, Eye of the Storms" }
+            - stack_empty: true
   - id: ability-word-opus
     puzzle: ability-word-opus
     run: cast Unfriendly Fire so Tackle Artist's five-mana Opus trigger resolves

@@ -152,7 +152,7 @@ activation and the emblem's own abilities.
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
-| [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
+| [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
@@ -1523,8 +1523,8 @@ seat and state without a response ID.
 #### LoyaltyActivationsRemaining
 
 - **`compat`** — [Open points](annotations/LoyaltyActivationsRemaining.md#open-points), additional activations
-  - Leyline: publishes the remaining shared allowance as a positive count and replaces the row when the count changes. If a doubling effect begins after two activations funded by an additional-use effect, the display omits the row for that overlap. Forge continues to determine the legal offers.
-  - Owner: `SnapshotCapture`, `LoyaltyActivationsRemainingKind`
+  - Leyline publishes the largest positive allowance Forge reports for any loyalty ability on the planeswalker. A grant can apply to one ability. Shared uses count once. The row changes with the count and disappears when no uses remain. Timing and payment can still restrict the actions offered.
+  - Owner: `SnapshotCapture.captureCard`, `LoyaltyActivationsRemainingKind`
 
 #### MiscContinuousEffect
 
