@@ -324,10 +324,14 @@ sealed interface CombatRole {
      * @param targetInstanceId Arena instance ID of the defending player or planeswalker/battle.
      *   0 means the target couldn't be resolved (should be treated as "no info").
      * @param isBlocked Whether the attacking band is blocked (true), unblocked (false), or unknown (null).
+     * @param defenderRemoved Forge kept the attacker in combat after its defending permanent left.
+     * @param attackerTimestamp Forge zone lifetime of the attacking card.
      */
     data class Attacker(
         val targetInstanceId: Int,
         val isBlocked: Boolean?,
+        val defenderRemoved: Boolean = false,
+        val attackerTimestamp: Long = 0,
     ) : CombatRole
 
     /**

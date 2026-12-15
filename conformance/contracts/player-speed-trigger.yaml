@@ -1,0 +1,52 @@
+# protocol: PlayerSpeed.trigger-holder, PlayerSpeed.stack-source, PlayerSpeed.update-in-place
+# protocol: Ability.definition, Ability.parent, AbilityInstanceCreated.single-instance, ResolutionStart.grpid
+name: Speed trigger uses the designation's published holder
+scenario: {suite: max-speed, id: gas-guzzler-speed-four}
+frames:
+  - id: initial-speed
+    events:
+      - id: speed
+        type: Designation
+        lane: persistent
+        op: create
+        where: {fields: {details.DesignationType: [21]}}
+        fields: {affectorId: 1, details.value: [3], affectedIds.length: 2}
+      - id: holder
+        type: TriggerHolder
+        lane: object
+        fields: {raw.grpId: 5, raw.zoneId: 30, raw.ownerSeatId: 1}
+        equals: {affectorId: 'speed.affectedIds[1]'}
+  - id: speed-trigger
+    events:
+      - id: trigger
+        type: Ability
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 27}}
+        fields: {raw.grpId: 355, raw.objectSourceGrpId: 5}
+        equals: {raw.parentId: holder.affectorId}
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        where: {equals: {'affectedIds[0]': trigger.affectorId}}
+        fields: {details.source_zone: [30], affectedIds.length: 1}
+        equals: {affectorId: holder.affectorId}
+  - id: resolution
+    events:
+      - id: started
+        type: ResolutionStart
+        lane: transient
+        where: {equals: {affectorId: trigger.affectorId}}
+        equals: {'details.grpid[0]': trigger.raw.grpId}
+  - id: speed-increased
+    events:
+      - id: updated
+        type: Designation
+        lane: persistent
+        op: update
+        sameRow: speed
+        fields: {details.value: [4]}
+        equals: {affectedIds: speed.affectedIds}
+counts:
+  - match: {type: Designation, lane: persistent, op: create, fields: {affectorId: 1, details.DesignationType: [21]}}
+    exactly: 1

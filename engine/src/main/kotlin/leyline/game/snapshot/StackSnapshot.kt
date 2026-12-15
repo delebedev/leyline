@@ -1,6 +1,7 @@
 package leyline.game.snapshot
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackTargetGroup
 
@@ -75,4 +76,6 @@ data class StackEntry(
     val runtimeTriggerId: Int = 0,
     /** Forge identity of the source card behind an engine effect helper. */
     val effectSourceForgeCardId: ForgeCardId? = null,
+    /** Published holder instance for an ability with an inherent trigger source. */
+    val sourceTriggerHolderId: InstanceId? = null,
 )

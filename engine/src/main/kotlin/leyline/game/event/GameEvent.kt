@@ -157,7 +157,7 @@ sealed interface GameEvent {
         val activationActionGrpId: Int = 0,
         /** Explicit stack iid for collapsed copy-cast flows that may resolve before the next snapshot. */
         val stackInstanceId: Int = 0,
-        /** Source object identity before an activated ability's costs can move it to another zone. */
+        /** Published source at activation or the holder of an inherent trigger. */
         val sourceInstanceIdAtCast: InstanceId? = null,
         /**
          * True when the stack item is an Ability gameObject (triggered OR
@@ -190,9 +190,8 @@ sealed interface GameEvent {
          * activated abilities ([isAbility] && ![isTrigger]) so the
          * `AbilityInstanceCreated` annotation carries the right `source_zone`
          * detail (31=Hand for cycling/channel, 33=Graveyard for unearth/embalm).
-         * Zero when not applicable. Paradigm triggers also use this as an
-         * explicit source-zone override because the client keys the trigger to
-         * the stack spell, not the command-zone effect holder.
+         * Zero when not applicable. Paradigm and player speed triggers use it
+         * for the published source zone of their stack spell or trigger holder.
          */
         val activationZoneId: Int = 0,
         /** Non-zero when the cast paid Kicker. The per-card kicker ability grpId

@@ -1350,6 +1350,7 @@ object ZoneTransferDetector {
         sourceZoneLookup: (ForgeCardId) -> Int?,
     ): List<StackAbilityAppearance> {
         val appearances = mutableListOf<StackAbilityAppearance>()
+        val holders = patchedObjects.filter { it.type == GameObjectType.TriggerHolder }.associateBy { it.instanceId }
         for (obj in patchedObjects) {
             if (obj.type != GameObjectType.Ability) continue
             // A triggered ability being ordered first appears in Pending, and keeps its ID on the stack.
@@ -1380,14 +1381,15 @@ object ZoneTransferDetector {
                     }
             val isActivated = matchingCast?.let { it.isAbility && !it.isTrigger } ?: stackFacts?.isActivatedAbility ?: false
             val isParadigmTrigger = matchingCast?.abilityGrpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER
+            val sourceHolder = holders[obj.parentId]
             val sourceCardIid =
-                if (isParadigmTrigger) {
-                    paradigmSourceIidLookup(sourceCardForgeId) ?: idLookup(sourceCardForgeId).value
-                } else {
-                    matchingCast?.sourceInstanceIdAtCast?.value ?: idLookup(sourceCardForgeId).value
+                when {
+                    sourceHolder != null -> sourceHolder.instanceId
+                    isParadigmTrigger -> paradigmSourceIidLookup(sourceCardForgeId) ?: idLookup(sourceCardForgeId).value
+                    else -> matchingCast?.sourceInstanceIdAtCast?.value ?: idLookup(sourceCardForgeId).value
                 }
             val sourceZoneId =
-                matchingCast
+                sourceHolder?.zoneId ?: matchingCast
                     ?.activationZoneId
                     ?.takeIf { it != 0 }
                     ?: matchingCast?.let { sourceZoneLookup(it.cardId) }

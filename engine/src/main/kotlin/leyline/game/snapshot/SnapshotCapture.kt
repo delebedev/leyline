@@ -19,11 +19,13 @@ import leyline.game.annotations.SeatDesignationRules
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
+import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.AbilityRemoval
 import leyline.game.state.GameBridge
+import leyline.game.state.PlayerSpeedTrigger
 import org.jetbrains.annotations.VisibleForTesting
 import wotc.mtgo.gre.external.messaging.Messages.SubType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -253,6 +255,7 @@ object SnapshotCapture {
             activePlayer = bridge.seatOf(handler.playerTurn) ?: SeatId(1),
             priorityPlayer = handler.priorityPlayer?.let { bridge.seatOf(it) ?: SeatId(1) },
             phase = handler.phase,
+            combatNumber = handler.numCombat,
         )
     }
 
@@ -277,9 +280,15 @@ object SnapshotCapture {
             val controller = entry.activatingPlayer
             val ownerSeat = bridge.seatOf(sourceCard.owner) ?: SeatId(1)
             val controllerSeat = bridge.seatOf(controller) ?: ownerSeat
-            val sourceCardGrpId = resolveStackSourceCardGrpId(sourceCard, bridge)
+            val isSpeed = PlayerSpeedTrigger.matches(entry.spellAbility.trigger)
+            val sourceCardGrpId = if (isSpeed) ObjectMapper.TRIGGER_HOLDER_GRP_ID else resolveStackSourceCardGrpId(sourceCard, bridge)
             val runtimeTriggerId = entry.spellAbility.trigger?.id ?: 0
-            val grpId = StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(entry.spellAbility, sourceCard, sourceCardGrpId, bridge)
+            val grpId =
+                if (isSpeed) {
+                    PlayerSpeedTrigger.GRP_ID
+                } else {
+                    StackAbilityGrpIdResolver.resolveEntryAbilityGrpId(entry.spellAbility, sourceCard, sourceCardGrpId, bridge)
+                }
             val targets = entry.targetChoices?.targetCards?.map { ForgeCardId(it.id) } ?: emptyList()
             entries.add(
                 StackEntry(
@@ -300,6 +309,7 @@ object SnapshotCapture {
                     forgeAbilityId = entry.spellAbility?.id ?: 0,
                     runtimeTriggerId = runtimeTriggerId,
                     effectSourceForgeCardId = sourceCard.effectSource?.let { ForgeCardId(it.id) },
+                    sourceTriggerHolderId = FrameIdResolver.speedTriggerHolderIid(ownerSeat).takeIf { isSpeed },
                 ),
             )
         }
@@ -320,7 +330,8 @@ object SnapshotCapture {
             bridge.promptBridge(SeatId(seat)).orderingTriggers.mapNotNull { sa ->
                 val sourceCard = sa.hostCard ?: return@mapNotNull null
                 val ownerSeat = bridge.seatOf(sourceCard.owner) ?: SeatId(1)
-                val sourceCardGrpId = resolveStackSourceCardGrpId(sourceCard, bridge)
+                val isSpeed = PlayerSpeedTrigger.matches(sa.trigger)
+                val sourceCardGrpId = if (isSpeed) ObjectMapper.TRIGGER_HOLDER_GRP_ID else resolveStackSourceCardGrpId(sourceCard, bridge)
                 StackEntry(
                     forgeCardId = ForgeCardId(sourceCard.id),
                     controller = bridge.seatOf(sa.activatingPlayer ?: sourceCard.controller) ?: ownerSeat,
@@ -333,6 +344,7 @@ object SnapshotCapture {
                     targets = emptyList(),
                     forgeAbilityId = sa.id,
                     runtimeTriggerId = sa.trigger?.id ?: 0,
+                    sourceTriggerHolderId = FrameIdResolver.speedTriggerHolderIid(ownerSeat).takeIf { isSpeed },
                 )
             }
         }
@@ -872,20 +884,20 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): CombatRole? {
         if (combat.isAttacking(card)) {
-            val targetInstanceId: Int =
-                run {
-                    val defender = combat.getDefenderByAttacker(card)
-                    when {
-                        defender == null -> 0
-                        defender is Player -> bridge.seatOf(defender)?.value ?: 0
-                        defender is Card -> bridge.instanceId(defender)
-                        else -> 0
-                    }
+            val defender = combat.getDefenderByAttacker(card)
+            // Forge uses an unregistered card for an attacking band whose defender left combat.
+            val defenderRemoved = defender is Card && defender.id < 0
+            val targetInstanceId =
+                when {
+                    defender is Player -> bridge.seatOf(defender)?.value ?: 0
+                    defender is Card && !defenderRemoved -> bridge.instanceId(defender)
+                    else -> 0
                 }
-            val isBlocked: Boolean? = combat.getBandOfAttacker(card)?.isBlocked()
             return CombatRole.Attacker(
                 targetInstanceId = targetInstanceId,
-                isBlocked = isBlocked,
+                isBlocked = combat.getBandOfAttacker(card)?.isBlocked(),
+                defenderRemoved = defenderRemoved,
+                attackerTimestamp = card.gameTimestamp,
             )
         }
         if (combat.isBlocking(card)) {
