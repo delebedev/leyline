@@ -213,10 +213,10 @@ bootstrap:
     if [ -f .forge-commit-installed ]; then
         installed_forge=$(cat .forge-commit-installed)
     fi
-    if [ "$forge_cache_mode" = "shared" ] && [ -d "$forge_m2/forge" ]; then
+    if [ "$forge_cache_mode" = "shared" ] && [ -f "$forge_m2/.install-complete" ]; then
         printf '%s\n' "$current_forge" > .forge-commit-installed
         echo "==> Forge already installed ($(echo "$current_forge" | head -c 8)) [shared cache]"
-    elif [ "$current_forge" = "$installed_forge" ] && [ -d "$forge_m2/forge" ]; then
+    elif [ "$forge_cache_mode" = "local" ] && [ "$current_forge" = "$installed_forge" ] && [ -d "$forge_m2/forge" ]; then
         echo "==> Forge already installed ($(echo "$current_forge" | head -c 8)) [local cache]"
     else
         echo "==> Installing forge engine..."
