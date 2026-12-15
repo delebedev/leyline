@@ -198,7 +198,10 @@ class GamePlayback(
             stateBasedActionsPendingThisStep && game?.stack?.isEmpty == true && bridge.eventCollector?.hasEvents() == true
         stateBasedActionsPendingThisStep = false
         if (game?.isGameOver == true) {
-            bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
+            // Concession can stop the loop before Forge commits an outcome.
+            if (!bridge.humanVsHuman || game.outcome != null) {
+                bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
+            }
         } else if (!awaitStateEffects && game?.stack?.hasSimultaneousStackEntries() != true) {
             // Pending triggers settle before priority. Their next prompt or priority
             // publication includes the mutation that created them in the same frame.
