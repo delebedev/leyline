@@ -38,7 +38,6 @@ import leyline.testkit.assertGsIdChain
 import leyline.testkit.battlefield
 import leyline.testkit.declareAttackersResp
 import leyline.testkit.detailInt
-import leyline.testkit.gameStateMessages
 import leyline.tooling.headless.planeswalkerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -553,7 +552,8 @@ class CombatInteractionTest :
             repeat(2) {
                 val beforeRefresh = messageSnapshot()
                 val published = matchSession().injectFullState()
-                val full = messagesSince(beforeRefresh).gameStateMessages().single { it.gameStateId == published.gameStateId }
+                drainSink()
+                val full = gameStateMessagesSince(beforeRefresh).single { it.gameStateId == published.gameStateId }
                 val attackerAfterRefresh = full.gameObjectsList.single { it.instanceId == attackerIid }
                 assertSoftly {
                     full.type shouldBe GameStateType.Full
