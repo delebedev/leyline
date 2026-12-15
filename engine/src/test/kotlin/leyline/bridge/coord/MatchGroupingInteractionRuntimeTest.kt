@@ -35,6 +35,7 @@ import leyline.game.state.ProjectionViewerRole
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -156,9 +157,15 @@ class MatchGroupingInteractionRuntimeTest :
             }.start()
 
             val published = awaitPublished(coordinator)
-            val group = coordinator.drain(SeatId(1)).flatten().single { it.hasGroupReq() }
+            val chooserMessages = coordinator.drain(SeatId(1)).flatten()
+            val group = chooserMessages.single { it.hasGroupReq() }
             val candidateIds = group.groupReq.instanceIdsList
             assertSoftly {
+                chooserMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { AnnotationType.MultistepEffectStarted in it.typeList }
+                    .shouldBeEmpty()
                 listOf(SeatId(2), SeatId(3)).forEach { viewer ->
                     val batches = coordinator.drain(viewer)
                     InvariantChecker(InvariantSelection.only("viewer identity", InvariantCheck.ViewerIdentity))

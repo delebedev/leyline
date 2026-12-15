@@ -325,6 +325,14 @@ data object ResolutionLifecycleRule : OrderRule {
             }
             addAll(sagaRetirementEdges(annotations, lifecycle.completions, sagaInstanceIds))
             for ((index, annotation) in annotations.withIndex()) {
+                if (AnnotationType.MultistepEffectStarted in annotation.typeList) {
+                    lifecycle.starts[annotation.affectorId]?.let { add(it to index) }
+                    continue
+                }
+                if (AnnotationType.MultistepEffectComplete in annotation.typeList) {
+                    lifecycle.completions[annotation.affectorId]?.let { add(index to it) }
+                    continue
+                }
                 val reallocation =
                     if (AnnotationType.ZoneTransfer_af5a in annotation.typeList) {
                         val movedId = annotation.affectedIdsList.firstOrNull()

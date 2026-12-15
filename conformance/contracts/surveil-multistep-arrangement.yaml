@@ -1,0 +1,53 @@
+# protocol: MultistepEffectStarted.identity, MultistepEffectStarted.before-group, MultistepEffectStarted.completion
+name: Surveil opens and completes a library arrangement
+scenario: {suite: empower, id: academic-ascent-creates-jace-and-surveils}
+frames:
+  - id: stack
+    events:
+      - id: resolving-ability
+        type: Ability
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 27}}
+  - id: beginning
+    events:
+      - id: resolution
+        type: ResolutionStart
+        lane: transient
+        where: {equals: {affectorId: resolving-ability.affectorId}}
+      - id: started
+        type: MultistepEffectStarted
+        lane: transient
+        keys: [SubCategory]
+        fields: {affectedIds: [1], details.SubCategory: [11]}
+        equals: {affectorId: resolution.affectorId}
+  - id: group
+    events:
+      - id: request
+        type: GroupReq
+        lane: prompt
+        fields: {raw.groupReq.context: Surveil}
+        equals: {gameStateId: started.gameStateId}
+  - id: finish
+    events:
+      - id: arranged
+        type: Scry
+        lane: transient
+        where: {equals: {'affectedIds[0]': 'request.raw.groupReq.instanceIds[0]'}}
+      - id: completed
+        type: MultistepEffectComplete
+        lane: transient
+        keys: [SubCategory]
+        equals: {affectorId: started.affectorId, affectedIds: started.affectedIds, details.SubCategory: started.details.SubCategory}
+      - id: resolved
+        type: ResolutionComplete
+        lane: transient
+        where: {equals: {affectorId: started.affectorId}}
+counts:
+  - match: {type: MultistepEffectStarted, lane: transient}
+    exactly: 1
+  - match: {type: MultistepEffectComplete, lane: transient}
+    exactly: 1
+accepts:
+  - mutation: drop resolving-ability
+    reason: the same ability object is sent again while its GroupReq is pending
