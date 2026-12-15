@@ -1,0 +1,29 @@
+name: ring
+description: The Ring gains abilities in Command, and the current bearer can change or leave play.
+scenarios:
+  - id: ring-bearer-lifecycle
+    puzzle: ring-bearer-lifecycle
+    run: cast Claim the Precious and two Birthday Escapes, retain the first bearer once, then move the mark and destroy the new bearer
+    expect: the Ring reaches its third ability while the designated creature changes and then leaves play
+    steps:
+      - cast: Claim the Precious
+      - target: { side: opponent, zone: battlefield, card: Centaur Courser }
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_card: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - cast: Birthday Escape
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_card: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - cast: Birthday Escape
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_card: { side: ours, zone: battlefield, card: Llanowar Elves }
+      - resolve_stack: {}
+      - cast: Shock
+      - target: { side: ours, zone: battlefield, card: Llanowar Elves }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Llanowar Elves }
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - stack_empty: true

@@ -1,5 +1,6 @@
 package leyline.game.snapshot
 
+import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.SeatDesignation
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -24,6 +25,7 @@ data class SeatSnapshot(
     val startingLife: Int,
     val maxHandSize: Int,
     val speed: Int = 0,
+    val ringBearer: ForgeCardId? = null,
     val dungeon: DungeonSnapshot? = null,
     /** Lasting designations the player holds (city's blessing, enduring story). */
     val designations: Set<SeatDesignation> = emptySet(),

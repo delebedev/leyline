@@ -1,0 +1,24 @@
+# Design Narrative
+# Claim the Precious removes Centaur Courser before the first temptation.
+# Grizzly Bears and Llanowar Elves stay available for each bearer choice.
+# The first Birthday Escape can keep the bearer while earning the attack ability.
+# The second Birthday Escape lets the player move the mark to Llanowar Elves.
+# Shock kills the Elves so the Ring remains in Command without a bearer.
+# The opponent has no spells, and the libraries give the draw spells fixed outcomes.
+[metadata]
+Name:Ring-bearer Lifecycle
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Choose a Ring-bearer, tempt again, and move or remove the designation.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Claim the Precious;Birthday Escape;Birthday Escape;Shock
+humanbattlefield=Swamp;Swamp;Swamp;Swamp;Island;Island;Island;Mountain;Mountain;Grizzly Bears;Llanowar Elves
+humanlibrary=Forest;Swamp;Island;Mountain
+aibattlefield=Centaur Courser
+ailibrary=Forest;Forest;Forest

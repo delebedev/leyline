@@ -24,6 +24,7 @@ import leyline.game.codes.SlotLayout
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.RingCatalog
 import leyline.game.data.resolutionGrantedAbilityVariables
 
 /**
@@ -422,6 +423,11 @@ class AbilityRegistry private constructor(
             // A trigger no layout claimed takes no activated row: it is left unmapped rather than shown as that ability.
             val triggerFallbackGrpId = fallbackGrpId.takeIf { cardData.abilityCategories.firstOrNull() != ACTIVATED_CATEGORY }
             mapUnclaimedIntrinsics(card, fallbackGrpId, triggerFallbackGrpId, staticMap, triggerMap)
+            if (RingCatalog.isRing(card)) {
+                for (trigger in card.triggers) {
+                    RingCatalog.triggerGrpId(trigger)?.let { triggerMap[trigger.definitionId] = it }
+                }
+            }
             saMap.putAll(grantedKeywordIds)
 
             // Derive SlotLayout from the same data — single source of truth.

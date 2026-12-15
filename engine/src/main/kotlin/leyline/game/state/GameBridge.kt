@@ -60,6 +60,7 @@ import leyline.game.data.CardData
 import leyline.game.data.CardProtoBuilder
 import leyline.game.data.CardRepository
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.RingCatalog
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.GameEventCollector
@@ -1361,7 +1362,10 @@ class GameBridge(
     ): ResolvedAbilityIdentity? = abilityIdentities.lookup(card, definition).valueOrNull()
 
     private fun abilityCardData(card: Card): CardData? =
-        if (card.isEmblem) {
+        if (card.isEmblem ||
+            leyline.game.data.RingCatalog
+                .isRing(card)
+        ) {
             leyline.game.snapshot.EmblemSnapshot
                 .abilityData(card, this)
         } else {

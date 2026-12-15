@@ -31,6 +31,7 @@ import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.SelectedAdditionalCost
+import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.CastRails
@@ -187,6 +188,9 @@ class GameEventCollector(
     // Forge numbers a trigger's stack object apart from the effect that creates the token, and the stack
     // object is gone by the time the token is snapshotted, so the id TokenCreated names is kept per token.
     private val tokenParentAbilityIds = ConcurrentHashMap<ForgeCardId, Int>()
+    private val ringParentIds = ConcurrentHashMap<ForgeCardId, InstanceId>()
+
+    internal fun ringParentId(cardId: ForgeCardId): InstanceId? = ringParentIds[cardId]
 
     /** Forge ability id of the stack object a token's [GameEvent.TokenCreated] names, when an ability made it. */
     fun tokenParentAbilityId(cardId: ForgeCardId): Int? = tokenParentAbilityIds[cardId]
@@ -873,6 +877,16 @@ class GameEventCollector(
         val spellGrpId = pendingSpellFaceGrpIds.remove(cardId) ?: bridge.pendingSpellCast(cardId)?.spellGrpId ?: 0
         val paradigmCopyStackIid = pendingParadigmCopyStackIids.remove(saId) ?: 0
         recordEarthbendResolution(card, saId, isTrigger || isAbility, abilityGrpId, ev.hasFizzled())
+        if (!ev.hasFizzled()) {
+            // The Ring is installed directly into Command, so Forge emits no zone move for its birth.
+            val resolving = bridge.getGame()?.stack?.resolvingAbility
+            resolving?.activatingPlayer?.theRing?.let { ring ->
+                ringParentIds.computeIfAbsent(ForgeCardId(ring.id)) {
+                    val parent = if (resolving.isSpell) cardId else StackAbilityKey.of(saId, cardId)
+                    bridge.getOrAllocInstanceId(parent)
+                }
+            }
+        }
         frame.add(
             GameEvent.SpellResolved(
                 cardId = cardId,
