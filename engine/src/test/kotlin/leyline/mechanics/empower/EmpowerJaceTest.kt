@@ -14,11 +14,15 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.game.codes.DetailKeys
 import leyline.testkit.FixturePinned
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.allGameObjects
 import leyline.testkit.annotationsOfType
+import leyline.testkit.detailInt
+import leyline.testkit.gameStateMessages
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -68,6 +72,7 @@ class EmpowerJaceTest :
             val jaceIid = human.battlefield.iid(JACE_TOKEN)
             val created = firstEmpower.annotationsOfType(AnnotationType.TokenCreated)
             val jaceObject = firstEmpower.lastObject(jaceIid)
+            val loyalty = firstEmpower.persistentAnnotationsOfType(AnnotationType.LoyaltyActivationsRemaining).single()
             assertSoftly {
                 // protocol: Token.created
                 created.map { it.affectedIdsList } shouldContainExactly listOf(listOf(jaceIid))
@@ -125,8 +130,33 @@ class EmpowerJaceTest :
                 offeredActivations(jaceIid).shouldBeEmpty()
             }
 
+            val nextTurnStart = messageSnapshot()
+            passUntilTurn(2, maxPasses = 60)
+            // protocol: LoyaltyActivationsRemaining.new-turn
+            val nextTurn =
+                messagesSince(nextTurnStart)
+                    .gameStateMessages()
+                    .first { gsm -> gsm.annotationsList.any { AnnotationType.NewTurnStarted in it.typeList } }
+            val refreshed = nextTurn.persistentAnnotationsList.single { AnnotationType.LoyaltyActivationsRemaining in it.typeList }
+            assertSoftly {
+                refreshed.id shouldNotBe loyalty.id
+                refreshed.affectedIdsList shouldContainExactly listOf(jaceIid)
+                refreshed.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            }
+
             passUntilTurn(3, maxPasses = 60)
             passUntil(maxPasses = 10) { offeredActivations(jaceIid).isNotEmpty() }.shouldBeTrue()
+            val controllerTurn =
+                messagesSince(nextTurnStart)
+                    .gameStateMessages()
+                    .single { gsm -> refreshed.id in gsm.diffDeletedPersistentAnnotationIdsList }
+            controllerTurn.turnInfo.turnNumber shouldBe 3
+            val reissued = controllerTurn.persistentAnnotationsList.single { AnnotationType.LoyaltyActivationsRemaining in it.typeList }
+            assertSoftly {
+                reissued.id shouldNotBe refreshed.id
+                reissued.affectedIdsList shouldContainExactly listOf(jaceIid)
+                reissued.detailInt(DetailKeys.ACTIVATIONS_REMAINING) shouldBe 1
+            }
             val handBefore = human.getZone(ZoneType.Hand).cards.size
             val minusThreeStart = messageSnapshot()
             submitAction(offeredActivations(jaceIid).single { it.abilityGrpId == minusThree })

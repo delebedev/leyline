@@ -1,0 +1,42 @@
+# protocol: LoyaltyActivationsRemaining.self-row, LoyaltyActivationsRemaining.retire-on-activate
+name: Jace loyalty allowance expires on a committed activation
+scenario: {suite: empower, id: two-empowers-then-draw}
+frames:
+  - id: entered
+    events:
+      - id: jace
+        type: Token
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Planeswalker}}
+      - id: token-created
+        type: TokenCreated
+        lane: transient
+        equals: {"affectedIds[0]": jace.affectorId}
+      - id: allowance
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        keys: [ActivationsRemaining]
+        fields: {details.ActivationsRemaining: [1], detailTypes.ActivationsRemaining: Int32, affectedIds.length: 1}
+        equals: {affectorId: jace.affectorId, "affectedIds[0]": jace.affectorId}
+  - id: activated
+    events:
+      - id: activation
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [2]}}
+      - id: allowance-retired
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: delete
+        sameRow: allowance
+counts:
+  - match: {type: LoyaltyActivationsRemaining, lane: persistent, op: create}
+    exactly: 1
+  - match: {type: LoyaltyActivationsRemaining, lane: persistent, op: delete, sameRow: allowance}
+    exactly: 1
+windows:
+  - id: allowance-survives-the-second-empower
+    holds: allowance
+    until: allowance-retired

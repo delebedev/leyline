@@ -1,0 +1,24 @@
+# Mechanic: an Aura grants a loyalty ability whose emblem has a separate static ability.
+# Forcing: Garruk has enough loyalty for either ultimate. The -12 needs no target and
+#   creates the controller's emblem. Garruk's printed -8 targets the opponent.
+# AI behavior: an empty hand and battlefield keep the activation uncontested.
+# Failure modes: a target request or the opponent's emblem identifies the printed ultimate.
+#   A correctly owned emblem with Garruk's definition identifies a projection error.
+# Card roles: Teferi's Talent defines the granted activation and emblem. Garruk activates it.
+#   The basic lands support ordinary turns.
+# Protocol path: ActionsAvailableReq, AddAbility, stack Ability, and Command-zone Emblem.
+[metadata]
+Name:Teferi's Talent loyalty emblem
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Activate Garruk's granted -12 ability to create the loyalty emblem.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Garruk, Apex Predator|Id:1|Counters:LOYALTY=16;Teferi's Talent|AttachedTo:1
+humanlibrary=Island;Island;Island
+ailibrary=Mountain;Mountain;Mountain

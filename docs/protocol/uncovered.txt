@@ -5,7 +5,6 @@ ActionsAvailableReq.resp-offered
 ActionsAvailableReq.resp-single
 Activate_Mana.color-in-option
 AddAbility.layered-cotype
-AddAbility.persistent
 Adventure.stack-face
 Afterlife.tokens
 Afterlife.trigger-with-death
@@ -231,9 +230,6 @@ LinkInfo.choice-kind
 LinkInfo.choice-with-result
 LinkInfo.persistent
 LinkInfo.sacrificed-prior-id
-LoyaltyActivationsRemaining.new-turn
-LoyaltyActivationsRemaining.retire-on-activate
-LoyaltyActivationsRemaining.self-row
 MDFC.cast-accepted
 MDFC.cast-source-pair
 MDFC.play-accepted

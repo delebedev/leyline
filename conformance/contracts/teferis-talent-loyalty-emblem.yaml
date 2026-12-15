@@ -1,0 +1,55 @@
+# protocol: AddAbility.persistent, Ability.definition, Ability.parent
+name: Granted loyalty activation and emblem provenance
+scenario: {suite: mechanics-protocol, id: teferis-talent-loyalty-emblem}
+frames:
+  - id: source
+    events:
+      - id: garruk
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, 'raw.cardTypes[0]': Planeswalker}}
+      - id: talent
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, 'raw.cardTypes[0]': Enchantment}}
+      - id: grant
+        type: AddAbility
+        lane: persistent
+        op: create
+        equals:
+          affectorId: talent.affectorId
+          'affectedIds[0]': garruk.affectorId
+  - id: offer
+    events:
+      - id: activation
+        type: Action
+        lane: action
+        op: offer
+        fields: {raw.actionType: Activate}
+        where: {equals: {raw.abilityGrpId: 'grant.details.grpid[0]'}}
+        equals:
+          raw.instanceId: garruk.affectorId
+          raw.uniqueAbilityId: 'grant.details.UniqueAbilityId[0]'
+  - id: stack
+    events:
+      - id: stack-ability
+        type: Ability
+        lane: object
+        fields: {raw.zoneId: 27}
+        equals:
+          raw.grpId: activation.raw.abilityGrpId
+          raw.parentId: garruk.affectorId
+  - id: emblem
+    events:
+      - id: emblem
+        type: Emblem
+        lane: object
+        op: create
+        fields:
+          raw.grpId: 2
+          raw.ownerSeatId: 1
+          raw.controllerSeatId: 1
+          raw.uniqueAbilities.length: 1
+        equals:
+          raw.objectSourceGrpId: talent.raw.grpId
+          raw.parentId: garruk.affectorId

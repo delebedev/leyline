@@ -22,11 +22,8 @@ data class CardData(
     /**
      * Engine-only ability ids not displayed on the card face. Mirrors the
      * client card-DB `Cards.HiddenAbilityIds` field (same `id:textLocId`
-     * shape as [abilityIds]). Used for delayed-trigger pairings — every
-     * Mobilize source has its cleanup ability ("Sacrifice them at the
-     * beginning of the next end step.") here, paired with the keyword on
-     * [abilityIds]. Empty for cards that don't carry a hidden
-     * delayed-trigger ability.
+     * shape as [abilityIds]). Hidden rows can describe delayed triggers, granted
+     * activations, and abilities of objects such as emblems.
      */
     val hiddenAbilityIds: List<Pair<Int, Int>> = emptyList(),
     /**
@@ -50,6 +47,8 @@ data class CardData(
     val keywordNames: List<String> = emptyList(),
     /** Definitions supplied by this card's continuous keyword grants. */
     val grantedKeywordAbilityIds: Map<String, Int> = emptyMap(),
+    /** Hidden definitions keyed by the Forge variables an emblem-creating effect names. */
+    val emblemAbilityIds: Map<String, Int> = emptyMap(),
 ) {
     val isMultiFace: Boolean get() = linkedFaceGrpIds.isNotEmpty()
 }

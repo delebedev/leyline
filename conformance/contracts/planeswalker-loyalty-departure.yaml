@@ -1,0 +1,33 @@
+# protocol: LoyaltyActivationsRemaining.self-row
+name: The loyalty allowance leaves with its planeswalker
+scenario: {suite: mechanics-protocol, id: planeswalker-combat-destroy}
+frames:
+  - id: initial
+    events:
+      - id: liliana
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Planeswalker}}
+      - id: allowance
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: create
+        keys: [ActivationsRemaining]
+        fields: {details.ActivationsRemaining: [1], affectedIds.length: 1}
+        equals: {affectorId: liliana.affectorId, "affectedIds[0]": liliana.affectorId}
+  - id: destroyed
+    events:
+      - id: departure
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {"details.orig_id[0]": liliana.affectorId}}
+      - id: retired
+        type: LoyaltyActivationsRemaining
+        lane: persistent
+        op: delete
+        sameRow: allowance
+windows:
+  - id: allowance-holds-until-departure
+    holds: allowance
+    until: retired

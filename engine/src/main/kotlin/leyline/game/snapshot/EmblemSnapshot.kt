@@ -4,6 +4,8 @@ import forge.game.card.Card
 import leyline.bridge.types.ForgeCardId
 import leyline.game.codes.SlotKind
 import leyline.game.data.CardData
+import leyline.game.data.emblemAbilityVariables
+import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 
 /** Stable emblem lineage and the abilities carried by its Command-zone object. */
@@ -21,11 +23,23 @@ data class EmblemSnapshot(
             bridge: GameBridge,
         ): CardData? {
             if (!card.isEmblem) return null
+            val lineage = bridge.emblemLineage(ForgeCardId(card.id))
+            val creator = card.effectSourceAbility
             val sourceGrpId =
-                bridge.emblemLineage(ForgeCardId(card.id))?.sourceGrpId
-                    ?: card.effectSource?.let(bridge::resolveGrpId) ?: return null
+                lineage?.sourceGrpId
+                    ?: (creator?.rootAbility?.let(AbilityRegistry::identitySource) ?: card.effectSource)?.let(bridge::resolveGrpId)
+                    ?: return null
             val source = bridge.cardRepository.findByGrpId(sourceGrpId) ?: return null
-            val rows = source.hiddenAbilityIds
+            val rows =
+                when {
+                    lineage != null -> source.hiddenAbilityIds.filter { it.first in lineage.abilityGrpIds }
+                    source.emblemAbilityIds.isEmpty() -> source.hiddenAbilityIds
+                    creator == null -> source.hiddenAbilityIds.filter { it.first in source.emblemAbilityIds.values }
+                    else ->
+                        emblemAbilityVariables(creator::getParam).mapNotNull { (variable, _) ->
+                            source.emblemAbilityIds[variable]?.let { it to it }
+                        }
+                }
             if (rows.isEmpty()) return null
             val categories = rows.mapNotNull { bridge.cardRepository.findAbilityInfo(it.first)?.category }
             return source.copy(

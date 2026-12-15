@@ -16,6 +16,7 @@ import leyline.bridge.OfferAccounting
 import leyline.bridge.OfferSuppression
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.getPlayableManaAbilities
+import leyline.bridge.perTurnActivationLimit
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.snapshot.ActivatedAbilityOccurrence
@@ -114,6 +115,7 @@ internal object ActivatedActionEmitter {
                 grpId = actionGrpId,
                 abilityGrpId = AbilityRegistry.activationOfferGrpId(ability, abilityGrpId),
                 uniqueAbilityId = occurrence?.uniqueAbilityId ?: identity?.uniqueAbilityId,
+                maxActivations = ability.perTurnActivationLimit(),
                 abilityCost = abilityCost,
                 autoTapSolution = autoTap,
                 canPay = canPay,
@@ -132,6 +134,7 @@ internal object ActivatedActionEmitter {
         abilityGrpId: Int,
         uniqueAbilityId: Int?,
         abilityCost: ManaCost?,
+        maxActivations: Int? = null,
         autoTapSolution: AutoTapSolution? = null,
         canPay: Boolean,
         envelope: Envelope,
@@ -150,6 +153,7 @@ internal object ActivatedActionEmitter {
         }
         if (abilityGrpId > 0) actionBuilder.setAbilityGrpId(abilityGrpId)
         uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
+        maxActivations?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
         if (canPay && envelope.activeShouldStop) {
             actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Activate_add3))
         }
@@ -200,18 +204,8 @@ internal object ActivatedActionEmitter {
             val basicLandAbilityGrpId = basicLandAbilityGrpId(card, sa)
             val identity = AbilityRegistry.resolveActivated(card, sa, cardDataLookup, abilityRegistryLookup, basicLandAbilityGrpId)
             val abilityGrpId = identity.abilityGrpId
-            // A one-color prediction cannot represent an allocation across multiple mana units.
-            // Forge requests those colors during resolution through specifyManaCombo.
-            val allocatesMana =
-                sa.manaPart?.isComboMana == true &&
-                    !sa.hasParam("Each") &&
-                    AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa) > 1
-            val hasDeferredMana =
-                sa.manaPart?.isSpecialMana == true ||
-                    (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
-                    allocatesMana
             val colors =
-                (if (hasDeferredMana) emptyList() else offeredManaColors(sa))
+                (if (defersManaChoice(sa)) emptyList() else offeredManaColors(sa))
                     ?: return@mapNotNull null.also { accounting?.unaccounted(sa, "the ability names no colour it can make") }
 
             val actionBuilder =
@@ -224,6 +218,7 @@ internal object ActivatedActionEmitter {
                     .setIsBatchable(isBatchable(card, sa, predictsMana = colors.isNotEmpty()))
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
             identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
+            sa.perTurnActivationLimit()?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
 
             val fixedMana = if (colors.isEmpty()) emptyList() else fixedManaProduced(sa)
             if (fixedMana.size > 1) {
@@ -430,6 +425,18 @@ internal object ActivatedActionEmitter {
     /** Every mana a fixed-output ability makes, such as `{W}{B}` for a Signet; empty when it chooses its color. */
     private fun fixedManaProduced(sa: SpellAbility): List<ManaColor> =
         ActionManaCosts.fixedManaTokens(sa)?.mapNotNull(ActionManaCosts::producedToManaColor).orEmpty()
+
+    private fun defersManaChoice(sa: SpellAbility): Boolean {
+        // A one-color prediction cannot represent an allocation across multiple mana units.
+        // Forge requests those colors during resolution through specifyManaCombo.
+        val allocatesMana =
+            sa.manaPart?.isComboMana == true &&
+                !sa.hasParam("Each") &&
+                AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa) > 1
+        return sa.manaPart?.isSpecialMana == true ||
+            (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
+            allocatesMana
+    }
 
     /**
      * How many mana of the one chosen color an activation makes, such as three for Gilded Lotus or for

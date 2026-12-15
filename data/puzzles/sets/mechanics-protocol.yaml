@@ -47,6 +47,18 @@ scenarios:
             - annotation_seen: ManaPaid
             - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
             - stack_empty: true
+  - id: teferis-talent-loyalty-emblem
+    puzzle: teferis-talent-loyalty-emblem
+    native: { skip: Teferi's Talent is unavailable in the native card catalog. }
+    run: activate the loyalty ability Teferi's Talent grants to Garruk
+    expect: Garruk spends twelve loyalty and the controller receives the Talent emblem
+    steps:
+      - activate: { card: "Garruk, Apex Predator", ability_index: 2 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - stack_empty: true
+            - annotation_seen: CounterRemoved
   - id: paradigm-germination-main1-copy
     puzzle: paradigm-germination-live
     run: cast Germination Practicum, then cast its recurring copy during the next Main1 trigger
