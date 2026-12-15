@@ -207,8 +207,8 @@ the table above when its page is written.
 | `ManaDetails` | `AnnotationBuilder.manaDetails` | emitted |
 | `ModifiedColor` | — | `absent` |
 | `ModifiedName` | — | `absent` |
-| `MultistepEffectComplete` | — | `absent` |
-| `MultistepEffectStarted` | — | `absent` |
+| `MultistepEffectComplete` | `AnnotationPipeline` | `partial` |
+| [MultistepEffectStarted](annotations/MultistepEffectStarted.md) | `BundleBuilder.prepareGroupingWindow`, `StateProjectionCompiler` | `partial` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted` | emitted |
 | `ObjectsSelected` | — | `absent` |
 | `ObjectsToDistinguish` | — | `absent` |
@@ -990,6 +990,11 @@ non-mana actions.
   - Owner: `MatchDistributionInteractionRuntime.validate`
 
 #### GroupReq
+
+- **`partial`** - [Library arrangement bracket](annotations/MultistepEffectStarted.md).
+  The scry and surveil GroupReq lifecycle publishes the pair for the chooser and
+  its observers. Automated arrangements without a GroupReq still lack a
+  pre-arrangement publication. Learn and other subcategories remain separate.
 
 - **`diverges`** — [GroupReq.source-card](prompts/GroupReq.md#GroupReq.source-card)
   - Contract: for scry and surveil, the `CardId` parameter names the source

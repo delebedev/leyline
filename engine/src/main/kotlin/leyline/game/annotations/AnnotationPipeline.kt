@@ -985,6 +985,7 @@ object AnnotationPipeline {
             annotations.addAll(firstCompletionOrDamageIdx, identityMechanicAnns)
         }
         annotations.addAll(otherMechanic)
+        annotations.addAll(libraryArrangementCompletions(events, annotationJournal))
         annotations.addAll(earthbend.powerToughnessMods)
         annotations.addAll(buildChoiceResultAnnotations(ctx.promptFacts, frameIds))
 
@@ -1118,6 +1119,24 @@ object AnnotationPipeline {
             consumedTargetSpecs = pendingTargetSpecs,
         )
     }
+
+    private fun libraryArrangementCompletions(
+        events: List<GameEvent>,
+        journal: leyline.game.state.AnnotationProjectionState.Planner,
+    ): List<AnnotationInfo> =
+        events.mapNotNull { event ->
+            // The grouping runtime records at least one card for a completed chooser arrangement.
+            val (seat, kind) =
+                when {
+                    event is GameEvent.Scry && (event.topIds.isNotEmpty() || event.bottomIds.isNotEmpty()) ->
+                        event.seatId to LibraryArrangementKind.Scry
+                    event is GameEvent.Surveil && (event.libraryIds.isNotEmpty() || event.graveyardIds.isNotEmpty()) ->
+                        event.seatId to LibraryArrangementKind.Surveil
+                    else -> return@mapNotNull null
+                }
+            val source = journal.finishLibraryArrangement(seat, kind) ?: return@mapNotNull null
+            AnnotationBuilder.libraryArrangement(kind, source, seat, finished = true)
+        }
 
     internal fun tokenCreatedAffectorId(
         event: GameEvent.TokenCreated,

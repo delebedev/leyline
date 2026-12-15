@@ -787,6 +787,20 @@ object AnnotationBuilder {
             .addDetails(int32ListDetail(DetailKeys.NEW_IDS, newIds))
             .build()
 
+    fun libraryArrangement(
+        kind: LibraryArrangementKind,
+        source: InstanceId,
+        seat: SeatId,
+        finished: Boolean,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(if (finished) AnnotationType.MultistepEffectComplete else AnnotationType.MultistepEffectStarted)
+            .setAffectorId(source.value)
+            .addAffectedIds(seat.value)
+            .addDetails(int32Detail("SubCategory", kind.subCategory))
+            .build()
+
     /** Scry action. client annotation type 65 (Scry_af5a). */
     fun scry(
         seatId: SeatId,
