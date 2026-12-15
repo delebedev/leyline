@@ -18,7 +18,6 @@ import leyline.game.event.GameEvent
 import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.StackEntry
-import leyline.game.snapshot.StackSnapshot
 import leyline.game.snapshot.ZoneSnapshot
 import leyline.game.state.InstanceIdRegistry
 import leyline.game.state.PendingSubmittedTargets
@@ -767,7 +766,7 @@ object StateProjectionCompiler {
                 ?.singleOrNull { it.forgeAbilityId == reservation.forgeAbilityId }
                 ?.let { stack = stack.withTop(it) }
         }
-        return input.copy(snapshot = copySnapshot(input.snapshot, zones = zones, boundCards = boundCards, stack = stack))
+        return input.copy(snapshot = input.snapshot.copy(zones = zones, boundCards = boundCards, stack = stack))
     }
 
     /**
@@ -984,30 +983,8 @@ object StateProjectionCompiler {
                     contents = if (move.putOnTop) move.forgeCardIds + remaining else remaining + move.forgeCardIds,
                 )
         }
-        return copySnapshot(snapshot, zones)
+        return snapshot.copy(zones = zones)
     }
-
-    private fun copySnapshot(
-        snapshot: GsmSnapshot,
-        zones: Map<Int, ZoneSnapshot> = snapshot.zones,
-        boundCards: Map<leyline.bridge.types.ForgeCardId, leyline.game.snapshot.BoundCard> = snapshot.boundCards,
-        stack: StackSnapshot = snapshot.stack,
-    ): GsmSnapshot =
-        GsmSnapshot(
-            matchId = snapshot.matchId,
-            gameStateId = snapshot.gameStateId,
-            seats = snapshot.seats,
-            zones = zones,
-            boundCards = boundCards,
-            stack = stack,
-            phase = snapshot.phase,
-            combat = snapshot.combat,
-            abilityWordEntries = snapshot.abilityWordEntries,
-            pendingTriggers = snapshot.pendingTriggers,
-            capturedAt = snapshot.capturedAt,
-            dayTime = snapshot.dayTime,
-            activePlayerSpellsCastThisTurn = snapshot.activePlayerSpellsCastThisTurn,
-        )
 
     private fun stagedOrderGsm(
         gsm: GameStateMessage,

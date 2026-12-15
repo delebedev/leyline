@@ -1,0 +1,43 @@
+# protocol: Card.attack-recipient
+name: Attack recipient remains addressable when the planeswalker leaves combat
+scenario: {suite: mechanics-protocol, id: planeswalker-combat-destroy}
+frames:
+  - id: battlefield
+    events:
+      - id: attacker
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, 'raw.cardTypes[0]': Creature}}
+      - id: defender
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 2, 'raw.cardTypes[0]': Planeswalker}}
+  - id: declaration
+    events:
+      - id: declared
+        type: Card
+        lane: object
+        where: {fields: {raw.attackState: Attacking}, equals: {affectorId: attacker.affectorId}}
+        equals: {raw.attackInfo.targetId: defender.affectorId}
+  - id: damage
+    events:
+      - id: hit
+        type: CounterRemoved
+        lane: transient
+        where: {equals: {'affectedIds[0]': defender.affectorId}}
+        fields: {details.counter_type: [7], details.transaction_amount: [1]}
+  - id: leave-combat
+    events:
+      - id: move
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': defender.affectorId}}
+      - id: retained
+        type: Card
+        lane: object
+        where: {equals: {affectorId: attacker.affectorId, gameStateId: move.gameStateId}}
+        fields: {raw.attackState: Attacking}
+        equals: {raw.attackInfo.targetId: defender.affectorId}
+accepts:
+  - mutation: drop declared
+    reason: the committed attack is repeated with the same recipient at the blocker step

@@ -33,6 +33,16 @@ characteristics from Forge's view with its latest queued type and toughness.
 This read leaves view publication frozen. Publish state-based departures in
 Forge move order so a later pass follows the move that made it necessary.
 
+## Combat recipients
+
+Forge keeps a band in combat when its defending permanent leaves. The live
+band's sentinel records that the defender is gone but identifies no card.
+Projection retains the last published permanent recipient from the same
+combat and attacking card lifetime. This keeps the relationship addressable
+while the old recipient is in Limbo. Projecting the sentinel as a card would
+announce an instance with no object or zone membership. In the absence of a
+prior published recipient, the attacking state can appear without a target.
+
 ## Consequences and alternatives
 
 A snapshot-only lookup can name the prior graveyard identity as the source of

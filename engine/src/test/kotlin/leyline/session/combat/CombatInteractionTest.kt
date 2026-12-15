@@ -25,6 +25,8 @@ import leyline.game.PlaybackTerminalFailure
 import leyline.game.annotations.AnnotationConstants
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantSelection
+import leyline.game.bundle.RuntimeAccumulator
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
@@ -34,6 +36,7 @@ import leyline.testkit.allGameObjects
 import leyline.testkit.annotationsOfType
 import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.assertGsIdChain
+import leyline.testkit.battlefield
 import leyline.testkit.declareAttackersResp
 import leyline.testkit.detailInt
 import leyline.tooling.headless.planeswalkerDamageRecipient
@@ -455,6 +458,11 @@ class CombatInteractionTest :
 
             // Verify AI took damage (1/1 unblocked = 1 damage)
             ai.life shouldBeLessThan lifeBefore
+            allMessages
+                .allGameObjects()
+                .filter { it.instanceId == attackerIid && it.attackState == AttackState.Attacking }
+                .map { it.attackInfo.targetId }
+                .toSet() shouldBe setOf(OPPONENT_SEAT)
 
             assertAccumulatorConsistent("after combat damage")
         }
@@ -531,6 +539,19 @@ class CombatInteractionTest :
             submitAttackers()
             passThroughCombat(startTurn)
 
+            val combatView = RuntimeAccumulator()
+            allMessages
+                .any { message ->
+                    combatView.process(message)
+                    combatView.turnInfo?.phase == Phase.Combat_a549 &&
+                        planeswalkerIid in combatView.zones[ZoneIds.LIMBO]?.objectInstanceIdsList.orEmpty()
+                }.shouldBeTrue()
+            val attacking = combatView.objects.getValue(attackerIid)
+            assertSoftly {
+                attacking.attackState shouldBe AttackState.Attacking
+                attacking.attackInfo.targetId shouldBe planeswalkerIid
+            }
+
             val battlefieldPlaneswalker =
                 ai.getZone(ZoneType.Battlefield).cards.firstOrNull { it.id == planeswalker.forgeCardId }
             val graveyardPlaneswalker =
@@ -544,6 +565,39 @@ class CombatInteractionTest :
                     battlefieldPlaneswalker.shouldBeNull()
                     graveyardPlaneswalker.shouldNotBeNull()
                 }
+            }
+        }
+
+        session(
+            "combat retains the original recipient when the planeswalker survives",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Raging Goblin
+                aibattlefield=Liliana of the Veil|Counters:LOYALTY=2
+                humanlibrary=Mountain;Mountain
+                ailibrary=Mountain;Mountain
+                """.trimIndent(),
+            validation = combatValidation,
+        ) {
+            val goblin = human.battlefield.iid("Raging Goblin")
+            val liliana = ai.battlefield.iid("Liliana of the Veil")
+            passUntil(8) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            val startTurn = turn()
+            declareAttackers(listOf(goblin), damageRecipients = mapOf(goblin to planeswalkerDamageRecipient(liliana)))
+            passThroughCombat(startTurn)
+
+            assertSoftly {
+                ai.battlefield.card("Liliana of the Veil").currentLoyalty shouldBe 1
+                ai.life shouldBe 20
+                allMessages
+                    .allGameObjects()
+                    .filter { it.instanceId == goblin && it.attackState == AttackState.Attacking }
+                    .map { it.attackInfo.targetId }
+                    .toSet() shouldBe setOf(liliana)
             }
         }
 

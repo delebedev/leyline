@@ -252,6 +252,7 @@ object SnapshotCapture {
             activePlayer = bridge.seatOf(handler.playerTurn) ?: SeatId(1),
             priorityPlayer = handler.priorityPlayer?.let { bridge.seatOf(it) ?: SeatId(1) },
             phase = handler.phase,
+            combatNumber = handler.numCombat,
         )
     }
 
@@ -869,20 +870,20 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): CombatRole? {
         if (combat.isAttacking(card)) {
-            val targetInstanceId: Int =
-                run {
-                    val defender = combat.getDefenderByAttacker(card)
-                    when {
-                        defender == null -> 0
-                        defender is Player -> bridge.seatOf(defender)?.value ?: 0
-                        defender is Card -> bridge.instanceId(defender)
-                        else -> 0
-                    }
+            val defender = combat.getDefenderByAttacker(card)
+            // Forge uses an unregistered card for an attacking band whose defender left combat.
+            val defenderRemoved = defender is Card && defender.id < 0
+            val targetInstanceId =
+                when {
+                    defender is Player -> bridge.seatOf(defender)?.value ?: 0
+                    defender is Card && !defenderRemoved -> bridge.instanceId(defender)
+                    else -> 0
                 }
-            val isBlocked: Boolean? = combat.getBandOfAttacker(card)?.isBlocked()
             return CombatRole.Attacker(
                 targetInstanceId = targetInstanceId,
-                isBlocked = isBlocked,
+                isBlocked = combat.getBandOfAttacker(card)?.isBlocked(),
+                defenderRemoved = defenderRemoved,
+                attackerTimestamp = card.gameTimestamp,
             )
         }
         if (combat.isBlocking(card)) {

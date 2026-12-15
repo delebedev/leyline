@@ -12,4 +12,5 @@ data class PhaseSnapshot(
     val activePlayer: SeatId,
     val priorityPlayer: SeatId?,
     val phase: PhaseType?,
+    val combatNumber: Int = 0,
 )

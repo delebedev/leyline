@@ -17,6 +17,7 @@ import leyline.game.bundle.GsmFrame
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
+import leyline.game.snapshot.CombatRole
 import leyline.game.snapshot.EarthbendProjection
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.AbilityExhaustionFacts
@@ -140,6 +141,35 @@ object StateMapper {
         }
     }
 
+    /** Keep the published permanent instance as the target for the rest of this combat. */
+    private fun retainCombatDefenders(
+        snapshot: GsmSnapshot,
+        previous: GsmSnapshot?,
+    ): GsmSnapshot {
+        if (previous == null ||
+            previous.phase.turn != snapshot.phase.turn ||
+            previous.phase.combatNumber != snapshot.phase.combatNumber
+        ) {
+            return snapshot
+        }
+        val battlefield = snapshot.zones[ZoneIds.BATTLEFIELD]?.contents.orEmpty()
+        val defenders =
+            battlefield.mapNotNull { cardId ->
+                val current = snapshot.boundCards[cardId] ?: return@mapNotNull null
+                val attack = current.snapshot.combatRole as? CombatRole.Attacker ?: return@mapNotNull null
+                if (!attack.defenderRemoved) return@mapNotNull null
+                val priorAttack = previous.objects[cardId]?.combatRole as? CombatRole.Attacker
+                val target =
+                    priorAttack
+                        ?.takeIf { it.attackerTimestamp == attack.attackerTimestamp }
+                        ?.targetInstanceId
+                        ?.takeIf { it > 0 && previous.seats.none { seat -> seat.seatId.value == it } }
+                        ?: return@mapNotNull null
+                cardId to current.copy(snapshot = current.snapshot.copy(combatRole = attack.copy(targetInstanceId = target)))
+            }
+        return if (defenders.isEmpty()) snapshot else snapshot.copy(boundCards = snapshot.boundCards + defenders)
+    }
+
     @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
     private fun buildFromSnapshotInternal(
         rawSnap: GsmSnapshot,
@@ -182,7 +212,7 @@ object StateMapper {
                 nextEffectId = effectPlanner.effects::nextEffectId,
             )
         }
-        val snap = rawSnap
+        val snap = retainCombatDefenders(rawSnap, prev)
         snap.objects.forEach { (cardId, card) ->
             card.emblem?.let { editor.emblemLineage.putIfAbsent(cardId, it) }
             if (card.tokenParentAbilityInstanceId != 0) editor.tokenParentInstanceIds.putIfAbsent(cardId, card.tokenParentAbilityInstanceId)

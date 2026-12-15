@@ -70,6 +70,11 @@ parent card and are never zone members.
   `RevealedCard` and `Ability` objects can list several entries with no
   `id`.
 
+- <a id="Card.attack-recipient"></a>**Card.attack-recipient.** The
+  `attackInfo.targetId` of a still-attacking creature `MUST` continue to
+  reference its announced recipient when that permanent leaves combat and
+  its previous battlefield identity moves to Limbo.
+
 ## Open points
 
 - When does a `Card` carry `parentId` of its own?
