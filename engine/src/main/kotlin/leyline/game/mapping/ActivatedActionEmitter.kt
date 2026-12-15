@@ -204,18 +204,8 @@ internal object ActivatedActionEmitter {
             val basicLandAbilityGrpId = basicLandAbilityGrpId(card, sa)
             val identity = AbilityRegistry.resolveActivated(card, sa, cardDataLookup, abilityRegistryLookup, basicLandAbilityGrpId)
             val abilityGrpId = identity.abilityGrpId
-            // A one-color prediction cannot represent an allocation across multiple mana units.
-            // Forge requests those colors during resolution through specifyManaCombo.
-            val allocatesMana =
-                sa.manaPart?.isComboMana == true &&
-                    !sa.hasParam("Each") &&
-                    AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa) > 1
-            val hasDeferredMana =
-                sa.manaPart?.isSpecialMana == true ||
-                    (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
-                    allocatesMana
             val colors =
-                (if (hasDeferredMana) emptyList() else offeredManaColors(sa))
+                (if (defersManaChoice(sa)) emptyList() else offeredManaColors(sa))
                     ?: return@mapNotNull null.also { accounting?.unaccounted(sa, "the ability names no colour it can make") }
 
             val actionBuilder =
@@ -435,6 +425,18 @@ internal object ActivatedActionEmitter {
     /** Every mana a fixed-output ability makes, such as `{W}{B}` for a Signet; empty when it chooses its color. */
     private fun fixedManaProduced(sa: SpellAbility): List<ManaColor> =
         ActionManaCosts.fixedManaTokens(sa)?.mapNotNull(ActionManaCosts::producedToManaColor).orEmpty()
+
+    private fun defersManaChoice(sa: SpellAbility): Boolean {
+        // A one-color prediction cannot represent an allocation across multiple mana units.
+        // Forge requests those colors during resolution through specifyManaCombo.
+        val allocatesMana =
+            sa.manaPart?.isComboMana == true &&
+                !sa.hasParam("Each") &&
+                AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault("Amount", "1"), sa) > 1
+        return sa.manaPart?.isSpecialMana == true ||
+            (sa.manaPart == null && sa.allManaParts.isNotEmpty()) ||
+            allocatesMana
+    }
 
     /**
      * How many mana of the one chosen color an activation makes, such as three for Gilded Lotus or for
