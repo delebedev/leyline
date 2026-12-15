@@ -59,7 +59,7 @@ Rows are grouped by family and sorted by entity name.
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Card](object_types/Card.md) | `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
-| [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot` | `implemented` |
+| [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [Omen](object_types/Omen.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [RevealedCard](object_types/RevealedCard.md) | `ObjectMapper.buildRevealedCardProxy`, `RevealStateContributor`, `StateMapper`, `ZoneTransferDetector` (view changes do not move cards) | `partial` |
@@ -69,6 +69,13 @@ Rows are grouped by family and sorted by entity name.
 | [SplitRight](object_types/SplitRight.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [Token](object_types/Token.md) | `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
 | [TriggerHolder](object_types/TriggerHolder.md) | `ObjectMapper.buildTriggerHolderObject`, `StateMapper` | `implemented` |
+
+For an emblem made by a granted ability, `EmblemSnapshot` uses the creating
+ability's definition card for `objectSourceGrpId` and the execution host for
+`parentId`. The Forge catalog binds the emblem's ability variables separately
+from the hidden activation rows used by `AbilityRegistry`. This mapping
+preserves the grant, action and stack rows when the same card defines both the
+activation and the emblem's own abilities.
 
 ### Actions
 
@@ -127,7 +134,7 @@ Rows are grouped by family and sorted by entity name.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations` | `implemented` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated` | `implemented` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime` | `partial` |

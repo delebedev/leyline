@@ -156,6 +156,23 @@ Action offers and object effect facts consume the same resolution. `EffectTracke
 continues to own grant retirement. This does not reopen action candidate
 enumeration or response binding.
 
+## Effects Created by Granted Abilities
+
+Forge's created effect retains the resolving `SpellAbility`. Emblem projection
+uses the creating definition's card for its catalog identity and the ability's
+host for the parent instance. A continuous grant can place those identities on
+different cards. The Forge catalog labels the emblem's hidden definitions by
+the variables the effect names, so the activated grant and the abilities of
+the resulting emblem can share one catalog card. The resolved emblem lineage
+survives in immutable projection state after the creator leaves.
+
+Looking up the host's hidden rows gives the activation's recipient authority
+over a definition it may have borrowed. Treating every hidden row as an
+activation candidate also makes an emblem's own abilities affect lookup of
+the activation that created it. Keeping the definition ownership on the
+existing registry and effect boundaries avoids carrying live Forge abilities
+or introducing a separate effect registry.
+
 ## Migration
 
 1. Characterize current identity across ability copy, event, stack, prompt, and

@@ -340,9 +340,7 @@ class ForgeCardRepository private constructor(
                     if ((params["DB"] ?: params["AB"]) != "Effect" || params["Name"]?.startsWith("Emblem") != true) {
                         emptyList()
                     } else {
-                        listOf("Abilities" to 1, "Triggers" to 2, "StaticAbilities" to 3, "ReplacementEffects" to 3)
-                            .flatMap { (field, category) -> params[field]?.split(',')?.map { it.trim() to category }.orEmpty() }
-                            .filter { it.first in variables }
+                        emblemAbilityVariables(params::get).filter { it.first in variables }
                     }
                 }.distinct()
         }
@@ -720,7 +718,7 @@ class ForgeCardRepository private constructor(
         }
         resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
         face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
-        hiddenAbilities += registerEmblemAbilities(face, identityPrefix, variables)
+        val emblemAbilityIds = registerEmblemAbilities(face, identityPrefix, variables)
         if (face.type.isBasicLand) {
             BasicLandAbilities.byForgeSubtypeNames(face.type.subtypes)?.let { id ->
                 abilities += id to id
@@ -757,7 +755,7 @@ class ForgeCardRepository private constructor(
                         },
                     ),
                 abilityIds = abilities,
-                hiddenAbilityIds = hiddenAbilities.distinct(),
+                hiddenAbilityIds = (hiddenAbilities + emblemAbilityIds.values.map { it to it }).distinct(),
                 abilityKinds = kinds,
                 abilityCategories = categories,
                 manaCost = ManaColorMapping.deriveManaCost(face.manaCost),
@@ -767,6 +765,7 @@ class ForgeCardRepository private constructor(
                 subtypeNames = subtypeNames,
                 keywordNames = face.keywords.map { it.substringBefore(':').replace('_', ' ') },
                 grantedKeywordAbilityIds = grantedKeywords,
+                emblemAbilityIds = emblemAbilityIds,
             ),
             face.name,
         )
@@ -776,14 +775,14 @@ class ForgeCardRepository private constructor(
         face: ICardFace,
         identityPrefix: String,
         variables: Map<String, String>,
-    ): List<Pair<Int, Int>> =
-        emblemAbilityDefinitions(face).map { (variable, category) ->
+    ): Map<String, Int> =
+        emblemAbilityDefinitions(face).associate { (variable, category) ->
             val id = identityId("$identityPrefix:emblem-ability:$variable")
             val parsed = parseParams(variables.getValue(variable))
             val text = parsed["SpellDescription"] ?: parsed["TriggerDescription"] ?: parsed["Description"] ?: variable
             rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), category))
             rows.registerAbilityLocalization(id, AbilityLocalization(text))
-            id to id
+            variable to id
         }
 
     private fun registerGrantedAbility(

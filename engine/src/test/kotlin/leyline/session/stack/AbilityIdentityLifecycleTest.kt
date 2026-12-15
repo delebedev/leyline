@@ -1,5 +1,6 @@
 package leyline.session.stack
 
+import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -157,6 +158,59 @@ class AbilityIdentityLifecycleTest :
                 abilityGrpIds.single() shouldBeGreaterThan 0
                 resolutions.map { it.detailUint("grpid") } shouldContain abilityGrpIds.single()
                 human.battlefield.card("Grizzly Bears")
+            }
+        }
+
+        session(
+            "granted loyalty activation and its emblem use the granting card's definitions",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Garruk, Apex Predator|Id:1|Counters:LOYALTY=16;Teferi's Talent|AttachedTo:1
+                humanlibrary=Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val garruk = human.battlefield.card("Garruk, Apex Predator")
+            val garrukIid = human.battlefield.iid(garruk.name)
+            val repo = bridge.cardRepository
+            val talentGrpId = checkNotNull(repo.findGrpIdByName("Teferi's Talent"))
+            val talent = checkNotNull(repo.findByGrpId(talentGrpId))
+            val activationId = talent.hiddenAbilityIds.single { repo.findAbilityInfo(it.first)?.category == 1 }.first
+            val emblemAbilityId = talent.hiddenAbilityIds.single { repo.findAbilityInfo(it.first)?.category == 3 }.first
+            val offer =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single {
+                        it.actionType == ActionType.Activate_add3 &&
+                            it.instanceId == garrukIid &&
+                            it.abilityGrpId in setOf(0, activationId)
+                    }
+            val host = allMessages.allGameObjects().last { it.instanceId == garrukIid }
+
+            val start = messageSnapshot()
+            submitAction(offer)
+            passUntilResolved()
+
+            val messages = messagesSince(start)
+            val emblem = messages.allGameObjects().first { it.type == GameObjectType.Emblem }
+            val activation = messages.allGameObjects().first { it.type == GameObjectType.Ability && it.parentId == garrukIid }
+            assertSoftly {
+                emblem.objectSourceGrpId shouldBe talentGrpId
+                emblem.parentId shouldBe garrukIid
+                emblem.uniqueAbilitiesList.single().grpId shouldBe emblemAbilityId
+                emblem.ownerSeatId shouldBe 1
+                emblem.controllerSeatId shouldBe 1
+                garruk.getCounters(CounterEnumType.LOYALTY) shouldBe 4
+                messages.none { it.hasSelectTargetsReq() }.shouldBeTrue()
+                offer.abilityGrpId shouldBe activationId
+                offer.uniqueAbilityId shouldBeGreaterThan 0
+                host.uniqueAbilitiesList.single { it.id == offer.uniqueAbilityId }.grpId shouldBe activationId
+                activation.grpId shouldBe activationId
             }
         }
 

@@ -39,7 +39,7 @@ class AbilityRegistry private constructor(
     private val staticMap: Map<Int, Int>,
     private val triggerMap: Map<Int, Int>,
     private val keywordFamilies: Map<AbilityDefinitionRef, AbilityKeywordFamily>,
-    private val hiddenAbilityIds: List<Pair<Int, Int>> = emptyList(),
+    private val hiddenGrantRows: List<Pair<Int, Int>> = emptyList(),
     val sourceCardGrpId: Int,
     val slotLayout: SlotLayout = SlotLayout.Companion.EMPTY,
     private val grantedKeywordAbilityGrpId: (SpellAbility) -> Int? = { null },
@@ -97,7 +97,7 @@ class AbilityRegistry private constructor(
     /** Resolve an ability added by a continuous `AddAbility` effect. */
     fun grantedAbilityGrpId(ability: SpellAbility): Int? {
         val grantor = ability.grantorStatic ?: return null
-        if (hiddenAbilityIds.size == 1) return hiddenAbilityIds.single().first
+        if (hiddenGrantRows.size == 1) return hiddenGrantRows.single().first
         val variables =
             grantor.hostCard.staticAbilities
                 .orEmpty()
@@ -109,13 +109,13 @@ class AbilityRegistry private constructor(
                 ?.let(::resolutionGrantVariables)
                 .orEmpty()
                 .count { it !in variables }
-        if (variables.size != hiddenAbilityIds.size && variables.size + resolutionRows != hiddenAbilityIds.size) return null
+        if (variables.size != hiddenGrantRows.size && variables.size + resolutionRows != hiddenGrantRows.size) return null
         val matching =
             variables.withIndex().filter { (_, variable) ->
                 val script = AbilityUtils.getSVar(grantor, variable)
                 script.isNotEmpty() && AbilityFactory.getMapParams(script) == ability.originalMapParams
             }
-        return matching.singleOrNull()?.let { hiddenAbilityIds[it.index].first }
+        return matching.singleOrNull()?.let { hiddenGrantRows[it.index].first }
     }
 
     /**
@@ -133,18 +133,18 @@ class AbilityRegistry private constructor(
                 .distinct()
         val resolutionVariables = resolutionGrantVariables(state)
         val variables = (staticVariables + resolutionVariables).distinct()
-        if (variables.size != hiddenAbilityIds.size) return null
+        if (variables.size != hiddenGrantRows.size) return null
         val variable =
             resolutionVariables.singleOrNull { AbilityFactory.getMapParams(svars.getValue(it)) == ability.originalMapParams }
                 ?: return null
-        return hiddenAbilityIds[variables.indexOf(variable)].first
+        return hiddenGrantRows[variables.indexOf(variable)].first
     }
 
     companion object {
         private const val INITIAL_UNIQUE_ABILITY_ID = 50
 
         /** Copied abilities use the original definition's catalog, rather than the copying effect's catalog. */
-        private fun identitySource(ability: SpellAbility): Card =
+        internal fun identitySource(ability: SpellAbility): Card =
             ability.originalAbility?.let(::identitySource) ?: ability.grantorStatic?.hostCard ?: ability.hostCard
 
         /** Resolve the original definition's catalog without retaining a live ability. */
@@ -440,7 +440,7 @@ class AbilityRegistry private constructor(
                 staticMap,
                 triggerMap,
                 keywordFamilies,
-                cardData.hiddenAbilityIds,
+                cardData.hiddenAbilityIds.filterNot { it.first in cardData.emblemAbilityIds.values },
                 cardData.grpId,
                 layout,
                 grantedKeywordAbilityGrpId,
