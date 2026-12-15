@@ -1,4 +1,4 @@
-# protocol: AddAbility.persistent, AddAbility.layered-cotype, Ability.definition, Ability.parent
+# protocol: AddAbility.persistent, Ability.definition, Ability.parent
 name: Granted loyalty activation and emblem provenance
 scenario: {suite: mechanics-protocol, id: teferis-talent-loyalty-emblem}
 frames:

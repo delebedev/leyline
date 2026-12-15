@@ -4,6 +4,7 @@ ActionsAvailableReq.follows-state
 ActionsAvailableReq.resp-offered
 ActionsAvailableReq.resp-single
 Activate_Mana.color-in-option
+AddAbility.layered-cotype
 Adventure.stack-face
 Afterlife.tokens
 Afterlife.trigger-with-death
