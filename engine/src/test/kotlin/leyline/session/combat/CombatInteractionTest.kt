@@ -424,7 +424,7 @@ class CombatInteractionTest :
                 declareAttackers(attackers.map { human.battlefield.iid(it) })
                 assertSoftly {
                     human.battlefield.card(kami).isTapped shouldBe funded
-                    human.battlefield.card("Forest").isTapped.shouldBeTrue()
+                    human.battlefield.card("Forest").isTapped shouldBe true
                     human.manaPool.totalMana() shouldBe 0
                 }
                 passThroughCombat(attackTurn)
