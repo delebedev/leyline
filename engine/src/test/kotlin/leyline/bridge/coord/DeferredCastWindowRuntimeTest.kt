@@ -115,9 +115,11 @@ class DeferredCastWindowRuntimeTest :
                     horizon.bindLocked(next, listOf(next))
                     old to next
                 }
-            refreshed.castingTimeOptionsReq shouldBe original.castingTimeOptionsReq
-            runtime.cancel(original.gameStateId) shouldBe false
-            runtime.cancel(refreshed.gameStateId) shouldBe true
+            assertSoftly {
+                refreshed.castingTimeOptionsReq shouldBe original.castingTimeOptionsReq
+                runtime.cancel(original.gameStateId) shouldBe false
+                runtime.cancel(refreshed.gameStateId) shouldBe true
+            }
         }
 
         test("closed optional-to-mana continuation clears retained cost choices") {

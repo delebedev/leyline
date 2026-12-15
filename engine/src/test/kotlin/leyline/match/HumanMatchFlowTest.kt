@@ -3,6 +3,8 @@ package leyline.match
 import com.google.protobuf.ByteString
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
@@ -67,7 +69,7 @@ class HumanMatchFlowTest :
                 match.detachGuest()
                 match.connect(2)
                 val (_, freshPrompt) = match.awaitGre(2) { it.hasMulliganReq() }
-                (freshPrompt.msgId > oldPrompt.msgId) shouldBe true
+                freshPrompt.msgId shouldBeGreaterThan oldPrompt.msgId
                 match.reply(2, oldPrompt, keepHand())
                 match.awaitGre(2) { it.type == GREMessageType.IllegalRequest }
                 match.reply(2, freshPrompt, keepHand())
@@ -97,15 +99,17 @@ class HumanMatchFlowTest :
                 match.connect(2)
                 match.awaitBothCompleted(expectedWinner = 2)
                 match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
-                match.completedOutcomes() shouldBe mapOf(1 to 2, 2 to 2)
-                match
-                    .greHistory(2)
-                    .last { it.hasGameStateMessage() }
-                    .gameStateMessage.gameInfo.stage shouldBe GameStage.GameOver
-                match
-                    .greHistory(2)
-                    .last { it.hasGameStateMessage() }
-                    .gameStateMessage.pendingMessageCount shouldBe 0
+                assertSoftly {
+                    match.completedOutcomes() shouldBe mapOf(1 to 2, 2 to 2)
+                    match
+                        .greHistory(2)
+                        .last { it.hasGameStateMessage() }
+                        .gameStateMessage.gameInfo.stage shouldBe GameStage.GameOver
+                    match
+                        .greHistory(2)
+                        .last { it.hasGameStateMessage() }
+                        .gameStateMessage.pendingMessageCount shouldBe 0
+                }
             }
         }
 
@@ -131,7 +135,7 @@ class HumanMatchFlowTest :
                 val name = match.castGuestSpell(needle) { it.hasStringInputReq() }
                 match.reply(2, name, nameCard("no such card"))
                 val (_, retry) = match.awaitGre(2) { it.hasStringInputReq() }
-                (retry.msgId > name.msgId) shouldBe true
+                retry.msgId shouldBeGreaterThan name.msgId
                 match.reply(2, retry, nameCard("Grizzly Bears"))
                 match.awaitGre(2) { gre ->
                     gre.gameStateMessage.gameObjectsList.any {
@@ -154,11 +158,11 @@ class HumanMatchFlowTest :
                         .flatMap { it.gameStateMessage.gameObjectsList }
                         .last { it.instanceId == hiddenCard }
                         .grpId
-                (hiddenGrpId > 3) shouldBe true
+                hiddenGrpId shouldBeGreaterThan 3
                 match.reply(2, scry, leyline.bridge.coord.groupResp(listOf(hiddenCard, hiddenCard), emptyList()))
                 match.awaitGre(2) { it.type == GREMessageType.IllegalRequest }
                 val (_, retry) = match.awaitGre(2) { it.hasGroupReq() }
-                (retry.msgId > scry.msgId) shouldBe true
+                retry.msgId shouldBeGreaterThan scry.msgId
                 match.reply(2, retry, leyline.bridge.coord.groupResp(listOf(hiddenCard), emptyList()))
                 match.awaitGre { it.hasActionsAvailableReq() }
                 match.greHistory(1).none { gre ->
@@ -207,13 +211,15 @@ class HumanMatchFlowTest :
                     val mountainDeck = if (variant == null) "60 Mountain" else "[Commander]\n1 Etali, Primal Storm\n[Deck]\n99 Mountain"
                     val starter = seed % 2 + 1
                     HumanMatchFixture(forestDeck, mountainDeck, variant, seed.toLong(), starter).use { match ->
-                        match.keepBoth() shouldBe setOf(1, 2)
-                        match.greHistory(starter).first { it.hasMulliganReq() }.systemSeatIdsList shouldBe listOf(starter)
-                        match
-                            .greHistory(starter)
-                            .first {
-                                it.hasGameStateMessage() && it.gameStateMessage.turnInfo.decisionPlayer > 0
-                            }.gameStateMessage.turnInfo.activePlayer shouldBe starter
+                        assertSoftly {
+                            match.keepBoth() shouldBe setOf(1, 2)
+                            match.greHistory(starter).first { it.hasMulliganReq() }.systemSeatIdsList shouldBe listOf(starter)
+                            match
+                                .greHistory(starter)
+                                .first {
+                                    it.hasGameStateMessage() && it.gameStateMessage.turnInfo.decisionPlayer > 0
+                                }.gameStateMessage.turnInfo.activePlayer shouldBe starter
+                        }
                         val players = mutableSetOf<Int>()
                         var turn = 0
                         repeat(40) {
@@ -228,7 +234,7 @@ class HumanMatchFlowTest :
                             }
                         }
                         players shouldBe setOf(1, 2)
-                        (turn >= 3) shouldBe true
+                        turn shouldBeGreaterThanOrEqual 3
                         if (variant != null) {
                             for (seat in 1..2) {
                                 match.greHistory(seat).any {
