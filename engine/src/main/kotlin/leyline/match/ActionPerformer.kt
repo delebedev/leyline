@@ -62,7 +62,8 @@ internal class ActionPerformer(
                 return
             }
 
-            val blocking = bridge.cutCoordinator.currentBlockingInteraction()
+            val blockingRuntime = bridge.cutCoordinator.promptRuntimes(counters.seatId).blocking
+            val blocking = blockingRuntime.current()
             val optional = blocking?.interaction as? leyline.bridge.handoff.BlockingInteraction.Optional
             val freeCast = optional?.freeCast
             if (blocking != null && freeCast != null) {
@@ -89,7 +90,7 @@ internal class ActionPerformer(
                     }
                 if (action.actionType == ActionType.Cast && !accepted) return
                 if (accepted) bridge.cutCoordinator.recordAcceptedAction(counters.seatId, greMsg)
-                if (!bridge.cutCoordinator.submitOptionalAnswer(blocking.interactionId, clientGsId, accepted)) return
+                if (!blockingRuntime.submitOptional(blocking.interactionId, clientGsId, accepted)) return
                 continuation.awaitHorizon(completedActionId)
                 return
             }

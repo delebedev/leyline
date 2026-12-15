@@ -6,6 +6,7 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.SearchInteractionRuntime
 import leyline.bridge.handoff.SearchInteractionTimeoutException
 import leyline.bridge.handoff.SearchWindowValue
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -16,6 +17,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchSearchInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : SearchInteractionRuntime {
     private data class Window(
         val published: PublishedSearchInteraction,
@@ -121,7 +123,7 @@ internal class MatchSearchInteractionRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             value,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)
@@ -174,7 +176,7 @@ internal class MatchSearchInteractionRuntime(
         )
 
     private fun resetBaseline() {
-        val transition = owner.feed(owner.humanSeat).builder.prepareSearchBaselineReset(owner.bridge.projectionStateSnapshot())
+        val transition = owner.feed(runtimeSeat).builder.prepareSearchBaselineReset(owner.bridge.projectionStateSnapshot())
         beforeBaselineResetInstall?.invoke()
         owner.cutInstaller.installProjectionOnly(transition, owner::fail)
     }

@@ -1,0 +1,562 @@
+package leyline.match
+
+import com.google.protobuf.ByteString
+import io.kotest.assertions.assertSoftly
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import leyline.IntegrationTag
+import leyline.bridge.bootstrap.GameBootstrap
+import leyline.config.EngineSettings
+import leyline.config.RuntimeMatchConfig
+import leyline.domain.deck.DeckSource
+import leyline.domain.service.MatchCoordinator
+import leyline.testkit.TestCardRegistry
+import leyline.testkit.clientMessage
+import leyline.testkit.performAction
+import wotc.mtgo.gre.external.messaging.Messages.*
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+class HumanMatchFlowTest :
+    FunSpec({
+        tags(IntegrationTag)
+
+        beforeSpec {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            TestCardRegistry.ensureRegistered()
+        }
+
+        test("two human clients receive distinct private hands and independent mulligans") {
+            HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
+                val mulliganSeats = match.keepBoth()
+                val forest = TestCardRegistry.repo.findGrpIdByName("Forest")!!
+                val mountain = TestCardRegistry.repo.findGrpIdByName("Mountain")!!
+                val firstCards = match.greHistory(1).flatMap { it.gameStateMessage.gameObjectsList }
+                val secondCards = match.greHistory(2).flatMap { it.gameStateMessage.gameObjectsList }
+                assertSoftly {
+                    mulliganSeats shouldBe setOf(1, 2)
+                    match.greHistory(1).count { it.hasConnectResp() } shouldBe 1
+                    match.greHistory(2).count { it.hasConnectResp() } shouldBe 1
+                    for (seat in 1..2) {
+                        val initial = match.greHistory(seat).first { it.hasGameStateMessage() }.gameStateMessage
+                        initial.type shouldBe GameStateType.Full
+                        initial.hasTurnInfo() shouldBe true
+                    }
+                    firstCards.any { it.grpId == forest } shouldBe true
+                    secondCards.any { it.grpId == mountain } shouldBe true
+                    firstCards.any { it.grpId == mountain } shouldBe false
+                    secondCards.any { it.grpId == forest } shouldBe false
+                }
+            }
+        }
+
+        test("a reconnect reissues the guest's pending keep using a fresh prompt identity") {
+            HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
+                val (firstSeat, keep) = match.awaitGre { it.hasMulliganReq() }
+                val oldPrompt =
+                    if (firstSeat == 2) {
+                        keep
+                    } else {
+                        match.reply(firstSeat, keep, keepHand())
+                        match.awaitGre(2) { it.hasMulliganReq() }.second
+                    }
+                match.detachGuest()
+                match.connect(2)
+                val (_, freshPrompt) = match.awaitGre(2) { it.hasMulliganReq() }
+                (freshPrompt.msgId > oldPrompt.msgId) shouldBe true
+                match.reply(2, oldPrompt, keepHand())
+                match.awaitGre(2) { it.type == GREMessageType.IllegalRequest }
+                match.reply(2, freshPrompt, keepHand())
+                if (firstSeat == 2) {
+                    val (_, hostPrompt) = match.awaitGre(1) { it.hasMulliganReq() }
+                    match.reply(1, hostPrompt, keepHand())
+                }
+                match.awaitGre { it.hasActionsAvailableReq() }
+                val hostStateIds = mutableSetOf<Int>()
+                match.greHistory(1).filter { it.hasGameStateMessage() }.forEach { gre ->
+                    val state = gre.gameStateMessage
+                    if (state.type == GameStateType.Diff) {
+                        (state.prevGameStateId in hostStateIds) shouldBe true
+                    }
+                    hostStateIds += state.gameStateId
+                }
+                match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
+                match.awaitBothCompleted()
+            }
+        }
+
+        test("a disconnected guest reconnects to the committed outcome without a pending decision") {
+            HumanMatchFixture("60 Forest", "60 Mountain", dieRollWinner = 2).use { match ->
+                match.awaitGre(2) { it.hasMulliganReq() }
+                match.detachGuest()
+                match.sendGre(1, clientMessage(ClientMessageType.ConcedeReq_097b))
+                match.connect(2)
+                match.awaitBothCompleted(expectedWinner = 2)
+                match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
+                match.completedOutcomes() shouldBe mapOf(1 to 2, 2 to 2)
+                match
+                    .greHistory(2)
+                    .last { it.hasGameStateMessage() }
+                    .gameStateMessage.gameInfo.stage shouldBe GameStage.GameOver
+                match
+                    .greHistory(2)
+                    .last { it.hasGameStateMessage() }
+                    .gameStateMessage.pendingMessageCount shouldBe 0
+            }
+        }
+
+        test("malformed nested guest messages leave both seats in the match") {
+            HumanMatchFixture("60 Forest", "60 Mountain", dieRollWinner = 2).use { match ->
+                val (_, keep) = match.awaitGre(2) { it.hasMulliganReq() }
+                match.sendMalformedGuestMessages()
+                match.reply(2, keep, keepHand())
+                val (_, hostKeep) = match.awaitGre(1) { it.hasMulliganReq() }
+                match.reply(1, hostKeep, keepHand())
+                match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
+                match.awaitBothCompleted(expectedWinner = 1)
+                for (seat in 1..2) {
+                    match.greHistory(seat).last().hasIntermissionReq() shouldBe true
+                }
+            }
+        }
+
+        test("the guest can correct a card name and resolve the resulting effect") {
+            HumanMatchFixture("60 Forest", "30 Mountain\n30 Pithing Needle", dieRollWinner = 2).use { match ->
+                match.keepBoth()
+                val needle = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Pithing Needle"))
+                val name = match.castGuestSpell(needle) { it.hasStringInputReq() }
+                match.reply(2, name, nameCard("no such card"))
+                val (_, retry) = match.awaitGre(2) { it.hasStringInputReq() }
+                (retry.msgId > name.msgId) shouldBe true
+                match.reply(2, retry, nameCard("Grizzly Bears"))
+                match.awaitGre(2) { gre ->
+                    gre.gameStateMessage.gameObjectsList.any {
+                        it.grpId == needle && it.zoneId == leyline.game.mapping.ZoneIds.BATTLEFIELD
+                    }
+                }
+                match.greHistory(1).none { it.hasStringInputReq() } shouldBe true
+            }
+        }
+
+        test("the guest receives a fresh scry request after an invalid answer") {
+            HumanMatchFixture("60 Forest", "30 Island\n30 Opt", dieRollWinner = 2).use { match ->
+                match.keepBoth()
+                val opt = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Opt"))
+                val scry = match.castGuestSpell(opt) { it.hasGroupReq() }
+                val hiddenCard = scry.groupReq.instanceIdsList.single()
+                val hiddenGrpId =
+                    match
+                        .greHistory(2)
+                        .flatMap { it.gameStateMessage.gameObjectsList }
+                        .last { it.instanceId == hiddenCard }
+                        .grpId
+                (hiddenGrpId > 3) shouldBe true
+                match.reply(2, scry, leyline.bridge.coord.groupResp(listOf(hiddenCard, hiddenCard), emptyList()))
+                match.awaitGre(2) { it.type == GREMessageType.IllegalRequest }
+                val (_, retry) = match.awaitGre(2) { it.hasGroupReq() }
+                (retry.msgId > scry.msgId) shouldBe true
+                match.reply(2, retry, leyline.bridge.coord.groupResp(listOf(hiddenCard), emptyList()))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                match.greHistory(1).none { gre ->
+                    gre.hasGroupReq() || gre.gameStateMessage.gameObjectsList.any { it.instanceId == hiddenCard && it.grpId == hiddenGrpId }
+                } shouldBe true
+            }
+        }
+
+        test("both seats finish a London redraw and tuck their own cards") {
+            HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
+                val redraws = mutableSetOf<Int>()
+                val tucks = mutableSetOf<Int>()
+                repeat(6) {
+                    val (seat, prompt) = match.awaitGre { it.hasMulliganReq() || it.hasGroupReq() }
+                    when {
+                        prompt.hasGroupReq() -> {
+                            val ids = prompt.groupReq.instanceIdsList
+                            ids.size shouldBe 7
+                            match.reply(seat, prompt, leyline.bridge.coord.groupResp(ids.dropLast(1), ids.takeLast(1)))
+                            tucks += seat
+                        }
+                        redraws.add(seat) ->
+                            match.reply(
+                                seat,
+                                prompt,
+                                clientMessage(ClientMessageType.MulliganResp_097b) {
+                                    mulliganResp = MulliganResp.newBuilder().setDecision(MulliganOption.Mulligan).build()
+                                },
+                            )
+                        else -> {
+                            prompt.mulliganReq.mulliganCount shouldBe 1
+                            match.reply(seat, prompt, keepHand())
+                        }
+                    }
+                }
+                tucks shouldBe setOf(1, 2)
+                match.awaitGre { it.hasActionsAvailableReq() }
+            }
+        }
+
+        test("seeded Constructed and Commander games preserve private cards and finish for both seats") {
+            val gamesPerFormat = System.getenv("LEYLINE_TWO_PLAYER_TEST_SEEDS")?.toInt() ?: 1
+            for (variant in listOf(null, "commander")) {
+                repeat(gamesPerFormat) { seed ->
+                    val forestDeck = if (variant == null) "60 Forest" else "[Commander]\n1 Ghalta, Primal Hunger\n[Deck]\n99 Forest"
+                    val mountainDeck = if (variant == null) "60 Mountain" else "[Commander]\n1 Etali, Primal Storm\n[Deck]\n99 Mountain"
+                    val starter = seed % 2 + 1
+                    HumanMatchFixture(forestDeck, mountainDeck, variant, seed.toLong(), starter).use { match ->
+                        match.keepBoth() shouldBe setOf(1, 2)
+                        match.greHistory(starter).first { it.hasMulliganReq() }.systemSeatIdsList shouldBe listOf(starter)
+                        match
+                            .greHistory(starter)
+                            .first {
+                                it.hasGameStateMessage() && it.gameStateMessage.turnInfo.decisionPlayer > 0
+                            }.gameStateMessage.turnInfo.activePlayer shouldBe starter
+                        val players = mutableSetOf<Int>()
+                        var turn = 0
+                        repeat(40) {
+                            if (turn >= 3 && players.size == 2) return@repeat
+                            val (seat, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                            turn = match.greHistory(seat).maxOf { it.gameStateMessage.turnInfo.turnNumber }
+                            val play = prompt.actionsAvailableReq.actionsList.firstOrNull { it.actionType == ActionType.Play_add3 }
+                            if (play != null && players.add(seat)) {
+                                match.reply(seat, prompt, performAction(play))
+                            } else {
+                                match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                            }
+                        }
+                        players shouldBe setOf(1, 2)
+                        (turn >= 3) shouldBe true
+                        if (variant != null) {
+                            for (seat in 1..2) {
+                                match.greHistory(seat).any {
+                                    it.gameStateMessage.zonesList.any { zone ->
+                                        zone.type == ZoneType.Command
+                                    }
+                                } shouldBe
+                                    true
+                            }
+                        }
+                        val loser = seed % 2 + 1
+                        match.sendGre(loser, clientMessage(ClientMessageType.ConcedeReq_097b))
+                        match.awaitBothCompleted(expectedWinner = 3 - loser)
+                        val hiddenCards = listOf("Mountain", "Forest")
+                        for (seat in 1..2) {
+                            val hiddenGrpId = TestCardRegistry.repo.findGrpIdByName(hiddenCards[seat - 1])
+                            checkNotNull(hiddenGrpId)
+                            match.greHistory(seat).none { gre ->
+                                gre.gameStateMessage.gameObjectsList.any {
+                                    it.grpId == hiddenGrpId &&
+                                        it.zoneId != leyline.game.mapping.ZoneIds.BATTLEFIELD
+                                } ||
+                                    gre.actionsAvailableReq.actionsList.any { it.grpId == hiddenGrpId }
+                            } shouldBe true
+                        }
+                    }
+                }
+            }
+        }
+
+        test("both human seats play lands and the other seat cannot answer their action prompt") {
+            HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
+                match.keepBoth()
+                val played = mutableSetOf<Int>()
+                var checkedWrongSeat = false
+                repeat(40) {
+                    if (played.size == 2) return@repeat
+                    val (seat, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                    val actions = prompt.actionsAvailableReq.actionsList
+                    val land = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
+                    if (land != null && seat !in played) {
+                        if (!checkedWrongSeat) {
+                            val wrongSeat = if (seat == 1) 2 else 1
+                            match.reply(wrongSeat, prompt, performAction(land))
+                            val (_, rejected) = match.awaitGre(wrongSeat) { it.type == GREMessageType.IllegalRequest }
+                            assertSoftly {
+                                rejected.type shouldBe GREMessageType.IllegalRequest
+                            }
+                            checkedWrongSeat = true
+                        }
+                        match.reply(seat, prompt, performAction(land))
+                        played += seat
+                    } else {
+                        match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                    }
+                }
+                assertSoftly {
+                    played shouldBe setOf(1, 2)
+                    checkedWrongSeat shouldBe true
+                }
+                match.sendGre(1, clientMessage(ClientMessageType.ConcedeReq_097b))
+                match.awaitBothCompleted()
+            }
+        }
+    })
+
+private fun nameCard(name: String) =
+    clientMessage(ClientMessageType.StringInputResp_097b) {
+        stringInputResp = StringInputResp.newBuilder().setInputValue(name).build()
+    }
+
+private fun keepHand() =
+    clientMessage(ClientMessageType.MulliganResp_097b) {
+        mulliganResp = MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand).build()
+    }
+
+/** Two independent players connected through the production byte runtime. */
+private class HumanMatchFixture(
+    deck1: String,
+    deck2: String,
+    variant: String? = null,
+    seed: Long = 42,
+    dieRollWinner: Int = 1,
+) : AutoCloseable {
+    private val matchId = UUID.randomUUID().toString()
+    private val requestId = AtomicInteger()
+    private val output = LinkedBlockingQueue<Pair<Int, MatchServiceToClientMessage>>()
+    private val history = CopyOnWriteArrayList<Pair<Int, MatchServiceToClientMessage>>()
+    private val handle =
+        InProcessMatchRuntime(
+            EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000),
+            MatchCoordinator.NOOP,
+            TestCardRegistry.repo,
+            File("data/puzzles"),
+        ).launch(
+            MatchRuntimeLaunch(
+                RuntimeMatchConfig(matchId, DeckSource.ForgeText(deck1), DeckSource.ForgeText(deck2), variant, seed, humanVsHuman = true),
+                onFrame = { record(1, it) },
+                onSeat2Frame = { record(2, it) },
+            ),
+        )
+
+    init {
+        TestCardRegistry.ensureDeckRegistered(deck1)
+        TestCardRegistry.ensureDeckRegistered(deck2)
+        try {
+            connect(1)
+            connect(2)
+        } catch (failure: Throwable) {
+            close()
+            throw failure
+        }
+    }
+
+    private fun record(
+        seat: Int,
+        bytes: ByteArray,
+    ) {
+        val message = MatchServiceToClientMessage.parseFrom(bytes)
+        check(message.greToClientEvent.greToClientMessagesList.all { it.systemSeatIdsList.isEmpty() || seat in it.systemSeatIdsList })
+        val item = seat to message
+        history += item
+        output.add(item)
+    }
+
+    fun connect(seat: Int) {
+        handle.receive(
+            seat,
+            service(
+                ClientToMatchServiceMessageType.AuthenticateRequest_f487,
+                AuthenticateRequest
+                    .newBuilder()
+                    .setClientId("local-$seat")
+                    .build()
+                    .toByteString(),
+            ).toByteArray(),
+        )
+        val connect =
+            clientMessage(ClientMessageType.ConnectReq_097b) {
+                systemSeatId = seat
+                connectReq = ConnectReq.getDefaultInstance()
+            }
+        handle.receive(
+            seat,
+            service(
+                ClientToMatchServiceMessageType.ClientToMatchDoorConnectRequest_f487,
+                ClientToMatchDoorConnectRequest
+                    .newBuilder()
+                    .setMatchId(matchId)
+                    .setClientToGreMessageBytes(connect.toByteString())
+                    .build()
+                    .toByteString(),
+            ).toByteArray(),
+        )
+    }
+
+    fun sendMalformedGuestMessages() {
+        val truncatedField = ByteString.copyFrom(byteArrayOf(0x0a))
+        for (type in listOf(
+            ClientToMatchServiceMessageType.AuthenticateRequest_f487,
+            ClientToMatchServiceMessageType.ClientToMatchDoorConnectRequest_f487,
+            ClientToMatchServiceMessageType.ClientToGremessage,
+        )) {
+            handle.receive(2, service(type, truncatedField).toByteArray())
+        }
+        val connect =
+            ClientToMatchDoorConnectRequest
+                .newBuilder()
+                .setMatchId(matchId)
+                .setClientToGreMessageBytes(truncatedField)
+                .build()
+        handle.receive(
+            2,
+            service(ClientToMatchServiceMessageType.ClientToMatchDoorConnectRequest_f487, connect.toByteString()).toByteArray(),
+        )
+    }
+
+    fun detachGuest() = handle.detachSeat(2)
+
+    fun greHistory(seat: Int): List<GREToClientMessage> =
+        history
+            .filter { it.first == seat }
+            .flatMap { it.second.greToClientEvent.greToClientMessagesList }
+
+    fun keepBoth(): Set<Int> {
+        val kept = mutableSetOf<Int>()
+        repeat(2) {
+            val (seat, prompt) = awaitGre { it.hasMulliganReq() }
+            reply(
+                seat,
+                prompt,
+                clientMessage(ClientMessageType.MulliganResp_097b) {
+                    mulliganResp = MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand).build()
+                },
+            )
+            kept += seat
+        }
+        return kept
+    }
+
+    fun reply(
+        seat: Int,
+        prompt: GREToClientMessage,
+        message: ClientToGREMessage,
+    ) = sendGre(
+        seat,
+        message
+            .toBuilder()
+            .setRespId(prompt.msgId)
+            .setGameStateId(prompt.gameStateId)
+            .build(),
+    )
+
+    fun sendGre(
+        seat: Int,
+        message: ClientToGREMessage,
+    ) = handle.receive(
+        seat,
+        service(
+            ClientToMatchServiceMessageType.ClientToGremessage,
+            message
+                .toBuilder()
+                .setSystemSeatId(seat)
+                .build()
+                .toByteString(),
+        ).toByteArray(),
+    )
+
+    fun awaitGre(
+        seat: Int? = null,
+        predicate: (GREToClientMessage) -> Boolean,
+    ): Pair<Int, GREToClientMessage> {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (true) {
+            val left = deadline - System.nanoTime()
+            check(left > 0) {
+                "No requested GRE message for seat $seat; types=${history.takeLast(8).map {
+                    it.second.greToClientEvent.greToClientMessagesList.map { gre ->
+                        gre.type
+                    }
+                }}"
+            }
+            val item =
+                output.poll(left, TimeUnit.NANOSECONDS) ?: error(
+                    "Timed out waiting for GRE for seat $seat; " +
+                        "recent=${history.takeLast(10).map { entry ->
+                            entry.first to
+                                entry.second.greToClientEvent.greToClientMessagesList
+                                    .map { it.type to it.msgId }
+                        }}; workers=${Thread.getAllStackTraces().filterKeys { it.name.startsWith("match-runtime-delivery-") }
+                            .map { (thread, stack) -> thread.name to stack.take(10).toList() }}",
+                )
+            if (seat != null && item.first != seat) continue
+            item.second.greToClientEvent.greToClientMessagesList
+                .firstOrNull(predicate)
+                ?.let { return item.first to it }
+        }
+    }
+
+    fun castGuestSpell(
+        grpId: Int,
+        decision: (GREToClientMessage) -> Boolean,
+    ): GREToClientMessage {
+        var cast = false
+        repeat(30) {
+            val (seat, prompt) = awaitGre { it.hasActionsAvailableReq() || decision(it) }
+            if (decision(prompt)) {
+                cast shouldBe true
+                seat shouldBe 2
+                return prompt
+            }
+            val actions = prompt.actionsAvailableReq.actionsList
+            val spell = actions.firstOrNull { it.grpId == grpId && it.actionType == ActionType.Cast }
+            val play = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
+            when {
+                spell != null && !cast -> {
+                    seat shouldBe 2
+                    reply(seat, prompt, performAction(spell))
+                    cast = true
+                }
+                play != null -> reply(seat, prompt, performAction(play))
+                else -> reply(seat, prompt, performAction { actionType = ActionType.Pass })
+            }
+        }
+        error("Seat 2 never received the decision for grpId $grpId")
+    }
+
+    fun completedOutcomes(): Map<Int, Int> =
+        history
+            .filter { (_, message) ->
+                message.matchGameRoomStateChangedEvent.gameRoomInfo.stateType == MatchGameRoomStateType.MatchCompleted
+            }.associate { (seat, message) ->
+                seat to
+                    message.matchGameRoomStateChangedEvent.gameRoomInfo.finalMatchResult.resultListList
+                        .first()
+                        .winningTeamId
+            }
+
+    fun awaitBothCompleted(expectedWinner: Int? = null) {
+        val completed = mutableSetOf<Int>()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (completed.size < 2) {
+            val left = deadline - System.nanoTime()
+            check(left > 0) { "Only seats $completed received match completion" }
+            val item = output.poll(left, TimeUnit.NANOSECONDS) ?: error("Missing terminal room output")
+            if (item.second.hasMatchGameRoomStateChangedEvent() &&
+                item.second.matchGameRoomStateChangedEvent.gameRoomInfo.stateType == MatchGameRoomStateType.MatchCompleted
+            ) {
+                if (expectedWinner != null) {
+                    val results = item.second.matchGameRoomStateChangedEvent.gameRoomInfo.finalMatchResult.resultListList
+                    results.map { it.winningTeamId }.toSet() shouldBe setOf(expectedWinner)
+                }
+                completed += item.first
+            }
+        }
+        completed shouldBe setOf(1, 2)
+    }
+
+    private fun service(
+        type: ClientToMatchServiceMessageType,
+        payload: ByteString,
+    ): ClientToMatchServiceMessage =
+        ClientToMatchServiceMessage
+            .newBuilder()
+            .setRequestId(requestId.incrementAndGet())
+            .setClientToMatchServiceMessageType(type)
+            .setPayload(payload)
+            .build()
+
+    override fun close() = handle.close()
+}

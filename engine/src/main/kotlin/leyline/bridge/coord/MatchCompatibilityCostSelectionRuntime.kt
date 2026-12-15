@@ -8,12 +8,14 @@ import leyline.bridge.handoff.PublishedTargetingInteraction
 import leyline.bridge.handoff.TargetToggleValue
 import leyline.bridge.handoff.TargetingCommandReceipt
 import leyline.bridge.handoff.TargetingInteractionKind
+import leyline.bridge.types.SeatId
 
 /** Match-scoped SelectTargets compatibility owner for entity choices. */
 internal class MatchCompatibilityCostSelectionRuntime(
     private val owner: MatchCutCoordinator,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : CompatibilityCostSelectionRuntime {
-    private val targeting: MatchTargetingInteractionRuntime get() = owner.prompts.targeting
+    private val targeting: MatchTargetingInteractionRuntime get() = owner.promptRuntimes(runtimeSeat).targeting
 
     override fun awaitSelection(
         request: PromptRequest,

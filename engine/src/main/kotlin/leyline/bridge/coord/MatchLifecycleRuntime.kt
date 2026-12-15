@@ -73,6 +73,45 @@ internal class MatchLifecycleRuntime(
         val zoneCount: Int,
     )
 
+    private val humanMulliganCounts = mutableMapOf<SeatId, Int>()
+    private val humanMulliganSequences = mutableMapOf<SeatId, Int>()
+
+    fun publishHumanMulliganPrompt(
+        seatId: SeatId,
+        prompt: MulliganBridge.PendingPrompt,
+    ): Int =
+        withPlan(seatId) { prior, planner, gameStateId ->
+            val previousCount = humanMulliganCounts[seatId] ?: 0
+            val redrawCount = owner.bridge.mulliganBridge(seatId).redrawCount
+            val prepared =
+                prepare {
+                    LifecycleMessageMaterializer.humanMulliganPrompt(
+                        owner.bridge,
+                        owner.registeredViewers(),
+                        seatId,
+                        prompt,
+                        redraw = redrawCount > previousCount,
+                        gameStateId = gameStateId,
+                        planner = planner,
+                    )
+                }
+            owner.cutInstaller.install(
+                PreparedCut.prepareForViewers(
+                    prior,
+                    planner,
+                    prepared.viewers.map { (seat, messages) -> PreparedViewerOutput(seat, listOf(messages)) },
+                    prepared.transition,
+                    closesPlaybackFrame = false,
+                ),
+                onInstalled = {
+                    humanMulliganCounts[seatId] = redrawCount
+                    humanMulliganSequences[seatId] = prompt.sequence
+                },
+                onFailure = owner::fail,
+            )
+            gameStateId
+        }
+
     fun publishInitial(
         seatId: SeatId,
         includeStartingPlayerPrompt: Boolean,
@@ -80,17 +119,19 @@ internal class MatchLifecycleRuntime(
         owner.requireViewer(seatId)
         return synchronized(owner.feedLock) {
             initialPublication?.let { publication ->
-                val horizon = owner.actions.reconnectHorizon(seatId)
+                val isTerminal = owner.gameOver.committed() != null
+                val horizon = if (isTerminal) null else owner.actions.reconnectHorizon(seatId)
                 val mulliganPrompt =
                     seatId
-                        .takeIf { it == owner.humanSeat }
-                        ?.takeIf { currentKeepRequest != null }
+                        .takeUnless { isTerminal }
+                        ?.takeIf { owner.bridge.humanVsHuman || (it == owner.humanSeat && currentKeepRequest != null) }
                         ?.let { owner.bridge.mulliganBridge(it).pendingPrompt() }
+                        ?.takeUnless { owner.bridge.humanVsHuman && it.sequence != humanMulliganSequences[seatId] }
                 val hasProgressed =
                     owner.bridge
                         .projectionStateSnapshot()
                         .sequence.committedOutputOrdinal > publication.outputOrdinal
-                val promptPending = owner.prompts.reconnectHorizonLocked(seatId) != null
+                val promptPending = reconnectPrompt(seatId) != null
                 if (horizon != null || mulliganPrompt != null || promptPending || hasProgressed) {
                     return@synchronized publishReconnect(seatId, publication, horizon, mulliganPrompt)
                 }
@@ -151,6 +192,10 @@ internal class MatchLifecycleRuntime(
         }
     }
 
+    private fun reconnectPrompt(seatId: SeatId): PromptReconnectHorizon? =
+        owner.promptRuntimes(seatId).reconnectHorizonLocked(seatId)
+            ?: owner.deferredCast.reconnectHorizonLocked(seatId)
+
     private fun currentConnectResponse(
         message: GREToClientMessage,
         msgId: Int,
@@ -158,8 +203,16 @@ internal class MatchLifecycleRuntime(
         message
             .toBuilder()
             .setMsgId(msgId)
-            .setConnectResp(message.connectResp.toBuilder().setSettings(owner.bridge.priorityPolicy.currentSettings()))
-            .build()
+            .setConnectResp(
+                message.connectResp.toBuilder().setSettings(
+                    owner.bridge
+                        .priorityPolicy(
+                            SeatId(
+                                message.systemSeatIdsList.firstOrNull() ?: 1,
+                            ),
+                        ).currentSettings(),
+                ),
+            ).build()
 
     private fun publishReconnect(
         seatId: SeatId,
@@ -176,6 +229,7 @@ internal class MatchLifecycleRuntime(
         val snapshot = checkNotNull(priorCursor.previousSnapshot) { "Reconnect snapshot is unavailable for $seatId" }
         val retainedFull = checkNotNull(priorCursor.fullState) { "Reconnect state is unavailable for $seatId" }
         val rebasedSnapshot = snapshot.withGameStateId(gameStateId)
+        val terminal = owner.gameOver.reconnectMessages(seatId)
         val rebasedFull =
             retainedFull
                 .toBuilder()
@@ -187,14 +241,27 @@ internal class MatchLifecycleRuntime(
                 .clearDiffDeletedInstanceIds()
                 .setPendingMessageCount(0)
                 .setUpdate(GameStateUpdate.SendAndRecord)
-                .build()
+                .apply {
+                    terminal?.let {
+                        val result = it.finalState.gameStateMessage.gameInfo
+                        setGameInfo(
+                            gameInfo
+                                .toBuilder()
+                                .setStage(
+                                    result.stage,
+                                ).setMatchState(result.matchState)
+                                .clearResults()
+                                .addAllResults(result.resultsList),
+                        )
+                    }
+                }.build()
         val handInstanceIds =
             rebasedFull.zonesList
                 .firstOrNull { it.zoneId == ZoneIds.handOf(seatId.value) }
                 ?.objectInstanceIdsList
                 .orEmpty()
         // A pending prompt is the innermost decision: the action window that led to it is no longer open.
-        val prompt = owner.prompts.reconnectHorizonLocked(seatId).takeIf { mulliganPrompt == null }
+        val prompt = reconnectPrompt(seatId).takeIf { mulliganPrompt == null && terminal == null }
         val horizon = actionHorizon.takeIf { prompt == null }
         val horizonMessage =
             mulliganPrompt?.let {
@@ -205,7 +272,7 @@ internal class MatchLifecycleRuntime(
                     seatId = seatId,
                     prompt = it,
                     handInstanceIds = handInstanceIds,
-                    keepRequest = currentKeepRequest,
+                    keepRequest = currentKeepRequest.takeUnless { owner.bridge.humanVsHuman },
                 )
             } ?: prompt?.request ?: horizon?.decisionMessage
         val gsm =
@@ -235,6 +302,15 @@ internal class MatchLifecycleRuntime(
                         .setGameStateMessage(gsm)
                         .build(),
                 )
+                terminal?.let {
+                    add(
+                        it.intermission
+                            .toBuilder()
+                            .setMsgId(planner.nextMsgId())
+                            .setGameStateId(gameStateId)
+                            .build(),
+                    )
+                }
                 horizonMessage?.let {
                     add(
                         it
@@ -245,6 +321,7 @@ internal class MatchLifecycleRuntime(
                     )
                 }
             }
+        if (owner.bridge.humanVsHuman) feed.queue.clear()
         owner.cutInstaller.install(
             feed,
             PreparedCut.prepare(prior, planner, messages, transition, closesPlaybackFrame = false),
@@ -252,7 +329,7 @@ internal class MatchLifecycleRuntime(
             onInstalled = {
                 prompt?.let { pending -> pending.bindLocked(messages.last(), messages) }
                 horizon?.let { owner.actions.bindReconnectHorizon(it, gameStateId, messages) }
-                if (mulliganPrompt != null) {
+                if (mulliganPrompt != null && !owner.bridge.humanVsHuman) {
                     currentMulliganBatch = messages
                     messages.singleOrNull { it.hasMulliganReq() }?.let { currentKeepRequest = it }
                 }

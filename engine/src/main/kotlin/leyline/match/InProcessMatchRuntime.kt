@@ -1,6 +1,7 @@
 package leyline.match
 
 import com.google.protobuf.InvalidProtocolBufferException
+import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
 import leyline.config.RuntimeMatchConfigRegistry
@@ -24,6 +25,7 @@ data class MatchRuntimeLaunch(
     val config: RuntimeMatchConfig,
     val onFrame: (ByteArray) -> Unit,
     val onClosed: () -> Unit = {},
+    val onSeat2Frame: ((ByteArray) -> Unit)? = null,
 )
 
 interface MatchRuntime {
@@ -37,6 +39,17 @@ interface MatchRuntimeHandle {
     val receiveDiagnostic: MatchReceiveDiagnostic? get() = null
 
     fun receive(payload: ByteArray)
+
+    fun receive(
+        seat: Int,
+        payload: ByteArray,
+    ) {
+        require(seat == 1) { "Only seat 1 is available" }
+        receive(payload)
+    }
+
+    /** Temporarily stop delivery to the guest. Its next handshake resynchronizes its seat. */
+    fun detachSeat(seat: Int): Unit = throw IllegalArgumentException("Seat $seat cannot detach from this handle")
 
     /** Read-only advice for this handle's current human-seat prompt. */
     fun copilotProposal(): CopilotProposal = unavailableCopilotProposal("copilot advice is unavailable for this runtime handle")
@@ -71,6 +84,7 @@ class InProcessMatchRuntime(
     private val puzzleLibrary = PuzzleLibrary(puzzlesDir)
 
     override fun launch(launch: MatchRuntimeLaunch): MatchRuntimeHandle {
+        require(launch.config.humanVsHuman == (launch.onSeat2Frame != null)) { "Two human seats require two frame sinks" }
         val response = runtimeMatchConfigs.configure(launch.config)
         val owner = Any()
         launchOwners[response.matchId] = owner
@@ -90,35 +104,53 @@ class InProcessMatchRuntime(
         private val registry = MatchRegistry()
         private var closed = false
 
-        private fun openConnection(output: MatchOutput) =
-            MatchConnection(
-                registry = registry,
-                output = output,
-                engineSettings = engineSettings,
-                puzzleLibrary = puzzleLibrary,
-                coordinator = coordinator,
-                cardRepository = cardRepository,
-                runtimeMatchConfigs = runtimeMatchConfigs,
-                resultObserver = { result.complete(it) },
-            )
+        private fun openConnection(
+            output: MatchOutput,
+            seat: SeatId? = null,
+        ) = MatchConnection(
+            registry = registry,
+            output = output,
+            engineSettings = engineSettings,
+            puzzleLibrary = puzzleLibrary,
+            coordinator = coordinator,
+            cardRepository = cardRepository,
+            runtimeMatchConfigs = runtimeMatchConfigs,
+            resultObserver = { if (seat != SeatId(2)) result.complete(it) },
+            boundSeat = seat,
+            boundMatchId = response.matchId.takeIf { seat != null },
+        )
 
-        private val connection =
-            openConnection(
-                object : MatchOutput {
-                    override fun send(message: MatchServiceToClientMessage) =
-                        MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { launch.onFrame(message.toByteArray()) }
+        private fun playerConnection(
+            seat: Int,
+            onFrame: (ByteArray) -> Unit,
+        ) = openConnection(
+            object : MatchOutput {
+                override fun send(message: MatchServiceToClientMessage) =
+                    MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { onFrame(message.toByteArray()) }
 
-                    override fun close() = MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { launch.onClosed() }
-                },
-            )
+                override fun close() = MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { launch.onClosed() }
+            },
+            SeatId(seat).takeIf { launch.config.humanVsHuman },
+        )
 
-        private val companionSeat = RuntimeCompanionSeat(::openConnection, ::needsCompanionSeat)
+        private val connection = playerConnection(1, launch.onFrame)
+        private val guestConnection = launch.onSeat2Frame?.let { playerConnection(2, it) }
+
+        private val companionSeat = RuntimeCompanionSeat({ openConnection(it) }, ::needsCompanionSeat)
 
         init {
             connection.opened()
+            guestConnection?.opened()
         }
 
-        override fun receive(payload: ByteArray) =
+        override fun receive(payload: ByteArray) = receive(1, payload)
+
+        override fun receive(
+            seat: Int,
+            payload: ByteArray,
+        ) {
+            require(seat == 1 || (seat == 2 && guestConnection != null)) { "Unavailable match seat: $seat" }
+            val player = if (seat == 1) connection else checkNotNull(guestConnection)
             receiveProbe.observe {
                 val inbound =
                     try {
@@ -130,13 +162,15 @@ class InProcessMatchRuntime(
                     synchronized(lock) {
                         if (closed) return@inPhase
                         runCatching {
-                            MatchReceiveProbe.inPhase(MatchReceivePhase.ActionProcessing) { connection.receive(inbound) }
-                            MatchReceiveProbe.inPhase(MatchReceivePhase.Companion) { companionSeat.follow(inbound) }
+                            MatchReceiveProbe.inPhase(MatchReceivePhase.ActionProcessing) { player.receive(inbound) }
+                            if (guestConnection == null) {
+                                MatchReceiveProbe.inPhase(MatchReceivePhase.Companion) { companionSeat.follow(inbound) }
+                            }
                         }.onFailure { error ->
                             runtimeLog.error("GRE engine error while handling client message", error)
                             closed = true
                             result.completeExceptionally(error)
-                            connection.failed(error)
+                            player.failed(error)
                             companionSeat.close()
                             removeConfig()
                         }
@@ -144,10 +178,19 @@ class InProcessMatchRuntime(
                 }
                 Unit
             }
+        }
+
+        override fun detachSeat(seat: Int) {
+            require(seat == 2 && guestConnection != null) { "Only a human guest may detach" }
+            synchronized(lock) {
+                if (!closed) guestConnection.pauseDelivery()
+            }
+        }
 
         override fun copilotProposal(): CopilotProposal =
             synchronized(lock) {
                 when {
+                    guestConnection != null -> unavailableCopilotProposal("copilot advice is unavailable in two-player matches")
                     closed -> unavailableCopilotProposal("match runtime handle is closed")
                     result.isDone -> unavailableCopilotProposal("match runtime handle is terminal")
                     else ->
@@ -160,7 +203,11 @@ class InProcessMatchRuntime(
             synchronized(lock) {
                 if (closed) return
                 closed = true
-                connection.disconnected()
+                if (guestConnection == null) {
+                    connection.disconnected()
+                } else {
+                    registry.teardownMatch(response.matchId, MatchTeardownReason.Disconnect)
+                }
                 companionSeat.close()
                 removeConfig()
             }

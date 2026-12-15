@@ -9,6 +9,7 @@ import leyline.bridge.handoff.RevealChoiceInteractionResult
 import leyline.bridge.handoff.RevealChoiceInteractionRuntime
 import leyline.bridge.handoff.RevealChoiceWindowValue
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -19,6 +20,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchRevealChoiceInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : RevealChoiceInteractionRuntime {
     private data class Window(
         val published: PublishedRevealChoiceInteraction,
@@ -62,11 +64,11 @@ internal class MatchRevealChoiceInteractionRuntime(
                     request,
                     candidateHandles,
                     revealEntry,
-                    owner.humanSeat,
+                    runtimeSeat,
                     recordExiledUnderSource,
                 )
             } catch (ex: Exception) {
-                clearReveal(revealEntry, owner.humanSeat)
+                clearReveal(revealEntry, runtimeSeat)
                 owner.fail(ex)
             }
         return await(publish(initial), timeoutMs)
@@ -100,7 +102,7 @@ internal class MatchRevealChoiceInteractionRuntime(
                             game ?: failInitial(IllegalStateException("Game unavailable"), initial),
                             planner,
                             initial.value,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         failInitial(ex, initial, diagnostic = diagnostic)
@@ -196,12 +198,12 @@ internal class MatchRevealChoiceInteractionRuntime(
 
     private fun clearReveal(
         entry: PromptJournal.RevealEntry,
-        seatId: leyline.bridge.types.SeatId,
+        seatId: SeatId,
     ) {
         journal(seatId).clearActiveReveal(entry)
     }
 
-    private fun journal(seatId: leyline.bridge.types.SeatId): PromptJournal =
+    private fun journal(seatId: SeatId): PromptJournal =
         owner.bridge
             .seat(seatId)
             .prompt.journal

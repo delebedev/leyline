@@ -8,6 +8,7 @@ import leyline.bridge.handoff.OrderMoveIntent
 import leyline.bridge.handoff.OrderWindowValue
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PublishedOrderInteraction
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -18,6 +19,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchOrderInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : OrderInteractionRuntime {
     private data class Window(
         val published: PublishedOrderInteraction,
@@ -78,7 +80,7 @@ internal class MatchOrderInteractionRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             initial.value,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)

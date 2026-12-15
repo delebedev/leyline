@@ -1,19 +1,12 @@
 package leyline.bridge.coord
 
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
+import leyline.bridge.types.PrioritySignal
 
 /** Dedicated feed notification consumed by the transport delivery observer. */
 internal class MatchDeliverySignal {
-    private val semaphore = Semaphore(0)
+    private val signal = PrioritySignal()
 
-    fun signal() {
-        semaphore.release()
-    }
+    fun signal() = signal.signal()
 
-    fun await(timeoutMs: Long): Boolean {
-        val signaled = semaphore.tryAcquire(timeoutMs, TimeUnit.MILLISECONDS)
-        if (signaled) semaphore.drainPermits()
-        return signaled
-    }
+    fun await(timeoutMs: Long): Boolean = signal.awaitSignal(timeoutMs)
 }

@@ -14,6 +14,7 @@ import leyline.bridge.handoff.ManaSourcePaymentWindowValue
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedManaSourcePaymentInteraction
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PlaybackTerminalFailure
 import leyline.game.PromptMaterializationDiagnostic
@@ -27,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Exact iterative mana-source payment lifecycle beneath [MatchCutCoordinator]. */
 internal class MatchManaSourcePaymentRuntime(
     private val owner: MatchCutCoordinator,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : ManaSourcePaymentRuntime,
     PromptTerminalCutOwner,
     PromptReconnectOwner {
@@ -149,7 +151,7 @@ internal class MatchManaSourcePaymentRuntime(
             owner.ensureOpen()
             if (value.payments.isEmpty()) {
                 owner.bridge
-                    .promptBridge(owner.humanSeat)
+                    .promptBridge(runtimeSeat)
                     .journal
                     .clearConvokePayments(value.sourceForgeCardId)
             } else {
@@ -222,7 +224,7 @@ internal class MatchManaSourcePaymentRuntime(
 
     override fun reconnectHorizonLocked(): PromptReconnectHorizon? {
         val pending = window?.takeIf { it.exchange.inFlight == null && it.exchange.delivery == null } ?: return null
-        val request = promptRequest(pending.cut.messages, owner.humanSeat) ?: return null
+        val request = promptRequest(pending.cut.messages, runtimeSeat) ?: return null
         return PromptReconnectHorizon(PromptTerminalPriority.ManaSourcePayment, request) { resent, batch ->
             check(window === pending && pending.exchange.inFlight == null) { "Mana-source payment changed during reconnect" }
             pending.published = pending.published.copy(gameStateId = resent.gameStateId)
@@ -309,7 +311,7 @@ internal class MatchManaSourcePaymentRuntime(
     ): ManaSourcePaymentWindowCapture.Built {
         val player = checkNotNull(pending.payingAbility?.activatingPlayer) { "Mana abilities are offered only for a paying ability" }
         val manaAbility = checkNotNull(pending.manaAbilities[command.ability]) { "Offered mana ability has no Forge ability" }
-        SpellExecutor(player.game, player, owner.bridge.promptBridge(owner.humanSeat))
+        SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
             .activateMana(command.ability.forgeCardId, selectedColor = command.selectedColor, offeredAbility = manaAbility)
         return capture.select(pending.value, pending.handlesByOption, emptyList(), pending.payingAbility)
     }
@@ -375,7 +377,7 @@ internal class MatchManaSourcePaymentRuntime(
             val prior = owner.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
             val game = owner.bridge.getGame() ?: owner.fail(IllegalStateException("Game unavailable"))
-            val routes = owner.viewerRoutes()
+            val routes = owner.viewerRoutes(runtimeSeat)
             val playerRoute = routes.single { it.viewer.role == leyline.game.state.ProjectionViewerRole.Player }
             val diagnostic = PromptMaterializationDiagnostic(interactionId, value)
             val prepared =
@@ -424,7 +426,7 @@ internal class MatchManaSourcePaymentRuntime(
                     outputs = prepared.viewers.map { PreparedViewerOutput(it.seatId, it.batches) },
                     projection = prepared.transition,
                     closesPlaybackFrame = prepared.closesPlaybackFrame,
-                    playbackOwnerSeatId = owner.humanSeat.takeIf { prepared.closesPlaybackFrame },
+                    playbackOwnerSeatId = runtimeSeat.takeIf { prepared.closesPlaybackFrame },
                 ),
                 CutInstallHooks(beforeInstall = beforeInstall, afterInstall = afterInstall),
                 onInstalled = { onPublished(publication) },
@@ -481,7 +483,7 @@ internal class MatchManaSourcePaymentRuntime(
         val paymentAbilityGrpId =
             if (value.kind == ManaSourcePaymentKind.Improvise) KeywordAbilityIds.IMPROVISE else KeywordAbilityIds.CONVOKE_PAYMENT
         owner.bridge
-            .promptBridge(owner.humanSeat)
+            .promptBridge(runtimeSeat)
             .journal
             .record(
                 PromptSideEffect.ConvokePayments(
@@ -505,7 +507,7 @@ internal class MatchManaSourcePaymentRuntime(
         val paymentAbilityGrpId =
             if (value.kind == ManaSourcePaymentKind.Improvise) KeywordAbilityIds.IMPROVISE else KeywordAbilityIds.CONVOKE_PAYMENT
         owner.bridge
-            .promptBridge(owner.humanSeat)
+            .promptBridge(runtimeSeat)
             .journal
             .record(
                 PromptSideEffect.ConvokePayments(

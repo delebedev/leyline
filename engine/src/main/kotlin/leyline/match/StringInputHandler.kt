@@ -12,18 +12,19 @@ class StringInputHandler(
 ) {
     fun onStringInputResp(message: ClientToGREMessage): Boolean {
         val coordinator = ctx.bridge.cutCoordinator
-        if (message.systemSeatId != seatId.value || seatId != ctx.bridge.seating.humanSeat) {
+        if (message.systemSeatId != seatId.value || !ctx.bridge.isInteractiveSeat(seatId)) {
             coordinator.publishIllegalRequest(seatId, message, FailureReason.InvalidSeatId_a63a)
             return false
         }
+        val runtime = coordinator.promptRuntimes(seatId).blocking
         val pending =
-            coordinator
-                .currentBlockingInteraction()
+            runtime
+                .current()
                 ?.takeIf { it.interaction is BlockingInteraction.CardName }
         if (pending == null || pending.gameStateId != message.gameStateId) {
             coordinator.publishIllegalRequest(seatId, message, FailureReason.ReqRespMismatch)
             return false
         }
-        return coordinator.submitCardNameAnswer(pending.interactionId, message.gameStateId, message.stringInputResp.inputValue)
+        return runtime.submitCardName(pending.interactionId, message.gameStateId, message.stringInputResp.inputValue)
     }
 }

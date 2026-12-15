@@ -9,6 +9,7 @@ import leyline.bridge.handoff.CardSelectWindowValue
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedCardSelectInteraction
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -20,6 +21,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchCardSelectInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : CardSelectInteractionRuntime {
     private data class Window(
         val published: PublishedCardSelectInteraction,
@@ -99,7 +101,7 @@ internal class MatchCardSelectInteractionRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             initial.value,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)
@@ -150,9 +152,9 @@ internal class MatchCardSelectInteractionRuntime(
         val sentiment = pending.value.choiceResultSentiment ?: return
         selectedInstanceIds.forEach { instanceId ->
             owner.bridge
-                .seat(owner.humanSeat)
+                .seat(runtimeSeat)
                 .prompt.journal
-                .record(PromptSideEffect.ChoiceResult(source, owner.humanSeat, instanceId, sentiment = sentiment))
+                .record(PromptSideEffect.ChoiceResult(source, runtimeSeat, instanceId, sentiment = sentiment))
         }
     }
 

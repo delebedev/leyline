@@ -235,10 +235,22 @@ current horizon is in delivered output, because a response may return before the
 observer delivers a later horizon. Player, Familiar, and spectator sessions are
 delivery-only at the terminal horizon: they drain and deliver their own
 committed viewer feed and do not derive terminal state from Forge. Raw match
-completion is connection-local and follows the committed terminal drain. PvP
-transport is outside this fixed-roster delivery model.
+completion is connection-local and follows the committed terminal drain.
+
+A two-human runtime binds two independent connections to the fixed viewer
+roster. Both have a delivery observer. Feed and priority notifications wake
+all observers, each of which drains only its own seat. Forge still blocks at
+one decision at a time. The seat that owns the current decision gets the
+request, while the other seat gets its own private view of the same game.
+Two-human mulligan publication waits for both initial bundles.
 
 ### Reconnect publication
+
+A two-human runtime can pause the guest's delivery while retaining its seat.
+On the next handshake its view is rebased from the committed cursor. Older
+queued frames are discarded for that guest. A pending action or prompt is
+rebound to the reissued request. An already completed match receives a
+terminal full state and result.
 
 An immediate constructed reconnect may re-enqueue its missing initial viewer
 batch under `feedLock` with the original output ordinal and logical identifiers.

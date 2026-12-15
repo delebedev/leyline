@@ -325,9 +325,9 @@ class BundleBuilder(
         )
     }
 
-    internal fun pendingSubmittedTargets(): PendingSubmittedTargets? = bridge.viewerProjectionCursor().pendingSubmittedTargets
+    internal fun pendingSubmittedTargets(): PendingSubmittedTargets? = bridge.viewerProjectionCursor(SeatId(seatId)).pendingSubmittedTargets
 
-    internal fun previousProjectionSnapshot(): GsmSnapshot? = bridge.viewerProjectionCursor().previousSnapshot
+    internal fun previousProjectionSnapshot(): GsmSnapshot? = bridge.viewerProjectionCursor(SeatId(seatId)).previousSnapshot
 
     internal fun preparePostAction(
         game: Game,
@@ -587,6 +587,13 @@ class BundleBuilder(
                 counter,
                 routes,
                 intent,
+                intentForViewer = { viewer ->
+                    if (viewer.seatId.value == seatId) {
+                        intent
+                    } else {
+                        ViewerProjectionIntent.of(listOfNotNull(ProjectionSupplement.PhaseTransition.takeIf { phaseTransition }))
+                    }
+                },
                 requirePlayer = false,
                 updateType = ::resolveFrameUpdateType,
             )
@@ -792,7 +799,7 @@ class BundleBuilder(
                     StateProjectionCompiler.ViewerInput(
                         input = state,
                         intent = frame.intent,
-                        actions = cut.actions.takeIf { viewer.role == ProjectionViewerRole.Player },
+                        actions = cut.actions.takeIf { viewer.role == ProjectionViewerRole.Player && viewer.seatId.value == seatId },
                         decisionPending = false,
                         role = viewer.role,
                     )
@@ -1681,7 +1688,7 @@ class BundleBuilder(
         routes: List<ViewerRoute>,
     ): PreparedViewerCut<SettledPromptMaterialization> {
         requireChooserPrompted(routes)
-        val pendingSubmittedTargets = bridge.viewerProjectionCursor().pendingSubmittedTargets
+        val pendingSubmittedTargets = bridge.viewerProjectionCursor(SeatId(seatId)).pendingSubmittedTargets
         val supplements =
             buildList {
                 pendingSubmittedTargets?.let {
@@ -1698,7 +1705,7 @@ class BundleBuilder(
                 routes,
                 intentForViewer = { viewer ->
                     ViewerProjectionIntent.of(
-                        supplements,
+                        supplements.filterNot { it is ProjectionSupplement.SubmitPendingTargets && !isChooser(viewer) },
                         privateCardPrompt =
                             if (isChooser(viewer)) {
                                 PrivateCardPromptProjection.of(window.libraryCardIds + window.handCardIds, null)
@@ -2321,6 +2328,12 @@ class BundleBuilder(
                     }
                 routes.map { route ->
                     val (viewer, builder) = route
+                    val previousGsId =
+                        priorProjection.viewerCursors[viewer.seatId]
+                            ?.fullState
+                            ?.gameStateId
+                            ?.takeIf { bridge.humanVsHuman }
+                            ?: ids.previousGsId
                     ViewerBatches(
                         viewer.seatId,
                         listOf(
@@ -2328,7 +2341,7 @@ class BundleBuilder(
                                 .buildGameOverBundle(
                                     result,
                                     winningTeam,
-                                    ids,
+                                    ids.copy(previousGsId = previousGsId),
                                     snapshot,
                                     reason,
                                     losingPlayerSeatId,

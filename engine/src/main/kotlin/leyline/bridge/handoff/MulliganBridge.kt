@@ -59,6 +59,9 @@ class MulliganBridge(
     val redrawCount: Int
         get() = synchronized(this) { redrawCountValue }
 
+    /** Engine-thread publication hook, invoked after installing each exact prompt. */
+    var onPrompt: ((PendingPrompt) -> Unit)? = null
+
     /** Monotonic counter — increments each time a keep/tuck prompt is posted. */
     val promptSequence: Int
         get() = synchronized(this) { promptSequenceValue }
@@ -120,6 +123,7 @@ class MulliganBridge(
         }
         log.info("MulliganBridge: awaiting keep/mull for player {} (mulls={})", playerId, mulliganCount)
         return try {
+            onPrompt?.invoke(checkNotNull(pendingPrompt()))
             future.get()
         } finally {
             synchronized(this) {
@@ -160,6 +164,7 @@ class MulliganBridge(
         }
         log.info("MulliganBridge: awaiting tuck {} cards for player {}", count, playerId)
         return try {
+            onPrompt?.invoke(checkNotNull(pendingPrompt()))
             future.get()
         } finally {
             synchronized(this) {

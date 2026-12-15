@@ -1459,7 +1459,7 @@ class TargetingCoordinator(
             -> false
         }
 
-    private fun Player.ownerSeat(): SeatId = if (originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat
+    private fun Player.ownerSeat(): SeatId = seating.seatOf(id, originalLobbyPlayer is LobbyPlayerAi)
 
     private fun Card.ownerSeat(): SeatId = owner.ownerSeat()
 

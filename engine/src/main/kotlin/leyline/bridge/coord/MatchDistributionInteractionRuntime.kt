@@ -6,6 +6,7 @@ import leyline.bridge.handoff.DistributionInteractionTimeoutException
 import leyline.bridge.handoff.DistributionTargetRef
 import leyline.bridge.handoff.DistributionWindowValue
 import leyline.bridge.handoff.PublishedDistributionInteraction
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -16,6 +17,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchDistributionInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : DistributionInteractionRuntime {
     private data class Window(
         val published: PublishedDistributionInteraction,
@@ -77,7 +79,7 @@ internal class MatchDistributionInteractionRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             initial,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)

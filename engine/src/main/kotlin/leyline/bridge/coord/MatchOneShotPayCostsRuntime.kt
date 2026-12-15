@@ -17,6 +17,7 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.PublishedOneShotPayCostsInteraction
 import leyline.bridge.handoff.firstFitGatherCounters
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -28,6 +29,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchOneShotPayCostsRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : OneShotPayCostsRuntime {
     private data class SelectWindow(
         val published: PublishedOneShotPayCostsInteraction,
@@ -174,12 +176,12 @@ internal class MatchOneShotPayCostsRuntime(
             duplicateMessage = DUPLICATE_MESSAGE,
             prepare = { interactionId, _, game, planner ->
                 val resolved = game ?: owner.fail(IllegalStateException("Game unavailable"))
-                val routes = owner.viewerRoutes()
+                val routes = owner.viewerRoutes(runtimeSeat)
                 val playerRoute = routes.single { it.viewer.role == leyline.game.state.ProjectionViewerRole.Player }
                 val window = OneShotPayCostsWindow.Select(initial.value)
                 val diagnostic = PromptMaterializationDiagnostic(interactionId, window)
                 if (initial.value.kind == PayCostsRouteKind.CollectEvidence) {
-                    owner.bridge.promptBridge(owner.humanSeat).journal.record(
+                    owner.bridge.promptBridge(runtimeSeat).journal.record(
                         PromptSideEffect.CollectEvidenceCost(
                             checkNotNull(initial.value.sourceForgeCardId),
                             checkNotNull(initial.value.minimumWeight),
@@ -235,7 +237,7 @@ internal class MatchOneShotPayCostsRuntime(
             duplicateMessage = DUPLICATE_MESSAGE,
             prepare = { interactionId, _, game, planner ->
                 val resolved = game ?: owner.fail(IllegalStateException("Game unavailable"))
-                val routes = owner.viewerRoutes()
+                val routes = owner.viewerRoutes(runtimeSeat)
                 val playerRoute = routes.single { it.viewer.role == leyline.game.state.ProjectionViewerRole.Player }
                 val value = initial.value
                 val window = OneShotPayCostsWindow.GatherCounters(value)

@@ -228,9 +228,10 @@ class PlayerController(
     private val onCompanionToHand: ((SpellAbility) -> Unit)? = null,
     val smartPhaseSkip: Boolean = true,
     private val interactionRuntime: BlockingInteractionRuntime,
-    private val viewerSeatId: SeatId = if (player.lobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat,
+    private val viewerSeatId: SeatId = seating.seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi),
     private val affordabilityDiagnostics: AffordabilityDiagnostics? = null,
     private val onManaPaymentFailed: (() -> Unit)? = null,
+    private val startingPlayer: (() -> Player)? = null,
 ) : PlayerControllerHuman(game, player, lobbyPlayer),
     OwnerContext {
     /** Optional, numeric and damage prompts have a deadline only when the seat has a prompt failsafe. */
@@ -327,13 +328,13 @@ class PlayerController(
                     activeStackTargetingAbility?.let(targetingCoordinator::effectiveTargetPromptId)
                 },
                 playerSeatOf = { target ->
-                    if (target.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat.value else seating.humanSeat.value
+                    seating.seatOf(target.id, target.originalLobbyPlayer is LobbyPlayerAi).value
                 },
                 playerViewSeatOf = { target ->
                     game.players
                         .firstOrNull { it.id == target.id }
                         ?.let {
-                            if (it.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat.value else seating.humanSeat.value
+                            seating.seatOf(it.id, it.originalLobbyPlayer is LobbyPlayerAi).value
                         }
                 },
                 stackTargetCandidate = ::listTargetCandidate,
@@ -518,7 +519,7 @@ class PlayerController(
                     ?.takeIf { it.zone == setOf(ZoneType.Library) }
                     ?.owner
                     ?.let { view -> game.players.firstOrNull { it.id == view.id } }
-                    ?.let { owner -> if (owner.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat },
+                    ?.let { owner -> seating.seatOf(owner.id, owner.originalLobbyPlayer is LobbyPlayerAi) },
         )
     }
 
@@ -636,7 +637,7 @@ class PlayerController(
         }
     }
 
-    private fun playerSeat(): SeatId = if (player.originalLobbyPlayer is LobbyPlayerAi) seating.familiarSeat else seating.humanSeat
+    private fun playerSeat(): SeatId = seating.seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi)
 
     /** Replaces PCHuman's desktop InputConfirm for each life-bidding round. */
     override fun confirmBidAction(
@@ -909,7 +910,7 @@ class PlayerController(
             promptInstanceId = promptInstanceId,
             originZone = origin.commanderZone(),
             destinationZone = destination.commanderZone(),
-            ownerSeatId = seating.humanSeat.value,
+            ownerSeatId = seating.seatOf(card.owner.id, card.owner.lobbyPlayer is LobbyPlayerAi).value,
             transferCategory = commanderTransferCategory(origin, destination),
         )
     }
@@ -2069,10 +2070,8 @@ class PlayerController(
     }
 
     override fun chooseStartingPlayer(isFirstGame: Boolean): Player {
-        // Engine determines starting player via coin flip in GameAction.startGame().
-        // This is only called in specific variants; auto-choose self.
-        log.debug("chooseStartingPlayer: auto-choose self")
-        return player
+        // Forge calls this during startup, before it draws opening hands.
+        return startingPlayer?.invoke() ?: player
     }
 
     // ═══════════════════════════════════════════════════════════════════
