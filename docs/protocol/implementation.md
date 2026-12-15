@@ -1082,6 +1082,9 @@ grouped by family, then by entity.
     path (alternative costs, other faces, doors, other zones), for the cost
     of the ability the action submits; a free cast carries none;
     execution plans again with Forge and does not read the echoed solution.
+    Forge counts the pending activation when quoting discounts limited by
+    activations this turn. An unaffordable non-mana activation appears in
+    `inactiveActions` with its adjusted cost.
     The payment can still differ after hand taps or floated mana, after a
     cost change (targets, X, optional or additional costs), or when the
     player chooses a payment-time reduction (convoke, improvise, delve,
@@ -1098,7 +1101,7 @@ grouped by family, then by entity.
     families, Leyline rolls the action back, sends `IllegalRequest` reason
     `UnpayableCost` echoing the `PerformActionResp` that chose the action to
     the acting seat, and publishes the same action window again.
-  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `MatchCutCoordinator.publishUnpayableCost`
+  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `ActionManaCosts`, `MatchCutCoordinator.publishUnpayableCost`
 - **`partial`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
