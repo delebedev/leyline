@@ -1386,6 +1386,11 @@ class PlayerController(
         }
     }
 
+    /**
+     * Forge's inherited combat payment can attempt autopayment and activate a mana source before
+     * discovering that the cost cannot be paid. On the engine thread, keep the inherited payment
+     * flow and let [CostPaymentCoordinator] check the adjusted mana cost before that attempt.
+     */
     override fun payCombatCost(
         c: Card,
         cost: Cost,
