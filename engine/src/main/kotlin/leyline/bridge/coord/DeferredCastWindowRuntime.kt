@@ -8,6 +8,7 @@ import leyline.game.bundle.LogicalSequencePlanner
 import leyline.game.state.ProjectionState
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 internal data class DeferredCastOptionResponse(
@@ -83,12 +84,12 @@ internal class DeferredCastWindowRuntime(
 
     private sealed interface Prompt {
         val actionClaim: MatchActionWindowRuntime.ActionClaim
-        val promptGameStateId: Int
+        var request: GREToClientMessage
         var adopted: Boolean
 
         data class Optional(
             override val actionClaim: MatchActionWindowRuntime.ActionClaim,
-            override val promptGameStateId: Int,
+            override var request: GREToClientMessage,
             val costCtoIds: List<Int>,
             val additionalCostGrpIdsByCtoId: Map<Int, Int>,
             val keywordCostsByCtoId: Map<Int, String>,
@@ -97,7 +98,7 @@ internal class DeferredCastWindowRuntime(
 
         data class HybridManaType(
             override val actionClaim: MatchActionWindowRuntime.ActionClaim,
-            override val promptGameStateId: Int,
+            override var request: GREToClientMessage,
             val ctoIds: List<Int>,
             val plan: DeferredCastCostPlan.HybridManaPlan,
             val optionalSelected: Boolean,
@@ -107,7 +108,7 @@ internal class DeferredCastWindowRuntime(
 
         data class AlternateCostChoice(
             override val actionClaim: MatchActionWindowRuntime.ActionClaim,
-            override val promptGameStateId: Int,
+            override var request: GREToClientMessage,
             val choicesByCtoId: Map<Int, DeferredCastCostPlan.AlternateCostChoice>,
             override var adopted: Boolean = false,
         ) : Prompt
@@ -190,7 +191,19 @@ internal class DeferredCastWindowRuntime(
             pending.actionClaim.deferredCostPlan
         }
 
-    fun hasPrompt(): Boolean = synchronized(owner.feedLock) { prompt != null }
+    fun hasPrompt(seatId: SeatId? = null): Boolean =
+        synchronized(owner.feedLock) {
+            prompt?.let { seatId == null || actions.seatFor(it.actionClaim.actionId) == seatId } == true
+        }
+
+    fun reconnectHorizonLocked(seatId: SeatId): PromptReconnectHorizon? {
+        val pending = prompt?.takeUnless { it.adopted } ?: return null
+        if (actions.seatFor(pending.actionClaim.actionId) != seatId) return null
+        return PromptReconnectHorizon(PromptTerminalPriority.DeferredCast, pending.request) { request, _ ->
+            check(prompt === pending && !pending.adopted) { "Deferred cast prompt changed during reconnect" }
+            pending.request = request
+        }
+    }
 
     fun discard() =
         synchronized(owner.feedLock) {
@@ -219,7 +232,7 @@ internal class DeferredCastWindowRuntime(
                 prompt ?: return@synchronized DeferredCastAdmission.Rejected(
                     DeferredCastRejection.Stale,
                 )
-            if (response.gameStateId != pending.promptGameStateId) {
+            if (response.gameStateId != pending.request.gameStateId) {
                 return@synchronized DeferredCastAdmission.Rejected(
                     DeferredCastRejection.Stale,
                 )
@@ -252,7 +265,7 @@ internal class DeferredCastWindowRuntime(
     fun cancel(promptGameStateId: Int): Boolean =
         synchronized(owner.feedLock) {
             val pending = prompt ?: return@synchronized false
-            if (pending.promptGameStateId != promptGameStateId || !actions.isDeferredClaim(pending.actionClaim)) {
+            if (pending.request.gameStateId != promptGameStateId || !actions.isDeferredClaim(pending.actionClaim)) {
                 return@synchronized false
             }
             val claim = pending.actionClaim
@@ -385,7 +398,7 @@ internal class DeferredCastWindowRuntime(
 
     private fun optionalPrompt(
         claim: MatchActionWindowRuntime.ActionClaim,
-        promptGameStateId: Int,
+        request: GREToClientMessage,
         ctoIds: List<Int>,
     ): Prompt.Optional {
         val entries =
@@ -396,7 +409,7 @@ internal class DeferredCastWindowRuntime(
         check(entries.size == ctoIds.size) { "Deferred optional-cost catalog no longer matches the action plan" }
         return Prompt.Optional(
             claim,
-            promptGameStateId,
+            request,
             ctoIds.toList(),
             entries
                 .mapIndexedNotNull { index, entry ->
@@ -414,7 +427,7 @@ internal class DeferredCastWindowRuntime(
             validate(publication)
             val seatId = actions.seatFor(publication.claim.actionId)
             owner.registerViewer(seatId)
-            val routes = owner.viewerRoutes()
+            val routes = owner.viewerRoutes(seatId)
             val prior = owner.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
             prepareAndInstallLocked(routes, publication, prior, planner)
@@ -437,7 +450,7 @@ internal class DeferredCastWindowRuntime(
             validate(publication)
             val seatId = actions.seatFor(pending.actionClaim.actionId)
             owner.registerViewer(seatId)
-            val routes = owner.viewerRoutes()
+            val routes = owner.viewerRoutes(seatId)
             val prior = owner.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
             prepareAndInstallLocked(routes, publication, prior, planner)
@@ -483,26 +496,26 @@ internal class DeferredCastWindowRuntime(
     ) {
         val prepared = materialize(routes, publication.request, planner)
         val player = prepared.player
-        val gameStateId = checkNotNull(player.bundle.actionGameStateId)
+        val request = player.bundle.messages.single { it.hasCastingTimeOptionsReq() }
         val nextPrompt =
             when (publication) {
                 is Publication.Hybrid ->
                     Prompt.HybridManaType(
                         publication.claim,
-                        gameStateId,
+                        request,
                         publication.ctoIds.toList(),
                         publication.plan,
                         publication.optionalSelected,
                         publication.reasked,
                     )
-                is Publication.Optional -> optionalPrompt(publication.claim, gameStateId, publication.ctoIds)
+                is Publication.Optional -> optionalPrompt(publication.claim, request, publication.ctoIds)
                 is Publication.Alternate -> {
                     val choices =
                         publication.claim.deferredCostPlan
                             ?.alternate
                             ?.choices
                             .orEmpty()
-                    Prompt.AlternateCostChoice(publication.claim, gameStateId, publication.ctoIds.zip(choices).toMap())
+                    Prompt.AlternateCostChoice(publication.claim, request, publication.ctoIds.zip(choices).toMap())
                 }
             }
         install(prepared, nextPrompt, publication, prior, planner)
@@ -536,7 +549,7 @@ internal class DeferredCastWindowRuntime(
                 outputs = prepared.viewers.map { PreparedViewerOutput(it.seatId, it.batches) },
                 projection = prepared.transition,
                 closesPlaybackFrame = prepared.closesPlaybackFrame,
-                playbackOwnerSeatId = owner.humanSeat.takeIf { prepared.closesPlaybackFrame },
+                playbackOwnerSeatId = actions.seatFor(publication.claim.actionId).takeIf { prepared.closesPlaybackFrame },
             ),
             CutInstallHooks(beforeInstall = beforeInstall),
             onInstalled = {

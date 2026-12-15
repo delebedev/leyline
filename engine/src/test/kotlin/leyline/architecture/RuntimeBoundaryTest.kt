@@ -117,7 +117,7 @@ class RuntimeBoundaryTest :
                         "prepared.transition,prepared.closesPlaybackFrame)",
                     "MatchBlockingInteractionRuntime.kt:${preparedBundleCall.dropLast(1)},)",
                     "MatchBlockingInteractionRuntime.kt:${preparedBundleCall.dropLast(1)},)",
-                    "MatchLifecycleRuntime.kt:PreparedCut.prepare(prior,planner,messages," +
+                    "MatchReconnectRuntime.kt:PreparedCut.prepare(prior,planner,messages," +
                         "transition,closesPlaybackFrame=false)",
                     "MatchLifecycleRuntime.kt:PreparedCut.prepare(prior,planner,messages," +
                         "full.transition,closesPlaybackFrame=false)",

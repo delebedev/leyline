@@ -65,4 +65,5 @@ internal enum class PromptTerminalPriority {
     RevealChoice,
     Blocking,
     Targeting,
+    DeferredCast,
 }

@@ -31,9 +31,12 @@ class NumericInputHandler(
      * (proto3 default-omission ships `0` as an empty body).
      */
     fun onNumericInputResp(greMsg: ClientToGREMessage): Boolean {
-        val bridge = ctx.bridge
+        val runtime =
+            ctx.bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .blocking
         val pending =
-            bridge.cutCoordinator.currentBlockingInteraction()?.takeIf { it.interaction is BlockingInteraction.Numeric } ?: run {
+            runtime.current()?.takeIf { it.interaction is BlockingInteraction.Numeric } ?: run {
                 log.warn("NumericInputHandler: no pending prompt for NumericInputResp")
                 return false
             }
@@ -47,7 +50,6 @@ class NumericInputHandler(
             prompt.sourceId ?: "unknown",
         )
 
-        if (!bridge.cutCoordinator.submitNumericAnswer(pending.interactionId, greMsg.gameStateId, value)) return false
-        return true
+        return runtime.submitNumeric(pending.interactionId, greMsg.gameStateId, value)
     }
 }

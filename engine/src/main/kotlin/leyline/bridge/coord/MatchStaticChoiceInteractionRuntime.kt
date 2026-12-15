@@ -9,6 +9,7 @@ import leyline.bridge.handoff.StaticChoiceInteractionRuntime
 import leyline.bridge.handoff.StaticChoiceInteractionTimeoutException
 import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.StaticChoiceWindowValue
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -21,6 +22,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchStaticChoiceInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : StaticChoiceInteractionRuntime {
     private data class Window(
         val published: PublishedStaticChoiceInteraction,
@@ -68,7 +70,7 @@ internal class MatchStaticChoiceInteractionRuntime(
             } catch (ex: Exception) {
                 owner.fail(ex)
             }
-        return owner.feed(owner.humanSeat).builder.staticChoiceShownOptions(initial)
+        return owner.feed(runtimeSeat).builder.staticChoiceShownOptions(initial)
     }
 
     fun current(): PublishedStaticChoiceInteraction? = slot.current()?.published
@@ -108,7 +110,7 @@ internal class MatchStaticChoiceInteractionRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             initial,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)
@@ -149,12 +151,12 @@ internal class MatchStaticChoiceInteractionRuntime(
         // A type offered by label records its enum value; a type without one records nothing.
         selectedValues.mapNotNull { pending.value.options[pending.optionByValue.getValue(it)].protocolValue }.forEach { value ->
             owner.bridge
-                .seat(owner.humanSeat)
+                .seat(runtimeSeat)
                 .prompt.journal
                 .record(
                     PromptSideEffect.ChoiceResult(
                         sourceForgeCardId = source,
-                        chooserSeatId = owner.humanSeat,
+                        chooserSeatId = runtimeSeat,
                         choiceValue = value,
                         choiceDomain = domain.number,
                         sentiment = 2,

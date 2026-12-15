@@ -77,6 +77,18 @@ class Match(
         }
     }
 
+    fun startHumanVsHuman(
+        seed: Long? = null,
+        deck1: DeckSource,
+        deck2: DeckSource,
+        variant: String? = null,
+    ) {
+        startOwned {
+            bridge.startHumanVsHuman(seed, deck1, deck2, variant)
+            markStarted()
+        }
+    }
+
     @Synchronized
     fun startAiVsAi(
         seed: Long? = null,

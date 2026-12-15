@@ -3,18 +3,13 @@ package leyline.bridge.coord
 import leyline.bridge.handoff.MulliganBridge
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.types.SeatId
-import leyline.game.bundle.GsmBuilder
-import leyline.game.bundle.GsmFrame
 import leyline.game.bundle.LifecycleMessageMaterializer
 import leyline.game.bundle.LogicalSequencePlanner
-import leyline.game.mapping.ZoneIds
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
-import wotc.mtgo.gre.external.messaging.Messages.GameStateType
-import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 
 internal data class MulliganRedrawFacts(
@@ -32,6 +27,7 @@ internal class MatchLifecycleRuntime(
         val outputs: List<PreparedViewerOutput>,
     )
 
+    private val reconnect = MatchReconnectRuntime(owner)
     private var initialPublication: InitialPublication? = null
 
     fun hasInitialPublication(): Boolean = synchronized(owner.feedLock) { initialPublication != null }
@@ -73,6 +69,45 @@ internal class MatchLifecycleRuntime(
         val zoneCount: Int,
     )
 
+    private val humanMulliganCounts = mutableMapOf<SeatId, Int>()
+    private val humanMulliganSequences = mutableMapOf<SeatId, Int>()
+
+    fun publishHumanMulliganPrompt(
+        seatId: SeatId,
+        prompt: MulliganBridge.PendingPrompt,
+    ): Int =
+        withPlan(seatId) { prior, planner, gameStateId ->
+            val previousCount = humanMulliganCounts[seatId] ?: 0
+            val redrawCount = owner.bridge.mulliganBridge(seatId).redrawCount
+            val prepared =
+                prepare {
+                    LifecycleMessageMaterializer.humanMulliganPrompt(
+                        owner.bridge,
+                        owner.registeredViewers(),
+                        seatId,
+                        prompt,
+                        redraw = redrawCount > previousCount,
+                        gameStateId = gameStateId,
+                        planner = planner,
+                    )
+                }
+            owner.cutInstaller.install(
+                PreparedCut.prepareForViewers(
+                    prior,
+                    planner,
+                    prepared.viewers.map { (seat, messages) -> PreparedViewerOutput(seat, listOf(messages)) },
+                    prepared.transition,
+                    closesPlaybackFrame = false,
+                ),
+                onInstalled = {
+                    humanMulliganCounts[seatId] = redrawCount
+                    humanMulliganSequences[seatId] = prompt.sequence
+                },
+                onFailure = owner::fail,
+            )
+            gameStateId
+        }
+
     fun publishInitial(
         seatId: SeatId,
         includeStartingPlayerPrompt: Boolean,
@@ -80,19 +115,37 @@ internal class MatchLifecycleRuntime(
         owner.requireViewer(seatId)
         return synchronized(owner.feedLock) {
             initialPublication?.let { publication ->
-                val horizon = owner.actions.reconnectHorizon(seatId)
+                val isTerminal = owner.gameOver.committed() != null
+                val horizon = if (isTerminal) null else owner.actions.reconnectHorizon(seatId)
                 val mulliganPrompt =
                     seatId
-                        .takeIf { it == owner.humanSeat }
-                        ?.takeIf { currentKeepRequest != null }
+                        .takeUnless { isTerminal }
+                        ?.takeIf { owner.bridge.humanVsHuman || (it == owner.humanSeat && currentKeepRequest != null) }
                         ?.let { owner.bridge.mulliganBridge(it).pendingPrompt() }
+                        ?.takeUnless { owner.bridge.humanVsHuman && it.sequence != humanMulliganSequences[seatId] }
                 val hasProgressed =
                     owner.bridge
                         .projectionStateSnapshot()
                         .sequence.committedOutputOrdinal > publication.outputOrdinal
-                val promptPending = owner.prompts.reconnectHorizonLocked(seatId) != null
+                val promptPending = reconnect.pendingPrompt(seatId) != null
                 if (horizon != null || mulliganPrompt != null || promptPending || hasProgressed) {
-                    return@synchronized publishReconnect(seatId, publication, horizon, mulliganPrompt)
+                    val initialConnectResponse =
+                        publication.outputs
+                            .single { it.seatId == seatId }
+                            .batches
+                            .flatten()
+                            .singleOrNull { it.hasConnectResp() }
+                    return@synchronized reconnect.publish(
+                        seatId,
+                        initialConnectResponse,
+                        horizon,
+                        mulliganPrompt,
+                        currentKeepRequest,
+                        currentMulliganBatch,
+                    ) { messages ->
+                        currentMulliganBatch = messages
+                        messages.singleOrNull { it.hasMulliganReq() }?.let { currentKeepRequest = it }
+                    }
                 }
                 val viewerIndex = publication.outputs.indexOfFirst { it.seatId == seatId }
                 check(viewerIndex >= 0) { "Initial output is unavailable for viewer $seatId" }
@@ -150,133 +203,6 @@ internal class MatchLifecycleRuntime(
             gameStateId
         }
     }
-
-    private fun currentConnectResponse(
-        message: GREToClientMessage,
-        msgId: Int,
-    ): GREToClientMessage =
-        message
-            .toBuilder()
-            .setMsgId(msgId)
-            .setConnectResp(message.connectResp.toBuilder().setSettings(owner.bridge.priorityPolicy.currentSettings()))
-            .build()
-
-    private fun publishReconnect(
-        seatId: SeatId,
-        initial: InitialPublication,
-        actionHorizon: MatchActionWindowRuntime.ReconnectHorizon?,
-        mulliganPrompt: MulliganBridge.PendingPrompt?,
-    ): Int {
-        owner.ensureOpen()
-        val prior = owner.bridge.projectionStateSnapshot()
-        val planner = LogicalSequencePlanner(prior.sequence)
-        val gameStateId = planner.nextGsId()
-        val feed = owner.feed(seatId)
-        val priorCursor = checkNotNull(prior.viewerCursors[seatId]) { "Reconnect cursor is unavailable for $seatId" }
-        val snapshot = checkNotNull(priorCursor.previousSnapshot) { "Reconnect snapshot is unavailable for $seatId" }
-        val retainedFull = checkNotNull(priorCursor.fullState) { "Reconnect state is unavailable for $seatId" }
-        val rebasedSnapshot = snapshot.withGameStateId(gameStateId)
-        val rebasedFull =
-            retainedFull
-                .toBuilder()
-                .setType(GameStateType.Full)
-                .setGameStateId(gameStateId)
-                .clearPrevGameStateId()
-                .clearAnnotations()
-                .clearActions()
-                .clearDiffDeletedInstanceIds()
-                .setPendingMessageCount(0)
-                .setUpdate(GameStateUpdate.SendAndRecord)
-                .build()
-        val handInstanceIds =
-            rebasedFull.zonesList
-                .firstOrNull { it.zoneId == ZoneIds.handOf(seatId.value) }
-                ?.objectInstanceIdsList
-                .orEmpty()
-        // A pending prompt is the innermost decision: the action window that led to it is no longer open.
-        val prompt = owner.prompts.reconnectHorizonLocked(seatId).takeIf { mulliganPrompt == null }
-        val horizon = actionHorizon.takeIf { prompt == null }
-        val horizonMessage =
-            mulliganPrompt?.let {
-                LifecycleMessageMaterializer.mulliganRequest(
-                    bridge = owner.bridge,
-                    msgId = planner.currentMsgId(),
-                    gameStateId = gameStateId,
-                    seatId = seatId,
-                    prompt = it,
-                    handInstanceIds = handInstanceIds,
-                    keepRequest = currentKeepRequest,
-                )
-            } ?: prompt?.request ?: horizon?.decisionMessage
-        val gsm =
-            horizonMessage?.takeIf { it.hasActionsAvailableReq() }?.let {
-                GsmBuilder.embedActions(rebasedFull, it.actionsAvailableReq, GsmFrame.from(rebasedSnapshot), seatId.value)
-            } ?: rebasedFull.toBuilder().setPendingMessageCount(if (horizonMessage == null) 0 else 1).build()
-        val editor = prior.editor()
-        editor.viewerCursors[seatId] = priorCursor.copy(previousSnapshot = rebasedSnapshot, fullState = rebasedFull)
-        val transition = ProjectionTransition(prior.revision, editor.freeze())
-        val initialMessages =
-            initial.outputs
-                .single { it.seatId == seatId }
-                .batches
-                .flatten()
-        val messages =
-            buildList {
-                initialMessages
-                    .singleOrNull { it.hasConnectResp() }
-                    ?.let { add(currentConnectResponse(it, planner.nextMsgId())) }
-                add(
-                    GREToClientMessage
-                        .newBuilder()
-                        .setType(GREMessageType.GameStateMessage_695e)
-                        .setMsgId(planner.nextMsgId())
-                        .setGameStateId(gameStateId)
-                        .addSystemSeatIds(seatId.value)
-                        .setGameStateMessage(gsm)
-                        .build(),
-                )
-                horizonMessage?.let {
-                    add(
-                        it
-                            .toBuilder()
-                            .setMsgId(planner.nextMsgId())
-                            .setGameStateId(gameStateId)
-                            .build(),
-                    )
-                }
-            }
-        owner.cutInstaller.install(
-            feed,
-            PreparedCut.prepare(prior, planner, messages, transition, closesPlaybackFrame = false),
-            replaces = undeliveredDecisionBatch(feed, prompt, horizon),
-            onInstalled = {
-                prompt?.let { pending -> pending.bindLocked(messages.last(), messages) }
-                horizon?.let { owner.actions.bindReconnectHorizon(it, gameStateId, messages) }
-                if (mulliganPrompt != null) {
-                    currentMulliganBatch = messages
-                    messages.singleOrNull { it.hasMulliganReq() }?.let { currentKeepRequest = it }
-                }
-            },
-            onFailure = owner::fail,
-        )
-        return gameStateId
-    }
-
-    /** The still-queued batch carrying the decision a reconnect re-sends, retired in favour of the re-sent copy. */
-    private fun undeliveredDecisionBatch(
-        feed: MatchCutCoordinator.ViewerFeed,
-        prompt: PromptReconnectHorizon?,
-        horizon: MatchActionWindowRuntime.ReconnectHorizon?,
-    ): List<GREToClientMessage> =
-        prompt
-            ?.let { pending -> feed.queue.firstOrNull { batch -> batch.messages.any { it.msgId == pending.request.msgId } } }
-            ?.messages
-            ?: horizon
-                ?.publishedBatch
-                ?.takeIf { batch -> feed.queue.any { it.messages === batch } }
-            ?: currentMulliganBatch
-                ?.takeIf { batch -> feed.queue.any { it.messages === batch } }
-                .orEmpty()
 
     /** Claim the automatic Familiar startup transition once both match seats are connected. */
     fun claimFamiliarStartup(): Boolean =

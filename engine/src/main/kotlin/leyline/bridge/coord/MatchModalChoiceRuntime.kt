@@ -10,6 +10,7 @@ import leyline.bridge.handoff.ModalChoiceWindowValue
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.PublishedModalChoiceInteraction
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import leyline.game.bundle.LogicalSequencePlanner
@@ -24,6 +25,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchModalChoiceRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : ModalChoiceInteractionRuntime {
     private data class Window(
         val published: PublishedModalChoiceInteraction,
@@ -62,12 +64,12 @@ internal class MatchModalChoiceRuntime(
         possible: List<AbilitySub>,
         sourceCard: Card,
         sourceAbility: SpellAbility,
-    ): Boolean = ModalChoiceWindowCapture(owner).identifiesModes(possible, sourceCard, sourceAbility)
+    ): Boolean = ModalChoiceWindowCapture(owner, runtimeSeat).identifiesModes(possible, sourceCard, sourceAbility)
 
     override fun mayCancel(
         semantic: PromptSemantic,
         sourceAbility: SpellAbility,
-    ): Boolean = ModalChoiceWindowCapture(owner).mayCancel(semantic, sourceAbility)
+    ): Boolean = ModalChoiceWindowCapture(owner, runtimeSeat).mayCancel(semantic, sourceAbility)
 
     override fun awaitSelection(
         request: PromptRequest,
@@ -78,7 +80,7 @@ internal class MatchModalChoiceRuntime(
     ): ModalChoiceInteractionResult {
         val initial =
             try {
-                ModalChoiceWindowCapture(owner).capture(request, possible, sourceCard, sourceAbility)
+                ModalChoiceWindowCapture(owner, runtimeSeat).capture(request, possible, sourceCard, sourceAbility)
             } catch (ex: Exception) {
                 owner.fail(ex)
             }
@@ -138,7 +140,7 @@ internal class MatchModalChoiceRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             initial.value,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)
@@ -232,12 +234,12 @@ internal class MatchModalChoiceRuntime(
             .takeIf { (pending.value.triggered || pending.value.activationModeChoice) && chosenOptionIndices.isEmpty() }
 
     private fun queueCleanupLocked(receipt: CleanupReceipt) {
-        val feed = owner.feed(owner.humanSeat)
+        val feed = owner.feed(runtimeSeat)
         val prior = owner.bridge.projectionStateSnapshot()
         val planner = LogicalSequencePlanner(prior.sequence)
         // The stack this seat holds now, which may have gained objects since the mode request.
         val stack =
-            prior.viewerCursors[owner.humanSeat]
+            prior.viewerCursors[runtimeSeat]
                 ?.fullState
                 ?.zonesList
                 ?.firstOrNull { it.type == ZoneType.Stack }
@@ -245,7 +247,7 @@ internal class MatchModalChoiceRuntime(
                 .orEmpty()
         val cleanup =
             ModalChoiceWindowMaterializer(
-                owner.humanSeat.value,
+                runtimeSeat.value,
             ).retireUnchosen(planner, receipt.sourceInstanceId, stack)
         try {
             owner.cutInstaller.install(

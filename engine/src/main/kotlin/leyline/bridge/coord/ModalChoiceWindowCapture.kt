@@ -12,6 +12,7 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import leyline.bridge.types.copyChain
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.data.ModalAbilityInfo
@@ -20,6 +21,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 /** Engine-thread capture for one immutable modal choice window. */
 internal class ModalChoiceWindowCapture(
     private val owner: MatchCutCoordinator,
+    private val seatId: SeatId = owner.humanSeat,
 ) {
     data class Initial(
         val value: ModalChoiceWindowValue,
@@ -75,7 +77,7 @@ internal class ModalChoiceWindowCapture(
             // A triggered ability's modes are chosen as it goes on the stack and can't be declined;
             // one that may choose nothing says so with a zero minimum, not with cancel.
             !sourceAbility.isTrigger &&
-            sourceAbility.activatingPlayer == owner.bridge.getPlayer(owner.humanSeat)
+            sourceAbility.activatingPlayer == owner.bridge.getPlayer(seatId)
 
     fun capture(
         request: PromptRequest,

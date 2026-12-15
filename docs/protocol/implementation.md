@@ -116,7 +116,7 @@ activation and the emblem's own abilities.
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq`, `BundleBuilder`, `CombatHandler` | `partial` |
 | [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `CombatHandler.onDeclareBlockers` | `partial` |
 | [DistributionReq](prompts/DistributionReq.md) | `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime` | `partial` |
-| [GroupReq](prompts/GroupReq.md) | `GroupingWindowMaterializer`, `MatchGroupingInteractionRuntime`, `GsmBuilder.buildGroupReq`, `MulliganHandler.onGroupResp` | `partial` |
+| [GroupReq](prompts/GroupReq.md) | `GroupingWindowMaterializer`, `MatchGroupingInteractionRuntime`, `GsmBuilder.buildGroupReq`, `MulliganHandler.onGroupResp`, `MatchLifecycleRuntime.publishHumanMulliganPrompt` | `partial` |
 | [IntermissionReq](prompts/IntermissionReq.md) | `BundleBuilder.prepareGameOverBundle`, `MatchGameOverRuntime` | `partial` |
 | [NumericInputReq](prompts/NumericInputReq.md) | `BlockingInteractionMaterializer.numeric`, `NumericInputHandler` | `partial` |
 | [OptionalActionMessage](prompts/OptionalActionMessage.md) | `BlockingInteractionMaterializer`, `OptionalActionGate`, `MatchCutCoordinator.submitOptionalAnswer` | `partial` |
@@ -832,6 +832,16 @@ grouped by family, then by entity.
   - Owner: `CardStateDesignations`, `AnnotationBuilder.loseDesignation`
 
 ### Prompt exceptions
+
+#### Embedded two-human games
+
+- The embedded runtime directs each choice to the connected seat that owns it.
+  The other seat receives its own projected state and retains visibility of
+  its own private cards. Reconnect republishes the seat's pending decision
+  under fresh response identifiers.
+- `MatchLifecycleRuntime.publishHumanMulliganPrompt` publishes each human
+  keep, redraw and London tuck as Forge requests it. The die-roll winner
+  starts automatically. The two-human path omits `ChooseStartingPlayerReq`.
 
 #### ActionsAvailableReq
 

@@ -40,6 +40,15 @@ class MulliganHandler(
     private val matchId get() = matchIdProvider()
     private val seatId: SeatId get() = seatIdProvider()
 
+    /** Release the engine only after both independent player sessions have initial state. */
+    fun startPlayersIfReady() {
+        val bridge = registry.getMatch(matchId)?.bridge ?: return
+        if (!bridge.humanVsHuman) return
+        val bothAttached = listOf(SeatId(1), SeatId(2)).all { registry.getConnection(matchId, it)?.session is MatchSession }
+        if (!bothAttached) return
+        bridge.releaseHumanStartup()
+    }
+
     /** Progress the automatic Familiar startup once both seats have live sessions. */
     fun startFamiliarIfReady() {
         val match = registry.getMatch(matchId)
@@ -86,9 +95,17 @@ class MulliganHandler(
             log.info("Match Door GRE: ignoring MulliganResp for puzzle")
             return
         }
-        if (seatId == bridge.seating.familiarSeat) return // Familiar — no action
+        if (!bridge.isInteractiveSeat(seatId)) return // Familiar — no action
 
         val decision = greMsg.mulliganResp.decision
+        if (bridge.humanVsHuman) {
+            when (decision) {
+                MulliganOption.AcceptHand -> bridge.submitKeep(seatId)
+                MulliganOption.Mulligan -> bridge.submitMull(seatId)
+                else -> Unit
+            }
+            return
+        }
         log.info("Match Door GRE: seat {} mulligan decision={}", seatId.value, decision)
 
         when (decision) {
@@ -126,7 +143,7 @@ class MulliganHandler(
         greMsg: ClientToGREMessage,
     ) {
         val bridge = s.gameBridge
-        if (seatId != bridge.seating.humanSeat) return
+        if (!bridge.isInteractiveSeat(seatId)) return
 
         val groups = greMsg.groupResp.groupsList
         val prompt = bridge.mulliganBridge(seatId).pendingPrompt() ?: return
@@ -145,7 +162,7 @@ class MulliganHandler(
         }
         val tuckCards = tuckIds.map { eligible.getValue(it) }
         if (!bridge.submitTuck(seatId, tuckCards)) return
-        s.onMulliganKeep()
+        if (!bridge.humanVsHuman) s.onMulliganKeep()
     }
 
     /** Failed pre-game completion releases the existing match owner, outside sessionLock. */

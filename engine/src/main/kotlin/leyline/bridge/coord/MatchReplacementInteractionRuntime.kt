@@ -5,6 +5,7 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PublishedReplacementInteraction
 import leyline.bridge.handoff.ReplacementInteractionResult
 import leyline.bridge.handoff.ReplacementInteractionRuntime
+import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -16,6 +17,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect as Replacemen
 internal class MatchReplacementInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
+    private val runtimeSeat: SeatId = owner.humanSeat,
 ) : ReplacementInteractionRuntime {
     private data class Window(
         val published: PublishedReplacementInteraction,
@@ -79,7 +81,7 @@ internal class MatchReplacementInteractionRuntime(
                             game ?: owner.fail(IllegalStateException("Game unavailable")),
                             planner,
                             initial.value,
-                            owner.viewerRoutes(),
+                            owner.viewerRoutes(runtimeSeat),
                         )
                     } catch (ex: Exception) {
                         owner.failPrompt(ex, diagnostic = diagnostic)

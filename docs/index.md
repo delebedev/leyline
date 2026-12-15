@@ -91,3 +91,5 @@ All ADRs remain part of the decision history, including superseded decisions.
   and subsequent spending
 - [`0021`](decisions/0021-damage-at-object-lifetime.md) - damage identities and
   state-based transfers within one projection
+- [`0022`](decisions/0022-two-human-runtime-seats.md) - two human seats in one
+  embedded match runtime

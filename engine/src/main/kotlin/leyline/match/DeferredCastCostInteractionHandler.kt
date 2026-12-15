@@ -28,7 +28,7 @@ internal class DeferredCastCostInteractionHandler(
 
     fun onCastingTimeOptions(greMsg: ClientToGREMessage): HandlerResult {
         val deferredCast = ctx.bridge.cutCoordinator.deferredCast
-        if (!deferredCast.hasPrompt()) return HandlerResult.NotHandled
+        if (!deferredCast.hasPrompt(ctx.seatId)) return HandlerResult.NotHandled
         val resp = greMsg.castingTimeOptionsResp
         val optionResponses =
             if (resp.castingTimeOptionRespsCount > 0) {

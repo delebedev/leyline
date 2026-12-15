@@ -49,7 +49,10 @@ class TargetingHandler(
 
     /** Real targets and entity-cost choices share the same two-phase request owner. */
     internal fun onTargetResponse(message: ClientToGREMessage): HandlerResult {
-        val targeting = ctx.bridge.cutCoordinator.targeting
+        val targeting =
+            ctx.bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .targeting
         val id = targeting.current()?.interactionId ?: return HandlerResult.NotHandled
         val command =
             when (message.type) {
@@ -104,11 +107,15 @@ class TargetingHandler(
      */
     internal fun onCancelAction(greMsg: ClientToGREMessage): HandlerResult {
         val bridge = ctx.bridge
-        if (bridge.cutCoordinator.deferredCast.hasPrompt()) {
+        if (bridge.cutCoordinator.deferredCast.hasPrompt(ctx.seatId)) {
             return cancelDeferredCast(greMsg.gameStateId)
         }
 
-        if (bridge.cutCoordinator.targeting.current() != null) {
+        if (bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .targeting
+                .current() != null
+        ) {
             val result = onTargetResponse(greMsg)
             return if (result == HandlerResult.NotHandled) HandlerResult.Waiting else result
         }
@@ -140,7 +147,12 @@ class TargetingHandler(
             } catch (ex: Exception) {
                 bridge.cutCoordinator.failDelivery(ex)
             }
-            check(bridge.cutCoordinator.targeting.acknowledgeDelivery(receipt.interactionId, deliveryToken)) {
+            check(
+                bridge.cutCoordinator
+                    .promptRuntimes(ctx.seatId)
+                    .targeting
+                    .acknowledgeDelivery(receipt.interactionId, deliveryToken),
+            ) {
                 "Targeting delivery acknowledgement was stale"
             }
         }

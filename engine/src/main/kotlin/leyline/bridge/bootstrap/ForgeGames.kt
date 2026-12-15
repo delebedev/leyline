@@ -143,6 +143,27 @@ object ForgeGames {
         return game
     }
 
+    fun createHumanVsHumanGame(
+        deck1: Deck,
+        deck2: Deck,
+        variant: String?,
+    ): Game {
+        ForgeCatalog.initializeLocalization()
+        val gameType = variant?.takeIf(::isCommanderVariant)?.let(::resolveCommanderVariant) ?: GameType.Constructed
+        val rules = GameRules(gameType)
+        if (gameType != GameType.Constructed) rules.addAppliedVariant(gameType)
+        if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
+        val players =
+            listOf(deck1, deck2).mapIndexed { index, deck ->
+                val registration = if (gameType == GameType.Constructed) RegisteredPlayer(deck) else RegisteredPlayer.forCommander(deck)
+                if (gameType == GameType.Brawl) registration.startingLife = BRAWL_STARTING_LIFE
+                registration.setPlayer(humanLobbyPlayer("Player ${index + 1}"))
+            }
+        val game = Game(players, rules, Match(rules, players, "Forge Web"))
+        game.players.forEach { (it.controller as PlayerControllerHuman).gui = headlessGuiGame() }
+        return game
+    }
+
     /**
      * Create a constructed game (human vs AI) with decks on [RegisteredPlayer].
      *

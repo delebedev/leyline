@@ -5,6 +5,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.opponent
 import leyline.config.CostChoicePresentation
 import leyline.config.EngineSettings
 import leyline.game.PlaybackTerminalFailure
@@ -90,6 +91,34 @@ class DeferredCastWindowRuntimeTest :
                 option.selectNReq.prompt.parametersList
                     .map { it.type } shouldBe
                     listOf(ParameterType.NonLocalizedString, ParameterType.NonLocalizedString)
+            }
+        }
+
+        test("reconnecting the chooser rebinds the exact deferred cast and leaves the other seat without a request") {
+            val board = startPuzzleAtMain1(puzzle)
+            val claim = board.claimCast()
+            board.publish(claim)
+            val coordinator = board.bridge.cutCoordinator
+            val seat = board.bridge.seating.humanSeat
+            val runtime = coordinator.deferredCast
+            val (original, refreshed) =
+                synchronized(coordinator.feedLock) {
+                    runtime.reconnectHorizonLocked(seat.opponent) shouldBe null
+                    val horizon = runtime.reconnectHorizonLocked(seat).shouldNotBeNull()
+                    val old = horizon.request
+                    val next =
+                        old
+                            .toBuilder()
+                            .setGameStateId(old.gameStateId + 1)
+                            .setMsgId(old.msgId + 1)
+                            .build()
+                    horizon.bindLocked(next, listOf(next))
+                    old to next
+                }
+            assertSoftly {
+                refreshed.castingTimeOptionsReq shouldBe original.castingTimeOptionsReq
+                runtime.cancel(original.gameStateId) shouldBe false
+                runtime.cancel(refreshed.gameStateId) shouldBe true
             }
         }
 

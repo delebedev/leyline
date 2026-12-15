@@ -1,14 +1,14 @@
 package leyline.match
 
+import com.google.protobuf.InvalidProtocolBufferException
 import leyline.bridge.coord.SettledPromptAdmission
+import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.types.MulliganPhase
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.config.PuzzleDefinition
 import leyline.config.RuntimeMatchConfig
 import leyline.config.RuntimeMatchConfigRegistry
-import leyline.domain.deck.DeckCards
-import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
 import leyline.game.data.CardRepository
 import leyline.game.generator.PuzzleLibrary
@@ -46,13 +46,15 @@ class MatchConnection(
     /** MatchId-keyed runtime config for native and external in-process hosts. */
     private val runtimeMatchConfigs: RuntimeMatchConfigRegistry? = null,
     /** One-shot opponent deck name consumed only while creating a new match. */
-    private val aiDeckNameOverride: () -> String? = { null },
+    aiDeckNameOverride: () -> String? = { null },
     /** Receives the committed result after terminal output is delivered. */
     private val resultObserver: (MatchResultObservation) -> Unit = {
         coordinator?.reportMatchResult(it.won)
     },
     /** Optional setup after puzzle loading and before its runtime loop starts. */
     internal val beforePuzzleRuntimeStart: ((GameBridge) -> Unit)? = null,
+    private val boundSeat: SeatId? = null,
+    private val boundMatchId: String? = null,
 ) {
     private val log = LoggerFactory.getLogger(MatchConnection::class.java)
     private var runtimeDeliveryObserver: MatchRuntimeDeliveryObserver? = null
@@ -70,7 +72,7 @@ class MatchConnection(
      * impossible null.
      */
     @Volatile
-    private var state: MatchHandlerState = MatchHandlerState.Handshaking()
+    private var state: MatchHandlerState = freshHandshake()
 
     private val handshaking: MatchHandlerState.Handshaking?
         get() = state as? MatchHandlerState.Handshaking
@@ -118,7 +120,7 @@ class MatchConnection(
     internal val session: SessionOps?
         get() = connected?.registration?.session
 
-    private var spectatorRandomDeckPair: Pair<DeckCards, DeckCards>? = null
+    private val deckResolver = MatchDeckResolver(engineSettings, coordinator, aiDeckNameOverride)
 
     /** Mulligan flow delegate — owns mulligan state and DealHand/MulliganReq senders. */
     internal val mulliganHandler =
@@ -154,10 +156,11 @@ class MatchConnection(
             createSpectatorSession = ::createAndRegisterSpectatorSession,
             sendRoomState = ::sendRoomState,
             sendInitialBundle = ::sendInitialBundle,
-            resolveSeatDecks = { resolveSeatDecks().let { it.seat1 to it.seat2 } },
+            resolveSeatDecks = { deckResolver.resolve(resolveRuntimeMatchConfig(), isSpectatorMode()) },
             resolveGameVariant = ::resolveGameVariant,
             resolveSeed = { runtimeMatchSeed(resolveRuntimeMatchConfig(), engineSettings.seed) },
             isSpectatorMode = ::isSpectatorMode,
+            isHumanVsHuman = { boundSeat != null },
             onLocalPlayerConnected = ::onLocalPlayerConnected,
         )
 
@@ -174,7 +177,8 @@ class MatchConnection(
 
     private fun isSpectatorMode(): Boolean = isSpectatorMode(matchId)
 
-    private fun isSpectatorMode(matchId: String): Boolean = runtimeMatchConfigs?.get(matchId)?.spectatorMode ?: engineSettings.spectatorMode
+    private fun isSpectatorMode(matchId: String): Boolean =
+        boundSeat == null && (runtimeMatchConfigs?.get(matchId)?.spectatorMode ?: engineSettings.spectatorMode)
 
     fun opened() {
         log.info("Match connection opened")
@@ -221,10 +225,11 @@ class MatchConnection(
     }
 
     private fun handleMatchAuth(msg: ClientToMatchServiceMessage) {
-        val authReq = AuthenticateRequest.parseFrom(msg.payload)
+        val authReq = decode { AuthenticateRequest.parseFrom(msg.payload) } ?: return
         val hs = requireHandshaking()
         hs.clientId = authReq.clientId.ifEmpty { "leyline-player-${hs.seatId}" }
-        hs.isFamiliar = hs.clientId.endsWith("_Familiar")
+        hs.isFamiliar = boundSeat == null && hs.clientId.endsWith("_Familiar")
+        boundSeat?.let { hs.clientId = playerId(it) }
         val playerName = authReq.playerName.ifEmpty { "Player" }
         log.info("Match Door: auth familiar={}", isFamiliar)
 
@@ -243,15 +248,22 @@ class MatchConnection(
     }
 
     private fun handleMatchDoorConnect(msg: ClientToMatchServiceMessage) {
-        val connectReq = ClientToMatchDoorConnectRequest.parseFrom(msg.payload)
+        val connectReq = decode { ClientToMatchDoorConnectRequest.parseFrom(msg.payload) } ?: return
+        if (boundMatchId != null && connectReq.matchId != boundMatchId) return
+        val greMsg =
+            connectReq.clientToGreMessageBytes.takeUnless { it.isEmpty }?.let { bytes ->
+                decode { ClientToGREMessage.parseFrom(bytes) } ?: return
+            }
+        if (boundSeat != null &&
+            (greMsg?.type != ClientMessageType.ConnectReq_097b || !acceptsSeat(greMsg))
+        ) {
+            return
+        }
         val hs = requireHandshaking()
         if (connectReq.matchId.isNotEmpty()) hs.matchId = connectReq.matchId
         log.info("Match Door: connect matchId={}", hs.matchId)
-
-        if (connectReq.clientToGreMessageBytes.isEmpty) return
-
-        val greMsg = ClientToGREMessage.parseFrom(connectReq.clientToGreMessageBytes)
-        if (greMsg.systemSeatId > 0) hs.seatId = greMsg.systemSeatId
+        if (greMsg == null) return
+        if (boundSeat == null && greMsg.systemSeatId > 0) hs.seatId = greMsg.systemSeatId
         log.info("Match Door: detected seatId={}", hs.seatId)
         // Session creation deferred to the ConnectReq branch in processGREMessage:
         // MatchSession requires a non-null bridge at construction, so we wait for
@@ -318,7 +330,13 @@ class MatchConnection(
                         sink = sink,
                         registry = registry,
                         resultObserver = resultObserver,
-                    ).also { it.playerId = clientId.removeSuffix("_Familiar") }
+                    ).also {
+                        it.playerId = clientId.removeSuffix("_Familiar")
+                        if (boundSeat != null) {
+                            it.roomPlayers = roomPlayers()
+                            it.eventName = "LocalPlay"
+                        }
+                    }
                 MatchSession(
                     connection = connection,
                     gameBridge = bridge,
@@ -351,11 +369,24 @@ class MatchConnection(
             }.session as SpectatorSession
 
     private fun handleGREMessage(msg: ClientToMatchServiceMessage) {
-        val greMsg = ClientToGREMessage.parseFrom(msg.payload)
+        val greMsg = decode { ClientToGREMessage.parseFrom(msg.payload) } ?: return
         processGREMessage(greMsg)
     }
 
+    private fun acceptsSeat(message: ClientToGREMessage): Boolean =
+        boundSeat == null || message.systemSeatId == 0 || message.systemSeatId == boundSeat.value
+
+    private inline fun <T> decode(read: () -> T): T? =
+        try {
+            read()
+        } catch (error: InvalidProtocolBufferException) {
+            if (boundSeat == null) throw error
+            log.debug("Ignoring malformed GRE input for seat {}", boundSeat)
+            null
+        }
+
     private fun processGREMessage(greMsg: ClientToGREMessage) {
+        if (!acceptsSeat(greMsg)) return
         val registration = connected?.registration
         if (greMsg.type == ClientMessageType.ConnectReq_097b || registration == null) {
             processCurrentGREMessage(greMsg)
@@ -387,6 +418,17 @@ class MatchConnection(
         // where no structured lifecycle event exists.
         if (session !is MatchSession || !isGameplayResponse(greMsg.type)) {
             Tap.inboundGRE(greMsg.type, greMsg.systemSeatId, greMsg.gameStateId)
+        }
+
+        if (boundSeat != null &&
+            greMsg.type != ClientMessageType.ConnectReq_097b &&
+            registry
+                .getMatch(matchId)
+                ?.bridge
+                ?.cutCoordinator
+                ?.committedGameOverOutcome() != null
+        ) {
+            return
         }
 
         if (greMsg.type != ClientMessageType.ConnectReq_097b) {
@@ -432,7 +474,13 @@ class MatchConnection(
     ) {
         val activeSession = session ?: return
         val bridge = registry.getMatch(matchId)?.bridge ?: return
-        val failure = ResponseEnvelopeGuard.mismatchReason(greMsg, bridge.committedSequence(), bridge.responseAcceptance)
+        val lastPrompt = (activeSession as? MatchSession)?.lastPromptMessage()
+        val failure =
+            if (bridge.humanVsHuman && lastPrompt?.msgId != greMsg.respId) {
+                FailureReason.ReqRespMismatch
+            } else {
+                ResponseEnvelopeGuard.mismatchReason(greMsg, bridge.committedSequence(), bridge.responseAcceptance)
+            }
         if (failure == null) {
             block()
         } else {
@@ -486,7 +534,12 @@ class MatchConnection(
         val playerId = clientId.removeSuffix("_Familiar")
         val opponentName = "AI Opponent"
         val eventName = coordinator?.selectedEventName ?: "AIBotMatch"
-        val msg = HandshakeMessages.roomState(matchId, playerId, opponentName, eventName, true)
+        val msg =
+            if (boundSeat != null) {
+                HandshakeMessages.roomState(matchId, "LocalPlay", roomPlayers())
+            } else {
+                HandshakeMessages.roomState(matchId, playerId, opponentName, eventName, true)
+            }
         output.send(msg)
         Tap.outboundTemplate("room_state", matchId = matchId, seat = seatId)
     }
@@ -501,7 +554,21 @@ class MatchConnection(
         )
         s.deliverLifecycle(bridge)
         Tap.outboundTemplate("initial_bundle", matchId = matchId, seat = seatId)
-        if (!isSpectatorMode()) mulliganHandler.startFamiliarIfReady()
+        if (boundSeat != null) {
+            if (bridge.cutCoordinator.committedGameOverOutcome() != null ||
+                bridge
+                    .actionBridge(seat)
+                    .getPending()
+                    ?.state
+                    ?.kind == PendingActionKind.SYNC_ONLY
+            ) {
+                (s as MatchSession).deliverRuntimeHorizon()
+            }
+            armRuntimeDeliveryObserver()
+            mulliganHandler.startPlayersIfReady()
+        } else if (!isSpectatorMode()) {
+            mulliganHandler.startFamiliarIfReady()
+        }
     }
 
     private fun onLocalPlayerConnected(bridge: GameBridge) {
@@ -516,6 +583,31 @@ class MatchConnection(
         )
         sendRoomState()
         sendInitialBundle()
+    }
+
+    private fun playerId(seat: SeatId): String = "leyline-player-${seat.value}"
+
+    private fun roomPlayers() =
+        listOf(SeatId(1), SeatId(2)).map {
+            HandshakeMessages.RoomPlayer(playerId(it), "Player ${it.value}", it.value)
+        }
+
+    private fun freshHandshake() =
+        MatchHandlerState.Handshaking().also {
+            if (boundSeat != null && boundMatchId != null) {
+                it.seatId = boundSeat.value
+                it.matchId = boundMatchId
+                it.clientId = playerId(boundSeat)
+            }
+        }
+
+    /** Invalidate the delivery generation and preserve the game and seat for a fresh handshake. */
+    internal fun pauseDelivery() {
+        val prior = connected ?: return
+        stopRuntimeDeliveryObserver()
+        synchronized((prior.registration.session as MatchSession).connection.sessionLock) {
+            requireHandshaking()
+        }
     }
 
     fun disconnected() {
@@ -566,7 +658,7 @@ class MatchConnection(
         // Connection is gone — drop session/ctx by reverting to a fresh handshake state.
         stopRuntimeDeliveryObserver()
         detachedAfterTeardown = true
-        state = MatchHandlerState.Handshaking()
+        state = freshHandshake()
     }
 
     /**
@@ -603,121 +695,6 @@ class MatchConnection(
             val isFamiliar: Boolean,
             val registration: MatchRegistry.Registration,
         ) : MatchHandlerState()
-    }
-
-    private data class SeatDecks(
-        val seat1: DeckSource,
-        val seat2: DeckSource,
-    )
-
-    private fun resolveSeatDecks(): SeatDecks {
-        val randomDecks = spectatorRandomDecksIfEnabled()
-        val runtimeMatchConfig = resolveRuntimeMatchConfig()
-        val opponentDeckName = aiDeckNameOverride()
-        val seat1Deck = resolveSeat1Deck(randomDecks, runtimeMatchConfig)
-        return SeatDecks(
-            seat1 = seat1Deck,
-            seat2 = resolveSeat2Deck(randomDecks, runtimeMatchConfig, opponentDeckName, seat1Deck),
-        )
-    }
-
-    /**
-     * Resolve seat 1 deck: FD stored a deckId from 612 → look it up in player.db.
-     */
-    private fun resolveSeat1Deck(
-        randomDecks: Pair<DeckCards, DeckCards>?,
-        runtimeMatchConfig: RuntimeMatchConfig?,
-    ): DeckSource {
-        randomDecks?.first?.let {
-            log.info("Match Door: spectator seat 1 deck from random pair")
-            return DeckSource.Cards(it)
-        }
-        runtimeMatchConfig?.seat1?.let {
-            log.info("Match Door: seat 1 deck from runtime override")
-            return it
-        }
-        val deckId = coordinator?.selectedDeckId
-        if (deckId != null) {
-            val cards = coordinator.resolveDeckCards(deckId)
-            if (cards != null) {
-                log.info("Match Door: seat 1 deck from DB deckId={}", deckId)
-                return DeckSource.Cards(cards)
-            }
-            log.warn("Match Door: deckId {} not in DB", deckId)
-        }
-        // Fallback: pick first deck from DB (AI bot events don't send deckId)
-        val fallback = coordinator?.resolveFirstDeckCards()
-        if (fallback != null) {
-            log.info("Match Door: seat 1 using fallback deck (no deckId from client)")
-            return DeckSource.Cards(fallback)
-        }
-        error("No deck selected for seat 1 — select a deck in the Arena client before queuing")
-    }
-
-    /**
-     * Resolve seat 2 (AI) deck.
-     *
-     * Priority:
-     *   1. Pod-bot deck for the active event (Quick Draft → one of the 7 bots that
-     *      drafted alongside the player). Falls through if the event has no pod.
-     *   2. AI deck name from `engineSettings.aiDeck` looked up in player.db.
-     *   3. Mirror seat 1's deck.
-     */
-    private fun resolveSeat2Deck(
-        randomDecks: Pair<DeckCards, DeckCards>?,
-        runtimeMatchConfig: RuntimeMatchConfig?,
-        opponentDeckName: String?,
-        seat1Deck: DeckSource,
-    ): DeckSource {
-        randomDecks?.second?.let {
-            log.info("Match Door: spectator seat 2 deck from random pair")
-            return DeckSource.Cards(it)
-        }
-        runtimeMatchConfig?.seat2?.let {
-            log.info("Match Door: seat 2 deck from runtime override")
-            return it
-        }
-        opponentDeckName?.takeIf { it.isNotBlank() }?.let { name ->
-            val cards = coordinator?.resolveDeckCardsByName(name)
-            if (cards != null) {
-                log.info("Match Door: seat 2 deck from one-shot override name={}", name)
-                return DeckSource.Cards(cards)
-            }
-            log.warn("Match Door: one-shot AI deck '{}' not in DB, falling back", name)
-        }
-        val event = coordinator?.selectedEventName
-        if (event != null) {
-            val podCards = coordinator.resolveOpponentDeckCards(event)
-            if (podCards != null) {
-                log.info("Match Door: seat 2 deck from draft pod event={}", event)
-                return DeckSource.Cards(podCards)
-            }
-        }
-
-        val aiDeckName = engineSettings.aiDeck
-        if (aiDeckName != null && coordinator != null) {
-            val cards = coordinator.resolveDeckCardsByName(aiDeckName)
-            if (cards != null) {
-                log.info("Match Door: seat 2 deck from DB name={}", aiDeckName)
-                return DeckSource.Cards(cards)
-            }
-            log.warn("Match Door: AI deck '{}' not in DB, mirroring seat 1", aiDeckName)
-        }
-        return seat1Deck
-    }
-
-    private fun spectatorRandomDecksIfEnabled(): Pair<DeckCards, DeckCards>? {
-        if (!isSpectatorMode()) return null
-        if (!engineSettings.aiDeck.equals("random", ignoreCase = true)) return null
-        return spectatorRandomDecks()
-    }
-
-    private fun spectatorRandomDecks(): Pair<DeckCards, DeckCards>? {
-        spectatorRandomDeckPair?.let { return it }
-        val pair = coordinator?.resolveRandomDeckCardsPair()
-        spectatorRandomDeckPair = pair
-        if (pair == null) log.warn("Match Door: spectator random deck pair unavailable, falling back to selected deck")
-        return pair
     }
 
     /** A runtime launch overrides the selected event; event selection remains the client-match fallback. */

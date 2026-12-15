@@ -238,7 +238,9 @@ private class FrameLog {
  * everything, never block, pick the first legal choice elsewhere, and back out
  * of casts whose costs or targets it cannot complete.
  */
-internal class ScriptedSeat {
+internal class ScriptedSeat(
+    private val seat: Int = 1,
+) {
     private var parsed = 0
     private var latest: GREToClientMessage? = null
     private var answered = -1
@@ -250,7 +252,7 @@ internal class ScriptedSeat {
         while (parsed < frames.size) {
             val message = MatchServiceToClientMessage.parseFrom(frames[parsed++])
             for (gre in message.greToClientEvent.greToClientMessagesList) {
-                if (gre.type in PROMPTS && (gre.systemSeatIdsCount == 0 || 1 in gre.systemSeatIdsList)) latest = gre
+                if (gre.type in PROMPTS && (gre.systemSeatIdsCount == 0 || seat in gre.systemSeatIdsList)) latest = gre
             }
         }
         val prompt = latest ?: return null
@@ -259,14 +261,14 @@ internal class ScriptedSeat {
         return decide(prompt).also { lastPrompt = prompt.type }
     }
 
-    /** Addresses a ProtoDsl message to [prompt]: seat 1, its game state and message id. */
+    /** Addresses a ProtoDsl message to [prompt]: the scripted seat, its game state and message id. */
     private fun answer(
         prompt: GREToClientMessage,
         message: ClientToGREMessage,
     ): ClientToGREMessage =
         message
             .toBuilder()
-            .setSystemSeatId(1)
+            .setSystemSeatId(seat)
             .setGameStateId(prompt.gameStateId)
             .setRespId(prompt.msgId)
             .build()
@@ -303,7 +305,7 @@ internal class ScriptedSeat {
                 if (lastPrompt == GREMessageType.DeclareAttackersReq_695e) {
                     answer(prompt, submitAttackersReq())
                 } else {
-                    answer(prompt, declareAttackersResp(autoDeclare = true, autoDeclareTarget = 2))
+                    answer(prompt, declareAttackersResp(autoDeclare = true, autoDeclareTarget = 3 - seat))
                 }
             GREMessageType.DeclareBlockersReq_695e -> answer(prompt, submitBlockersReq())
             GREMessageType.SelectNreq -> answer(prompt, selectNResp(prompt.selectNReq.idsList.take(maxOf(prompt.selectNReq.minSel, 0))))

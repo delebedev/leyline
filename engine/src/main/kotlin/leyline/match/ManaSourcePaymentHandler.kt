@@ -17,7 +17,10 @@ internal class ManaSourcePaymentHandler(
 
     fun tryHandlePerformAction(greMsg: ClientToGREMessage): HandlerResult {
         val actions = greMsg.performActionResp.actionsList
-        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
+        val runtime =
+            ctx.bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .manaSourcePayments
         actions.singleOrNull()?.takeIf { it.actionType == ActionType.ActivateMana }?.let { action ->
             val pending = runtime.current() ?: return HandlerResult.NotHandled
             return deliverOrWait(
@@ -54,7 +57,10 @@ internal class ManaSourcePaymentHandler(
 
     /** The client's auto-pay: Forge pays the rest of the cost, as after Done. */
     fun tryHandleAutoTap(greMsg: ClientToGREMessage): HandlerResult {
-        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
+        val runtime =
+            ctx.bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
         return deliverOrWait(runtime.complete(pending.interactionId, greMsg.gameStateId, emptyList()), "auto-pay")
     }
@@ -72,13 +78,19 @@ internal class ManaSourcePaymentHandler(
     }
 
     fun tryHandleCancel(greMsg: ClientToGREMessage): HandlerResult {
-        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
+        val runtime =
+            ctx.bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
         return deliverOrWait(runtime.cancel(pending.interactionId, greMsg.gameStateId), "cancel")
     }
 
     fun tryHandleEffectCost(greMsg: ClientToGREMessage): HandlerResult {
-        val runtime = ctx.bridge.cutCoordinator.manaSourcePayments
+        val runtime =
+            ctx.bridge.cutCoordinator
+                .promptRuntimes(ctx.seatId)
+                .manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
         val selectedIds = greMsg.effectCostResp.costSelection.idsList
         return deliverOrWait(runtime.complete(pending.interactionId, greMsg.gameStateId, selectedIds), "EffectCost response")
@@ -93,7 +105,12 @@ internal class ManaSourcePaymentHandler(
             } catch (ex: Exception) {
                 bridge.cutCoordinator.failDelivery(ex)
             }
-            check(bridge.cutCoordinator.manaSourcePayments.acknowledgeDelivery(receipt.interactionId, token)) {
+            check(
+                bridge.cutCoordinator
+                    .promptRuntimes(ctx.seatId)
+                    .manaSourcePayments
+                    .acknowledgeDelivery(receipt.interactionId, token),
+            ) {
                 "Mana-source payment delivery acknowledgement was stale"
             }
         }

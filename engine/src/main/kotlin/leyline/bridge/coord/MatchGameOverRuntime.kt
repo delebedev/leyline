@@ -6,6 +6,7 @@ import leyline.bridge.types.opponent
 import leyline.game.annotations.AnnotationLossReason
 import leyline.game.bundle.LogicalSequencePlanner
 import leyline.game.state.ProjectionTransition
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ResultReason
 import wotc.mtgo.gre.external.messaging.Messages.ResultType
 
@@ -25,6 +26,14 @@ internal class MatchGameOverRuntime(
     internal var beforeMaterialization: (() -> Unit)? = null
     internal var beforeInstall: (() -> Unit)? = null
     private var committedOutcome: GameOverOutcome? = null
+    private var terminalReconnect = emptyMap<SeatId, TerminalReconnect>()
+
+    internal data class TerminalReconnect(
+        val finalState: GREToClientMessage,
+        val intermission: GREToClientMessage,
+    )
+
+    fun reconnectMessages(seatId: SeatId): TerminalReconnect? = synchronized(owner.feedLock) { terminalReconnect[seatId] }
 
     fun committed(): GameOverOutcome? = synchronized(owner.feedLock) { committedOutcome }
 
@@ -73,7 +82,7 @@ internal class MatchGameOverRuntime(
         synchronized(owner.feedLock) {
             owner.ensureOpen()
             committedOutcome?.let { committed ->
-                if (committed != outcome) {
+                if (committed != outcome && !owner.bridge.humanVsHuman) {
                     owner.fail(IllegalStateException("Terminal outcome is already committed"))
                 }
                 return
@@ -147,6 +156,17 @@ internal class MatchGameOverRuntime(
                 hooks = CutInstallHooks(beforeInstall = beforeInstall),
                 onInstalled = {
                     committedOutcome = outcome
+                    if (owner.bridge.humanVsHuman) {
+                        terminalReconnect =
+                            terminal.viewers.associate { viewer ->
+                                val messages = viewer.batches.flatten()
+                                viewer.seatId to
+                                    TerminalReconnect(
+                                        messages.last { it.hasGameStateMessage() && it.gameStateMessage.hasGameInfo() },
+                                        messages.single { it.hasIntermissionReq() },
+                                    )
+                            }
+                    }
                     owner.feed(seatId).requestedCut = null
                 },
             ) { ex -> owner.fail(ex) }
@@ -156,6 +176,7 @@ internal class MatchGameOverRuntime(
     fun reset() {
         check(Thread.holdsLock(owner.feedLock)) { "Game-over reset requires coordinator feed ownership" }
         committedOutcome = null
+        terminalReconnect = emptyMap()
     }
 }
 
