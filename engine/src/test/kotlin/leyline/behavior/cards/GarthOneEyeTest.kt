@@ -1,16 +1,17 @@
 package leyline.behavior.cards
 
-import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
+import leyline.testkit.card
 
 /**
  * Garth One-Eye: "{T}: Choose a card name that hasn't been chosen from among Disenchant,
  * Braingeyser, Terror, Shivan Dragon, Regrowth, and Black Lotus. Create a copy of the card with
  * the chosen name. You may cast the copy." Once all six names are chosen the ability can still be
- * activated; it resolves without a name and does nothing.
+ * activated; it resolves without naming a new card. Forge then still offers a copy of the last
+ * name chosen (#1426); this test only pins that the activation resolves.
  */
 class GarthOneEyeTest :
     SessionTest({
@@ -28,14 +29,13 @@ class GarthOneEyeTest :
                 ailibrary=Forest;Forest;Forest
             """,
         ) {
-            val garth = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Garth One-Eye" }
+            val garth = human.battlefield.card("Garth One-Eye")
             listOf("Disenchant", "Braingeyser", "Terror", "Shivan Dragon", "Regrowth", "Black Lotus")
                 .forEach { garth.addNamedCard(it) }
 
             activateAbility("Garth One-Eye").shouldBeTrue()
-            // Forge still offers a copy of the last name chosen; declining it ends the resolution.
-            passUntil(maxPasses = 5) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
-            respondToOptionalAction(accept = false)
+            passUntil(maxPasses = 5) { game().stack.isEmpty || allMessages.any { it.hasOptionalActionMessage() } }
+            if (allMessages.any { it.hasOptionalActionMessage() }) respondToOptionalAction(accept = false)
             val resolved = passUntil(maxPasses = 5) { game().stack.isEmpty }
             assertSoftly {
                 resolved shouldBe true

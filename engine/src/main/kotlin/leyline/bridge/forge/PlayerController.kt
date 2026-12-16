@@ -1994,7 +1994,7 @@ class PlayerController(
         sa: SpellAbility,
         title: String,
         params: MutableMap<String, Any>?,
-    ): SpellAbility? =
+    ): SpellAbility =
         if (sa.api ==
             ApiType.Venture
         ) {
