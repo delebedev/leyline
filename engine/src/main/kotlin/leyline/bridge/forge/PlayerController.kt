@@ -1977,12 +1977,15 @@ class PlayerController(
         name: String,
     ): ICardFace = cardNameInputGate.await(sa, message, cpp)
 
-    /** Inherited card-face choices default through the GUI; the engine thread awaits an exact dungeon ID. */
+    /**
+     * Inherited card-face choices default through the GUI; the engine thread awaits an exact dungeon ID.
+     * Null when no face is left (Garth One-Eye after all six names): Forge then names nothing.
+     */
     override fun chooseSingleCardFace(
         sa: SpellAbility,
         faces: List<ICardFace>,
         message: String,
-    ): ICardFace =
+    ): ICardFace? =
         if (sa.api == ApiType.Venture) staticChoiceCoordinator.chooseDungeon(faces, sa) else super.chooseSingleCardFace(sa, faces, message)
 
     /** Inherited single-effect choices default through the GUI; room handles return from the value-choice runtime. */
@@ -1991,7 +1994,7 @@ class PlayerController(
         sa: SpellAbility,
         title: String,
         params: MutableMap<String, Any>?,
-    ): SpellAbility =
+    ): SpellAbility? =
         if (sa.api ==
             ApiType.Venture
         ) {

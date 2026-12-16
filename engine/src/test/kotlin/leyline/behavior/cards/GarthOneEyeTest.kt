@@ -33,6 +33,9 @@ class GarthOneEyeTest :
                 .forEach { garth.addNamedCard(it) }
 
             activateAbility("Garth One-Eye").shouldBeTrue()
+            // Forge still offers a copy of the last name chosen; declining it ends the resolution.
+            passUntil(maxPasses = 5) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            respondToOptionalAction(accept = false)
             val resolved = passUntil(maxPasses = 5) { game().stack.isEmpty }
             assertSoftly {
                 resolved shouldBe true
