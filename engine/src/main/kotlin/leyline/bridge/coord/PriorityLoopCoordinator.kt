@@ -184,6 +184,12 @@ class PriorityLoopCoordinator(
         attacker: Player,
         combat: Combat,
     ) {
+        // protocol: Priority.yield-skips-attack
+        // Only when attacking with nothing is legal: Forge asks again after an invalid declaration.
+        if (attacker == player && priorityPolicy.yieldsTurn(game.phaseHandler.turn) && CombatUtil.validateAttackers(combat)) {
+            log.info("declareAttackers: {} yielded the turn, no attackers", attacker.name)
+            return
+        }
         log.info("declareAttackers: waiting for {}", attacker.name)
         owner.notifyStateChanged()
         pendingAttackAlternativeByAttacker = emptyMap()

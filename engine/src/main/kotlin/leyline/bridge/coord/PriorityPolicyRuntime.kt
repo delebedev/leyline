@@ -153,6 +153,12 @@ class PriorityPolicyRuntime(
 
     fun isFullControl(): Boolean = synchronized(stateLock) { settings.autoPassOption == AutoPassOption.FullControl }
 
+    /** True while a turn yield (`UnlessOpponentAction`) applies to [turn]. */
+    fun yieldsTurn(turn: Int): Boolean =
+        synchronized(stateLock) {
+            settings.autoPassOption == AutoPassOption.UnlessOpponentAction && (turnYield ?: turn) == turn
+        }
+
     fun shouldAutoPass(): Boolean = synchronized(stateLock) { settings.autoPassOption != AutoPassOption.FullControl && !holdNextPriority }
 
     /** Merge a protocol delta; turnNumber identifies the scope of a requested turn yield. */

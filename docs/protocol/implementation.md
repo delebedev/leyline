@@ -434,8 +434,8 @@ grouped by family, then by entity.
 - **`diverges`** — [Priority.yield-skips-attack](stream/priority.md#Priority.yield-skips-attack) *(provisional statement)*
   - Contract: a turn yield set before combat on the seat's own turn gets no
     `DeclareAttackersReq` that turn.
-  - Leyline: requests the attack declaration whenever a creature can attack,
-    whatever the yield.
+  - Leyline: still requests the declaration when declaring no attackers is
+    not legal, such as with a creature that must attack.
   - Owner: `PriorityLoopCoordinator.declareAttackers`
 
 #### Timers

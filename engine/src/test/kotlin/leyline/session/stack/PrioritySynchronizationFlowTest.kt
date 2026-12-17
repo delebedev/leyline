@@ -166,4 +166,53 @@ class PrioritySynchronizationFlowTest :
                 human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Runeclaw Bear"
             }
         }
+
+        session(
+            "a turn yield in the precombat main phase declares no attackers",
+            puzzle = puzzle.replace("humanbattlefield=Forest;Forest", "humanbattlefield=Forest;Forest;Grizzly Bears"),
+            turns = 4,
+        ) {
+            assertSoftly {
+                send(
+                    clientMessage(ClientMessageType.SetSettingsReq_097b) {
+                        setSetSettingsReq(
+                            SetSettingsReq.newBuilder().setTurnNumber(turn()).setSettings(
+                                settingsMessage { autoPassOption = AutoPassOption.UnlessOpponentAction },
+                            ),
+                        )
+                    },
+                )
+                drainSink()
+                val initialTurn = turn()
+                val before = messageSnapshot()
+                passPriority()
+                turn() shouldBeGreaterThan initialTurn
+                // protocol: Priority.yield-skips-attack
+                messagesSince(before).none { it.hasDeclareAttackersReq() }.shouldBeTrue()
+                ai.life shouldBe 20
+            }
+        }
+
+        session(
+            "a turn yield still asks for attackers when a creature must attack",
+            puzzle = puzzle.replace("humanbattlefield=Forest;Forest", "humanbattlefield=Forest;Forest;Juggernaut"),
+            turns = 4,
+        ) {
+            assertSoftly {
+                send(
+                    clientMessage(ClientMessageType.SetSettingsReq_097b) {
+                        setSetSettingsReq(
+                            SetSettingsReq.newBuilder().setTurnNumber(turn()).setSettings(
+                                settingsMessage { autoPassOption = AutoPassOption.UnlessOpponentAction },
+                            ),
+                        )
+                    },
+                )
+                drainSink()
+                val before = messageSnapshot()
+                passPriority()
+                // Attacking with nothing is not legal, so the yield cannot skip the declaration.
+                messagesSince(before).count { it.hasDeclareAttackersReq() } shouldBe 1
+            }
+        }
     })
