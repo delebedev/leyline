@@ -434,8 +434,8 @@ grouped by family, then by entity.
 - **`diverges`** — [Priority.yield-skips-attack](stream/priority.md#Priority.yield-skips-attack) *(provisional statement)*
   - Contract: a turn yield set before combat on the seat's own turn gets no
     `DeclareAttackersReq` that turn.
-  - Leyline: requests the attack declaration whenever a creature can attack,
-    whatever the yield.
+  - Leyline: still requests the declaration when declaring no attackers is
+    not legal, such as with a creature that must attack.
   - Owner: `PriorityLoopCoordinator.declareAttackers`
 
 #### Timers
@@ -856,8 +856,12 @@ non-mana actions.
     `Pass`.
   - Leyline: sends the window as a priority request with prompt `1134` only
     for cascade and discover. Every other cast permission granted while an
-    effect resolves is an `OptionalActionMessage` sourced from the card.
-  - Owner: `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`
+    effect resolves is an `OptionalActionMessage` sourced from the card,
+    except a card the player picked in an optional card choice (`SelectNReq`
+    with `minSel` 0, such as Svella, Ice Shaper or Etali, Primal Conqueror):
+    the cast follows the pick with no further request. A play effect that
+    casts a copy of the picked card still asks.
+  - Owner: `PlayerController.playSaFromPlayEffect`, `PlayerController.chooseSingleEntityForEffect`, `BlockingInteractionMaterializer`
 - **`compat`** — [Candidate identity](prompts/ActionsAvailableReq.md#candidate-identity), offers that execute different Forge abilities but share one action
   - Contract: an offered action is identified by its type and the identities
     that type uses, so the response names exactly one offer.
@@ -1188,9 +1192,9 @@ non-mana actions.
 - **`compat`** — [SearchFromGroupsReq.resp-across-groups](prompts/SearchFromGroupsReq.md#SearchFromGroupsReq.resp-across-groups)
   - Contract: rows from several groups answer a request no group can satisfy
     alone.
-  - Leyline: its grouped searches carry no `minFind`, so the branch never
-    arises and it applies one row only. The copilot answers such a request
-    from Arena with one row per group.
+  - Leyline: a grouped request carries the `minFind` the server enforces,
+    and the server applies one row only. The copilot answers
+    such a request from Arena with one row per group.
   - Owner: `MatchSearchInteractionRuntime`, `DefaultDecisions.groupedSearch`
 
 #### SearchReq
@@ -1282,6 +1286,15 @@ non-mana actions.
     every row, which is correct only when the replacement affects its own
     host.
   - Owner: `ReplacementWindowMaterializer`
+- **`diverges`** — [Request](prompts/SelectReplacementReq.md#request)
+  - Contract: competing replacement effects on one event are offered as
+    `SelectReplacementReq` rows.
+  - Leyline: offers only madness exiles that way. Optional replacements from
+    distinct cards, such as several dredge cards on one draw, are one
+    `SelectNReq` of their source cards where choosing none declines them
+    all; other competing effects are a `SelectNReq` of their descriptions,
+    and copies of one effect apply without a request.
+  - Owner: `PlayerController.chooseSingleReplacementEffect`
 
 #### SelectTargetsReq
 

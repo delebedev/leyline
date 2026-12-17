@@ -61,6 +61,7 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
 import forge.player.TargetSelectionResult
+import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
@@ -346,6 +347,9 @@ class PlayerController(
 
     companion object {
         private val log = LoggerFactory.getLogger(PlayerController::class.java)
+
+        /** Script text by which a replacement effect reads its own source card. */
+        private val OWN_SOURCE_REFERENCES = listOf("Self", "CARDNAME", "Remembered", "Imprinted", "Chosen")
     }
 
     /** A mana ability the player activated from a published action, with its published color. */
@@ -508,20 +512,30 @@ class PlayerController(
         ) {
             reveal(delayedReveal)
         }
-        return targetingCoordinator.chooseSingleEntity(
-            optionList,
-            sa,
-            title,
-            isOptional,
-            hasDelayedReveal = delayedReveal != null,
-            searchedSeatId =
-                delayedReveal
-                    ?.takeIf { it.zone == setOf(ZoneType.Library) }
-                    ?.owner
-                    ?.let { view -> game.players.firstOrNull { it.id == view.id } }
-                    ?.let { owner -> seating.seatOf(owner.id, owner.originalLobbyPlayer is LobbyPlayerAi) },
-        )
+        optionallyPickedToPlay = null
+        val chosen =
+            targetingCoordinator.chooseSingleEntity(
+                optionList,
+                sa,
+                title,
+                isOptional,
+                hasDelayedReveal = delayedReveal != null,
+                searchedSeatId =
+                    delayedReveal
+                        ?.takeIf { it.zone == setOf(ZoneType.Library) }
+                        ?.owner
+                        ?.let { view -> game.players.firstOrNull { it.id == view.id } }
+                        ?.let { owner -> seating.seatOf(owner.id, owner.originalLobbyPlayer is LobbyPlayerAi) },
+            )
+        optionallyPickedToPlay = (chosen as? Card)?.takeIf { isOptional && sa?.api == ApiType.Play }
+        return chosen
     }
+
+    /**
+     * The card the player picked in a play effect's optional card choice, where choosing
+     * nothing declined the cast; [playSaFromPlayEffect] casts it without asking again.
+     */
+    private var optionallyPickedToPlay: Card? = null
 
     // chooseSingleCardForZoneChange — inherited from PCHuman, which delegates
     // to our overridden chooseSingleEntityForEffect. No override needed.
@@ -673,6 +687,8 @@ class PlayerController(
      *
      */
     override fun playSaFromPlayEffect(tgtSA: SpellAbility): Boolean {
+        val picked = optionallyPickedToPlay
+        optionallyPickedToPlay = null
         if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) {
             return withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }
         }
@@ -697,13 +713,23 @@ class PlayerController(
         // Decline on timeout — safer than surprise-casting. On accept, super drives
         // the real cast flow (targeting, mana payment, stack placement).
         val accepted =
-            optionalActionGate.await(
-                hostCard = hostCard,
-                forceSnapshotBeforePrompt = true,
-                defaultOnTimeout = false,
-                logContext = "playSaFromPlayEffect",
-                freeCast = freeCast,
-            )
+            if (hostCard != null && picked === hostCard) {
+                bridge.recordAutomaticAnswer(
+                    AutomaticAnswerRule.OptionalPlayPicked,
+                    "Cast ${hostCard.name}?",
+                    listOf("Yes", "No"),
+                    hostCard.id.takeIf { it > 0 },
+                )
+                true
+            } else {
+                optionalActionGate.await(
+                    hostCard = hostCard,
+                    forceSnapshotBeforePrompt = true,
+                    defaultOnTimeout = false,
+                    logContext = "playSaFromPlayEffect",
+                    freeCast = freeCast,
+                )
+            }
         if (!accepted) {
             castingPermission?.let(bridge.journal::clearCastingPermission)
             return false
@@ -821,6 +847,21 @@ class PlayerController(
             return awaitCommanderReturn(hostCard, sa, "confirmReplacementEffect:Commander")
         }
 
+        answerOptionalReplacementFollowUp(replacementEffect)?.let { apply ->
+            bridge.recordAutomaticAnswer(
+                PromptRequest(
+                    promptType = "confirm",
+                    message = prompt ?: replacementEffect.toString(),
+                    options = listOf("Yes", "No"),
+                    route = PromptRouteResolver.resolve(PromptSemantic.Generic),
+                    sourceEntityId = replacementEffect.hostCard?.id?.takeIf { it > 0 },
+                ),
+                AutomaticAnswerRule.OptionalReplacementChosen,
+                listOf(if (apply) 0 else 1),
+            )
+            return apply
+        }
+
         if (isOptionalEtbCopyReplacement(replacementEffect, sa)) {
             return optionalActionGate.await(
                 hostCard = (affected as? Card) ?: replacementEffect.hostCard,
@@ -840,9 +881,14 @@ class PlayerController(
 
     override fun chooseSingleReplacementEffect(possibleReplacers: List<ReplacementEffect>): ReplacementEffect {
         val first = possibleReplacers.first()
+        when (val decision = optionalReplacementDecision) {
+            // Forge offers the rest again after each decline; the player declined them all at once.
+            is OptionalReplacementDecision.DeclineAll ->
+                if (decision.isLive() && decision.remaining.containsAll(possibleReplacers)) return first
+            is OptionalReplacementDecision.Apply, null -> Unit
+        }
+        optionalReplacementDecision = null
         if (possibleReplacers.size == 1) return first
-        val firstDescription = first.toString()
-        if (possibleReplacers.all { it.toString() == firstDescription }) return first
         val request =
             PromptRequest(
                 promptType = "select_replacement",
@@ -857,8 +903,121 @@ class PlayerController(
             bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.OwnEntryReplacementOrder, listOf(0))
             return first
         }
+        if (possibleReplacers.areInterchangeable()) {
+            bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.InterchangeableReplacementOrder, listOf(0))
+            return first
+        }
         return bridge.requestReplacement(request, possibleReplacers)?.handle
+            ?: chooseOptionalReplacement(request, possibleReplacers)
             ?: super.chooseSingleReplacementEffect(possibleReplacers)
+    }
+
+    /**
+     * Asks once which of several optional replacements, each from its own card, applies, with
+     * declining them all as an answer. Forge then asks to confirm the chosen one and, after a
+     * decline, offers the rest again; [optionalReplacementDecision] answers those follow-ups.
+     * Null when the candidates do not fit this shape.
+     */
+    private fun chooseOptionalReplacement(
+        request: PromptRequest,
+        possibleReplacers: List<ReplacementEffect>,
+    ): ReplacementEffect? {
+        val hosts = possibleReplacers.map { it.hostCard ?: return null }
+        val fits =
+            possibleReplacers.all { it.hasParam("Optional") && !it.hasParam("OptionalDecider") } &&
+                hosts.distinct().size == hosts.size
+        if (!fits) return null
+        val chosen =
+            targetingCoordinator.chooseSingleEntity(
+                FCollection(hosts),
+                sa = null,
+                title = request.message,
+                isOptional = true,
+                hasDelayedReveal = false,
+            )
+        val effect = chosen?.let { possibleReplacers[hosts.indexOf(it)] }
+        optionalReplacementDecision =
+            if (effect != null) {
+                OptionalReplacementDecision.Apply(effect)
+            } else {
+                OptionalReplacementDecision.DeclineAll(possibleReplacers.toSet(), possibleReplacers.toMutableSet())
+            }
+        return effect ?: possibleReplacers.first()
+    }
+
+    /** The answer to Forge's follow-up questions after [chooseOptionalReplacement] was asked. */
+    private sealed interface OptionalReplacementDecision {
+        data class Apply(
+            val effect: ReplacementEffect,
+        ) : OptionalReplacementDecision
+
+        /** The candidates not yet declined back to Forge, out of [offered]. */
+        data class DeclineAll(
+            val offered: Set<ReplacementEffect>,
+            val remaining: MutableSet<ReplacementEffect>,
+        ) : OptionalReplacementDecision {
+            /**
+             * Forge marks a declined candidate as run until its replacement chain unwinds, so the
+             * decision only answers re-offers within the chain it was made for.
+             */
+            fun isLive(): Boolean = (offered - remaining).all { it.hasRun() }
+        }
+    }
+
+    private var optionalReplacementDecision: OptionalReplacementDecision? = null
+
+    /** Answers a follow-up of [chooseOptionalReplacement] for [effect], or null to ask as usual. */
+    private fun answerOptionalReplacementFollowUp(effect: ReplacementEffect): Boolean? =
+        when (val decision = optionalReplacementDecision) {
+            is OptionalReplacementDecision.Apply ->
+                if (decision.effect == effect) {
+                    optionalReplacementDecision = null
+                    true
+                } else {
+                    null
+                }
+            is OptionalReplacementDecision.DeclineAll ->
+                if (decision.isLive() && decision.remaining.remove(effect)) {
+                    if (decision.remaining.isEmpty()) optionalReplacementDecision = null
+                    false
+                } else {
+                    null
+                }
+            null -> null
+        }
+
+    /**
+     * Copies of one replacement effect: the same script on same-named sources in one zone under
+     * one controller, none of which refers to its own source. Applying them in any order gives
+     * the same result, so their order is not a choice.
+     */
+    private fun List<ReplacementEffect>.areInterchangeable(): Boolean {
+        val first = first()
+        val host = first.hostCard ?: return false
+        return all { effect ->
+            val other = effect.hostCard ?: return false
+            other.name == host.name &&
+                other.zone?.zoneType == host.zone?.zoneType &&
+                other.controller == host.controller &&
+                effect.mode == first.mode &&
+                effect.layer == first.layer &&
+                effect.mapParams == first.mapParams &&
+                (other === host || (other.sVars == host.sVars && !effect.refersToOwnSource()))
+        }
+    }
+
+    /**
+     * True when the effect or its replacement ability reads its own source: names it ("Self",
+     * "CARDNAME") or what it remembers, imprints or chose.
+     */
+    private fun ReplacementEffect.refersToOwnSource(): Boolean {
+        val params = mapParams.filterKeys { it != "Description" }.values.toMutableList()
+        var ability: SpellAbility? = ensureAbility()
+        while (ability != null) {
+            params += ability.mapParams.values
+            ability = ability.subAbility
+        }
+        return params.any { param -> OWN_SOURCE_REFERENCES.any { it in param } }
     }
 
     /** A replacement of [host]'s own move to the battlefield, such as "enters tapped" or "enters with counters". */

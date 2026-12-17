@@ -331,7 +331,6 @@ Priority.settings-accumulated
 Priority.settings-all-stops
 Priority.stack-yield-clear
 Priority.yield-own-turn-silent
-Priority.yield-skips-attack
 Priority.yield-turn
 Prowess.causing-spell
 Prowess.no-resolution-start

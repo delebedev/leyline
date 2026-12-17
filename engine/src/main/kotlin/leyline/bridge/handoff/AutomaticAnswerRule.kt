@@ -15,6 +15,14 @@ enum class AutomaticAnswerRule(
         "playSaFromPlayEffect asks whether to cast immediately afterwards; asking here would repeat that question",
     ),
 
+    /**
+     * Whether to cast a card the player just picked in a play effect's optional card choice,
+     * such as Svella, Ice Shaper's "you may cast a spell from among them".
+     */
+    OptionalPlayPicked(
+        "the player picked this card to cast in a choice where picking nothing declined; asking again repeats that choice",
+    ),
+
     /** Forge's "Cancel Search?" confirmation after the search returned fewer cards than allowed. */
     SearchSelectionSubmitted(
         "the player already submitted the search selection with fewer cards; ending the search keeps that selection",
@@ -51,6 +59,24 @@ enum class AutomaticAnswerRule(
      */
     OwnEntryReplacementOrder(
         "each of the entering permanent's own entry replacements sets a separate part of how it enters; any order gives the same permanent",
+    ),
+
+    /**
+     * The order of replacement effects that are copies of one effect: the same script on
+     * permanents with the same name, such as several token doublers, that never refer to
+     * their own source.
+     */
+    InterchangeableReplacementOrder(
+        "every candidate is the same effect with the same result; any order gives the same outcome",
+    ),
+
+    /**
+     * Forge's confirmation of an optional replacement after the player chose it, or declined
+     * every candidate, in one choice among the cards whose replacements apply, such as which
+     * Dredge card replaces a draw.
+     */
+    OptionalReplacementChosen(
+        "the player already chose this replacement, or declined them all, in the card choice; this confirmation repeats it",
     ),
 
     /** Whether the current high bidder tops its own bid in a life-bidding round. */

@@ -263,16 +263,11 @@ class EffectCardChoiceTest :
                     req.minSel shouldBe 0
                     req.maxSel shouldBe 1
                 }
-                holdNextOptionalAction()
                 respondToSelectN(if (cast) listOf(offered.getValue("Grizzly Bears")) else emptyList())
-                if (cast) {
-                    passUntil(maxPasses = 4) { allMessages.any { it.hasOptionalActionMessage() } } shouldBe true
-                    allMessages.last { it.hasOptionalActionMessage() }.optionalActionMessage.sourceId shouldBe
-                        offered.getValue("Grizzly Bears")
-                    respondToOptionalAction(true)
-                }
                 passUntilResolved()
                 assertSoftly {
+                    // The pick already allowed declining; the cast is not asked again (#1060).
+                    allMessages.none { it.hasOptionalActionMessage() } shouldBe true
                     "Grizzly Bears" should beInZoneOf(if (cast) ZoneType.Battlefield else ZoneType.Library, human)
                     "Llanowar Elves" should beMissingFrom(ZoneType.Battlefield, human)
                     "Llanowar Elves" should beInZoneOf(ZoneType.Library, human)
@@ -301,11 +296,11 @@ class EffectCardChoiceTest :
             val req = lastSelectNReq()
             val offered = req.idsList.associateBy { cardByIid(it)?.name }
             offered.keys shouldBe setOf("Divination", "Opt")
-            holdNextOptionalAction()
             respondToSelectN(listOf(offered.getValue("Divination")))
-            passUntil(maxPasses = 4) { allMessages.any { it.hasOptionalActionMessage() } } shouldBe true
-            respondToOptionalAction(true)
-            passUntil { game().stack.isEmpty } shouldBe true
-            human.getZone(ZoneType.Hand).cards.size shouldBe 2
+            passUntil { game().stack.isEmpty }
+            assertSoftly {
+                allMessages.none { it.hasOptionalActionMessage() } shouldBe true
+                human.getZone(ZoneType.Hand).cards.size shouldBe 2
+            }
         }
     })
