@@ -61,6 +61,7 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
 import forge.player.TargetSelectionResult
+import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
@@ -824,6 +825,21 @@ class PlayerController(
             return awaitCommanderReturn(hostCard, sa, "confirmReplacementEffect:Commander")
         }
 
+        answerOptionalReplacementFollowUp(replacementEffect)?.let { apply ->
+            bridge.recordAutomaticAnswer(
+                PromptRequest(
+                    promptType = "confirm",
+                    message = prompt ?: replacementEffect.toString(),
+                    options = listOf("Yes", "No"),
+                    route = PromptRouteResolver.resolve(PromptSemantic.Generic),
+                    sourceEntityId = replacementEffect.hostCard?.id?.takeIf { it > 0 },
+                ),
+                AutomaticAnswerRule.OptionalReplacementChosen,
+                listOf(if (apply) 0 else 1),
+            )
+            return apply
+        }
+
         if (isOptionalEtbCopyReplacement(replacementEffect, sa)) {
             return optionalActionGate.await(
                 hostCard = (affected as? Card) ?: replacementEffect.hostCard,
@@ -843,6 +859,13 @@ class PlayerController(
 
     override fun chooseSingleReplacementEffect(possibleReplacers: List<ReplacementEffect>): ReplacementEffect {
         val first = possibleReplacers.first()
+        when (val decision = optionalReplacementDecision) {
+            // Forge offers the rest again after each decline; the player declined them all at once.
+            is OptionalReplacementDecision.DeclineAll ->
+                if (decision.isLive() && decision.remaining.containsAll(possibleReplacers)) return first
+            is OptionalReplacementDecision.Apply, null -> Unit
+        }
+        optionalReplacementDecision = null
         if (possibleReplacers.size == 1) return first
         val request =
             PromptRequest(
@@ -863,8 +886,83 @@ class PlayerController(
             return first
         }
         return bridge.requestReplacement(request, possibleReplacers)?.handle
+            ?: chooseOptionalReplacement(request, possibleReplacers)
             ?: super.chooseSingleReplacementEffect(possibleReplacers)
     }
+
+    /**
+     * Asks once which of several optional replacements, each from its own card, applies, with
+     * declining them all as an answer. Forge then asks to confirm the chosen one and, after a
+     * decline, offers the rest again; [optionalReplacementDecision] answers those follow-ups.
+     * Null when the candidates do not fit this shape.
+     */
+    private fun chooseOptionalReplacement(
+        request: PromptRequest,
+        possibleReplacers: List<ReplacementEffect>,
+    ): ReplacementEffect? {
+        val hosts = possibleReplacers.map { it.hostCard ?: return null }
+        val fits =
+            possibleReplacers.all { it.hasParam("Optional") && !it.hasParam("OptionalDecider") } &&
+                hosts.distinct().size == hosts.size
+        if (!fits) return null
+        val chosen =
+            targetingCoordinator.chooseSingleEntity(
+                FCollection(hosts),
+                sa = null,
+                title = request.message,
+                isOptional = true,
+                hasDelayedReveal = false,
+            )
+        val effect = chosen?.let { possibleReplacers[hosts.indexOf(it)] }
+        optionalReplacementDecision =
+            if (effect != null) {
+                OptionalReplacementDecision.Apply(effect)
+            } else {
+                OptionalReplacementDecision.DeclineAll(possibleReplacers.toSet(), possibleReplacers.toMutableSet())
+            }
+        return effect ?: possibleReplacers.first()
+    }
+
+    /** The answer to Forge's follow-up questions after [chooseOptionalReplacement] was asked. */
+    private sealed interface OptionalReplacementDecision {
+        data class Apply(
+            val effect: ReplacementEffect,
+        ) : OptionalReplacementDecision
+
+        /** The candidates not yet declined back to Forge, out of [offered]. */
+        data class DeclineAll(
+            val offered: Set<ReplacementEffect>,
+            val remaining: MutableSet<ReplacementEffect>,
+        ) : OptionalReplacementDecision {
+            /**
+             * Forge marks a declined candidate as run until its replacement chain unwinds, so the
+             * decision only answers re-offers within the chain it was made for.
+             */
+            fun isLive(): Boolean = (offered - remaining).all { it.hasRun() }
+        }
+    }
+
+    private var optionalReplacementDecision: OptionalReplacementDecision? = null
+
+    /** Answers a follow-up of [chooseOptionalReplacement] for [effect], or null to ask as usual. */
+    private fun answerOptionalReplacementFollowUp(effect: ReplacementEffect): Boolean? =
+        when (val decision = optionalReplacementDecision) {
+            is OptionalReplacementDecision.Apply ->
+                if (decision.effect == effect) {
+                    optionalReplacementDecision = null
+                    true
+                } else {
+                    null
+                }
+            is OptionalReplacementDecision.DeclineAll ->
+                if (decision.isLive() && decision.remaining.remove(effect)) {
+                    if (decision.remaining.isEmpty()) optionalReplacementDecision = null
+                    false
+                } else {
+                    null
+                }
+            null -> null
+        }
 
     /**
      * Copies of one replacement effect: the same script on same-named sources in one zone under

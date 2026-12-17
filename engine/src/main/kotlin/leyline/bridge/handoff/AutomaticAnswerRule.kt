@@ -62,6 +62,15 @@ enum class AutomaticAnswerRule(
         "every candidate is the same effect with the same result; any order gives the same outcome",
     ),
 
+    /**
+     * Forge's confirmation of an optional replacement after the player chose it, or declined
+     * every candidate, in one choice among the cards whose replacements apply, such as which
+     * Dredge card replaces a draw.
+     */
+    OptionalReplacementChosen(
+        "the player already chose this replacement, or declined them all, in the card choice; this confirmation repeats it",
+    ),
+
     /** Whether the current high bidder tops its own bid in a life-bidding round. */
     HighBidderHoldsBid(
         "topping your own high bid only raises what you pay; the bid stands and the other bidders are asked",

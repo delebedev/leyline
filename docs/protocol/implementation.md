@@ -1282,6 +1282,15 @@ non-mana actions.
     every row, which is correct only when the replacement affects its own
     host.
   - Owner: `ReplacementWindowMaterializer`
+- **`diverges`** — [Request](prompts/SelectReplacementReq.md#request)
+  - Contract: competing replacement effects on one event are offered as
+    `SelectReplacementReq` rows.
+  - Leyline: offers only madness exiles that way. Optional replacements from
+    distinct cards, such as several dredge cards on one draw, are one
+    `SelectNReq` of their source cards where choosing none declines them
+    all; other competing effects are a `SelectNReq` of their descriptions,
+    and copies of one effect apply without a request.
+  - Owner: `PlayerController.chooseSingleReplacementEffect`
 
 #### SelectTargetsReq
 
