@@ -25,7 +25,7 @@ internal object GrantedAlternativeCosts {
         player: Player,
         bridge: GameBridge,
     ): Int? {
-        lifeCostGrant(sa)?.let { return lifeCostAbilityGrpId(it, bridge.cardRepository) }
+        (lifeCostGrant(sa) ?: freeHandCastGrant(sa))?.let { return grantAbilityGrpId(it, bridge.cardRepository) }
         val static = grantingStatic(sa, player) ?: return null
         val host = static.hostCard
         val registry = bridge.abilityRegistryFor(host, bridge.cardRepository.findByGrpId(bridge.resolveGrpId(host)))
@@ -35,24 +35,45 @@ internal object GrantedAlternativeCosts {
     /** A Forge permission that substitutes life for mana without granting a new casting zone. */
     fun lifeCostGrant(sa: SpellAbility): StaticAbility? = sa.mayPlayOption?.takeIf { sa.isSpell }?.let(::lifeCostGrant)
 
+    /**
+     * Another object's permission to cast this card from its hand without paying its mana cost, such
+     * as Zaffai and the Tempests. The permission is optional (CR 118.9): the printed cast stays offered
+     * beside it, which matters for an X spell, whose X is 0 when cast this way (CR 107.3b).
+     */
+    fun freeHandCastGrant(sa: SpellAbility): StaticAbility? {
+        val option = sa.mayPlayOption?.takeIf { sa.isSpell } ?: return null
+        return freeHandCastGrant(option, sa.hostCard ?: return null)
+    }
+
+    private fun freeHandCastGrant(
+        option: CardPlayOption,
+        card: Card,
+    ): StaticAbility? =
+        option.ability.takeIf {
+            option.payManaCost == CardPlayOption.PayManaCost.NO && option.host != card && card.isInZone(ZoneType.Hand)
+        }
+
     private fun lifeCostGrant(option: CardPlayOption): StaticAbility? {
         val alternative = option.altManaCost ?: return null
         val replacesManaWithLife = alternative.costParts.any { it is CostPayLife }
         return option.ability.takeIf { !option.grantsZonePermissions() && replacesManaWithLife }
     }
 
-    /** Rows for the life-payment permissions that Forge currently grants this card. */
-    fun lifeCostOfferRows(
+    /** A permission from another object that changes how [sa] is paid without a cast rail: life, or no mana. */
+    fun paymentGrant(sa: SpellAbility): StaticAbility? = lifeCostGrant(sa) ?: freeHandCastGrant(sa)
+
+    /** Rows for the life-payment and free-cast permissions that Forge currently grants this card. */
+    fun paymentGrantOfferRows(
         card: Card,
         player: Player,
         cards: CardRepository,
     ): Set<Int> =
         card.mayPlay(player).mapNotNullTo(mutableSetOf()) { option ->
-            lifeCostGrant(option)?.let { lifeCostAbilityGrpId(it, cards) }
+            (lifeCostGrant(option) ?: freeHandCastGrant(option, card))?.let { grantAbilityGrpId(it, cards) }
         }
 
     /** Require an exact catalog row from the declaring face, including for a Room with two distinct doors. */
-    fun lifeCostAbilityGrpId(
+    fun grantAbilityGrpId(
         static: StaticAbility,
         cards: CardRepository,
     ): Int? {

@@ -44,7 +44,7 @@ internal fun choosePromptCastOfferForAbility(
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val eligible =
         when {
-            GrantedAlternativeCosts.lifeCostGrant(sa) != null -> {
+            GrantedAlternativeCosts.paymentGrant(sa) != null -> {
                 val id = (variant as? ExpectedCastVariant.Alternative)?.alternativeGrpId ?: return null
                 actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
             }
@@ -52,8 +52,8 @@ internal fun choosePromptCastOfferForAbility(
             else -> {
                 val host = sa.hostCard ?: return null
                 val currentCard = player.game.findById(host.id) ?: host
-                val lifeCostRows = GrantedAlternativeCosts.lifeCostOfferRows(currentCard, player, cardRepository)
-                if (lifeCostRows.isEmpty()) actions else actions.filterNot { it.alternativeGrpId in lifeCostRows }
+                val grantRows = GrantedAlternativeCosts.paymentGrantOfferRows(currentCard, player, cardRepository)
+                if (grantRows.isEmpty()) actions else actions.filterNot { it.alternativeGrpId in grantRows }
             }
         }
     return choosePromptCastOffer(
@@ -76,7 +76,7 @@ internal fun chooseCastVariant(
 ): Action? {
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val exact = chooseCastActionByVariant(candidates.filter { it.instanceId == sourceInstanceId }, variant)
-    if (exact != null || GrantedAlternativeCosts.lifeCostGrant(sa) != null) return exact
+    if (exact != null || GrantedAlternativeCosts.paymentGrant(sa) != null) return exact
     return chooseCastActionByVariant(candidates, variant)
 }
 
@@ -129,8 +129,8 @@ private fun expectedCastVariant(
     ledger: AbilityIdentityLedger?,
 ): ExpectedCastVariant {
     if (!sa.isSpell) return ExpectedCastVariant.Base
-    GrantedAlternativeCosts.lifeCostGrant(sa)?.let { grant ->
-        return GrantedAlternativeCosts.lifeCostAbilityGrpId(grant, cardRepository)?.let(ExpectedCastVariant::Alternative)
+    GrantedAlternativeCosts.paymentGrant(sa)?.let { grant ->
+        return GrantedAlternativeCosts.grantAbilityGrpId(grant, cardRepository)?.let(ExpectedCastVariant::Alternative)
             ?: ExpectedCastVariant.UnresolvedAlternative
     }
     val rails = CastRails.all.filter { it.saPredicate(sa) }

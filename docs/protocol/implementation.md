@@ -656,6 +656,16 @@ grouped by family, then by entity.
     the life-cost offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
   - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`
+- **`compat`** — [Offer](actions/Cast.md#offer), another object's free cast from hand
+  - Contract: an alternative-cost cast carries its cost's ability definition
+    in `alternativeGrpId`.
+  - Leyline: when another permanent lets a card in hand be cast without
+    paying its mana cost, as Zaffai and the Tempests does, the printed cast
+    stays offered and the free cast is a second `Cast` whose
+    `alternativeGrpId` is the granting face's exact ability row; the player
+    picks one (CR 118.9). A grant with no matching row has no separate offer.
+    Forge controls the grant's scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.

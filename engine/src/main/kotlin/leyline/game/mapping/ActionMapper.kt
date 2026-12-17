@@ -882,7 +882,7 @@ object ActionMapper {
         // Hand special actions (suspend) are not casts of the card, and a linked face has its own action.
         val castable =
             allCastable.filterNot {
-                isSuspendHandAction(it) || isLinkedFaceCast(it) || GrantedAlternativeCosts.lifeCostGrant(it) != null
+                isSuspendHandAction(it) || isLinkedFaceCast(it) || GrantedAlternativeCosts.paymentGrant(it) != null
             }
         castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
         if (!hasAdditionalCostChoice(card)) {
@@ -2013,8 +2013,8 @@ object ActionMapper {
             val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
             // A cost granted by another object's static has no hand rail.
             val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
-            if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.lifeCostGrant(sa) != null) {
-                accounting?.unaccounted(sa, "no catalog row identifies the life-cost grant")
+            if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.paymentGrant(sa) != null) {
+                accounting?.unaccounted(sa, "no catalog row identifies the granted payment")
                 continue
             }
             if (rail == null && grantedAlternativeGrpId == null && !isUnrailedAlternativeCast(sa, primary)) continue
