@@ -284,10 +284,10 @@ class ForgeCardRepository private constructor(
         private fun abilityText(
             params: Map<String, String>,
             raw: String,
-            charmText: String?,
+            composedText: String?,
         ): String {
             val description =
-                params["SpellDescription"] ?: params["TriggerDescription"] ?: params["Description"] ?: charmText ?: raw
+                params["SpellDescription"] ?: params["TriggerDescription"] ?: params["Description"] ?: composedText ?: raw
             return params["RoomName"]?.let { "$it — $description" } ?: description
         }
 
@@ -296,10 +296,10 @@ class ForgeCardRepository private constructor(
             params: Map<String, String>,
             kind: SlotKind,
             mana: List<Pair<ManaColor, Int>>,
-            charmText: String?,
+            composedText: String?,
         ): AbilityLocalization {
             val definition = if (kind == SlotKind.Keyword) keywordDefinition(raw) else null
-            val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, charmText)
+            val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, composedText)
             return AbilityLocalization(
                 text = text,
                 manaCost = mana,
@@ -548,7 +548,7 @@ class ForgeCardRepository private constructor(
                 } else {
                     0
                 }
-            registerFace(face, faceIds[index], faceIds.filter { it != faceIds[index] }, linkedType, "${rules.name}:face:$index")
+            registerFace(face, faceIds[index], faceIds.filter { it != faceIds[index] }, linkedType, "${rules.name}:face:$index", rules.name)
         }
         if (hasCombinedParent) registerCombinedParent(rules, parentId, faceIds)
         rows.register(parentId, rules.name)
@@ -639,6 +639,7 @@ class ForgeCardRepository private constructor(
         linked: List<Int>,
         linkedType: Int,
         identityPrefix: String,
+        hostName: String? = null,
     ) {
         val abilities = mutableListOf<Pair<Int, Int>>()
         val hiddenAbilities = mutableListOf<Pair<Int, Int>>()
@@ -664,8 +665,10 @@ class ForgeCardRepository private constructor(
             categories += category
             rows.registerAbilityInfo(id, AbilityInfo(base, mana, category, if (kind == SlotKind.Mana) 1 else 0))
             val parsed = parseParams(raw)
-            val charmText = charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
-            rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana, charmText))
+            val composedText =
+                charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
+                    ?: composedAbilityText(raw, parsed, variables, face.oracleText.orEmpty()) { hostName?.let(::catalogHost) }
+            rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana, composedText))
             val effect = modalEffect(raw, variables)
             effect["Choices"]
                 ?.split(",")
@@ -900,7 +903,7 @@ class ForgeCardRepository private constructor(
 
 private fun normalize(value: String): String = value.lowercase().filter(Char::isLetterOrDigit)
 
-private fun parseParams(raw: String): Map<String, String> =
+internal fun parseParams(raw: String): Map<String, String> =
     raw
         .split('|')
         .mapNotNull {
