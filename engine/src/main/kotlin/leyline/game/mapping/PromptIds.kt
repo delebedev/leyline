@@ -54,7 +54,15 @@ object PromptIds {
 
     /** "Separate cards into a face-down pile and a face-up pile." */
     const val GROUP_PILES_FACE_DOWN = 13392
-    const val SEARCH = 1065
+
+    /** "Search for a basic land card." */
+    const val SEARCH_BASIC_LAND = 1065
+
+    /** "Search for a card." */
+    const val SEARCH_CARD = 1030
+
+    /** "Search for a creature card." */
+    const val SEARCH_CREATURE = 1305
     const val SEARCH_FROM_GROUPS = 3713
     const val SELECT_REPLACEMENT = 74
 
@@ -71,7 +79,7 @@ object PromptIds {
      * render the highlight-all-valid layout (every Type-matching library card
      * gets the blue glow + click-to-select-and-submit affordance).
      *
-     * Generic searches (Diabolic Tutor, etc.) use [SEARCH] instead.
+     * Other searches use [SearchShape.promptId].
      */
     const val SEARCH_TYPECYCLING = 11626
 

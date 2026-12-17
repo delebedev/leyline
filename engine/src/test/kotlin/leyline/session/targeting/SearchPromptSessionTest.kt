@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.assertGsIdChain
@@ -197,5 +198,23 @@ class SearchPromptSessionTest :
                 human.hand.card("Lightning Bolt").name shouldBe "Lightning Bolt"
                 human.library.card("Brainstorm").name shouldBe "Brainstorm"
             }
+        }
+
+        session(
+            "a search for any card is titled as one, not as a basic land search",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Diabolic Tutor
+                humanbattlefield=Swamp;Swamp;Swamp;Swamp
+                humanlibrary=Grizzly Bears;Island
+                ailibrary=Forest
+                """,
+        ) {
+            castSpellUntilSearchReq("Diabolic Tutor")
+            allMessages.last { it.hasSearchReq() }.prompt.promptId shouldBe PromptIds.SEARCH_CARD
         }
     })

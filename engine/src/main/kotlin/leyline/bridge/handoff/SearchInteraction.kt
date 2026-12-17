@@ -9,6 +9,8 @@ data class SearchSourceValue(
     val forgeAbilityId: Int,
     val abilityOnStack: Boolean,
     val typeCycling: Boolean,
+    /** The search ability's `ChangeType`, which picks the prompt that names what is searched for. */
+    val changeType: String? = null,
 )
 
 /** One ordered, disjoint candidate partition for a grouped library search. */

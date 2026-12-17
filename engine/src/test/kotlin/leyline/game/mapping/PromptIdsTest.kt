@@ -36,7 +36,7 @@ class PromptIdsTest :
                 PromptIds.LEARN_LESSON_ONLY shouldBe 148
                 PromptIds.DISCARD_COST shouldBe 1024
                 PromptIds.SELECT_N shouldBe 1243
-                PromptIds.SEARCH shouldBe 1065
+                PromptIds.SEARCH_BASIC_LAND shouldBe 1065
                 PromptIds.SELECT_N_LEGEND_RULE_SOURCE shouldBe 15168
                 PromptIds.COLLECT_EVIDENCE_COST shouldBe 12727
                 PromptIds.CHOOSE_OR_COST_PAY_BLIGHT shouldBe 15008

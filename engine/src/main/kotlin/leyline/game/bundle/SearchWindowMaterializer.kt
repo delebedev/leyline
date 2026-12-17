@@ -4,6 +4,7 @@ import leyline.bridge.handoff.SearchWindowValue
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.SearchShape
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition
@@ -38,7 +39,7 @@ internal class SearchWindowMaterializer(
             if (window.source?.let { it.abilityOnStack && it.typeCycling } == true) {
                 PromptIds.SEARCH_TYPECYCLING
             } else {
-                PromptIds.SEARCH
+                SearchShape.promptId(window.source?.changeType)
             }
         val request =
             if (window.groups.isNotEmpty()) {

@@ -92,17 +92,47 @@ class ForgeCardRepositoryTest :
             val cultist = requireNotNull(repo.findGrpIdByName("Cultist of the Absolute"))
             val grantedWard = requireNotNull(repo.findGrantedKeywordAbilityGrpId(cultist, "Ward:PayLife<3>"))
             assertSoftly {
-                keywordRows("Wizard's Staff").map { it.declaration } shouldBe listOf("Equip:1:Wizard.YouCtrl:Wizard you control", "Equip:3")
+                keywordRows("Wizard's Staff").map { it.declaration } shouldBe listOf("Equip:1:Wizard.YouCtrl:Wizard", "Equip:3")
                 keywordRows("Smuggler's Copter").map { it.declaration } shouldBe listOf("Flying", "Crew:1")
                 keywordRows(requireNotNull(repo.findTokenGrpIdByScript("w_1_1_human_ward"))).map { it.declaration } shouldBe
                     listOf("Ward:2")
                 repo.findAbilityLocalization(grantedWard)?.declaration shouldBe "Ward:PayLife<3>"
-                keywordTexts("Wizard's Staff") shouldBe listOf("Equip Wizard you control {1}", "Equip {3}")
+                keywordTexts("Wizard's Staff") shouldBe listOf("Equip Wizard {1}", "Equip {3}")
+                keywordTexts("Hulkbuster Armor") shouldBe listOf("Equip Hero {3}", "Equip {6}")
+                keywordTexts("Bilbo's Ring") shouldBe listOf("Equip {4}", "Equip Halfling {1}")
+                keywordTexts("Mjölnir, Hammer of Thor") shouldBe listOf("Equip worthy {1}")
                 keywordTexts("Bonesplitter") shouldBe listOf("Equip {1}")
                 keywordTexts("Darksteel Garrison") shouldBe listOf("Fortify {3}")
                 keywordTexts("Lion Sash") shouldBe listOf("Reconfigure {2}")
                 keywordTexts("Smuggler's Copter") shouldBe listOf("Flying", "Crew 1")
                 keywordTexts("Reaper's Scythe").last() shouldBe "Death Sickle — Equip {2}"
+            }
+        }
+
+        test("spell and activated ability rows without a script description read as rules text, never as script") {
+            val repo = ForgeCardRepository.open()
+
+            fun rowTexts(name: String): List<String> =
+                requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName(name)))).abilityIds.map {
+                    requireNotNull(repo.findAbilityLocalization(it.first)).text
+                }
+            val scriptRows =
+                repo.catalogIdentityIds.mapNotNull { (key, id) ->
+                    val raw = key.substringAfter(":ability:", "").substringAfter(':')
+                    key.takeIf { (raw.startsWith("AB$") || raw.startsWith("SP$")) && repo.findAbilityLocalization(id)?.text == raw }
+                }
+            assertSoftly {
+                scriptRows shouldBe emptyList()
+                rowTexts("Zegana, Utopian Speaker") shouldContain "Adapt 4"
+                rowTexts("Stormbreath Dragon") shouldContain
+                    "Monstrosity 3 (If this creature isn\u2019t monstrous, put three +1/+1 counters on it and it becomes monstrous.)"
+                rowTexts("Polukranos, World Eater") shouldContain
+                    "Monstrosity X (If this creature isn\u2019t monstrous, put X +1/+1 counters on it and it becomes monstrous.)"
+                rowTexts("Arachnus Spinner") shouldContain
+                    "Search your graveyard and/or library for a card named Arachnus Web and put it onto the battlefield " +
+                    "attached to target creature. If you search your library this way, shuffle."
+                rowTexts("Cobbled Lancer").first() shouldBe
+                    "As an additional cost to cast this spell, exile a creature card from your graveyard."
             }
         }
 
