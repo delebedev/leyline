@@ -1,5 +1,6 @@
 package leyline.behavior.cards
 
+import forge.StaticData
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -55,6 +56,70 @@ class GenericEffectChoiceTest :
                 "Grizzly Bears" should beInGraveyardOf(human)
                 human.life shouldBe 20
                 "Forest" should beOnBattlefieldOf(human)
+            }
+        }
+        session(
+            "a second choice of the same option count is labelled with its own options",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Davriel, Soul Broker|Counters:LOYALTY=4
+                humanlibrary=Forest;Forest;Forest;Forest;Forest
+                aibattlefield=Grizzly Bears
+                ailibrary=Island;Island;Island
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val script =
+                StaticData
+                    .instance()
+                    .commonCards
+                    .getCard("Davriel, Soul Broker")
+                    .rules.mainPart.variables
+                    .associate { it.key to it.value }
+
+            fun param(
+                line: String,
+                key: String,
+            ) = line
+                .split('|')
+                .single { it.trim().startsWith("$key$") }
+                .substringAfter('$')
+                .trim()
+            val conditions =
+                param(
+                    script.getValue("DBCondition"),
+                    "Choices",
+                ).split(',').map { param(script.getValue(it), "SpellDescription") }
+            activateAbility("Davriel, Soul Broker", abilityIndex = 1).shouldBeTrue()
+            passUntil(maxPasses = 10) { allMessages.any { it.hasCastingTimeOptionsReq() } }.shouldBeTrue()
+            val offers = allMessages.count { it.hasCastingTimeOptionsReq() || it.hasSelectNReq() }
+            val offer =
+                allMessages
+                    .last { it.hasCastingTimeOptionsReq() }
+                    .castingTimeOptionsReq
+                    .getCastingTimeOptionReq(0)
+                    .modalReq
+            respondModalChoice(listOf(offer.getModalOptions(0).grpId))
+            passUntil(maxPasses = 10) {
+                allMessages.count { it.hasCastingTimeOptionsReq() || it.hasSelectNReq() } > offers
+            }.shouldBeTrue()
+            val second = allMessages.last { it.hasCastingTimeOptionsReq() || it.hasSelectNReq() }
+            val labels =
+                if (second.hasCastingTimeOptionsReq()) {
+                    second.castingTimeOptionsReq.getCastingTimeOptionReq(0).modalReq.modalOptionsList.map {
+                        bridge.cardRepository.findAbilityLocalization(it.grpId)?.text
+                    }
+                } else {
+                    second.selectNReq.prompt.parametersList
+                        .map { it.stringValue }
+                }
+            assertSoftly {
+                labels.size shouldBe 3
+                conditions.containsAll(labels) shouldBe true
             }
         }
         session(

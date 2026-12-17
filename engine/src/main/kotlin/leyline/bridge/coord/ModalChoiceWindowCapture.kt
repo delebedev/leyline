@@ -35,8 +35,8 @@ internal class ModalChoiceWindowCapture(
      * list of another length belongs to a different ability of the same card. Against the
      * Forge catalog, every client card with modal rows has a Forge choice list of that exact
      * length, and the only prompting choice that differs is another ability's choice.
-     * Limitation: a different choice on the same card with the same option count is still
-     * taken as identified, because the client rows are not matched to the Forge ability.
+     * A choice that follows another choice in the same ability (Davriel, Soul Broker's
+     * condition after its offer) is not the listed modal ability, even with the same count.
      */
     fun identifiesModes(
         possible: List<AbilitySub>,
@@ -45,7 +45,10 @@ internal class ModalChoiceWindowCapture(
     ): Boolean {
         val childGrpIds = modalOptions(sourceCard)?.childGrpIds ?: return false
         val fullList = sourceAbility.getAdditionalAbilityList("Choices")
-        return childGrpIds.size == (fullList?.size ?: possible.size) && (fullList == null || fullList.containsAll(possible))
+        val options = fullList ?: possible
+        return childGrpIds.size == options.size &&
+            (fullList == null || fullList.containsAll(possible)) &&
+            generateSequence(sourceAbility.parent) { it.parent }.none { it.hasParam("Choices") }
     }
 
     /**
