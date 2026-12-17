@@ -346,6 +346,9 @@ class PlayerController(
 
     companion object {
         private val log = LoggerFactory.getLogger(PlayerController::class.java)
+
+        /** Script text by which a replacement effect reads its own source card. */
+        private val OWN_SOURCE_REFERENCES = listOf("Self", "CARDNAME", "Remembered", "Imprinted", "Chosen")
     }
 
     /** A mana ability the player activated from a published action, with its published color. */
@@ -841,8 +844,6 @@ class PlayerController(
     override fun chooseSingleReplacementEffect(possibleReplacers: List<ReplacementEffect>): ReplacementEffect {
         val first = possibleReplacers.first()
         if (possibleReplacers.size == 1) return first
-        val firstDescription = first.toString()
-        if (possibleReplacers.all { it.toString() == firstDescription }) return first
         val request =
             PromptRequest(
                 promptType = "select_replacement",
@@ -857,8 +858,46 @@ class PlayerController(
             bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.OwnEntryReplacementOrder, listOf(0))
             return first
         }
+        if (possibleReplacers.areInterchangeable()) {
+            bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.InterchangeableReplacementOrder, listOf(0))
+            return first
+        }
         return bridge.requestReplacement(request, possibleReplacers)?.handle
             ?: super.chooseSingleReplacementEffect(possibleReplacers)
+    }
+
+    /**
+     * Copies of one replacement effect: the same script on same-named sources in one zone under
+     * one controller, none of which refers to its own source. Applying them in any order gives
+     * the same result, so their order is not a choice.
+     */
+    private fun List<ReplacementEffect>.areInterchangeable(): Boolean {
+        val first = first()
+        val host = first.hostCard ?: return false
+        return all { effect ->
+            val other = effect.hostCard ?: return false
+            other.name == host.name &&
+                other.zone?.zoneType == host.zone?.zoneType &&
+                other.controller == host.controller &&
+                effect.mode == first.mode &&
+                effect.layer == first.layer &&
+                effect.mapParams == first.mapParams &&
+                (other === host || (other.sVars == host.sVars && !effect.refersToOwnSource()))
+        }
+    }
+
+    /**
+     * True when the effect or its replacement ability reads its own source: names it ("Self",
+     * "CARDNAME") or what it remembers, imprints or chose.
+     */
+    private fun ReplacementEffect.refersToOwnSource(): Boolean {
+        val params = mapParams.filterKeys { it != "Description" }.values.toMutableList()
+        var ability: SpellAbility? = ensureAbility()
+        while (ability != null) {
+            params += ability.mapParams.values
+            ability = ability.subAbility
+        }
+        return params.any { param -> OWN_SOURCE_REFERENCES.any { it in param } }
     }
 
     /** A replacement of [host]'s own move to the battlefield, such as "enters tapped" or "enters with counters". */

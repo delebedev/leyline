@@ -53,6 +53,15 @@ enum class AutomaticAnswerRule(
         "each of the entering permanent's own entry replacements sets a separate part of how it enters; any order gives the same permanent",
     ),
 
+    /**
+     * The order of replacement effects that are copies of one effect: the same script on
+     * permanents with the same name, such as several token doublers, that never refer to
+     * their own source.
+     */
+    InterchangeableReplacementOrder(
+        "every candidate is the same effect with the same result; any order gives the same outcome",
+    ),
+
     /** Whether the current high bidder tops its own bid in a life-bidding round. */
     HighBidderHoldsBid(
         "topping your own high bid only raises what you pay; the bid stands and the other bidders are asked",
