@@ -29,15 +29,23 @@ object SearchShape {
 
     /**
      * The prompt naming what a search other than typecycling looks for: a basic land
-     * card, a creature card, or any card. Narrower filters (a named card, a mana value)
-     * take the broadest of these that stays true.
+     * card (every alternative is a basic land of some type), a creature card, or any card.
+     * Narrower filters (a named card, a mana value) take the broadest of these that stays true.
      */
     fun promptId(changeType: String?): Int {
-        val type = changeType?.takeUnless { ',' in it }.orEmpty()
+        val alternatives = changeType?.split(',')?.map(String::trim).orEmpty()
+        val type = alternatives.singleOrNull().orEmpty()
         return when {
-            type.startsWith("Land.Basic") -> PromptIds.SEARCH_BASIC_LAND
+            alternatives.isNotEmpty() && alternatives.all(::isBasicLand) -> PromptIds.SEARCH_BASIC_LAND
             type == "Creature" || type.startsWith("Creature.") -> PromptIds.SEARCH_CREATURE
             else -> PromptIds.SEARCH_CARD
         }
     }
+
+    private fun isBasicLand(alternative: String): Boolean {
+        val parts = alternative.split('.', '+')
+        return parts.first() in LAND_TYPES && "Basic" in parts.drop(1)
+    }
+
+    private val LAND_TYPES = setOf("Land", "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes")
 }
