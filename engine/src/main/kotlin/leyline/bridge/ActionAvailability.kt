@@ -6,6 +6,7 @@ import forge.game.GameActionUtil
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
+import forge.game.cost.Cost
 import forge.game.player.Player
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.OptionalCost
@@ -200,7 +201,42 @@ internal object ActionAvailability {
     private fun baseManaAffordability(
         sa: SpellAbility,
         player: Player,
-    ): Affordability = if (canPayMana(sa, player)) Affordability.Affordable else Affordability.Unaffordable
+    ): Affordability =
+        if (canPayMana(sa, player) ||
+            canPayWithHarmonizeTap(sa, player)
+        ) {
+            Affordability.Affordable
+        } else {
+            Affordability.Unaffordable
+        }
+
+    /**
+     * Harmonize lets the caster tap an untapped creature they control as they choose costs; its power
+     * reduces the generic cost (CR 702.180a-b). Forge adds that tap as an extra cost when the cast
+     * starts, so a test payment of the harmonize cast alone never counts the reduction. Each power
+     * a creature of the player's has is tried the way Forge adds it.
+     */
+    private fun canPayWithHarmonizeTap(
+        sa: SpellAbility,
+        player: Player,
+    ): Boolean {
+        if (!sa.isHarmonize || sa.keyword == null || sa.hasOptionalKeywordAmount(sa.keyword)) return false
+        // Forge's payment plan does not hold back the creature the tap cost names, so a creature that
+        // also makes mana could be counted twice: only creatures without mana abilities are tried.
+        val powers =
+            player.creaturesInPlay
+                .filter { it.manaAbilities.isEmpty() }
+                .map { it.netPower }
+                .filter { it > 0 }
+                .distinct()
+                .sortedDescending()
+        return powers.any { power ->
+            val tapped = sa.copy(sa.hostCard, player, true)
+            tapped.payCosts.add(Cost("tapXType<1/Creature.powerEQ$power/creature for Harmonize>", false))
+            tapped.setOptionalKeywordAmount(sa.keyword, power)
+            tapped.payCosts.canPay(tapped, player, false) && canPayMana(tapped, player)
+        }
+    }
 
     /**
      * Casting chooses optional costs such as kicker, then announces X, before it chooses targets
