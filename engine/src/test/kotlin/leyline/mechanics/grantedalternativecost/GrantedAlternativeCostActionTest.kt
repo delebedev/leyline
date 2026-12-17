@@ -126,7 +126,7 @@ class GrantedAlternativeCostActionTest :
                 offers.actionsList.filter { it.instanceId == parentId } shouldBe emptyList()
                 inactive.map { it.actionType }.distinct() shouldContainExactly listOf(ActionType.Cast, ActionType.CastAdventure)
                 board.offerDiff().mapNotNull { it.hint } shouldContainExactly
-                    listOf("no cast rail represents a life-cost grant on a linked face")
+                    listOf("no cast rail represents a granted payment on a linked face")
             }
         }
     })

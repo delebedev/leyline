@@ -5,10 +5,14 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
+import leyline.testkit.annotationsOfType
 import leyline.testkit.beInGraveyardOf
+import leyline.testkit.detailInt
+import leyline.testkit.persistentAnnotationsOfType
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
  * Zaffai and the Tempests: "Once during each of your turns, you may cast an instant or sorcery
@@ -67,14 +71,47 @@ class OptionalFreeHandCastTest :
             }
         }
 
-        session("the free cast takes no mana", fullControl = true, puzzle = zaffai) {
-            submitAction(fireballCasts().single { it.alternativeGrpId == zaffaiRow() })
+        session("the free cast takes no mana and records Zaffai's row", fullControl = true, puzzle = zaffai) {
+            val row = zaffaiRow()
+            val beforeCast = messageSnapshot()
+            submitAction(fireballCasts().single { it.alternativeGrpId == row })
             selectTargets(listOf(OPPONENT_SEAT))
             passUntil(maxPasses = 6) { game().stack.isEmpty } shouldBe true
+            val messages = messagesSince(beforeCast)
+            val cast =
+                messages.annotationsOfType(AnnotationType.UserActionTaken).single {
+                    it.detailInt("actionType") == ActionType.Cast.number
+                }
             assertSoftly {
+                cast.detailInt("alternativeGrpId") shouldBe row
+                messages.persistentAnnotationsOfType(AnnotationType.CastingTimeOption).single().detailInt("alternateCostGrpId") shouldBe row
                 human.battlefield.card("Mountain").isTapped shouldBe false
                 "Fireball" should beInGraveyardOf(human)
             }
+        }
+
+        session(
+            "a free cast of an Adventure face is not offered as the card's Cast",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Upkeep
+                HumanLife=20
+                AILife=20
+                humanhand=Bonecrusher Giant
+                humanbattlefield=Fires of Invention;Mountain;Mountain;Mountain
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Forest;Forest;Forest
+                """,
+        ) {
+            val giant = human.hand.iid("Bonecrusher Giant")
+            val casts =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.actionType == ActionType.Cast && it.instanceId == giant }
+            casts.filter { it.alternativeGrpId != 0 } shouldBe emptyList()
         }
 
         session("control: without Zaffai, Fireball is offered only paid", fullControl = true, puzzle = puzzle("Mountain;Mountain")) {

@@ -663,8 +663,11 @@ grouped by family, then by entity.
     paying its mana cost, as Zaffai and the Tempests does, the printed cast
     stays offered and the free cast is a second `Cast` whose
     `alternativeGrpId` is the granting face's exact ability row; the player
-    picks one (CR 118.9). A grant with no matching row has no separate offer.
-    Forge controls the grant's scope and uses.
+    picks one (CR 118.9). The cast's `UserActionTaken` and stack frame carry
+    the same row. A grant with no matching row stays the card's single cast,
+    as before. A free cast of an Adventure, Omen or modal double-faced back
+    face has no separate offer, as for life-cost grants. Forge controls the
+    grant's scope and uses.
   - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;

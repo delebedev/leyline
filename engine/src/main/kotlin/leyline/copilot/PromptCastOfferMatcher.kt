@@ -44,7 +44,7 @@ internal fun choosePromptCastOfferForAbility(
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val eligible =
         when {
-            GrantedAlternativeCosts.paymentGrant(sa) != null -> {
+            GrantedAlternativeCosts.paymentGrant(sa, cardRepository) != null -> {
                 val id = (variant as? ExpectedCastVariant.Alternative)?.alternativeGrpId ?: return null
                 actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
             }
@@ -76,7 +76,7 @@ internal fun chooseCastVariant(
 ): Action? {
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val exact = chooseCastActionByVariant(candidates.filter { it.instanceId == sourceInstanceId }, variant)
-    if (exact != null || GrantedAlternativeCosts.paymentGrant(sa) != null) return exact
+    if (exact != null || GrantedAlternativeCosts.paymentGrant(sa, cardRepository) != null) return exact
     return chooseCastActionByVariant(candidates, variant)
 }
 
@@ -129,7 +129,7 @@ private fun expectedCastVariant(
     ledger: AbilityIdentityLedger?,
 ): ExpectedCastVariant {
     if (!sa.isSpell) return ExpectedCastVariant.Base
-    GrantedAlternativeCosts.paymentGrant(sa)?.let { grant ->
+    GrantedAlternativeCosts.paymentGrant(sa, cardRepository)?.let { grant ->
         return GrantedAlternativeCosts.grantAbilityGrpId(grant, cardRepository)?.let(ExpectedCastVariant::Alternative)
             ?: ExpectedCastVariant.UnresolvedAlternative
     }
