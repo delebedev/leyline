@@ -1,5 +1,8 @@
 package leyline.session.actions
 
+import com.google.common.eventbus.Subscribe
+import forge.game.event.GameEventPlayerPriority
+import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -25,6 +28,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
+import java.util.concurrent.CopyOnWriteArrayList
 
 @FixturePinned
 class ManaPoolSessionTest :
@@ -38,6 +42,7 @@ class ManaPoolSessionTest :
             TestCardRegistry.ensureCardRegistered("Racers' Ring")
             TestCardRegistry.ensureCardRegistered("Bayou")
             TestCardRegistry.ensureCardRegistered("Ashnod's Altar")
+            TestCardRegistry.ensureCardRegistered("Blood Artist")
             TestCardRegistry.ensureCardRegistered("Path of Ancestry")
             TestCardRegistry.ensureCardRegistered("Mossfire Valley")
             TestCardRegistry.ensureCardRegistered("Ruby Medallion")
@@ -198,6 +203,79 @@ class ManaPoolSessionTest :
                 human.graveyard.card("Grizzly Bears")
                 mana.color shouldBe ManaColor.Colorless_afc9
                 mana.count shouldBe 2
+            }
+        }
+
+        // CR 117.5: a death trigger from a creature sacrificed to a mana ability goes on the stack
+        // before its controller receives priority again, not after they pass.
+        session(
+            "a creature sacrificed to a mana ability puts its death trigger before the next priority",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Shock
+                humanbattlefield=Ashnod's Altar;Blood Artist;Grizzly Bears;Mountain
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Island;Island;Island
+                """,
+        ) {
+            val creatureIid = human.battlefield.iid("Grizzly Bears")
+            val before = allMessages.size
+
+            activateMana("Ashnod's Altar").shouldBeTrue()
+            respondToEffectCost(listOf(creatureIid))
+
+            val nextRequest = allMessages.drop(before).first { it.hasSelectTargetsReq() || it.hasActionsAvailableReq() }
+            assertSoftly {
+                human.graveyard.card("Grizzly Bears")
+                nextRequest.hasSelectTargetsReq() shouldBe true
+            }
+        }
+
+        // CR 117.4: the mana activation is an action, so the opponent who passed before it gets
+        // priority again before the death trigger resolves.
+        session(
+            "a death trigger from a mana sacrifice waits for the opponent who passed before the activation",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=AI
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Ashnod's Altar;Blood Artist;Grizzly Bears
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Island;Island;Island
+                """,
+        ) {
+            passUntil(maxPasses = 10) {
+                game().phaseHandler.phase == PhaseType.MAIN1 && game().phaseHandler.priorityPlayer == human
+            } shouldBe true
+            val aiPriorityWithTrigger = CopyOnWriteArrayList<Boolean>()
+            game().subscribeToEvents(
+                object {
+                    @Subscribe
+                    fun priority(event: GameEventPlayerPriority) {
+                        if (event.priority().id == ai.id) {
+                            aiPriorityWithTrigger += game().stack.any { it.sourceCard.name == "Blood Artist" }
+                        }
+                    }
+                },
+            )
+
+            activateMana("Ashnod's Altar").shouldBeTrue()
+            respondToEffectCost(listOf(human.battlefield.iid("Grizzly Bears")))
+            selectTargets(listOf(SeatId(2).value))
+            game().stack.size() shouldBe 1
+            passPriority()
+
+            assertSoftly {
+                aiPriorityWithTrigger.firstOrNull() shouldBe true
+                ai.life shouldBe 19
             }
         }
 
