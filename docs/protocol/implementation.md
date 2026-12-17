@@ -1188,9 +1188,9 @@ non-mana actions.
 - **`compat`** — [SearchFromGroupsReq.resp-across-groups](prompts/SearchFromGroupsReq.md#SearchFromGroupsReq.resp-across-groups)
   - Contract: rows from several groups answer a request no group can satisfy
     alone.
-  - Leyline: its grouped searches carry no `minFind`, so the branch never
-    arises and it applies one row only. The copilot answers such a request
-    from Arena with one row per group.
+  - Leyline: a grouped request carries the `minFind` the server enforces,
+    and the server applies one row only. The copilot answers
+    such a request from Arena with one row per group.
   - Owner: `MatchSearchInteractionRuntime`, `DefaultDecisions.groupedSearch`
 
 #### SearchReq

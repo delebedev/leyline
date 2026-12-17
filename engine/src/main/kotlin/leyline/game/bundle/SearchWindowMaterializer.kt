@@ -46,6 +46,7 @@ internal class SearchWindowMaterializer(
                     val groupedRequest =
                         SearchFromGroupsReq
                             .newBuilder()
+                            .setMinFind(window.minFind)
                             .setMaxFind(window.maxFind)
                             .addZonesToSearch(ZoneIds.libraryOf(window.searchedSeatId))
                             .addAllGroups(

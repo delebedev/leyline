@@ -264,7 +264,8 @@ class MatchSearchInteractionRuntimeTest :
                         .numberValue
                 req.groupingStyle shouldBe wotc.mtgo.gre.external.messaging.Messages.GroupingStyle.SingleGroup
                 req.zonesToSearchList shouldContainExactly listOf(ZoneIds.libraryOf(SeatId(1)))
-                req.minFind shouldBe 0
+                // The request advertises the minimum the server enforces below (#1300).
+                req.minFind shouldBe 1
                 req.maxFind shouldBe 1
                 req.additionalZonesList shouldBe emptyList()
                 req.allowFailToFind shouldBe wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind.None_a8f7
