@@ -512,20 +512,30 @@ class PlayerController(
         ) {
             reveal(delayedReveal)
         }
-        return targetingCoordinator.chooseSingleEntity(
-            optionList,
-            sa,
-            title,
-            isOptional,
-            hasDelayedReveal = delayedReveal != null,
-            searchedSeatId =
-                delayedReveal
-                    ?.takeIf { it.zone == setOf(ZoneType.Library) }
-                    ?.owner
-                    ?.let { view -> game.players.firstOrNull { it.id == view.id } }
-                    ?.let { owner -> seating.seatOf(owner.id, owner.originalLobbyPlayer is LobbyPlayerAi) },
-        )
+        optionallyPickedToPlay = null
+        val chosen =
+            targetingCoordinator.chooseSingleEntity(
+                optionList,
+                sa,
+                title,
+                isOptional,
+                hasDelayedReveal = delayedReveal != null,
+                searchedSeatId =
+                    delayedReveal
+                        ?.takeIf { it.zone == setOf(ZoneType.Library) }
+                        ?.owner
+                        ?.let { view -> game.players.firstOrNull { it.id == view.id } }
+                        ?.let { owner -> seating.seatOf(owner.id, owner.originalLobbyPlayer is LobbyPlayerAi) },
+            )
+        optionallyPickedToPlay = (chosen as? Card)?.takeIf { isOptional && sa?.api == ApiType.Play }
+        return chosen
     }
+
+    /**
+     * The card the player picked in a play effect's optional card choice, where choosing
+     * nothing declined the cast; [playSaFromPlayEffect] casts it without asking again.
+     */
+    private var optionallyPickedToPlay: Card? = null
 
     // chooseSingleCardForZoneChange — inherited from PCHuman, which delegates
     // to our overridden chooseSingleEntityForEffect. No override needed.
@@ -677,6 +687,8 @@ class PlayerController(
      *
      */
     override fun playSaFromPlayEffect(tgtSA: SpellAbility): Boolean {
+        val picked = optionallyPickedToPlay
+        optionallyPickedToPlay = null
         if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) {
             return withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }
         }
@@ -701,13 +713,23 @@ class PlayerController(
         // Decline on timeout — safer than surprise-casting. On accept, super drives
         // the real cast flow (targeting, mana payment, stack placement).
         val accepted =
-            optionalActionGate.await(
-                hostCard = hostCard,
-                forceSnapshotBeforePrompt = true,
-                defaultOnTimeout = false,
-                logContext = "playSaFromPlayEffect",
-                freeCast = freeCast,
-            )
+            if (hostCard != null && picked === hostCard) {
+                bridge.recordAutomaticAnswer(
+                    AutomaticAnswerRule.OptionalPlayPicked,
+                    "Cast ${hostCard.name}?",
+                    listOf("Yes", "No"),
+                    hostCard.id.takeIf { it > 0 },
+                )
+                true
+            } else {
+                optionalActionGate.await(
+                    hostCard = hostCard,
+                    forceSnapshotBeforePrompt = true,
+                    defaultOnTimeout = false,
+                    logContext = "playSaFromPlayEffect",
+                    freeCast = freeCast,
+                )
+            }
         if (!accepted) {
             castingPermission?.let(bridge.journal::clearCastingPermission)
             return false

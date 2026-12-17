@@ -112,7 +112,7 @@ class CascadeDiscoverProjectionTest :
         tags(BoardTag)
 
         session(
-            "Etali free cast after a cascade spell keeps the optional cast prompt",
+            "Etali free cast after a cascade spell casts the picked spell",
             forgeCatalog = true,
             puzzle = ETALI_PUZZLE,
         ) {
@@ -145,23 +145,20 @@ class CascadeDiscoverProjectionTest :
             }
 
             val elves = ai.getZone(forge.game.zone.ZoneType.Exile).cards.single { it.name == "Llanowar Elves" }
-            holdNextOptionalAction()
             val beforeElves = messageSnapshot()
             respondToSelectN(listOf(bridge.instanceId(elves)))
-            val offer = messagesSince(beforeElves).last { it.hasOptionalActionMessage() }
-            offer.prompt.parametersList
-                .single()
-                .numberValue shouldBe bridge.instanceId(elves)
-            messagesSince(beforeElves).none {
-                it.hasActionsAvailableReq() && it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL
-            } shouldBe true
-
-            respondToOptionalAction(accept = true)
             val battlefield = human.getZone(forge.game.zone.ZoneType.Battlefield)
             passUntil(maxPasses = 12) { battlefield.cards.any { it.name == "Llanowar Elves" } } shouldBe true
             val closing = messagesSince(beforeElves).gameStateMessages().flatMap { it.annotationsList }
-            closing.any { AnnotationType.ResolutionComplete in it.typeList && it.affectorId == trigger } shouldBe true
-            isGameOver() shouldBe false
+            assertSoftly {
+                closing.any { AnnotationType.ResolutionComplete in it.typeList && it.affectorId == trigger } shouldBe true
+                // The pick was the decision: no second yes/no and no free-cast window (#1060).
+                messagesSince(beforeElves).none {
+                    it.hasOptionalActionMessage() ||
+                        (it.hasActionsAvailableReq() && it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL)
+                } shouldBe true
+                isGameOver() shouldBe false
+            }
         }
 
         session(

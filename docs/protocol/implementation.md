@@ -856,8 +856,12 @@ non-mana actions.
     `Pass`.
   - Leyline: sends the window as a priority request with prompt `1134` only
     for cascade and discover. Every other cast permission granted while an
-    effect resolves is an `OptionalActionMessage` sourced from the card.
-  - Owner: `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`
+    effect resolves is an `OptionalActionMessage` sourced from the card,
+    except a card the player picked in an optional card choice (`SelectNReq`
+    with `minSel` 0, such as Svella, Ice Shaper or Etali, Primal Conqueror):
+    the cast follows the pick with no further request. A play effect that
+    casts a copy of the picked card still asks.
+  - Owner: `PlayerController.playSaFromPlayEffect`, `PlayerController.chooseSingleEntityForEffect`, `BlockingInteractionMaterializer`
 - **`compat`** — [Candidate identity](prompts/ActionsAvailableReq.md#candidate-identity), offers that execute different Forge abilities but share one action
   - Contract: an offered action is identified by its type and the identities
     that type uses, so the response names exactly one offer.

@@ -15,6 +15,14 @@ enum class AutomaticAnswerRule(
         "playSaFromPlayEffect asks whether to cast immediately afterwards; asking here would repeat that question",
     ),
 
+    /**
+     * Whether to cast a card the player just picked in a play effect's optional card choice,
+     * such as Svella, Ice Shaper's "you may cast a spell from among them".
+     */
+    OptionalPlayPicked(
+        "the player picked this card to cast in a choice where picking nothing declined; asking again repeats that choice",
+    ),
+
     /** Forge's "Cancel Search?" confirmation after the search returned fewer cards than allowed. */
     SearchSelectionSubmitted(
         "the player already submitted the search selection with fewer cards; ending the search keeps that selection",
