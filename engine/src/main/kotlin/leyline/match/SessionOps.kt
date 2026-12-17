@@ -56,7 +56,8 @@ internal data class DrainOutcome(
  * drain's wall-clock time whatever its progress, and every wait is capped by it, so no drain
  * holds the session lock longer than [drainAbsoluteCeilingMs]. It sits well above the longest
  * finite chain a slow host is expected to resolve. A drain whose engine publishes nothing more
- * returns without failure when one priority wait expires.
+ * returns without failure when one priority wait expires. A limit that expires once the game is
+ * over ends the drain without failure, before the game-over cut commits.
  */
 internal fun drainCoordinatorBarrier(
     sink: GreMessageSink,
@@ -80,6 +81,7 @@ internal fun drainCoordinatorBarrier(
     var lastReleasedStackSize: Int? = null
     var lastReleasedActionId: String? = null
     var outcome = DrainOutcome(sent = false)
+    var expiredAtGameOver = false
 
     fun shrinks(stackSize: Int) = lastReleasedStackSize?.let { stackSize < it } ?: false
 
@@ -128,15 +130,20 @@ internal fun drainCoordinatorBarrier(
                 } else {
                     "$drainTimeoutMs ms limit after $stalledStops synchronization stops without stack progress"
                 }
-            bridge.cutCoordinator.failDrainUnlessVisibleOrGameOver(
-                seatId,
-                TimeoutException("Synchronization drain exceeded its $limit"),
-            )
+            if (bridge.cutCoordinator.failDrainUnlessVisibleOrGameOver(
+                    seatId,
+                    TimeoutException("Synchronization drain exceeded its $limit"),
+                )
+            ) {
+                expiredAtGameOver = true
+            }
         }
         return ((absoluteDeadlineNanos - now) / 1_000_000).coerceAtLeast(1)
     }
     while (true) {
         remainingMs()
+        // An expired limit at game over ends the drain; the game-over cut delivers the rest.
+        if (expiredAtGameOver) return outcome
         val synchronization =
             bridge
                 .takeIf { it.cutCoordinator.committedGameOverOutcome() == null }
