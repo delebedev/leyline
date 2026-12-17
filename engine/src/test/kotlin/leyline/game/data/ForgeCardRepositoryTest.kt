@@ -92,12 +92,15 @@ class ForgeCardRepositoryTest :
             val cultist = requireNotNull(repo.findGrpIdByName("Cultist of the Absolute"))
             val grantedWard = requireNotNull(repo.findGrantedKeywordAbilityGrpId(cultist, "Ward:PayLife<3>"))
             assertSoftly {
-                keywordRows("Wizard's Staff").map { it.declaration } shouldBe listOf("Equip:1:Wizard.YouCtrl:Wizard you control", "Equip:3")
+                keywordRows("Wizard's Staff").map { it.declaration } shouldBe listOf("Equip:1:Wizard.YouCtrl:Wizard", "Equip:3")
                 keywordRows("Smuggler's Copter").map { it.declaration } shouldBe listOf("Flying", "Crew:1")
                 keywordRows(requireNotNull(repo.findTokenGrpIdByScript("w_1_1_human_ward"))).map { it.declaration } shouldBe
                     listOf("Ward:2")
                 repo.findAbilityLocalization(grantedWard)?.declaration shouldBe "Ward:PayLife<3>"
-                keywordTexts("Wizard's Staff") shouldBe listOf("Equip Wizard you control {1}", "Equip {3}")
+                keywordTexts("Wizard's Staff") shouldBe listOf("Equip Wizard {1}", "Equip {3}")
+                keywordTexts("Hulkbuster Armor") shouldBe listOf("Equip Hero {3}", "Equip {6}")
+                keywordTexts("Bilbo's Ring") shouldBe listOf("Equip {4}", "Equip Halfling {1}")
+                keywordTexts("Mjölnir, Hammer of Thor") shouldBe listOf("Equip worthy {1}")
                 keywordTexts("Bonesplitter") shouldBe listOf("Equip {1}")
                 keywordTexts("Darksteel Garrison") shouldBe listOf("Fortify {3}")
                 keywordTexts("Lion Sash") shouldBe listOf("Reconfigure {2}")
