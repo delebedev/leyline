@@ -21,8 +21,8 @@ import leyline.bridge.NonInteractiveScope.Policy
  * reduction so payability probes see the best case the board allows.
  *
  * BEST_EFFORT chooses the largest deterministic sacrifice reduction for
- * Offering and Emerge. The caller restores Forge's temporary payment state
- * after the probe.
+ * Offering and Emerge, or, inside [atSomeSacrificeReduction], each candidate in
+ * turn. The caller restores Forge's temporary payment state after the probe.
  */
 internal object NonInteractiveAnswers {
     fun cardsForConvokeOrImprovise(
@@ -122,11 +122,47 @@ internal object NonInteractiveAnswers {
                 sa.isOffering -> { card -> card.manaCost?.cmc ?: 0 }
                 else -> return CardCollection()
             }
+        val search = sacrificeSearch.get()
+        if (search != null && search.candidates.isEmpty()) search.candidates.addAll(validTargets)
+        search?.forced?.takeIf { it in validTargets }?.let { return CardCollection(it) }
         val choice =
             validTargets
                 .minWithOrNull(compareByDescending(reductionValue).thenBy { it.id })
                 ?: return CardCollection()
+        if (search != null && search.largest == null) search.largest = choice
         return CardCollection(choice)
+    }
+
+    private class SacrificeSearch {
+        val candidates = mutableListOf<Card>()
+        var largest: Card? = null
+        var forced: Card? = null
+    }
+
+    private val sacrificeSearch = ThreadLocal<SacrificeSearch?>()
+
+    /**
+     * Runs [probe], whose sacrifice reduction (Emerge, Offering) sacrifices the permanent that
+     * reduces the cost most, then, while it refuses, with each other permanent the reduction could
+     * sacrifice, when the largest was a mana source. That sacrifice can take a source the rest of the cost needs: Gilded
+     * Lotus sacrificed for Crabomination's Emerge leaves no mana for its {B}{B}. [probe] restores
+     * the payment state it changes.
+     */
+    fun atSomeSacrificeReduction(probe: () -> Boolean): Boolean {
+        val previous = sacrificeSearch.get()
+        val search = SacrificeSearch()
+        sacrificeSearch.set(search)
+        try {
+            if (probe()) return true
+            // Sacrificing less helps only when the largest reduction took a mana source.
+            if (search.largest?.manaAbilities?.isNotEmpty() != true) return false
+            return search.candidates.filter { it != search.largest }.any { candidate ->
+                search.forced = candidate
+                probe()
+            }
+        } finally {
+            sacrificeSearch.set(previous)
+        }
     }
 
     fun numberForCostReduction(

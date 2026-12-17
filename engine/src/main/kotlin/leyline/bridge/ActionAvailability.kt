@@ -2,11 +2,14 @@ package leyline.bridge
 
 import forge.ai.ComputerUtilAbility
 import forge.game.Game
+import forge.game.GameActionUtil
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
+import forge.game.cost.Cost
 import forge.game.player.Player
 import forge.game.spellability.AbilitySub
+import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.StrictPromptRefusalException
 
@@ -38,8 +41,9 @@ internal object ActionAvailability {
     ): Boolean = affordability(sa, player).offered
 
     /**
-     * Timing, non-mana costs, targets and modes must pass; targets that depend on an
-     * unannounced X may pass at any X the player could pay. Mana is affordable when
+     * Timing, non-mana costs, targets and modes must pass; targets that depend on a choice made
+     * before targets (an optional cost, an unannounced X) may pass at any such choice the player
+     * could pay. Mana is affordable when
      * Forge's test payment pays it. A probe that throws is unsure.
      */
     fun affordability(
@@ -54,8 +58,7 @@ internal object ActionAvailability {
                         when {
                             !sa.canPlay() || sa.payCosts?.canPay(sa, player, false) == false -> Affordability.Unaffordable
                             hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
-                            hasUnannouncedManaX(sa) -> affordabilityWithAnnouncedX(sa, player)
-                            else -> Affordability.Unaffordable
+                            else -> affordabilityWithPreTargetChoices(sa, player)
                         }
                     }
                 }
@@ -198,15 +201,104 @@ internal object ActionAvailability {
     private fun baseManaAffordability(
         sa: SpellAbility,
         player: Player,
-    ): Affordability = if (canPayMana(sa, player)) Affordability.Affordable else Affordability.Unaffordable
+    ): Affordability =
+        if (canPayMana(sa, player) ||
+            canPayWithHarmonizeTap(sa, player)
+        ) {
+            Affordability.Affordable
+        } else {
+            Affordability.Unaffordable
+        }
 
-    private fun hasUnannouncedManaX(sa: SpellAbility): Boolean = sa.costHasManaX() && sa.xManaCostPaid == null
+    /**
+     * Harmonize lets the caster tap an untapped creature they control as they choose costs; its power
+     * reduces the generic cost (CR 702.180a-b). Forge adds that tap as an extra cost when the cast
+     * starts, so a test payment of the harmonize cast alone never counts the reduction. Each power
+     * a creature of the player's has is tried the way Forge adds it.
+     */
+    private fun canPayWithHarmonizeTap(
+        sa: SpellAbility,
+        player: Player,
+    ): Boolean {
+        if (!sa.isHarmonize || sa.keyword == null || sa.hasOptionalKeywordAmount(sa.keyword)) return false
+        // Forge's payment plan does not hold back the creature the tap cost names, so a creature that
+        // also makes mana could be counted twice: only creatures without mana abilities are tried.
+        val powers =
+            player.creaturesInPlay
+                .filter { it.manaAbilities.isEmpty() }
+                .map { it.netPower }
+                .filter { it > 0 }
+                .distinct()
+                .sortedDescending()
+        return powers.any { power ->
+            val tapped = sa.copy(sa.hostCard, player, true)
+            tapped.payCosts.add(Cost("tapXType<1/Creature.powerEQ$power/creature for Harmonize>", false))
+            tapped.setOptionalKeywordAmount(sa.keyword, power)
+            tapped.payCosts.canPay(tapped, player, false) && canPayMana(tapped, player)
+        }
+    }
+
+    /**
+     * Casting chooses optional costs such as kicker, then announces X, before it chooses targets
+     * (CR 601.2b-c), and either can change which targets are legal: kicked Tear Asunder may exile
+     * a creature, and Chthonian Nightmare's X, paid in energy, sets the mana value it returns.
+     * When the targets fail with no optional cost and X unannounced, the action is affordable
+     * when some optional cost, then some X, gives it legal targets and the whole cost can be paid.
+     */
+    private fun affordabilityWithPreTargetChoices(
+        sa: SpellAbility,
+        player: Player,
+    ): Affordability {
+        var best = Affordability.Unaffordable
+        for (choice in listOf(sa) + withOneOptionalCost(sa, player)) {
+            val verdict =
+                when {
+                    choice !== sa && choice.payCosts?.canPay(choice, player, false) == false -> Affordability.Unaffordable
+                    choice !== sa && hasLegalTargetsAndModes(choice) -> manaAffordability(choice, player)
+                    hasUnannouncedX(choice) -> affordabilityWithAnnouncedX(choice, player)
+                    else -> Affordability.Unaffordable
+                }
+            when (verdict) {
+                Affordability.Affordable -> return Affordability.Affordable
+                Affordability.Unsure -> best = Affordability.Unsure
+                Affordability.Unaffordable -> Unit
+            }
+        }
+        return best
+    }
+
+    /**
+     * Copies of [sa], one per optional cost Forge offers it as it is cast, made the way Forge's
+     * cast makes them (each takes an ability id). Only a spell whose targets fail without one gets
+     * here. Jumpstart and Retrace are casts from the graveyard with their own offer, not a choice
+     * made while casting.
+     */
+    private fun withOneOptionalCost(
+        sa: SpellAbility,
+        player: Player,
+    ): List<SpellAbility> {
+        if (!sa.isSpell) return emptyList()
+        return GameActionUtil
+            .getOptionalCostValues(sa)
+            .filter { it.type != OptionalCost.Jumpstart && it.type != OptionalCost.Retrace }
+            .map { GameActionUtil.addOptionalCosts(sa, listOf(it)).also { copy -> copy.activatingPlayer = player } }
+    }
+
+    /**
+     * X is still to be announced: in the mana cost, or in another cost part that pays X and that
+     * the ability reads back as the X paid (Chthonian Nightmare's `PayEnergy<X>`).
+     */
+    private fun hasUnannouncedX(sa: SpellAbility): Boolean = sa.xManaCostPaid == null && (sa.costHasManaX() || hasNonManaX(sa))
+
+    // Matches the plain `Count$xPaid` read-back only; a derived X (`Count$xPaid/Twice`) is left unoffered.
+    private fun hasNonManaX(sa: SpellAbility): Boolean = sa.payCosts?.hasXInAnyCostPart() == true && sa.getSVar("X") == "Count\$xPaid"
 
     /**
      * Targets such as "mana value X" are checked with the unannounced X counted as zero.
      * X is announced before targets are chosen, so the action is offered when some X the
      * player can pay gives it legal targets and its mana, X included, can be paid. The
-     * search stops at the first X Forge's test payment refuses: a larger X costs more.
+     * search stops at the first X Forge's test payment refuses: a larger X costs more. An X
+     * paid by a cost other than mana goes no higher than Forge's limit for that cost.
      * Each X is set on one untracked copy, which the sequential target search also
      * uses; the offered ability keeps X unannounced.
      */
@@ -215,8 +307,9 @@ internal object ActionAvailability {
         player: Player,
     ): Affordability {
         val probe = sa.copy(sa.hostCard, player, true)
+        val maxX = if (sa.costHasManaX()) MAX_PROBED_X else minOf(MAX_PROBED_X, sa.payCosts.getMaxForNonManaX(sa, player, false) ?: 0)
         var best = Affordability.Unaffordable
-        for (x in 1..MAX_PROBED_X) {
+        for (x in 1..maxX) {
             probe.xManaCostPaid = x
             if (!canPayMana(probe, player)) break
             if (!hasLegalTargetsAndModes(probe, probe)) continue

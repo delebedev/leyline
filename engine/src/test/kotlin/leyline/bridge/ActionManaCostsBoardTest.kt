@@ -308,6 +308,26 @@ class ActionManaCostsBoardTest :
             ActionAvailability.affordability(emerge, board.human) shouldBe Affordability.Affordable
         }
 
+        for ((artifacts, payable) in listOf(listOf("Gilded Lotus", "Millstone") to true, listOf("Gilded Lotus") to false)) {
+            test(
+                "Crabomination's emerge sacrifices another artifact when the Lotus pays {B}{B}, with ${artifacts.joinToString()}: $payable",
+            ) {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Crabomination", player, ZoneType.Hand)
+                        artifacts.forEach { addCard(it, player, ZoneType.Battlefield) }
+                        repeat(2) { addCard("Mountain", player, ZoneType.Battlefield) }
+                    }
+                val emerge =
+                    board.human.hand
+                        .card("Crabomination")
+                        .spellAbilities
+                        .first { it.isEmerge }
+
+                ActionAvailability.affordability(emerge, board.human).offered shouldBe payable
+            }
+        }
+
         for ((artifacts, payable) in listOf(listOf("Memnite") to false, listOf("Memnite", "Ornithopter") to true)) {
             test("Gilded Lotus pays Arc Reactor's improvise or its mana, not both, with ${artifacts.joinToString()}: $payable") {
                 val board =

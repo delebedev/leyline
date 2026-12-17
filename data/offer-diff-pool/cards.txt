@@ -431,3 +431,6 @@ Gitaxian Probe
 Titania, Rugged Rumbler
 Dismember
 Spectral Procession
+Chthonian Nightmare
+Tear Asunder
+Nesting Grounds

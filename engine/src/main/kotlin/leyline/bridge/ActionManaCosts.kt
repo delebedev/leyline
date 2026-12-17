@@ -15,6 +15,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.spellability.TargetChoices
 import forge.game.staticability.StaticAbilityLayer
 import forge.game.staticability.StaticAbilityMode
+import leyline.bridge.forge.NonInteractiveAnswers
 import leyline.bridge.handoff.StrictPromptRefusalException
 import leyline.bridge.types.ManaColorMapping
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -47,11 +48,13 @@ internal object ActionManaCosts {
                 // Waterbend). Payability wants the best case the board allows,
                 // answered deterministically — never a prompt.
                 // Phyrexian symbols are paid with life where the board's mana falls short.
-                preservingPaymentProbeState(sa, player) {
-                    NonInteractiveScope.bestEffort {
-                        ComputerUtilMana.canPayManaCost(sa, player, 0, false) ||
-                            ComputerUtilMana.canPayManaCostAtSomeSacrificeX(sa, player, 0, false) ||
-                            canPayEquipForLegalTarget(sa, player)
+                NonInteractiveAnswers.atSomeSacrificeReduction {
+                    preservingPaymentProbeState(sa, player) {
+                        NonInteractiveScope.bestEffort {
+                            ComputerUtilMana.canPayManaCost(sa, player, 0, false) ||
+                                ComputerUtilMana.canPayManaCostAtSomeSacrificeX(sa, player, 0, false) ||
+                                canPayEquipForLegalTarget(sa, player)
+                        }
                     }
                 }
             },
