@@ -17,7 +17,7 @@ object SearchShape {
      * (no separate Submit). Driven by `PromptIds.SEARCH_TYPECYCLING`.
      *
      * Generic library tutors (Diabolic Tutor, Sylvan Ranger) — wider
-     * `ChangeType` or no type filter — fall through to `PromptIds.SEARCH`.
+     * `ChangeType` or no type filter — fall through to `promptId`.
      */
     fun isTypeCycling(sa: SpellAbility?): Boolean {
         if (sa == null) return false
@@ -25,5 +25,19 @@ object SearchShape {
         if (!sa.hasParam("Destination") || sa.getParam("Destination") != "Hand") return false
         if (!sa.hasParam("ChangeType")) return false
         return sa.getParam("ChangeType") != "Card"
+    }
+
+    /**
+     * The prompt naming what a search other than typecycling looks for: a basic land
+     * card, a creature card, or any card. Narrower filters (a named card, a mana value)
+     * take the broadest of these that stays true.
+     */
+    fun promptId(changeType: String?): Int {
+        val type = changeType?.takeUnless { ',' in it }.orEmpty()
+        return when {
+            type.startsWith("Land.Basic") -> PromptIds.SEARCH_BASIC_LAND
+            type == "Creature" || type.startsWith("Creature.") -> PromptIds.SEARCH_CREATURE
+            else -> PromptIds.SEARCH_CARD
+        }
     }
 }

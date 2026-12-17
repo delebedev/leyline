@@ -1203,8 +1203,11 @@ non-mana actions.
   - Owner: `SearchWindowMaterializer`
 - **`compat`** — [Prompt](prompts/SearchReq.md#prompt)
   - Contract: the prompt ID is specific to the search effect.
-  - Leyline: uses `1065` for every search except typecycling, which uses
-    `11626`.
+  - Leyline: uses `1065` ("Search for a basic land card.") for a basic land
+    search, `1305` ("Search for a creature card.") for a creature search,
+    `1030` ("Search for a card.") for every other search, and `11626` for
+    typecycling. A narrower search (a named card, a mana value) gets the
+    broadest of these that stays true.
   - Owner: `SearchWindowMaterializer`
 - **`compat`** — [Request](prompts/SearchReq.md#request)
   - Contract: how a search of several zones is offered is an

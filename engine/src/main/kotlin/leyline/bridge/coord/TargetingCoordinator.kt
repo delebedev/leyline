@@ -395,6 +395,7 @@ class TargetingCoordinator(
             forgeAbilityId = exactStackAbilityId ?: ability?.id ?: 0,
             abilityOnStack = exactStackAbilityId != null,
             typeCycling = SearchShape.isTypeCycling(ability),
+            changeType = ability?.getParam("ChangeType"),
         )
     }
 
