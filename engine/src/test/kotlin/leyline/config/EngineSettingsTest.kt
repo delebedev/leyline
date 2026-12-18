@@ -49,10 +49,4 @@ class EngineSettingsTest :
         test("ai speed must be non-negative") {
             shouldThrow<IllegalArgumentException> { EngineSettings(aiSpeed = -1.0).validate() }
         }
-
-        test("draft picker rejects unknown values") {
-            shouldThrow<IllegalArgumentException> {
-                EngineSettings(draft = DraftSettings(picker = "remote")).validate()
-            }
-        }
     })

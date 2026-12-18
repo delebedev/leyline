@@ -27,9 +27,6 @@ class ResolvedPaths(
     /** Shared puzzle library root (`.pzl` fixtures and acceptance suites). */
     val puzzlesDir: File get() = File(contentRoot, "data/puzzles")
 
-    /** Resolved booster-draft model directory (relative values anchor to the content root). */
-    fun draftModelDir(modelDir: String): File = contentRoot.resolve(modelDir)
-
     fun ensureDirectories() {
         stateDir.mkdirs()
         artifactsRoot.mkdirs()

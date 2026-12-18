@@ -4,7 +4,6 @@ import forge.StaticData
 import forge.deck.DeckSection
 import forge.item.PaperCard
 import leyline.bridge.bootstrap.ForgeCatalog
-import leyline.config.DraftSettings
 import leyline.domain.service.DraftService
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
@@ -27,7 +26,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class ForgeBoosterDraftDriver(
     private val findGrpIdByName: (String) -> Int?,
-    private val draftSettings: DraftSettings = DraftSettings(),
 ) : DraftService.Driver {
     private val log = LoggerFactory.getLogger(ForgeBoosterDraftDriver::class.java)
 
@@ -53,12 +51,7 @@ class ForgeBoosterDraftDriver(
         check(!sessions.containsKey(sessionKey)) { "Draft session $sessionKey already started" }
 
         val effectiveSet = resolveSet(setCode)
-        val strategy =
-            when (draftSettings.picker) {
-                "model" -> DraftPickStrategies.modelBacked(effectiveSet, draftSettings.modelDir)
-                else -> DraftPickStrategies.default()
-            }
-        val draft = HeadlessBoosterDraft(effectiveSet, strategy)
+        val draft = HeadlessBoosterDraft(effectiveSet)
         sessions[sessionKey] = Active(draft, packIndex = 0, pickIndex = 0)
         return packToGrpIds(draft.currentPackPaperCards())
     }
