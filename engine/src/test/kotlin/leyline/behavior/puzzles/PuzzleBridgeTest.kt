@@ -17,6 +17,7 @@ import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.SeatId
+import leyline.config.EngineSettings
 import leyline.game.generator.PuzzleSource
 import leyline.game.mapping.ActionMapper
 import leyline.game.snapshot.GsmSnapshot
@@ -63,7 +64,7 @@ class PuzzleBridgeTest :
             seed: Long? = null,
         ): GameBridge {
             val puzzle = PuzzleSource.loadFromResource(resourcePath)
-            val b = GameBridge(bridgeTimeoutMs = 5_000, cardRepository = TestCardRegistry.repo)
+            val b = GameBridge(engineSettings = EngineSettings(bridgeTimeoutMs = 5_000), cardRepository = TestCardRegistry.repo)
             bridge = b
             b.priorityWaitMs = 5_000
             b.startPuzzle(puzzle, seed = seed)
@@ -292,7 +293,7 @@ class PuzzleBridgeTest :
             val matchId = "test-puzzle-race"
 
             // Create shared bridge — startPuzzle blocks until Main1 priority
-            val b = GameBridge(bridgeTimeoutMs = 5_000, cardRepository = TestCardRegistry.repo)
+            val b = GameBridge(engineSettings = EngineSettings(bridgeTimeoutMs = 5_000), cardRepository = TestCardRegistry.repo)
             bridge = b
             b.priorityWaitMs = 5_000
             b.startPuzzle(puzzle)

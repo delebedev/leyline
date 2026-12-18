@@ -101,13 +101,9 @@ import leyline.bridge.forge.PlayerController as BridgedPlayerController
 class GameBridge(
     /** Stable match identifier for cut compilation and outbound envelopes. */
     private val matchId: String = "forge-match-1",
-    /** Timeout for player priority/action windows. Null waits indefinitely. */
-    private val bridgeTimeoutMs: Long? = null,
-    /** Timeout for client-visible prompts. Null waits indefinitely. */
-    private val promptFailsafeMs: Long? = DEFAULT_PROMPT_FAILSAFE_TIMEOUT_MS,
     /** Whether runtime horizons are observed and delivered outside the engine loop. */
     private val runtimeHorizonMode: RuntimeHorizonMode = RuntimeHorizonMode.Direct,
-    /** Playtest config — controls AI speed, die roll, etc. */
+    /** Playtest config: AI speed, die roll, and the priority and prompt timeouts. */
     val engineSettings: EngineSettings = EngineSettings(),
     /** Logical sequence at match creation, normally the protocol defaults. */
     initialSequence: LogicalSequenceState = LogicalSequenceState(),
@@ -434,12 +430,15 @@ class GameBridge(
     private fun configureInteractiveSeat(seatId: SeatId) {
         actionBridges[seatId.value] =
             GameActionBridge(
-                timeoutMs = if (humanVsHuman) null else bridgeTimeoutMs,
+                timeoutMs = if (humanVsHuman) null else engineSettings.bridgeTimeoutMs,
                 prioritySignal = prioritySignal,
                 windowRuntime = cutCoordinator.actionWindowRuntime(seatId),
             )
         promptBridges[seatId.value] =
-            InteractivePromptBridge(timeoutMs = if (humanVsHuman) null else promptFailsafeMs, prioritySignal = prioritySignal).also {
+            InteractivePromptBridge(
+                timeoutMs = if (humanVsHuman) null else engineSettings.promptFailsafeMs,
+                prioritySignal = prioritySignal,
+            ).also {
                 it.forgeIidResolver = ::getOrAllocInstanceId
                 it.trackedZoneResolver = ::trackedZoneFor
                 it.instanceIdReservoir = ::reserveInstanceId
@@ -989,9 +988,6 @@ class GameBridge(
 
         /** Fallback grpId for cards not in client DB (renders face-down). */
         const val FALLBACK_GRPID = 0
-
-        /** Prompt-like waits keep a fail-safe even when human action windows wait indefinitely. */
-        const val DEFAULT_PROMPT_FAILSAFE_TIMEOUT_MS = 45_000L
 
         /** Synthetic identity range for engine-level pending trigger records. */
         const val PENDING_TRIGGER_HOLDER_FORGE_OFFSET = 91_000_000

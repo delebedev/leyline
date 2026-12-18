@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.config.EngineSettings
 import leyline.game.InMemoryCardRepository
 import leyline.game.state.GameBridge
 
@@ -43,11 +44,11 @@ class GameBridgeApiContractTest :
         }
 
         test("disabled action timeout keeps prompt fail-safe finite") {
-            val bridge = GameBridge(bridgeTimeoutMs = null, cardRepository = InMemoryCardRepository())
+            val bridge = GameBridge(cardRepository = InMemoryCardRepository())
 
             assertSoftly {
                 bridge.actionBridge(SeatId(1)).getTimeoutMs() shouldBe null
-                bridge.promptBridge(SeatId(1)).getTimeoutMs() shouldBe GameBridge.DEFAULT_PROMPT_FAILSAFE_TIMEOUT_MS
+                bridge.promptBridge(SeatId(1)).getTimeoutMs() shouldBe EngineSettings().promptFailsafeMs
             }
         }
     })
