@@ -38,8 +38,9 @@ sealed interface BlockingInteraction {
     )
 
     /**
-     * [instruction] marks an amount chosen by the resolving effect (sent as `ChooseAnyAmount`)
-     * and says what the number is for; without it the number is an X (`ChooseX`).
+     * [instruction] is set only for a life bid: the request goes out as `ChooseAnyAmount` and
+     * the text names the bid. Every other number, other effect amounts included, has none and
+     * goes out as `ChooseX`.
      */
     data class Numeric(
         val sourceId: ForgeCardId?,

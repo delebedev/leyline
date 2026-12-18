@@ -1074,8 +1074,8 @@ non-mana actions.
   - Contract: the outer prompt carries exactly one parameter, the `CardId`.
   - Leyline: a life bid adds a second parameter, `instruction`
     (`NonLocalizedString`), that names the life bid and the high bid it
-    raises, for clients that show it. The Arena client does not read it and
-    shows prompt `51` with the source card, so it does not name the bid.
+    raises, for clients that show it. No recorded request shows this shape;
+    how the Arena client shows it is not verified.
   - Owner: `LifeBidding`, `BlockingInteractionMaterializer.numeric`
 
 #### OptionalActionMessage
