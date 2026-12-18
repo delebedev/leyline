@@ -3,10 +3,13 @@ package leyline.mechanics.fuse
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.allGameObjects
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
 /** Casting a split card with Fuse through the offer the player picks: both halves, or one (CR 702.102). */
 class FuseCastTest :
@@ -37,10 +40,16 @@ class FuseCastTest :
         fun MatchFlowHarness.centaurs() = human.getCardsIn(ZoneType.Battlefield).count { it.isToken && it.isCreature }
 
         session("the fused cast resolves both halves in order", puzzle = board) {
+            val cast = messageSnapshot()
             submitAction(castOffer("Alive // Well"))
+            val stackSpell =
+                messagesSince(cast).allGameObjects().first {
+                    it.type == GameObjectType.Card && it.zoneId == ZoneIds.STACK
+                }
             passUntilResolved()
             // Alive makes the Centaur first, so Well counts it.
             assertSoftly {
+                bridge.cardRepository.findNameByGrpId(stackSpell.grpId) shouldBe "Alive // Well"
                 centaurs() shouldBe 1
                 human.life shouldBe 22
                 human.getCardsIn(ZoneType.Graveyard).map { it.name } shouldBe listOf("Alive // Well")
