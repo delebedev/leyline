@@ -404,7 +404,8 @@ internal fun CardRepository.lookupGrantedKeywordAbility(sa: SpellAbility): Abili
  * still answer.
  */
 private fun CardRepository.lookupCopyExceptionKeyword(keyword: KeywordInterface): AbilityLookup<Int>? {
-    val copier = copyExceptionSource(keyword.hostCard ?: return null, keyword.original) ?: return null
+    val host = keyword.hostCard ?: return null
+    val copier = copyExceptionSource(host, keyword.original, sameTextOrdinal(host, keyword)) ?: return null
     val name = normalizedKeyword(keyword.keyword.toString())
     return findGrpIdByName(copier.name)
         ?.let(::findByGrpId)
@@ -415,14 +416,32 @@ private fun CardRepository.lookupCopyExceptionKeyword(keyword: KeywordInterface)
 }
 
 /**
- * The state whose copy effect added [keywordText] to [card] as an exception. The latest copy effect on [card]
- * answers when [card] itself hosts it, lists the keyword in `AddKeywords`, and copied a card that does not already
- * carry it. A copy effect that does not list the keyword passes the question to the card it copied, whose
- * exception is a copiable value.
+ * Position of [keyword] among [card]'s current intrinsic keywords with the same text, or null when it is not one of
+ * them. A copy state lists the copied card's keywords before the ones its copy effect adds.
+ */
+private fun sameTextOrdinal(
+    card: Card,
+    keyword: KeywordInterface,
+): Int? =
+    card.currentState
+        ?.intrinsicKeywords
+        .orEmpty()
+        .filter { it.original == keyword.original }
+        .indexOfFirst { it === keyword }
+        .takeIf { it >= 0 }
+
+/**
+ * The state whose copy effect added the keyword [keywordText] at [ordinal] among the copy's keywords of that text
+ * to [card] as an exception. The latest copy effect on [card] answers when [card] itself hosts it, lists the keyword
+ * in `AddKeywords`, and the keyword comes after every copy of that text the copied card carries, such as the second
+ * crew 3 on an Imposter Mech copying a Vehicle with crew 3. Without an [ordinal], a copied card that carries the
+ * keyword answers nothing. A copy effect that does not list the keyword passes the question to the card it copied,
+ * whose exception is a copiable value.
  */
 private fun copyExceptionSource(
     card: Card,
     keywordText: String,
+    ordinal: Int?,
     visited: MutableSet<Int> = mutableSetOf(),
 ): CardState? {
     if (!visited.add(card.id)) return null
@@ -435,15 +454,15 @@ private fun copyExceptionSource(
             ?.removePrefix("IfNew ")
             ?.split(" & ")
             .orEmpty()
-    if (keywordText !in added) return origin?.let { copyExceptionSource(it, keywordText, visited) }
+    if (keywordText !in added) return origin?.let { copyExceptionSource(it, keywordText, ordinal, visited) }
     if (cause.hostCard?.id != card.id) return null
-    val originCarries =
+    val originCount =
         origin
             ?.currentState
             ?.intrinsicKeywords
             .orEmpty()
-            .any { it.original == keywordText }
-    return cause.cardState.takeUnless { originCarries }
+            .count { it.original == keywordText }
+    return cause.cardState.takeIf { originCount == 0 || (ordinal != null && ordinal >= originCount) }
 }
 
 /**

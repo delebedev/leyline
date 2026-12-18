@@ -163,6 +163,67 @@ class VehicleCrewPuzzleTest :
         }
 
         session(
+            "a copy of a vehicle that prints crew offers each crew with an identity and pays it",
+            fullControl = true,
+            puzzle =
+                """
+                [metadata]
+                Name:Copy of a Vehicle crews
+                Goal:Survive
+                Turns:2
+                Difficulty:Easy
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Imposter Mech
+                humanbattlefield=Karn, the Great Creator|Counters:LOYALTY=5;Island;Island;Craw Wurm
+                humanlibrary=Island;Island;Island
+                aibattlefield=Cultivator's Caravan
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            val caravan = ai.battlefield.card("Cultivator's Caravan")
+            val caravanIid = ai.battlefield.iid(caravan)
+            activateAbility("Karn, the Great Creator").shouldBeTrue()
+            val animated =
+                passUntil(maxPasses = 6) {
+                    if (pendingPrompt()?.hasSelectTargetsReq() == true) selectTargets(listOf(caravanIid))
+                    caravan.isCreature && game().stack.isEmpty
+                }
+            animated.shouldBeTrue()
+            castSpellByName("Imposter Mech").shouldBeTrue()
+            val copied =
+                passUntil(maxPasses = 6) {
+                    val prompt = pendingPrompt()
+                    when {
+                        prompt?.hasOptionalActionMessage() == true -> respondToOptionalAction(accept = true)
+                        prompt?.hasSelectNReq() == true -> respondToSelectN(listOf(caravanIid))
+                    }
+                    human.getZone(ZoneType.Battlefield).cards.any { it.name == "Cultivator's Caravan" }
+                }
+            copied.shouldBeTrue()
+            val copy = human.battlefield.card("Cultivator's Caravan")
+            val wurm = human.battlefield.card("Craw Wurm")
+            val crewOffers =
+                ActionMapper
+                    .buildProjectionFromSnapshot(1, GsmSnapshot.capture(game(), bridge, "test", 0), bridge)
+                    .offers
+                    .filter { (it.command as? PlayerAction.ActivateAbility)?.ability?.isCrew == true }
+            crewOffers.map { it.action.abilityGrpId }.distinct().count { it != 0 } shouldBe 2
+            val payment = after { submitAction(crewOffers.last().action) }.expectOnePayCostsReq()
+            respondToEffectCost(listOf(human.battlefield.iid(wurm)))
+            passUntil(maxPasses = 4) { copy.isCreature }.shouldBeTrue()
+            assertSoftly {
+                payment.effectCostReq.costSelection.idsList shouldContain human.battlefield.iid(wurm)
+                isGameOver() shouldBe false
+                wurm.isTapped.shouldBeTrue()
+            }
+        }
+
+        session(
             "crew copied onto a renamed copy names the copied card's row and pays its tap cost",
             fullControl = true,
             puzzleFile = "data/puzzles/renamed-copy-crew.pzl",
