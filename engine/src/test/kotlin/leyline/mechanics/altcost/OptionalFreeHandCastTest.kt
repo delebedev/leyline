@@ -4,6 +4,8 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.bridge.getAllCastableAbilities
+import leyline.copilot.choosePromptCastOfferForAbility
 import leyline.testkit.SessionTest
 import leyline.testkit.annotationsOfType
 import leyline.testkit.beInGraveyardOf
@@ -112,6 +114,16 @@ class OptionalFreeHandCastTest :
                     .actionsAvailableReq.actionsList
                     .filter { it.actionType == ActionType.Cast && it.instanceId == giant }
             casts.filter { it.alternativeGrpId != 0 } shouldBe emptyList()
+            // The free Stomp copy still matches the Adventure's own action.
+            val card = human.hand.card("Bonecrusher Giant")
+            val freeStomp = getAllCastableAbilities(card, human, checkTiming = false).single { it.isAdventure && it.mayPlayOption != null }
+            val adventure =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.actionType == ActionType.CastAdventure && it.instanceId == giant }
+            choosePromptCastOfferForAbility(listOf(adventure), freeStomp, human, bridge.cardRepository, giant, adventure.grpId) shouldBe
+                adventure
         }
 
         session("control: without Zaffai, Fireball is offered only paid", fullControl = true, puzzle = puzzle("Mountain;Mountain")) {
