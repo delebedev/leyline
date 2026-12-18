@@ -7,6 +7,8 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldStartWith
 import leyline.UnitTag
 import leyline.game.codes.SlotKind
 import java.nio.file.Files
@@ -157,6 +159,11 @@ class ForgeCardRepositoryTest :
                     "Monstrosity 3 (If this creature isn\u2019t monstrous, put three +1/+1 counters on it and it becomes monstrous.)"
                 rowTexts("Polukranos, World Eater") shouldContain
                     "Monstrosity X (If this creature isn\u2019t monstrous, put X +1/+1 counters on it and it becomes monstrous.)"
+                rowTexts("Press into Service").first().let {
+                    it shouldStartWith "Support 2"
+                    it shouldEndWith
+                        "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn."
+                }
                 rowTexts("Arachnus Spinner") shouldContain
                     "Search your graveyard and/or library for a card named Arachnus Web and put it onto the battlefield " +
                     "attached to target creature. If you search your library this way, shuffle."

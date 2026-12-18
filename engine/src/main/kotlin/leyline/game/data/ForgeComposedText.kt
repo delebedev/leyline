@@ -3,8 +3,9 @@ package leyline.game.data
 /**
  * Rules text of a spell or activated ability line whose script carries no description.
  * [forgeText] is the description Forge writes while it builds the line (a keyword action:
- * Adapt, Monstrosity, Bolster, Support, Populate), from [ForgeAbilityDescriptions]. A line
- * Forge leaves undescribed reads as its described subabilities joined, and a spell line
+ * Adapt, Monstrosity, Bolster, Support, Populate), from [ForgeAbilityDescriptions], followed
+ * by the line's described subabilities, as on Forge's stack. A line Forge leaves undescribed
+ * reads as its described subabilities joined, and a spell line
  * without one as the card's rules text: for a permanent spell only the paragraph about
  * casting it (an additional cost), else its first.
  *
@@ -18,9 +19,9 @@ internal fun composedAbilityText(
     forgeText: String?,
 ): String? {
     if (!needsComposedText(params)) return null
-    return forgeText
-        ?: subabilityDescription(params, variables)
-        ?: spellText(params, printedText)
+    val subabilities = subabilityDescription(params, variables)
+    if (forgeText != null) return listOfNotNull(forgeText, subabilities).joinToString(" ")
+    return subabilities ?: spellText(params, printedText)
 }
 
 /** A spell or activated ability line whose script carries no description of its own. */
