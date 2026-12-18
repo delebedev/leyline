@@ -5,7 +5,6 @@ import forge.game.card.Card
 import forge.game.card.CardFactory
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import leyline.testkit.BoardTest
@@ -50,7 +49,7 @@ class CopyExceptionKeywordTest :
             repo.lookupGrantedKeywordAbility(mech.crewAbilities().single())?.valueOrNull() shouldBe mechCrewRow()
         }
 
-        test("crew the copied card already prints is not a copy exception") {
+        test("crew the copied card already prints stays the copied card's; the added duplicate is the copier's") {
             lateinit var mech: Card
             lateinit var caravan: Card
             startWithBoard { _, human, ai ->
@@ -60,8 +59,52 @@ class CopyExceptionKeywordTest :
             mech.becomeCopyOf(caravan, mech.mechCopyEffect())
 
             val crews = mech.crewAbilities()
-            crews.shouldNotBeEmpty()
-            crews.forEach { repo.lookupGrantedKeywordAbility(it).shouldBeNull() }
+            crews.map { repo.lookupGrantedKeywordAbility(it)?.valueOrNull() } shouldBe listOf(null, mechCrewRow())
+        }
+
+        test("crew with a different number than the copied card's is the copier's") {
+            lateinit var mech: Card
+            lateinit var suit: Card
+            startWithBoard { _, human, ai ->
+                mech = addCard("Imposter Mech", human)
+                suit = addCard("Brute Suit", ai)
+            }
+            mech.becomeCopyOf(suit, mech.mechCopyEffect())
+
+            val crews = mech.crewAbilities()
+            crews.map { repo.lookupGrantedKeywordAbility(it)?.valueOrNull() } shouldBe listOf(null, mechCrewRow())
+        }
+
+        test("a copier copying another copier's copy names its crew row for both crews") {
+            lateinit var mech: Card
+            lateinit var otherMech: Card
+            lateinit var bears: Card
+            startWithBoard { _, human, ai ->
+                mech = addCard("Imposter Mech", human)
+                otherMech = addCard("Imposter Mech", ai)
+                bears = addCard("Grizzly Bears", human)
+            }
+            otherMech.becomeCopyOf(bears, otherMech.mechCopyEffect())
+            mech.becomeCopyOf(otherMech, mech.mechCopyEffect())
+
+            val crews = mech.crewAbilities()
+            crews.map { repo.lookupGrantedKeywordAbility(it)?.valueOrNull() } shouldBe listOf(mechCrewRow(), mechCrewRow())
+        }
+
+        test("copy of a copy keeps the duplicate exception's row") {
+            lateinit var mech: Card
+            lateinit var clone: Card
+            lateinit var caravan: Card
+            startWithBoard { _, human, ai ->
+                mech = addCard("Imposter Mech", human)
+                clone = addCard("Clone", human)
+                caravan = addCard("Cultivator's Caravan", ai)
+            }
+            mech.becomeCopyOf(caravan, mech.mechCopyEffect())
+            clone.becomeCopyOf(mech, AbilityFactory.getAbility(clone.getSVar("DBCopy"), clone))
+
+            val crews = clone.crewAbilities()
+            crews.map { repo.lookupGrantedKeywordAbility(it)?.valueOrNull() } shouldBe listOf(null, mechCrewRow())
         }
 
         test("copy effect hosted on another card names no row") {
