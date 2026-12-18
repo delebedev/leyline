@@ -84,4 +84,19 @@ class OptionalActionGate(
             defaultOnTimeout = defaultOnTimeout,
         )
     }
+
+    /** Asks whether to use an ability of [hostCard] from the opening hand; a request that times out declines. */
+    fun awaitOpeningHandAction(hostCard: Card): Boolean =
+        interactionRuntime.awaitOptional(
+            BlockingInteraction.Optional(
+                sourceId = ForgeCardId(hostCard.id),
+                forceSnapshotBeforePrompt = false,
+                customPromptId = null,
+                commanderReturn = null,
+                openingHandAction = true,
+            ),
+            sourceCard = hostCard,
+            timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
+            defaultOnTimeout = false,
+        )
 }

@@ -36,7 +36,7 @@ class CopilotProposalService(
 
     /** Complete Copilot-host decision before native realization. */
     internal fun decide(prompt: GREToClientMessage): PromptDecisionResult {
-        val result = advisor.decide(prompt)
+        val result = advisor.decide(prompt, PromptDecisionContext(openingHandAction = bridge.cutCoordinator.awaitsOpeningHandAction()))
         if (result is PromptDecisionResult.Chosen || prompt.type != GREMessageType.ActionsAvailableReq_695e) return result
         val proactive = policy.chooseMain2ProactivePermanent(prompt.actionsAvailableReq.actionsList) ?: return result
         return PromptDecisionResult.Chosen(

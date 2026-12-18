@@ -194,7 +194,7 @@ internal class PromptDecisionAdvisor(
                 forgeAi.chooseBlockers(prompt)?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
                     ?: defaulted(SimDecision.DeclareNoBlockers, forgeAiAttempted = true)
 
-            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction())
+            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction(accept = !context.openingHandAction))
 
             else -> unavailable(PromptUnavailableReason.UnsupportedPrompt, "no advisor route for ${prompt.type}")
         }
@@ -704,6 +704,8 @@ internal object PromptDecisionValidator {
 internal data class PromptDecisionContext(
     val isSkippedAction: (Action) -> Boolean = { false },
     val board: PromptDecisionBoard? = null,
+    /** The request asks whether to use an ability from the opening hand; the default declines it. */
+    val openingHandAction: Boolean = false,
 )
 
 internal data class PromptDecisionBoard(

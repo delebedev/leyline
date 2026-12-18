@@ -299,7 +299,7 @@ Leyline cannot play at all is `absent`.
 | [Mutate](mechanics/Mutate.md) | `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
 | [Ninjutsu](mechanics/Ninjutsu.md) | `ActionMapper`, `OneShotPayCostsMaterializer`, `ZoneTransferDetector` | `partial` |
 | [Offspring](mechanics/Offspring.md) | `DeferredCastCostPlanMaterializer`, `GameEventCollector` | `implemented` |
-| [OpeningHand](mechanics/OpeningHand.md) | `PlayerController.chooseSaToActivateFromOpeningHand`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
+| [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
 | Opus | `OpusAbilityWordFeedBuilder`, `CastAbilityWordScanner` | `implemented` |
 | [Overload](mechanics/Overload.md) | `CastRails`, `GameEventCollector` | `partial` |
 | [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `partial` |
@@ -2033,6 +2033,12 @@ seat and state without a response ID.
   - Pinned by: `OpeningHandLifecycleTest`, whose expected lifecycle order
     includes the `ResolutionComplete`; update it with the fix.
   - Owner: `TransferAnnotations`
+- **`diverges`** — [OpeningHand.reveal-offer](mechanics/OpeningHand.md#OpeningHand.reveal-offer)
+  - Contract: the offer is the only wire shape stated for an opening-hand
+    ability that keeps the card in hand.
+  - Leyline: an accepted reveal records no `UserActionTaken` and no ability
+    lifecycle; the reveal shows only through Forge's reveal effect.
+  - Owner: `OpeningHandActionCoordinator`, `GameEventCollector`
 
 #### Overload
 

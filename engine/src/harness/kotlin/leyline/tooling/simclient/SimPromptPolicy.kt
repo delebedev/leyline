@@ -92,7 +92,13 @@ internal open class GreedyPromptPolicy(
             GREMessageType.CastingTimeOptionsReq_695e ->
                 SimPromptResponse(respondCastingTimeOptions(prompt.msg))
             GREMessageType.OptionalActionMessage_695e ->
-                SimPromptResponse(DefaultDecisions.optionalAction(accept = !repeatsOptionalChoice(harness.allMessages, prompt.msg)))
+                SimPromptResponse(
+                    DefaultDecisions.optionalAction(
+                        accept =
+                            !harness.awaitsOpeningHandAction() &&
+                                !repeatsOptionalChoice(harness.allMessages, prompt.msg),
+                    ),
+                )
             GREMessageType.NumericInputReq_695e ->
                 SimPromptResponse(respondNumericInput(prompt.msg))
             GREMessageType.StringInputReq_695e ->
