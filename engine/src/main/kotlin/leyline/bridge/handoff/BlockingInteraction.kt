@@ -15,6 +15,8 @@ sealed interface BlockingInteraction {
      * @property sourceAbilityForgeId Forge SpellAbility id of the resolving stack ability that
      *   owns the optional effect. When set, the request names that ability and the prompt's
      *   first card parameter names [sourceId].
+     * @property openingHandAction the request asks whether to use an ability from the opening hand; an automated
+     *   answer declines it.
      */
     data class Optional(
         val sourceId: ForgeCardId?,
@@ -25,6 +27,7 @@ sealed interface BlockingInteraction {
         val etbPayLifeReplacement: Boolean = false,
         val paymentCost: String? = null,
         val sourceAbilityForgeId: Int? = null,
+        val openingHandAction: Boolean = false,
     ) : BlockingInteraction
 
     data class FreeCast(

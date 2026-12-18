@@ -68,7 +68,9 @@ class OptionalActionGate(
         sourceAbilityForgeId: Int? = null,
     ): Boolean {
         if (hostCard == null) return true
-        return interactionRuntime.awaitOptional(
+        return publish(
+            hostCard,
+            defaultOnTimeout,
             BlockingInteraction.Optional(
                 sourceId = ForgeCardId(hostCard.id),
                 forceSnapshotBeforePrompt = forceSnapshotBeforePrompt,
@@ -79,9 +81,32 @@ class OptionalActionGate(
                 paymentCost = paymentCost,
                 sourceAbilityForgeId = sourceAbilityForgeId,
             ),
+        )
+    }
+
+    /** Asks whether to use an ability of [hostCard] from the opening hand; a request that times out declines. */
+    fun awaitOpeningHandAction(hostCard: Card): Boolean =
+        publish(
+            hostCard,
+            defaultOnTimeout = false,
+            BlockingInteraction.Optional(
+                sourceId = ForgeCardId(hostCard.id),
+                forceSnapshotBeforePrompt = false,
+                customPromptId = null,
+                commanderReturn = null,
+                openingHandAction = true,
+            ),
+        )
+
+    private fun publish(
+        hostCard: Card,
+        defaultOnTimeout: Boolean,
+        interaction: BlockingInteraction.Optional,
+    ): Boolean =
+        interactionRuntime.awaitOptional(
+            interaction,
             sourceCard = hostCard,
             timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
             defaultOnTimeout = defaultOnTimeout,
         )
-    }
 }

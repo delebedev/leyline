@@ -62,6 +62,8 @@ internal sealed interface PromptDecisionResult {
  */
 internal class PromptDecisionAdvisor(
     private val forgeAi: ForgeAiPolicy,
+    /** Whether the pending request asks to use an opening-hand ability; the default answer declines it. */
+    private val awaitsOpeningHandAction: () -> Boolean = { false },
 ) {
     fun decide(
         prompt: GREToClientMessage,
@@ -194,7 +196,7 @@ internal class PromptDecisionAdvisor(
                 forgeAi.chooseBlockers(prompt)?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
                     ?: defaulted(SimDecision.DeclareNoBlockers, forgeAiAttempted = true)
 
-            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction())
+            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction(accept = !awaitsOpeningHandAction()))
 
             else -> unavailable(PromptUnavailableReason.UnsupportedPrompt, "no advisor route for ${prompt.type}")
         }

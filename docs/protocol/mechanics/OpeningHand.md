@@ -1,5 +1,5 @@
 ---
-summary: "Opening-hand mechanic: an ability used from the opening hand before the first turn, its dedicated accepted-action type, and the Hand to Battlefield Put transfer."
+summary: "Opening-hand mechanic: an ability used from the opening hand before the first turn, its dedicated accepted-action type, the Hand to Battlefield Put transfer, and the optional request for an ability that keeps the card in hand."
 entity: mechanic/OpeningHand
 ---
 # Opening hand
@@ -40,6 +40,15 @@ One GSM, before the first turn's upkeep ends, carries in order:
 The GSM carries no `ResolutionComplete`, no prompt and no `ManaPaid`. Turn
 phase rows follow.
 
+## Ability that keeps the card in hand
+
+Some opening-hand abilities reveal the card and leave it in hand, so that an
+effect happens later, such as at the first upkeep. The player chooses whether
+to use one: an [OptionalActionMessage](../prompts/OptionalActionMessage.md)
+with `promptId` `1159` whose `sourceId` names the hand card, sent before the
+first turn begins. Accepting uses the ability; declining leaves the card in
+hand with no effect.
+
 ## Sibling shapes
 
 A later cast of the same card is an ordinary cast: Hand to Stack with
@@ -57,9 +66,14 @@ A later cast of the same card is an ordinary cast: Hand to Stack with
 - <a id="OpeningHand.no-resolution-complete"></a>**OpeningHand.no-resolution-complete.**
   *(provisional)* The opening-hand put GSM `MUST NOT` carry a
   `ResolutionComplete` for the opening-hand ability.
+- <a id="OpeningHand.reveal-offer"></a>**OpeningHand.reveal-offer.**
+  *(provisional)* An opening-hand ability that does not put the card onto the
+  battlefield `MUST` be offered before the first turn begins by an
+  `OptionalActionMessage` with `promptId` `1159` whose `sourceId` is the hand
+  card.
 
 ## Open points
 
 - What does the client see when a player declines an opening-hand action?
-- How do opening-hand abilities that reveal a card and keep it in hand
-  appear?
+- Which request, prompt text and annotations does the client see for an
+  opening-hand ability that reveals the card and keeps it in hand?

@@ -92,7 +92,13 @@ internal open class GreedyPromptPolicy(
             GREMessageType.CastingTimeOptionsReq_695e ->
                 SimPromptResponse(respondCastingTimeOptions(prompt.msg))
             GREMessageType.OptionalActionMessage_695e ->
-                SimPromptResponse(DefaultDecisions.optionalAction(accept = !repeatsOptionalChoice(harness.allMessages, prompt.msg)))
+                SimPromptResponse(
+                    DefaultDecisions.optionalAction(
+                        accept =
+                            !harness.awaitsOpeningHandAction() &&
+                                !repeatsOptionalChoice(harness.allMessages, prompt.msg),
+                    ),
+                )
             GREMessageType.NumericInputReq_695e ->
                 SimPromptResponse(respondNumericInput(prompt.msg))
             GREMessageType.StringInputReq_695e ->
@@ -338,7 +344,7 @@ internal class ForgeAiPromptPolicy(
     private val targetChoiceCounts = mutableMapOf<String, Int>()
     private val targetChoiceSamples = mutableMapOf<String, String>()
     private val advisorUnavailableByReason = mutableMapOf<String, Int>()
-    private val advisor = PromptDecisionAdvisor(forgeAi)
+    private val advisor = PromptDecisionAdvisor(forgeAi, harness::awaitsOpeningHandAction)
 
     fun telemetry(): SimPromptPolicyTelemetry =
         SimPromptPolicyTelemetry(

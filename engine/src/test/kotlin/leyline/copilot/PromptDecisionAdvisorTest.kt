@@ -33,6 +33,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OptionalActionMessage
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -69,6 +70,25 @@ class PromptDecisionAdvisorTest :
             assertSoftly {
                 chosen.decision shouldBe DefaultDecisions.automaticTriggerOrder
                 chosen.source shouldBe PromptDecisionSource.Default
+            }
+        }
+
+        test("an optional request defaults to yes, and to no when it asks for an opening-hand action") {
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.OptionalActionMessage_695e)
+                    .setOptionalActionMessage(OptionalActionMessage.newBuilder().setSourceId(100))
+                    .build()
+
+            fun answer(openingHand: Boolean) =
+                PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1))) { openingHand }
+                    .decide(prompt)
+                    .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+                    .decision
+            assertSoftly {
+                answer(openingHand = false) shouldBe DefaultDecisions.optionalAction(accept = true)
+                answer(openingHand = true) shouldBe DefaultDecisions.optionalAction(accept = false)
             }
         }
 

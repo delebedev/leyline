@@ -68,6 +68,7 @@ import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.coord.CostPaymentCoordinator
+import leyline.bridge.coord.OpeningHandActionCoordinator
 import leyline.bridge.coord.PriorityLoopCoordinator
 import leyline.bridge.coord.PriorityPolicyRuntime
 import leyline.bridge.coord.SpellExecutor
@@ -251,6 +252,7 @@ class PlayerController(
             currentStackAbilityId = ::currentStackAbilityId,
         )
     private val costPaymentCoordinator = CostPaymentCoordinator(bridge, player, optionalActionGate)
+    private val openingHandActions = OpeningHandActionCoordinator(optionalActionGate)
 
     private fun currentStackAbilityId(callbackAbility: SpellAbility?): Int? =
         game.stack
@@ -2075,7 +2077,7 @@ class PlayerController(
                 ?.id
 
     override fun chooseSaToActivateFromOpeningHand(usableFromOpeningHand: List<SpellAbility>): List<SpellAbility> =
-        usableFromOpeningHand.filter(SpellAbility::isOpeningHandBattlefieldPut)
+        openingHandActions.choose(usableFromOpeningHand)
 
     /**
      * Inherited named votes use generic GUI choices that default without publishing options.
@@ -2368,12 +2370,6 @@ class PlayerController(
         }
     }
 }
-
-private fun SpellAbility.isOpeningHandBattlefieldPut(): Boolean =
-    api == ApiType.ChangeZone &&
-        hostCard?.zone?.zoneType == ZoneType.Hand &&
-        getParam("Origin") == "Hand" &&
-        getParam("Destination") == "Battlefield"
 
 /**
  * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own
