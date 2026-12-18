@@ -2033,9 +2033,10 @@ seat and state without a response ID.
   - Pinned by: `OpeningHandLifecycleTest`, whose expected lifecycle order
     includes the `ResolutionComplete`; update it with the fix.
   - Owner: `TransferAnnotations`
-- **`diverges`** — [OpeningHand.reveal-offer](mechanics/OpeningHand.md#OpeningHand.reveal-offer)
-  - Contract: the offer is the only wire shape stated for an opening-hand
-    ability that keeps the card in hand.
+- **`diverges`** — [OpeningHand.accepted](mechanics/OpeningHand.md#OpeningHand.accepted),
+  an opening-hand ability that keeps the card in hand
+  - Contract: every opening-hand action is recorded by `UserActionTaken`
+    `actionType` `15` naming the opening-hand ability.
   - Leyline: an accepted reveal records no `UserActionTaken` and no ability
     lifecycle; the reveal shows only through Forge's reveal effect.
   - Owner: `OpeningHandActionCoordinator`, `GameEventCollector`

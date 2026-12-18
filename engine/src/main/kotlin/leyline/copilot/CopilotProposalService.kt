@@ -28,7 +28,7 @@ class CopilotProposalService(
     // AI consultations temporarily occupy one fixed controller slot.
     private val consultationLock = Any()
     private val policy = ForgeAiPolicy({ bridge }, seatId)
-    private val advisor = PromptDecisionAdvisor(policy)
+    private val advisor = PromptDecisionAdvisor(policy) { bridge.cutCoordinator.awaitsOpeningHandAction() }
     private val resolver = EntityResolver(::resolveEntity)
 
     /** Forge-AI heuristic position score for the seat; null when eval fails. */
@@ -36,7 +36,7 @@ class CopilotProposalService(
 
     /** Complete Copilot-host decision before native realization. */
     internal fun decide(prompt: GREToClientMessage): PromptDecisionResult {
-        val result = advisor.decide(prompt, PromptDecisionContext(openingHandAction = bridge.cutCoordinator.awaitsOpeningHandAction()))
+        val result = advisor.decide(prompt)
         if (result is PromptDecisionResult.Chosen || prompt.type != GREMessageType.ActionsAvailableReq_695e) return result
         val proactive = policy.chooseMain2ProactivePermanent(prompt.actionsAvailableReq.actionsList) ?: return result
         return PromptDecisionResult.Chosen(

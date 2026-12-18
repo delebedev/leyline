@@ -146,6 +146,20 @@ class BlockingPromptFailsafeTest :
             }
         }
 
+        test("an opening-hand action declines at the deadline") {
+            val board = startPuzzleAtMain1(puzzle)
+            board.bridge.cutCoordinator.drain(SeatId(1))
+            val gate = OptionalActionGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = true)
+            val result = AtomicReference<Boolean>()
+            val engine = Thread { result.set(gate.awaitOpeningHandAction(board.bears())) }.also { it.start() }
+            engine.join(3_000)
+
+            assertSoftly {
+                engine.isAlive shouldBe false
+                result.get() shouldBe false
+            }
+        }
+
         /** A controller for the human seat whose prompt failsafe is [promptFailsafeMs], with a priority timeout that would fire first. */
         fun Board.controller(promptFailsafeMs: Long?): PlayerController {
             val prompt =

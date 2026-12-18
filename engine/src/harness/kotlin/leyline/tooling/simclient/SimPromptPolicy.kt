@@ -344,7 +344,7 @@ internal class ForgeAiPromptPolicy(
     private val targetChoiceCounts = mutableMapOf<String, Int>()
     private val targetChoiceSamples = mutableMapOf<String, String>()
     private val advisorUnavailableByReason = mutableMapOf<String, Int>()
-    private val advisor = PromptDecisionAdvisor(forgeAi)
+    private val advisor = PromptDecisionAdvisor(forgeAi, harness::awaitsOpeningHandAction)
 
     fun telemetry(): SimPromptPolicyTelemetry =
         SimPromptPolicyTelemetry(
