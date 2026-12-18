@@ -24,7 +24,10 @@ class LifeBidding(
             toppedBid = if (tops) bid else null
         }
 
-    /** The opening bid, or the raise over the high bid this player just chose to top. */
+    /**
+     * The opening bid, or the raise over the high bid this player just chose to top. A raise
+     * that times out answers 0, which Forge takes as declining to bid: the high bid stands.
+     */
     fun chooseNumber(
         sa: SpellAbility,
         min: Int,
@@ -35,7 +38,7 @@ class LifeBidding(
             sourceCard = sa.hostCard,
             min = min,
             max = max,
-            defaultOnTimeout = min,
+            defaultOnTimeout = if (high != null) 0 else min,
             logContext = "lifeBid",
             instruction = high?.let { "Life bid: raise the high bid of $it life by" } ?: "Life bid: choose the opening bid",
         )

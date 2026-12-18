@@ -6,9 +6,13 @@ import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import leyline.bridge.handoff.AutomaticAnswerRule
+import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
+import leyline.testkit.clientMessage
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputResp
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 
 private val PAINS_REWARD_PUZZLE =
@@ -111,5 +115,34 @@ class PainsRewardBidLifeTest :
                 human.getZone(ZoneType.Hand).size() shouldBe 4
                 ai.life shouldBe 20
             }
+        }
+
+        session("A raise of 0, a cancel or a timeout never wins the bid at the current price", puzzle = PAINS_REWARD_PUZZLE) {
+            val human = bridge.getPlayer(SeatId(1))!!
+            nextNumericInput(1)
+            val top = castSpellUntilSelectNReq("Pain's Reward")
+            holdNextNumericInput()
+            respondToSelectN(listOf(top.idsList[0]))
+            val raise = allMessages.last { it.hasNumericInputReq() }
+            send(
+                clientMessage(ClientMessageType.NumericInputResp_097b) {
+                    gameStateId = raise.gameStateId
+                    respId = raise.msgId
+                    setNumericInputResp(NumericInputResp.newBuilder().setNumericInputValue(0))
+                },
+            )
+            send(clientMessage(ClientMessageType.CancelActionReq_097b) { gameStateId = raise.gameStateId })
+            drainSink()
+            val pending = bridge.cutCoordinator.currentBlockingInteraction()?.interaction as? BlockingInteraction.Numeric
+
+            assertSoftly {
+                // Neither the 0 nor the cancel answers the raise; a timeout answers 0, which declines.
+                pending?.min shouldBe 1
+                pending?.defaultValue shouldBe 0
+                human.life shouldBe 20
+            }
+            respondToNumericInput(12)
+            passUntilResolved()
+            human.life shouldBe 6
         }
     })
