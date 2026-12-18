@@ -5,7 +5,6 @@ import forge.game.player.Player
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.handoff.PlayerAction
 import leyline.game.bundle.BundleBuilder
@@ -104,20 +103,10 @@ fun List<GREToClientMessage>.lastGsmMatching(predicate: (GameStateMessage) -> Bo
         .firstOrNull { it.hasGameStateMessage() && predicate(it.gameStateMessage) }
         ?.gameStateMessage
 
-/** Last GSM in the list that satisfies [predicate], or null. */
-fun List<GameStateMessage>.lastMatching(predicate: (GameStateMessage) -> Boolean): GameStateMessage? =
-    this.asReversed().firstOrNull(predicate)
-
 /** Last GSM that carries a persistent annotation of the given type, or null. */
 fun List<GameStateMessage>.lastWithPersistentAnnotation(type: AnnotationType): GameStateMessage? =
     this.asReversed().firstOrNull { gs ->
         gs.persistentAnnotationsList.any { type in it.typeList }
-    }
-
-/** Last GSM whose `gameObjects` contains the given instanceId, or null. */
-fun List<GameStateMessage>.lastWithGameObject(instanceId: Int): GameStateMessage? =
-    this.asReversed().firstOrNull { gs ->
-        gs.gameObjectsList.any { it.instanceId == instanceId }
     }
 
 // ----- Tier 1: BundleResult extraction -----
@@ -152,10 +141,6 @@ val BundleBuilder.BundleResult.mergedGsm: GameStateMessage
 /** Extract the ActionsAvailableReq from a bundle result. */
 val BundleBuilder.BundleResult.aar: ActionsAvailableReq
     get() = messages.first { it.hasActionsAvailableReq() }.actionsAvailableReq
-
-/** Extract the ActionsAvailableReq, or null if absent. */
-val BundleBuilder.BundleResult.aarOrNull: ActionsAvailableReq?
-    get() = messages.firstOrNull { it.hasActionsAvailableReq() }?.actionsAvailableReq
 
 // ----- Tier 1: Annotation detail access -----
 
@@ -240,14 +225,6 @@ fun Iterable<AnnotationInfo>.annotation(type: AnnotationType): AnnotationInfo =
         ?: error("No $type annotation. Present: ${flatMap { it.typeList }.distinct()}")
 
 // ----- Tier 2: Zone consistency -----
-
-/** Assert that a zone's objectInstanceIds count matches the number of objects with that zoneId. */
-fun ClientAccumulator.assertZoneCountMatchesObjects(zoneId: Int) {
-    val zone = zones[zoneId] ?: return
-    val zoneCount = zone.objectInstanceIdsCount
-    val objCount = objects.values.count { it.zoneId == zoneId }
-    zoneCount shouldBe objCount
-}
 
 // ----- Tier 2: gsId chain validation -----
 
