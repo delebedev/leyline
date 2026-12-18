@@ -37,11 +37,16 @@ sealed interface BlockingInteraction {
         val alternativeSourceForgeCardId: ForgeCardId,
     )
 
+    /**
+     * [instruction] marks an amount chosen by the resolving effect (sent as `ChooseAnyAmount`)
+     * and says what the number is for; without it the number is an X (`ChooseX`).
+     */
     data class Numeric(
         val sourceId: ForgeCardId?,
         val min: Int,
         val max: Int,
         val defaultValue: Int,
+        val instruction: String? = null,
     ) : BlockingInteraction
 
     @ConsistentCopyVisibility

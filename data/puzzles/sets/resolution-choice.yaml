@@ -117,3 +117,20 @@ scenarios:
             - zone_contains: { side: ours, zone: library, card: Grizzly Bears }
             - zone_contains: { side: ours, zone: library, card: Llanowar Elves }
             - stack_empty: true
+  - id: life-bid-raise
+    puzzle: resolution-life-bid
+    run: open the life bid at 1, then top the opponent's bid of 2 by 12
+    expect: the caster wins the bidding at 14 and loses 14 life
+    steps:
+      - cast: "Pain's Reward"
+      - expect: { prompt: NumericInputReq }
+      - numeric_input: 1
+      - choose: { label: Top the high bid of 2 life }
+      - expect: { prompt: NumericInputReq }
+      - numeric_input: 12
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 6
+            - opponent_life: 20
+            - stack_empty: true

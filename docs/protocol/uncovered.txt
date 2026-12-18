@@ -279,7 +279,6 @@ Ninjutsu.return-transfer
 Ninjutsu.source-keeps-id
 Ninjutsu.source-revealed
 NumericInputReq.cost-x
-NumericInputReq.effect-amount
 NumericInputReq.no-cancel
 NumericInputReq.resp-bounds
 NumericInputReq.resp-zero

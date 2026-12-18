@@ -17,9 +17,8 @@ import wotc.mtgo.gre.external.messaging.Messages.*
  * 3. [MatchHandler] dispatches to [onNumericInputResp] → submits the value →
  *    engine unblocks → cost/announce resolves with the chosen value.
  *
- * v1 only emits `numericInputType = ChooseX_ad80` with `maxValue = INT_MAX` and
- * `stepSize = 1`. ChooseAnyAmount and ChooseDieRoll variants need separate emit
- * paths and are deferred — exercise via a puzzle fixture before extending.
+ * Requests use `stepSize = 1`: `ChooseAnyAmount` for an effect amount that carries an
+ * instruction (life bids), `ChooseX_ad80` otherwise. ChooseDieRoll is not emitted.
  */
 class NumericInputHandler(
     private val ctx: SessionContext,

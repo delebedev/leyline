@@ -68,6 +68,7 @@ import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.coord.CostPaymentCoordinator
+import leyline.bridge.coord.LifeBidding
 import leyline.bridge.coord.OpeningHandActionCoordinator
 import leyline.bridge.coord.PriorityLoopCoordinator
 import leyline.bridge.coord.PriorityPolicyRuntime
@@ -291,6 +292,7 @@ class PlayerController(
     override fun isGuiPlayer(): Boolean = viewerSeatId == seating.humanSeat
 
     private val staticChoiceCoordinator = StaticChoiceCoordinator(bridge)
+    private val lifeBidding = LifeBidding(staticChoiceCoordinator, numericInputGate)
     private val searchZoneRun = SearchZoneRun()
     private var activeSpellSourceId: Int? = null
     private var activeSourceIsSpell: Boolean = false
@@ -662,7 +664,7 @@ class PlayerController(
         string: String,
         bid: Int,
         winner: Player,
-    ): Boolean = staticChoiceCoordinator.confirmBid(sa, string, bid, holdsBid = winner == player)
+    ): Boolean = lifeBidding.confirm(sa, string, bid, holdsBid = winner == player)
 
     override fun confirmTrigger(wrapper: WrappedAbility): Boolean {
         if (wrapper.isMandatory) return true
@@ -1885,6 +1887,7 @@ class PlayerController(
         // invariant so we don't ship a NumericInputReq with maxValue == minValue
         // (or worse, max < min) and wait for a pointless client roundtrip.
         if (min >= max) return min
+        if (sa.api == ApiType.BidLife) return lifeBidding.chooseNumber(sa, min, max)
         return numericInputGate.await(
             sourceCard = sa.hostCard,
             min = min,

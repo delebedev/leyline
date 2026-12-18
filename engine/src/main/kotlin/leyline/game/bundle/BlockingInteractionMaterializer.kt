@@ -415,21 +415,6 @@ internal class BlockingInteractionMaterializer(
             val sourceId =
                 interaction.sourceId?.let { editor.identities.getOrAlloc(it).value }
                     ?: error("Numeric interaction requires a source")
-            val req =
-                NumericInputReq
-                    .newBuilder()
-                    .setMaxValue(interaction.max)
-                    .setStepSize(1)
-                    .setSourceId(sourceId)
-                    .setNumericInputType(NumericInputType.ChooseX_ad80)
-                    .also { if (interaction.min > 0) it.minValue = interaction.min }
-                    .build()
-            val prompt =
-                Prompt
-                    .newBuilder()
-                    .setPromptId(PromptIds.NUMERIC_INPUT)
-                    .addParameters(cardIdPromptParameter(sourceId))
-                    .build()
             val link = counter.nextGameStateLink()
             BundleBuilder.BundleResult(
                 listOf(
@@ -437,8 +422,8 @@ internal class BlockingInteractionMaterializer(
                         it.gameStateMessage = pendingMessage(link)
                     },
                     makeGRE(GREMessageType.NumericInputReq_695e, link.gsId, counter.nextMsgId()) {
-                        it.numericInputReq = req
-                        it.prompt = prompt
+                        it.numericInputReq = numericInputReq(interaction, sourceId)
+                        it.prompt = numericInputPrompt(interaction, sourceId)
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),
@@ -600,14 +585,6 @@ internal class BlockingInteractionMaterializer(
             .setPrevGameStateId(link.prevGsId)
             .setPendingMessageCount(1)
             .setUpdate(GameStateUpdate.SendAndRecord)
-            .build()
-
-    private fun cardIdPromptParameter(value: Int): PromptParameter =
-        PromptParameter
-            .newBuilder()
-            .setParameterName("CardId")
-            .setType(ParameterType.Number)
-            .setNumberValue(value)
             .build()
 
     private fun protocolZoneType(zoneId: Int): ZoneType =
