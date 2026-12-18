@@ -1274,6 +1274,12 @@ non-mana actions.
     (Adaptive Armorer, Brood Astronomer) or the resolving spell's card. Two
     candidates with one definition fall back to the unclassified choice.
   - Owner: `TargetingCoordinator.chooseOutsideGameCards`, `StaticChoiceWindowMaterializer`
+- **`compat`** — [SelectNReq.discard-unless-type-refused](prompts/SelectNReq.md#SelectNReq.discard-unless-type-refused) *(provisional statement)*
+  - Contract: a refused selection is asked again.
+  - Leyline: after five refused selections in a row, discards one card of the
+    named type without asking, so an automatic answerer cannot hold the
+    game. Cards of the named type are listed first.
+  - Owner: `TargetingCoordinator.chooseCardsToDiscardUnlessType`
 - **`diverges`** — [SelectNReq.search-zones](prompts/SelectNReq.md#SelectNReq.search-zones) *(provisional statement)*
   - Contract: a "may search" over several zones is one zone choice with
     `minSel` `0`.

@@ -1,0 +1,17 @@
+[metadata]
+Name:Discard Unless Type
+Goal:Win
+Turns:3
+Difficulty:Tutorial
+Description:Cast Thirst for Discovery, then discard a basic land card or two other cards.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Thirst for Discovery;Grizzly Bears;Shock;Forest
+humanbattlefield=Island;Island;Island
+humanlibrary=Opt;Opt;Opt;Opt;Opt
+ailibrary=Plains;Plains;Plains

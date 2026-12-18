@@ -139,41 +139,6 @@ class ResolutionChoiceFallbackTest :
             }
         }
 
-        for (creatureInstead in listOf(true, false)) {
-            session(
-                "Thirst for Identity asks whether to discard a creature card instead (creature=$creatureInstead)",
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-                humanbattlefield=Island;Island;Island
-                humanhand=Thirst for Identity;Grizzly Bears;Forest
-                humanlibrary=Island;Island;Island;Island;Island
-                ailibrary=Forest;Forest;Forest;Forest;Forest
-                """.trimIndent(),
-            ) {
-                val branch = castSpellUntilSelectNReq("Thirst for Identity")
-                assertSoftly {
-                    branch.prompt.parametersList.map { it.stringValue } shouldBe
-                        listOf("Discard 2 cards", "Discard a Creature card")
-                    branch.idsList shouldBe listOf(1, 2)
-                }
-                respondToSelectN(listOf(if (creatureInstead) 2 else 1))
-                if (!creatureInstead) {
-                    val discard = lastSelectNReq()
-                    discard.minSel shouldBe 2
-                    respondToSelectN(listOf(human.hand.iid("Grizzly Bears"), human.hand.iid("Forest")))
-                }
-                passUntilResolved()
-                assertSoftly {
-                    "Grizzly Bears" should beInGraveyardOf(human)
-                    if (creatureInstead) "Forest" should beInHandOf(human) else "Forest" should beInGraveyardOf(human)
-                    game().stackZone.size() shouldBe 0
-                }
-            }
-        }
-
         // SelectNReq.md, Definitions: cards outside the game have no object, so they are offered by grpId.
         session(
             "Adaptive Armorer's spellbook draft offers the candidates by card definition and puts the chosen one onto the battlefield",

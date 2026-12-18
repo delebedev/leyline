@@ -113,3 +113,53 @@ scenarios:
           all:
             - battlefield_stats: { side: ours, card: Battle-Rattle Shaman, power: 2, toughness: 2 }
             - stack_empty: true
+  - id: discard-unless-type-land
+    puzzle: selection-discard-unless-type
+    run: cast Thirst for Discovery and discard the basic land card alone
+    expect: Forest is discarded and both nonland cards stay in hand
+    steps:
+      - cast: Thirst for Discovery
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_cards: { zone: hand, cards: [Forest] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Forest }
+            - zone_contains: { side: ours, zone: hand, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: hand, card: Shock }
+            - stack_empty: true
+  - id: discard-unless-type-two
+    puzzle: selection-discard-unless-type
+    run: cast Thirst for Discovery and discard two nonland cards
+    expect: Grizzly Bears and Shock are discarded and Forest stays in hand
+    steps:
+      - cast: Thirst for Discovery
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_cards: { zone: hand, cards: [Grizzly Bears, Shock] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: graveyard, card: Shock }
+            - zone_contains: { side: ours, zone: hand, card: Forest }
+            - stack_empty: true
+  - id: discard-unless-type-refused
+    puzzle: selection-discard-unless-type
+    run: cast Thirst for Discovery, submit one nonland card alone, then the basic land card
+    expect: the lone nonland card is refused and asked again; Forest is discarded
+    steps:
+      - cast: Thirst for Discovery
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_cards: { zone: hand, cards: [Grizzly Bears] }
+      - expect:
+          all:
+            - prompt: SelectNReq
+            - zone_contains: { side: ours, zone: hand, card: Grizzly Bears }
+      - select_cards: { zone: hand, cards: [Forest] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Forest }
+            - zone_contains: { side: ours, zone: hand, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: hand, card: Shock }
+            - stack_empty: true
