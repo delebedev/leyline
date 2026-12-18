@@ -139,36 +139,47 @@ class ResolutionChoiceFallbackTest :
             }
         }
 
-        for (creatureInstead in listOf(true, false)) {
+        // Thirst for Discovery: one selection over the hand, valid as two cards or as a basic land card.
+        // protocol: SelectNReq.discard-unless-type, SelectNReq.discard-unless-type-refused
+        val thirstAnswers =
+            mapOf(
+                "the basic land card alone" to listOf(listOf("Forest")),
+                "two nonland cards" to listOf(listOf("Grizzly Bears", "Shock")),
+                "the basic land card after one nonland card alone is refused" to listOf(listOf("Grizzly Bears"), listOf("Forest")),
+            )
+        for ((answer, selections) in thirstAnswers) {
             session(
-                "Thirst for Identity asks whether to discard a creature card instead (creature=$creatureInstead)",
+                "Thirst for Discovery discards $answer",
                 """
                 ActivePlayer=Human
                 ActivePhase=Main1
                 HumanLife=20
                 AILife=20
                 humanbattlefield=Island;Island;Island
-                humanhand=Thirst for Identity;Grizzly Bears;Forest
-                humanlibrary=Island;Island;Island;Island;Island
+                humanhand=Thirst for Discovery;Grizzly Bears;Shock;Forest
+                humanlibrary=Opt;Opt;Opt;Opt;Opt
                 ailibrary=Forest;Forest;Forest;Forest;Forest
                 """.trimIndent(),
             ) {
-                val branch = castSpellUntilSelectNReq("Thirst for Identity")
+                val first = castSpellUntilSelectNReq("Thirst for Discovery")
+                val hand = human.getZone(ZoneType.Hand).cards.map { bridge.instanceId(it) }
                 assertSoftly {
-                    branch.prompt.parametersList.map { it.stringValue } shouldBe
-                        listOf("Discard 2 cards", "Discard a Creature card")
-                    branch.idsList shouldBe listOf(1, 2)
+                    first.minSel shouldBe 1
+                    first.maxSel shouldBe 2
+                    first.idsList shouldContainExactlyInAnyOrder hand
                 }
-                respondToSelectN(listOf(if (creatureInstead) 2 else 1))
-                if (!creatureInstead) {
-                    val discard = lastSelectNReq()
-                    discard.minSel shouldBe 2
-                    respondToSelectN(listOf(human.hand.iid("Grizzly Bears"), human.hand.iid("Forest")))
+                for ((index, names) in selections.withIndex()) {
+                    respondToSelectN(names.map { human.hand.iid(it) })
+                    if (index < selections.lastIndex) {
+                        allMessages.count { it.hasSelectNReq() } shouldBe index + 2
+                        "Grizzly Bears" should beInHandOf(human)
+                    }
                 }
                 passUntilResolved()
+                val discarded = selections.last()
                 assertSoftly {
-                    "Grizzly Bears" should beInGraveyardOf(human)
-                    if (creatureInstead) "Forest" should beInHandOf(human) else "Forest" should beInGraveyardOf(human)
+                    discarded.forEach { it should beInGraveyardOf(human) }
+                    listOf("Grizzly Bears", "Shock", "Forest").filterNot(discarded::contains).forEach { it should beInHandOf(human) }
                     game().stackZone.size() shouldBe 0
                 }
             }

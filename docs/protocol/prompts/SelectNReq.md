@@ -142,6 +142,15 @@ The response rule shared by every request applies here:
   turn-based discard `MUST` use `Discard` with `TurnBased`, a `Dynamic` list,
   `idType=InstanceId` and hand instance IDs in `ids`, with no `sourceId`,
   `minWeight` or `maxWeight`.
+- <a id="SelectNReq.discard-unless-type"></a>**SelectNReq.discard-unless-type.**
+  *(provisional; for an effect that discards N cards unless the discarder
+  discards a card of a named type, while the hand holds such a card)* The
+  choice `MUST` be one `SelectNReq` over the discarder's hand instance IDs with
+  `minSel` `1` and `maxSel` N, not a separate choice between the two branches.
+- <a id="SelectNReq.discard-unless-type-refused"></a>**SelectNReq.discard-unless-type-refused.**
+  *(provisional; same scope)* A response with fewer than N cards and no card
+  of the named type `MUST NOT` be applied; the server `MUST` ask the same
+  choice again.
 - <a id="SelectNReq.enum-domain"></a>**SelectNReq.enum-domain.** When
   `staticList` is set, `idType` `MUST` be absent, and every value in `ids` and
   in `selectNResp.ids` `MUST` be an enum value of that list.

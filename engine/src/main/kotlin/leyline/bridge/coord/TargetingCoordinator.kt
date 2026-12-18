@@ -571,9 +571,10 @@ class TargetingCoordinator(
         )
 
     /**
-     * "Discard N cards unless you discard a card of a type": the player first chooses
-     * the branch, then the exact cards, so every answer is legal. The branch is asked
-     * only when both differ, that is, a matching card exists and N is at least two.
+     * "Discard N cards unless you discard a card of a type": one selection over the hand,
+     * valid as N cards or as any selection holding a card of the type, as Forge's own
+     * choice accepts it. A refused selection is asked again. Cards of the type come first,
+     * so an automatic answer taking the first card discards one of them.
      */
     fun chooseCardsToDiscardUnlessType(
         min: Int,
@@ -582,34 +583,26 @@ class TargetingCoordinator(
         sa: SpellAbility,
     ): CardCollectionView {
         val count = min.coerceAtMost(hand.size)
-        val matching = CardCollection(hand.filter { it.isValid(param, sa.activatingPlayer, sa.hostCard, sa) })
-        val typeName = param.joinToString("/")
-        val discardMatching =
-            matching.isNotEmpty() &&
-                count >= 2 &&
-                bridge
-                    .requestChoice(
-                        PromptRequest(
-                            promptType = "choose_one",
-                            message = "Discard $count cards, or discard a $typeName card instead",
-                            options = listOf("Discard $count cards", "Discard a $typeName card"),
-                            min = 1,
-                            max = 1,
-                            defaultIndex = 0,
-                            sourceEntityId = sa.hostCard?.id?.takeIf { it > 0 },
-                        ),
-                    ).firstOrNull() == 1
-        val cards = if (discardMatching) matching else CardCollection(hand)
-        val exact = if (discardMatching) 1 else count
-        return chooseCardsViaBridge(
-            cards,
-            exact,
-            exact,
-            "Choose cards to discard",
-            semantic = PromptSemantic.SelectNDiscard,
-            candidateRefs = buildCandidateRefs(cards),
-            sourceEntityId = sa.hostCard?.id,
-        )
+        val matches = { card: Card -> card.isValid(param, sa.activatingPlayer, sa.hostCard, sa) }
+        val (matching, other) = hand.partition(matches)
+        val cards = CardCollection(matching + other)
+        val fewest = if (matching.isEmpty()) count else 1
+        val message = "Discard $count cards, or a ${param.joinToString(" or ")} card"
+        repeat(MAX_REFUSED_DISCARDS) {
+            val chosen =
+                chooseCardsViaBridge(
+                    cards,
+                    fewest,
+                    count,
+                    message,
+                    semantic = PromptSemantic.SelectNDiscard,
+                    candidateRefs = buildCandidateRefs(cards),
+                    sourceEntityId = sa.hostCard?.id,
+                )
+            if (chosen.size == count || chosen.any(matches)) return chosen
+            log.info("Discard unless type: refused {} of {} cards with none of {}", chosen.size, count, param.toList())
+        }
+        return CardCollection(matching.take(1).ifEmpty { other.take(count) })
     }
 
     // -- Reveal ------------------------------------------------------------
@@ -1472,6 +1465,9 @@ class TargetingCoordinator(
         }
 
     companion object {
+        /** Refused selections asked again before the first card of the type is discarded. */
+        private const val MAX_REFUSED_DISCARDS = 5
+
         fun recordLegendVictim(
             prompt: InteractivePromptBridge,
             cardId: ForgeCardId,
