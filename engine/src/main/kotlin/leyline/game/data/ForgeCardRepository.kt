@@ -137,7 +137,8 @@ class ForgeCardRepository private constructor(
 
         /**
          * Materializes the complete catalog the host loaded through [leyline.bridge.bootstrap.ForgeCatalog]
-         * before deriving its identity set.
+         * before deriving its identity set. Forge's own descriptions of undescribed ability lines
+         * come only with an index ([writeCatalogIndex]); here such a keyword action reads as its script line.
          */
         fun open(): ForgeCardRepository = create(descriptor)
 
