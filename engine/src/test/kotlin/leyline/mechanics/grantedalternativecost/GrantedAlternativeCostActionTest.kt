@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.game.generator.PuzzleSource
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.lostPlays
@@ -28,6 +29,15 @@ class GrantedAlternativeCostActionTest :
             val dreamHalls = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Dream Halls" }
             val data = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(dreamHalls)) ?: return emptyList()
             return data.abilityIds.map { it.first }
+        }
+
+        test("with seven energy Nissa's eight-energy cast is not offered") {
+            val puzzle = PuzzleSource.definitionFromResource("data/puzzles/nissa-energy-cast.pzl").content
+            val board = startPuzzleAtMain1(puzzle.replace("ENERGY=8", "ENERGY=7"))
+            assertSoftly {
+                board.casts("Grizzly Bears").map { it.alternativeGrpId } shouldContainExactly listOf(0)
+                board.offerDiff().lostPlays() shouldBe emptyList()
+            }
         }
 
         test("a spell in hand is offered Dream Halls' cost when no mana is available") {

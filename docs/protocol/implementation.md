@@ -642,18 +642,19 @@ grouped by family, then by entity.
     resolves, the cast is not offered. Prototype is offered this way, not as
     a separate action type.
   - Owner: `ActionMapper.addHandAltCostCastActions`, `ActionMapper.configureZoneCastFallback`
-- **`compat`** — [Offer](actions/Cast.md#offer), life in place of mana
+- **`compat`** — [Offer](actions/Cast.md#offer), life or energy in place of mana
   - Contract: an alternative-cost cast carries its cost's ability definition
     in `alternativeGrpId`.
-  - Leyline: when Forge supplies a life-cost play option that replaces mana
-    without granting a new casting zone, the offer uses the granting face's
+  - Leyline: when Forge supplies a play option that pays life or energy
+    instead of mana without granting a new casting zone, the offer uses the granting face's
     exact ability row. A targeting spell carries that row in its first stack
     frame. A grant with no matching row has no separate offer. Linked faces
-    keep their dedicated actions for printed costs, and life-cost options on
+    keep their dedicated actions for printed costs, and such options on
     those faces remain unaccounted until a cast shape represents both the
-    face and the cost. Forge applies the life payment and controls the grant's
-    scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
-    the life-cost offer leaves additional mana out of `manaCost`. The cast
+    face and the cost. Nissa, Worldsoul Speaker's eight-energy cast takes this
+    shape; how the client presents it is unconfirmed. Forge applies
+    the payment and controls the grant's scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
+    the life or energy offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
   - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`
 - **`compat`** — [Offer](actions/Cast.md#offer), another object's free cast from hand
@@ -666,7 +667,7 @@ grouped by family, then by entity.
     picks one (CR 118.9). The cast's `UserActionTaken` and stack frame carry
     the same row. A grant with no matching row stays the card's single cast,
     as before. A free cast of an Adventure, Omen or modal double-faced back
-    face has no separate offer, as for life-cost grants. Forge controls the
+    face has no separate offer, as for life and energy grants. Forge controls the
     grant's scope and uses.
   - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order

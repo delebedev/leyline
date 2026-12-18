@@ -2,6 +2,7 @@ package leyline.mechanics.grantedalternativecost
 
 import forge.game.card.CardLists
 import forge.game.card.CardPredicates
+import forge.game.card.CounterEnumType
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -147,11 +148,14 @@ class GrantedAlternativeCostLifecycleTest :
             }
         }
 
-        fun MatchFlowHarness.sourceRow(card: String): Int {
+        fun MatchFlowHarness.sourceRow(
+            card: String,
+            text: String = "paying life equal to its mana value",
+        ): Int {
             val repo = bridge.cardRepository
             val face = checkNotNull(repo.findGrpIdByNameAnyFace(card))
             return checkNotNull(repo.findByGrpId(face)).abilityIds.map { it.first }.single { id ->
-                repo.findAbilityLocalization(id)?.text?.contains("paying life equal to its mana value") == true
+                repo.findAbilityLocalization(id)?.text?.contains(text) == true
             }
         }
 
@@ -194,6 +198,32 @@ class GrantedAlternativeCostLifecycleTest :
             assertSoftly {
                 "Rumbling Baloth" should beOnBattlefieldOf(human)
                 human.life shouldBe 14
+            }
+        }
+
+        val nissaPuzzle = PuzzleSource.definitionFromResource("data/puzzles/nissa-energy-cast.pzl").content
+
+        session(
+            "Nissa offers a permanent spell for eight energy beside its mana cost, and that cast pays the energy",
+            puzzle = nissaPuzzle,
+        ) {
+            val grantedRow = sourceRow("Nissa, Worldsoul Speaker", "rather than pay the mana cost for permanent spells")
+            val casts = activeCasts("Grizzly Bears")
+            casts.map { it.alternativeGrpId } shouldContainExactlyInAnyOrder listOf(0, grantedRow)
+            val energyCast = casts.single { it.alternativeGrpId == grantedRow }
+            energyCast.manaCostCount shouldBe 0
+            val beforeCast = messageSnapshot()
+            submitAction(energyCast)
+            passUntilResolved()
+            val cast =
+                messagesSince(beforeCast).annotationsOfType(AnnotationType.UserActionTaken).single {
+                    it.detailInt("actionType") == ActionType.Cast.number
+                }
+            assertSoftly {
+                cast.detailInt("alternativeGrpId") shouldBe grantedRow
+                "Grizzly Bears" should beOnBattlefieldOf(human)
+                human.getCounters(CounterEnumType.ENERGY) shouldBe 0
+                human.getCardsIn(ZoneType.Battlefield).filter { it.isLand }.forAll { it.isTapped shouldBe false }
             }
         }
 
@@ -419,7 +449,7 @@ class GrantedAlternativeCostLifecycleTest :
             val alternative = anthem.single { it.alternativeGrpId == grantedRow }
             val anthemCard = human.hand.card("Glorious Anthem")
             val abilities = getAllCastableAbilities(anthemCard, human)
-            val lifeAbility = abilities.single { GrantedAlternativeCosts.lifeCostGrant(it) != null }
+            val lifeAbility = abilities.single { GrantedAlternativeCosts.resourceCostGrant(it) != null }
             val manaAbility = abilities.single { it.isBasicSpell }
             val repo = bridge.cardRepository
             val otherCopy = alternative.toBuilder().setInstanceId(human.hand.iid("Honor of the Pure")).build()

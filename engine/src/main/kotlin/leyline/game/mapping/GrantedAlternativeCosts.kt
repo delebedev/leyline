@@ -3,6 +3,7 @@ package leyline.game.mapping
 import forge.game.card.Card
 import forge.game.card.CardPlayOption
 import forge.game.cost.Cost
+import forge.game.cost.CostPayEnergy
 import forge.game.cost.CostPayLife
 import forge.game.player.Player
 import forge.game.spellability.OptionalCost
@@ -15,7 +16,7 @@ import leyline.game.state.GameBridge
 
 /**
  * The granting object's ability row identifies an alternative cast as `alternativeGrpId`.
- * Forge keeps the exact permission on a life-cost play option. For an `AlternativeCost` static
+ * Forge keeps the exact permission on a play option that pays life or energy instead of mana. For an `AlternativeCost` static
  * such as Dream Halls, recover the static from its applicability and the substituted cost.
  */
 internal object GrantedAlternativeCosts {
@@ -32,8 +33,11 @@ internal object GrantedAlternativeCosts {
         return registry?.forStaticAbility(static.definitionId)?.takeIf { it > 0 }
     }
 
-    /** A Forge permission that substitutes life for mana without granting a new casting zone. */
-    fun lifeCostGrant(sa: SpellAbility): StaticAbility? = sa.mayPlayOption?.takeIf { sa.isSpell }?.let(::lifeCostGrant)
+    /**
+     * A Forge permission that substitutes a life or energy payment for mana without granting a new casting zone, such
+     * as Access Maze's life or Nissa, Worldsoul Speaker's eight energy (CR 118.9, 107.14).
+     */
+    fun resourceCostGrant(sa: SpellAbility): StaticAbility? = sa.mayPlayOption?.takeIf { sa.isSpell }?.let(::resourceCostGrant)
 
     /**
      * Another object's permission to cast this card from its hand without paying its mana cost, such
@@ -52,13 +56,13 @@ internal object GrantedAlternativeCosts {
         return option.ability.takeIf { grantAbilityGrpId(it, cards) != null }
     }
 
-    private fun lifeCostGrant(option: CardPlayOption): StaticAbility? {
+    private fun resourceCostGrant(option: CardPlayOption): StaticAbility? {
         val alternative = option.altManaCost ?: return null
-        val replacesManaWithLife = alternative.costParts.any { it is CostPayLife }
-        return option.ability.takeIf { !option.grantsZonePermissions() && replacesManaWithLife }
+        val replacesManaWithResource = alternative.costParts.any { it is CostPayLife || it is CostPayEnergy }
+        return option.ability.takeIf { !option.grantsZonePermissions() && replacesManaWithResource }
     }
 
-    /** A permission from another object that changes how [sa] is paid without a cast rail: life, or no mana. */
+    /** A permission from another object that changes how [sa] is paid without a cast rail: life, energy, or no mana. */
     fun paymentGrant(
         sa: SpellAbility,
         cards: CardRepository,
@@ -71,9 +75,9 @@ internal object GrantedAlternativeCosts {
         option: CardPlayOption,
         card: Card,
         cards: CardRepository,
-    ): StaticAbility? = lifeCostGrant(option) ?: freeHandCastGrant(option, card, cards)
+    ): StaticAbility? = resourceCostGrant(option) ?: freeHandCastGrant(option, card, cards)
 
-    /** Rows for the life-payment and free-cast permissions that Forge currently grants this card. */
+    /** Rows for the life- or energy-payment and free-cast permissions that Forge currently grants this card. */
     fun paymentGrantOfferRows(
         card: Card,
         player: Player,
