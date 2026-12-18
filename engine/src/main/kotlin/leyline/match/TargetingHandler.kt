@@ -2,8 +2,6 @@ package leyline.match
 
 import leyline.DevCheck
 import leyline.bridge.coord.TargetingCommand
-import leyline.bridge.handoff.InteractivePromptBridge
-import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.TargetToggleValue
 import leyline.bridge.handoff.TargetingCommandReceipt
 import org.slf4j.LoggerFactory
@@ -20,16 +18,6 @@ class TargetingHandler(
     private val ctx: SessionContext,
     private val matchId: String,
 ) {
-    companion object {
-        /** Stash optional cost indices after client response — writes to journal only. */
-        fun stashOptionalCostIndices(
-            prompt: InteractivePromptBridge,
-            indices: List<Int>,
-        ) {
-            prompt.journal.record(PromptSideEffect.OptionalCostStash(indices))
-        }
-    }
-
     private val log = LoggerFactory.getLogger(TargetingHandler::class.java)
     private val manaSourcePaymentHandler = ManaSourcePaymentHandler(sink, counters, ctx)
     private val deferredCastCostInteractionHandler =

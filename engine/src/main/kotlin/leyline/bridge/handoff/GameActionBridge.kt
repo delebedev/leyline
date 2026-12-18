@@ -66,14 +66,6 @@ class GameActionBridge(
     }
 
     /**
-     * Reset the deadline from now, used when resuming from pause
-     * so the player gets a fresh timeout window.
-     */
-    fun resetDeadline() {
-        deadlineMs = timeoutMs?.let { System.currentTimeMillis() + it }
-    }
-
-    /**
      * One executable priority offer.
      *
      * The command is created while Forge is blocked for this priority window

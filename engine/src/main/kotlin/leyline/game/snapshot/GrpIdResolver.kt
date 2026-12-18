@@ -56,9 +56,6 @@ object GrpIdResolver {
      * This is intentional: a missing card is a deck/DB drift problem, not a
      * per-game one, and a single ERROR suffices to surface it.
      *
-     * Tests that need fresh dedup state across runs can call
-     * [resetReportedMissingCardNamesForTest].
-     *
      * Soft cap [MAX_REPORTED_MISSING] bounds memory if a runaway deck contains
      * many missing names; further misses past the cap go unreported.
      */
@@ -69,13 +66,6 @@ object GrpIdResolver {
         java.util.concurrent.ConcurrentHashMap
             .newKeySet()
     private const val MAX_REPORTED_MISSING = 256
-
-    /** Test-only: clear the dedup set so a new batch starts fresh. */
-    @Suppress("unused")
-    fun resetReportedMissingCardNamesForTest() {
-        reportedMissingCardNames.clear()
-        reportedUnsupportedCardNames.clear()
-    }
 
     private fun reportMissingOnce(
         kind: String,

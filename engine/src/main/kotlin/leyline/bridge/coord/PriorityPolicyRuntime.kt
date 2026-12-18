@@ -146,11 +146,6 @@ class PriorityPolicyRuntime(
             phase in StopTypeMapping.parseStops(settings.transientStopsList, SettingScope.Opponents)
         }
 
-    fun shouldStopForOpponent(
-        isAiTurn: Boolean,
-        phase: PhaseType?,
-    ): Boolean = isAiTurn && phase != null && hasOpponentStop(phase)
-
     fun isFullControl(): Boolean = synchronized(stateLock) { settings.autoPassOption == AutoPassOption.FullControl }
 
     /** True while a turn yield (`UnlessOpponentAction`) applies to [turn]. */
@@ -158,8 +153,6 @@ class PriorityPolicyRuntime(
         synchronized(stateLock) {
             settings.autoPassOption == AutoPassOption.UnlessOpponentAction && (turnYield ?: turn) == turn
         }
-
-    fun shouldAutoPass(): Boolean = synchronized(stateLock) { settings.autoPassOption != AutoPassOption.FullControl && !holdNextPriority }
 
     /** Merge a protocol delta; turnNumber identifies the scope of a requested turn yield. */
     fun submit(
