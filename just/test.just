@@ -237,8 +237,3 @@ slice-verify:
     echo "  forge-gui jar:  $jar_hash"
     echo
     ./gradlew -PforceTests :engine:testIntegrationStrict --console=plain
-
-# detekt static analysis (all modules)
-[group('test')]
-detekt:
-    cd "{{project_dir}}" && ./gradlew detekt
