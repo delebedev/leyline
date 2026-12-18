@@ -85,7 +85,7 @@ activation and the emblem's own abilities.
 | [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
-| [CastRight](actions/CastRight.md) | `ActionMapper.addSplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
+| [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
 | [MDFC](actions/MDFC.md) | `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [Rooms](actions/Rooms.md) | `ActionMapper.addRoomCastActions`, `CardStateDesignations` | `partial` |
 | [Special](actions/Special.md) | `ActionMapper`, `CardStateDesignations`, `ActionPerformer` | `partial` |
@@ -729,7 +729,15 @@ grouped by family, then by entity.
   - Leyline: never emits `CastRight` or `CastLeft`. Both halves are offered as
     `Cast` carrying the face `grpId`, and the accepted rows use `actionType`
     `1`.
-  - Owner: `ActionMapper.addSplitCastActions`, `TransferAnnotations.castSpellEventAnnotations`
+  - Owner: `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations`
+- **`compat`** — [Open points](actions/CastRight.md#open-points), fused split casts
+  - Contract: how a fused cast of both halves (CR 702.102) is offered is not
+    yet known.
+  - Leyline: a split card with Fuse in hand adds a third `Cast` beside its
+    halves, carrying the whole card's `grpId` and the combined mana cost of
+    both halves. The spell on the Stack carries the whole card's `grpId`.
+    Forge supplies the fused ability, its legality and its payment.
+  - Owner: `SplitCastActions`
 
 #### MDFC
 

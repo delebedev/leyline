@@ -72,4 +72,5 @@ carry no companion reference, such as `CastAdventure` and the ordinary
 
 - Does the accepted row echo the right half's `abilityGrpId` or `sourceId`?
 - Is `CastLeft` symmetric in every field, and does any split card family differ?
+- How is the fused cast of both halves of a split card with Fuse offered?
 - Are half companions projected while the card is in a private zone?

@@ -545,7 +545,7 @@ object ActionMapper {
             val castable = candidates?.forCard(forgeCard)?.casts ?: emptyList()
             if (forgeCard.isSplitCard) {
                 val instanceId = bridge.getOrAllocInstanceId(fid).value
-                addSplitCastActions(
+                SplitCastActions.add(
                     forgeCard,
                     player,
                     instanceId,
@@ -1777,47 +1777,6 @@ object ActionMapper {
             } else {
                 builder.addInactiveActions(actionBuilder)
                 onInactive(sa)
-            }
-        }
-    }
-
-    private fun addSplitCastActions(
-        card: Card,
-        player: Player,
-        instanceId: Int,
-        builder: ActionsAvailableReq.Builder,
-        castable: List<SpellAbility>,
-        cardRepository: CardRepository,
-        accounting: OfferAccounting,
-        onActive: (Action, Int, SpellAbility, Int) -> Unit,
-    ) {
-        for (state in listOf(CardStateName.LeftSplit, CardStateName.RightSplit)) {
-            val abilityIndex = castable.indexOfFirst { it.cardStateName == state && it.alternativeCost == null }
-            val sa = castable.getOrNull(abilityIndex) ?: continue
-            val faceName = card.getState(state)?.name ?: continue
-            val parentName = card.getOriginalState(CardStateName.Original)?.name ?: continue
-            val parentGrpId = cardRepository.findGrpIdByName(parentName) ?: continue
-            val faceGrpId =
-                cardRepository.findLinkedFaces(parentGrpId).singleOrNull {
-                    cardRepository.findNameByGrpId(it) == faceName
-                } ?: continue
-            sa.setActivatingPlayer(player)
-            val action =
-                Action
-                    .newBuilder()
-                    .setActionType(ActionType.Cast)
-                    .setInstanceId(instanceId)
-                    .setGrpId(faceGrpId)
-                    .setFacetId(instanceId)
-                    .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
-                    .addAllManaCost(CastDisplayCost.requirements(sa, player, null))
-            val canCast = canExecute(sa, player)
-            if (canCast) {
-                val built = action.build()
-                builder.addActions(built)
-                onActive(built, abilityIndex, sa, faceGrpId)
-            } else {
-                emitInactiveCast(builder, action.build(), sa, accounting)
             }
         }
     }
