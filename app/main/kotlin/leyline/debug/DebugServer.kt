@@ -35,7 +35,6 @@ import java.util.concurrent.atomic.AtomicReference
  * - `GET /api/response-acceptance` → offered prompt and accepted response identities
  * - `POST /api/copilot-consult` → stateless decision view for supplied state
  * - `POST /api/copilot-realize` → responses for a caller-supplied decision on the pending prompt
- * - `POST /api/inject-full` → rebuild and deliver a full state update
  * - `GET /api/puzzle`       → current puzzle state
  * - `POST /api/puzzle`      → set/clear/hot-swap puzzle
  *
@@ -80,7 +79,6 @@ class DebugServer(
             srv.createContext(path) { ex -> safe(ex) { handler(ex) } }
         }
 
-        srv.postContext("/api/inject-full", ::serveInjectFull)
         srv.postContext("/api/copilot-consult", ::serveCopilotConsult)
         srv.postContext("/api/copilot-realize", ::serveCopilotRealize)
         srv.createContext("/api/ai-deck") { ex ->
@@ -504,30 +502,6 @@ class DebugServer(
         val turn: Int = 0,
         val reason: String? = null,
     )
-
-    // --- Push full state update ---
-
-    /**
-     * POST `/api/inject-full` — rebuild current engine state as a full update and
-     * send it to the connected client. Tests whether the client accepts a
-     * mid-game full-state replacement without glitching.
-     */
-    private fun serveInjectFull(ex: HttpExchange) {
-        val session = sessionProvider?.invoke()
-        if (session == null) {
-            respond(ex, 404, "text/plain", "No active session")
-            return
-        }
-        if (session.gameBridge.getGame() == null) {
-            respond(ex, 404, "text/plain", "No game")
-            return
-        }
-        val published = session.injectFullState()
-        val info =
-            "Pushed full state gsId=${published.gameStateId} objects=${published.objectCount} zones=${published.zoneCount}"
-        log.info(info)
-        respond(ex, 200, "text/plain", info)
-    }
 
     // --- Puzzle ---
 
