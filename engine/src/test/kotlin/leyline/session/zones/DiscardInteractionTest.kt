@@ -413,7 +413,7 @@ class DiscardInteractionTest :
             ailibrary=Forest;Forest;Forest;Forest;Forest
             """.trimIndent()
         val refused = listOf("Grizzly Bears")
-        // An empty discard list: the selections are all refused and the server discards the first card of the type.
+        // Outcome to (selections the player submits in order, cards that end in the graveyard).
         val thirstAnswers =
             mapOf(
                 "discards the basic land card alone" to (listOf(listOf("Forest")) to listOf("Forest")),
