@@ -256,20 +256,6 @@ abstract class BoardTest(
     // --- Cast/resolve convenience captures ---
 
     /**
-     * Cast a creature spell and capture the full bundle.
-     * Plays a land first for mana. With CastSpell split, this returns the
-     * QueuedGSM triplet + ActionsAvailableReq.
-     */
-    fun castSpellBundle(): BundleBuilder.BundleResult? {
-        val board = startGameAtMain1()
-        playLand(board.bridge) ?: return null
-        board.bridge.playback?.drainQueue()
-        board.bridge.seedDiffBaseline(board.game)
-        castCreature(board.bridge) ?: return null
-        return board.postAction()
-    }
-
-    /**
      * Cast a creature and capture GSM + pre/post instanceIds.
      * Returns (gsm, origInstanceId, newInstanceId).
      */

@@ -141,11 +141,6 @@ class PriorityPolicyRuntime(
         phase: PhaseType,
     ): Boolean = phase in enabledPhaseStops(playerId)
 
-    fun hasOpponentStop(phase: PhaseType): Boolean =
-        synchronized(stateLock) {
-            phase in StopTypeMapping.parseStops(settings.transientStopsList, SettingScope.Opponents)
-        }
-
     fun isFullControl(): Boolean = synchronized(stateLock) { settings.autoPassOption == AutoPassOption.FullControl }
 
     /** True while a turn yield (`UnlessOpponentAction`) applies to [turn]. */
