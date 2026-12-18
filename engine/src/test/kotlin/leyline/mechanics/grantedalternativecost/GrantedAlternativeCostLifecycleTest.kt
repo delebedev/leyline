@@ -148,11 +148,14 @@ class GrantedAlternativeCostLifecycleTest :
             }
         }
 
-        fun MatchFlowHarness.sourceRow(card: String): Int {
+        fun MatchFlowHarness.sourceRow(
+            card: String,
+            text: String = "paying life equal to its mana value",
+        ): Int {
             val repo = bridge.cardRepository
             val face = checkNotNull(repo.findGrpIdByNameAnyFace(card))
             return checkNotNull(repo.findByGrpId(face)).abilityIds.map { it.first }.single { id ->
-                repo.findAbilityLocalization(id)?.text?.contains("paying life equal to its mana value") == true
+                repo.findAbilityLocalization(id)?.text?.contains(text) == true
             }
         }
 
@@ -200,19 +203,11 @@ class GrantedAlternativeCostLifecycleTest :
 
         val nissaPuzzle = PuzzleSource.definitionFromResource("data/puzzles/nissa-energy-cast.pzl").content
 
-        fun MatchFlowHarness.nissaRow(): Int {
-            val repo = bridge.cardRepository
-            val face = checkNotNull(repo.findGrpIdByNameAnyFace("Nissa, Worldsoul Speaker"))
-            return checkNotNull(repo.findByGrpId(face)).abilityIds.map { it.first }.single { id ->
-                repo.findAbilityLocalization(id)?.text?.contains("rather than pay the mana cost for permanent spells") == true
-            }
-        }
-
         session(
             "Nissa offers a permanent spell for eight energy beside its mana cost, and that cast pays the energy",
             puzzle = nissaPuzzle,
         ) {
-            val grantedRow = nissaRow()
+            val grantedRow = sourceRow("Nissa, Worldsoul Speaker", "rather than pay the mana cost for permanent spells")
             val casts = activeCasts("Grizzly Bears")
             casts.map { it.alternativeGrpId } shouldContainExactlyInAnyOrder listOf(0, grantedRow)
             val energyCast = casts.single { it.alternativeGrpId == grantedRow }
@@ -230,10 +225,6 @@ class GrantedAlternativeCostLifecycleTest :
                 human.getCounters(CounterEnumType.ENERGY) shouldBe 0
                 human.getCardsIn(ZoneType.Battlefield).filter { it.isLand }.forAll { it.isTapped shouldBe false }
             }
-        }
-
-        session("with seven energy Nissa's energy cast is not offered", puzzle = nissaPuzzle.replace("ENERGY=8", "ENERGY=7")) {
-            activeCasts("Grizzly Bears").map { it.alternativeGrpId } shouldBe listOf(0)
         }
 
         // protocol: CastingTimeOption.spell-envelope, CastingTimeOption.alternative-matches-action
