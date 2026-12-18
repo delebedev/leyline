@@ -62,6 +62,7 @@ Current contracts cover:
 | `mechanics-protocol/ordered-modal-trigger` | A modal trigger the game ordered with another is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `modal-warmup/goblin-cratermaker-cancel` | A modal activated ability is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `mechanics-protocol/three-trigger-order` | The trigger-order request fields (outer prompt `23`, `TriggeredAbility`/`Stacking`, `Dynamic`, instance IDs, `minSel` 1, `maxSel` 3), and one request when the automatic answer orders the abilities. |
+| `selection-cardinality/discard-unless-type-refused` | One hand selection with `minSel` 1 and `maxSel` 2 for a discard-unless-type effect, the same selection asked again after a refused answer, and one discard. |
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
 
 Scenario YAML owns gameplay intent. Contract YAML owns protocol expectations;

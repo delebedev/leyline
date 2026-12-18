@@ -1,0 +1,29 @@
+# protocol: SelectNReq.discard-unless-type, SelectNReq.discard-unless-type-refused
+name: Thirst for Discovery asks one hand selection and asks it again after a refused answer
+scenario: {suite: selection-cardinality, id: discard-unless-type-refused}
+frames:
+  - id: choice
+    events:
+      - id: choice
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.selectNReq.idType: InstanceId
+          raw.selectNReq.ids.length: 6
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 2
+  - id: again
+    events:
+      - id: again
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.selectNReq.idType: InstanceId
+          raw.selectNReq.ids.length: 6
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 2
+counts:
+  - match: {type: SelectNReq, lane: prompt}
+    exactly: 2
+  - match: {type: ZoneTransfer, lane: transient, fields: {details.category: [Discard]}}
+    exactly: 1
