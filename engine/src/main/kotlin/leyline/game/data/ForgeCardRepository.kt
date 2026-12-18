@@ -28,6 +28,7 @@ class ForgeCardRepository private constructor(
     private val faceAliases: Map<String, List<FaceAlias>>,
     val catalogVersion: String,
     flavorNames: Map<String, List<FlavorName>>,
+    private val forgeAbilityTexts: Map<String, String>,
 ) : CardRepository {
     private val rows = InMemoryCardRepository().also(RingCatalog::register)
     private val loading = mutableSetOf<String>()
@@ -150,12 +151,17 @@ class ForgeCardRepository private constructor(
             resourceSha256: String,
         ): ForgeCardRepository = create(ForgeCatalogIndex.read(indexPath, resourceSha256))
 
-        /** Export from the host-loaded catalog, fully materialized, using the exact packaged resource hash. */
+        /**
+         * Export from the host-loaded catalog, fully materialized, using the exact packaged resource hash.
+         * The index also carries the descriptions Forge writes for undescribed ability lines
+         * ([ForgeAbilityDescriptions]), so no host builds Forge objects to read them.
+         */
         fun writeCatalogIndex(
             path: Path,
             resourceSha256: String,
         ) {
-            ForgeCatalogIndex.write(path, resourceSha256, descriptor)
+            val described = descriptor.copy(abilityTexts = ForgeAbilityDescriptions.describe(descriptor.identityIds.keys))
+            ForgeCatalogIndex.write(path, resourceSha256, described)
         }
 
         private fun create(descriptor: ForgeCatalogDescriptor): ForgeCardRepository =
@@ -165,6 +171,7 @@ class ForgeCardRepository private constructor(
                 descriptor.faceAliases,
                 descriptor.version,
                 descriptor.flavorNames,
+                descriptor.abilityTexts,
             )
 
         /**
@@ -284,10 +291,10 @@ class ForgeCardRepository private constructor(
         private fun abilityText(
             params: Map<String, String>,
             raw: String,
-            charmText: String?,
+            composedText: String?,
         ): String {
             val description =
-                params["SpellDescription"] ?: params["TriggerDescription"] ?: params["Description"] ?: charmText ?: raw
+                params["SpellDescription"] ?: params["TriggerDescription"] ?: params["Description"] ?: composedText ?: raw
             return params["RoomName"]?.let { "$it — $description" } ?: description
         }
 
@@ -296,10 +303,10 @@ class ForgeCardRepository private constructor(
             params: Map<String, String>,
             kind: SlotKind,
             mana: List<Pair<ManaColor, Int>>,
-            charmText: String?,
+            composedText: String?,
         ): AbilityLocalization {
             val definition = if (kind == SlotKind.Keyword) keywordDefinition(raw) else null
-            val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, charmText)
+            val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, composedText)
             return AbilityLocalization(
                 text = text,
                 manaCost = mana,
@@ -657,15 +664,18 @@ class ForgeCardRepository private constructor(
             cost: String = "",
         ): Int {
             val keySlot = semanticSlot++
-            val id = identityId("$identityPrefix:ability:$keySlot:$raw")
+            val key = "$identityPrefix:ability:$keySlot:$raw"
+            val id = identityId(key)
             val mana = manaTokensToPairs(cost.split(Regex("\\s+")))
             abilities += id to id
             kinds += kind
             categories += category
             rows.registerAbilityInfo(id, AbilityInfo(base, mana, category, if (kind == SlotKind.Mana) 1 else 0))
             val parsed = parseParams(raw)
-            val charmText = charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
-            rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana, charmText))
+            val composedText =
+                charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
+                    ?: composedAbilityText(parsed, variables, face.oracleText.orEmpty(), forgeAbilityTexts[key])
+            rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana, composedText))
             val effect = modalEffect(raw, variables)
             effect["Choices"]
                 ?.split(",")
@@ -900,7 +910,7 @@ class ForgeCardRepository private constructor(
 
 private fun normalize(value: String): String = value.lowercase().filter(Char::isLetterOrDigit)
 
-private fun parseParams(raw: String): Map<String, String> =
+internal fun parseParams(raw: String): Map<String, String> =
     raw
         .split('|')
         .mapNotNull {

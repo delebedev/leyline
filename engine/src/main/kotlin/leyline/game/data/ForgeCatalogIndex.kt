@@ -14,6 +14,11 @@ internal data class ForgeCatalogDescriptor(
     val version: String,
     /** Flavor names by the catalog name of the card they print, in variant order. */
     val flavorNames: Map<String, List<FlavorName>> = emptyMap(),
+    /**
+     * Forge's own descriptions of ability lines whose script has none, by ability identity key.
+     * Written with the index only ([ForgeAbilityDescriptions]); empty for a catalog opened without one.
+     */
+    val abilityTexts: Map<String, String> = emptyMap(),
 )
 
 /**
