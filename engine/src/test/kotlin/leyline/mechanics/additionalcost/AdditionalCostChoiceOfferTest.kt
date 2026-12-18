@@ -81,9 +81,9 @@ class AdditionalCostChoiceOfferTest :
             active.single().generic() shouldBe 2
         }
 
-        test("a hand cast permission neither replaces the printed Cast nor leaves its options unaccounted") {
-            // Nissa lets permanent spells be cast for eight energy from the hand. Leyline does not offer that
-            // permission for any hand card yet, so Grizzly Bears shows the same lost play as Titania.
+        test("a hand cast permission adds its own Cast beside the printed one and leaves no play unoffered") {
+            // Nissa lets permanent spells be cast for eight energy from the hand: a second Cast carrying her
+            // ability row, with the additional mana left out like the printed one.
             val board =
                 startPuzzleAtMain1(
                     titaniaPuzzleFile(
@@ -92,13 +92,12 @@ class AdditionalCostChoiceOfferTest :
                         counters = "ENERGY=8",
                     ),
                 )
-            val lost = board.offerDiff().lostPlays()
             val (active, _) = board.titaniaCasts(board.human.hand)
+            val (printed, energy) = active.partition { it.alternativeGrpId == 0 }
             assertSoftly {
-                lost.map { it.card }.sorted() shouldBe listOf("Grizzly Bears", TITANIA)
-                lost.map { it.ability }.distinct() shouldHaveSize 1
-                active shouldHaveSize 1
-                active.single().generic() shouldBe 2
+                board.offerDiff().lostPlays().shouldBeEmpty()
+                printed.single().generic() shouldBe 2
+                energy.single().manaCostCount shouldBe 0
             }
         }
     })

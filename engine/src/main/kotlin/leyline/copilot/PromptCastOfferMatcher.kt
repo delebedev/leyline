@@ -42,7 +42,11 @@ private fun castOfferGrant(
     cards: CardRepository,
 ): StaticAbility? {
     val linkedFace = sa.isAdventure || sa.isOmen || (sa.hostCard?.isModal == true && sa.cardStateName == CardStateName.Backside)
-    return GrantedAlternativeCosts.paymentGrant(sa, cards)?.takeUnless { linkedFace && GrantedAlternativeCosts.lifeCostGrant(sa) == null }
+    return GrantedAlternativeCosts
+        .paymentGrant(
+            sa,
+            cards,
+        )?.takeUnless { linkedFace && GrantedAlternativeCosts.resourceCostGrant(sa) == null }
 }
 
 internal fun choosePromptCastOfferForAbility(

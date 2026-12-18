@@ -1212,7 +1212,7 @@ object ActionMapper {
                         ?.valueOrNull()
                 else -> null
             }
-        if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.lifeCostGrant(sa) != null) return null
+        if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.resourceCostGrant(sa) != null) return null
         when {
             rail != null && grantedAlternativeGrpId == null ->
                 configureZoneCastRailShape(actionBuilder, sa, rail, bound, player, bridge.abilityIdentities.ledger)
@@ -1538,7 +1538,7 @@ object ActionMapper {
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
-        val backSpell = castable.firstOrNull { isMdfcBackSpell(it) && GrantedAlternativeCosts.lifeCostGrant(it) == null }
+        val backSpell = castable.firstOrNull { isMdfcBackSpell(it) && GrantedAlternativeCosts.resourceCostGrant(it) == null }
         if (backSpell != null) {
             val action = buildMdfcSpellAction(backSpell, player, instanceId, parentGrpId, cardRepository)
             if (action != null) {
@@ -1675,7 +1675,7 @@ object ActionMapper {
         onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
     ) {
         if (cardSnap.isAdventureCard) {
-            val adventureSa = castable.firstOrNull { it.isAdventure && GrantedAlternativeCosts.lifeCostGrant(it) == null }
+            val adventureSa = castable.firstOrNull { it.isAdventure && GrantedAlternativeCosts.resourceCostGrant(it) == null }
             val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = true) }
             if (advAction != null) {
                 builder.addActions(advAction)
@@ -1688,7 +1688,7 @@ object ActionMapper {
             }
         }
         if (cardSnap.isOmenCard) {
-            val omenSa = castable.firstOrNull { it.isOmen && GrantedAlternativeCosts.lifeCostGrant(it) == null }
+            val omenSa = castable.firstOrNull { it.isOmen && GrantedAlternativeCosts.resourceCostGrant(it) == null }
             val omenAction = omenSa?.let { buildOmenAction(it, player, instanceId, checkLegality = true) }
             if (omenAction != null) {
                 builder.addActions(omenAction)
