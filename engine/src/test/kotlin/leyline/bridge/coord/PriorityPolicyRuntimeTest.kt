@@ -134,6 +134,7 @@ class PriorityPolicyRuntimeTest :
                     SettingStatus.Clear_a3fe
                 policy.visible(observation(turn = 3, own = false, phase = PhaseType.END_OF_TURN)).shouldBeTrue()
                 policy.visible(observation(turn = 4, phase = PhaseType.UPKEEP)).shouldBeFalse()
+                policy.visible(observation(turn = 5, own = false, phase = PhaseType.END_OF_TURN)).shouldBeFalse()
             }
         }
 
