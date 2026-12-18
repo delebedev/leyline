@@ -237,31 +237,3 @@ slice-verify:
     echo "  forge-gui jar:  $jar_hash"
     echo
     ./gradlew -PforceTests :engine:testIntegrationStrict --console=plain
-
-# JaCoCo coverage report (per-module, merged summary)
-[group('test')]
-coverage:
-    #!/usr/bin/env bash
-    set +e
-    cd "{{project_dir}}"
-    ./gradlew :test :jacocoTestReport \
-              :domain:test :domain:jacocoTestReport \
-              :engine:testGate :engine:jacocoTestReport \
-              :native:test :native:jacocoTestReport; rc=$?
-    xmls=$(find . -path '*/build/reports/jacoco/*/jacocoTestReport.xml' -not -path '*/forge/*' 2>/dev/null | tr '\n' ' ')
-    if [ -n "$xmls" ]; then
-        echo ""
-        for xml in $xmls; do
-            echo "--- $(echo $xml | sed 's|^\./||;s|/build/.*||') ---"
-            python3 "{{project_dir}}/gradle/scripts/coverage-summary.py" "$xml"
-            echo ""
-        done
-    else
-        echo "No coverage reports found"
-    fi
-    exit $rc
-
-# detekt static analysis (all modules)
-[group('test')]
-detekt:
-    cd "{{project_dir}}" && ./gradlew detekt

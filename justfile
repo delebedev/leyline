@@ -10,7 +10,6 @@ project_dir  := justfile_directory()
 classpath    := project_dir / "target/classpath.txt"
 logback      := project_dir / "app/main/resources/logback.xml"
 logback_cli  := project_dir / "app/main/resources/logback-cli.xml"
-templates    := project_dir / "app/main/resources/arena-templates"
 certs        := env("LEYLINE_CERTS", env("HOME", "/tmp") / "Library/Application Support/dev.leyline/tls")
 
 # --- JVM flags (shared base + per-mode overrides) ---
@@ -23,7 +22,7 @@ jvm_opts_cli := _jvm_base + " -Dlogback.configurationFile=" + logback_cli + " -D
 
 # Full classpath expression (shared by _java and _cli launch helpers).
 # Module class dirs prepended so fresh classes take precedence over stale jars.
-# Fixes: `just dev-build` (compileKotlin only) + CLI tools seeing old jar bytecode.
+# Keeps CLI tools off stale jar bytecode after a compile-only build.
 _module_classes := project_dir + '/engine/build/classes/kotlin/main:' + project_dir + '/engine/build/classes/java/main:' + project_dir + '/engine/build/resources/main:' + project_dir + '/domain/build/classes/kotlin/main:' + project_dir + '/domain/build/resources/main:' + project_dir + '/native/build/classes/kotlin/main:' + project_dir + '/native/build/resources/main:' + project_dir + '/build/classes/kotlin/main:' + project_dir + '/build/classes/java/main:' + project_dir + '/build/resources/main'
 _cp := '"' + _module_classes + ':$classpath:' + project_dir + '/build/classes/kotlin/main:' + project_dir + '/build/classes/java/main:' + project_dir + '/build/resources/main"'
 
@@ -92,11 +91,6 @@ deps-outdated:
     # The versions plugin requires isolated execution on Gradle 9.
     cd "{{project_dir}}" && ./gradlew dependencyUpdates -q --no-parallel --no-configuration-cache
 
-# build performance profile (opens HTML report)
-[group('build')]
-build-profile:
-    cd "{{project_dir}}" && ./gradlew classes --profile && open build/reports/profile/*.html
-
 # compile proto + Kotlin (includes sync-proto + upstream check)
 [group('build')]
 build:
@@ -107,35 +101,6 @@ build:
     # Runtime classpath entries are subproject jars, so refresh each one before launch.
     ./gradlew classes jar :domain:jar :engine:jar :native:jar
     echo "Build complete. Classpath: {{classpath}}"
-
-# fast Kotlin-only compile
-[group('build')]
-dev-build:
-    cd "{{project_dir}}" && ./gradlew compileKotlin -q && echo "dev-build OK"
-
-
-# --- Dev ---
-
-# continuous compile — watches *.kt, recompiles on change (no server restart)
-[group('dev')]
-dev-watch:
-    cd "{{project_dir}}" && ./gradlew -t compileKotlin
-
-# compile + serve + auto-restart on *.kt change
-[group('dev')]
-dev: check-java
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Dev: compile → serve → watch *.kt → restart. Ctrl-C to stop."
-    trap 'kill $(jobs -p) 2>/dev/null; exit 0' INT TERM
-    while true; do
-        ./gradlew compileKotlin -q
-        just serve &
-        fswatch -1 -r -e '.*' -i '\.kt$' "{{project_dir}}/src/main/kotlin"
-        echo "--- change detected, rebuilding ---"
-        kill $(jobs -p) 2>/dev/null; wait 2>/dev/null || true
-    done
-
 
 # --- Bootstrap ---
 
@@ -244,7 +209,6 @@ bootstrap:
     echo "Bootstrap complete. You can now:"
     echo "  just test-gate     # run tests"
     echo "  just serve         # start server"
-    echo "  just dev           # compile + serve + watch"
 
 # Remove a linked worktree, by branch or path, once nothing in it would be lost.
 # Never `git submodule deinit` a worktree first: the submodule registration is

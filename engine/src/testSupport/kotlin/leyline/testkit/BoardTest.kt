@@ -255,34 +255,6 @@ abstract class BoardTest(
 
     // --- Cast/resolve convenience captures ---
 
-    /** Play a land and capture the resulting GSM. */
-    fun playLandAndCapture(): GameStateMessage? {
-        val board = startGameAtMain1()
-        playLand(board.bridge) ?: return null
-        return board.postAction().gsmOrNull
-    }
-
-    /**
-     * Cast a creature spell and capture the full bundle.
-     * Plays a land first for mana. With CastSpell split, this returns the
-     * QueuedGSM triplet + ActionsAvailableReq.
-     */
-    fun castSpellBundle(): BundleBuilder.BundleResult? {
-        val board = startGameAtMain1()
-        playLand(board.bridge) ?: return null
-        board.bridge.playback?.drainQueue()
-        board.bridge.seedDiffBaseline(board.game)
-        castCreature(board.bridge) ?: return null
-        return board.postAction()
-    }
-
-    /**
-     * Cast a creature spell and capture the on-stack GSM.
-     * Plays a land first for mana. Returns merged GSM with all annotations
-     * from the QueuedGSM triplet combined.
-     */
-    fun castSpellAndCapture(): GameStateMessage? = castSpellBundle()?.mergedGsm
-
     /**
      * Cast a creature and capture GSM + pre/post instanceIds.
      * Returns (gsm, origInstanceId, newInstanceId).
@@ -300,24 +272,6 @@ abstract class BoardTest(
         val newInstanceId = board.bridge.getOrAllocInstanceId(action.cardId).value
 
         return Triple(gsm, origInstanceId, newInstanceId)
-    }
-
-    /**
-     * Full cast+resolve cycle: play land -> cast creature -> pass priority.
-     * Returns the GSM from the resolution step.
-     */
-    fun resolveAndCapture(): GameStateMessage? {
-        val board = startGameAtMain1()
-        playLand(board.bridge) ?: return null
-        board.bridge.playback?.drainQueue()
-        board.bridge.seedDiffBaseline(board.game)
-
-        castCreature(board.bridge) ?: return null
-        board.postAction() // capture cast result (advances counter)
-        board.bridge.seedDiffBaseline(board.game)
-
-        passPriority(board.bridge)
-        return board.postAction().gsmOrNull
     }
 
     companion object {

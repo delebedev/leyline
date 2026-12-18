@@ -452,10 +452,6 @@ class GameBridge(
                 it.triggerStackAbilityInstanceIdResolver = { abilityId ->
                     peekProjectionId(StackAbilityKey.FromAbility(abilityId))?.value
                 }
-                it.triggerStackAbilitySourceInstanceIdResolver = { abilityId ->
-                    val abilityIid = peekProjectionId(StackAbilityKey.FromAbility(abilityId))?.value
-                    abilityIid?.let { iid -> annotationProjectionStateSnapshot().abilityLineage.find(iid)?.sourceIidAtCreate }
-                }
             }
         mulliganBridges[seatId.value] =
             MulliganBridge(

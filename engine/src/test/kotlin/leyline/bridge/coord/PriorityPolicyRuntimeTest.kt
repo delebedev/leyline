@@ -29,7 +29,6 @@ class PriorityPolicyRuntimeTest :
                 policy.currentSettings() shouldBe PriorityPolicyRuntime.defaultSettings()
                 policy.currentSettings().autoPassOption shouldBe AutoPassOption.ResolveMyStackEffects
                 policy.enabledPhaseStops(1).containsAll(listOf(PhaseType.MAIN1, PhaseType.MAIN2, PhaseType.COMBAT_BEGIN)).shouldBeTrue()
-                policy.hasOpponentStop(PhaseType.COMBAT_BEGIN).shouldBeFalse()
             }
         }
 
@@ -135,7 +134,7 @@ class PriorityPolicyRuntimeTest :
                     SettingStatus.Clear_a3fe
                 policy.visible(observation(turn = 3, own = false, phase = PhaseType.END_OF_TURN)).shouldBeTrue()
                 policy.visible(observation(turn = 4, phase = PhaseType.UPKEEP)).shouldBeFalse()
-                policy.hasOpponentStop(PhaseType.END_OF_TURN).shouldBeFalse()
+                policy.visible(observation(turn = 5, own = false, phase = PhaseType.END_OF_TURN)).shouldBeFalse()
             }
         }
 

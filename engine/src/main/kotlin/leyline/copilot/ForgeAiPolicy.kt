@@ -495,13 +495,6 @@ class ForgeAiPolicy(
             override fun map(o: GameObject): GameObject = o
         }
 
-    fun canChooseSelectN(req: SelectNReq): Boolean {
-        val count = selectNCount(req)
-        if (count <= 0) return false
-        val cards = req.idsList.mapNotNull { cardForInstance(it) }
-        return cards.size == req.idsList.size && cards.all { it.zone?.zoneType == ZoneType.Hand }
-    }
-
     fun chooseSelectN(req: SelectNReq): List<Int>? {
         val count = selectNCount(req)
         if (count <= 0) return emptyList()
@@ -785,8 +778,6 @@ class ForgeAiPolicy(
     private fun stackAbilityFor(instanceId: Int): SpellAbility? = SnapshotStackImport.importedAbility(game(), instanceId)
 
     fun canChooseSacrificeCostPayment(msg: GREToClientMessage): Boolean = effectCostContexts(msg).any { it.second is CostSacrifice }
-
-    fun canChooseEffectCostPayment(msg: GREToClientMessage): Boolean = effectCostContexts(msg).isNotEmpty()
 
     /**
      * Recover the Forge-AI cost decision for a sacrifice cost-payment prompt.

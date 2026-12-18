@@ -319,17 +319,6 @@ fun chooseCastAbility(
     return all.firstOrNull { it.hasParam("WithoutManaCost") } ?: all.first()
 }
 
-/** Human-readable label for a castable ability (e.g. "Overload — {1}{R}"). */
-internal fun describeCastAbility(sa: SpellAbility): String {
-    val cost = sa.payCosts?.toSimpleString().orEmpty()
-    val altCost = sa.alternativeCost
-    return if (altCost != null) {
-        "$altCost — $cost"
-    } else {
-        "${sa.hostCard?.name ?: "Cast"} — $cost"
-    }
-}
-
 fun getNonManaActivatedAbilities(
     card: Card,
     player: Player,
@@ -389,19 +378,4 @@ internal fun canCastFromZone(
     if (zone == null) return false
     if (zone == ZoneType.Hand) return true
     return card.mayPlay(player).isNotEmpty()
-}
-
-internal fun extractLoyaltyCost(ability: SpellAbility): String? {
-    val costStr = ability.payCosts?.toSimpleString() ?: return null
-    val match = Regex("""^[+-]?\d+$""").find(costStr.trim())
-    if (match != null) return costStr.trim()
-    return null
-}
-
-internal fun abilityLabel(ability: SpellAbility): String {
-    val description = ability.description?.trim()?.takeIf { it.isNotBlank() }
-    if (description != null) return description
-    val stackDescription = ability.stackDescription?.trim()?.takeIf { it.isNotBlank() }
-    if (stackDescription != null) return stackDescription
-    return "Activated ability"
 }

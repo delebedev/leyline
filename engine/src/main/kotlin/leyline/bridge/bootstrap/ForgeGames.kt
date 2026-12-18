@@ -93,18 +93,6 @@ object ForgeGames {
         return game
     }
 
-    /** Lightweight placeholder for lobby rooms — two AI players, no GUI init. */
-    fun createLobbyPlaceholder(): Game {
-        ForgeCatalog.initializeLocalization()
-        val deck = Deck()
-        val players = mutableListOf<RegisteredPlayer>()
-        players.add(RegisteredPlayer(deck).setPlayer(LobbyPlayerAi("p1", null)))
-        players.add(RegisteredPlayer(deck).setPlayer(LobbyPlayerAi("p2", null)))
-        val rules = GameRules(GameType.Constructed)
-        val match = Match(rules, players, "Lobby")
-        return Game(players, rules, match)
-    }
-
     fun createPuzzleGame(controlledSeat: SeatId = SeatId(1)): Game {
         ForgeCatalog.initializeLocalization()
         require(controlledSeat.value in 1..2) { "Puzzle controlled seat must be 1 or 2" }

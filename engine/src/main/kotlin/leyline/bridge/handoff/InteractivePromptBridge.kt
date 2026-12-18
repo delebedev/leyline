@@ -70,9 +70,6 @@ class InteractivePromptBridge(
     @Volatile
     var triggerStackAbilityInstanceIdResolver: ((Int) -> Int?)? = null
 
-    @Volatile
-    var triggerStackAbilitySourceInstanceIdResolver: ((Int) -> Int?)? = null
-
     /** Match-scoped prompt owners. One immutable value is installed and cleared at the match boundary. */
     @Volatile
     internal var runtimeBindings: PromptRuntimeBindings = PromptRuntimeBindings()
@@ -796,8 +793,6 @@ class InteractivePromptBridge(
     fun resolveCardNameGrpId(name: String): Int = checkNotNull(cardNameGrpIdResolver) { "Catalog name resolver unavailable" }.invoke(name)
 
     fun resolveTriggerStackAbilityInstanceId(abilityId: Int): Int? = triggerStackAbilityInstanceIdResolver?.invoke(abilityId)
-
-    fun resolveTriggerStackAbilitySourceInstanceId(abilityId: Int): Int? = triggerStackAbilitySourceInstanceIdResolver?.invoke(abilityId)
 }
 
 /**

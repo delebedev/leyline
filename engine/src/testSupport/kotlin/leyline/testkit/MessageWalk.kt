@@ -72,15 +72,6 @@ fun List<GREToClientMessage>.firstGameObjectByIid(iid: Int): GameObjectInfo? =
         .firstNotNullOfOrNull { gsm -> gsm.gameObjectsList.firstOrNull { it.instanceId == iid } }
 
 /**
- * The first GSM that introduced [iid] in its `gameObjectsList`. Pair with
- * [firstGameObjectByIid] when you need both the GSM (e.g. for `update` /
- * `gsId`) and the object.
- */
-fun List<GREToClientMessage>.firstGsmIntroducing(iid: Int): GameStateMessage? =
-    gameStateMessages()
-        .firstOrNull { gsm -> gsm.gameObjectsList.any { it.instanceId == iid } }
-
-/**
  * How the GSM that moves a spell off the Stack into [destZone] publishes that departure:
  * the `ResolutionStart` and `ResolutionComplete` rows naming the spell's stack instance,
  * and the move itself as `ZoneTransfer:<category>`, in emitted order. Exactly one GSM in

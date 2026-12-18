@@ -505,16 +505,6 @@ object GsmBuilder {
         return builder.build()
     }
 
-    /** Empty Diff used as priority-pass marker in the double-diff pattern. */
-    fun buildEmptyDiff(gameStateId: Int): GameStateMessage =
-        GameStateMessage
-            .newBuilder()
-            .setType(GameStateType.Diff)
-            .setGameStateId(gameStateId)
-            .addAllTimers(PlayerMapper.buildTimers())
-            .setUpdate(GameStateUpdate.SendHiFi)
-            .build()
-
     /**
      * Embed stripped-down actions into an already-built GSM (post-realloc).
      *
