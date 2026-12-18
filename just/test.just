@@ -10,6 +10,7 @@ test-one class module='engine':
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
+    {{_forge_jars_ensure}}
     fqcn=$(gradle/scripts/resolve-test-fqcn.sh "{{class}}" "{{module}}" "{{project_dir}}")
     ./gradlew :{{module}}:test --tests "$fqcn"
 
@@ -19,6 +20,7 @@ test-debug class module='engine':
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
+    {{_forge_jars_ensure}}
     fqcn=$(gradle/scripts/resolve-test-fqcn.sh "{{class}}" "{{module}}" "{{project_dir}}")
     ./gradlew :{{module}}:test --tests "$fqcn" -Pverbose
 
@@ -31,6 +33,7 @@ test-many classes module='engine':
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
+    {{_forge_jars_ensure}}
     args=()
     for cls in {{classes}}; do
         fqcn=$(gradle/scripts/resolve-test-fqcn.sh "$cls" "{{module}}" "{{project_dir}}")
@@ -65,6 +68,7 @@ test-gate-tests:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
+    {{_forge_jars_install}}
     ./gradlew -PforceTests --continue \
         detektMain detektTest \
         :test \
@@ -83,38 +87,38 @@ test-gate-tests:
 # ~cores/4 (gradle-side); pass a number to override.
 [group('test')]
 test-integration forks='':
-    cd "{{project_dir}}" && ./gradlew -PforceTests -PintegrationForks={{forks}} :engine:testIntegration :engine:jacocoTestReport
+    {{_forge_jars_install}} && cd "{{project_dir}}" && ./gradlew -PforceTests -PintegrationForks={{forks}} :engine:testIntegration :engine:jacocoTestReport
 
 # puzzle-backed scripted acceptance suites
 [group('test')]
 test-acceptance:
-    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance
+    {{_forge_jars_install}} && cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance
 
 # authored protocol contracts: only the acceptance scenarios that contracts name
 [group('test')]
 test-conformance:
-    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance -PacceptanceContracts=true
+    {{_forge_jars_install}} && cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance -PacceptanceContracts=true
 
 # one scripted acceptance path with a local diagnostic trace
 [group('test')]
 acceptance-scry suite scenario:
-    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance -PacceptanceSuites={{suite}} -PacceptanceScenarios={{scenario}} -PacceptanceScry=true
+    {{_forge_jars_ensure}} && cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testAcceptance -PacceptanceSuites={{suite}} -PacceptanceScenarios={{scenario}} -PacceptanceScry=true
 
 # Forge-catalog probes: real Forge card scripts, no card database or test fixtures
 [group('test')]
 test-forge-catalog:
-    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testForgeCatalog
+    {{_forge_jars_install}} && cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testForgeCatalog
 
 # sim-client E2E suite — synthetic GRE log generation, drives full games (slow)
 [group('test')]
 test-simclient:
-    cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testSimClient
+    {{_forge_jars_install}} && cd "{{project_dir}}" && ./gradlew -PforceTests :engine:testSimClient
 
 # strict simclient matrix: the gate decks at seed 1 plus gate puzzle rows, every strict
 # finding judged against the checked-in known-gaps lists
 [group('test')]
 simclient-gate:
-    cd "{{project_dir}}" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(paste -sd, data/simclient/simclient-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --known-gaps data/simclient/known-annotation-detail-keys.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
+    {{_forge_jars_install}} && cd "{{project_dir}}" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(paste -sd, data/simclient/simclient-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --known-gaps data/simclient/known-annotation-detail-keys.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
 
 # Plays the fixed-seed matrix (greedy policy, Forge catalog, every data/decks deck,
 # seed 1) on <base> in a temporary worktree and on the working tree, then lists

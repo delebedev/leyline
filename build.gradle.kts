@@ -207,17 +207,11 @@ dependencies {
 }
 
 // --- Upstream JAR freshness check ---
+// Every module's compileKotlin depends on it (leyline.kotlin-conventions).
 
-val checkUpstream =
-    tasks.register<CheckUpstreamTask>("checkUpstream") {
-        description = "Verify forge submodule JARs are installed and current"
-        stampFile.set(layout.projectDirectory.file(".forge-commit-installed"))
-        rootDir.set(rootProject.projectDir.absolutePath)
-        forgeDir.set(rootProject.file("forge").absolutePath)
-    }
-
-tasks.named("compileKotlin") {
-    dependsOn(checkUpstream)
+tasks.register<CheckUpstreamTask>("checkUpstream") {
+    description = "Verify the installed Forge jars match the forge checkout"
+    rootDir.set(rootProject.projectDir.absolutePath)
 }
 
 // --- Code quality ---

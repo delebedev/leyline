@@ -2,22 +2,16 @@ package leyline.build
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
-import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputFile
-import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
-import java.io.File
 
+/**
+ * Fails the build when the Forge jars in `forge/.m2-local` were not built from the
+ * pinned `forge` checkout and its local changes. `gradle/scripts/forge-jars.sh`
+ * owns the rule; the `just` recipes call it too, to link or install the jars first.
+ */
 abstract class CheckUpstreamTask : DefaultTask() {
-    @get:InputFile
-    @get:Optional
-    abstract val stampFile: RegularFileProperty
-
-    @get:Input
-    abstract val forgeDir: Property<String>
-
     @get:Input
     abstract val rootDir: Property<String>
 
@@ -27,43 +21,8 @@ abstract class CheckUpstreamTask : DefaultTask() {
 
     @TaskAction
     fun check() {
-        checkForgeGitlink()
-
-        val stamp = stampFile.orNull?.asFile
-        if (stamp == null || !stamp.exists()) {
-            throw GradleException("Upstream JARs not installed. Run: just install-forge")
-        }
-        val stampHash = stamp.readText().trim()
-        val upstreamHash = git("-C", forgeDir.get(), "rev-parse", "HEAD")
-        if (stampHash != upstreamHash) {
-            throw GradleException(
-                "Upstream sources changed. Run: just install-forge\n" +
-                    "  forgeDir=${forgeDir.get()}\n" +
-                    "  stamp=$stampHash\n" +
-                    "  actual=$upstreamHash",
-            )
-        }
-    }
-
-    private fun checkForgeGitlink() {
-        val expected = git("-C", rootDir.get(), "ls-files", "--stage", "forge")
-            .lineSequence()
-            .firstOrNull()
-            ?.split(Regex("\\s+"))
-            ?.getOrNull(1)
-            ?: throw GradleException("Forge submodule gitlink missing. Run: git submodule update --init forge")
-        val actual = git("-C", forgeDir.get(), "rev-parse", "HEAD")
-        if (expected != actual) {
-            throw GradleException(
-                "Forge submodule checkout is stale. Run: git submodule update --init forge\n" +
-                    "  expected=$expected\n" +
-                    "  actual=$actual",
-            )
-        }
-    }
-
-    private fun git(vararg args: String): String {
-        val proc = ProcessBuilder("git", *args)
+        val root = rootDir.get()
+        val proc = ProcessBuilder("$root/gradle/scripts/forge-jars.sh", root, "check")
             .redirectErrorStream(true)
             .also {
                 // A Gradle daemon inherits env from whichever shell started it;
@@ -73,10 +32,8 @@ abstract class CheckUpstreamTask : DefaultTask() {
             }
             .start()
         val output = proc.inputStream.bufferedReader().readText().trim()
-        proc.waitFor()
-        if (proc.exitValue() != 0) {
-            throw GradleException("git ${args.joinToString(" ")} failed (${proc.exitValue()}): $output")
+        if (proc.waitFor() != 0) {
+            throw GradleException(output)
         }
-        return output
     }
 }
