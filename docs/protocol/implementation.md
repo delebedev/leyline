@@ -652,7 +652,7 @@ grouped by family, then by entity.
     keep their dedicated actions for printed costs, and such options on
     those faces remain unaccounted until a cast shape represents both the
     face and the cost. Nissa, Worldsoul Speaker's eight-energy cast takes this
-    shape; no recorded example shows how the client offers it. Forge applies
+    shape; how the client presents it is unconfirmed. Forge applies
     the payment and controls the grant's scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
     the life or energy offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
