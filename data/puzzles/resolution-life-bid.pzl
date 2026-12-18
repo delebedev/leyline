@@ -1,0 +1,25 @@
+# Design Narrative
+# Mechanic: life bidding. The caster opens the bid, the opponent tops it, the caster raises by more than nine.
+# Forcing: Pain's Reward is the only hand card and three Swamps pay for it.
+# AI behavior: the opponent tops a bid below Pain's Reward's AI bid limit of 10 while it has life to spare.
+# Card roles:
+#   Pain's Reward - the bidding spell; the high bidder loses the bid in life and draws four cards.
+#   Swamps - pay {2}{B}.
+
+[metadata]
+Name:Pain's Reward Raise
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Open the bid at 1, top the opponent's bid of 2 by 12, and pay 14 life for four cards.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Pain's Reward
+humanbattlefield=Swamp;Swamp;Swamp
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest

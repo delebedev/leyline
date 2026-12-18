@@ -28,6 +28,7 @@ class NumericInputGate(
         max: Int,
         defaultOnTimeout: Int,
         logContext: String,
+        instruction: String? = null,
     ): Int {
         if (sourceCard == null) return min
         return interactionRuntime.awaitNumeric(
@@ -36,6 +37,7 @@ class NumericInputGate(
                 min = min,
                 max = max,
                 defaultValue = defaultOnTimeout,
+                instruction = instruction,
             ),
             timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
         )

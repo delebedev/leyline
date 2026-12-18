@@ -37,11 +37,17 @@ sealed interface BlockingInteraction {
         val alternativeSourceForgeCardId: ForgeCardId,
     )
 
+    /**
+     * [instruction] is set only for a life bid: the request goes out as `ChooseAnyAmount` and
+     * the text names the bid. Every other number, other effect amounts included, has none and
+     * goes out as `ChooseX`.
+     */
     data class Numeric(
         val sourceId: ForgeCardId?,
         val min: Int,
         val max: Int,
         val defaultValue: Int,
+        val instruction: String? = null,
     ) : BlockingInteraction
 
     @ConsistentCopyVisibility

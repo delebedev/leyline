@@ -1059,15 +1059,24 @@ non-mana actions.
 - **`diverges`** — [NumericInputReq.effect-amount](prompts/NumericInputReq.md#NumericInputReq.effect-amount) *(provisional statement)*
   - Contract: a number chosen by a resolving effect uses
     `NumericInputType_ChooseAnyAmount` and a prompt specific to the effect.
-  - Leyline: sends every number request, including effect amounts, as
-    `NumericInputType_ChooseX` with prompt `51`.
-  - Owner: `BlockingInteractionMaterializer.numeric`
+  - Leyline: sends a life bid (the opening bid and each raise) as
+    `NumericInputType_ChooseAnyAmount` with prompt `51`; every other number,
+    including other effect amounts, as `NumericInputType_ChooseX` with prompt
+    `51`.
+  - Owner: `BlockingInteractionMaterializer.numeric`, `LifeBidding`
 - **`diverges`** — [NumericInputReq.cost-x](prompts/NumericInputReq.md#NumericInputReq.cost-x) *(provisional statement)*
   - Contract: the X of a cost paid during resolution names the resolving
     ability in `sourceId`.
   - Leyline: sets `sourceId`, and the `CardId` parameter, to the card the
     ability comes from.
   - Owner: `NumericInputGate`, `BlockingInteractionMaterializer.numeric`
+- **`diverges`** — [NumericInputReq.source-card](prompts/NumericInputReq.md#NumericInputReq.source-card)
+  - Contract: the outer prompt carries exactly one parameter, the `CardId`.
+  - Leyline: a life bid adds a second parameter, `instruction`
+    (`NonLocalizedString`), that names the life bid and the high bid it
+    raises, for clients that show it. How the Arena client presents this
+    request is unconfirmed.
+  - Owner: `LifeBidding`, `BlockingInteractionMaterializer.numeric`
 
 #### OptionalActionMessage
 

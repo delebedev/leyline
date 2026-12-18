@@ -508,6 +508,12 @@ private class ScenarioRun(
     private fun choose(step: ChooseStep) {
         if (step.optionLabel != null && step.optionalCost == null && step.ctoId == null) {
             val req = checkNotNull(latestPromptMessage()?.takeIf { it.hasSelectNReq() }?.selectNReq)
+            if (req.idType == wotc.mtgo.gre.external.messaging.Messages.IdType.PromptParameterIndex) {
+                val index = req.prompt.parametersList.indexOfFirst { it.stringValue == step.optionLabel }
+                require(index >= 0) { "$context no option labelled ${step.optionLabel}" }
+                harness.respondToSelectN(listOf(req.idsList[index]))
+                return
+            }
             require(req.listType == SelectionListType.Dynamic) { "$context expected catalog choice" }
             val cards = harness.bridge.cardRepository
             val selected =
