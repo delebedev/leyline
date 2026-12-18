@@ -2,7 +2,6 @@ package leyline.bridge.forge
 
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
-import forge.ai.LobbyPlayerAi
 import forge.card.ColorSet
 import forge.card.GamePieceType
 import forge.card.ICardFace
@@ -1073,7 +1072,7 @@ class PlayerController(
             promptInstanceId = promptInstanceId,
             originZone = origin.commanderZone(),
             destinationZone = destination.commanderZone(),
-            ownerSeatId = seating.seatOf(card.owner.id, card.owner.lobbyPlayer is LobbyPlayerAi).value,
+            ownerSeatId = seating.seatOf(card.owner).value,
             transferCategory = commanderTransferCategory(origin, destination),
         )
     }
