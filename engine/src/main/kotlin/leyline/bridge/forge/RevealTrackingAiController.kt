@@ -11,6 +11,7 @@ import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.Seating
 
 /** Native AI controller that also publishes reveals visible to its tracked viewer. */
 class RevealTrackingAiController(
@@ -18,6 +19,7 @@ class RevealTrackingAiController(
     player: Player,
     private val promptBridge: InteractivePromptBridge,
     private val viewerSeatId: SeatId,
+    private val seating: Seating,
     private val privateLook: () -> Boolean = {
         leyline.bridge.interaction.SpellAbilityShapes
             .isPrivateHandLook(trackedGame.stack.peekAbility())
@@ -39,7 +41,7 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        record(cards.map { ForgeCardId(it.id) }, zone, seatOf(owner))
+        record(cards.map { ForgeCardId(it.id) }, zone, seating.seatOf(owner))
     }
 
     override fun reveal(
@@ -50,11 +52,7 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        val ownerSeat =
-            trackedGame.players
-                .indexOfFirst { owner.isLobbyPlayer(it.lobbyPlayer) }
-                .takeIf { it >= 0 }
-                ?.let { SeatId(it + 1) } ?: return
+        val ownerSeat = trackedGame.players.firstOrNull { owner.isLobbyPlayer(it.lobbyPlayer) }?.let(seating::seatOf) ?: return
         record(cards.map { ForgeCardId(it.id) }, zone, ownerSeat)
     }
 
@@ -65,8 +63,6 @@ class RevealTrackingAiController(
     ) {
         promptBridge.recordReveal(cardIds, ownerSeatId, viewerSeatId, revealZone(zone), currentSourceCardId(), lookOnly = privateLook())
     }
-
-    private fun seatOf(owner: Player): SeatId = SeatId(trackedGame.players.indexOf(owner) + 1)
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     private fun revealZone(zone: ZoneType): RevealZone? =

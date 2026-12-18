@@ -1082,7 +1082,7 @@ class GameBridge(
         humanController = controller
         human.dangerouslySetController(controller)
         aiPlayer.dangerouslySetController(
-            RevealTrackingAiController(g, aiPlayer, promptBridge(seating.humanSeat), seating.familiarSeat),
+            RevealTrackingAiController(g, aiPlayer, promptBridge(seating.humanSeat), seating.familiarSeat, seating),
         )
     }
 
@@ -1322,7 +1322,7 @@ class GameBridge(
 
         g.players.forEachIndexed { index, player ->
             player.dangerouslySetController(
-                RevealTrackingAiController(g, player, promptBridge(SeatId(1)), SeatId(index + 1)),
+                RevealTrackingAiController(g, player, promptBridge(SeatId(1)), SeatId(index + 1), seating),
             )
         }
 

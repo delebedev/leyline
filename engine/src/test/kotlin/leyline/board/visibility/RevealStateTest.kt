@@ -313,6 +313,7 @@ class RevealStateTest :
                     board.game.aiPlayer,
                     board.bridge.promptBridge(SeatId(1)),
                     SeatId(2),
+                    board.bridge.seating,
                     privateLook = { true },
                 ) { sourceCardId }
 
