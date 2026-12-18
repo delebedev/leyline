@@ -52,6 +52,10 @@ just fmt          # apply Kotlin formatting (spotless/ktlint). Pre-push runs fmt
 
 **Worktrees need `just bootstrap` before anything else** — they don't share submodule checkouts, but forge jars are cached globally (`~/.cache/leyline/forge-m2/`) so `mvn install` is skipped if another worktree already built the same forge commit.
 
+**Tests run on the installed Forge jars, not the `forge` checkout.** Every Kotlin compile checks that the jars were built from the checked-out pin and its local changes (`gradle/scripts/forge-jars.sh`). `just test-one`, `test-many`, `test-debug` and `acceptance-scry` link jars another worktree already built for that commit, or stop with the command to run; the gates and suites run `just install-forge` themselves.
+
+**Remove a worktree with `just worktree-rm <branch|path>`**, from another checkout: it refuses while the worktree or a submodule holds uncommitted, untracked, unpushed or stashed work. Never `git submodule deinit` a worktree: submodule registration is shared by every worktree.
+
 **Set work aside as a `wip` commit or a `git diff --no-color` patch, never `git stash`:** every worktree of a clone shares one stash list, so a `pop` can apply another worktree's changes. Prove a test fails on the base in a throwaway `git worktree add --detach <path> <base>`.
 
 **Git hooks are repo-tracked.** `just bootstrap` installs them automatically unless the clone already has a custom hook path. Run `just hooks-install` to explicitly select the repository hooks.

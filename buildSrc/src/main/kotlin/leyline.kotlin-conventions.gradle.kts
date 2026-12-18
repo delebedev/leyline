@@ -15,6 +15,12 @@ repositories {
     }
 }
 
+// The jars in forge/.m2-local can lag behind the forge checkout (a rebase, a pin
+// change, local Forge edits); every compile, and so every test run, checks first.
+tasks.named { it == "compileKotlin" }.configureEach {
+    dependsOn(":checkUpstream")
+}
+
 // Forge declares Guava's Android flavour, whose hash-based maps iterate in insertion order.
 // Gradle would pick the JRE flavour for a JVM consumer, where they iterate in hash order, and
 // Forge maps keyed by identity-hashed objects would then change order from one game to the next.

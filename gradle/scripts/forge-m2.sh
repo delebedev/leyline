@@ -6,9 +6,11 @@
 #           don't pick up in-progress work
 #
 # Outputs (eval'd by justfile): current_forge, forge_cache_mode, forge_m2
+# --resolve-only prints them without creating, moving or linking anything.
 set -euo pipefail
 
-project_dir="${1:?usage: forge-m2.sh <project-dir>}"
+project_dir="${1:?usage: forge-m2.sh <project-dir> [--resolve-only]}"
+resolve_only="${2:-}"
 
 delete_path() {
   local path="$1"
@@ -42,13 +44,19 @@ current_forge="$(cd forge && git rev-parse HEAD)"
 if [ -n "$(cd forge && git status --porcelain | grep -v '\.m2-local')" ]; then
   forge_cache_mode="local"
   forge_m2="$local_repo"
+else
+  forge_cache_mode="shared"
+  forge_m2="${LEYLINE_FORGE_M2_ROOT:-$HOME/.cache/leyline/forge-m2}/$current_forge"
+fi
+
+if [ "$resolve_only" = --resolve-only ]; then
+  :
+elif [ "$forge_cache_mode" = local ]; then
   if [ -L "$local_repo" ]; then
     delete_path "$local_repo"
   fi
   mkdir -p "$forge_m2"
 else
-  forge_cache_mode="shared"
-  forge_m2="${LEYLINE_FORGE_M2_ROOT:-$HOME/.cache/leyline/forge-m2}/$current_forge"
   mkdir -p "$forge_m2"
   if [ -e "$local_repo" ] && [ ! -L "$local_repo" ]; then
     if [ -e "$backup_repo" ] || [ -L "$backup_repo" ]; then

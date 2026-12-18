@@ -39,6 +39,9 @@ _cert     := certs / "server-chain.pem"
 _key      := certs / "server.key"
 _cert_flags := 'cert_flags=(); if [ -f "' + _cert + '" ] && [ -f "' + _key + '" ]; then cert_flags=(--cert "' + _cert + '" --key "' + _key + '"); fi'
 _forge_m2_setup := 'eval "$(' + project_dir + '/gradle/scripts/forge-m2.sh ' + project_dir + ')"'
+# Focused runs stop when the Forge jars are stale; gates and suites install them.
+_forge_jars_ensure := '"' + project_dir + '/gradle/scripts/forge-jars.sh" "' + project_dir + '" ensure'
+_forge_jars_install := '"' + project_dir + '/gradle/scripts/forge-jars.sh" "' + project_dir + '" install'
 
 # --- Build ---
 
@@ -50,6 +53,8 @@ install-forge:
     cd "{{project_dir}}"
     {{_forge_m2_setup}}
     echo "Forge checkout $forge_cache_mode; using cache: $forge_m2"
+    # Taken before the build, so edits made while it runs read as stale.
+    stamp="$(gradle/scripts/forge-jars.sh "{{project_dir}}" stamp)"
     cd "{{project_dir}}/forge"
     install_command=(mvn org.codehaus.mojo:flatten-maven-plugin:1.6.0:flatten install -Dmaven.repo.local="$forge_m2" -pl forge-core,forge-game,forge-ai,forge-gui -am -DskipTests -q)
     if [ "$forge_cache_mode" = "shared" ]; then
@@ -57,7 +62,7 @@ install-forge:
     else
         "${install_command[@]}"
     fi
-    printf '%s\n' "$current_forge" > "{{project_dir}}/.forge-commit-installed"
+    printf '%s\n' "$stamp" > "{{project_dir}}/.forge-commit-installed"
     echo "Forge engine installed to $forge_m2"
 
 # generate messages.proto from upstream submodule + rename map
@@ -162,8 +167,25 @@ bootstrap:
 
     echo "==> Checking prerequisites..."
     # Git submodules
-    if [ ! -f forge/pom.xml ]; then
+    # Submodule URLs live in the config every worktree shares, and git gives up at
+    # once when another worktree's git command holds its lock. Register them
+    # (normally done already) with retries, so the updates below write no config.
+    register_submodules() {
+        local name attempt
+        for name in forge proto/upstream; do
+            for attempt in 1 2 3 4 5; do
+                git config --get "submodule.$name.url" >/dev/null && break
+                git submodule init "$name" && break
+                [ "$attempt" -lt 5 ] || return 1
+                sleep 1
+            done
+        done
+    }
+    # A submodule not yet checked out reads "-" (a failed run can leave forge done
+    # and proto/upstream not).
+    if [ ! -f forge/pom.xml ] || git submodule status | grep -q '^-'; then
         echo "    Initializing git submodules..."
+        register_submodules
         forge_reference="$(
             git worktree list --porcelain |
             awk '/^worktree /{print substr($0,10)}' |
@@ -192,6 +214,7 @@ bootstrap:
             else
                 echo "    Shallow forge clone failed; retrying full clone"
                 git submodule deinit -f forge || true
+                register_submodules
                 git submodule update --init forge
             fi
             git submodule update --init --recursive proto/upstream
@@ -206,22 +229,9 @@ bootstrap:
         exit 1
     fi
 
-    # The stamp binds locally installed Forge jars to the checked-out submodule.
-    # Shared caches are commit-addressed; dirty Forge checkouts use an isolated repo.
-    {{_forge_m2_setup}}
-    installed_forge=""
-    if [ -f .forge-commit-installed ]; then
-        installed_forge=$(cat .forge-commit-installed)
-    fi
-    if [ "$forge_cache_mode" = "shared" ] && [ -f "$forge_m2/.install-complete" ]; then
-        printf '%s\n' "$current_forge" > .forge-commit-installed
-        echo "==> Forge already installed ($(echo "$current_forge" | head -c 8)) [shared cache]"
-    elif [ "$forge_cache_mode" = "local" ] && [ "$current_forge" = "$installed_forge" ] && [ -d "$forge_m2/forge" ]; then
-        echo "==> Forge already installed ($(echo "$current_forge" | head -c 8)) [local cache]"
-    else
-        echo "==> Installing forge engine..."
-        just install-forge
-    fi
+    # Links the Forge jars installed for this checkout (shared caches are
+    # commit-addressed), or installs them.
+    gradle/scripts/forge-jars.sh "$PWD" install
 
     # Build (proto sync + compile + jars + classpath)
     echo "==> Building..."
@@ -235,6 +245,98 @@ bootstrap:
     echo "  just test-gate     # run tests"
     echo "  just serve         # start server"
     echo "  just dev           # compile + serve + watch"
+
+# Remove a linked worktree, by branch or path, once nothing in it would be lost.
+# Never `git submodule deinit` a worktree first: the submodule registration is
+# shared by every worktree, and the next bootstrap must then write it again.
+[group('setup')]
+worktree-rm target:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{invocation_directory()}}"
+    target="{{target}}"
+    refuse() { echo "worktree-rm: refusing to remove $path: $*" >&2; exit 1; }
+    primary="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+
+    # A path, or the worktree that has the branch checked out.
+    path=""
+    if [[ -d "$target" ]]; then
+        path="$(cd "$target" && git rev-parse --show-toplevel)"
+    else
+        path="$(git worktree list --porcelain | awk -v ref="refs/heads/$target" '
+            /^worktree / { wt = substr($0, 10) }
+            $0 == "branch " ref { print wt }')"
+    fi
+    if [[ -z "$path" ]]; then
+        echo "worktree-rm: no worktree at or on $target (see git worktree list)" >&2
+        exit 1
+    fi
+    if [[ "$path" == "$primary" ]]; then
+        refuse "it is the primary checkout"
+    fi
+    if ! git worktree list --porcelain | grep -qxF "worktree $path"; then
+        refuse "it is not a worktree of this repository"
+    fi
+    if [[ "$path" == "$(git rev-parse --show-toplevel)" ]]; then
+        refuse "it is the current checkout; run worktree-rm from another one"
+    fi
+
+    # Each submodule has its own repository inside this worktree, removed with it.
+    # Refuse while one holds uncommitted or untracked files, a head, pin or local
+    # branch that is on none of its remote branches, or a stash. Ignored files are
+    # not kept; forge/.m2-local (the Forge jar link) and its .m2-local.worktree
+    # backup are build state, skipped like ignored files.
+    nested="$(git -C "$path" submodule --quiet foreach --recursive '
+        on_remote() { [ -n "$(git for-each-ref --contains "$1" --count 1 refs/remotes)" ]; }
+        out="$(git status --porcelain --untracked-files=normal --ignore-submodules=all | grep -vE "^\?\? \.m2-local(\.worktree)?/?$" || true)"
+        on_remote HEAD || out="$out
+    HEAD $(git rev-parse HEAD) is on none of its remote branches"
+        # The pin committed in the parent HEAD, and the staged one when it differs.
+        pins="$(git -C "$toplevel" rev-parse "HEAD:$sm_path")"
+        [ "$sha1" = "$pins" ] || pins="$pins $sha1"
+        for pin in $pins; do
+            on_remote "$pin" || out="$out
+    pinned commit $pin is on none of its remote branches"
+        done
+        out="$out
+    $(git for-each-ref --format="%(refname:short)" refs/heads | while read -r name; do
+            on_remote "refs/heads/$name" || echo "local branch $name is on none of its remote branches"
+        done)"
+        ! git rev-parse --quiet --verify refs/stash >/dev/null || out="$out
+    holds stashed changes"
+        out="$(printf "%s\n" "$out" | sed "/^$/d")"
+        [ -z "$out" ] || printf "%s:\n%s\n" "$displaypath" "$out"')"
+    if [[ -n "$nested" ]]; then
+        refuse "uncommitted, untracked, unpushed or stashed work in submodules:"$'\n'"$nested"
+    fi
+    dirty="$(git -C "$path" status --porcelain --untracked-files=normal --ignore-submodules=all)"
+    if [[ -n "$dirty" ]]; then
+        refuse "uncommitted or untracked changes:"$'\n'"$dirty"
+    fi
+
+    # The head must be on a remote branch, in origin/main, or the head of a merged
+    # pull request (a squash merge leaves the head outside main once its branch is deleted).
+    git -C "$path" fetch --quiet origin || echo "worktree-rm: fetch failed; checking known remote refs" >&2
+    head="$(git -C "$path" rev-parse HEAD)"
+    branch="$(git -C "$path" symbolic-ref --quiet --short HEAD || true)"
+    pushed=""
+    if [[ -n "$(git -C "$path" for-each-ref --contains "$head" --count 1 refs/remotes)" ]]; then
+        pushed="on a remote branch"
+    elif git -C "$path" merge-base --is-ancestor "$head" origin/main; then
+        pushed="merged into origin/main"
+    elif [[ -n "$branch" ]] && command -v gh >/dev/null &&
+        (cd "$path" && gh pr list --head "$branch" --state merged --json headRefOid \
+            --jq '.[].headRefOid' 2>/dev/null) | grep -qx "$head"; then
+        pushed="the head of a merged pull request"
+    fi
+    if [[ -z "$pushed" ]]; then
+        refuse "HEAD ${head:0:10}${branch:+ ($branch)} is on no remote branch, not in origin/main and not a merged pull request head; push it first"
+    fi
+
+    echo "worktree-rm: $path is clean and its HEAD is $pushed; removing"
+    git worktree remove --force "$path"
+    git worktree prune
+    echo "Removed: $path${branch:+ (branch $branch kept)}"
 
 # --- Docs ---
 
