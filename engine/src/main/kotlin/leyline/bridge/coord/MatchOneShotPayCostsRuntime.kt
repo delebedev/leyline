@@ -29,7 +29,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchOneShotPayCostsRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : OneShotPayCostsRuntime {
     private data class SelectWindow(
         val published: PublishedOneShotPayCostsInteraction,

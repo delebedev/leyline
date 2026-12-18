@@ -17,7 +17,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect as Replacemen
 internal class MatchReplacementInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : ReplacementInteractionRuntime {
     private data class Window(
         val published: PublishedReplacementInteraction,

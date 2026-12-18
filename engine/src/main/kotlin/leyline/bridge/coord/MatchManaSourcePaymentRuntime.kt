@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Exact iterative mana-source payment lifecycle beneath [MatchCutCoordinator]. */
 internal class MatchManaSourcePaymentRuntime(
     private val owner: MatchCutCoordinator,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : ManaSourcePaymentRuntime,
     PromptTerminalCutOwner,
     PromptReconnectOwner {

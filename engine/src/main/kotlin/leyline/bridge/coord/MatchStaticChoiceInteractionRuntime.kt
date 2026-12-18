@@ -22,7 +22,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchStaticChoiceInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : StaticChoiceInteractionRuntime {
     private data class Window(
         val published: PublishedStaticChoiceInteraction,

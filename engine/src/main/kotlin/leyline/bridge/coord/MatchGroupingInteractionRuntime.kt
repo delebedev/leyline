@@ -24,7 +24,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchGroupingInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : GroupingInteractionRuntime {
     private data class Window(
         val published: PublishedGroupingInteraction,

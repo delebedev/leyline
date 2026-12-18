@@ -21,7 +21,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchCardSelectInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : CardSelectInteractionRuntime {
     private data class Window(
         val published: PublishedCardSelectInteraction,

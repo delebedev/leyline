@@ -30,7 +30,7 @@ data class PublishedBlockingInteraction(
 /** Blocking prompt handles and value answers beneath [MatchCutCoordinator]. */
 internal class MatchBlockingInteractionRuntime(
     private val owner: MatchCutCoordinator,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : BlockingInteractionRuntime,
     PromptTerminalCutOwner,
     PromptReconnectOwner {
