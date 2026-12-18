@@ -75,6 +75,22 @@ class CopyExceptionKeywordTest :
             crews.map { repo.lookupGrantedKeywordAbility(it)?.valueOrNull() } shouldBe listOf(null, mechCrewRow())
         }
 
+        test("a copier copying another copier's copy names its crew row for both crews") {
+            lateinit var mech: Card
+            lateinit var otherMech: Card
+            lateinit var bears: Card
+            startWithBoard { _, human, ai ->
+                mech = addCard("Imposter Mech", human)
+                otherMech = addCard("Imposter Mech", ai)
+                bears = addCard("Grizzly Bears", human)
+            }
+            otherMech.becomeCopyOf(bears, otherMech.mechCopyEffect())
+            mech.becomeCopyOf(otherMech, mech.mechCopyEffect())
+
+            val crews = mech.crewAbilities()
+            crews.map { repo.lookupGrantedKeywordAbility(it)?.valueOrNull() } shouldBe listOf(mechCrewRow(), mechCrewRow())
+        }
+
         test("copy of a copy keeps the duplicate exception's row") {
             lateinit var mech: Card
             lateinit var clone: Card

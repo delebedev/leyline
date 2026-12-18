@@ -434,9 +434,9 @@ private fun sameTextOrdinal(
  * The state whose copy effect added the keyword [keywordText] at [ordinal] among the copy's keywords of that text
  * to [card] as an exception. The latest copy effect on [card] answers when [card] itself hosts it, lists the keyword
  * in `AddKeywords`, and the keyword comes after every copy of that text the copied card carries, such as the second
- * crew 3 on an Imposter Mech copying a Vehicle with crew 3. Without an [ordinal], a copied card that carries the
- * keyword answers nothing. A copy effect that does not list the keyword passes the question to the card it copied,
- * whose exception is a copiable value.
+ * crew 3 on an Imposter Mech copying a Vehicle with crew 3. A keyword at an earlier position, and any keyword a copy
+ * effect does not list, came from the card it copied, which answers in turn: its exception is a copiable value.
+ * Without an [ordinal], a copied card that carries the keyword answers nothing.
  */
 private fun copyExceptionSource(
     card: Card,
@@ -462,7 +462,8 @@ private fun copyExceptionSource(
             ?.intrinsicKeywords
             .orEmpty()
             .count { it.original == keywordText }
-    return cause.cardState.takeIf { originCount == 0 || (ordinal != null && ordinal >= originCount) }
+    if (ordinal != null && ordinal < originCount) return origin?.let { copyExceptionSource(it, keywordText, ordinal, visited) }
+    return cause.cardState.takeIf { originCount == 0 || ordinal != null }
 }
 
 /**
