@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+@Suppress("LargeClass")
 class CoordinatorDrainBudgetTest :
     BoardTest({
         test("a continuous synchronization stream terminalizes and releases both waiting threads") {
@@ -632,6 +633,60 @@ class CoordinatorDrainBudgetTest :
                 terminalSink.messages.any { it.hasGameStateMessage() && it.gameStateMessage.gameInfo.resultsCount > 0 } shouldBe true
             } finally {
                 publishTerminal.countDown()
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
+        test("an expired drain limit returns once the game is over and before the game-over cut commits") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 30_000
+            val clock = AtomicLong()
+            val receiverFailure = AtomicReference<Throwable>()
+            val receiverDone = CountDownLatch(1)
+            val engine =
+                Thread {
+                    runCatching {
+                        while (true) {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState())
+                            clock.addAndGet(TimeUnit.SECONDS.toNanos(30))
+                        }
+                    }
+                }.also { it.start() }
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                // The engine has marked the game over; its game-over cut has not committed.
+                board.game.age = GameStage.GameOver
+                Thread {
+                    runCatching {
+                        drainCoordinatorBarrier(
+                            DrainBudgetSink(),
+                            bridge,
+                            SeatId(1),
+                            drainTimeoutMs = 50_000,
+                            drainStopLimit = 5,
+                            drainCeilingMs = 100_000,
+                            drainAbsoluteCeilingMs = 200_000,
+                            // The engine parks at its next stop before the drain reads the clock, so
+                            // the drain always finds a stop to release.
+                            nowNanos = {
+                                awaitEngineParked(bridge, engine)
+                                clock.get()
+                            },
+                        )
+                    }.onFailure(receiverFailure::set)
+                    receiverDone.countDown()
+                }.start()
+                assertSoftly {
+                    receiverDone.await(10, TimeUnit.SECONDS) shouldBe true
+                    receiverFailure.get() shouldBe null
+                    bridge.cutCoordinator.committedGameOverOutcome() shouldBe null
+                    bridge.cutCoordinator.failure() shouldBe null
+                    clock.get() shouldBeLessThan TimeUnit.SECONDS.toNanos(240)
+                }
+            } finally {
                 runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
                 engine.join(1_000)
             }

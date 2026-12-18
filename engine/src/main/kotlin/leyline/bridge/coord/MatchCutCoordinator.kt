@@ -613,14 +613,19 @@ internal class MatchCutCoordinator(
     internal fun failDelivery(cause: Throwable): Nothing =
         (allPromptRuntimes().firstOrNull { it.hasPendingInteraction() } ?: prompts).failDelivery(cause)
 
+    /**
+     * Fail an expired drain unless a visible window holds the seat or the game is over. Returns
+     * true when the failure was skipped because the game is over: the caller then ends its drain,
+     * since the engine publishes no further progress until the game-over cut commits.
+     */
     internal fun failDrainUnlessVisibleOrGameOver(
         seatId: SeatId,
         cause: Throwable,
-    ) {
+    ): Boolean {
         synchronized(feedLock) {
-            if (gameOver.committed() != null || bridge.getGame()?.isGameOver == true) return
+            if (gameOver.committed() != null || bridge.getGame()?.isGameOver == true) return true
             val pending = bridge.actionBridge(seatId).getPending()
-            if ((pending != null && pending.state.kind != PendingActionKind.SYNC_ONLY) || prompts.hasPendingInteraction()) return
+            if ((pending != null && pending.state.kind != PendingActionKind.SYNC_ONLY) || prompts.hasPendingInteraction()) return false
             prompts.failDelivery(cause)
         }
     }

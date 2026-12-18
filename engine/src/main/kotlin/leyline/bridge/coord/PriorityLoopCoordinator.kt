@@ -54,11 +54,16 @@ class PriorityLoopCoordinator(
     private val damageAssignmentGate = DamageAssignmentGate(actionBridge, interactionRuntime, promptDeadlines)
     private var pendingAttackAlternativeByAttacker: Map<ForgeCardId, Int> = emptyMap()
 
+    /** The player activated a mana ability at their last window; the next one stays visible. */
+    private var forceVisibleAfterMana = false
+
     /**
      * Main priority window entry point. Notify state, block until the client
      * responds, translate the response into a Forge [SpellAbility] (or null
-     * for pass). Mana abilities loop without re-passing priority because they
-     * do not use the stack.
+     * for pass). A mana ability resolves here and returns an empty choice, so
+     * Forge's priority loop gives the same player priority again after state-based
+     * actions and pending triggers, such as a death trigger from a sacrifice cost
+     * (CR 117.5), instead of when the player next passes.
      */
     fun chooseSpellAbility(): List<SpellAbility>? {
         val handler = game.phaseHandler
@@ -70,98 +75,98 @@ class PriorityLoopCoordinator(
 
         val isOwnTurn = handler.playerTurn?.id == player.id
 
-        // Loop so that mana abilities (which don't use the stack) keep priority with the player.
-        var forceVisibleAfterMana = false
-        while (true) {
-            val priorityCandidates = PriorityActionCandidates.query(game, player)
-            actionBridge.consumeSynchronizationContinuation()
-            val promptJustResolved = actionBridge.prioritySignal?.consumePromptResolved() == true
-            val decision =
-                priorityPolicy.classifyPriorityWindow(
-                    PriorityWindowObservation(
-                        isOwnTurn = isOwnTurn,
-                        turn = handler.turn,
-                        playerId = player.id,
-                        stopOwnerId = player.controllingPlayer?.takeIf { player.isControlled }?.id ?: player.id,
-                        stack = game.stack.map { PriorityStackObject(it.id, it.activatingPlayer.id) },
-                        phase = handler.phase,
-                        smartPhaseSkip = smartPhaseSkip,
-                        promptJustResolved = promptJustResolved,
-                        stackEmpty = game.stack.isEmpty,
-                        forceVisible = forceVisibleAfterMana,
-                        hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
-                    ),
-                )
-            forceVisibleAfterMana = false
-            val skipped = decision is PriorityWindowDecision.Skip
-            if (skipped) {
-                priorityPolicy.recordDecision(game, PriorityDecision.Skip(decision.reason))
-            }
-            var mode =
-                when (decision) {
-                    is PriorityWindowDecision.Present -> decision.mode
-                    is PriorityWindowDecision.Skip -> PriorityWindowMode.SyncOnly
-                }
-            if (mode == PriorityWindowMode.SyncOnly && runtimeHorizonMode == RuntimeHorizonMode.Direct) {
-                if (skipped) return null
-                mode = PriorityWindowMode.Visible
-            }
-            owner.notifyStateChanged()
-
-            val state =
-                PendingActionState(
-                    phase = handler.phase?.name ?: "UNKNOWN",
+        val priorityCandidates = PriorityActionCandidates.query(game, player)
+        actionBridge.consumeSynchronizationContinuation()
+        val promptJustResolved = actionBridge.prioritySignal?.consumePromptResolved() == true
+        val decision =
+            priorityPolicy.classifyPriorityWindow(
+                PriorityWindowObservation(
+                    isOwnTurn = isOwnTurn,
                     turn = handler.turn,
-                    activePlayerId = handler.playerTurn?.id ?: -1,
-                    priorityPlayerId = player.id,
-                    kind = if (mode == PriorityWindowMode.SyncOnly) PendingActionKind.SYNC_ONLY else PendingActionKind.PRIORITY,
-                    synchronizationPresentation =
-                        if (skipped) SynchronizationPresentation.PhaseTransition else SynchronizationPresentation.StateOnly,
-                    synchronizationContinuation =
-                        if (skipped) {
-                            SynchronizationContinuation.Reevaluate
-                        } else {
-                            synchronizationContinuation(
-                                mode = mode,
-                                stackEmpty = game.stack.isEmpty,
-                                autoResolve = (decision as PriorityWindowDecision.Present).autoResolve,
-                            )
-                        },
-                    stackSize = game.stack.size(),
-                )
-            val action = actionBridge.awaitAction(state, priorityCandidates.takeIf { mode == PriorityWindowMode.Visible })
-            actionBridge.armSynchronizationContinuation(state.synchronizationContinuation)
-            when (action) {
-                is PlayerAction.PassPriority -> {
-                    priorityPolicy.actionCompleted(true)
-                    return null
-                }
-                is PlayerAction.EndTurn -> {
-                    priorityPolicy.actionCompleted(true)
-                    priorityPolicy.requestTurnYield(handler.turn)
-                    return null
-                }
-                is PlayerAction.CastSpell -> return spellExecutor.castSpell(action.cardId, action.abilityId, action.targets, action.ability)
-                is PlayerAction.ActivateAbility -> return spellExecutor.activateAbility(
-                    action.cardId,
-                    action.abilityId,
-                    action.targets,
-                    action.ability,
-                )
-                is PlayerAction.ActivateMana -> {
-                    val success = spellExecutor.activateMana(action.cardId, action.abilityId, action.selectedColor, action.ability)
-                    if (!success) {
-                        log.debug("Mana activation failed for card {}", action.cardId.value)
-                    }
-                    priorityPolicy.actionCompleted(success)
-                    forceVisibleAfterMana = true
-                    continue
-                }
-                is PlayerAction.PlayLand -> return spellExecutor.playLand(action.cardId)
-                is PlayerAction.DeclareAttackers,
-                is PlayerAction.DeclareBlockers,
-                -> return null
+                    playerId = player.id,
+                    stopOwnerId = player.controllingPlayer?.takeIf { player.isControlled }?.id ?: player.id,
+                    stack = game.stack.map { PriorityStackObject(it.id, it.activatingPlayer.id) },
+                    phase = handler.phase,
+                    smartPhaseSkip = smartPhaseSkip,
+                    promptJustResolved = promptJustResolved,
+                    stackEmpty = game.stack.isEmpty,
+                    forceVisible = forceVisibleAfterMana,
+                    hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
+                ),
+            )
+        forceVisibleAfterMana = false
+        val skipped = decision is PriorityWindowDecision.Skip
+        if (skipped) {
+            priorityPolicy.recordDecision(game, PriorityDecision.Skip(decision.reason))
+        }
+        var mode =
+            when (decision) {
+                is PriorityWindowDecision.Present -> decision.mode
+                is PriorityWindowDecision.Skip -> PriorityWindowMode.SyncOnly
             }
+        if (mode == PriorityWindowMode.SyncOnly && runtimeHorizonMode == RuntimeHorizonMode.Direct) {
+            if (skipped) return null
+            mode = PriorityWindowMode.Visible
+        }
+        owner.notifyStateChanged()
+
+        val state =
+            PendingActionState(
+                phase = handler.phase?.name ?: "UNKNOWN",
+                turn = handler.turn,
+                activePlayerId = handler.playerTurn?.id ?: -1,
+                priorityPlayerId = player.id,
+                kind = if (mode == PriorityWindowMode.SyncOnly) PendingActionKind.SYNC_ONLY else PendingActionKind.PRIORITY,
+                synchronizationPresentation =
+                    if (skipped) SynchronizationPresentation.PhaseTransition else SynchronizationPresentation.StateOnly,
+                synchronizationContinuation =
+                    if (skipped) {
+                        SynchronizationContinuation.Reevaluate
+                    } else {
+                        synchronizationContinuation(
+                            mode = mode,
+                            stackEmpty = game.stack.isEmpty,
+                            autoResolve = (decision as PriorityWindowDecision.Present).autoResolve,
+                        )
+                    },
+                stackSize = game.stack.size(),
+            )
+        val action = actionBridge.awaitAction(state, priorityCandidates.takeIf { mode == PriorityWindowMode.Visible })
+        actionBridge.armSynchronizationContinuation(state.synchronizationContinuation)
+        when (action) {
+            is PlayerAction.PassPriority -> {
+                priorityPolicy.actionCompleted(true)
+                return null
+            }
+            is PlayerAction.EndTurn -> {
+                priorityPolicy.actionCompleted(true)
+                priorityPolicy.requestTurnYield(handler.turn)
+                return null
+            }
+            is PlayerAction.CastSpell -> return spellExecutor.castSpell(action.cardId, action.abilityId, action.targets, action.ability)
+            is PlayerAction.ActivateAbility -> return spellExecutor.activateAbility(
+                action.cardId,
+                action.abilityId,
+                action.targets,
+                action.ability,
+            )
+            is PlayerAction.ActivateMana -> {
+                val success = spellExecutor.activateMana(action.cardId, action.abilityId, action.selectedColor, action.ability)
+                if (success) {
+                    // CR 117.4: an activated ability is an action, so players must pass in succession again.
+                    // Forge resets its pass sequence only for an ability its own loop plays.
+                    handler.setPriority(player)
+                } else {
+                    log.debug("Mana activation failed for card {}", action.cardId.value)
+                }
+                priorityPolicy.actionCompleted(success)
+                forceVisibleAfterMana = true
+                return emptyList()
+            }
+            is PlayerAction.PlayLand -> return spellExecutor.playLand(action.cardId)
+            is PlayerAction.DeclareAttackers,
+            is PlayerAction.DeclareBlockers,
+            -> return null
         }
     }
 

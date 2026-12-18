@@ -91,7 +91,8 @@ class SpellExecutor(
      *
      * Unlike the other methods, this one fully resolves on the engine thread —
      * Forge resolves mana abilities as soon as they reach the stack, so the player
-     * retains priority and the outer loop returns `continue` to `awaitAction`.
+     * retains priority; the priority loop then hands Forge an empty choice so state-based
+     * actions and triggers are checked before that player's next window.
      */
     fun activateMana(
         cardId: ForgeCardId,
