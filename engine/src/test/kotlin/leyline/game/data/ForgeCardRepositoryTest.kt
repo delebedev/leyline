@@ -4,6 +4,7 @@ import forge.game.keyword.Keyword
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
@@ -125,13 +126,32 @@ class ForgeCardRepositoryTest :
                 requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName(name)))).abilityIds.map {
                     requireNotNull(repo.findAbilityLocalization(it.first)).text
                 }
+            // Card ability lines with no description: identity key to the script line.
+            val undescribed =
+                repo.catalogIdentityIds.keys
+                    .associateWith { it.substringAfter(":face:", "").substringAfter(":ability:", "").substringAfter(':') }
+                    .filterValues { raw ->
+                        val params = raw.split('|').map { it.substringBefore('$').trim() }
+                        params.first() in listOf("AB", "SP") &&
+                            listOf("SpellDescription", "TriggerDescription", "Description").none(params::contains)
+                    }
+            // A card's rows exist once the card is looked up.
+            undescribed.keys
+                .map {
+                    it.substringBefore(
+                        ":face:",
+                    )
+                }.distinct()
+                .forEach { repo.findByGrpId(requireNotNull(repo.findGrpIdByName(it))) }
             val scriptRows =
-                repo.catalogIdentityIds.mapNotNull { (key, id) ->
-                    val raw = key.substringAfter(":ability:", "").substringAfter(':')
-                    key.takeIf { (raw.startsWith("AB$") || raw.startsWith("SP$")) && repo.findAbilityLocalization(id)?.text == raw }
-                }
+                undescribed
+                    .filter { (key, raw) ->
+                        repo.findAbilityLocalization(repo.catalogIdentityIds.getValue(key))?.text in
+                            listOf(null, raw)
+                    }.keys
             assertSoftly {
-                scriptRows shouldBe emptyList()
+                undescribed.size shouldBeGreaterThan 100
+                scriptRows shouldBe emptySet()
                 rowTexts("Zegana, Utopian Speaker") shouldContain "Adapt 4"
                 rowTexts("Stormbreath Dragon") shouldContain
                     "Monstrosity 3 (If this creature isn\u2019t monstrous, put three +1/+1 counters on it and it becomes monstrous.)"
