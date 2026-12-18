@@ -146,7 +146,8 @@ The response rule shared by every request applies here:
   *(provisional; for an effect that discards N cards unless the discarder
   discards a card of a named type, while the hand holds such a card)* The
   choice `MUST` be one `SelectNReq` over the discarder's hand instance IDs with
-  `minSel` `1` and `maxSel` N, not a separate choice between the two branches.
+  `minSel` `1` and `maxSel` the smaller of N and the hand size, not a separate
+  choice between the two branches.
 - <a id="SelectNReq.discard-unless-type-refused"></a>**SelectNReq.discard-unless-type-refused.**
   *(provisional; same scope)* A response with fewer than N cards and no card
   of the named type `MUST NOT` be applied; the server `MUST` ask the same

@@ -2,11 +2,13 @@ package leyline.session.zones
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.coord.acceptSettled
 import leyline.bridge.handoff.PromptCallStatus
@@ -17,6 +19,8 @@ import leyline.testkit.after
 import leyline.testkit.annotationsOfType
 import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.assertGsIdChain
+import leyline.testkit.beInGraveyardOf
+import leyline.testkit.beInHandOf
 import leyline.testkit.detailInt
 import leyline.testkit.detailString
 import leyline.testkit.persistentAnnotationsOfType
@@ -394,5 +398,56 @@ class DiscardInteractionTest :
                     .filter { it.message.contains("iscard", ignoreCase = true) }
             discardPrompts shouldHaveSize 1
             discardPrompts.first().outcome shouldBe PromptCallStatus.RESPONDED
+        }
+        // --- Discard unless a card type (Thirst for Discovery: two cards unless a basic land card) ---
+
+        val thirstState =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanbattlefield=Island;Island;Island
+            humanhand=Thirst for Discovery;Grizzly Bears;Shock;Forest
+            humanlibrary=Opt;Opt;Opt;Opt;Opt
+            ailibrary=Forest;Forest;Forest;Forest;Forest
+            """.trimIndent()
+        val refused = listOf("Grizzly Bears")
+        // An empty discard list: the selections are all refused and the server discards the first card of the type.
+        val thirstAnswers =
+            mapOf(
+                "discards the basic land card alone" to (listOf(listOf("Forest")) to listOf("Forest")),
+                "discards two nonland cards" to (listOf(listOf("Grizzly Bears", "Shock")) to listOf("Grizzly Bears", "Shock")),
+                "discards the basic land card after one nonland card alone is refused" to
+                    (listOf(refused, listOf("Forest")) to listOf("Forest")),
+                "discards the basic land card itself after five refused selections" to (List(5) { refused } to listOf("Forest")),
+            )
+        // protocol: SelectNReq.discard-unless-type, SelectNReq.discard-unless-type-refused
+        for ((outcome, answers) in thirstAnswers) {
+            val (selections, discarded) = answers
+            session("Thirst for Discovery $outcome", thirstState) {
+                val first = castSpellUntilSelectNReq("Thirst for Discovery")
+                val hand = human.getZone(ForgeZoneType.Hand).cards.map { bridge.instanceId(it) }
+                assertSoftly {
+                    first.minSel shouldBe 1
+                    first.maxSel shouldBe 2
+                    first.idsList shouldContainExactlyInAnyOrder hand
+                    first.idsList.first() shouldBe human.hand.iid("Forest")
+                }
+                for ((index, names) in selections.withIndex()) {
+                    respondToSelectN(names.map { human.hand.iid(it) })
+                    if (index < selections.lastIndex) {
+                        allMessages.count { it.hasSelectNReq() } shouldBe index + 2
+                        "Grizzly Bears" should beInHandOf(human)
+                    }
+                }
+                passUntilResolved()
+                assertSoftly {
+                    allMessages.count { it.hasSelectNReq() } shouldBe selections.size
+                    discarded.forEach { it should beInGraveyardOf(human) }
+                    listOf("Grizzly Bears", "Shock", "Forest").filterNot(discarded::contains).forEach { it should beInHandOf(human) }
+                    game().stackZone.size() shouldBe 0
+                }
+            }
         }
     })

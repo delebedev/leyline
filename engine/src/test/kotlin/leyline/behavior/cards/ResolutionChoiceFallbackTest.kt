@@ -139,52 +139,6 @@ class ResolutionChoiceFallbackTest :
             }
         }
 
-        // Thirst for Discovery: one selection over the hand, valid as two cards or as a basic land card.
-        // protocol: SelectNReq.discard-unless-type, SelectNReq.discard-unless-type-refused
-        val thirstAnswers =
-            mapOf(
-                "the basic land card alone" to listOf(listOf("Forest")),
-                "two nonland cards" to listOf(listOf("Grizzly Bears", "Shock")),
-                "the basic land card after one nonland card alone is refused" to listOf(listOf("Grizzly Bears"), listOf("Forest")),
-            )
-        for ((answer, selections) in thirstAnswers) {
-            session(
-                "Thirst for Discovery discards $answer",
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-                humanbattlefield=Island;Island;Island
-                humanhand=Thirst for Discovery;Grizzly Bears;Shock;Forest
-                humanlibrary=Opt;Opt;Opt;Opt;Opt
-                ailibrary=Forest;Forest;Forest;Forest;Forest
-                """.trimIndent(),
-            ) {
-                val first = castSpellUntilSelectNReq("Thirst for Discovery")
-                val hand = human.getZone(ZoneType.Hand).cards.map { bridge.instanceId(it) }
-                assertSoftly {
-                    first.minSel shouldBe 1
-                    first.maxSel shouldBe 2
-                    first.idsList shouldContainExactlyInAnyOrder hand
-                }
-                for ((index, names) in selections.withIndex()) {
-                    respondToSelectN(names.map { human.hand.iid(it) })
-                    if (index < selections.lastIndex) {
-                        allMessages.count { it.hasSelectNReq() } shouldBe index + 2
-                        "Grizzly Bears" should beInHandOf(human)
-                    }
-                }
-                passUntilResolved()
-                val discarded = selections.last()
-                assertSoftly {
-                    discarded.forEach { it should beInGraveyardOf(human) }
-                    listOf("Grizzly Bears", "Shock", "Forest").filterNot(discarded::contains).forEach { it should beInHandOf(human) }
-                    game().stackZone.size() shouldBe 0
-                }
-            }
-        }
-
         // SelectNReq.md, Definitions: cards outside the game have no object, so they are offered by grpId.
         session(
             "Adaptive Armorer's spellbook draft offers the candidates by card definition and puts the chosen one onto the battlefield",
