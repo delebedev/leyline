@@ -186,7 +186,14 @@ class PhyrexianManaCostInteractionTest :
             "free black cast offers no life payment and spends no resources",
             puzzle = puzzle(hand = "Phyrexian Obliterator;Ornithopter", battlefield = "$krrik;Omniscience"),
         ) {
-            after { castSpellByName("Phyrexian Obliterator").shouldBeTrue() }.expectNoCastingTimeOptionsReq()
+            // Omniscience's free cast is offered beside the paid cast; take the free one.
+            val obliterator = human.hand.iid("Phyrexian Obliterator")
+            val free =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.actionType == ActionType.Cast && it.instanceId == obliterator && it.alternativeGrpId != 0 }
+            after { submitAction(free) }.expectNoCastingTimeOptionsReq()
             passUntilResolved()
             assertSoftly {
                 human.life shouldBe 20

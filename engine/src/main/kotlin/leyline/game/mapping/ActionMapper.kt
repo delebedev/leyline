@@ -167,7 +167,7 @@ object ActionMapper {
             builder.addActions(
                 buildNaiveCastAction(
                     card = forgeCard,
-                    sa = choosePrimaryHandCastAbility(forgeCard, castable),
+                    sa = choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository),
                     instanceId = instanceId,
                     grpId = grpId,
                     player = player,
@@ -562,7 +562,7 @@ object ActionMapper {
                 }
                 continue
             }
-            val sa = choosePrimaryHandCastAbility(forgeCard, castable)
+            val sa = choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository)
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             // Adventure and Omen faces are offered whether or not the card itself can be cast or paid for.
             val addLinkedFaceCasts = {
@@ -584,7 +584,7 @@ object ActionMapper {
                 }
             }
             val choices = AdditionalCostChoices.of(forgeCard, castable, player)
-            choices.foldedInHand.filterNot(::isUnsupportedLifeCostFaceCast).forEach {
+            choices.foldedInHand.filterNot { isUnsupportedGrantedFaceCast(it, bridge.cardRepository) }.forEach {
                 accounting.suppress(it, OfferSuppression.AdditionalCostChoice)
             }
             if (sa == null) {
@@ -878,11 +878,12 @@ object ActionMapper {
     private fun choosePrimaryHandCastAbility(
         card: Card,
         allCastable: List<SpellAbility>,
+        cards: CardRepository,
     ): SpellAbility? {
         // Hand special actions (suspend) are not casts of the card, and a linked face has its own action.
         val castable =
             allCastable.filterNot {
-                isSuspendHandAction(it) || isLinkedFaceCast(it) || GrantedAlternativeCosts.lifeCostGrant(it) != null
+                isSuspendHandAction(it) || isLinkedFaceCast(it) || GrantedAlternativeCosts.paymentGrant(it, cards) != null
             }
         castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
         if (!hasAdditionalCostChoice(card)) {
@@ -2004,8 +2005,8 @@ object ActionMapper {
         // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
         val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
         for ((abilityIndex, sa, canPay) in ordered) {
-            if (isUnsupportedLifeCostFaceCast(sa)) {
-                accounting?.unaccounted(sa, "no cast rail represents a life-cost grant on a linked face")
+            if (isUnsupportedGrantedFaceCast(sa, bridge.cardRepository)) {
+                accounting?.unaccounted(sa, "no cast rail represents a granted payment on a linked face")
                 continue
             }
             // Another option of an additional-cost choice; its way's Cast asks for it after submission.
@@ -2013,8 +2014,8 @@ object ActionMapper {
             val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
             // A cost granted by another object's static has no hand rail.
             val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
-            if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.lifeCostGrant(sa) != null) {
-                accounting?.unaccounted(sa, "no catalog row identifies the life-cost grant")
+            if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.paymentGrant(sa, bridge.cardRepository) != null) {
+                accounting?.unaccounted(sa, "no catalog row identifies the granted payment")
                 continue
             }
             if (rail == null && grantedAlternativeGrpId == null && !isUnrailedAlternativeCast(sa, primary)) continue
@@ -2099,8 +2100,10 @@ object ActionMapper {
     /** A cast of an Adventure or Omen face or a modal double-faced back face, each offered by its own action. */
     private fun isLinkedFaceCast(sa: SpellAbility): Boolean = sa.isAdventure || sa.isOmen || isMdfcBackSpell(sa)
 
-    private fun isUnsupportedLifeCostFaceCast(sa: SpellAbility): Boolean =
-        isLinkedFaceCast(sa) && GrantedAlternativeCosts.lifeCostGrant(sa) != null
+    private fun isUnsupportedGrantedFaceCast(
+        sa: SpellAbility,
+        cards: CardRepository,
+    ): Boolean = isLinkedFaceCast(sa) && GrantedAlternativeCosts.paymentGrant(sa, cards) != null
 
     /** A zone cast: the ability it submits, at [index] of the card's casts, and the option whose cost it shows. */
     private data class ZoneCast(

@@ -104,8 +104,8 @@ internal class TargetingWindowCapture(
         sourceGrpId: Int,
     ): Int {
         val lifeCostGrpId =
-            castRoot?.let(GrantedAlternativeCosts::lifeCostGrant)?.let {
-                GrantedAlternativeCosts.lifeCostAbilityGrpId(it, owner.bridge.cardRepository)
+            castRoot?.let { GrantedAlternativeCosts.paymentGrant(it, owner.bridge.cardRepository) }?.let {
+                GrantedAlternativeCosts.grantAbilityGrpId(it, owner.bridge.cardRepository)
             }
         return lifeCostGrpId ?: castRoot
             ?.alternativeCost

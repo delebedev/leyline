@@ -3,6 +3,7 @@ package leyline.copilot
 import forge.card.CardStateName
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbility
 import leyline.bridge.types.AbilityLookup
 import leyline.game.data.CardRepository
 import leyline.game.data.lookupGrantedKeywordAbility
@@ -32,6 +33,18 @@ private val COPILOT_CAST_OFFERS =
 /** Cast offers the copilot can submit through [leyline.match.ActionPerformer]. */
 internal fun ActionType.isCopilotCastOffer(): Boolean = this in COPILOT_CAST_OFFERS
 
+/**
+ * The grant whose own `Cast` offer [sa] submits. A free copy of an Adventure, Omen or modal double-faced
+ * back face has no such `Cast`: the face's own action carries it, so it matches like the face.
+ */
+private fun castOfferGrant(
+    sa: SpellAbility,
+    cards: CardRepository,
+): StaticAbility? {
+    val linkedFace = sa.isAdventure || sa.isOmen || (sa.hostCard?.isModal == true && sa.cardStateName == CardStateName.Backside)
+    return GrantedAlternativeCosts.paymentGrant(sa, cards)?.takeUnless { linkedFace && GrantedAlternativeCosts.lifeCostGrant(sa) == null }
+}
+
 internal fun choosePromptCastOfferForAbility(
     actions: List<Action>,
     sa: SpellAbility,
@@ -44,7 +57,7 @@ internal fun choosePromptCastOfferForAbility(
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val eligible =
         when {
-            GrantedAlternativeCosts.lifeCostGrant(sa) != null -> {
+            castOfferGrant(sa, cardRepository) != null -> {
                 val id = (variant as? ExpectedCastVariant.Alternative)?.alternativeGrpId ?: return null
                 actions.filter { it.instanceId == sourceInstanceId && it.alternativeGrpId == id }
             }
@@ -52,8 +65,8 @@ internal fun choosePromptCastOfferForAbility(
             else -> {
                 val host = sa.hostCard ?: return null
                 val currentCard = player.game.findById(host.id) ?: host
-                val lifeCostRows = GrantedAlternativeCosts.lifeCostOfferRows(currentCard, player, cardRepository)
-                if (lifeCostRows.isEmpty()) actions else actions.filterNot { it.alternativeGrpId in lifeCostRows }
+                val grantRows = GrantedAlternativeCosts.paymentGrantOfferRows(currentCard, player, cardRepository)
+                if (grantRows.isEmpty()) actions else actions.filterNot { it.alternativeGrpId in grantRows }
             }
         }
     return choosePromptCastOffer(
@@ -76,7 +89,7 @@ internal fun chooseCastVariant(
 ): Action? {
     val variant = expectedCastVariant(sa, sourceGrpId, cardRepository, ledger)
     val exact = chooseCastActionByVariant(candidates.filter { it.instanceId == sourceInstanceId }, variant)
-    if (exact != null || GrantedAlternativeCosts.lifeCostGrant(sa) != null) return exact
+    if (exact != null || castOfferGrant(sa, cardRepository) != null) return exact
     return chooseCastActionByVariant(candidates, variant)
 }
 
@@ -129,8 +142,8 @@ private fun expectedCastVariant(
     ledger: AbilityIdentityLedger?,
 ): ExpectedCastVariant {
     if (!sa.isSpell) return ExpectedCastVariant.Base
-    GrantedAlternativeCosts.lifeCostGrant(sa)?.let { grant ->
-        return GrantedAlternativeCosts.lifeCostAbilityGrpId(grant, cardRepository)?.let(ExpectedCastVariant::Alternative)
+    castOfferGrant(sa, cardRepository)?.let { grant ->
+        return GrantedAlternativeCosts.grantAbilityGrpId(grant, cardRepository)?.let(ExpectedCastVariant::Alternative)
             ?: ExpectedCastVariant.UnresolvedAlternative
     }
     val rails = CastRails.all.filter { it.saPredicate(sa) }
