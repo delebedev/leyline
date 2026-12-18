@@ -13,8 +13,6 @@ import forge.game.event.GameEventManaAbilityActivated
 import forge.game.event.GameEventSpellMovedToStack
 import forge.game.keyword.Keyword
 import forge.game.mana.Mana
-import forge.game.player.Player
-import forge.game.player.PlayerView
 import forge.game.spellability.AlternativeCost
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
@@ -234,7 +232,7 @@ class GameEventCollector(
     fun recordCompanionToHand(ability: SpellAbility) {
         val card = ability.hostCard
         val fid = ForgeCardId(card.id)
-        val seat = seatOf(ability.activatingPlayer) ?: return
+        val seat = bridge.seatOf(ability.activatingPlayer) ?: return
         val originalIid =
             bridge
                 .getInstanceIdMap()
@@ -261,7 +259,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventLandPlayed) {
-        val seat = seatOf(ev.player()) ?: return
+        val seat = bridge.seatOf(ev.player()) ?: return
         val land = ev.land()
         val liveLand = bridge.findCard(ForgeCardId(land.id))
         val colorOrdinals =
@@ -276,7 +274,7 @@ class GameEventCollector(
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     override fun visit(ev: GameEventSpellAbilityCast) {
         val card = ev.sa().hostCard ?: return
-        val seat = seatOf(card.controller) ?: return
+        val seat = bridge.seatOf(card.controller) ?: return
         val eventSa =
             bridge
                 .getGame()
@@ -504,7 +502,7 @@ class GameEventCollector(
                 ?.takeIf(PlayerSpeedTrigger::matches)
                 ?.hostCard
                 ?.owner
-                ?.let(::seatOf)
+                ?.let(bridge::seatOf)
                 ?.let(FrameIdResolver::speedTriggerHolderIid)
         val activationZoneId =
             when {
@@ -866,7 +864,7 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventSpellMovedToStack) {
         val card = ev.card()
-        val seat = seatOf(card.controller) ?: return
+        val seat = bridge.seatOf(card.controller) ?: return
         frame.add(GameEvent.SpellMovedToStack(ForgeCardId(card.id), seat))
         log.debug("event: SpellMovedToStack card={} seat={}", card.name, seat)
     }
@@ -979,15 +977,15 @@ class GameEventCollector(
                 from = from?.let(Zone::fromForge) ?: Zone.Other,
                 to = to?.let(Zone::fromForge) ?: Zone.Other,
                 cause = moveCause,
-                fromSeat = seatOf(ev.from()?.player()),
-                toSeat = seatOf(ev.to()?.player()),
+                fromSeat = bridge.seatOf(ev.from()?.player()),
+                toSeat = bridge.seatOf(ev.to()?.player()),
                 publicFace = publicZoneArrivalFace(ForgeCardId(card.id), to),
                 zeroToughness =
                     cause == null && from == ZoneType.Battlefield && to == ZoneType.Graveyard && card.hasZeroToughnessAtDeparture(),
             ),
         )
         if (to == null) return
-        val seat = seatOf(card.controller)
+        val seat = bridge.seatOf(card.controller)
         val exileUnderSource = consumeExileUnderSource(card.id)
         if (
             openingHandActionWindow &&
@@ -1086,8 +1084,8 @@ class GameEventCollector(
         // The event can reference the pre-move CardView. Use the current object accepted by the destination.
         val card = bridge.findCard(cardId) ?: return null
         if (card.zone?.zoneType != destination || card.isFaceDown || card.isToken || card.isPhasedOut) return null
-        val owner = seatOf(card.owner) ?: return null
-        val controller = seatOf(card.controller) ?: return null
+        val owner = bridge.seatOf(card.owner) ?: return null
+        val controller = bridge.seatOf(card.controller) ?: return null
         val grpId = bridge.cardGrpId(card) ?: return null
         return ZoneMovePublicFace(GrpId(grpId), owner, controller)
     }
@@ -1166,7 +1164,7 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventManaAbilityActivated) {
         val card = ev.source()
-        val seat = seatOf(card.controller) ?: return
+        val seat = bridge.seatOf(card.controller) ?: return
         val cardId = ForgeCardId(card.id)
         // Forge holds a cost-payment entry while any cost is paid, a spell's mana cost included, so
         // a player's activation with none open floats its mana for later. A resolving spell or
@@ -1314,7 +1312,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventPlayerDamaged) {
-        val seat = seatOf(ev.target()) ?: return
+        val seat = bridge.seatOf(ev.target()) ?: return
         val source = ev.source() ?: return
         frame.add(
             GameEvent.DamageDealtToPlayer(
@@ -1329,7 +1327,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventPlayerLivesChanged) {
-        val seat = seatOf(ev.player()) ?: return
+        val seat = bridge.seatOf(ev.player()) ?: return
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
@@ -1350,7 +1348,7 @@ class GameEventCollector(
         val flipperView = ev.flipper() ?: return
         val sa = ev.sa() ?: return
         val won = ev.won()
-        val flipper = seatOf(flipperView) ?: return
+        val flipper = bridge.seatOf(flipperView) ?: return
         val card = sa.hostCard ?: return
         val abilityContext = pendingStackAbilities.contextFor(sa.id)
         val abilityForgeId = sa.id.takeIf { abilityContext != null } ?: 0
@@ -1373,7 +1371,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventAttackersDeclared) {
-        val seat = seatOf(ev.player()) ?: return
+        val seat = bridge.seatOf(ev.player()) ?: return
         val ids = ev.attackersMap().values().map { ForgeCardId(it.id) }
         if (ids.isNotEmpty()) {
             frame.add(GameEvent.AttackersDeclared(ids, seat))
@@ -1381,7 +1379,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventBlockersDeclared) {
-        val seat = seatOf(ev.defendingPlayer()) ?: return
+        val seat = bridge.seatOf(ev.defendingPlayer()) ?: return
         // Flatten all blocking creatures from the nested map
         val ids =
             ev.blockers().values.flatMap { multimap ->
@@ -1396,7 +1394,7 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventCardSacrificed) {
         val card = ev.card()
-        val seat = seatOf(card.controller) ?: return
+        val seat = bridge.seatOf(card.controller) ?: return
         val cause = ev.cause()
         frame.add(
             GameEvent.CardSacrificed(
@@ -1412,7 +1410,7 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventCardDestroyed) {
         val card = ev.card() ?: return
-        val seat = seatOf(card.controller) ?: return
+        val seat = bridge.seatOf(card.controller) ?: return
         val cause = ev.cause()
         val sourceId = cause?.sourceCardId()?.takeIf { it != 0 } ?: ev.activator()?.id
         frame.add(
@@ -1455,7 +1453,7 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventCardAttachment) {
         val card = ev.equipment()
-        val seat = seatOf(card.controller) ?: return
+        val seat = bridge.seatOf(card.controller) ?: return
         val newTarget = ev.newTarget()
         if (newTarget != null) {
             frame.add(GameEvent.CardAttached(ForgeCardId(card.id), ForgeCardId(newTarget.id), seat))
@@ -1553,7 +1551,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventPlayerCounters) {
-        val seat = seatOf(ev.receiver()) ?: return
+        val seat = bridge.seatOf(ev.receiver()) ?: return
         val type = ev.type() ?: return
         frame.add(
             GameEvent.PlayerCountersChanged(
@@ -1567,7 +1565,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventShuffle) {
-        val seat = seatOf(ev.player()) ?: return
+        val seat = bridge.seatOf(ev.player()) ?: return
         val affectorCardId =
             ev
                 .source()
@@ -1579,7 +1577,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventScry) {
-        val seat = seatOf(ev.player()) ?: return
+        val seat = bridge.seatOf(ev.player()) ?: return
         val arranged =
             bridge.cutCoordinator
                 .promptRuntimes(seat)
@@ -1590,7 +1588,7 @@ class GameEventCollector(
     }
 
     override fun visit(ev: GameEventSurveil) {
-        val seat = seatOf(ev.player()) ?: return
+        val seat = bridge.seatOf(ev.player()) ?: return
         val arranged =
             bridge.cutCoordinator
                 .promptRuntimes(seat)
@@ -1604,7 +1602,7 @@ class GameEventCollector(
     // for each card moved to graveyard. Lets ZoneMoveLedger distinguish
     // surveil (Library→GY) from mill (Library→GY).
     override fun visit(ev: GameEventCardSurveiled) {
-        val seat = seatOf(ev.card().controller) ?: return
+        val seat = bridge.seatOf(ev.card().controller) ?: return
         val sourceId = ev.causeCard()?.id
         frame.add(GameEvent.CardSurveiled(ForgeCardId(ev.card().id), seat, sourceId?.let { ForgeCardId(it) }))
         log.debug("event: CardSurveiled card={} seat={} source={}", ev.card().name, seat, sourceId?.let { ForgeCardId(it) })
@@ -1657,8 +1655,8 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventControllerChanged) {
         val card = ev.card()
-        val oldSeat = seatOf(ev.oldController()) ?: return
-        val newSeat = seatOf(ev.newController()) ?: return
+        val oldSeat = bridge.seatOf(ev.oldController()) ?: return
+        val newSeat = bridge.seatOf(ev.newController()) ?: return
         frame.add(GameEvent.ControllerChanged(ForgeCardId(card.id), oldSeat, newSeat))
         log.debug("event: ControllerChanged card={} {} -> {}", card.name, oldSeat, newSeat)
     }
@@ -1688,7 +1686,7 @@ class GameEventCollector(
     // -- Group D: phase/turn events --
 
     override fun visit(ev: GameEventTurnPhase) {
-        val seat = seatOf(ev.playerTurn()) ?: return
+        val seat = bridge.seatOf(ev.playerTurn()) ?: return
         val phase = PlayerMapper.mapPhase(ev.phase()).number
         val step = PlayerMapper.mapStep(ev.phase()).number
         frame.add(GameEvent.PhaseChanged(seat, phase, step))
@@ -1696,16 +1694,6 @@ class GameEventCollector(
     }
 
     // -- helpers --
-
-    private fun seatOf(player: Player?): SeatId? {
-        if (player == null) return null
-        return bridge.seatOf(player)
-    }
-
-    private fun seatOf(player: PlayerView?): SeatId? {
-        if (player == null) return null
-        return bridge.seatOf(player)
-    }
 
     private fun consumeExileUnderSource(forgeCardId: Int): ForgeCardId? {
         val id = ForgeCardId(forgeCardId)
