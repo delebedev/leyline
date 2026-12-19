@@ -904,6 +904,11 @@ non-mana actions.
 
 #### CastingTimeOptionsReq
 
+`DeferredCastWindowRuntime` binds the request to the cost plan before
+publication. Optional costs use the row IDs except for Done. Mana choices
+use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
+since all its branches share one outer row.
+
 - **`diverges`** — [CastingTimeOptionsReq.cost-type](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.cost-type)
   - Contract: bargain and casualty rows use the `Bargain` and `Casualty`
     types.

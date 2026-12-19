@@ -19,11 +19,6 @@ internal class DeferredCastCostInteractionHandler(
     private val ctx: SessionContext,
     private val matchId: String,
 ) {
-    private data class OptionalCostPrompt(
-        val request: CastingTimeOptionsReq,
-        val ctoIds: List<Int>,
-    )
-
     private val log = LoggerFactory.getLogger(DeferredCastCostInteractionHandler::class.java)
 
     fun onCastingTimeOptions(greMsg: ClientToGREMessage): HandlerResult {
@@ -78,8 +73,8 @@ internal class DeferredCastCostInteractionHandler(
             is DeferredCastAdmission.ManaAfterOptional -> {
                 val plan = deferredCast.deferredCostPlan(admission.receipt)
                 checkNotNull(plan) { "Deferred optional action plan unavailable" }
-                val (request, ctoIds) = manaPrompt(plan, admission.plan)
-                check(deferredCast.publishHybrid(admission.receipt, request, ctoIds, admission.plan)) {
+                val request = manaPrompt(plan, admission.plan)
+                check(deferredCast.publishHybrid(admission.receipt, request, admission.plan)) {
                     "Deferred optional action claim did not publish mana choices"
                 }
                 sink.sendPriorityState(ctx.bridge)
@@ -102,12 +97,11 @@ internal class DeferredCastCostInteractionHandler(
                 ctx.bridge.cutCoordinator.publishIllegalRequest(counters.seatId, greMsg, FailureReason.UnpayableCost)
                 val plan = deferredCast.deferredCostPlan(admission.receipt)
                 checkNotNull(plan) { "Deferred hybrid action plan unavailable" }
-                val (request, ctoIds) = manaPrompt(plan, admission.plan)
+                val request = manaPrompt(plan, admission.plan)
                 check(
                     deferredCast.publishHybrid(
                         admission.receipt,
                         request,
-                        ctoIds,
                         admission.plan,
                         admission.optionalSelected,
                         reasked = true,
@@ -131,11 +125,10 @@ internal class DeferredCastCostInteractionHandler(
         val plan = actionClaim.deferredCostPlan ?: return false
         if (plan.manaAfterOptional) return false
         val hybrid = plan.hybrid ?: return false
-        val (ctoReq, ctoIds) = manaPrompt(plan, hybrid)
+        val ctoReq = manaPrompt(plan, hybrid)
         ctx.bridge.cutCoordinator.deferredCast.publishHybrid(
             claim = actionClaim,
             request = ctoReq,
-            ctoIds = ctoIds,
             plan = hybrid,
         )
 
@@ -151,7 +144,7 @@ internal class DeferredCastCostInteractionHandler(
     private fun manaPrompt(
         plan: leyline.bridge.handoff.DeferredCastCostPlan,
         hybrid: leyline.bridge.handoff.DeferredCastCostPlan.HybridManaPlan,
-    ): Pair<CastingTimeOptionsReq, List<Int>> =
+    ): CastingTimeOptionsReq =
         CastingTimeOptionsBuilder.buildManaTypeCastingTimeOptionsReq(
             instanceId = plan.instanceId,
             grpId = plan.grpId,
@@ -168,7 +161,7 @@ internal class DeferredCastCostInteractionHandler(
         val plan = actionClaim.deferredCostPlan ?: return false
         val deferredCast = ctx.bridge.cutCoordinator.deferredCast
         val prompt = prepareOptionalCosts(plan) ?: return false
-        deferredCast.publishOptional(actionClaim, prompt.request, prompt.ctoIds, preserveHybridStash)
+        deferredCast.publishOptional(actionClaim, prompt, preserveHybridStash)
         deliverOptionalPrompt()
         return true
     }
@@ -180,12 +173,12 @@ internal class DeferredCastCostInteractionHandler(
     ): Boolean {
         val deferredCast = ctx.bridge.cutCoordinator.deferredCast
         val prompt = prepareOptionalCosts(plan) ?: return false
-        if (!deferredCast.publishOptional(receipt, prompt.request, prompt.ctoIds, preserveHybridStash)) return false
+        if (!deferredCast.publishOptional(receipt, prompt, preserveHybridStash)) return false
         deliverOptionalPrompt()
         return true
     }
 
-    private fun prepareOptionalCosts(plan: leyline.bridge.handoff.DeferredCastCostPlan): OptionalCostPrompt? {
+    private fun prepareOptionalCosts(plan: leyline.bridge.handoff.DeferredCastCostPlan): CastingTimeOptionsReq? {
         val optional = plan.optional ?: return null
 
         log.info(
@@ -193,15 +186,13 @@ internal class DeferredCastCostInteractionHandler(
             plan.grpId,
             optional.entries.size,
         )
-        val (ctoReq, costCtoIds) =
-            CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
-                instanceId = plan.instanceId,
-                optionalCosts = optional.entries,
-                playerIdToPrompt = counters.seatId.value,
-                baseManaCost = optional.baseManaCost,
-                settings = ctx.bridge.engineSettings,
-            )
-        return OptionalCostPrompt(ctoReq, costCtoIds)
+        return CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
+            instanceId = plan.instanceId,
+            optionalCosts = optional.entries,
+            playerIdToPrompt = counters.seatId.value,
+            baseManaCost = optional.baseManaCost,
+            settings = ctx.bridge.engineSettings,
+        )
     }
 
     private fun deliverOptionalPrompt() {
@@ -216,7 +207,7 @@ internal class DeferredCastCostInteractionHandler(
     fun checkAlternateAdditionalCostChoice(actionClaim: MatchActionWindowRuntime.ActionClaim): Boolean {
         val plan = actionClaim.deferredCostPlan ?: return false
         val alternate = plan.alternate ?: return false
-        val (ctoReq, ctoIds) =
+        val ctoReq =
             CastingTimeOptionsBuilder.buildChooseOrCostCastingTimeOptionsReq(
                 instanceId = plan.instanceId,
                 grpId = plan.grpId,
@@ -227,7 +218,6 @@ internal class DeferredCastCostInteractionHandler(
         ctx.bridge.cutCoordinator.deferredCast.publishAlternate(
             claim = actionClaim,
             request = ctoReq,
-            ctoIds = ctoIds,
         )
 
         sink.sendPriorityState(ctx.bridge)
