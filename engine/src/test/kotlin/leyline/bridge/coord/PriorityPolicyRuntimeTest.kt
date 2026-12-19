@@ -9,6 +9,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.AutoPassReason
+import leyline.game.mapping.StopTypeMapping
 import leyline.testkit.settingsMessage
 import leyline.testkit.stop
 import wotc.mtgo.gre.external.messaging.Messages.*
@@ -32,29 +33,96 @@ class PriorityPolicyRuntimeTest :
             }
         }
 
-        test("ordinary priority requires an executable action on either turn") {
+        test("ordinary priority requires an executable action at a set stop on either turn") {
             assertSoftly {
                 val policy = runtime()
-                for (own in listOf(true, false)) {
-                    for (phase in listOf(PhaseType.MAIN1, PhaseType.MAIN2, PhaseType.COMBAT_DECLARE_BLOCKERS)) {
-                        policy.visible(observation(own = own, phase = phase)).shouldBeFalse()
-                        policy.visible(observation(own = own, phase = phase, meaningful = true)).shouldBeTrue()
-                    }
+                for ((own, phase) in listOf(
+                    true to PhaseType.MAIN1,
+                    true to PhaseType.MAIN2,
+                    true to PhaseType.COMBAT_DECLARE_BLOCKERS,
+                    false to PhaseType.COMBAT_DECLARE_BLOCKERS,
+                    false to PhaseType.END_OF_TURN,
+                )) {
+                    policy.visible(observation(own = own, phase = phase)).shouldBeFalse()
+                    policy.visible(observation(own = own, phase = phase, meaningful = true)).shouldBeTrue()
                 }
                 policy.classifyPriorityWindow(observation()) shouldBe PriorityWindowDecision.Skip(AutoPassReason.SmartPhaseSkip)
             }
         }
 
-        test("opponent upkeep remains eligible while own upkeep is a phase preference") {
+        test("default stops decide which empty-stack steps pause on each turn") {
+            // protocol: Priority.opponent-turn-cleared-stop
+            val ownPauses =
+                setOf(
+                    PhaseType.MAIN1,
+                    PhaseType.COMBAT_BEGIN,
+                    PhaseType.COMBAT_DECLARE_ATTACKERS,
+                    PhaseType.COMBAT_DECLARE_BLOCKERS,
+                    PhaseType.COMBAT_FIRST_STRIKE_DAMAGE,
+                    PhaseType.MAIN2,
+                )
+            val opponentPauses =
+                setOf(
+                    PhaseType.COMBAT_BEGIN,
+                    PhaseType.COMBAT_DECLARE_ATTACKERS,
+                    PhaseType.COMBAT_DECLARE_BLOCKERS,
+                    PhaseType.COMBAT_FIRST_STRIKE_DAMAGE,
+                    PhaseType.END_OF_TURN,
+                )
             assertSoftly {
                 val policy = runtime()
-                policy.visible(observation(own = false, phase = PhaseType.UPKEEP, meaningful = true)).shouldBeTrue()
+                for (phase in stopPhases) {
+                    policy.visible(observation(own = true, phase = phase, meaningful = true)) shouldBe (phase in ownPauses)
+                    policy.visible(observation(own = false, phase = phase, meaningful = true)) shouldBe (phase in opponentPauses)
+                    policy.visible(observation(own = true, phase = phase)).shouldBeFalse()
+                    policy.visible(observation(own = false, phase = phase)).shouldBeFalse()
+                }
+            }
+        }
+
+        test("opponent-turn stops set and cleared decide opponent-turn windows only") {
+            // protocol: Priority.opponent-turn-cleared-stop
+            assertSoftly {
+                val policy = runtime()
+                val cleared = listOf(StopType.EndStep_ad1f, StopType.DeclareBlockersStep)
+                val set = listOf(StopType.UpkeepStep, StopType.DrawStep, StopType.PrecombatMainPhase, StopType.CombatDamageStep)
+                policy.submit(
+                    settingsMessage {
+                        cleared.forEach { addStops(stop(it, SettingScope.Opponents, SettingStatus.Clear_a3fe)) }
+                        set.forEach { addStops(stop(it, SettingScope.Opponents, SettingStatus.Set)) }
+                    },
+                )
+                for (turn in 2..3) {
+                    for (type in set) {
+                        val phase = StopTypeMapping.toPhaseType(type)!!
+                        policy.visible(observation(turn = turn, own = false, phase = phase, meaningful = true)).shouldBeTrue()
+                        policy.visible(observation(turn = turn, own = true, phase = phase, meaningful = true)) shouldBe
+                            (phase == PhaseType.MAIN1)
+                    }
+                    for (type in cleared) {
+                        val phase = StopTypeMapping.toPhaseType(type)!!
+                        policy.visible(observation(turn = turn, own = false, phase = phase, meaningful = true)).shouldBeFalse()
+                        policy.visible(observation(turn = turn, own = true, phase = phase, meaningful = true)) shouldBe
+                            (phase == PhaseType.COMBAT_DECLARE_BLOCKERS)
+                    }
+                }
+                val opponentSpell = listOf(PriorityStackObject(7, 2))
+                policy
+                    .visible(
+                        observation(own = false, phase = PhaseType.END_OF_TURN, meaningful = true, stack = opponentSpell),
+                    ).shouldBeTrue()
+            }
+        }
+
+        test("own upkeep pauses only once its stop is set") {
+            assertSoftly {
+                val policy = runtime()
                 policy.visible(observation(phase = PhaseType.UPKEEP, meaningful = true)).shouldBeFalse()
                 policy.submit(settingsMessage { addStops(stop(StopType.UpkeepStep, SettingScope.Team_ac6e, SettingStatus.Set)) })
                 policy.visible(observation(phase = PhaseType.UPKEEP, meaningful = true)).shouldBeTrue()
                 policy.visible(observation(phase = PhaseType.UPKEEP)).shouldBeFalse()
                 policy.classifyPriorityWindow(observation(own = false, phase = PhaseType.UPKEEP, meaningful = true)) shouldBe
-                    PriorityWindowDecision.Present(PriorityWindowMode.Visible, autoResolve = false)
+                    PriorityWindowDecision.Skip(AutoPassReason.SmartPhaseSkip)
             }
         }
 
@@ -169,7 +237,7 @@ class PriorityPolicyRuntimeTest :
                 policy.visible(observation(turn = 2, meaningful = true)).shouldBeTrue()
                 policy.submit(settingsMessage { autoPassOption = AutoPassOption.UnlessOpponentAction }, turnNumber = 2)
                 policy.visible(observation(turn = 2, meaningful = true)).shouldBeFalse()
-                policy.visible(observation(turn = 3, own = false, meaningful = true)).shouldBeTrue()
+                policy.visible(observation(turn = 3, own = false, phase = PhaseType.END_OF_TURN, meaningful = true)).shouldBeTrue()
                 policy.takeChangedSettings()!!.autoPassOption shouldBe AutoPassOption.ResolveMyStackEffects
                 policy.takeChangedSettings() shouldBe null
             }
@@ -316,3 +384,18 @@ private fun observation(
     playerId = 1,
     stack = stack,
 )
+
+private val stopPhases =
+    listOf(
+        PhaseType.UPKEEP,
+        PhaseType.DRAW,
+        PhaseType.MAIN1,
+        PhaseType.COMBAT_BEGIN,
+        PhaseType.COMBAT_DECLARE_ATTACKERS,
+        PhaseType.COMBAT_DECLARE_BLOCKERS,
+        PhaseType.COMBAT_FIRST_STRIKE_DAMAGE,
+        PhaseType.COMBAT_DAMAGE,
+        PhaseType.COMBAT_END,
+        PhaseType.MAIN2,
+        PhaseType.END_OF_TURN,
+    )
