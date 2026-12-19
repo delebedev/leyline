@@ -16,6 +16,15 @@ class RuntimeCombatWindowTest :
     FunSpec({
         tags(UnitTag)
 
+        test("echo membership follows the offered rows even when another attacker can be blocked") {
+            val window = handles(attackOptions = mapOf(101 to setOf(0, 7)))
+            assertSoftly {
+                window.legalAttackerInstanceIds() shouldBe setOf(101)
+                window.legalBlockerInstanceIds() shouldBe setOf(201)
+                window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to 102))) shouldBe mapOf(201 to 102)
+            }
+        }
+
         test("attacker and blocker selections update iteratively behind the runtime interface") {
             val handles = handles()
 
@@ -108,10 +117,10 @@ class RuntimeCombatWindowTest :
         }
     }) {
     companion object {
-        private fun handles() =
+        private fun handles(attackOptions: Map<Int, Set<Int>> = mapOf(101 to setOf(0, 7), 102 to setOf(0))) =
             RuntimeCombatWindow(
                 attackerByInstanceId = mapOf(101 to ForgeCardId(11), 102 to ForgeCardId(12)),
-                legalAlternativesByAttacker = mapOf(101 to setOf(0, 7), 102 to setOf(0)),
+                legalAlternativesByAttacker = attackOptions,
                 blockerByInstanceId = mapOf(201 to ForgeCardId(21)),
                 targetCardByInstanceId = mapOf(301 to ForgeCardId(31)),
                 playerBySeatId = mapOf(1 to ForgePlayerId(100), 2 to ForgePlayerId(200)),

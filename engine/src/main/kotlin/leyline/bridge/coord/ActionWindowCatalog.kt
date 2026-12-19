@@ -26,8 +26,6 @@ internal data class RuntimeActionWindow(
     val actions: ActionsAvailableReq = ActionsAvailableReq.getDefaultInstance(),
     val presentationActions: ActionsAvailableReq = ActionsAvailableReq.getDefaultInstance(),
     val publishedBatch: List<GREToClientMessage> = emptyList(),
-    val legalAttackerIds: List<Int> = emptyList(),
-    val legalBlockerCount: Int = 0,
     val selections: MutableMap<Long, RuntimeActionSelection> = mutableMapOf(),
     val deferredCostPlans: Map<Long, DeferredCastCostPlan> = emptyMap(),
     val deferredChildSelections: Map<Long, RuntimeActionSelection> = emptyMap(),
@@ -85,14 +83,6 @@ internal fun createRuntimeActionWindow(
         tokenizedOffers
             .groupBy({ ActionResponseKey.from(it.second.action) }, { it })
     val deferred = tokenizedOffers.mapNotNull { (token, offer) -> materializeDeferredCost(token, offer)?.let { token to it } }.toMap()
-    val attackerIds =
-        messages
-            .firstOrNull { it.hasDeclareAttackersReq() }
-            ?.declareAttackersReq
-            ?.attackersList
-            ?.map { it.attackerInstanceId }
-            .orEmpty()
-    val blockerCount = messages.firstOrNull { it.hasDeclareBlockersReq() }?.declareBlockersReq?.blockersCount ?: 0
     val actions =
         messages.firstOrNull { it.hasActionsAvailableReq() }?.actionsAvailableReq
             ?: ActionsAvailableReq.getDefaultInstance()
@@ -104,8 +94,6 @@ internal fun createRuntimeActionWindow(
         actions,
         prepared.presentationActions,
         messages,
-        attackerIds,
-        blockerCount,
         deferredCostPlans = deferred.mapValues { it.value.plan },
         deferredChildSelections = deferred.values.flatMap { it.childSelections.entries }.associate { it.toPair() },
         status = ActionWindowStatus.Publishing,

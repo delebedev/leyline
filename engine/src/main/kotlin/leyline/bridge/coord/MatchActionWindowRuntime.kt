@@ -184,15 +184,6 @@ internal class MatchActionWindowRuntime(
         }
     }
 
-    fun legalAttackerIds(actionId: String): List<Int> = synchronized(owner.feedLock) { actionWindows[actionId]?.legalAttackerIds.orEmpty() }
-
-    fun hasLegalAttackers(actionId: String): Boolean =
-        synchronized(owner.feedLock) {
-            actionWindows[actionId]?.combat?.hasLegalAttackers() == true
-        }
-
-    fun legalBlockerCount(actionId: String): Int = synchronized(owner.feedLock) { actionWindows[actionId]?.legalBlockerCount ?: 0 }
-
     fun complete(
         claim: ActionClaim,
         childToken: Long? = null,
@@ -321,7 +312,7 @@ internal class MatchActionWindowRuntime(
                             game,
                             planner,
                             combat.selectedAttackerInstanceIds(),
-                            window.legalAttackerIds,
+                            combat.legalAttackerInstanceIds(),
                             combat.selectedAttackAlternatives(),
                             combat.selectedDamageRecipients(),
                             window.presentationActions,

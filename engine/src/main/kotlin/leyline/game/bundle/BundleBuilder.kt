@@ -1300,7 +1300,7 @@ class BundleBuilder(
         game: Game,
         counter: LogicalSequencePlanner,
         selectedAttackerIds: List<Int>,
-        allLegalAttackerIds: List<Int>,
+        allLegalAttackerIds: Collection<Int>,
         selectedAttackAlternatives: Map<Int, Int> = emptyMap(),
         selectedDamageRecipients: Map<Int, DamageRecipient> = emptyMap(),
         presentationActions: ActionsAvailableReq,

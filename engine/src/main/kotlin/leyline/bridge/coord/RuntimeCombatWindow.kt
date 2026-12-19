@@ -29,8 +29,6 @@ internal class RuntimeCombatWindow(
     private val attackers = linkedMapOf<Int, RuntimeAttackerSelection>()
     private val blockers = linkedMapOf<Int, Int>()
 
-    fun hasLegalAttackers(): Boolean = attackerByInstanceId.isNotEmpty()
-
     fun replaceAttackers(next: Map<Int, RuntimeAttackerSelection>) {
         attackers.clear()
         attackers.putAll(next)
@@ -47,7 +45,10 @@ internal class RuntimeCombatWindow(
 
     fun selectedDamageRecipients(): Map<Int, DamageRecipient> = attackers.mapValues { it.value.damageRecipient }
 
-    fun legalBlockerInstanceIds(): List<Int> = blockerByInstanceId.keys.toList()
+    /** Echo each offered creature once, even when it has several ways to attack. */
+    fun legalAttackerInstanceIds(): Set<Int> = legalAlternativesByAttacker.keys
+
+    fun legalBlockerInstanceIds(): Set<Int> = blockerByInstanceId.keys
 
     fun selectedBlockAssignments(): Map<Int, Int> = blockers.toMap()
 
@@ -185,21 +186,20 @@ internal class RuntimeCombatWindow(
             val blockersReq = messages.firstOrNull { it.hasDeclareBlockersReq() }?.declareBlockersReq
             if (attackersReq == null && blockersReq == null) return null
 
-            val attackerIds =
-                (
-                    attackersReq?.attackersList?.map { it.attackerInstanceId }.orEmpty() +
-                        blockersReq?.blockersList?.flatMap { it.attackerInstanceIdsList }.orEmpty() +
-                        game.phaseHandler.combat
-                            ?.attackers
-                            ?.map { owner.bridge.instanceId(it) }
-                            .orEmpty()
-                ).distinct()
             val legalAlternatives =
                 attackersReq
                     ?.attackersList
                     ?.groupBy { it.attackerInstanceId }
                     ?.mapValues { (_, options) -> options.map { it.alternativeGrpId }.toSet() }
                     .orEmpty()
+            // Block declarations can reference attackers that have no attack choice in this request.
+            val attackerIds =
+                legalAlternatives.keys +
+                    blockersReq?.blockersList.orEmpty().flatMap { it.attackerInstanceIdsList } +
+                    game.phaseHandler.combat
+                        ?.attackers
+                        .orEmpty()
+                        .map { owner.bridge.instanceId(it) }
             val blockerIds =
                 blockersReq
                     ?.blockersList
@@ -214,15 +214,8 @@ internal class RuntimeCombatWindow(
                     ?.map { it.planeswalkerInstanceId }
                     .orEmpty()
                     .distinct()
-            val blockTargetIds =
-                blockersReq
-                    ?.blockersList
-                    ?.flatMap { it.attackerInstanceIdsList }
-                    .orEmpty()
-                    .distinct()
             val cardByInstanceId =
-                (attackerIds + blockerIds + targetIds + blockTargetIds)
-                    .distinct()
+                (attackerIds + blockerIds + targetIds)
                     .associateWith { instanceId ->
                         owner.bridge.getForgeCardId(InstanceId(instanceId))
                             ?: error("Combat window references unknown instanceId=$instanceId")
