@@ -19,11 +19,16 @@ import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
+import leyline.testkit.settingsMessage
+import leyline.testkit.stop
 import leyline.tooling.artifact.SyntheticArtifactWriter
 import leyline.tooling.headless.HeadlessResponseMode
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
+import wotc.mtgo.gre.external.messaging.Messages.SettingScope
+import wotc.mtgo.gre.external.messaging.Messages.SettingStatus
 import wotc.mtgo.gre.external.messaging.Messages.Step
+import wotc.mtgo.gre.external.messaging.Messages.StopType
 import java.nio.file.Files
 
 /**
@@ -96,7 +101,10 @@ class SimClientE2ETest :
                     responseMode = HeadlessResponseMode.PolicyVisible,
                 )
             try {
-                harness.connectAndKeep()
+                // The first upkeep is the opponent's, whose stop is off by default.
+                harness.connectAndKeep(
+                    prioritySettings = settingsMessage { addStops(stop(StopType.UpkeepStep, SettingScope.Opponents, SettingStatus.Set)) },
+                )
                 harness.phase() shouldBe "UPKEEP"
                 harness.pendingPrompt()?.hasActionsAvailableReq() shouldBe true
                 harness.passPriority()
