@@ -29,10 +29,12 @@ turn, regardless of ordinary phase preferences. Normal play passes priority
 on one's own stack objects. Full control, a bounded action hold or an explicit
 stop allows responding to one's own spell or triggered ability.
 
-On an empty stack, own-turn baseline preferences enable main phases,
-beginning combat, declarations and first-strike damage. Opponent-turn
-meaningful responses remain eligible, including upkeep cycling. Baseline
-preferences never force an empty decision. A disabled own upkeep or draw
+On an empty stack, a meaningful action pauses only at a step whose persistent
+stop is set for the turn being played: `Team` stops on the seat's own turn
+(defaults: main phases, beginning of combat, declarations, first-strike
+damage) and `Opponents` stops on an opponent's turn (defaults: beginning of
+combat, declarations, first-strike damage, end step). Baseline preferences
+never force an empty decision. A disabled own upkeep or draw
 window can be requested with an explicit stop or full control.
 
 Combat declarations, targets, modes, payment, ordering and other required

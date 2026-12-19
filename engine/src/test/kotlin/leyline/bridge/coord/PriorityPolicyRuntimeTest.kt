@@ -33,21 +33,8 @@ class PriorityPolicyRuntimeTest :
             }
         }
 
-        test("ordinary priority requires an executable action at a set stop on either turn") {
-            assertSoftly {
-                val policy = runtime()
-                for ((own, phase) in listOf(
-                    true to PhaseType.MAIN1,
-                    true to PhaseType.MAIN2,
-                    true to PhaseType.COMBAT_DECLARE_BLOCKERS,
-                    false to PhaseType.COMBAT_DECLARE_BLOCKERS,
-                    false to PhaseType.END_OF_TURN,
-                )) {
-                    policy.visible(observation(own = own, phase = phase)).shouldBeFalse()
-                    policy.visible(observation(own = own, phase = phase, meaningful = true)).shouldBeTrue()
-                }
-                policy.classifyPriorityWindow(observation()) shouldBe PriorityWindowDecision.Skip(AutoPassReason.SmartPhaseSkip)
-            }
+        test("an empty window without an executable action is skipped") {
+            runtime().classifyPriorityWindow(observation()) shouldBe PriorityWindowDecision.Skip(AutoPassReason.SmartPhaseSkip)
         }
 
         test("default stops decide which empty-stack steps pause on each turn") {

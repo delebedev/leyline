@@ -215,4 +215,41 @@ class PrioritySynchronizationFlowTest :
                 messagesSince(before).count { it.hasDeclareAttackersReq() } shouldBe 1
             }
         }
+
+        session(
+            "default stops offer an opponent-turn action only at the opponent's combat steps and end step",
+            puzzle =
+                """
+                ActivePlayer=AI
+                ActivePhase=Upkeep
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Mountain;Mountain;Mountain
+                humanhand=Shock
+                humanlibrary=Mountain;Mountain;Mountain
+                aibattlefield=Grizzly Bears;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            turns = 3,
+        ) {
+            assertSoftly {
+                // protocol: Priority.opponent-turn-cleared-stop
+                val opponentTurn = turn()
+                val offered = mutableListOf<PhaseType>()
+                while (turn() == opponentTurn) {
+                    val before = messageSnapshot()
+                    if (game().stack.isEmpty) offered += game().phaseHandler.phase
+                    passPriority()
+                    messagesSince(before).count { it.hasActionsAvailableReq() } shouldBeLessThan 2
+                }
+                offered.toSet() shouldBe
+                    setOf(
+                        PhaseType.COMBAT_BEGIN,
+                        PhaseType.COMBAT_DECLARE_ATTACKERS,
+                        PhaseType.COMBAT_DECLARE_BLOCKERS,
+                        PhaseType.END_OF_TURN,
+                    )
+            }
+        }
     })
