@@ -17,7 +17,6 @@ import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.buildMdfcBackLandAbility
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
-import leyline.bridge.handoff.DisambiguatedActionCatalog
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.disambiguateActionCatalog
@@ -81,8 +80,9 @@ object ActionMapper {
         val accounting: OfferAccounting.Result? = null,
     )
 
-    private class BuiltProjection(
-        val projection: ActionProjection,
+    private class CollectedActions(
+        val offers: List<ActionOffer>,
+        val inactiveActions: List<Action>,
         val candidates: PriorityActionCandidates?,
         val accounting: OfferAccounting,
     )
@@ -152,7 +152,7 @@ object ActionMapper {
             val cardSnap = snap.objects[fid] ?: continue
             if (!cardSnap.isLand) continue
             val instanceId = bridge.getOrAllocInstanceId(fid).value
-            emitPlayLandAction(builder, instanceId, cardSnap.grpId, canPlay = false)
+            builder.addInactiveActions(buildPlayLandAction(instanceId, cardSnap.grpId, canPlay = false))
         }
 
         // Hand cards: non-land spells (Cast before Activate_add3 — client uses
@@ -194,8 +194,10 @@ object ActionMapper {
                 instanceId = bridge.getOrAllocInstanceId(fid).value,
                 parentGrpId = cardSnap.grpId,
                 cardRepository = bridge.cardRepository,
-                builder = builder,
                 checkLegality = false,
+                onInactive = { builder.addInactiveActions(it) },
+                onCast = { action, _, _ -> builder.addActions(action) },
+                onLand = { builder.addActions(it) },
             )
         }
 
@@ -246,58 +248,45 @@ object ActionMapper {
         accountCandidates: Boolean = bridge.engineSettings.dev.offerDiff,
     ): ActionProjection {
         val unsure = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SpellAbility, Boolean>())
-        val built =
+        val collected =
             ActionAvailability.observing({ sa, verdict -> if (verdict == Affordability.Unsure) unsure += sa }) {
-                val project = { buildProjection(seatId, snap, bridge, priorityCandidates, activationOccurrences) }
+                val project = { collectActions(seatId, snap, bridge, priorityCandidates, activationOccurrences) }
                 bridge.getGame()?.let { ActionAvailability.stableTapChecks(it, project) } ?: project()
             }
-        for (offer in built.projection.offers) {
+        for (offer in collected.offers) {
             val ability = offer.forgeAbility()
             if (ability != null && ability in unsure) bridge.affordabilityDiagnostics.recordOfferedWhileUnsure(ability)
         }
-        val catalog = disambiguateActionCatalog(built.projection.offers)
-        val projection = distinguishable(built.projection, catalog, bridge)
-        if (!accountCandidates) return projection
-        return projection.copy(accounting = built.accounting.result(built.candidates, projection.offers, catalog.dropped))
-    }
-
-    /**
-     * Drops each offer the client cannot tell apart from an earlier one, from both the offers and the actions, so
-     * the request, the embedded state actions and the executable offers stay equal. The ledger counts every drop.
-     */
-    private fun distinguishable(
-        projection: ActionProjection,
-        catalog: DisambiguatedActionCatalog,
-        bridge: GameBridge,
-    ): ActionProjection {
-        if (catalog.dropped.isEmpty()) return projection
-        bridge.abilityIdentities.ledger.recordIndistinguishableOffers(catalog.dropped)
-        val actions =
-            projection.actions
-                .toBuilder()
-                .clearActions()
-                .addAllActions(catalog.offers.map { it.action })
-                .build()
-        return ActionProjection(actions, catalog.offers)
+        // Only distinguishable offers can be selected. Publish their final actions in binding order.
+        val catalog = disambiguateActionCatalog(collected.offers)
+        if (catalog.dropped.isNotEmpty()) {
+            bridge.abilityIdentities.ledger.recordIndistinguishableOffers(catalog.dropped)
+        }
+        val request = ActionsAvailableReq.newBuilder()
+        for (offer in catalog.offers) request.addActions(offer.action)
+        request.addAllInactiveActions(collected.inactiveActions)
+        val accounting =
+            if (accountCandidates) collected.accounting.result(collected.candidates, catalog.offers, catalog.dropped) else null
+        return ActionProjection(request.build(), catalog.offers, accounting)
     }
 
     @Suppress("LongMethod", "CyclomaticComplexMethod", "NoNameShadowing") // action families × zone-specific shapes.
-    private fun buildProjection(
+    private fun collectActions(
         receiverSeatId: Int,
         snap: GsmSnapshot,
         bridge: GameBridge,
         priorityCandidates: PriorityActionCandidates?,
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
-    ): BuiltProjection {
+    ): CollectedActions {
         // A controlling seat is offered the controlled player's actions with that player's resources (CR 723.5a).
         val seatId = snap.prioritySeatDecidedBy(SeatId(receiverSeatId)).value
-        val builder = ActionsAvailableReq.newBuilder()
+        val inactiveActions = mutableListOf<Action>()
         val offers = mutableListOf<ActionOffer>()
         val player = bridge.getPlayer(SeatId(seatId))
         val candidates = priorityCandidates ?: bridge.getGame()?.let { game -> player?.let { PriorityActionCandidates.query(game, it) } }
         val accounting = OfferAccounting(player)
 
-        fun bindOffer(
+        fun addOffer(
             action: Action,
             command: PlayerAction,
             stackAbilityGrpId: Int? = null,
@@ -311,17 +300,6 @@ object ActionMapper {
                     ?.let { candidates?.forCard(it)?.casts }
                     .orEmpty()
             offers += ActionOffer(action, command, stackAbilityGrpId, forgeAbilityId, spellGrpId, castCandidates.toList())
-        }
-
-        fun addOffer(
-            action: Action,
-            command: PlayerAction,
-            stackAbilityGrpId: Int? = null,
-            forgeAbilityId: Int? = null,
-            spellGrpId: Int? = null,
-        ) {
-            builder.addActions(action)
-            bindOffer(action, command, stackAbilityGrpId, forgeAbilityId, spellGrpId)
         }
 
         val handZoneId = ZoneIds.handOf(seatId)
@@ -393,7 +371,7 @@ object ActionMapper {
                         PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability),
                     )
                 }
-                builder.addAllInactiveActions(
+                inactiveActions.addAll(
                     ActivatedActionEmitter.buildInactiveActivateManaActions(
                         forgeCard,
                         instanceId,
@@ -409,7 +387,7 @@ object ActionMapper {
                 val forgeCard = bridge.findCard(fid) ?: continue
                 val player = bridge.getPlayer(SeatId(seatId)) ?: continue
                 ActivatedActionEmitter.emitPlayableNonManaActivatedAbilities(
-                    builder = builder,
+                    inactiveActions = inactiveActions,
                     card = forgeCard,
                     player = player,
                     instanceId = { instanceId },
@@ -423,7 +401,7 @@ object ActionMapper {
                     occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
                     onInactive = accounting::inactive,
                     onActive = { action, abilityIndex, ability, abilityGrpId ->
-                        bindOffer(
+                        addOffer(
                             action,
                             PlayerAction.ActivateAbility(fid, abilityIndex, ability = ability),
                             abilityGrpId.takeIf { it != 0 },
@@ -448,11 +426,11 @@ object ActionMapper {
                 forgeCard,
                 player,
                 instanceId,
-                builder,
+                inactiveActions,
                 castable = castable,
                 onInactive = accounting::inactive,
             ) { action, abilityIndex, ability ->
-                bindOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
+                addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
             }
         }
 
@@ -477,11 +455,11 @@ object ActionMapper {
                 cardData = cardData,
                 fallbackAlternativeGrpId = { sa -> turnFaceUpFallbackGrpId(sa, cardSnap.grpId, bridge.cardRepository) },
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
-                builder = builder,
+                inactiveActions = inactiveActions,
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                 accounting = accounting,
                 onActive = { action, abilityIndex, ability ->
-                    bindOffer(
+                    addOffer(
                         action,
                         PlayerAction.ActivateAbility(fid, abilityIndex, ability = ability),
                         forgeAbilityId = ability.id,
@@ -497,9 +475,8 @@ object ActionMapper {
             val grpId = card.grpId
             val landAbility = bridge.findCard(fid)?.let { candidates?.forCard(it)?.landAbility }
             val canPlayLand = landAbility != null && player?.canPlayLand(landAbility.hostCard, false, landAbility) == true
-            emitPlayLandAction(builder, instanceId, grpId, canPlayLand) { action ->
-                bindOffer(action, PlayerAction.PlayLand(fid))
-            }
+            val action = buildPlayLandAction(instanceId, grpId, canPlayLand)
+            if (canPlayLand) addOffer(action, PlayerAction.PlayLand(fid)) else inactiveActions.add(action)
             landAbility?.let { if (canPlayLand) accounting.active(it) else accounting.inactive(it) }
         }
         // Non-hand lands require Forge's explicit play permission.
@@ -510,13 +487,9 @@ object ActionMapper {
                 val forgeCard = bridge.findCard(fid) ?: continue
                 val landAbility = candidates?.forCard(forgeCard)?.landAbility ?: continue
                 if (player?.canPlayLand(forgeCard, false, landAbility) != true) continue
-                emitPlayLandAction(
-                    builder,
-                    bridge.getOrAllocInstanceId(fid).value,
-                    card.grpId,
-                    canPlay = true,
-                    includeCardFields = false,
-                ) { action -> bindOffer(action, PlayerAction.PlayLand(fid)) }
+                val instanceId = bridge.getOrAllocInstanceId(fid).value
+                val action = buildPlayLandAction(instanceId, card.grpId, canPlay = true, includeCardFields = false)
+                addOffer(action, PlayerAction.PlayLand(fid))
                 accounting.active(landAbility)
             }
         }
@@ -534,11 +507,11 @@ object ActionMapper {
                     forgeCard,
                     player,
                     instanceId,
-                    builder,
+                    inactiveActions,
                     castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
                     onInactive = accounting::inactive,
                 ) { action, abilityIndex, ability ->
-                    bindOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
+                    addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
                 }
                 continue
             }
@@ -549,12 +522,12 @@ object ActionMapper {
                     forgeCard,
                     player,
                     instanceId,
-                    builder,
+                    inactiveActions,
                     castable,
                     bridge.cardRepository,
                     accounting,
                 ) { action, index, ability, faceGrpId ->
-                    bindOffer(
+                    addOffer(
                         action,
                         PlayerAction.CastSpell(fid, index, ability = ability),
                         spellGrpId = faceGrpId,
@@ -572,11 +545,11 @@ object ActionMapper {
                     instanceId,
                     cardSnap.grpId,
                     cardSnap,
-                    builder,
+                    inactiveActions,
                     castable,
                     accounting,
                 ) { action, index, ability ->
-                    bindOffer(
+                    addOffer(
                         action,
                         PlayerAction.CastSpell(fid, index, ability = ability),
                         spellGrpId = linkedFaceGrpId(snap.boundCards[fid], action.actionType),
@@ -597,13 +570,13 @@ object ActionMapper {
                     instanceId = instanceId,
                     grpId = cardSnap.grpId,
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                    builder = builder,
+                    inactiveActions = inactiveActions,
                     castable = castable,
                     primary = null,
                     choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
-                        bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
+                        addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
                 // Outside the card's own timing, such as an instant Adventure on the opponent's turn.
@@ -630,13 +603,13 @@ object ActionMapper {
                     instanceId = instanceId,
                     grpId = grpId,
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                    builder = builder,
+                    inactiveActions = inactiveActions,
                     castable = castable,
                     primary = sa,
                     choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
-                        bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
+                        addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
             }
@@ -650,7 +623,7 @@ object ActionMapper {
                         .setGrpId(grpId)
                         .setFacetId(instanceId)
                         .addAllManaCost(displayedManaCost)
-                emitInactiveCast(builder, inactiveBuilder.build(), sa, accounting)
+                emitInactiveCast(inactiveActions, inactiveBuilder.build(), sa, accounting)
                 if (!preferAltCostFirst) {
                     addHandAltCostCastActions(
                         bridge = bridge,
@@ -659,13 +632,13 @@ object ActionMapper {
                         instanceId = instanceId,
                         grpId = grpId,
                         altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                        builder = builder,
+                        inactiveActions = inactiveActions,
                         castable = castable,
                         primary = sa,
                         choices = choices,
                         accounting = accounting,
                         onActive = { action, index, ability ->
-                            bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
+                            addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                         },
                     )
                 }
@@ -693,13 +666,13 @@ object ActionMapper {
                     instanceId = instanceId,
                     grpId = grpId,
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                    builder = builder,
+                    inactiveActions = inactiveActions,
                     castable = castable,
                     primary = sa,
                     choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
-                        bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
+                        addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
             }
@@ -719,15 +692,15 @@ object ActionMapper {
                 instanceId = instanceId,
                 parentGrpId = cardSnap.grpId,
                 cardRepository = bridge.cardRepository,
-                builder = builder,
                 checkLegality = true,
+                onInactive = inactiveActions::add,
                 castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
                 mdfcLandAbility = candidates?.forCard(forgeCard)?.mdfcLandAbility,
                 accounting = accounting,
                 onCast = { action, index, ability ->
-                    bindOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
+                    addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                 },
-                onLand = { action -> bindOffer(action, PlayerAction.PlayLand(fid)) },
+                onLand = { action -> addOffer(action, PlayerAction.PlayLand(fid)) },
             )
         }
 
@@ -754,7 +727,7 @@ object ActionMapper {
                 addOffer(manaAction.action, PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability))
             }
             ActivatedActionEmitter.emitPlayableNonManaActivatedAbilities(
-                builder = builder,
+                inactiveActions = inactiveActions,
                 card = forgeCard,
                 player = player,
                 instanceId = { bridge.getOrAllocInstanceId(fid).value },
@@ -767,7 +740,7 @@ object ActionMapper {
                 occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
                 onInactive = accounting::inactive,
                 onActive = { action, abilityIndex, ability, abilityGrpId ->
-                    bindOffer(
+                    addOffer(
                         action,
                         PlayerAction.ActivateAbility(fid, abilityIndex, ability = ability),
                         abilityGrpId.takeIf { it != 0 },
@@ -778,21 +751,21 @@ object ActionMapper {
         }
 
         // --- Zone casts (graveyard, exile, command) ---
-        addZoneCastActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
+        addZoneCastActionsFromSnap(seatId, snap, inactiveActions, bridge, candidates, accounting, ::addOffer)
 
         // --- Zone mana abilities (graveyard, exile, command, library) ---
-        addZoneManaActionsFromSnap(seatId, snap, builder, bridge, candidates, accounting, ::addOffer)
+        addZoneManaActionsFromSnap(seatId, snap, inactiveActions, bridge, candidates, accounting, ::addOffer)
 
         // --- Zone activated abilities (Unearth from a graveyard, a suspended card's ability in exile) ---
         addZoneActivatedActionsFromSnap(
             seatId,
             snap,
-            builder,
+            inactiveActions,
             bridge,
             candidates,
             activationOccurrences,
             accounting,
-            ::bindOffer,
+            ::addOffer,
         ) { player, sa, cost -> autoTapForCost(player, sa, cost) }
 
         val companion = snap.seats.firstOrNull { it.seatId.value == seatId }?.companion
@@ -832,7 +805,7 @@ object ActionMapper {
                             ability.id,
                         )
                     } else {
-                        builder.addInactiveActions(action)
+                        inactiveActions.add(action.build())
                         accounting.inactive(ability)
                     }
                 }
@@ -842,25 +815,21 @@ object ActionMapper {
         addOffer(Action.newBuilder().setActionType(ActionType.Pass).build(), PlayerAction.PassPriority)
         addOffer(Action.newBuilder().setActionType(ActionType.FloatMana).build(), PlayerAction.PassPriority)
 
-        val manaCount = builder.actionsList.count { it.actionType == ActionType.ActivateMana }
-        val landCount = builder.actionsList.count { it.actionType == ActionType.Play_add3 }
-        val castCount = builder.actionsList.count { it.actionType == ActionType.Cast }
-        val activateCount = builder.actionsList.count { it.actionType == ActionType.Activate_add3 }
-        val inactiveCount = builder.inactiveActionsCount
-        log.trace(
-            "buildFromSnapshot: seat={} mana={} activate={} lands={} casts={} inactive={} total={}",
-            seatId,
-            manaCount,
-            activateCount,
-            landCount,
-            castCount,
-            inactiveCount,
-            builder.actionsCount,
-        )
+        if (log.isTraceEnabled) {
+            log.trace(
+                "buildFromSnapshot: seat={} mana={} activate={} lands={} casts={} inactive={} total={}",
+                seatId,
+                offers.count { it.action.actionType == ActionType.ActivateMana },
+                offers.count { it.action.actionType == ActionType.Activate_add3 },
+                offers.count { it.action.actionType == ActionType.Play_add3 },
+                offers.count { it.action.actionType == ActionType.Cast },
+                inactiveActions.size,
+                offers.size,
+            )
+        }
 
-        check(builder.actionsCount == offers.size) { "Every active priority action must have an executable offer" }
-        if (player != null) attachCastAutoTapSolutions(builder, offers, player, ::autoTapForCost)
-        return BuiltProjection(ActionProjection(builder.build(), offers), candidates, accounting)
+        if (player != null) attachCastAutoTapSolutions(offers, player, ::autoTapForCost)
+        return CollectedActions(offers, inactiveActions, candidates, accounting)
     }
 
     /**
@@ -933,7 +902,7 @@ object ActionMapper {
     private fun addZoneCastActionsFromSnap(
         seatId: Int,
         snap: GsmSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         bridge: GameBridge,
         candidates: PriorityActionCandidates?,
         accounting: OfferAccounting,
@@ -954,7 +923,7 @@ object ActionMapper {
                     if (sa.isAdventure) {
                         if (!adventuresDone) {
                             adventuresDone = true
-                            addZoneAdventureOptions(fid, castable, snap, builder, bridge, player, accounting, addOffer)
+                            addZoneAdventureOptions(fid, castable, snap, inactiveActions, bridge, player, accounting, addOffer)
                         }
                         continue
                     }
@@ -968,7 +937,7 @@ object ActionMapper {
                                     abilityIndex,
                                     executable,
                                     snap,
-                                    builder,
+                                    inactiveActions,
                                     bridge,
                                     player,
                                     accounting,
@@ -1002,7 +971,7 @@ object ActionMapper {
                             null,
                         )
                     } else {
-                        emitInactiveCast(builder, actionBuilder.build(), sa, accounting)
+                        emitInactiveCast(inactiveActions, actionBuilder.build(), sa, accounting)
                     }
                 }
             }
@@ -1024,7 +993,7 @@ object ActionMapper {
         abilityIndex: Int,
         executable: Boolean,
         snap: GsmSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         bridge: GameBridge,
         player: Player,
         accounting: OfferAccounting,
@@ -1036,7 +1005,7 @@ object ActionMapper {
         when {
             executable -> addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = sa), null, null, null)
             canPlay(sa) -> {
-                builder.addInactiveActions(action)
+                inactiveActions.add(action)
                 accounting.inactive(sa)
             }
             else -> return false
@@ -1054,7 +1023,7 @@ object ActionMapper {
         fid: ForgeCardId,
         castable: List<SpellAbility>,
         snap: GsmSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactive: MutableList<Action>,
         bridge: GameBridge,
         player: Player,
         accounting: OfferAccounting,
@@ -1071,7 +1040,7 @@ object ActionMapper {
             val emitted = kept
             if (emitted != null) {
                 accountSameAction(accounting, emitted, sa)
-            } else if (addZoneAdventureCast(fid, sa, abilityIndex, executable, snap, builder, bridge, player, accounting, addOffer)) {
+            } else if (addZoneAdventureCast(fid, sa, abilityIndex, executable, snap, inactive, bridge, player, accounting, addOffer)) {
                 kept = sa
             }
         }
@@ -1092,7 +1061,7 @@ object ActionMapper {
         abilityIndex: Int,
         executable: Boolean,
         snap: GsmSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         bridge: GameBridge,
         player: Player,
         accounting: OfferAccounting,
@@ -1112,7 +1081,7 @@ object ActionMapper {
                     linkedFaceGrpId(snap.boundCards[fid], action.actionType),
                 )
             canPlay(sa) -> {
-                builder.addInactiveActions(action.toBuilder().clearShouldStop())
+                inactiveActions.add(action.toBuilder().clearShouldStop().build())
                 accounting.inactive(sa)
             }
             else -> return false
@@ -1137,12 +1106,12 @@ object ActionMapper {
     }
 
     private fun emitInactiveCast(
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         action: Action,
         ability: SpellAbility,
         accounting: OfferAccounting?,
     ) {
-        builder.addInactiveActions(action)
+        inactiveActions.add(action)
         accounting?.inactiveCast(ability, action)
     }
 
@@ -1229,10 +1198,9 @@ object ActionMapper {
      * Gives every active cast its `autoTapSolution`, whichever path emitted it: a plain, alternative-cost,
      * other-face, door or zone cast. The solution pays the cost of the ability the offer submits (an
      * alternative or face cost, not the printed one); a free cast and a cast Forge's plan cannot pay
-     * carry none. [offers] and the builder's actions are in the same order.
+     * carry none.
      */
     private fun attachCastAutoTapSolutions(
-        builder: ActionsAvailableReq.Builder,
         offers: MutableList<ActionOffer>,
         player: Player,
         autoTapForCost: (Player, SpellAbility, ManaCost) -> AutoTapSolution?,
@@ -1241,13 +1209,11 @@ object ActionMapper {
             val ability = (offer.command as? PlayerAction.CastSpell)?.ability ?: continue
             val cost = CastDisplayCost.of(ability, player)?.takeUnless { it.isNoCost } ?: continue
             val solution = autoTapForCost(player, ability, cost) ?: continue
-            check(builder.getActions(index) == offer.action) { "An active action is out of step with its offer" }
             val action =
                 offer.action
                     .toBuilder()
                     .setAutoTapSolution(solution)
                     .build()
-            builder.setActions(index, action)
             offers[index] = offer.copy(action = action)
         }
     }
@@ -1288,7 +1254,7 @@ object ActionMapper {
     private fun addZoneManaActionsFromSnap(
         seatId: Int,
         snap: GsmSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         bridge: GameBridge,
         candidates: PriorityActionCandidates?,
         accounting: OfferAccounting,
@@ -1325,7 +1291,7 @@ object ActionMapper {
                             null,
                         )
                     } else {
-                        builder.addInactiveActions(
+                        inactiveActions.add(
                             ActivatedActionEmitter.buildInactiveActivateManaAction(
                                 forgeCard,
                                 manaAction.ability,
@@ -1359,7 +1325,7 @@ object ActionMapper {
     private fun addZoneActivatedActionsFromSnap(
         seatId: Int,
         snap: GsmSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         bridge: GameBridge,
         candidates: PriorityActionCandidates?,
         activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
@@ -1375,7 +1341,7 @@ object ActionMapper {
             val activations = candidates?.forCard(forgeCard)?.activations.orEmpty()
             if (activations.isEmpty() || activations.any(CompanionAction::matches)) continue
             ActivatedActionEmitter.emitPlayableNonManaActivatedAbilities(
-                builder = builder,
+                inactiveActions = inactiveActions,
                 card = forgeCard,
                 player = player,
                 instanceId = { bridge.getOrAllocInstanceId(fid).value },
@@ -1399,14 +1365,12 @@ object ActionMapper {
         }
     }
 
-    private fun emitPlayLandAction(
-        builder: ActionsAvailableReq.Builder,
+    private fun buildPlayLandAction(
         instanceId: Int,
         grpId: Int,
         canPlay: Boolean,
         includeCardFields: Boolean = true,
-        onActive: (Action) -> Unit = {},
-    ) {
+    ): Action {
         val actionBuilder =
             Action
                 .newBuilder()
@@ -1415,13 +1379,8 @@ object ActionMapper {
         if (includeCardFields) {
             actionBuilder.setGrpId(grpId).setFacetId(instanceId)
         }
-        if (canPlay) {
-            val action = actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Play_add3)).build()
-            builder.addActions(action)
-            onActive(action)
-        } else {
-            builder.addInactiveActions(actionBuilder)
-        }
+        if (canPlay) actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Play_add3))
+        return actionBuilder.build()
     }
 
     /**
@@ -1528,13 +1487,13 @@ object ActionMapper {
         instanceId: Int,
         parentGrpId: Int,
         cardRepository: CardRepository?,
-        builder: ActionsAvailableReq.Builder,
         checkLegality: Boolean,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player, checkTiming = checkLegality),
         mdfcLandAbility: LandAbility? = buildMdfcBackLandAbility(card),
         accounting: OfferAccounting? = null,
-        onCast: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
-        onLand: (Action) -> Unit = {},
+        onInactive: (Action) -> Unit,
+        onCast: (Action, Int, SpellAbility) -> Unit,
+        onLand: (Action) -> Unit,
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
@@ -1543,12 +1502,11 @@ object ActionMapper {
             val action = buildMdfcSpellAction(backSpell, player, instanceId, parentGrpId, cardRepository)
             if (action != null) {
                 if (!checkLegality || canExecute(backSpell, player)) {
-                    builder.addActions(action)
                     val index = castable.indexOfFirst { it === backSpell }
                     check(!checkLegality || index >= 0) { "MDFC spell ability is absent from its candidate set" }
                     onCast(action, index.coerceAtLeast(0), backSpell)
                 } else if (canPlay(backSpell)) {
-                    builder.addInactiveActions(action)
+                    onInactive(action)
                     accounting?.inactive(backSpell)
                 }
             }
@@ -1565,12 +1523,10 @@ object ActionMapper {
                     .setInstanceId(instanceId)
                     .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.PlayMdfc))
             if (canPlay) {
-                val built = action.build()
-                builder.addActions(built)
-                onLand(built)
+                onLand(action.build())
                 accounting?.active(landAbility)
             } else if (checkLegality) {
-                builder.addInactiveActions(action)
+                onInactive(action.build())
                 accounting?.inactive(landAbility)
             }
         }
@@ -1669,20 +1625,19 @@ object ActionMapper {
         instanceId: Int,
         grpId: Int,
         cardSnap: leyline.game.snapshot.CardSnapshot,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player),
         accounting: OfferAccounting? = null,
-        onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
+        onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
         if (cardSnap.isAdventureCard) {
             val adventureSa = castable.firstOrNull { it.isAdventure && GrantedAlternativeCosts.resourceCostGrant(it) == null }
             val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = true) }
             if (advAction != null) {
-                builder.addActions(advAction)
                 onActive(advAction, castable.indexOfFirst { it === adventureSa }, adventureSa)
             } else {
                 buildInactiveAdventureAction(card, player, instanceId, grpId)?.let {
-                    builder.addInactiveActions(it)
+                    inactiveActions.add(it)
                     adventureSa?.let { sa -> accounting?.inactive(sa) }
                 }
             }
@@ -1691,11 +1646,10 @@ object ActionMapper {
             val omenSa = castable.firstOrNull { it.isOmen && GrantedAlternativeCosts.resourceCostGrant(it) == null }
             val omenAction = omenSa?.let { buildOmenAction(it, player, instanceId, checkLegality = true) }
             if (omenAction != null) {
-                builder.addActions(omenAction)
                 onActive(omenAction, castable.indexOfFirst { it === omenSa }, omenSa)
             } else {
                 buildInactiveOmenAction(card, player, instanceId)?.let {
-                    builder.addInactiveActions(it)
+                    inactiveActions.add(it)
                     omenSa?.let { sa -> accounting?.inactive(sa) }
                 }
             }
@@ -1751,10 +1705,10 @@ object ActionMapper {
         card: Card,
         player: Player,
         instanceId: Int,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         castable: List<SpellAbility>,
         onInactive: (SpellAbility) -> Unit = {},
-        onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
+        onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
         for (descriptor in RoomDoorCastDescriptors.all) {
             val abilityIndex =
@@ -1771,11 +1725,9 @@ object ActionMapper {
                     .setShouldStop(ShouldStopEvaluator.shouldStop(descriptor.actionType))
                     .addAllManaCost(CastDisplayCost.requirements(sa, player, null))
             if (canPay) {
-                val action = actionBuilder.build()
-                builder.addActions(action)
-                onActive(action, abilityIndex, sa)
+                onActive(actionBuilder.build(), abilityIndex, sa)
             } else {
-                builder.addInactiveActions(actionBuilder)
+                inactiveActions.add(actionBuilder.build())
                 onInactive(sa)
             }
         }
@@ -1799,10 +1751,10 @@ object ActionMapper {
         cardData: CardData?,
         fallbackAlternativeGrpId: (SpellAbility) -> Int,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
         accounting: OfferAccounting? = null,
-        onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
+        onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
         val registry by lazy { abilityRegistryLookup(card, cardData) }
         abilities.forEachIndexed { abilityIndex, turnFaceUpSa ->
@@ -1823,11 +1775,9 @@ object ActionMapper {
                     .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.SpecialTurnFaceUp_add3))
                     .addAllManaCost(CastDisplayCost.requirements(turnFaceUpSa, player, null, alternativeGrpId))
             if (canExecute(turnFaceUpSa, player)) {
-                val action = actionBuilder.build()
-                builder.addActions(action)
-                onActive(action, abilityIndex, turnFaceUpSa)
+                onActive(actionBuilder.build(), abilityIndex, turnFaceUpSa)
             } else {
-                builder.addInactiveActions(actionBuilder)
+                inactiveActions.add(actionBuilder.build())
                 accounting?.inactive(turnFaceUpSa)
             }
         }
@@ -1952,12 +1902,12 @@ object ActionMapper {
         instanceId: Int,
         grpId: Int,
         altCosts: List<AltCostBinding>,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player),
         primary: SpellAbility? = null,
         choices: AdditionalCostChoices = AdditionalCostChoices.of(card, castable, player),
         accounting: OfferAccounting? = null,
-        onActive: (Action, Int, SpellAbility) -> Unit = { _, _, _ -> },
+        onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
         val emitted = mutableMapOf<Pair<Int, List<ManaRequirement>>, SpellAbility>()
         val folded = choices.folded
@@ -2013,11 +1963,9 @@ object ActionMapper {
 
             payCost.forEach { actionBuilder.addManaCost(it.toBuilder().setAbilityGrpId(alternativeGrpId)) }
             if (canPay) {
-                val action = actionBuilder.build()
-                builder.addActions(action)
-                onActive(action, abilityIndex, sa)
+                onActive(actionBuilder.build(), abilityIndex, sa)
             } else {
-                emitInactiveCast(builder, actionBuilder.build(), sa, accounting)
+                emitInactiveCast(inactiveActions, actionBuilder.build(), sa, accounting)
             }
         }
     }

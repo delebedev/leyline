@@ -18,8 +18,8 @@ import leyline.game.state.AbilityIdentityLedger
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.lostPlays
+import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 
 /**
  * A hand cast no cast rail describes, such as bestow, prototype or More Than
@@ -43,7 +43,7 @@ class UnrailedAlternativeCastTest :
                 Row("Slicer, Hired Muscle", "Mountain", { it.alternativeCost?.name == "MTMtE" }),
             )
 
-        fun Board.handCasts(card: String): List<Pair<wotc.mtgo.gre.external.messaging.Messages.Action, SpellAbility>> {
+        fun Board.handCasts(card: String): List<Pair<Action, SpellAbility>> {
             val projection =
                 ActionMapper.buildProjectionFromSnapshot(
                     1,
@@ -73,7 +73,7 @@ class UnrailedAlternativeCastTest :
             val bestow = getAllCastableAbilities(naiad, board.human).single { it.alternativeCost?.name == "Bestow" }
             // Same ability and mana cost, plus a sacrifice the player cannot pay.
             val unpayable = bestow.copy().apply { setPayCosts(Cost("4 U Sac<1/Mountain>", false)) }
-            val builder = ActionsAvailableReq.newBuilder()
+            val inactive = mutableListOf<Action>()
             val active = mutableListOf<SpellAbility>()
             ActionMapper.addHandAltCostCastActions(
                 bridge = board.bridge,
@@ -82,14 +82,14 @@ class UnrailedAlternativeCastTest :
                 instanceId = 1,
                 grpId = 1,
                 altCosts = emptyList(),
-                builder = builder,
+                inactiveActions = inactive,
                 castable = listOf(unpayable, bestow),
                 primary = null,
                 onActive = { _, _, ability -> active += ability },
             )
             assertSoftly {
                 active.map { it === bestow } shouldBe listOf(true)
-                builder.inactiveActionsCount shouldBe 0
+                inactive.shouldBeEmpty()
             }
         }
 
