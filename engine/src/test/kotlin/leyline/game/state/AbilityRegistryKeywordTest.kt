@@ -34,7 +34,6 @@ import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardInjector
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 
 class AbilityRegistryKeywordTest :
     BoardTest({
@@ -256,22 +255,21 @@ class AbilityRegistryKeywordTest :
             val identities = abilities.map { AbilityRegistry.resolveActivated(card, it, { data }, { _, _ -> registry }) }
             identities.map { it.abilityGrpId } shouldBe listOf(9001, 9001)
             identities.map { it.uniqueAbilityId } shouldBe listOf(50, 51)
-            val emitted = ActionsAvailableReq.newBuilder()
             val offers =
                 identities.mapIndexed { index, identity ->
                     val ability = abilities[index]
-                    ActivatedActionEmitter.emitActivatedAbilityAction(
-                        emitted,
-                        instanceId = 100,
-                        grpId = data.grpId,
-                        abilityGrpId = identity.abilityGrpId,
-                        uniqueAbilityId = identity.uniqueAbilityId,
-                        abilityCost = ability.payCosts.totalMana,
-                        canPay = true,
-                        envelope = ActivatedActionEmitter.Envelope.PERMANENT_SOURCE,
-                    )
+                    val action =
+                        ActivatedActionEmitter.buildActivatedAbilityAction(
+                            instanceId = 100,
+                            grpId = data.grpId,
+                            abilityGrpId = identity.abilityGrpId,
+                            uniqueAbilityId = identity.uniqueAbilityId,
+                            abilityCost = ability.payCosts.totalMana,
+                            canPay = true,
+                            envelope = ActivatedActionEmitter.Envelope.PERMANENT_SOURCE,
+                        )
                     GameActionBridge.ActionOffer(
-                        emitted.getActions(index),
+                        action,
                         PlayerAction.ActivateAbility(ForgeCardId(card.id), index, ability = ability),
                         forgeAbilityId = ability.id,
                     )

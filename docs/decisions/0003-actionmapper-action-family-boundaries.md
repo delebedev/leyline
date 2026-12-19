@@ -141,7 +141,7 @@ It may own:
 
 - `buildActivateManaAction`.
 - `emitPlayableNonManaActivatedAbilities`.
-- `emitActivatedAbilityAction`.
+- `buildActivatedAbilityAction`.
 - Per-card activation emission for non-hand source zones if the context boundary is ready.
 - Ability id and unique ability id resolution helpers.
 - Produced-mana color collection if it did not move with the cost helper.

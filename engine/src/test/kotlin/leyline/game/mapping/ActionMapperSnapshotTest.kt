@@ -617,6 +617,7 @@ class ActionMapperSnapshotTest :
                     addCard("Tavern Swindler", human, ZoneType.Battlefield)
                     addCard("Llanowar Elves", human, ZoneType.Hand)
                     addCard("Island", human, ZoneType.Hand)
+                    addCard("Serra Angel", human, ZoneType.Hand)
                 }
 
             val projection =
@@ -626,12 +627,10 @@ class ActionMapperSnapshotTest :
                     board.bridge,
                 )
 
-            projection.offers.map { it.action } shouldBe projection.actions.actionsList
-            val cast =
-                projection.offers
-                    .single { it.action.actionType == ActionType.Cast }
-                    .command
-                    .shouldBeInstanceOf<PlayerAction.CastSpell>()
+            val hand = board.human.hand
+            val inactiveCast = projection.actions.inactiveActionsList.single { it.actionType == ActionType.Cast }
+            val castOffer = projection.offers.single { it.action.actionType == ActionType.Cast }
+            val cast = castOffer.command.shouldBeInstanceOf<PlayerAction.CastSpell>()
             val land =
                 projection.offers
                     .single { it.action.actionType == ActionType.Play_add3 }
@@ -649,16 +648,12 @@ class ActionMapperSnapshotTest :
                     .shouldBeInstanceOf<PlayerAction.ActivateMana>()
 
             assertSoftly {
+                projection.offers.map { it.action } shouldBe projection.actions.actionsList
+                inactiveCast.instanceId shouldBe hand.iid("Serra Angel")
+                castOffer.action.hasAutoTapSolution().shouldBeTrue()
                 cast.ability shouldNotBe null
                 cast.ability?.hostCard?.name shouldBe "Llanowar Elves"
-                land.cardId shouldBe
-                    ForgeCardId(
-                        board.human
-                            .getZone(ZoneType.Hand)
-                            .cards
-                            .single { it.name == "Island" }
-                            .id,
-                    )
+                land.cardId shouldBe ForgeCardId(hand.card("Island").id)
                 activate.ability shouldNotBe null
                 activate.ability?.hostCard?.name shouldBe "Tavern Swindler"
                 mana.ability shouldNotBe null

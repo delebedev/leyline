@@ -10,7 +10,6 @@ import leyline.bridge.OfferAccounting
 import leyline.game.data.CardRepository
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 
 /**
  * Hand casts of a split card: one `Cast` per half, carrying that half's grpId, and for a card with Fuse
@@ -22,7 +21,7 @@ internal object SplitCastActions {
         card: Card,
         player: Player,
         instanceId: Int,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         castable: List<SpellAbility>,
         cardRepository: CardRepository,
         accounting: OfferAccounting,
@@ -38,10 +37,10 @@ internal object SplitCastActions {
                 cardRepository.findLinkedFaces(parentGrpId).singleOrNull {
                     cardRepository.findNameByGrpId(it) == faceName
                 } ?: continue
-            emit(sa, abilityIndex, faceGrpId, player, instanceId, builder, accounting, onActive)
+            emit(sa, abilityIndex, faceGrpId, player, instanceId, inactiveActions, accounting, onActive)
         }
         val fusedIndex = castable.indexOfFirst { it.isKeyword(Keyword.FUSE) }
-        castable.getOrNull(fusedIndex)?.let { emit(it, fusedIndex, parentGrpId, player, instanceId, builder, accounting, onActive) }
+        castable.getOrNull(fusedIndex)?.let { emit(it, fusedIndex, parentGrpId, player, instanceId, inactiveActions, accounting, onActive) }
     }
 
     @Suppress("LongParameterList") // one offer's identity, its Forge ability and where it is published.
@@ -51,7 +50,7 @@ internal object SplitCastActions {
         grpId: Int,
         player: Player,
         instanceId: Int,
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         accounting: OfferAccounting,
         onActive: (Action, Int, SpellAbility, Int) -> Unit,
     ) {
@@ -67,10 +66,9 @@ internal object SplitCastActions {
                 .addAllManaCost(CastDisplayCost.requirements(sa, player, null))
                 .build()
         if (ActionAvailability.canExecute(sa, player)) {
-            builder.addActions(action)
             onActive(action, abilityIndex, sa, grpId)
         } else {
-            builder.addInactiveActions(action)
+            inactiveActions.add(action)
             accounting.inactiveCast(sa, action)
         }
     }

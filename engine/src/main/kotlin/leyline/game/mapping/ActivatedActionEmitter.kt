@@ -23,7 +23,6 @@ import leyline.game.snapshot.ActivatedAbilityOccurrence
 import leyline.game.state.AbilityRegistry
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaColorCount
@@ -62,7 +61,7 @@ internal object ActivatedActionEmitter {
 
     @Suppress("LongParameterList")
     fun emitPlayableNonManaActivatedAbilities(
-        builder: ActionsAvailableReq.Builder,
+        inactiveActions: MutableList<Action>,
         card: Card,
         player: Player,
         instanceId: () -> Int,
@@ -72,7 +71,7 @@ internal object ActivatedActionEmitter {
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
         autoTapSolution: (SpellAbility, ManaCost) -> AutoTapSolution? = { _, _ -> null },
         skipSpecialTurnFaceUp: Boolean = false,
-        onActive: (Action, Int, SpellAbility, Int) -> Unit = { _, _, _, _ -> },
+        onActive: (Action, Int, SpellAbility, Int) -> Unit,
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
         occurrences: List<ActivatedAbilityOccurrence> = emptyList(),
         onInactive: (SpellAbility) -> Unit = {},
@@ -109,26 +108,29 @@ internal object ActivatedActionEmitter {
                     null
                 }
             val abilityGrpId = occurrence?.abilityGrpId ?: checkNotNull(identity).abilityGrpId
-            emitActivatedAbilityAction(
-                builder = builder,
-                instanceId = actionInstanceId,
-                grpId = actionGrpId,
-                abilityGrpId = AbilityRegistry.activationOfferGrpId(ability, abilityGrpId),
-                uniqueAbilityId = occurrence?.uniqueAbilityId ?: identity?.uniqueAbilityId,
-                maxActivations = ability.perTurnActivationLimit(),
-                abilityCost = abilityCost,
-                autoTapSolution = autoTap,
-                canPay = canPay,
-                envelope = envelope,
-                onActive = { action -> onActive(action, abilityIndex, ability, abilityGrpId) },
-                onInactive = { onInactive(ability) },
-            )
+            val action =
+                buildActivatedAbilityAction(
+                    instanceId = actionInstanceId,
+                    grpId = actionGrpId,
+                    abilityGrpId = AbilityRegistry.activationOfferGrpId(ability, abilityGrpId),
+                    uniqueAbilityId = occurrence?.uniqueAbilityId ?: identity?.uniqueAbilityId,
+                    maxActivations = ability.perTurnActivationLimit(),
+                    abilityCost = abilityCost,
+                    autoTapSolution = autoTap,
+                    canPay = canPay,
+                    envelope = envelope,
+                )
+            if (canPay) {
+                onActive(action, abilityIndex, ability, abilityGrpId)
+            } else {
+                inactiveActions.add(action)
+                onInactive(ability)
+            }
         }
     }
 
-    @Suppress("LongParameterList") // protocol identity, cost, and exact-source callback form one action emission.
-    fun emitActivatedAbilityAction(
-        builder: ActionsAvailableReq.Builder,
+    @Suppress("LongParameterList")
+    fun buildActivatedAbilityAction(
         instanceId: Int,
         grpId: Int,
         abilityGrpId: Int,
@@ -138,9 +140,7 @@ internal object ActivatedActionEmitter {
         autoTapSolution: AutoTapSolution? = null,
         canPay: Boolean,
         envelope: Envelope,
-        onActive: (Action) -> Unit = {},
-        onInactive: () -> Unit = {},
-    ) {
+    ): Action {
         val actionBuilder =
             Action
                 .newBuilder()
@@ -161,14 +161,7 @@ internal object ActivatedActionEmitter {
             ActionManaCosts.addManaCostFromForge(abilityCost, actionBuilder, abilityGrpId)
         }
         autoTapSolution?.let(actionBuilder::setAutoTapSolution)
-        if (canPay) {
-            val action = actionBuilder.build()
-            builder.addActions(action)
-            onActive(action)
-        } else {
-            builder.addInactiveActions(actionBuilder)
-            onInactive()
-        }
+        return actionBuilder.build()
     }
 
     fun buildActivateManaAction(
