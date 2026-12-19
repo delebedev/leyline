@@ -1326,7 +1326,8 @@ non-mana actions.
     `SelectNReq` of their source cards where choosing none declines them
     all; other competing effects are a `SelectNReq` of their descriptions,
     and copies of one effect apply without a request.
-  - Owner: `PlayerController.chooseSingleReplacementEffect`
+  - Owner: `PlayerController.chooseSingleReplacementEffect` asks for the choice.
+    `OptionalReplacementRun` remembers the answer across Forge confirmations.
 
 #### SelectTargetsReq
 
