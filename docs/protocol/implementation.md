@@ -1331,6 +1331,11 @@ non-mana actions.
 
 #### SelectTargetsReq
 
+`PlayerController.withTargeting` keeps the current ability available to
+Forge callbacks until the choice returns. When a copy changes targets,
+`chooseNewTargetsFor` also holds the original division so a retained
+target keeps its share without a second allocation prompt.
+
 `MatchTargetingInteractionRuntime` checks the connected seat, game state and
 latest request ID when accepting a selection or submission. A stale
 reply leaves the current choice outstanding. Cancellation uses the choosing
