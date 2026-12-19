@@ -1,7 +1,6 @@
 package leyline.game.generator
 
 import forge.deck.DeckSection
-import forge.gamemodes.limited.DraftPickStrategy
 import forge.gamemodes.limited.IBoosterDraft
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
@@ -16,7 +15,6 @@ import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.domain.service.DraftService
 import leyline.testkit.SyntheticNameLookup
-import java.util.concurrent.atomic.AtomicInteger
 
 class ForgeBoosterDraftDriverTest :
     FunSpec({
@@ -181,23 +179,6 @@ class ForgeBoosterDraftDriverTest :
             allBotIds.size shouldBeGreaterThanOrEqual 1
             for (grpId in allBotIds) {
                 lookup.findNameByGrpId(grpId) shouldNotBe null
-            }
-        }
-
-        test("headless draft invokes custom bot pick strategy") {
-            val calls = AtomicInteger(0)
-            val strategy =
-                DraftPickStrategy { context ->
-                    calls.incrementAndGet()
-                    context.pack.last()
-                }
-            val draft = HeadlessBoosterDraft("FDN", strategy)
-            val pack = draft.currentPackPaperCards()
-
-            assertSoftly {
-                draft.chooseLocally(pack.first()) shouldBe true
-                draft.currentPackPaperCards().shouldNotBeEmpty()
-                calls.get() shouldBeGreaterThanOrEqual 1
             }
         }
     })

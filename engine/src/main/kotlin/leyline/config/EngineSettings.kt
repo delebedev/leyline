@@ -4,10 +4,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Engine behavior settings: match timing, new-match defaults, draft policy,
- * and diagnostics. The :app composition root resolves these values once from
- * `leyline.toml` plus `LEYLINE_*` overrides and passes them explicitly to the
- * engine bridge and match session.
+ * Engine behavior settings: match timing, new-match defaults and diagnostics.
+ * The :app composition root resolves these values once from `leyline.toml`
+ * plus `LEYLINE_*` overrides and passes them explicitly to the engine bridge
+ * and match session.
  */
 @Serializable
 data class EngineSettings(

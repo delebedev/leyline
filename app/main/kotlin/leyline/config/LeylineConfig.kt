@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
 data class LeylineConfig(
     /** Native-client head: listeners, advertised endpoint, operator ports. */
     val native: NativeSettings = NativeSettings(),
-    /** Engine behavior: match timing, match defaults, draft policy, diagnostics. */
+    /** Engine behavior: match timing, match defaults, diagnostics. */
     val engine: EngineSettings = EngineSettings(),
     /** Resource locations: content, mutable state, and per-instance artifacts. */
     val paths: PathSettings = PathSettings(),
