@@ -520,13 +520,14 @@ class GameBridgeTest :
             val b1 = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b1
             b1.start(seed = 42L)
-            val hand1 = b1.getHandGrpIds(SeatId(1))
+            // Names, not grpIds: this test's card repository maps every card to 0.
+            val hand1 = b1.getHandCards(SeatId(1)).map { it.name }
             b1.shutdown()
 
             val b2 = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b2
             b2.start(seed = 42L)
-            val hand2 = b2.getHandGrpIds(SeatId(1))
+            val hand2 = b2.getHandCards(SeatId(1)).map { it.name }
 
             hand1 shouldBe hand2
         }
