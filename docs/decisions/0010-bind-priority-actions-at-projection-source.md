@@ -58,7 +58,13 @@ Forge action candidate
   = ActionOffer
 ```
 
-Action projection returns both the `ActionsAvailableReq` and its ordered offers.
+For a priority window, build the active list in `ActionsAvailableReq` from
+the ordered offers after attaching auto-tap plans and removing ambiguous
+duplicates. Maintaining a second list during discovery required updating both
+lists by index and filtering them together. Now each family supplies its
+action and command once. Inactive actions have no command and stay separate.
+The opponent-turn preview has no executable window and builds its own display.
+
 The session binds those offers directly to the pending priority window before
 the request becomes visible. A response resolves only through the bound
 `ActionResponseKey`; it never causes Forge abilities to be enumerated again.
