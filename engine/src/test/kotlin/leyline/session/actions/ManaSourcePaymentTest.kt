@@ -7,6 +7,11 @@ import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.settingsMessage
+import leyline.testkit.stop
+import wotc.mtgo.gre.external.messaging.Messages.SettingScope
+import wotc.mtgo.gre.external.messaging.Messages.SettingStatus
+import wotc.mtgo.gre.external.messaging.Messages.StopType
 
 class ManaSourcePaymentTest :
     SessionTest({
@@ -27,6 +32,10 @@ class ManaSourcePaymentTest :
                     """,
                 turns = 5,
             ) {
+                // Pause in the opponent's upkeep after its trigger resolves, before its draw step.
+                bridge.priorityPolicy.submit(
+                    settingsMessage { addStops(stop(StopType.UpkeepStep, SettingScope.Opponents, SettingStatus.Set)) },
+                )
                 val castTurn = game().phaseHandler.turn
                 passUntil(maxPasses = 30) {
                     beOnBattlefieldOf(ai).test("Phyrexian Arena").passed()

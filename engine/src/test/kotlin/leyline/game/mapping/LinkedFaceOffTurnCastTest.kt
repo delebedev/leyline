@@ -52,7 +52,7 @@ class LinkedFaceOffTurnCastTest :
 
         session("Stomp is cast on the opponent's turn", forgeCatalog = true, puzzle = board("Bonecrusher Giant")) {
             submitAction(opponentTurnAction(ActionType.CastAdventure))
-            selectTargets(listOf(bridge.instanceId(ai.getZone(ZoneType.Battlefield).cards.single())))
+            selectTargets(listOf(bridge.instanceId(ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Grizzly Bears" })))
             passUntilResolved()
             human
                 .getZone(ZoneType.Exile)
