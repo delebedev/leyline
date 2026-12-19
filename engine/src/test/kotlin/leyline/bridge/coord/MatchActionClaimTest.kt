@@ -11,6 +11,7 @@ import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.game.PlaybackTerminalFailure
 import leyline.game.awaitFreshPending
+import leyline.game.bundle.CastingTimeOptionsBuilder
 import leyline.game.state.ProjectionViewerRole
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -38,6 +39,17 @@ class MatchActionClaimTest :
             humanlibrary=Forest
             ailibrary=Forest
             """.trimIndent()
+
+        fun optionalRequest(claim: MatchActionWindowRuntime.ActionClaim): CastingTimeOptionsReq {
+            val plan = checkNotNull(claim.deferredCostPlan)
+            val optional = checkNotNull(plan.optional)
+            return CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
+                plan.instanceId,
+                optional.entries,
+                1,
+                optional.baseManaCost,
+            )
+        }
 
         test("deferred claim blocks engine progress and FloatMana resolves the pass offer") {
             val board = startPuzzleAtMain1(puzzle, EngineSettings(timer = true))
@@ -204,13 +216,8 @@ class MatchActionClaimTest :
                     .claimPriorityResponse(pending.actionId, checkNotNull(pending.promptGameStateId), cast, defer = true)
                     .shouldNotBeNull()
                     .actionClaim
-            val optionalCount = checkNotNull(claim.deferredCostPlan?.optional?.entries).size
             board.bridge.cutCoordinator.publishSettings(SeatId(1), SettingsMessage.getDefaultInstance())
-            deferred.publishOptional(
-                claim,
-                CastingTimeOptionsReq.getDefaultInstance(),
-                List(optionalCount) { it + 1 },
-            )
+            deferred.publishOptional(claim, optionalRequest(claim))
             val published = board.bridge.cutCoordinator.drain(SeatId(1))
             val promptGameStateId =
                 published[1]
@@ -222,8 +229,7 @@ class MatchActionClaimTest :
                 published[0].single().hasSetSettingsResp() shouldBe true
                 deferred.publishOptional(
                     DeferredCastReceipt("stale-action", Long.MIN_VALUE),
-                    CastingTimeOptionsReq.getDefaultInstance(),
-                    List(optionalCount) { it + 1 },
+                    optionalRequest(claim),
                     preserveHybridStash = true,
                 ) shouldBe false
                 board.counter.snapshot() shouldBe counterBeforeInvalidReceipt
@@ -302,12 +308,7 @@ class MatchActionClaimTest :
                         .claimPriorityResponse(pending.actionId, checkNotNull(pending.promptGameStateId), cast, defer = true)
                         .shouldNotBeNull()
                         .actionClaim
-                val optionalCount = checkNotNull(claim.deferredCostPlan?.optional?.entries).size
-                coordinator.deferredCast.publishOptional(
-                    claim,
-                    CastingTimeOptionsReq.getDefaultInstance(),
-                    List(optionalCount) { it + 1 },
-                )
+                coordinator.deferredCast.publishOptional(claim, optionalRequest(claim))
                 val player = coordinator.drain(SeatId(1)).single()
                 val observer = if (withObserver) coordinator.drain(SeatId(2)).single() else emptyList()
                 val gameStateId = player.single { it.hasCastingTimeOptionsReq() }.gameStateId
@@ -359,12 +360,7 @@ class MatchActionClaimTest :
                     .claimPriorityResponse(pending.actionId, checkNotNull(pending.promptGameStateId), cast, defer = true)
                     .shouldNotBeNull()
                     .actionClaim
-            val optionalCount = checkNotNull(claim.deferredCostPlan?.optional?.entries).size
-            deferred.publishOptional(
-                claim,
-                CastingTimeOptionsReq.getDefaultInstance(),
-                List(optionalCount) { it + 1 },
-            )
+            deferred.publishOptional(claim, optionalRequest(claim))
             val promptGameStateId =
                 board.bridge.cutCoordinator
                     .drain(SeatId(1))
@@ -410,16 +406,11 @@ class MatchActionClaimTest :
                     .claimPriorityResponse(pending.actionId, checkNotNull(pending.promptGameStateId), cast, defer = true)
                     .shouldNotBeNull()
                     .actionClaim
-            val optionalCount = checkNotNull(claim.deferredCostPlan?.optional?.entries).size
             val projection = board.bridge.projectionStateSnapshot()
             coordinator.deferredCast.beforeInstall = { error("deferred prompt install unavailable") }
 
             shouldThrow<PlaybackTerminalFailure> {
-                coordinator.deferredCast.publishOptional(
-                    claim,
-                    CastingTimeOptionsReq.getDefaultInstance(),
-                    List(optionalCount) { it + 1 },
-                )
+                coordinator.deferredCast.publishOptional(claim, optionalRequest(claim))
             }
 
             assertSoftly {
