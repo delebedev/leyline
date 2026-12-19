@@ -4,10 +4,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Engine behavior settings: match timing, new-match defaults, draft policy,
- * and diagnostics. The :app composition root resolves these values once from
- * `leyline.toml` plus `LEYLINE_*` overrides and passes them explicitly to the
- * engine bridge and match session.
+ * Engine behavior settings: match timing, new-match defaults and diagnostics.
+ * The :app composition root resolves these values once from `leyline.toml`
+ * plus `LEYLINE_*` overrides and passes them explicitly to the engine bridge
+ * and match session.
  */
 @Serializable
 data class EngineSettings(
@@ -54,8 +54,6 @@ data class EngineSettings(
     /** AI animation speed (0 = instant, 1 = default pacing). */
     @SerialName("ai_speed")
     val aiSpeed: Double = 1.0,
-    /** Booster-draft picker policy. */
-    val draft: DraftSettings = DraftSettings(),
     /** Development-time diagnostics knobs. */
     val dev: DevSettings = DevSettings(),
     /** Alternate cost and type-choice GRE labels. All connections to a match share this setting. */
@@ -84,23 +82,7 @@ data class EngineSettings(
         seed?.let { require(it >= 0) { "engine.seed must be non-negative, got $it" } }
         dieRollWinner?.let { require(it in 1..2) { "engine.die_roll_winner must be 1 or 2, got $it" } }
         require(aiSpeed >= 0.0) { "engine.ai_speed must be non-negative, got $aiSpeed" }
-        draft.validate()
         dev.validate()
-    }
-}
-
-/** Booster-draft picker policy. */
-@Serializable
-data class DraftSettings(
-    /** Pick strategy for computer seats during booster drafts. */
-    val picker: String = "forge",
-    /** Directory containing one subdirectory per set with weights.json(.gz) and card_meta.json. */
-    @SerialName("model_dir")
-    val modelDir: String = "data/draft-models",
-) {
-    fun validate() {
-        require(picker in setOf("forge", "model")) { "engine.draft.picker must be 'forge' or 'model', got $picker" }
-        require(modelDir.isNotBlank()) { "engine.draft.model_dir must not be blank" }
     }
 }
 

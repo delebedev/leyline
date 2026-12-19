@@ -40,7 +40,6 @@ fun main(args: Array<String>) {
             tlsFiles = tls,
             engineSettings = resolved.config.engine,
             puzzlesDir = paths.puzzlesDir,
-            draftModelDir = paths.draftModelDir(resolved.config.engine.draft.modelDir),
             externalHost = native.matchDoorHost,
             cardRepo = cardRepo,
             playerDbFile = paths.playerDb,

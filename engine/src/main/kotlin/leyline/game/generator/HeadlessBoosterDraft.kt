@@ -4,8 +4,6 @@ import forge.StaticData
 import forge.deck.Deck
 import forge.deck.DeckSection
 import forge.gamemodes.limited.BoosterDraft
-import forge.gamemodes.limited.DefaultDraftPickStrategy
-import forge.gamemodes.limited.DraftPickStrategy
 import forge.gamemodes.limited.LimitedPlayerAI
 import forge.gamemodes.limited.LimitedPoolType
 import forge.item.PaperCard
@@ -20,8 +18,7 @@ import forge.item.generation.UnOpenedProduct
  */
 class HeadlessBoosterDraft(
     private val setCode: String,
-    draftPickStrategy: DraftPickStrategy = DefaultDraftPickStrategy(),
-) : BoosterDraft(LimitedPoolType.Full, POD_SIZE, draftPickStrategy) {
+) : BoosterDraft(LimitedPoolType.Full, POD_SIZE) {
     init {
         val booster =
             StaticData.instance().getBoosters().get(setCode)

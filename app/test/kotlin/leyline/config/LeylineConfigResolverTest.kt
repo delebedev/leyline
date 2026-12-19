@@ -75,12 +75,12 @@ class LeylineConfigResolverTest :
 
             test("environment override applies to a nested section") {
                 val dir = tmpDir()
-                val file = writeToml(dir, "[engine.draft]\npicker = \"model\"\n")
-                val resolved = resolver(dir, env = mapOf("LEYLINE_ENGINE_DRAFT_PICKER" to "forge")).resolve(file)
+                val file = writeToml(dir, "[engine.dev]\nstrict = true\n")
+                val resolved = resolver(dir, env = mapOf("LEYLINE_ENGINE_DEV_STRICT" to "false")).resolve(file)
 
                 assertSoftly {
-                    resolved.config.engine.draft.picker shouldBe "forge"
-                    resolved.provenance["engine.draft.picker"] shouldBe Source.ENV
+                    resolved.config.engine.dev.strict shouldBe false
+                    resolved.provenance["engine.dev.strict"] shouldBe Source.ENV
                 }
             }
 

@@ -14,7 +14,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PathSettings(
     /**
-     * Read-only bundled content root (decks, draft models, puzzles).
+     * Read-only bundled content root (decks, puzzles).
      * Empty = the configuration file's directory.
      */
     val content: String = "",

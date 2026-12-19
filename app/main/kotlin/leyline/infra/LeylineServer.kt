@@ -61,12 +61,10 @@ class LeylineServer(
     private val matchDoorPort: Int,
     /** TLS cert+key (PEM). Falls back to self-signed if both null. Needed when client validates certs (UnityTls). */
     private val tlsFiles: Pair<File?, File?> = null to null,
-    /** Resolved engine behavior settings (timing, match defaults, draft, diagnostics). */
+    /** Resolved engine behavior settings (timing, match defaults, diagnostics). */
     private val engineSettings: EngineSettings,
     /** Resolved puzzle library root (content root). */
     private val puzzlesDir: File,
-    /** Resolved booster-draft model directory (content-root anchored). */
-    private val draftModelDir: File,
     /** External hostname for MatchCreated push (client connects here for MD). Defaults to localhost. */
     private val externalHost: String,
     /** Card data repository — passed to MatchConnection for grpId↔name lookups. */
@@ -175,7 +173,7 @@ class LeylineServer(
             }
         val draftRepo = store.asDraftSessionRepository()
         val forgeDriver =
-            ForgeBoosterDraftDriver(cardRepo::findGrpIdByName, engineSettings.draft.copy(modelDir = draftModelDir.absolutePath))
+            ForgeBoosterDraftDriver(cardRepo::findGrpIdByName)
         val draftService = DraftService(draftRepo, forgeDriver, courseService)
         draftService.discardIncompleteSessions()
         val validateDeck = buildDeckValidator(cardRepo::findNameByGrpId)
