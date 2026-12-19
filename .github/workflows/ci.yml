@@ -233,9 +233,6 @@ jobs:
       - name: Install forge JARs
         run: just install-forge
 
-      - name: Build
-        run: just build
-
       - name: Detekt and tests (unit + board)
         run: just test-gate-tests
 
@@ -286,7 +283,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-24.04-arm
-    # Each group pays checkout, setup and build once; groups are balanced so the
+    # Each group pays checkout, setup and compilation once: its first suite compiles
+    # what the group needs and later suites reuse it. Groups are balanced so the
     # longest sets the Extended wall time.
     strategy:
       fail-fast: false
@@ -347,9 +345,6 @@ jobs:
 
       - name: Install forge JARs
         run: just install-forge
-
-      - name: Build
-        run: just build
 
       - name: Test (integration)
         id: integration
