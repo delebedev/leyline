@@ -209,12 +209,6 @@ internal class MatchCutCoordinator(
         publishIllegalRequest(seatId, response, FailureReason.UnpayableCost)
     }
 
-    fun legalAttackerIds(actionId: String): List<Int> = actions.legalAttackerIds(actionId)
-
-    fun hasLegalAttackers(actionId: String): Boolean = actions.hasLegalAttackers(actionId)
-
-    fun legalBlockerCount(actionId: String): Int = actions.legalBlockerCount(actionId)
-
     fun updateDeclaration(
         actionId: String,
         responseGameStateId: Int,
