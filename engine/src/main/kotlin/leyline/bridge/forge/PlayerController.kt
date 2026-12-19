@@ -297,11 +297,7 @@ class PlayerController(
     private val optionalReplacements = OptionalReplacementRun()
     private var activeSpellSourceId: Int? = null
     private var activeSourceIsSpell: Boolean = false
-    private var activeStackTargetingAbility: SpellAbility? = null
-    private var activeDividedAllocationAbility: SpellAbility? = null
-
-    /** Targets and division of the ability whose new targets are being chosen. */
-    private var previousTargetChoices: TargetChoices? = null
+    private var targeting: TargetingPass? = null
     private val priorityLoopCoordinator: PriorityLoopCoordinator? =
         actionBridge?.let { ab ->
             PriorityLoopCoordinator(
@@ -323,15 +319,15 @@ class PlayerController(
             ClientGuiGame(
                 bridge,
                 currentStackSourceId = {
-                    activeStackTargetingAbility?.let(::targetingSourceCardId)
+                    targeting?.stackAbility?.let(::targetingSourceCardId)
                 },
-                stackTargetingActive = { activeStackTargetingAbility != null },
-                currentStackTargetingAbility = { activeStackTargetingAbility },
+                stackTargetingActive = { targeting?.stackAbility != null },
+                currentStackTargetingAbility = { targeting?.stackAbility },
                 currentStackTargetIndex = {
-                    activeStackTargetingAbility?.let(targetingCoordinator::targetGroupIndex) ?: 1
+                    targeting?.stackAbility?.let(targetingCoordinator::targetGroupIndex) ?: 1
                 },
                 currentStackTargetPromptId = {
-                    activeStackTargetingAbility?.let(targetingCoordinator::effectiveTargetPromptId)
+                    targeting?.stackAbility?.let(targetingCoordinator::effectiveTargetPromptId)
                 },
                 playerSeatOf = { target ->
                     seating.seatOf(target).value
@@ -344,7 +340,7 @@ class PlayerController(
                         }
                 },
                 stackTargetCandidate = ::listTargetCandidate,
-                currentDividedAllocationAbility = { activeDividedAllocationAbility },
+                currentDividedAllocationAbility = { targeting?.ability },
                 beforeDividedAllocation = targetingCoordinator::recordCompletedTargetSpec,
             ),
         )
@@ -1340,15 +1336,42 @@ class PlayerController(
     // TargetSelection validates candidates and zones; this method handles
     // the user interaction portion.
 
+    /** Forge can nest a targeting pass inside a retarget. Only the latter replaces the carried division. */
+    private class TargetingPass(
+        val ability: SpellAbility,
+        val previousTargets: TargetChoices?,
+    ) {
+        val stackAbility = ability.takeIf { it.getTargetRestrictions()?.getZone()?.contains(ZoneType.Stack) == true }
+    }
+
+    private fun <T> withTargeting(
+        ability: SpellAbility,
+        previousTargets: TargetChoices? = targeting?.previousTargets,
+        choose: () -> T,
+    ): T {
+        val outer = targeting
+        targeting = TargetingPass(ability, previousTargets)
+        return try {
+            choose()
+        } finally {
+            targeting = outer
+        }
+    }
+
+    private fun finishTargeting(
+        ability: SpellAbility,
+        chosen: Boolean,
+    ) {
+        if (chosen) {
+            targetingCoordinator.recordCompletedTargetSpec(ability)
+        } else {
+            targetingCoordinator.discardCompletedTargetSpec(ability)
+        }
+    }
+
     override fun chooseTargetsFor(currentAbility: SpellAbility): Boolean {
-        val previousStackTargetingAbility = activeStackTargetingAbility
-        activeStackTargetingAbility =
-            currentAbility
-                .takeIf { it.getTargetRestrictions()?.getZone()?.contains(ZoneType.Stack) == true }
-        val previousDividedAllocationAbility = activeDividedAllocationAbility
-        activeDividedAllocationAbility = currentAbility
         val chosen =
-            try {
+            withTargeting(currentAbility) {
                 // Publish a targeted player's selection even when only one player is legal.
                 val solePlayerTarget =
                     currentAbility.targets.isEmpty() &&
@@ -1360,15 +1383,8 @@ class PlayerController(
                 } else {
                     super.chooseTargetsFor(currentAbility)
                 }
-            } finally {
-                activeStackTargetingAbility = previousStackTargetingAbility
-                activeDividedAllocationAbility = previousDividedAllocationAbility
             }
-        if (chosen) {
-            targetingCoordinator.recordCompletedTargetSpec(currentAbility)
-        } else {
-            targetingCoordinator.discardCompletedTargetSpec(currentAbility)
-        }
+        finishTargeting(currentAbility, chosen)
         return chosen
     }
 
@@ -1428,29 +1444,12 @@ class PlayerController(
         filter: Predicate<GameObject>?,
         optional: Boolean,
     ): TargetChoices? {
-        val previousStackTargetingAbility = activeStackTargetingAbility
-        activeStackTargetingAbility =
-            ability
-                .takeIf { it.getTargetRestrictions()?.getZone()?.contains(ZoneType.Stack) == true }
-        val previousDividedAllocationAbility = activeDividedAllocationAbility
-        activeDividedAllocationAbility = ability
-        val outerTargetChoices = previousTargetChoices
-        previousTargetChoices = (if (ability is WrappedAbility) ability.wrappedAbility else ability).targets
+        val targetAbility = if (ability is WrappedAbility) ability.wrappedAbility else ability
         val selected =
-            try {
+            withTargeting(ability, targetAbility.targets) {
                 super.chooseNewTargetsFor(ability, filter, optional)
-            } finally {
-                activeStackTargetingAbility = previousStackTargetingAbility
-                activeDividedAllocationAbility = previousDividedAllocationAbility
-                previousTargetChoices = outerTargetChoices
             }
-        if (selected != null) {
-            val targetAbility = if (ability is WrappedAbility) ability.wrappedAbility else ability
-            targetingCoordinator.recordCompletedTargetSpec(targetAbility)
-        } else {
-            val targetAbility = if (ability is WrappedAbility) ability.wrappedAbility else ability
-            targetingCoordinator.discardCompletedTargetSpec(targetAbility)
-        }
+        finishTargeting(targetAbility, selected != null)
         return selected
     }
 
@@ -1481,6 +1480,7 @@ class PlayerController(
         divisionValues: Collection<Int>,
     ) {
         val remaining = divisionValues as MutableCollection<Int>
+        val previousTargetChoices = targeting?.previousTargets
         val (kept, moved) =
             sa.targets.targetEntities
                 .filter { sa.getDividedValue(it) == null }
