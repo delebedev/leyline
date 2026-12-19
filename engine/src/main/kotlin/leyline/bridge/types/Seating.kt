@@ -1,5 +1,8 @@
 package leyline.bridge.types
 
+import forge.ai.LobbyPlayerAi
+import forge.game.player.Player
+
 /**
  * Match-scoped player identity mapping and single-human role defaults.
  * [playerSeats] maps Forge player IDs to protocol seats, including matches
@@ -22,4 +25,7 @@ data class Seating(
         playerId: Int,
         isAi: Boolean = false,
     ): SeatId = playerSeats[playerId] ?: if (isAi) familiarSeat else humanSeat
+
+    /** [player]'s seat; an unmapped player falls back by the role of its original lobby player. */
+    fun seatOf(player: Player): SeatId = seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi)
 }

@@ -43,11 +43,11 @@ class GameBridgeApiContractTest :
         }
 
         test("disabled action timeout keeps prompt fail-safe finite") {
-            val bridge = GameBridge(bridgeTimeoutMs = null, cardRepository = InMemoryCardRepository())
+            val bridge = GameBridge(cardRepository = InMemoryCardRepository())
 
             assertSoftly {
                 bridge.actionBridge(SeatId(1)).getTimeoutMs() shouldBe null
-                bridge.promptBridge(SeatId(1)).getTimeoutMs() shouldBe GameBridge.DEFAULT_PROMPT_FAILSAFE_TIMEOUT_MS
+                bridge.promptBridge(SeatId(1)).getTimeoutMs() shouldBe 45_000L
             }
         }
     })

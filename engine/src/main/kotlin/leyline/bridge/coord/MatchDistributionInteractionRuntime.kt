@@ -17,7 +17,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchDistributionInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : DistributionInteractionRuntime {
     private data class Window(
         val published: PublishedDistributionInteraction,

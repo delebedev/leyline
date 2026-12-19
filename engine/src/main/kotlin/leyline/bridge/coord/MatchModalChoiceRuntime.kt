@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchModalChoiceRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : ModalChoiceInteractionRuntime {
     private data class Window(
         val published: PublishedModalChoiceInteraction,

@@ -42,6 +42,7 @@ import leyline.bridge.handoff.PromptRecord
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.SeatId
+import leyline.config.EngineSettings
 import leyline.game.generator.PuzzleSource
 import leyline.game.state.GameBridge
 import leyline.testkit.TestCardRegistry
@@ -78,7 +79,7 @@ class CostDecisionTest :
             humanHand: String = "Lightning Bolt",
             humanBattlefield: String = "Mountain",
         ): Fixture {
-            val localBridge = GameBridge(bridgeTimeoutMs = 0, cardRepository = TestCardRegistry.repo)
+            val localBridge = GameBridge(engineSettings = EngineSettings(bridgeTimeoutMs = 0), cardRepository = TestCardRegistry.repo)
             bridge = localBridge
             localBridge.startPuzzle(
                 PuzzleSource.loadFromText(
@@ -432,7 +433,7 @@ class CostDecisionTest :
         }
 
         test("Forge cost policy selects enough creatures for crew") {
-            val localBridge = GameBridge(bridgeTimeoutMs = 0, cardRepository = TestCardRegistry.repo)
+            val localBridge = GameBridge(engineSettings = EngineSettings(bridgeTimeoutMs = 0), cardRepository = TestCardRegistry.repo)
             bridge = localBridge
             localBridge.startPuzzle(
                 PuzzleSource.loadFromText(

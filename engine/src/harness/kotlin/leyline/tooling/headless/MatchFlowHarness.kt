@@ -29,6 +29,7 @@ import leyline.infra.MessageSink
 import leyline.match.MatchConnection
 import leyline.match.MatchRegistry
 import leyline.match.MatchSession
+import leyline.match.drainCoordinatorBarrier
 import leyline.match.isGameplayResponse
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.nio.file.Path
@@ -995,6 +996,17 @@ class MatchFlowHarness(
 
     /** The local seat's match session. */
     fun matchSession(): MatchSession = localConnection.session as? MatchSession ?: error("Match session is not connected")
+
+    /** Publish the current engine state to the local seat as one full update; returns its game state id. */
+    fun publishFullState(): Int =
+        withSessionLock {
+            val session = matchSession()
+            val published =
+                session.gameBridge.cutCoordinator.lifecycle
+                    .publishFullState(session.seatId)
+            drainCoordinatorBarrier(session, session.gameBridge, session.seatId)
+            published.gameStateId
+        }
 
     /** The local seat's pending prompt as its match session holds it. */
     fun pendingPrompt(): GREToClientMessage? = withSessionLock { matchSession().lastPromptMessage() }

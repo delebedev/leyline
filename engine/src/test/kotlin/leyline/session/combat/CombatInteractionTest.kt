@@ -597,9 +597,9 @@ class CombatInteractionTest :
             // The second refresh consumes the cursor installed by the first.
             repeat(2) { index ->
                 val beforeRefresh = messageSnapshot()
-                val published = matchSession().injectFullState()
+                val publishedGameStateId = publishFullState()
                 drainSink()
-                val full = gameStateMessagesSince(beforeRefresh).single { it.gameStateId == published.gameStateId }
+                val full = gameStateMessagesSince(beforeRefresh).single { it.gameStateId == publishedGameStateId }
                 val attackerAfterRefresh = full.gameObjectsList.single { it.instanceId == attackerIid }
                 assertSoftly {
                     full.type shouldBe GameStateType.Full

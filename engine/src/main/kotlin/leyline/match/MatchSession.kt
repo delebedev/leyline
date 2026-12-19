@@ -207,13 +207,6 @@ class MatchSession(
         return PuzzleReplacementResult(published.gameStateId, published.objectCount, published.zoneCount)
     }
 
-    fun injectFullState(): PuzzleReplacementResult =
-        synchronized(sessionLock) {
-            val published = gameBridge.cutCoordinator.lifecycle.publishFullState(seatId)
-            drainCoordinatorFeed()
-            PuzzleReplacementResult(published.gameStateId, published.objectCount, published.zoneCount)
-        }
-
     override fun onPuzzleStart() =
         synchronized(sessionLock) {
             if (!preparePuzzleStart()) return@synchronized

@@ -9,8 +9,10 @@ import leyline.bridge.handoff.CompatibilityCostSelectionResult
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
+import leyline.bridge.handoff.PublishedTargetingInteraction
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TargetToggleValue
+import leyline.bridge.handoff.TargetingInteractionKind
 import leyline.bridge.types.PromptCandidateKind
 import leyline.bridge.types.PromptCandidateRefDto
 import leyline.bridge.types.SeatId
@@ -69,14 +71,14 @@ class MatchCompatibilityCostSelectionRuntimeTest :
             val result = AtomicReference<CompatibilityCostSelectionResult>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(coordinator.compatibilityCostSelection.awaitSelection(request, listOf(card), 3_000))
+                result.set(coordinator.prompts.compatibilityCostSelection.awaitSelection(request, listOf(card), 3_000))
                 finished.countDown()
             }.start()
 
-            var published = coordinator.compatibilityCostSelection.current()
+            var published = coordinator.compatibilitySelection()
             while (published == null) {
                 Thread.onSpinWait()
-                published = coordinator.compatibilityCostSelection.current()
+                published = coordinator.compatibilitySelection()
             }
             val req =
                 coordinator
@@ -91,7 +93,7 @@ class MatchCompatibilityCostSelectionRuntimeTest :
                     .single()
                     .targetInstanceId
             val toggle =
-                coordinator.compatibilityCostSelection
+                coordinator.targeting
                     .submitToggle(
                         published.interactionId,
                         published.gameStateId,
@@ -99,21 +101,21 @@ class MatchCompatibilityCostSelectionRuntimeTest :
                         listOf(TargetToggleValue(iid, selected = true)),
                     ).shouldNotBeNull()
             coordinator.drain(SeatId(1)).flatten().single { it.hasSelectTargetsReq() }
-            coordinator.compatibilityCostSelection.acknowledgeDelivery(
+            coordinator.targeting.acknowledgeDelivery(
                 toggle.interactionId,
                 checkNotNull(toggle.deliveryToken),
             ) shouldBe
                 true
-            val latest = checkNotNull(coordinator.compatibilityCostSelection.current())
+            val latest = checkNotNull(coordinator.compatibilitySelection())
             val done =
-                coordinator.compatibilityCostSelection
+                coordinator.targeting
                     .submitTargets(
                         latest.interactionId,
                         latest.gameStateId,
                     ).shouldNotBeNull()
             coordinator.drain(SeatId(1)).flatten().single { it.type == GREMessageType.SubmitTargetsResp_695e }
             assertSoftly {
-                coordinator.compatibilityCostSelection.acknowledgeDelivery(
+                coordinator.targeting.acknowledgeDelivery(
                     done.interactionId,
                     checkNotNull(done.deliveryToken),
                 ) shouldBe true
@@ -138,10 +140,10 @@ class MatchCompatibilityCostSelectionRuntimeTest :
                 finished.countDown()
             }.start()
 
-            var published = coordinator.compatibilityCostSelection.current()
+            var published = coordinator.compatibilitySelection()
             while (published == null) {
                 Thread.onSpinWait()
-                published = coordinator.compatibilityCostSelection.current()
+                published = coordinator.compatibilitySelection()
             }
             coordinator.drain(SeatId(1))
             finished.await(3, TimeUnit.SECONDS) shouldBe true
@@ -150,10 +152,10 @@ class MatchCompatibilityCostSelectionRuntimeTest :
                 result.get().optionIndices shouldContainExactly listOf(0)
                 result.get().handles.single() shouldBe card
                 result.get().timedOut shouldBe true
-                coordinator.compatibilityCostSelection
-                    .current()
+                coordinator
+                    .compatibilitySelection()
                     .shouldBeNull()
-                coordinator.compatibilityCostSelection
+                coordinator.targeting
                     .submitToggle(
                         published.interactionId,
                         published.gameStateId,
@@ -163,3 +165,6 @@ class MatchCompatibilityCostSelectionRuntimeTest :
             }
         }
     })
+
+private fun MatchCutCoordinator.compatibilitySelection(): PublishedTargetingInteraction? =
+    targeting.current()?.takeIf { it.kind == TargetingInteractionKind.CompatibilityCostSelection }

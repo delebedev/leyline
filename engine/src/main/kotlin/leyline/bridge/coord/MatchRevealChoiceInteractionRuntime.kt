@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchRevealChoiceInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : RevealChoiceInteractionRuntime {
     private data class Window(
         val published: PublishedRevealChoiceInteraction,

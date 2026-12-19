@@ -47,8 +47,6 @@ class PuzzleHandler(
                 val bridge =
                     GameBridge(
                         matchId = matchId,
-                        bridgeTimeoutMs = engineSettings.bridgeTimeoutMs,
-                        promptFailsafeMs = engineSettings.promptFailsafeMs,
                         runtimeHorizonMode = RuntimeHorizonMode.Observed,
                         engineSettings = engineSettings,
                         cardRepository = cardRepository,

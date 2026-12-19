@@ -2,7 +2,6 @@ package leyline.bridge.forge
 
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
-import forge.ai.LobbyPlayerAi
 import forge.card.ColorSet
 import forge.card.GamePieceType
 import forge.card.ICardFace
@@ -231,7 +230,7 @@ class PlayerController(
     private val onCompanionToHand: ((SpellAbility) -> Unit)? = null,
     val smartPhaseSkip: Boolean = true,
     private val interactionRuntime: BlockingInteractionRuntime,
-    private val viewerSeatId: SeatId = seating.seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi),
+    private val viewerSeatId: SeatId = seating.seatOf(player),
     private val affordabilityDiagnostics: AffordabilityDiagnostics? = null,
     private val onManaPaymentFailed: (() -> Unit)? = null,
     private val startingPlayer: (() -> Player)? = null,
@@ -333,13 +332,13 @@ class PlayerController(
                     activeStackTargetingAbility?.let(targetingCoordinator::effectiveTargetPromptId)
                 },
                 playerSeatOf = { target ->
-                    seating.seatOf(target.id, target.originalLobbyPlayer is LobbyPlayerAi).value
+                    seating.seatOf(target).value
                 },
                 playerViewSeatOf = { target ->
                     game.players
                         .firstOrNull { it.id == target.id }
                         ?.let {
-                            seating.seatOf(it.id, it.originalLobbyPlayer is LobbyPlayerAi).value
+                            seating.seatOf(it).value
                         }
                 },
                 stackTargetCandidate = ::listTargetCandidate,
@@ -529,7 +528,7 @@ class PlayerController(
                         ?.takeIf { it.zone == setOf(ZoneType.Library) }
                         ?.owner
                         ?.let { view -> game.players.firstOrNull { it.id == view.id } }
-                        ?.let { owner -> seating.seatOf(owner.id, owner.originalLobbyPlayer is LobbyPlayerAi) },
+                        ?.let { owner -> seating.seatOf(owner) },
             )
         optionallyPickedToPlay = (chosen as? Card)?.takeIf { isOptional && sa?.api == ApiType.Play }
         return chosen
@@ -655,7 +654,7 @@ class PlayerController(
         }
     }
 
-    private fun playerSeat(): SeatId = seating.seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi)
+    private fun playerSeat(): SeatId = seating.seatOf(player)
 
     /** Replaces PCHuman's desktop InputConfirm for each life-bidding round. */
     override fun confirmBidAction(
@@ -1073,7 +1072,7 @@ class PlayerController(
             promptInstanceId = promptInstanceId,
             originZone = origin.commanderZone(),
             destinationZone = destination.commanderZone(),
-            ownerSeatId = seating.seatOf(card.owner.id, card.owner.lobbyPlayer is LobbyPlayerAi).value,
+            ownerSeatId = seating.seatOf(card.owner).value,
             transferCategory = commanderTransferCategory(origin, destination),
         )
     }

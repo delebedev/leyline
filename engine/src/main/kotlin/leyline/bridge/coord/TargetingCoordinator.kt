@@ -1,6 +1,5 @@
 package leyline.bridge.coord
 
-import forge.ai.LobbyPlayerAi
 import forge.game.GameEntity
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
@@ -1453,7 +1452,7 @@ class TargetingCoordinator(
             -> false
         }
 
-    private fun Player.ownerSeat(): SeatId = seating.seatOf(id, originalLobbyPlayer is LobbyPlayerAi)
+    private fun Player.ownerSeat(): SeatId = seating.seatOf(this)
 
     private fun Card.ownerSeat(): SeatId = owner.ownerSeat()
 

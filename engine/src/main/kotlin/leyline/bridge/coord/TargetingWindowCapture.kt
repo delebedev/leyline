@@ -26,7 +26,7 @@ import leyline.game.state.ProjectionState
 /** Engine-thread capture and legality for one immutable targeting window. */
 internal class TargetingWindowCapture(
     private val owner: MatchCutCoordinator,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) {
     fun capture(
         request: PromptRequest,

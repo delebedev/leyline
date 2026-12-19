@@ -17,7 +17,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchSearchInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : SearchInteractionRuntime {
     private data class Window(
         val published: PublishedSearchInteraction,

@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture
 internal class MatchOrderInteractionRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : OrderInteractionRuntime {
     private data class Window(
         val published: PublishedOrderInteraction,

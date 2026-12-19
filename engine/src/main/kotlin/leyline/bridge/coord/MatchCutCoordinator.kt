@@ -78,7 +78,6 @@ internal class MatchCutCoordinator(
 
     // Read-only views; [prompts] remains the sole lifecycle owner.
     internal val targeting get() = prompts.targeting
-    internal val compatibilityCostSelection get() = prompts.compatibilityCostSelection
     internal val search get() = prompts.search
     internal val replacement get() = prompts.replacement
     internal val order get() = prompts.order

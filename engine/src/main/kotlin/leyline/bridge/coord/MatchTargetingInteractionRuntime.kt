@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Exact targeting-window lifecycle beneath [MatchCutCoordinator]. */
 internal class MatchTargetingInteractionRuntime(
     private val owner: MatchCutCoordinator,
-    private val runtimeSeat: SeatId = owner.humanSeat,
+    private val runtimeSeat: SeatId,
 ) : TargetingInteractionRuntime,
     PromptLifecycle,
     PromptReconnectOwner {

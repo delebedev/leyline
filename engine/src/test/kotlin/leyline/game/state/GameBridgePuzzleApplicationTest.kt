@@ -6,6 +6,7 @@ import forge.gamemodes.puzzle.Puzzle
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
+import leyline.config.EngineSettings
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardRegistry
 import java.util.concurrent.CompletableFuture
@@ -50,7 +51,7 @@ private class ImportProbePuzzle :
 class GameBridgePuzzleApplicationTest :
     BoardTest({
         fun <T> withPuzzleBridge(block: (GameBridge) -> T): T {
-            val bridge = GameBridge(bridgeTimeoutMs = 5_000, cardRepository = TestCardRegistry.repo)
+            val bridge = GameBridge(engineSettings = EngineSettings(bridgeTimeoutMs = 5_000), cardRepository = TestCardRegistry.repo)
             return try {
                 block(bridge)
             } finally {

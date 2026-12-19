@@ -15,6 +15,7 @@ import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.config.EngineSettings
 import leyline.game.awaitFreshPending
 import leyline.game.event.FrameEventLog
 import leyline.game.generator.PuzzleSource
@@ -70,7 +71,7 @@ class EffectLifecycleTest :
         }
 
         test("effect tracker initializes and runs without errors during GSM build") {
-            val b = GameBridge(cardRepository = TestCardRegistry.repo, bridgeTimeoutMs = 5000)
+            val b = GameBridge(cardRepository = TestCardRegistry.repo, engineSettings = EngineSettings(bridgeTimeoutMs = 5000))
             bridge = b
             b.priorityWaitMs = 5000
 
@@ -122,7 +123,7 @@ class EffectLifecycleTest :
 
         test("prowess cast produces correct LayeredEffect annotation shape") {
             val puzzle = PuzzleSource.loadFromText(PROWESS_ANNOTATION_PUZZLE, "prowess-annotation")
-            val b = GameBridge(bridgeTimeoutMs = 10_000, cardRepository = TestCardRegistry.repo)
+            val b = GameBridge(engineSettings = EngineSettings(bridgeTimeoutMs = 10_000), cardRepository = TestCardRegistry.repo)
             bridge = b
             b.priorityWaitMs = 10_000
             b.startPuzzle(puzzle)

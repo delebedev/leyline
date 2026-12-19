@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.TargetingInteractionKind
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
@@ -86,7 +87,12 @@ class ResolutionChoiceFallbackTest :
             fullControl = true,
         ) {
             activateAbility("Circle of Protection: Red").shouldBeTrue()
-            passUntil(maxPasses = 10) { bridge.cutCoordinator.compatibilityCostSelection.current() != null }.shouldBeTrue()
+            passUntil(maxPasses = 10) {
+                bridge.cutCoordinator.targeting
+                    .current()
+                    ?.kind ==
+                    TargetingInteractionKind.CompatibilityCostSelection
+            }.shouldBeTrue()
             val req = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
             val offered =
                 req.targetsList
@@ -121,7 +127,12 @@ class ResolutionChoiceFallbackTest :
         ) {
             activateAbility("Comet, Stellar Pup").shouldBeTrue()
             passPriority()
-            passUntil(maxPasses = 10) { bridge.cutCoordinator.compatibilityCostSelection.current() != null }.shouldBeTrue()
+            passUntil(maxPasses = 10) {
+                bridge.cutCoordinator.targeting
+                    .current()
+                    ?.kind ==
+                    TargetingInteractionKind.CompatibilityCostSelection
+            }.shouldBeTrue()
             val req = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
             val wallOfRoots = ai.battlefield.iid("Wall of Roots")
             req.targetsList
