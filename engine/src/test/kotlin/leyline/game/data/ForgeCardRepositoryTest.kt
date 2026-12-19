@@ -4,8 +4,11 @@ import forge.game.keyword.Keyword
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldStartWith
 import leyline.UnitTag
 import leyline.game.codes.SlotKind
 import java.nio.file.Files
@@ -106,6 +109,66 @@ class ForgeCardRepositoryTest :
                 keywordTexts("Lion Sash") shouldBe listOf("Reconfigure {2}")
                 keywordTexts("Smuggler's Copter") shouldBe listOf("Flying", "Crew 1")
                 keywordTexts("Reaper's Scythe").last() shouldBe "Death Sickle — Equip {2}"
+            }
+        }
+
+        test("spell and activated ability rows without a script description read as rules text, never as script") {
+            // Opened from an index, as browser hosts open it: Forge's own descriptions come with the index.
+            val path = Files.createTempFile("catalog-index-", ".json")
+            val archiveHash = "d".repeat(64)
+            val repo =
+                try {
+                    ForgeCardRepository.writeCatalogIndex(path, archiveHash)
+                    ForgeCardRepository.open(path, archiveHash)
+                } finally {
+                    Files.deleteIfExists(path)
+                }
+
+            fun rowTexts(name: String): List<String> =
+                requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName(name)))).abilityIds.map {
+                    requireNotNull(repo.findAbilityLocalization(it.first)).text
+                }
+            // Card ability lines with no description: identity key to the script line.
+            val undescribed =
+                repo.catalogIdentityIds.keys
+                    .associateWith { it.substringAfter(":face:", "").substringAfter(":ability:", "").substringAfter(':') }
+                    .filterValues { raw ->
+                        val params = raw.split('|').map { it.substringBefore('$').trim() }
+                        params.first() in listOf("AB", "SP") &&
+                            listOf("SpellDescription", "TriggerDescription", "Description").none(params::contains)
+                    }
+            // A card's rows exist once the card is looked up.
+            undescribed.keys
+                .map {
+                    it.substringBefore(
+                        ":face:",
+                    )
+                }.distinct()
+                .forEach { repo.findByGrpId(requireNotNull(repo.findGrpIdByName(it))) }
+            val scriptRows =
+                undescribed
+                    .filter { (key, raw) ->
+                        repo.findAbilityLocalization(repo.catalogIdentityIds.getValue(key))?.text in
+                            listOf(null, raw)
+                    }.keys
+            assertSoftly {
+                undescribed.size shouldBeGreaterThan 100
+                scriptRows shouldBe emptySet()
+                rowTexts("Zegana, Utopian Speaker") shouldContain "Adapt 4"
+                rowTexts("Stormbreath Dragon") shouldContain
+                    "Monstrosity 3 (If this creature isn\u2019t monstrous, put three +1/+1 counters on it and it becomes monstrous.)"
+                rowTexts("Polukranos, World Eater") shouldContain
+                    "Monstrosity X (If this creature isn\u2019t monstrous, put X +1/+1 counters on it and it becomes monstrous.)"
+                rowTexts("Press into Service").first().let {
+                    it shouldStartWith "Support 2"
+                    it shouldEndWith
+                        "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn."
+                }
+                rowTexts("Arachnus Spinner") shouldContain
+                    "Search your graveyard and/or library for a card named Arachnus Web and put it onto the battlefield " +
+                    "attached to target creature. If you search your library this way, shuffle."
+                rowTexts("Cobbled Lancer").first() shouldBe
+                    "As an additional cost to cast this spell, exile a creature card from your graveyard."
             }
         }
 
