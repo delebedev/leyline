@@ -743,7 +743,7 @@ class BundleBuilderTest :
             fun request(
                 presentation: CostChoicePresentation,
                 entries: List<OptionalCostEntry> = costs,
-            ) = CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(240, entries, 1, emptyList(), presentation).first
+            ) = CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(240, entries, 1, emptyList(), presentation)
             val native = request(CostChoicePresentation.Native)
             val text = request(CostChoicePresentation.ForgeText)
             assertSoftly {
@@ -762,7 +762,7 @@ class BundleBuilderTest :
         }
 
         test("buildOptionalCostCastingTimeOptionsReq — Gift shape (single AdditionalCost + Done terminator)") {
-            val (req, ids) =
+            val req =
                 CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
                     instanceId = 240,
                     optionalCosts = listOf(OptionalCostEntry(Messages.CastingTimeOptionType.AdditionalCost, 173850, null)),
@@ -770,7 +770,7 @@ class BundleBuilderTest :
                     baseManaCost = listOf(Messages.ManaColor.Blue_afc9 to 1),
                 )
 
-            ids shouldBe listOf(1)
+            req.castingTimeOptionReqList.map { it.ctoId } shouldBe listOf(1, 0)
             assertSoftly {
                 req.castingTimeOptionReqCount shouldBe 2
                 val opt = req.getCastingTimeOptionReq(0)
@@ -786,7 +786,7 @@ class BundleBuilderTest :
         }
 
         test("buildManaTypeCastingTimeOptionsReq emits one required option per hybrid pip") {
-            val (req, ids) =
+            val req =
                 CastingTimeOptionsBuilder.buildManaTypeCastingTimeOptionsReq(
                     instanceId = 236,
                     grpId = 95755,
@@ -811,7 +811,7 @@ class BundleBuilderTest :
                         ),
                 )
 
-            ids shouldBe listOf(2, 3, 4)
+            req.castingTimeOptionReqList.map { it.ctoId } shouldBe listOf(2, 3, 4)
             assertSoftly {
                 req.castingTimeOptionReqCount shouldBe 3
                 val green = req.getCastingTimeOptionReq(0)
@@ -839,7 +839,7 @@ class BundleBuilderTest :
             // KeywordWithCost cost (Offspring) on the same cast surface as
             // one combined modal. ctoIds are 1-based sequential; trailing
             // entry is the Done terminator.
-            val (req, ids) =
+            val req =
                 CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
                     instanceId = 555,
                     optionalCosts =
@@ -852,7 +852,7 @@ class BundleBuilderTest :
                 )
 
             assertSoftly {
-                ids shouldBe listOf(1, 2)
+                req.castingTimeOptionReqList.map { it.ctoId } shouldBe listOf(1, 2, 0)
                 req.castingTimeOptionReqCount shouldBe 3 // 2 costs + Done
                 req.getCastingTimeOptionReq(0).ctoId shouldBe 1
                 req.getCastingTimeOptionReq(0).castingTimeOptionType shouldBe Messages.CastingTimeOptionType.Bargain
@@ -865,7 +865,7 @@ class BundleBuilderTest :
         }
 
         test("buildOptionalCostCastingTimeOptionsReq — empty optionalCosts still emits Done terminator") {
-            val (req, ids) =
+            val req =
                 CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
                     instanceId = 100,
                     optionalCosts = emptyList(),
@@ -873,14 +873,14 @@ class BundleBuilderTest :
                     baseManaCost = emptyList(),
                 )
             assertSoftly {
-                ids shouldBe emptyList<Int>()
+                req.castingTimeOptionReqList.map { it.ctoId } shouldBe listOf(0)
                 req.castingTimeOptionReqCount shouldBe 1
                 req.getCastingTimeOptionReq(0).castingTimeOptionType shouldBe Messages.CastingTimeOptionType.Done
             }
         }
 
         test("buildOptionalCostCastingTimeOptionsReq populates playerIdToPrompt + manaCost on every entry including Done") {
-            val (req, costCtoIds) =
+            val req =
                 CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
                     instanceId = 100,
                     optionalCosts =
@@ -896,7 +896,7 @@ class BundleBuilderTest :
                         ),
                 )
 
-            costCtoIds shouldBe listOf(1, 2)
+            req.castingTimeOptionReqList.map { it.ctoId } shouldBe listOf(1, 2, 0)
             req.castingTimeOptionReqCount shouldBe 3 // 2 cost entries + Done
 
             val cost0 = req.getCastingTimeOptionReq(0)
@@ -931,7 +931,7 @@ class BundleBuilderTest :
         }
 
         test("buildOptionalCostCastingTimeOptionsReq with empty baseManaCost leaves manaCost unset") {
-            val (req, _) =
+            val req =
                 CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
                     instanceId = 200,
                     optionalCosts = listOf(OptionalCostEntry(Messages.CastingTimeOptionType.AdditionalCost, 303, null)),

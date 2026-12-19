@@ -109,7 +109,7 @@ object CastingTimeOptionsBuilder {
         playerIdToPrompt: Int,
         baseManaCost: List<Pair<ManaColor, Int>>,
         settings: EngineSettings,
-    ): Pair<CastingTimeOptionsReq, List<Int>> =
+    ): CastingTimeOptionsReq =
         buildOptionalCostCastingTimeOptionsReq(
             instanceId = instanceId,
             optionalCosts = optionalCosts,
@@ -130,7 +130,7 @@ object CastingTimeOptionsBuilder {
         playerIdToPrompt: Int,
         baseManaCost: List<Pair<ManaColor, Int>>,
         presentation: CostChoicePresentation = CostChoicePresentation.Native,
-    ): Pair<CastingTimeOptionsReq, List<Int>> {
+    ): CastingTimeOptionsReq {
         val manaRequirements =
             baseManaCost.map { (color, count) ->
                 ManaRequirement
@@ -141,10 +141,8 @@ object CastingTimeOptionsBuilder {
                     .build()
             }
         val ctoReqBuilder = CastingTimeOptionsReq.newBuilder()
-        val costCtoIds = mutableListOf<Int>()
         for ((i, cost) in optionalCosts.withIndex()) {
             val ctoId = i + 1
-            costCtoIds.add(ctoId)
             ctoReqBuilder.addCastingTimeOptionReq(
                 CastingTimeOptionReq
                     .newBuilder()
@@ -181,7 +179,7 @@ object CastingTimeOptionsBuilder {
                 .setPlayerIdToPrompt(playerIdToPrompt)
                 .addAllManaCost(manaRequirements),
         )
-        return Pair(ctoReqBuilder.build(), costCtoIds)
+        return ctoReqBuilder.build()
     }
 
     fun buildManaTypeCastingTimeOptionsReq(
@@ -191,13 +189,11 @@ object CastingTimeOptionsBuilder {
         hybridColors: List<ManaColor>,
         manaCost: List<ManaRequirementSpec>,
         alternatives: List<ManaColor> = List(hybridColors.size) { ManaColor.TwoGeneric },
-    ): Pair<CastingTimeOptionsReq, List<Int>> {
+    ): CastingTimeOptionsReq {
         val manaRequirements = manaCost.map { it.toProto(instanceId) }
         val ctoReqBuilder = CastingTimeOptionsReq.newBuilder()
-        val ctoIds = mutableListOf<Int>()
         for ((index, color) in hybridColors.withIndex()) {
             val ctoId = index + 2
-            ctoIds.add(ctoId)
             ctoReqBuilder.addCastingTimeOptionReq(
                 CastingTimeOptionReq
                     .newBuilder()
@@ -217,7 +213,7 @@ object CastingTimeOptionsBuilder {
                     ).addAllManaCost(manaRequirements),
             )
         }
-        return ctoReqBuilder.build() to ctoIds
+        return ctoReqBuilder.build()
     }
 
     private fun ManaRequirementSpec.toProto(objectId: Int): ManaRequirement =
@@ -235,7 +231,7 @@ object CastingTimeOptionsBuilder {
         playerIdToPrompt: Int,
         choices: List<DeferredCastCostPlan.AlternateCostChoice>,
         settings: EngineSettings,
-    ): Pair<CastingTimeOptionsReq, List<Int>> =
+    ): CastingTimeOptionsReq =
         buildChooseOrCostCastingTimeOptionsReq(
             instanceId = instanceId,
             grpId = grpId,
@@ -251,7 +247,7 @@ object CastingTimeOptionsBuilder {
         playerIdToPrompt: Int,
         choices: List<DeferredCastCostPlan.AlternateCostChoice>,
         presentation: CostChoicePresentation,
-    ): Pair<CastingTimeOptionsReq, List<Int>> {
+    ): CastingTimeOptionsReq {
         val optionCount = choices.size
         val labels =
             when (presentation) {
@@ -301,22 +297,20 @@ object CastingTimeOptionsBuilder {
                     repeat(optionCount) { index -> addIds(index + 1) }
                 }.build()
 
-        val req =
-            CastingTimeOptionsReq
-                .newBuilder()
-                .addCastingTimeOptionReq(
-                    CastingTimeOptionReq
-                        .newBuilder()
-                        .setCtoId(ctoId)
-                        .setCastingTimeOptionType(CastingTimeOptionType.ChooseOrCost)
-                        .setAffectedId(instanceId)
-                        .setAffectorId(instanceId)
-                        .setGrpId(grpId)
-                        .setPlayerIdToPrompt(playerIdToPrompt)
-                        .setIsRequired(true)
-                        .setSelectNReq(selectNReq),
-                ).build()
-        return req to (1..optionCount).toList()
+        return CastingTimeOptionsReq
+            .newBuilder()
+            .addCastingTimeOptionReq(
+                CastingTimeOptionReq
+                    .newBuilder()
+                    .setCtoId(ctoId)
+                    .setCastingTimeOptionType(CastingTimeOptionType.ChooseOrCost)
+                    .setAffectedId(instanceId)
+                    .setAffectorId(instanceId)
+                    .setGrpId(grpId)
+                    .setPlayerIdToPrompt(playerIdToPrompt)
+                    .setIsRequired(true)
+                    .setSelectNReq(selectNReq),
+            ).build()
     }
 
     private fun nativeAdditionalCostPromptId(kind: DeferredCastCostPlan.AdditionalCostKind): Int? =

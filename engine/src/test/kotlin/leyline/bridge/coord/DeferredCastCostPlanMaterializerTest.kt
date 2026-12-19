@@ -83,7 +83,7 @@ class DeferredCastCostPlanMaterializerTest :
                         1,
                         choices,
                         CostChoicePresentation.Native,
-                    ).first
+                    )
             val text =
                 CastingTimeOptionsBuilder
                     .buildChooseOrCostCastingTimeOptionsReq(
@@ -92,7 +92,7 @@ class DeferredCastCostPlanMaterializerTest :
                         1,
                         choices,
                         CostChoicePresentation.ForgeText,
-                    ).first
+                    )
             val nativeOption = native.castingTimeOptionReqList.single()
             val textOption = text.castingTimeOptionReqList.single()
             assertSoftly {
@@ -199,7 +199,7 @@ class DeferredCastCostPlanMaterializerTest :
                             optional.entries,
                             1,
                             optional.baseManaCost,
-                        ).first
+                        )
                 val withoutText =
                     CastingTimeOptionsBuilder
                         .buildOptionalCostCastingTimeOptionsReq(
@@ -209,7 +209,7 @@ class DeferredCastCostPlanMaterializerTest :
                             },
                             1,
                             optional.baseManaCost,
-                        ).first
+                        )
                 native.toByteArray().toList() shouldBe withoutText.toByteArray().toList()
             }
         }
@@ -266,7 +266,7 @@ class DeferredCastCostPlanMaterializerTest :
                         1,
                         choices,
                         CostChoicePresentation.ForgeText,
-                    ).first
+                    )
             text.castingTimeOptionReqList
                 .single()
                 .selectNReq.prompt.parametersList[manaIndex]
@@ -332,7 +332,7 @@ class DeferredCastCostPlanMaterializerTest :
                                 1,
                                 choices,
                                 CostChoicePresentation.Native,
-                            ).first.castingTimeOptionReqList
+                            ).castingTimeOptionReqList
                             .single()
                             .selectNReq.prompt
                     native.parametersCount shouldBe if (expected.amount == 3) 2 else 0

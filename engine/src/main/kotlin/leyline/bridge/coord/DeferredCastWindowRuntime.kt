@@ -90,9 +90,7 @@ internal class DeferredCastWindowRuntime(
         data class Optional(
             override val actionClaim: MatchActionWindowRuntime.ActionClaim,
             override var request: GREToClientMessage,
-            val costCtoIds: List<Int>,
-            val additionalCostGrpIdsByCtoId: Map<Int, Int>,
-            val keywordCostsByCtoId: Map<Int, String>,
+            val costs: Map<Int, IndexedValue<DeferredCastCostPlan.OptionalCostEntry>>,
             override var adopted: Boolean = false,
         ) : Prompt
 
@@ -109,7 +107,7 @@ internal class DeferredCastWindowRuntime(
         data class AlternateCostChoice(
             override val actionClaim: MatchActionWindowRuntime.ActionClaim,
             override var request: GREToClientMessage,
-            val choicesByCtoId: Map<Int, DeferredCastCostPlan.AlternateCostChoice>,
+            val choicesBySelectionId: Map<Int, DeferredCastCostPlan.AlternateCostChoice>,
             override var adopted: Boolean = false,
         ) : Prompt
     }
@@ -118,27 +116,58 @@ internal class DeferredCastWindowRuntime(
         val claim: MatchActionWindowRuntime.ActionClaim
         val request: CastingTimeOptionsReq
 
-        data class Hybrid(
+        class Hybrid(
             override val claim: MatchActionWindowRuntime.ActionClaim,
             override val request: CastingTimeOptionsReq,
-            val ctoIds: List<Int>,
             val plan: DeferredCastCostPlan.HybridManaPlan,
             val optionalSelected: Boolean,
             val reasked: Boolean = false,
-        ) : Publication
+        ) : Publication {
+            val ctoIds = request.castingTimeOptionReqList.map { it.ctoId }.checkedIds(plan.promptColors.size)
+        }
 
-        data class Optional(
+        class Optional(
             override val claim: MatchActionWindowRuntime.ActionClaim,
             override val request: CastingTimeOptionsReq,
-            val ctoIds: List<Int>,
             val clearHybridStash: Boolean,
-        ) : Publication
+        ) : Publication {
+            val costs: Map<Int, IndexedValue<DeferredCastCostPlan.OptionalCostEntry>>
 
-        data class Alternate(
+            init {
+                val entries =
+                    claim.deferredCostPlan
+                        ?.optional
+                        ?.entries
+                        .orEmpty()
+                val ids =
+                    request.castingTimeOptionReqList
+                        .filterNot { it.castingTimeOptionType == CastingTimeOptionType.Done }
+                        .map { it.ctoId }
+                        .checkedIds(entries.size)
+                costs = ids.zip(entries.withIndex()).toMap()
+            }
+        }
+
+        class Alternate(
             override val claim: MatchActionWindowRuntime.ActionClaim,
             override val request: CastingTimeOptionsReq,
-            val ctoIds: List<Int>,
-        ) : Publication
+        ) : Publication {
+            // One ChooseOrCost row contains every branch. The answer identifies a nested selection.
+            val choicesBySelectionId: Map<Int, DeferredCastCostPlan.AlternateCostChoice>
+
+            init {
+                val choices =
+                    claim.deferredCostPlan
+                        ?.alternate
+                        ?.choices
+                        .orEmpty()
+                val ids =
+                    request.castingTimeOptionReqList
+                        .single()
+                        .selectNReq.idsList
+                choicesBySelectionId = ids.checkedIds(choices.size).zip(choices).toMap()
+            }
+        }
     }
 
     private var prompt: Prompt? = null
@@ -146,38 +175,33 @@ internal class DeferredCastWindowRuntime(
     fun publishHybrid(
         claim: MatchActionWindowRuntime.ActionClaim,
         request: CastingTimeOptionsReq,
-        ctoIds: List<Int>,
         plan: DeferredCastCostPlan.HybridManaPlan,
-    ) = publishClaimed(Publication.Hybrid(claim, request, ctoIds, plan, optionalSelected = false))
+    ) = publishClaimed(Publication.Hybrid(claim, request, plan, optionalSelected = false))
 
     fun publishHybrid(
         receipt: DeferredCastReceipt,
         request: CastingTimeOptionsReq,
-        ctoIds: List<Int>,
         plan: DeferredCastCostPlan.HybridManaPlan,
         optionalSelected: Boolean = true,
         reasked: Boolean = false,
-    ): Boolean = publishAdopted(receipt) { claim -> Publication.Hybrid(claim, request, ctoIds, plan, optionalSelected, reasked) }
+    ): Boolean = publishAdopted(receipt) { claim -> Publication.Hybrid(claim, request, plan, optionalSelected, reasked) }
 
     fun publishOptional(
         claim: MatchActionWindowRuntime.ActionClaim,
         request: CastingTimeOptionsReq,
-        ctoIds: List<Int>,
         preserveHybridStash: Boolean = false,
-    ) = publishClaimed(Publication.Optional(claim, request, ctoIds, clearHybridStash = !preserveHybridStash))
+    ) = publishClaimed(Publication.Optional(claim, request, clearHybridStash = !preserveHybridStash))
 
     fun publishOptional(
         receipt: DeferredCastReceipt,
         request: CastingTimeOptionsReq,
-        ctoIds: List<Int>,
         preserveHybridStash: Boolean,
-    ): Boolean = publishAdopted(receipt) { claim -> Publication.Optional(claim, request, ctoIds, clearHybridStash = !preserveHybridStash) }
+    ): Boolean = publishAdopted(receipt) { claim -> Publication.Optional(claim, request, clearHybridStash = !preserveHybridStash) }
 
     fun publishAlternate(
         claim: MatchActionWindowRuntime.ActionClaim,
         request: CastingTimeOptionsReq,
-        ctoIds: List<Int>,
-    ) = publishClaimed(Publication.Alternate(claim, request, ctoIds))
+    ) = publishClaimed(Publication.Alternate(claim, request))
 
     fun deferredCostPlan(receipt: DeferredCastReceipt): DeferredCastCostPlan? =
         synchronized(owner.feedLock) {
@@ -293,36 +317,26 @@ internal class DeferredCastWindowRuntime(
         pending: Prompt.Optional,
         response: DeferredCastResponse,
     ): DeferredCastAdmission {
-        val chosen = response.ctoId
-        val accepted = chosen != 0 && chosen in pending.costCtoIds
-        val valid = chosen == 0 || accepted || chosen in pending.keywordCostsByCtoId
-        if (!valid) {
-            return DeferredCastAdmission.Rejected(
-                DeferredCastRejection.WrongOption,
-            )
+        val selected = pending.costs[response.ctoId]
+        if (response.ctoId != 0 && selected == null) {
+            return DeferredCastAdmission.Rejected(DeferredCastRejection.WrongOption)
         }
         pending.adopted = true
-        val acceptedIndices = if (accepted && chosen !in pending.keywordCostsByCtoId) listOf(chosen - 1) else emptyList()
-        val decisions = pending.keywordCostsByCtoId.values.associateWith { it == pending.keywordCostsByCtoId[chosen] }
+        val cost = selected?.value
+        val acceptedIndices = if (selected != null && selected.value.keywordName == null) listOf(selected.index) else emptyList()
+        val decisions =
+            pending.costs.values
+                .mapNotNull { it.value.keywordName }
+                .associateWith { it == cost?.keywordName }
         val seatBridge = owner.bridge.seat(actions.seatFor(pending.actionClaim.actionId))
         seatBridge.prompt.journal.record(PromptSideEffect.OptionalCostStash(acceptedIndices))
-        pending.additionalCostGrpIdsByCtoId[chosen]?.let { grpId ->
-            pending.actionClaim.deferredCostPlan
-                ?.sourceCardId
-                ?.let { cardId -> owner.bridge.setSelectedAdditionalCostGrpId(cardId, grpId) }
+        val plan = pending.actionClaim.deferredCostPlan
+        if (cost?.type == CastingTimeOptionType.AdditionalCost) {
+            plan?.sourceCardId?.let { cardId -> owner.bridge.setSelectedAdditionalCostGrpId(cardId, cost.abilityGrpId) }
         }
         if (decisions.isNotEmpty()) seatBridge.prompt.journal.record(PromptSideEffect.KeywordCostStash(decisions))
-        val plan = pending.actionClaim.deferredCostPlan
         if (plan?.manaAfterOptional == true) {
-            val selectedMana =
-                if (accepted) {
-                    plan.optional
-                        ?.entries
-                        ?.getOrNull(chosen - 1)
-                        ?.manaPlan
-                } else {
-                    plan.hybrid
-                }
+            val selectedMana = if (cost == null) plan.hybrid else cost.manaPlan
             if (selectedMana != null) {
                 return DeferredCastAdmission.ManaAfterOptional(
                     DeferredCastReceipt(pending.actionClaim.actionId, pending.actionClaim.token),
@@ -378,7 +392,7 @@ internal class DeferredCastWindowRuntime(
     ): DeferredCastAdmission {
         val selected = response.selectedCtoId ?: response.ctoId
         val choice =
-            pending.choicesByCtoId[selected]
+            pending.choicesBySelectionId[selected]
                 ?: return DeferredCastAdmission.Rejected(
                     DeferredCastRejection.WrongOption,
                 )
@@ -396,35 +410,11 @@ internal class DeferredCastWindowRuntime(
         return DeferredCastAdmission.Alternate
     }
 
-    private fun optionalPrompt(
-        claim: MatchActionWindowRuntime.ActionClaim,
-        request: GREToClientMessage,
-        ctoIds: List<Int>,
-    ): Prompt.Optional {
-        val entries =
-            claim.deferredCostPlan
-                ?.optional
-                ?.entries
-                .orEmpty()
-        check(entries.size == ctoIds.size) { "Deferred optional-cost catalog no longer matches the action plan" }
-        return Prompt.Optional(
-            claim,
-            request,
-            ctoIds.toList(),
-            entries
-                .mapIndexedNotNull { index, entry ->
-                    entry.abilityGrpId.takeIf { entry.type == CastingTimeOptionType.AdditionalCost }?.let { ctoIds[index] to it }
-                }.toMap(),
-            entries.mapIndexedNotNull { index, entry -> entry.keywordName?.let { ctoIds[index] to it } }.toMap(),
-        )
-    }
-
     private fun publishClaimed(publication: Publication) {
         owner.beforePublicationLock?.invoke()
         synchronized(owner.feedLock) {
             owner.ensureOpen()
             checkClaim(publication.claim)
-            validate(publication)
             val seatId = actions.seatFor(publication.claim.actionId)
             owner.registerViewer(seatId)
             val routes = owner.viewerRoutes(seatId)
@@ -447,7 +437,6 @@ internal class DeferredCastWindowRuntime(
             val pending = adoptedPrompt(receipt) ?: return false
             checkClaim(pending.actionClaim)
             val publication = publicationFor(pending.actionClaim)
-            validate(publication)
             val seatId = actions.seatFor(pending.actionClaim.actionId)
             owner.registerViewer(seatId)
             val routes = owner.viewerRoutes(seatId)
@@ -462,31 +451,6 @@ internal class DeferredCastWindowRuntime(
         prompt?.takeIf {
             it.adopted && it.actionClaim.actionId == receipt.actionId && it.actionClaim.token == receipt.token
         }
-
-    private fun validate(publication: Publication) {
-        when (publication) {
-            is Publication.Hybrid ->
-                check(publication.ctoIds.size == publication.plan.promptColors.size) {
-                    "Deferred hybrid catalog no longer matches the action plan"
-                }
-            is Publication.Optional -> {
-                val entries =
-                    publication.claim.deferredCostPlan
-                        ?.optional
-                        ?.entries
-                        .orEmpty()
-                check(entries.size == publication.ctoIds.size) { "Deferred optional-cost catalog no longer matches the action plan" }
-            }
-            is Publication.Alternate -> {
-                val tokens =
-                    publication.claim.deferredCostPlan
-                        ?.alternate
-                        ?.choices
-                        .orEmpty()
-                check(tokens.size == publication.ctoIds.size) { "Deferred alternate-cost catalog no longer matches the action plan" }
-            }
-        }
-    }
 
     private fun prepareAndInstallLocked(
         routes: List<BundleBuilder.ViewerRoute>,
@@ -503,20 +467,13 @@ internal class DeferredCastWindowRuntime(
                     Prompt.HybridManaType(
                         publication.claim,
                         request,
-                        publication.ctoIds.toList(),
+                        publication.ctoIds,
                         publication.plan,
                         publication.optionalSelected,
                         publication.reasked,
                     )
-                is Publication.Optional -> optionalPrompt(publication.claim, request, publication.ctoIds)
-                is Publication.Alternate -> {
-                    val choices =
-                        publication.claim.deferredCostPlan
-                            ?.alternate
-                            ?.choices
-                            .orEmpty()
-                    Prompt.AlternateCostChoice(publication.claim, request, publication.ctoIds.zip(choices).toMap())
-                }
+                is Publication.Optional -> Prompt.Optional(publication.claim, request, publication.costs)
+                is Publication.Alternate -> Prompt.AlternateCostChoice(publication.claim, request, publication.choicesBySelectionId)
             }
         install(prepared, nextPrompt, publication, prior, planner)
     }
@@ -583,4 +540,11 @@ internal class DeferredCastWindowRuntime(
     private fun checkClaim(claim: MatchActionWindowRuntime.ActionClaim) {
         check(actions.isDeferredClaim(claim)) { "Deferred cast prompt is not owned by its action claim" }
     }
+}
+
+/** Validate the published identifiers before binding them to the frozen cost plan in row order. */
+private fun List<Int>.checkedIds(expected: Int): List<Int> {
+    check(size == expected) { "Deferred cost choices do not match the action plan" }
+    check(0 !in this && distinct().size == size) { "Deferred cost choices must have distinct nonzero identifiers" }
+    return this
 }

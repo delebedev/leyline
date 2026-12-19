@@ -13,6 +13,7 @@ import leyline.game.bundle.CastingTimeOptionsBuilder
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 
@@ -52,18 +53,37 @@ class DeferredCastWindowRuntimeTest :
                 .actionClaim
         }
 
-        fun Board.publish(claim: MatchActionWindowRuntime.ActionClaim) {
+        fun Board.alternateRequest(claim: MatchActionWindowRuntime.ActionClaim): CastingTimeOptionsReq {
             val plan = claim.deferredCostPlan.shouldNotBeNull()
             val choices = plan.alternate.shouldNotBeNull().choices
-            val (request, ids) =
-                CastingTimeOptionsBuilder.buildChooseOrCostCastingTimeOptionsReq(
-                    plan.instanceId,
-                    plan.grpId,
-                    bridge.seating.humanSeat.value,
-                    choices,
-                    bridge.engineSettings.costChoicePresentation,
-                )
-            bridge.cutCoordinator.deferredCast.publishAlternate(claim, request, ids)
+            return CastingTimeOptionsBuilder.buildChooseOrCostCastingTimeOptionsReq(
+                plan.instanceId,
+                plan.grpId,
+                bridge.seating.humanSeat.value,
+                choices,
+                bridge.engineSettings.costChoicePresentation,
+            )
+        }
+
+        fun Board.publish(claim: MatchActionWindowRuntime.ActionClaim) {
+            bridge.cutCoordinator.deferredCast.publishAlternate(claim, alternateRequest(claim))
+        }
+
+        test("two cost branches cannot share a selection ID even when the row count matches") {
+            val board = startPuzzleAtMain1(puzzle)
+            val claim = board.claimCast()
+            val request = board.alternateRequest(claim).toBuilder()
+            val selection = request.getCastingTimeOptionReqBuilder(0).selectNReqBuilder
+            selection.setIds(1, selection.getIds(0))
+            val runtime = board.bridge.cutCoordinator.deferredCast
+            val before = board.counter.snapshot()
+            shouldThrow<IllegalStateException> { runtime.publishAlternate(claim, request.build()) }
+            assertSoftly {
+                runtime.hasPrompt() shouldBe false
+                board.counter.snapshot() shouldBe before
+            }
+            board.publish(claim)
+            runtime.hasPrompt() shouldBe true
         }
 
         test("text choices publish together and reject an unknown branch without replacing their identity") {
@@ -122,50 +142,70 @@ class DeferredCastWindowRuntimeTest :
             }
         }
 
-        test("closed optional-to-mana continuation clears retained cost choices") {
-            val board =
-                startPuzzleAtMain1(
-                    """
-                    [metadata]
-                    Name:Optional life payment closure
-                    Goal:Win
-                    Turns:1
-                    [state]
-                    ActivePlayer=Human
-                    ActivePhase=Main1
-                    HumanLife=20
-                    AILife=20
-                    humanhand=Duskwalker
-                    humanbattlefield=K'rrik, Son of Yawgmoth;Mountain;Mountain;Mountain
-                    humanlibrary=Forest;Forest
-                    ailibrary=Forest;Forest
-                    """.trimIndent(),
-                )
-            val claim = board.claimCast()
+        val kickerPuzzle =
+            """
+            [metadata]
+            Name:Optional life payment closure
+            Goal:Win
+            Turns:1
+            [state]
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanhand=Duskwalker
+            humanbattlefield=K'rrik, Son of Yawgmoth;Mountain;Mountain;Mountain
+            humanlibrary=Forest;Forest
+            ailibrary=Forest;Forest
+            """.trimIndent()
+
+        fun Board.chooseKicker(claim: MatchActionWindowRuntime.ActionClaim): DeferredCastAdmission.ManaAfterOptional {
             val plan = claim.deferredCostPlan.shouldNotBeNull()
-            val runtime = board.bridge.cutCoordinator.deferredCast
-            val (request, ids) =
+            val runtime = bridge.cutCoordinator.deferredCast
+            val request =
                 CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
                     plan.instanceId,
                     plan.optional
                         .shouldNotBeNull()
                         .entries,
-                    board.bridge.seating.humanSeat.value,
+                    bridge.seating.humanSeat.value,
                     plan.optional.baseManaCost,
                 )
-            runtime.publishOptional(claim, request, ids)
+            // Give the first row a non-positional ID. It must still select the first cost's mana plan.
+            val numbered = request.toBuilder()
+            numbered.getCastingTimeOptionReqBuilder(0).ctoId = 41
+            runtime.publishOptional(claim, numbered.build())
             val published =
-                board.bridge.cutCoordinator
-                    .feed(board.bridge.seating.humanSeat)
+                bridge.cutCoordinator
+                    .feed(bridge.seating.humanSeat)
                     .queue
                     .flatMap {
                         it.messages
                     }.last { it.hasCastingTimeOptionsReq() }
-            val admission =
-                runtime.admit(
-                    DeferredCastResponse(published.gameStateId, ids.first(), null, emptyList()),
-                ) as DeferredCastAdmission.ManaAfterOptional
-            val (manaRequest, manaIds) =
+            val answer = DeferredCastResponse(published.gameStateId, 41, null, emptyList())
+            return runtime.admit(answer) as DeferredCastAdmission.ManaAfterOptional
+        }
+
+        test("the chosen row ID resolves to the first Forge cost index") {
+            val board = startPuzzleAtMain1(kickerPuzzle)
+            val claim = board.claimCast()
+            board.chooseKicker(claim)
+            val journal =
+                board.bridge
+                    .seat(board.bridge.seating.humanSeat)
+                    .prompt.journal
+            journal.consumeOptionalCostStash() shouldBe listOf(0)
+            board.bridge.cutCoordinator.deferredCast
+                .close(claim.actionId)
+        }
+
+        test("closed optional-to-mana continuation clears retained cost choices") {
+            val board = startPuzzleAtMain1(kickerPuzzle)
+            val claim = board.claimCast()
+            val plan = claim.deferredCostPlan.shouldNotBeNull()
+            val runtime = board.bridge.cutCoordinator.deferredCast
+            val admission = board.chooseKicker(claim)
+            val manaRequest =
                 CastingTimeOptionsBuilder.buildManaTypeCastingTimeOptionsReq(
                     plan.instanceId,
                     plan.grpId,
@@ -174,7 +214,7 @@ class DeferredCastWindowRuntimeTest :
                     admission.plan.manaCost,
                     alternatives = admission.plan.alternatives,
                 )
-            runtime.publishHybrid(admission.receipt, manaRequest, manaIds, admission.plan) shouldBe true
+            runtime.publishHybrid(admission.receipt, manaRequest, admission.plan) shouldBe true
             runtime.close(claim.actionId)
             val journal =
                 board.bridge
