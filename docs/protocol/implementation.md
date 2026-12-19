@@ -423,14 +423,6 @@ grouped by family, then by entity.
   - Leyline: keeps `ResolveMyStackEffects` as the current option and sends no
     settings response at that point.
   - Owner: `PriorityPolicyRuntime`
-- **`diverges`** — [Priority.opponent-turn-cleared-stop](stream/priority.md#Priority.opponent-turn-cleared-stop)
-  - Contract: on an opponent's turn with the stack empty, a step whose
-    `Opponents` stop is Clear gets no `ActionsAvailableReq`.
-  - Leyline: opens a visible window at every opponent-turn step where the
-    seat has an executable non-mana action, without reading the `Opponents`
-    stops, so upkeep, draw, both main phases, combat damage and end of combat
-    all stop while the seat holds an instant.
-  - Owner: `PriorityPolicyRuntime.classifyPriorityWindow`
 - **`diverges`** — [Priority.yield-skips-attack](stream/priority.md#Priority.yield-skips-attack) *(provisional statement)*
   - Contract: a turn yield set before combat on the seat's own turn gets no
     `DeclareAttackersReq` that turn.

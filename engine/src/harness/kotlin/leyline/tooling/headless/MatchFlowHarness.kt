@@ -214,8 +214,12 @@ class MatchFlowHarness(
     /**
      * Start game, keep hand, advance to the first human Main1 action window through MatchConnection.
      * Returns earlier when the engine first asks the human seat another decision.
+     * [prioritySettings] apply before the hand is kept, so they govern the first windows.
      */
-    fun connectAndKeep(aiScript: List<ScriptedAction>? = null) {
+    fun connectAndKeep(
+        aiScript: List<ScriptedAction>? = null,
+        prioritySettings: SettingsMessage? = null,
+    ) {
         GameBootstrap.initializeCardDatabase(quiet = true)
         val repo = cardRepositoryForConstructedDecks()
         val runtimeConfigs = runtimeConfigs(puzzle = null)
@@ -227,6 +231,7 @@ class MatchFlowHarness(
         authenticateAndConnect(checkNotNull(familiarConnection), opponentSeatId.value, "headless-player_Familiar")
         bindEngineHandles()
         if (aiScript != null) installScriptedAi(aiScript)
+        prioritySettings?.let { bridge.priorityPolicy.submit(it) }
         drainSink()
 
         val mulliganPrompt = allMessages.last { it.type == GREMessageType.MulliganReq_aa0d }

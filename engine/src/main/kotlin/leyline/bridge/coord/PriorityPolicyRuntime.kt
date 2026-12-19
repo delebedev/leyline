@@ -52,7 +52,6 @@ private enum class PriorityWindowReason(
     NO_EXECUTABLE_ACTION(false),
     OWN_STACK(false),
     OPPONENT_STACK(true),
-    OPPONENT_RESPONSE(true),
     ENABLED_PHASE(true),
     PHASE_NOT_ENABLED(false),
 }
@@ -134,6 +133,14 @@ class PriorityPolicyRuntime(
                     null
                 }
             if (scope == null) emptySet() else StopTypeMapping.parseStops(settings.stopsList, scope)
+        }
+
+    /** Persistent stops for the turn being played: the seat's own (`Team`) or an opponent's (`Opponents`). */
+    private fun turnPhaseStops(observation: PriorityWindowObservation): Set<PhaseType> =
+        if (observation.isOwnTurn) {
+            enabledPhaseStops(observation.stopOwnerId)
+        } else {
+            StopTypeMapping.parseStops(settings.stopsList, SettingScope.Opponents)
         }
 
     fun isPhaseStopped(
@@ -238,8 +245,7 @@ class PriorityPolicyRuntime(
                     !observation.stackEmpty &&
                         observation.stack.firstOrNull()?.controllerId == observation.playerId -> PriorityWindowReason.OWN_STACK
                     !observation.stackEmpty -> PriorityWindowReason.OPPONENT_STACK
-                    !observation.isOwnTurn -> PriorityWindowReason.OPPONENT_RESPONSE
-                    observation.phase in enabledPhaseStops(observation.stopOwnerId) -> PriorityWindowReason.ENABLED_PHASE
+                    observation.phase in turnPhaseStops(observation) -> PriorityWindowReason.ENABLED_PHASE
                     else -> PriorityWindowReason.PHASE_NOT_ENABLED
                 }
             val visible = reason.visible
