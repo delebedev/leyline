@@ -128,6 +128,9 @@ the mechanic.
   each other card Discover exiled `MUST` move Exile to Library with
   `category` `Put` and the Discover ability as `affectorId`, in the GSM that
   records the cast, before the ability's `ResolutionComplete`.
+- <a id="Discover.cast-record-order"></a>**Discover.cast-record-order.** In the
+  GSM that records an accepted cast, the cast's `UserActionTaken` `MUST`
+  precede the residue transfers and the ability's `ResolutionComplete`.
 
 ## Open points
 

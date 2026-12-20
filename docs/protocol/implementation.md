@@ -264,7 +264,7 @@ Leyline cannot play at all is `absent`.
 | Dash | `CastRails`, `BoundCard` | `implemented` |
 | [Decayed](mechanics/Decayed.md) | `PersistentTemporaryFeedBuilder`, `ProjectionCardReferences`, `StateMapper` | `implemented` |
 | Delve | `CostPaymentCoordinator` | `implemented` |
-| [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `ZoneTransferDetector` | `implemented` |
+| [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `ZoneTransferDetector` | `partial` |
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject` | `implemented` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
@@ -1934,6 +1934,15 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: emits no casualty row; casualty is paid as a binary keyword cost
     without a casting-time-option annotation.
   - Owner: `AnnotationBuilder.castingTimeOption`
+
+#### Discover
+
+- **`diverges`** — [Discover.cast-record-order](mechanics/Discover.md#Discover.cast-record-order)
+  - Contract: the cast's `UserActionTaken` precedes the residue transfers and
+    the ability's `ResolutionComplete`.
+  - Leyline: sends it in that GSM after `ResolutionComplete` and
+    `AbilityInstanceDeleted`.
+  - Owner: `TransferAnnotations`
 
 #### Disguise
 

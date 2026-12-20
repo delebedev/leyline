@@ -79,6 +79,8 @@ frames:
     where: {equals: {affectorId: ability.affectorId}}
     keys: [grpid]
     equals: {affectorId: ability.affectorId, 'details.grpid[0]': ability.raw.grpId}
+  # Leyline sends the cast's UserActionTaken after ResolutionComplete
+  # (Discover.cast-record-order exception); the frame pins the shared message.
   - id: cast-action
     type: UserActionTaken
     lane: transient

@@ -124,6 +124,7 @@ DelayedTriggerAffectees.persistent
 DelayedTriggerAffectees.retired-on-resolution
 Discover.accepted
 Discover.cast-option
+Discover.cast-record-order
 Disguise.accepted
 Disguise.cast-offer
 Disguise.cast-option
