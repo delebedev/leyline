@@ -1935,21 +1935,6 @@ Accepted, not decisions Leyline makes for the player:
     without a casting-time-option annotation.
   - Owner: `AnnotationBuilder.castingTimeOption`
 
-#### Discover
-
-- **`diverges`** — [Discover.reveal-affector](mechanics/Discover.md#Discover.reveal-affector)
-  - Contract: each card Discover exiles moves Library to Exile with the
-    Discover ability as `affectorId`.
-  - Leyline: when an activated ability of a sacrificed permanent discovers,
-    names that permanent's graveyard instance instead of the resolving ability.
-  - Owner: `GameEventCollector`, `TransferAnnotations`
-- **`diverges`** — [Discover.residue](mechanics/Discover.md#Discover.residue)
-  - Contract: after an accepted cast, each other exiled card moves Exile to
-    Library with `category` `Put` and the Discover ability as `affectorId`.
-  - Leyline: moves it with the generic `ZoneTransfer` category and no
-    `affectorId`.
-  - Owner: `TransferCategoryResolver`, `TransferAnnotations`
-
 #### Disguise
 
 - **`absent`** — [Disguise.turn-up](mechanics/Disguise.md#Disguise.turn-up) *(provisional statement)*
