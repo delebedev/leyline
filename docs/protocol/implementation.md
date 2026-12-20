@@ -896,8 +896,7 @@ non-mana actions.
     X for a source, and does not spend more mana than a source returns
     (Celestial Prism, Koskun Keep's `{2}, {T}`), so a cast only such a source
     pays for is inactive. The player activates the source first, and the
-    cast is offered with the floating mana. Of 158 mana abilities in the
-    card pool that cost mana, Forge's payment uses 108.
+    cast is offered with the floating mana.
   - Owner: `ActionAvailability.affordability`, `ActionManaCosts.canPayManaCost`
 
 #### AssignDamageReq
