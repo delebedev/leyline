@@ -19,11 +19,17 @@ Enum values below are written without their type prefix: `Pass` is
 |---|---|---|---|---|
 | Priority | `2` | None | Absent | Every legal action of the player, plus `Pass` |
 | Cast-permission window | Card- or mechanic-specific, never `2` | One `CardId` number | `No` | The permitted `Cast` actions, plus `Pass` |
+| Opening-hand actions *(provisional)* | `114` | None | `No` | One `OpeningHandAction` per usable opening-hand ability, plus `Pass` |
 
 A cast-permission window asks whether the player casts a card an effect has
 just allowed them to cast, for example a card exiled by madness, cascade or
 discover. Its prompt ID selects the instruction for that permission; the
 `Cast` actions and `Pass` are the whole decision.
+
+The opening-hand actions family asks, once per player after mulligans and
+before the first turn, which abilities of cards in the opening hand the player
+uses (CR 103.6), such as beginning the game with a card on the battlefield or
+revealing it. See [Opening-hand actions](#opening-hand-actions).
 
 ## Request
 
@@ -65,6 +71,33 @@ usually unaffordable rather than forbidden.
 The GSM before the request also carries an `actions` summary of reduced
 action rows tagged with `seatId`. The request is the decision; the summary
 does not replace it.
+
+## Opening-hand actions
+
+*(provisional)* This family rests on the client's own data: its prompt table
+and the client workflow it selects for a request that offers an action of type
+`OpeningHandAction` (`15`). No game has yet been observed sending it.
+
+| `Action` field | Role |
+|---|---|
+| `actionType` | `OpeningHandAction`. |
+| `instanceId` | The card in the opening hand. |
+| `grpId` | The card definition. |
+| `abilityGrpId` | The opening-hand ability: the card's ability of opening-hand category. |
+
+The client groups the actions by card and starts with every one selected. The
+player deselects what they do not use and confirms:
+
+- with nothing selected, the client answers `Pass`;
+- with a selection, the client answers with one selected action and keeps the
+  rest; each later request with those actions is answered with the next one
+  without showing the list again.
+
+So the server asks again after each taken action, offering the actions not yet
+taken, until the player passes or none remain. A `Pass` declines every action
+still offered. Leyline also accepts several actions in one response, beside a
+`Pass` or not, and answers a response that names no offered action as though
+nobody chose: it takes the battlefield puts and declines the rest.
 
 ## Candidate identity
 
@@ -144,6 +177,16 @@ The batch and response rules shared by every request apply here:
   request's `actions`, including one that matches only an entry of
   `inactiveActions`.
 
+- <a id="ActionsAvailableReq.opening-hand-actions"></a>**ActionsAvailableReq.opening-hand-actions.**
+  *(provisional)* The opening-hand request `MUST` carry `promptId=114` with no
+  parameters, `allowCancel=No`, one `OpeningHandAction` per usable
+  opening-hand ability with `instanceId`, `grpId` and `abilityGrpId`, and one
+  `Pass`.
+- <a id="ActionsAvailableReq.opening-hand-rerequest"></a>**ActionsAvailableReq.opening-hand-rerequest.**
+  *(provisional)* After a response that takes an opening-hand action, the
+  server `MUST` send the request again with the actions not yet taken, unless
+  none remain.
+
 ## Open points
 
 - What selects the prompt ID of a cast-permission window, and which object
@@ -156,3 +199,7 @@ The batch and response rules shared by every request apply here:
 - How does the GSM `actions` summary relate to the request's two lists?
 - Does the server's payment of a submitted action follow its offered
   `autoTapSolution`, and does it read the echoed solution?
+- Opening-hand actions: is `promptId=114` the prompt the client expects, and
+  where does the request fall against the mulligan and the companion choice?
+- Does an opening-hand action the player deselected come back selected in the
+  next request, so that a partial selection is shown again?

@@ -64,6 +64,12 @@ internal class ActionPerformer(
 
             val blockingRuntime = bridge.cutCoordinator.promptRuntimes(counters.seatId).blocking
             val blocking = blockingRuntime.current()
+            if (blocking?.interaction is leyline.bridge.handoff.BlockingInteraction.OpeningHandActions) {
+                val actions = greMsg.performActionResp.actionsList
+                if (!blockingRuntime.submitOpeningHandActions(blocking.interactionId, clientGsId, actions)) return
+                continuation.awaitHorizon(completedActionId)
+                return
+            }
             val optional = blocking?.interaction as? leyline.bridge.handoff.BlockingInteraction.Optional
             val freeCast = optional?.freeCast
             if (blocking != null && freeCast != null) {

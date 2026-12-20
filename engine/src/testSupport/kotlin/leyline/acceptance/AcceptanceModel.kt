@@ -109,6 +109,13 @@ data class OptionalActionStep(
     override val label: String = if (accept) "optional_action accept" else "optional_action decline"
 }
 
+/** Answer the opening-hand actions request: take the actions of the hand cards named in [take], decline the rest. */
+data class OpeningHandActionsStep(
+    val take: List<String>,
+) : AcceptanceStep {
+    override val label: String = "opening_hand_actions take=$take"
+}
+
 /** Answer the open damage request: all of it on the attacked player or permanent, or the proposed division. */
 data class AssignDamageStep(
     val asThoughUnblocked: Boolean,

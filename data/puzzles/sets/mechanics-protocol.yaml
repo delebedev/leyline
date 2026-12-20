@@ -22,9 +22,10 @@ scenarios:
     deck: [30 Leyline Axe, 30 Forest]
     opponent_deck: [60 Plains]
     native: { skip: constructed-deck startup is not puzzle injectable }
-    run: keep an opening hand containing Leyline Axe
+    run: keep an opening hand containing Leyline Axe and take every Leyline Axe from the opening-hand actions request
     expect: Leyline Axe begins the first main phase on the battlefield through the opening-hand action lifecycle
     steps:
+      - opening_hand_actions: { take: [Leyline Axe] }
       - expect:
           all:
             - phase: MAIN1

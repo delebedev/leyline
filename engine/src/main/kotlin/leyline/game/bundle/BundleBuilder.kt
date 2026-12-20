@@ -1071,6 +1071,24 @@ class BundleBuilder(
     ): BlockingInteractionMaterializer.Prepared =
         CardNameInteractionMaterializer.prepare(seatId, bridge.projectionStateSnapshot(), counter, interaction)
 
+    internal fun openingHandActionsBundle(
+        game: Game,
+        counter: LogicalSequencePlanner,
+        interaction: BlockingInteraction.OpeningHandActions,
+    ): BlockingInteractionMaterializer.Prepared =
+        blockingInteractions.openingHandActions(
+            bridge.projectionStateSnapshot(),
+            counter,
+            interaction.offers.map { offer ->
+                val card = checkNotNull(game.findById(offer.sourceId.value)) { "Opening-hand card is not in the game" }
+                OpeningHandOffer(
+                    offer.sourceId,
+                    bridge.cardGrpId(card) ?: 0,
+                    bridge.openingHandAbilityGrpId(card.name) ?: 0,
+                )
+            },
+        )
+
     internal fun numericInteractionBundle(
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Numeric,

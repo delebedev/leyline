@@ -28,7 +28,7 @@ class CopilotProposalService(
     // AI consultations temporarily occupy one fixed controller slot.
     private val consultationLock = Any()
     private val policy = ForgeAiPolicy({ bridge }, seatId)
-    private val advisor = PromptDecisionAdvisor(policy) { bridge.cutCoordinator.awaitsDefaultDecline() }
+    private val advisor = PromptDecisionAdvisor(policy) { bridge.cutCoordinator.openingHandDefaultAction() }
     private val resolver = EntityResolver(::resolveEntity)
 
     /** Forge-AI heuristic position score for the seat; null when eval fails. */

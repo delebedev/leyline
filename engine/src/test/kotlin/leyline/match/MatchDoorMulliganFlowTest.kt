@@ -499,7 +499,40 @@ class MatchDoorMulliganFlowTest :
                         6,
                     ),
                 )
-                val postKeep = greOutbound(local)
+                // The client takes every action, all selected by default, one per response; each response
+                // asks again about the rest.
+                val postKeep = greOutbound(local).toMutableList()
+                val requests = mutableListOf<GREToClientMessage>()
+                var requestId = 7
+                while (postKeep
+                        .lastOrNull()
+                        ?.actionsAvailableReq
+                        ?.actionsList
+                        .orEmpty()
+                        .any { it.actionType == ActionType.OpeningHandAction }
+                ) {
+                    val request = postKeep.last().also(requests::add)
+                    local.writeInbound(
+                        greServiceMessage(
+                            ClientToGREMessage
+                                .newBuilder()
+                                .setType(ClientMessageType.PerformActionResp_097b)
+                                .setGameStateId(request.gameStateId)
+                                .setRespId(request.msgId)
+                                .setPerformActionResp(
+                                    PerformActionResp.newBuilder().addActions(
+                                        request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction },
+                                    ),
+                                ).build(),
+                            requestId++,
+                        ),
+                    )
+                    postKeep += greOutbound(local)
+                }
+                requests.map { request ->
+                    request.actionsAvailableReq.actionsList.count { it.actionType == ActionType.OpeningHandAction }
+                } shouldBe
+                    (7 downTo 1).toList()
                 val openingGameStates =
                     postKeep.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
                 val openingActions =

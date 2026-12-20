@@ -161,6 +161,7 @@ class MatchFlowHarness(
      *  Use [declineNextOptionalAction] to set this. Cleared after one use. */
     private var nextOptionalResponse: OptionResponse? = null
     private var holdNextOptionalResponse = false
+    private var holdNextOpeningHandActions = false
     private var nextNumericInputValue: Int? = null
     private var holdNextNumericInputResponse = false
     private lateinit var localConnection: MatchConnection
@@ -2006,10 +2007,10 @@ class MatchFlowHarness(
     /** Whether the seat has an action response window, including a blocking free-cast offer. */
     fun hasPendingAction(seat: SeatId = seatId): Boolean =
         bridge.actionBridge(seat).getPending() != null ||
-            (
-                seat == seatId &&
-                    (bridge.cutCoordinator.currentBlockingInteraction()?.interaction as? BlockingInteraction.Optional)?.freeCast != null
-            )
+            (seat == seatId && (pendingFreeCast() || pendingOpeningHandActions() != null))
+
+    private fun pendingFreeCast(): Boolean =
+        (bridge.cutCoordinator.currentBlockingInteraction()?.interaction as? BlockingInteraction.Optional)?.freeCast != null
 
     fun shutdown() {
         if (::localConnection.isInitialized) localConnection.disconnected()
@@ -2169,7 +2170,7 @@ class MatchFlowHarness(
         // resolution step) need every step responded to within one drain.
         // Each helper returns whether it actually fired; loop while any did.
         do {
-            val acted = autoRespondToOptionalAction() || autoRespondToNumericInput()
+            val acted = autoRespondToOptionalAction() || autoRespondToNumericInput() || autoRespondToOpeningHandActions()
         } while (acted)
     }
 
@@ -2192,10 +2193,10 @@ class MatchFlowHarness(
 
         // If a test pre-seeded a one-shot response via [declineNextOptionalAction],
         // use it and clear the slot. Otherwise default to AllowYes to keep existing
-        // tests unblocked, and decline a request the game answered no before it asked.
+        // tests unblocked.
         val response =
             nextOptionalResponse
-                ?: if (awaitsDefaultDecline()) OptionResponse.CancelNo else OptionResponse.AllowYes
+                ?: OptionResponse.AllowYes
         nextOptionalResponse = null
 
         val greMsg =
@@ -2223,8 +2224,77 @@ class MatchFlowHarness(
         nextOptionalResponse = OptionResponse.CancelNo
     }
 
-    /** Whether the pending request is one that automated answers decline, such as using an opening-hand ability. */
-    fun awaitsDefaultDecline(): Boolean = ::bridge.isInitialized && bridge.cutCoordinator.awaitsDefaultDecline()
+    /** The opening-hand action an answer nobody chose takes next (a battlefield put); null passes. */
+    fun openingHandDefaultAction(): Action? = if (::bridge.isInitialized) bridge.cutCoordinator.openingHandDefaultAction() else null
+
+    /** Leave the next opening-hand actions request pending so the test can call [respondToOpeningHandActions]. */
+    fun holdNextOpeningHandActions() {
+        holdNextOpeningHandActions = true
+    }
+
+    /** The pending opening-hand actions request, if one waits for this seat. */
+    fun pendingOpeningHandActions(): GREToClientMessage? {
+        val published =
+            bridge.cutCoordinator
+                .currentBlockingInteraction()
+                ?.takeIf { it.interaction is leyline.bridge.handoff.BlockingInteraction.OpeningHandActions }
+                ?: return null
+        return allMessages.lastOrNull { it.hasActionsAvailableReq() && it.gameStateId == published.gameStateId }
+    }
+
+    private fun autoRespondToOpeningHandActions(): Boolean {
+        if (holdNextOpeningHandActions) return false
+        val msg = pendingOpeningHandActions() ?: return false
+        val response =
+            openingHandResponse(
+                msg,
+                listOf(
+                    openingHandDefaultAction() ?: Action.newBuilder().setActionType(ActionType.Pass).build(),
+                ),
+            )
+        beforeAutomaticChoice(msg, response)
+        submitAndAwaitClientResult(response, "opening-hand actions response", autoRespond = false)
+        return true
+    }
+
+    /**
+     * Takes every offered opening-hand action whose card is named in [take] and declines the rest, answering as
+     * the client does: one action per response, asked again about the rest, then a pass.
+     */
+    fun respondToOpeningHandActions(take: Collection<String>) {
+        // Held while answering, so the automatic answer does not take the requests that follow.
+        holdNextOpeningHandActions = true
+        try {
+            while (true) {
+                val msg = pendingOpeningHandActions() ?: return
+                val next =
+                    msg.actionsAvailableReq.actionsList.firstOrNull {
+                        it.actionType == ActionType.OpeningHandAction && cardName(it.instanceId) in take
+                    }
+                submitOpeningHandResponse(listOf(next ?: Action.newBuilder().setActionType(ActionType.Pass).build()))
+                if (next == null) return
+            }
+        } finally {
+            holdNextOpeningHandActions = false
+        }
+    }
+
+    /** Answers the pending opening-hand actions request with exactly [actions], as one PerformActionResp. */
+    fun submitOpeningHandResponse(actions: List<Action>) {
+        val msg = checkNotNull(pendingOpeningHandActions()) { "No opening-hand actions request is pending" }
+        submitAndAwaitClientResult(openingHandResponse(msg, actions), "opening-hand actions response")
+    }
+
+    private fun openingHandResponse(
+        request: GREToClientMessage,
+        actions: List<Action>,
+    ): ClientToGREMessage =
+        clientMessage(ClientMessageType.PerformActionResp_097b) {
+            setPerformActionResp(PerformActionResp.newBuilder().addAllActions(actions))
+        }.toBuilder()
+            .setGameStateId(request.gameStateId)
+            .setRespId(request.msgId)
+            .build()
 
     /** Leave the next OptionalActionMessage pending so the test can call [respondToOptionalAction]. */
     fun holdNextOptionalAction() {

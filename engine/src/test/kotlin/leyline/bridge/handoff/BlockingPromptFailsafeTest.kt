@@ -146,17 +146,26 @@ class BlockingPromptFailsafeTest :
             }
         }
 
-        test("an opening-hand action declines at the deadline") {
+        test("an opening-hand actions request takes the puts and declines the reveals at the deadline") {
             val board = startPuzzleAtMain1(puzzle)
             board.bridge.cutCoordinator.drain(SeatId(1))
-            val gate = OptionalActionGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = true)
-            val result = AtomicReference<Boolean>()
-            val engine = Thread { result.set(gate.awaitDeclinedByDefault(board.bears())) }.also { it.start() }
+            val card = ForgeCardId(board.bears().id)
+            val interaction =
+                BlockingInteraction.OpeningHandActions(
+                    listOf(
+                        BlockingInteraction.OpeningHandActions.Offer(card, takenByDefault = false),
+                        BlockingInteraction.OpeningHandActions.Offer(card, takenByDefault = true),
+                    ),
+                )
+            val result = AtomicReference<OpeningHandAnswer>()
+            val engine =
+                Thread { result.set(board.bridge.cutCoordinator.awaitOpeningHandActions(interaction, shortClockMs)) }.also { it.start() }
             engine.join(3_000)
 
             assertSoftly {
                 engine.isAlive shouldBe false
-                result.get() shouldBe false
+                result.get() shouldBe OpeningHandAnswer(listOf(1), final = true)
+                board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
             }
         }
 
