@@ -345,22 +345,20 @@ class InvariantCheckerTest :
             update: GameStateUpdate = GameStateUpdate.SendHiFi,
         ) = gsm(gsId, rows.toList()).toBuilder().setUpdate(update).build()
 
-        test("phase_step_once flags a step row repeated in the same GSM or a later one") {
+        test("phase_step_once flags a step row repeated in one GSM") {
             // protocol: PhaseOrStepModified.one-row-per-step
             val checker = checkerFor("step rows", InvariantCheck.PhaseStepOnce)
             checker.process(greMessage(1, stepGsm(1, stepRow(1, step = 1), stepRow(2, step = 2), stepRow(3, step = 2))))
-            checker.process(greMessage(2, stepGsm(2, stepRow(4, step = 2))))
 
-            checker.violations.map { it.gsId to it.check } shouldBe listOf(1 to "phase_step_once", 2 to "phase_step_once")
+            checker.violations.map { it.gsId to it.check } shouldBe listOf(1 to "phase_step_once")
         }
 
-        test("phase_step_once accepts each step once and an Undo that restates the step") {
+        test("phase_step_once accepts a step entered again in a later GSM") {
             // protocol: PhaseOrStepModified.one-row-per-step
             val checker = checkerFor("step rows", InvariantCheck.PhaseStepOnce)
             checker.process(greMessage(1, stepGsm(1, stepRow(1, step = 1), stepRow(2, step = 2))))
-            checker.process(greMessage(2, stepGsm(2)))
-            checker.process(greMessage(3, stepGsm(3, stepRow(3, step = 2), update = GameStateUpdate.Undo)))
-            checker.process(greMessage(4, stepGsm(4, stepRow(4, step = 3))))
+            checker.process(greMessage(2, stepGsm(2, stepRow(3, step = 2))))
+            checker.process(greMessage(3, stepGsm(3, stepRow(4, step = 2), update = GameStateUpdate.Undo)))
 
             checker.violations.shouldBeEmpty()
         }

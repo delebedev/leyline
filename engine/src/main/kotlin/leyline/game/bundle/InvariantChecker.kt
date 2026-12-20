@@ -41,7 +41,6 @@ class InvariantChecker(
     private val viewerIdentity = ViewerIdentityCheck(cardRepository)
     private val seatState = SeatStateCheck()
     private val detailKeys = lazy { AnnotationDetailKeyCheck() }
-    private val lastStepRowBySeats = mutableMapOf<List<Int>, List<Any>>()
 
     /** Known-gap lines for annotation detail keys the stream emitted; see [KnownAnnotationDetailKeys]. */
     val knownAnnotationDetailKeys: Set<String> get() = if (detailKeys.isInitialized()) detailKeys.value.knownSeen else emptySet()
@@ -92,7 +91,7 @@ class InvariantChecker(
                 checkPhaseFirst(gsm)
             }
             if (selection.includes(InvariantCheck.PhaseStepOnce)) {
-                checkPhaseStepOnce(msg.systemSeatIdsList, gsm)
+                checkPhaseStepOnce(gsm)
             }
             if (selection.includes(InvariantCheck.ResolutionTransferOrdering)) {
                 checkResolutionTransferOrdering(gsm)
@@ -325,23 +324,24 @@ class InvariantChecker(
         )
     }
 
-    /** A seat is sent each step's row once; only an `Undo` restates it. */
-    private fun checkPhaseStepOnce(
-        seats: List<Int>,
-        gsm: GameStateMessage,
-    ) {
+    /**
+     * A GSM never carries two identical step rows. Whether a row in a later GSM restates a step or
+     * announces it entered again (an additional step) is not visible in the stream, so tests that
+     * own a transition assert that half of the statement directly.
+     */
+    private fun checkPhaseStepOnce(gsm: GameStateMessage) {
+        val seen = mutableSetOf<List<Any>>()
         for (row in gsm.annotationsList) {
             if (AnnotationType.PhaseOrStepModified !in row.typeList) continue
             val key = listOf(row.detailsList.map { it.key to it.valueInt32List }.sortedBy { it.first }, row.affectedIdsList)
-            if (lastStepRowBySeats[seats] == key && gsm.update != GameStateUpdate.Undo) {
+            if (!seen.add(key)) {
                 record(
                     gsm.gameStateId,
                     InvariantCheck.PhaseStepOnce.id,
-                    "PhaseOrStepModified ${row.detailsList.map { "${it.key}=${it.valueInt32List}" }} repeats the row " +
-                        "already sent to seats $seats (gsId=${gsm.gameStateId}, annotation ${row.id})",
+                    "PhaseOrStepModified ${row.detailsList.map { "${it.key}=${it.valueInt32List}" }} repeats a row " +
+                        "of the same GSM (gsId=${gsm.gameStateId}, annotation ${row.id})",
                 )
             }
-            lastStepRowBySeats[seats] = key
         }
     }
 

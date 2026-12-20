@@ -60,11 +60,12 @@ both affector and affected. It carries no phase or step.
 - <a id="PhaseOrStepModified.main-phase-step"></a>**PhaseOrStepModified.main-phase-step.**
   A row whose `phase` is `2` or `4` `MUST` carry `step` `0`.
 - <a id="PhaseOrStepModified.one-row-per-step"></a>**PhaseOrStepModified.one-row-per-step.**
-  A seat `MUST NOT` be sent the same row (`phase`, `step` and `affectedIds`)
-  twice in a row: once a step's row has been sent, neither the same GSM nor a
-  later GSM in that step, such as one that hands priority to the other seat,
-  repeats it. The exception is a GSM whose `update` is `Undo`: it restates the
-  row of the step the game returns to.
+  A GSM `MUST NOT` carry two identical rows (same `phase`, `step` and
+  `affectedIds`). A later GSM in the same entry of a step, such as one that
+  hands priority to the other seat, `MUST NOT` restate the step's row. A
+  step's row is sent again only when the step is entered again (an
+  additional step), in an `Undo` that returns to the step, and in the
+  boundary GSM of a turn that ends early (see Lifecycle).
 - <a id="PhaseOrStepModified.step-order"></a>**PhaseOrStepModified.step-order.**
   Within one turn, the rows in a GSM `MUST` appear in the order the game
   entered the phases and steps.

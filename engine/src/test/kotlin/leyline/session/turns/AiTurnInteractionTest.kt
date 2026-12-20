@@ -86,9 +86,12 @@ class AiTurnInteractionTest :
 
             // GSM N+0: SendHiFi + gameInfo, announcing the step unless an earlier GSM did
             val gsm0 = gsms[ptStart]
-            val phaseAnns0 =
-                gsm0.annotationsList
-                    .filter { AnnotationType.PhaseOrStepModified in it.typeList }
+            val stepRows =
+                gsms.take(ptStart + 3).flatMap { it.annotationsList }.filter { row ->
+                    AnnotationType.PhaseOrStepModified in row.typeList &&
+                        row.detailsList.single { it.key == "phase" }.getValueInt32(0) == gsm0.turnInfo.phase.number &&
+                        row.detailsList.single { it.key == "step" }.getValueInt32(0) == gsm0.turnInfo.step.number
+                }
 
             // GSM N+1: SendHiFi echo with turnInfo
             val gsm1 = gsms[ptStart + 1]
@@ -103,7 +106,8 @@ class AiTurnInteractionTest :
                 gsm0.type shouldBe GameStateType.Diff
                 gsm0.update shouldBe GameStateUpdate.SendHiFi
                 gsm0.hasGameInfo().shouldBeTrue()
-                phaseAnns0.size shouldBeLessThanOrEqual 1
+                // protocol: PhaseOrStepModified.one-row-per-step
+                stepRows shouldHaveSize 1
 
                 gsm1.type shouldBe GameStateType.Diff
                 gsm1.update shouldBe GameStateUpdate.SendHiFi
