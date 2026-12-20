@@ -153,6 +153,13 @@ internal object ForgeMessages {
             matches(message, "lblDoYouWantPlayCardTransformed") ||
             matches(message, "lblDiscoverChoice")
 
+    /**
+     * The optional "as though it weren't blocked" question. The divide and assign-to-a-creature keyword
+     * questions share its confirm mode and differ only by message. The template takes no argument.
+     */
+    fun isAssignAsUnblocked(message: String?): Boolean =
+        message != null && message == Localizer.getInstance().getMessage("lblAssignCombatDamageWerentBlocked")
+
     /** True when [message] is the template [key] with its one argument filled in. */
     private fun matches(
         message: String?,

@@ -60,7 +60,6 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
 import forge.player.TargetSelectionResult
-import forge.util.Localizer
 import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
@@ -98,6 +97,7 @@ import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.interaction.ConfirmActionPlanner
+import leyline.bridge.interaction.ForgeMessages
 import leyline.bridge.interaction.OptionalReplacementRun
 import leyline.bridge.interaction.SearchZoneRun
 import leyline.bridge.interaction.SpellAbilityShapes
@@ -2286,7 +2286,7 @@ class PlayerController(
         logic: String?,
     ): Boolean {
         if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment) {
-            if (!hostCard.asksToAssignAsUnblocked(message) || NonInteractiveScope.active != null) {
+            if (!ForgeMessages.isAssignAsUnblocked(message) || NonInteractiveScope.active != null) {
                 log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
                 return false
             }
@@ -2350,13 +2350,6 @@ class PlayerController(
         }
     }
 }
-
-/**
- * Whether [message] is Forge's optional "as though it weren't blocked" question for this card. The divide and
- * assign-to-a-creature keyword questions share the mode and differ only by message.
- */
-private fun Card.asksToAssignAsUnblocked(message: String?): Boolean =
-    message == Localizer.getInstance().getMessage("lblAssignCombatDamageWerentBlocked", translatedName)
 
 /**
  * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own
