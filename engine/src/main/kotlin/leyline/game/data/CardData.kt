@@ -3,6 +3,9 @@ package leyline.game.data
 import leyline.game.codes.SlotKind
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
+/** Client ability category of an opening-hand action, such as Leyline Axe's. */
+const val OPENING_HAND_ABILITY_CATEGORY = 9
+
 /**
  * Immutable card metadata from a [CardRepository].
  *

@@ -299,7 +299,7 @@ Leyline cannot play at all is `absent`.
 | [Mutate](mechanics/Mutate.md) | `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
 | [Ninjutsu](mechanics/Ninjutsu.md) | `ActionMapper`, `OneShotPayCostsMaterializer`, `ZoneTransferDetector` | `partial` |
 | [Offspring](mechanics/Offspring.md) | `DeferredCastCostPlanMaterializer`, `GameEventCollector` | `implemented` |
-| [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
+| [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `ForgeCardRepository`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
 | Opus | `OpusAbilityWordFeedBuilder`, `CastAbilityWordScanner` | `implemented` |
 | [Overload](mechanics/Overload.md) | `CastRails`, `GameEventCollector` | `partial` |
 | [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `partial` |
@@ -2127,16 +2127,6 @@ Accepted, not decisions Leyline makes for the player:
 
 #### OpeningHand
 
-- **`diverges`** — [OpeningHand.accepted](mechanics/OpeningHand.md#OpeningHand.accepted),
-  [OpeningHand.put-transfer](mechanics/OpeningHand.md#OpeningHand.put-transfer)
-  - Contract: the put moves Hand to Battlefield by a `Put` transfer from the
-    opening-hand ability, and `UserActionTaken` `actionType` `15` names that
-    ability.
-  - Leyline: with Forge card data, which lacks the opening-hand ability
-    category, finds no opening-hand ability. The card moves by a `PlayLand`
-    transfer with no affector and `UserActionTaken` `actionType` `3`, with no
-    ability lifecycle.
-  - Owner: `GameBridge.openingHandAbilityGrpId`, `GameEventCollector`
 - **`diverges`** — [OpeningHand.no-resolution-complete](mechanics/OpeningHand.md#OpeningHand.no-resolution-complete)
   - Contract: the opening-hand put GSM carries `ResolutionStart` but no
     `ResolutionComplete` for the opening-hand ability.
