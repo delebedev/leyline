@@ -459,6 +459,20 @@ class ActionManaCostsBoardTest :
             }
         }
 
+        test("a Swamp funds Graven Cairns for Hypnotic Specter's second black") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Hypnotic Specter", player, ZoneType.Hand)
+                    listOf("Swamp", "Graven Cairns", "Wastes").forEach { addCard(it, player, ZoneType.Battlefield) }
+                }
+            val spell =
+                board.human.hand
+                    .card("Hypnotic Specter")
+                    .firstSpellAbility
+
+            ActionAvailability.affordability(spell, board.human) shouldBe Affordability.Affordable
+        }
+
         test("Cactus Preserve taps for one of the three mana of its own animation") {
             val board =
                 startWithBoard { _, player, _ ->
