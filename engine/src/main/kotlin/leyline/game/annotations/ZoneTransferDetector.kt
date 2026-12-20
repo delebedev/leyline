@@ -1399,7 +1399,12 @@ object ZoneTransferDetector {
                                 it.zoneId == ZoneIds.BATTLEFIELD &&
                                 previousZones[sourceCardIid] == ZoneIds.STACK
                         }?.zoneId
-                    ?: if (sourceCardIid > 0) previousZones[sourceCardIid] ?: 0 else 0
+                    ?: previousZones[sourceCardIid]
+                    // A source first seen in this frame, such as a card returned under a new
+                    // instance ID whose enters trigger is already pending, triggered where it is now.
+                    // protocol: TriggeringObject.source-zone
+                    ?: patchedObjects.firstOrNull { it.instanceId == sourceCardIid }?.zoneId
+                    ?: 0
             val activationZone =
                 if (isActivated) matchingCast?.activationZoneId ?: sourceZoneId else 0
             val triggeringObjectIid =

@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.codes.DetailKeys
@@ -361,6 +362,28 @@ class InvariantCheckerTest :
             checker.process(greMessage(3, stepGsm(3, stepRow(4, step = 2), update = GameStateUpdate.Undo)))
 
             checker.violations.shouldBeEmpty()
+        }
+
+        test("triggering_object_zone flags a source_zone that names no zone") {
+            // protocol: TriggeringObject.source-zone
+            fun triggering(
+                id: Int,
+                zone: Int,
+            ) = AnnotationBuilder
+                .triggeringObject(InstanceId(500), InstanceId(300), zone)
+                .toBuilder()
+                .setId(id)
+                .build()
+            val checker = checkerFor("triggering zone", InvariantCheck.TriggeringObjectZone)
+            checker.process(
+                greMessage(
+                    1,
+                    gsm(1, emptyList()).toBuilder().addPersistentAnnotations(triggering(1, ZoneIds.BATTLEFIELD)).build(),
+                ),
+            )
+            checker.process(greMessage(2, gsm(2, emptyList()).toBuilder().addPersistentAnnotations(triggering(2, 0)).build()))
+
+            checker.violations.map { it.gsId to it.check } shouldBe listOf(2 to "triggering_object_zone")
         }
 
         test("phase_first violation when PhaseOrStepModified is not at index 0") {

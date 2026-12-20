@@ -93,6 +93,9 @@ class InvariantChecker(
             if (selection.includes(InvariantCheck.PhaseStepOnce)) {
                 checkPhaseStepOnce(gsm)
             }
+            if (selection.includes(InvariantCheck.TriggeringObjectZone)) {
+                checkTriggeringObjectZone(gsm)
+            }
             if (selection.includes(InvariantCheck.ResolutionTransferOrdering)) {
                 checkResolutionTransferOrdering(gsm)
             }
@@ -340,6 +343,26 @@ class InvariantChecker(
                     InvariantCheck.PhaseStepOnce.id,
                     "PhaseOrStepModified ${row.detailsList.map { "${it.key}=${it.valueInt32List}" }} repeats a row " +
                         "of the same GSM (gsId=${gsm.gameStateId}, annotation ${row.id})",
+                )
+            }
+        }
+    }
+
+    /** A `TriggeringObject` row's `source_zone` names a zone of the layout. */
+    private fun checkTriggeringObjectZone(gsm: GameStateMessage) {
+        for (row in gsm.persistentAnnotationsList) {
+            if (AnnotationType.TriggeringObject !in row.typeList) continue
+            val zone =
+                row.detailsList
+                    .firstOrNull { it.key == DetailKeys.SOURCE_ZONE }
+                    ?.valueInt32List
+                    ?.singleOrNull() ?: continue
+            if (zone !in ZoneIds.REVEALED_P1..ZoneIds.P2_SIDEBOARD) {
+                record(
+                    gsm.gameStateId,
+                    InvariantCheck.TriggeringObjectZone.id,
+                    "TriggeringObject id=${row.id} affector=${row.affectorId} affected=${row.affectedIdsList} " +
+                        "carries source_zone $zone, which names no zone",
                 )
             }
         }

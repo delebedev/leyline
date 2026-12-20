@@ -143,6 +143,32 @@ class StackAbilityZoneTransferDetectorTest :
             result.stackAbilityAppearances.single().sourceZoneId shouldBe ZoneIds.BATTLEFIELD
         }
 
+        test("entry trigger of a source first seen in this frame names the source's zone") {
+            // protocol: TriggeringObject.source-zone
+            val source =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(sourceCardIid)
+                    .setZoneId(ZoneIds.BATTLEFIELD)
+                    .setType(GameObjectType.Card)
+                    .build()
+            val result =
+                ZoneTransferDetector.detectZoneTransfers(
+                    gameObjects = listOf(abilityObject().toBuilder().setZoneId(ZoneIds.PENDING).build(), source),
+                    zones = listOf(stackZone(ZoneIds.STACK, ZoneType.Stack), stackZone(ZoneIds.LIMBO, ZoneType.Limbo)),
+                    events = emptyList(),
+                    context =
+                        stackContext(
+                            previousZones = emptyMap(),
+                            keyLookup = keyLookup,
+                            idAllocator = noOpAllocator,
+                            idLookup = idLookup,
+                        ).copy(stackAbilityLookup = { StackAbilitySourceFacts(sourceForgeId, false) }),
+                )
+
+            result.stackAbilityAppearances.single().sourceZoneId shouldBe ZoneIds.BATTLEFIELD
+        }
+
         test("pending leave trigger retains its battlefield source context") {
             val source =
                 GameObjectInfo
