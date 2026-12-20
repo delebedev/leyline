@@ -54,6 +54,9 @@ interface MatchRuntimeHandle {
     /** Read-only advice for this handle's current human-seat prompt. */
     fun copilotProposal(): CopilotProposal = unavailableCopilotProposal("copilot advice is unavailable for this runtime handle")
 
+    /** Read-only advice for the human guest's current prompt in a two-player match. */
+    fun guestCopilotProposal(): CopilotProposal = unavailableCopilotProposal("this runtime handle has no human guest")
+
     fun close()
 }
 
@@ -196,6 +199,18 @@ class InProcessMatchRuntime(
                     else ->
                         registry.activeHumanSession()?.copilotProposal()
                             ?: unavailableCopilotProposal("match runtime handle is not connected")
+                }
+            }
+
+        override fun guestCopilotProposal(): CopilotProposal =
+            synchronized(lock) {
+                when {
+                    guestConnection == null -> unavailableCopilotProposal("this runtime handle has no human guest")
+                    closed -> unavailableCopilotProposal("match runtime handle is closed")
+                    result.isDone -> unavailableCopilotProposal("match runtime handle is terminal")
+                    else ->
+                        (registry.getPeer(response.matchId, SeatId(1)) as? MatchSession)?.copilotProposal()
+                            ?: unavailableCopilotProposal("the guest is not connected")
                 }
             }
 

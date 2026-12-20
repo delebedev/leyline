@@ -8,10 +8,8 @@ import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
-import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
-import leyline.copilot.CopilotProposal
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
 import leyline.testkit.TestCardRegistry
@@ -434,15 +432,7 @@ private class HumanMatchFixture(
 
     fun detachGuest() = handle.detachSeat(2)
 
-    /** The guest session's own Copilot proposal; the runtime handle offers none in two-player matches. */
-    fun guestCopilotProposal(): CopilotProposal {
-        val registry =
-            handle.javaClass
-                .getDeclaredField("registry")
-                .apply { isAccessible = true }
-                .get(handle) as MatchRegistry
-        return (checkNotNull(registry.getPeer(matchId, SeatId(1))) as MatchSession).copilotProposal()
-    }
+    fun guestCopilotProposal() = handle.guestCopilotProposal()
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history
