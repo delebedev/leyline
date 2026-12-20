@@ -93,6 +93,7 @@ import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.RuntimeHorizonMode
 import leyline.bridge.handoff.TargetingCandidateValue
+import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.interaction.ConfirmActionPlanner
@@ -1134,7 +1135,10 @@ class PlayerController(
         pile1: CardCollectionView,
         pile2: CardCollectionView,
         faceUp: String,
-    ): Boolean = staticChoiceCoordinator.chooseCardsPile(sa, pile1, pile2, faceUp)
+    ): Boolean =
+        staticChoiceCoordinator.chooseCardsPile(sa, pile1, pile2, faceUp).also {
+            bridge.recordChosenPile(sa, pile1, pile2, it, playerSeat())
+        }
 
     override fun chooseSomeType(
         kindOfType: String,
