@@ -162,7 +162,7 @@ class MatchManaSourcePaymentRuntimeTest :
             val result = AtomicReference<List<Int>>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000))
+                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000).optionIndices)
                 finished.countDown()
             }.start()
 
@@ -258,7 +258,7 @@ class MatchManaSourcePaymentRuntimeTest :
             val result = AtomicReference<List<Int>>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000))
+                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000).optionIndices)
                 finished.countDown()
             }.start()
             val published = awaitPublished(coordinator)
@@ -437,7 +437,7 @@ class MatchManaSourcePaymentRuntimeTest :
             val result = AtomicReference<List<Int>>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000))
+                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000).optionIndices)
                 finished.countDown()
             }.start()
             val initial = awaitPublished(coordinator)
@@ -476,7 +476,8 @@ class MatchManaSourcePaymentRuntimeTest :
                 result.set(
                     coordinator
                         .manaSourcePayments
-                        .awaitPayment(request(board).copy(max = 1), candidates(board), 3_000),
+                        .awaitPayment(request(board).copy(max = 1), candidates(board), 3_000)
+                        .optionIndices,
                 )
                 finished.countDown()
             }.start()
