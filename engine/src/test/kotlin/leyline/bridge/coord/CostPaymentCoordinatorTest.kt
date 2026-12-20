@@ -81,6 +81,29 @@ class CostPaymentCoordinatorTest :
             }
         }
 
+        session(
+            "automatic payment sacrifices a mana creature to Phyrexian Tower before a valuable creature",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Bad Moon
+                humanbattlefield=Phyrexian Tower;Llanowar Elves;Craterhoof Behemoth
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            castSpellByName("Bad Moon").shouldBeTrue()
+            passUntil(maxPasses = 8) { runCatching { human.battlefield.card("Bad Moon") }.isSuccess }
+            assertSoftly {
+                human.battlefield.card("Bad Moon").name shouldBe "Bad Moon"
+                human.battlefield.card("Craterhoof Behemoth").name shouldBe "Craterhoof Behemoth"
+            }
+        }
+
         fun delvePuzzle(islands: Int = 5) =
             """
             ActivePlayer=Human
