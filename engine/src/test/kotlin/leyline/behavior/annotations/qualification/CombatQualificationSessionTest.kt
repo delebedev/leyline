@@ -2,6 +2,7 @@ package leyline.behavior.annotations.qualification
 
 import forge.game.staticability.StaticAbilityCantAttackBlock
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -166,7 +167,17 @@ class CombatQualificationSessionTest :
                     selectTargets(listOf(human.battlefield.iid("Space Beleren")))
                     passUntilResolved()
                 }
-            val deleted = left.messages.gameStateMessages().flatMap { it.diffDeletedPersistentAnnotationIdsList }
+            val gsms = left.messages.gameStateMessages()
+            val deleted = gsms.flatMap { it.diffDeletedPersistentAnnotationIdsList }
+            // the client's persistent rows once the window's diffs are applied: none restricts Memnite any more
+            val restrictionsAfter =
+                gsms
+                    .fold(mapOf<Int, AnnotationInfo>()) { rows, gsm ->
+                        rows - gsm.diffDeletedPersistentAnnotationIdsList.toSet() + gsm.persistentAnnotationsList.associateBy { it.id }
+                    }.values
+                    .toList()
+                    .qualificationsFor(human.battlefield.iid("Memnite"))
+                    .filter { it.detailInt(DetailKeys.QUALIFICATION_TYPE) == QualificationType.CantBeBlocked.wireValue }
 
             assertSoftly {
                 human.battlefield.card("Memnite").sector shouldBe null
@@ -174,6 +185,7 @@ class CombatQualificationSessionTest :
                 StaticAbilityCantAttackBlock.cantBlockBy(human.battlefield.card("Memnite"), ai.battlefield.card("Runeclaw Bear")) shouldBe
                     false
                 deleted shouldContain restriction.id
+                restrictionsAfter.shouldBeEmpty()
                 isGameOver() shouldBe false
             }
         }
