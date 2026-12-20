@@ -13,6 +13,7 @@ import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AutoPassPriority
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /** Beginning the game with a card on the battlefield from the opening hand is the player's choice (CR 103.6). */
@@ -133,19 +134,89 @@ class OpeningHandBattlefieldPutTest :
             }
         }
 
-        test("several actions beside a pass in one answer take those actions and decline the rest") {
+        test("several actions in one answer are not a client answer and take the default") {
             val h = held("60 Leyline Axe")
             try {
                 val request = h.requests().single()
                 val ids = h.forgeIds(request.offered())
-                h.submitOpeningHandResponse(request.offered().take(2) + pass)
+                h.submitOpeningHandResponse(request.offered().take(2))
                 h.toFirstTurn()
                 assertSoftly {
                     h.requests() shouldHaveSize 1
-                    h.zonesOf(ids) shouldBe List(2) { ZoneType.Battlefield } + List(5) { ZoneType.Hand }
+                    h.zonesOf(ids) shouldBe List(7) { ZoneType.Battlefield }
                 }
             } finally {
                 h.shutdown()
+            }
+        }
+
+        context("the Arena client's own answers, with Leyline Axe and Sphinx of Foresight in the opening hand") {
+            // protocol: ActionsAvailableReq.opening-hand-response, ActionsAvailableReq.opening-hand-rerequest
+            // Seed 30 deals one Leyline Axe, offered first, and one Sphinx of Foresight, and the player starts.
+            fun axeAndSphinx(): MatchFlowHarness =
+                MatchFlowHarness(
+                    seed = 30L,
+                    deckList = "4 Leyline Axe\n4 Sphinx of Foresight\n52 Island",
+                    cardRepositoryOverride = ForgeCardRepository.open(),
+                ).also {
+                    it.holdNextOpeningHandActions()
+                    it.connect()
+                }
+
+            fun MatchFlowHarness.offeredCard(name: String) = requests().last().offered().single { cardByIid(it.instanceId)?.name == name }
+
+            /** Runs to the end of the player's first upkeep, where a revealed Sphinx of Foresight asks to scry 3. */
+            fun MatchFlowHarness.toFirstUpkeepScry(): Boolean {
+                passUntil(maxPasses = 10) { allMessages.any { it.hasGroupReq() } || game().phaseHandler.turn >= 2 }
+                return allMessages.any { it.hasGroupReq() }
+            }
+
+            data class Outcome(
+                val requests: Int,
+                val axe: ZoneType?,
+                val sphinx: ZoneType?,
+                val scry: Boolean,
+            )
+
+            fun replay(answers: MatchFlowHarness.() -> Unit): Outcome {
+                val h = axeAndSphinx()
+                try {
+                    val first = h.requests().single()
+                    val (axe, sphinx) = h.forgeIds(listOf(h.offeredCard("Leyline Axe"), h.offeredCard("Sphinx of Foresight")))
+                    first.actionsAvailableReq.actionsList.map { it.actionType } shouldBe
+                        listOf(ActionType.OpeningHandAction, ActionType.OpeningHandAction, ActionType.Pass)
+                    h.answers()
+                    val scry = h.toFirstUpkeepScry()
+                    return Outcome(h.requests().size, h.zonesOf(listOf(axe)).single(), h.zonesOf(listOf(sphinx)).single(), scry)
+                } finally {
+                    h.shutdown()
+                }
+            }
+
+            test("both selected: Axe, then Sphinx from the re-request, and nothing more is asked") {
+                replay {
+                    submitOpeningHandResponse(listOf(offeredCard("Leyline Axe")), AutoPassPriority.No_a099)
+                    requests()
+                        .last()
+                        .actionsAvailableReq.actionsList
+                        .map { it.actionType } shouldBe
+                        listOf(ActionType.OpeningHandAction, ActionType.Pass)
+                    submitOpeningHandResponse(listOf(offeredCard("Sphinx of Foresight")), AutoPassPriority.No_a099)
+                    pendingOpeningHandActions() shouldBe null
+                } shouldBe Outcome(requests = 2, axe = ZoneType.Battlefield, sphinx = ZoneType.Hand, scry = true)
+            }
+
+            test("Sphinx deselected: Axe, then a pass on the re-request leaves Sphinx unrevealed in hand") {
+                replay {
+                    submitOpeningHandResponse(listOf(offeredCard("Leyline Axe")), AutoPassPriority.No_a099)
+                    submitOpeningHandResponse(listOf(pass), AutoPassPriority.No_a099)
+                } shouldBe Outcome(requests = 2, axe = ZoneType.Battlefield, sphinx = ZoneType.Hand, scry = false)
+            }
+
+            test("none selected: one pass, with no autoPassPriority, moves nothing") {
+                replay {
+                    submitOpeningHandResponse(listOf(pass))
+                } shouldBe Outcome(requests = 1, axe = ZoneType.Hand, sphinx = ZoneType.Hand, scry = false)
             }
         }
 
@@ -199,7 +270,8 @@ class OpeningHandBattlefieldPutTest :
                 h.holdNextOpeningHandActions()
                 h.connect()
                 val offered = h.requests().single().offered()
-                h.submitOpeningHandResponse(listOf(offered.first(), pass))
+                h.submitOpeningHandResponse(listOf(offered.first()))
+                h.pendingOpeningHandActions()?.let { h.submitOpeningHandResponse(listOf(pass)) }
                 val exileChoice = h.pendingPrompt()
                 assertSoftly {
                     exileChoice?.hasSelectNReq() shouldBe true

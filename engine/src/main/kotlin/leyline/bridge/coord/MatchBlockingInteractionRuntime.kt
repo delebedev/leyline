@@ -311,9 +311,9 @@ internal class MatchBlockingInteractionRuntime(
         }
 
     /**
-     * Takes the opening-hand actions [actions] names. The client sends one per response and is asked again about
-     * the rest; a pass alone declines the rest, and a pass beside named actions takes them and declines the rest.
-     * An answer naming no offered action, or one that is not offered, takes the default so the game still starts.
+     * Takes the opening-hand action [actions] names. The client answers with one offered action, and is asked again
+     * about the rest, or with a pass that declines the rest. Any other answer takes the default so the game still
+     * starts.
      */
     fun submitOpeningHandActions(
         interactionId: String,
@@ -324,18 +324,17 @@ internal class MatchBlockingInteractionRuntime(
             val pending = matching(interactionId, gameStateId) ?: return false
             val interaction = pending.published.interaction as? BlockingInteraction.OpeningHandActions ?: return false
             val offered = pending.offeredOpeningHandActions()
-            val passes = actions.any { it.actionType == ActionType.Pass }
-            val named = actions.filter { it.actionType != ActionType.Pass }
-            val taken =
-                named.map { action ->
-                    offered.indexOfFirst { it.instanceId == action.instanceId && it.abilityGrpId == action.abilityGrpId }
-                }
+            val action = actions.singleOrNull()
+            val taken = offered.indexOfFirst { it.instanceId == action?.instanceId && it.abilityGrpId == action.abilityGrpId }
             val answer =
-                if ((named.isEmpty() && !passes) || taken.any { it < 0 } || named.any { it.actionType != ActionType.OpeningHandAction }) {
-                    log.warn("Unexpected opening-hand actions answer {}; taking the default", actions.map { it.actionType })
-                    interaction.defaultAnswer
-                } else {
-                    OpeningHandAnswer(taken.distinct(), final = passes || taken.distinct().size == offered.size)
+                when {
+                    action?.actionType == ActionType.Pass -> OpeningHandAnswer(emptyList(), final = true)
+                    action?.actionType == ActionType.OpeningHandAction && taken >= 0 ->
+                        OpeningHandAnswer(listOf(taken), final = offered.size == 1)
+                    else -> {
+                        log.warn("Unexpected opening-hand actions answer {}; taking the default", actions.map { it.actionType })
+                        interaction.defaultAnswer
+                    }
                 }
             pending.future.complete(Answer.OpeningHand(answer))
         }

@@ -876,15 +876,16 @@ non-mana actions.
     the cast follows the pick with no further request. A play effect that
     casts a copy of the picked card still asks.
   - Owner: `PlayerController.playSaFromPlayEffect`, `PlayerController.chooseSingleEntityForEffect`, `BlockingInteractionMaterializer`
-- **`compat`** — [ActionsAvailableReq.opening-hand-actions](prompts/ActionsAvailableReq.md#ActionsAvailableReq.opening-hand-actions), the opening-hand actions request
-  - Contract: provisional, from the client's own data; kept as `compat`
-    until the Arena client is seen drawing the list and its response is
-    recorded.
-  - Leyline: sends the request with `promptId` `114` and asks again after
-    each taken action. It also takes several actions named in one response,
-    and answers a response naming no offered action, or an action that is not
-    offered, with the default: the battlefield puts taken, the reveals
-    declined. A timeout takes the same default.
+- **`compat`** — [Open points](prompts/ActionsAvailableReq.md#open-points), an opening-hand response that is not a client answer, and no answer
+  - Contract: the client answers each opening-hand request with one offered
+    `OpeningHandAction` or `Pass`; how the server answers anything else, or
+    no answer, is open.
+  - Leyline: answers any other response, such as several actions or an
+    action that is not offered, and a timeout, with the default: the
+    battlefield puts still offered are taken and the reveals declined. A
+    request asked again after the player deselected a reveal therefore
+    declines it at the timeout; a deselected battlefield put left in that
+    request would be taken.
   - Owner: `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions`
 - **`compat`** — [Candidate identity](prompts/ActionsAvailableReq.md#candidate-identity), offers that execute different Forge abilities but share one action
   - Contract: an offered action is identified by its type and the identities

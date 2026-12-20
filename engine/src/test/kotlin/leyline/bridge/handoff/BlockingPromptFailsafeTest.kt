@@ -150,22 +150,27 @@ class BlockingPromptFailsafeTest :
             val board = startPuzzleAtMain1(puzzle)
             board.bridge.cutCoordinator.drain(SeatId(1))
             val card = ForgeCardId(board.bears().id)
-            val interaction =
-                BlockingInteraction.OpeningHandActions(
-                    listOf(
-                        BlockingInteraction.OpeningHandActions.Offer(card, takenByDefault = false),
-                        BlockingInteraction.OpeningHandActions.Offer(card, takenByDefault = true),
-                    ),
-                )
-            val result = AtomicReference<OpeningHandAnswer>()
-            val engine =
-                Thread { result.set(board.bridge.cutCoordinator.awaitOpeningHandActions(interaction, shortClockMs)) }.also { it.start() }
-            engine.join(3_000)
+            val reveal = BlockingInteraction.OpeningHandActions.Offer(card, takenByDefault = false)
+            val put = BlockingInteraction.OpeningHandActions.Offer(card, takenByDefault = true)
+            // The first request, and the re-request left after a taken put when the player deselected the reveal.
+            listOf(listOf(reveal, put) to listOf(1), listOf(reveal) to emptyList()).forEach { (offers, taken) ->
+                val result = AtomicReference<OpeningHandAnswer>()
+                val engine =
+                    Thread {
+                        result.set(
+                            board.bridge.cutCoordinator.awaitOpeningHandActions(
+                                BlockingInteraction.OpeningHandActions(offers),
+                                shortClockMs,
+                            ),
+                        )
+                    }.also { it.start() }
+                engine.join(3_000)
 
-            assertSoftly {
-                engine.isAlive shouldBe false
-                result.get() shouldBe OpeningHandAnswer(listOf(1), final = true)
-                board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
+                assertSoftly {
+                    engine.isAlive shouldBe false
+                    result.get() shouldBe OpeningHandAnswer(taken, final = true)
+                    board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
+                }
             }
         }
 

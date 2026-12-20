@@ -2280,17 +2280,23 @@ class MatchFlowHarness(
     }
 
     /** Answers the pending opening-hand actions request with exactly [actions], as one PerformActionResp. */
-    fun submitOpeningHandResponse(actions: List<Action>) {
+    fun submitOpeningHandResponse(
+        actions: List<Action>,
+        autoPassPriority: AutoPassPriority? = null,
+    ) {
         val msg = checkNotNull(pendingOpeningHandActions()) { "No opening-hand actions request is pending" }
-        submitAndAwaitClientResult(openingHandResponse(msg, actions), "opening-hand actions response")
+        submitAndAwaitClientResult(openingHandResponse(msg, actions, autoPassPriority), "opening-hand actions response")
     }
 
     private fun openingHandResponse(
         request: GREToClientMessage,
         actions: List<Action>,
+        autoPassPriority: AutoPassPriority? = null,
     ): ClientToGREMessage =
         clientMessage(ClientMessageType.PerformActionResp_097b) {
-            setPerformActionResp(PerformActionResp.newBuilder().addAllActions(actions))
+            setPerformActionResp(
+                PerformActionResp.newBuilder().addAllActions(actions).also { resp -> autoPassPriority?.let(resp::setAutoPassPriority) },
+            )
         }.toBuilder()
             .setGameStateId(request.gameStateId)
             .setRespId(request.msgId)

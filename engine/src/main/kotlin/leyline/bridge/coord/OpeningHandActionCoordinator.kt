@@ -10,8 +10,8 @@ import leyline.bridge.types.ForgeCardId
 /**
  * Chooses the abilities a player uses from their opening hand before the first turn (CR 103.6).
  *
- * Every usable ability is offered in one opening-hand actions request. The player takes one or more of them
- * and is asked again about the rest until they pass or none remain. An answer nobody chose takes the
+ * Every usable ability is offered in one opening-hand actions request. The player takes one of them and is
+ * asked again about the rest until they pass or none remain. An answer nobody chose takes the
  * battlefield puts and declines the rest. Forge uses the taken abilities in the order they were taken.
  */
 class OpeningHandActionCoordinator(
