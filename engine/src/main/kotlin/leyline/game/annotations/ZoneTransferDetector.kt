@@ -1235,7 +1235,8 @@ object ZoneTransferDetector {
             val newId = handoff.realloc.new.value
 
             projection.apply(handoff)
-            val affectorId = hiddenZoneAffectorId(ledgerIntent, events, context)
+            // protocol: Discover.residue
+            val affectorId = ledgerIntent?.takeIf { it.sourceCardId != null }?.let { moveAffectorId(it, events, context) } ?: 0
             transfers.add(
                 AppliedTransfer(
                     origId = origId,
@@ -1259,17 +1260,6 @@ object ZoneTransferDetector {
             log.debug("zone-only transfer: iid {} -> {} category={}", origId, newId, category)
         }
     }
-
-    /** A hidden-zone move names its cause as a visible one does. protocol: Discover.residue */
-    private fun hiddenZoneAffectorId(
-        ledgerIntent: ZoneMoveIntent?,
-        events: List<GameEvent>,
-        context: ZoneTransferContext,
-    ): Int =
-        ledgerIntent
-            ?.takeIf { it.origin == TransferPlanOrigin.Event && it.sourceCardId != null }
-            ?.let { moveAffectorId(it, events, context) }
-            ?: 0
 
     private fun isZoneOnlyTransferCandidate(
         iid: Int,

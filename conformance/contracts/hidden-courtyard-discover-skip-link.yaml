@@ -79,6 +79,13 @@ frames:
     where: {equals: {affectorId: ability.affectorId}}
     keys: [grpid]
     equals: {affectorId: ability.affectorId, 'details.grpid[0]': ability.raw.grpId}
+  - id: cast-action
+    type: UserActionTaken
+    lane: transient
+    where: {fields: {details.actionType: [1]}}
+    keys: [actionType, abilityGrpId, alternativeGrpId]
+    fields: {details.actionType: [1], details.alternativeGrpId: [149]}
+    equals: {'details.abilityGrpId[0]': ability.raw.grpId}
   - id: retired
     type: LinkInfo
     lane: persistent
