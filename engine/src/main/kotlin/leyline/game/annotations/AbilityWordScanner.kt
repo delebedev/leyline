@@ -10,6 +10,7 @@ import forge.game.trigger.TriggerType
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.game.mapping.ObjectMapper
 import leyline.game.state.AbilityRegistry
 import kotlin.collections.iterator
 
@@ -35,6 +36,8 @@ object AbilityWordScanner {
         val abilityGrpId: Int? = null,
         /** Actual W/U/B/R/G mana-color ordinals spent for cast-payment state. */
         val colors: List<Int>? = null,
+        /** Card types the counted cards carry, as `CardType` values; sent only with a nonzero count. */
+        val types: List<Int>? = null,
         /** Seat designation the counted player already holds; adds its detail to the count row. */
         val heldDesignation: SeatDesignation? = null,
         /** Card-backed entry whose iid must follow this frame's zone reallocation. */
@@ -54,6 +57,8 @@ object AbilityWordScanner {
         val perPlayer: Boolean = false,
         /** When true: suppress value/threshold from pAnn details (boolean-only wire shape). */
         val booleanOnly: Boolean = false,
+        /** Card types behind the count, as `CardType` values. */
+        val types: ((Player) -> List<Int>)? = null,
     )
 
     /**
@@ -88,7 +93,7 @@ object AbilityWordScanner {
                     _,
                     ->
                     AbilityUtils.countCardTypesFromList(p.getCardsIn(ZoneType.Graveyard), false)
-                }),
+                }, types = ::graveyardCardTypes),
             // UNVERIFIED.
             "Ferocious" to ConditionSpec(),
             "Hellbent" to ConditionSpec(),
@@ -103,6 +108,14 @@ object AbilityWordScanner {
                     },
                 ),
         )
+
+    /** Card types among the player's graveyard cards, once each, in graveyard order (oldest card first). */
+    private fun graveyardCardTypes(player: Player): List<Int> =
+        player
+            .getCardsIn(ZoneType.Graveyard)
+            .flatMap { it.type.coreTypes }
+            .mapNotNull { ObjectMapper.coreTypeToProto[it]?.number }
+            .distinct()
 
     /** Named params checked on Triggers (Threshold$ True, etc.) — derived from CONDITIONS. */
     private val NAMED_PARAM_CONDITIONS = CONDITIONS.keys
@@ -257,6 +270,8 @@ object AbilityWordScanner {
                         abilityWordName = conditionName,
                         value = if (spec.booleanOnly) null else conditionValue,
                         threshold = if (spec.booleanOnly) null else spec.threshold,
+                        // protocol: AbilityWordActive.delirium-types
+                        types = spec.types?.takeIf { conditionValue > 0 }?.invoke(controller),
                         affectorId = seatIdx,
                         affectedIds = iids,
                     ),

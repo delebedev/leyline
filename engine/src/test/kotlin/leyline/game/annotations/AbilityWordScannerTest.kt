@@ -1,6 +1,7 @@
 package leyline.game.annotations
 
 import forge.game.ability.AbilityKey
+import forge.game.card.Card
 import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -18,12 +19,40 @@ import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PersistentAbilityWordFeedBuilder
 import leyline.game.mapping.ProjectionCardReferences
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.state.GameBridge
 import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.ProjectionState
 import leyline.game.state.PromptProjectionFacts
 import leyline.testkit.BoardTest
 import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.CardType
+
+/** Persistent ability-word rows for [cards], grouped by `AbilityWordName`. */
+private fun persistentRowsByName(
+    b: GameBridge,
+    cards: List<Card>,
+): Map<String, List<AnnotationInfo>> {
+    val entries =
+        AbilityWordScanner.scan(
+            battlefieldCards = cards,
+            instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
+            registryResolver = { card ->
+                val grpId = b.cardRepository.findGrpIdByName(card.name) ?: 0
+                b.abilityRegistryFor(card, b.cardRepository.findByGrpId(grpId))
+            },
+        )
+    return PersistentAbilityWordFeedBuilder
+        .build(
+            events = emptyList(),
+            snap = GsmSnapshot.forTest(abilityWordEntries = entries),
+            prev = null,
+            frameIds = FrameIdResolver(ProjectionState.initial().editor().identities),
+            promptFacts = PromptProjectionFacts(),
+            facts = PersistentFeedFacts(),
+            references = ProjectionCardReferences(InMemoryCardRepository()),
+        ).groupBy { row -> row.detailsList.single { it.key == DetailKeys.ABILITY_WORD_NAME }.getValueString(0) }
+}
 
 class AbilityWordScannerTest :
     BoardTest({
@@ -112,26 +141,7 @@ class AbilityWordScannerTest :
             val rhino = b.instanceId(human.battlefield.card("Razorfield Rhino"))
             val apprentice = b.instanceId(human.battlefield.card("Poisoner's Apprentice"))
 
-            val entries =
-                AbilityWordScanner.scan(
-                    battlefieldCards = human.getZone(ZoneType.Battlefield).cards.toList(),
-                    instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
-                    registryResolver = { card ->
-                        val grpId = b.cardRepository.findGrpIdByName(card.name) ?: 0
-                        b.abilityRegistryFor(card, b.cardRepository.findByGrpId(grpId))
-                    },
-                )
-            val rows =
-                PersistentAbilityWordFeedBuilder
-                    .build(
-                        events = emptyList(),
-                        snap = GsmSnapshot.forTest(abilityWordEntries = entries),
-                        prev = null,
-                        frameIds = FrameIdResolver(ProjectionState.initial().editor().identities),
-                        promptFacts = PromptProjectionFacts(),
-                        facts = PersistentFeedFacts(),
-                        references = ProjectionCardReferences(InMemoryCardRepository()),
-                    ).groupBy { row -> row.detailsList.single { it.key == DetailKeys.ABILITY_WORD_NAME }.getValueString(0) }
+            val rows = persistentRowsByName(b, human.getZone(ZoneType.Battlefield).cards.toList())
 
             fun AnnotationInfo.hasAbilityGrpId() = detailsList.any { it.key == DetailKeys.ABILITY_GRP_ID_UPPER }
 
@@ -143,6 +153,35 @@ class AbilityWordScannerTest :
                 listOf("Delirium", "Metalcraft").map { rows.getValue(it).single().hasAbilityGrpId() } shouldBe listOf(false, false)
                 rows.getValue("LifeGainedThisTurn").single().affectorId shouldBe apprentice
                 rows.getValue("LifeGainedThisTurn").single().hasAbilityGrpId() shouldBe true
+            }
+        }
+
+        test("Delirium row lists the graveyard's card types once each, oldest card first, and none at zero") {
+            // protocol: AbilityWordActive.delirium-types
+            fun deliriumRow(graveyard: List<String>): AnnotationInfo {
+                val (b, game, _) =
+                    startWithBoard { _, human, _ ->
+                        addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
+                        graveyard.forEach { addCard(it, human, ZoneType.Graveyard) }
+                    }
+                return persistentRowsByName(
+                    b,
+                    game.humanPlayer
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .toList(),
+                ).getValue("Delirium").single()
+            }
+
+            fun AnnotationInfo.ints(key: String) = detailsList.firstOrNull { it.key == key }?.valueInt32List
+
+            val counted = deliriumRow(listOf("Plains", "Grizzly Bears", "Forest", "Shock"))
+            val empty = deliriumRow(emptyList())
+            assertSoftly {
+                counted.ints(DetailKeys.VALUE) shouldBe listOf(3)
+                counted.ints(DetailKeys.TYPES) shouldBe listOf(CardType.Land_a80b, CardType.Creature, CardType.Instant).map { it.number }
+                empty.ints(DetailKeys.VALUE) shouldBe listOf(0)
+                empty.ints(DetailKeys.TYPES) shouldBe null
             }
         }
 

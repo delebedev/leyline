@@ -62,6 +62,7 @@ object DetailKeys {
     const val CHOICE_DOMAIN = "Choice_Domain"
     const val CHOICE_SENTIMENT = "Choice_Sentiment"
     const val COLORS = "colors"
+    const val TYPES = "types"
     const val INDEX = "index"
     const val PROMPT_MESSAGE = "PromptMessage"
     const val PROMPT_ID = "promptId"
