@@ -162,7 +162,7 @@ class CascadeDiscoverProjectionTest :
         }
 
         session(
-            "Discover free cast declines unchosen kicker despite available mana",
+            "Discover free cast asks for its kicker; Done casts it unkicked",
             forgeCatalog = true,
             fullControl = true,
             puzzle =
@@ -181,7 +181,8 @@ class CascadeDiscoverProjectionTest :
             } shouldBe true
             val beforeCast = messageSnapshot()
             respondToOptionalAction(accept = true)
-            messagesSince(beforeCast).none { it.hasCastingTimeOptionsReq() } shouldBe true
+            messagesSince(beforeCast).any { it.hasCastingTimeOptionsReq() } shouldBe true
+            respondToOptionalCost(0)
             selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
             passUntil(maxPasses = 12) { runCatching { ai.hand.card("Grizzly Bears") }.isSuccess } shouldBe true
 

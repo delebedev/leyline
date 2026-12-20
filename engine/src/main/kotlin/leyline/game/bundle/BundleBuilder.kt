@@ -1745,6 +1745,51 @@ class BundleBuilder(
         )
     }
 
+    /**
+     * Prepare, but do not install, the optional-cost request of a spell cast while another spell or
+     * ability resolves. Forge asks before it moves the spell, so the rows name it where it is.
+     */
+    internal fun prepareResolutionCastCostWindow(
+        game: Game,
+        counter: LogicalSequencePlanner,
+        window: leyline.bridge.handoff.ResolutionCastCostWindowValue,
+        routes: List<ViewerRoute>,
+    ): PreparedViewerCut<SettledPromptMaterialization> {
+        val frame = prepareViewerPromptProjection(game, counter, routes)
+        return finishSettledPrompt(
+            frame,
+            counter,
+            { context ->
+                val request =
+                    CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
+                        instanceId = context.requiredInstanceId(window.spellForgeCardId, "Optional-cost spell"),
+                        optionalCosts = window.entries,
+                        playerIdToPrompt = context.seatId,
+                        baseManaCost = window.baseManaCost,
+                        settings = bridge.engineSettings,
+                    )
+                val messages =
+                    listOf(
+                        context.message(GREMessageType.GameStateMessage_695e) {
+                            it.gameStateMessage =
+                                context.gameState
+                                    .toBuilder()
+                                    .setPendingMessageCount(1)
+                                    .build()
+                        },
+                        context.message(GREMessageType.CastingTimeOptionsReq_695e) {
+                            it.castingTimeOptionsReq = request
+                            it.prompt = Prompt.newBuilder().setPromptId(PromptIds.CASTING_TIME_OPTIONS).build()
+                            it.allowCancel = AllowCancel.Abort
+                            it.allowUndo = true
+                        },
+                    )
+                context.prepared(messages, awaitedRequest = messages.last())
+            },
+            { it.bundle.messages },
+        )
+    }
+
     /** Prepare, but do not install, one coordinator-owned ordered-card window. */
     internal fun prepareOrderWindow(
         game: Game,

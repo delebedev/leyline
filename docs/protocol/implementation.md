@@ -111,7 +111,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
-| [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime` | `partial` |
+| [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `MulliganHandler` | `partial` |
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq`, `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler` | `partial` |
 | [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
@@ -909,6 +909,27 @@ publication. Optional costs use the row IDs except for Done. Mana choices
 use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
 since all its branches share one outer row.
 
+A spell cast while another spell or ability resolves (cascade, discover,
+"you may cast" from a reveal) asks for its optional costs through
+`MatchResolutionCastCostRuntime`, with the same rows, prompt `23`,
+`allowCancel=Abort` and `allowUndo=true`. The request asks only for the
+optional costs: a chosen one is paid on top of what the effect charges, which
+is nothing for a free cast (cascade, discover) and the mana cost for a cast
+that is not free. An unanswered request declines every optional cost.
+
+- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a spell cast during resolution
+  - Contract: the spell is published on the stack before the request.
+  - Leyline: Forge chooses optional costs before it moves the spell, so the
+    rows name the card in the zone it is cast from (exile for cascade and
+    discover); it reaches the stack after the answer.
+  - Owner: `BundleBuilder.prepareResolutionCastCostWindow`
+- **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), a cancel against a spell cast during resolution
+  - Contract: open; what the server does with a `CancelActionReq` against
+    the optional costs of a spell cast while another resolves is unknown.
+  - Leyline: withdraws the cast, as declining the offer to cast would; the
+    resolving effect goes on as for an uncast card (cascade puts it on the
+    bottom of the library).
+  - Owner: `MatchResolutionCastCostRuntime.admitLocked`, `CostPaymentCoordinator.chooseOptionalCosts`
 - **`diverges`** — [CastingTimeOptionsReq.cost-type](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.cost-type)
   - Contract: bargain and casualty rows use the `Bargain` and `Casualty`
     types.
@@ -1393,7 +1414,6 @@ prompt timeout or a non-interactive probe are not listed.
 
 | Decision | Leyline answer | Cards reached | Prompt shape | Owner | Disposition |
 |---|---|---|---|---|---|
-| Optional costs (kicker, buyback, entwine, gift and others) of a spell cast while another spell or ability resolves (cascade, discover, "you may cast") | declines every optional cost | 504 cards with an optional cost, through about 1000 cast-from-effect cards | `CastingTimeOptionsReq` | `CostPaymentCoordinator.chooseOptionalCosts` | open |
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
 | Beginning the game with a card on the battlefield from the opening hand (CR 103.6) | yes | 21 | `OptionalActionMessage`, as the other opening-hand actions | `OpeningHandActionCoordinator` | open |
 | "You may have it assign its combat damage as though it weren't blocked" | declined | 18 static, 2 keyword variants | `OptionalActionMessage` | `PlayerController.confirmStaticApplication` | open |

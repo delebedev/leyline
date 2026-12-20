@@ -23,6 +23,7 @@ import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
 import leyline.bridge.handoff.InteractivePromptBridge
+import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.OptionalActionGate
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
@@ -366,14 +367,22 @@ class CostPaymentCoordinator(
     /**
      * Optional cost resolution (kicker, buyback, flashback, cycling, warp,
      * Madness alt-cost). Reads the stashed decision from [leyline.bridge.handoff.PromptJournal]
-     * after the client responded to `CastingTimeOptionsReq`. Without a recorded
-     * choice, decline optional costs, including casts offered during resolution.
+     * after the client responded to `CastingTimeOptionsReq`. A spell cast while
+     * another spell or ability resolves (cascade, discover, "you may cast") has no
+     * recorded choice and asks here; cancelling that request withdraws the cast,
+     * as declining the offer to cast would. Otherwise decline the optional costs.
      */
     fun chooseOptionalCosts(
         chosenSa: SpellAbility,
         optionalCosts: MutableList<OptionalCostValue>,
     ): MutableList<OptionalCostValue> {
         val stashed = consumeStashFor(bridge)
+        // A choice stashed at priority belongs to a cast from priority, never to this one.
+        if (player.game.stack.isResolving) {
+            val result = bridge.resolutionCastCosts.request(chosenSa, optionalCosts)
+            if (result.cancelled) throw ModalCastCancelledException()
+            return result.chosenIndices.map(optionalCosts::get).toMutableList()
+        }
         if (stashed != null) {
             val chosen = stashed.mapNotNull { optionalCosts.getOrNull(it) }.toMutableList()
             log.info(

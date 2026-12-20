@@ -489,6 +489,34 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Bloodbraid Elf }
             - zone_contains: { side: ours, zone: battlefield, card: Llanowar Elves }
+  - id: cascade-kicker-paid
+    puzzle: cascade-kicker
+    run: cast Bloodbraid Elf, accept the cascaded Burst Lightning cast and pay its kicker
+    expect: the kicked Burst Lightning deals 4 damage to the opponent
+    steps:
+      - cast: Bloodbraid Elf
+      - cast: { card: Burst Lightning, zone: exile }
+      - choose: { optional_cost: kicker }
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 16
+            - zone_contains: { side: ours, zone: battlefield, card: Bloodbraid Elf }
+  - id: cascade-kicker-declined
+    puzzle: cascade-kicker
+    run: cast Bloodbraid Elf, accept the cascaded Burst Lightning cast and decline its kicker
+    expect: the unkicked Burst Lightning deals 2 damage to the opponent
+    steps:
+      - cast: Bloodbraid Elf
+      - cast: { card: Burst Lightning, zone: exile }
+      - choose: { optional_cost: done }
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 18
+            - zone_contains: { side: ours, zone: battlefield, card: Bloodbraid Elf }
   - id: discover-geological-appraiser
     puzzle: discover-geological-appraiser
     run: cast Geological Appraiser, accept the discovered Llanowar Elves cast

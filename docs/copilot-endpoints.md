@@ -79,7 +79,7 @@ use it to encode a step they have already chosen.
 | `alternate_cost` | `ctoId` of a `ChooseOrCost` row, `targets` with the one offered branch id (an `alternate_cost` proposal reports it in `responseIds`) |
 | `optional_action` | `accept` |
 | `auto_tap` | `ctoId` as the solution index |
-| `distribute` | `distribution` |
+| `distribute` | `distribution`; empty (no rows) is accepted when the prompt's per-target minimum is `0` (a prevention shield), otherwise reported missing |
 | `select_replacement` | `replacementEffectId` of an offered row |
 
 Each intent answers only its own prompt types; `cancel` answers any prompt.

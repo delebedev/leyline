@@ -15,4 +15,5 @@ internal data class PromptRuntimeBindings(
     val modalChoice: ModalChoiceInteractionRuntime? = null,
     val manaSourcePayment: ManaSourcePaymentRuntime? = null,
     val oneShotPayCosts: OneShotPayCostsRuntime? = null,
+    val resolutionCastCosts: ResolutionCastCostRuntime? = null,
 )

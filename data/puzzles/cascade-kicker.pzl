@@ -1,0 +1,17 @@
+[metadata]
+Name:Cascade into a kicker spell
+Goal:Survive
+Turns:5
+Difficulty:Easy
+Description:Cast Bloodbraid Elf to trigger Cascade. The first nonland card is Burst Lightning: accept the free cast, then pay its kicker or decline it.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Bloodbraid Elf
+humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Forest;Forest;Forest
+humanlibrary=Burst Lightning;Forest;Forest;Mountain;Mountain;Forest;Mountain;Forest;Mountain;Forest
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

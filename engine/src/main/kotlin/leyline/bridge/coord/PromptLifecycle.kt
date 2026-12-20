@@ -62,6 +62,7 @@ internal enum class PromptTerminalPriority {
     CardSelect,
     StaticChoice,
     ModalChoice,
+    ResolutionCastCost,
     RevealChoice,
     Blocking,
     Targeting,

@@ -169,6 +169,9 @@ abandon the cast or activation, or `UndoReq`.
   need not equal the `Modal` row's `ctoId`.
 - What does the server do with a `CancelActionReq` sent against a triggered
   ability's mode choice, which offers no cancel?
+- What does the server do with a `CancelActionReq` sent against the optional
+  costs of a spell cast while another spell or ability resolves, such as a
+  cascaded spell: does it withdraw the cast, or answer as `Done`?
 - How are several optional costs on one spell, such as kicker with a second
   kicker cost, offered: in one request or one request each?
 - Which casts use the `Selection` family, and what do prompts `183` and

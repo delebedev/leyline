@@ -742,10 +742,14 @@ class PlayerController(
         }
         return try {
             withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }.also { played ->
-                if (!played) castingPermission?.let(bridge.journal::clearCastingPermission)
+                if (!played) {
+                    castingPermission?.let(bridge.journal::clearCastingPermission)
+                    hostCard?.let(bridge.resolutionCastCosts::castAbandoned)
+                }
             }
         } catch (error: Throwable) {
             castingPermission?.let(bridge.journal::clearCastingPermission)
+            hostCard?.let(bridge.resolutionCastCosts::castAbandoned)
             throw error
         }
     }
@@ -1972,6 +1976,9 @@ class PlayerController(
         if (optionalCosts.isNotEmpty()) {
             val chosen = chooseOptionalCosts(sa, optionalCosts)
             sa = GameActionUtil.addOptionalCosts(sa, chosen)
+        } else {
+            // Keyword-only rows (casualty, offspring, conspire) stash no index; end the stash with its cast.
+            CostPaymentCoordinator.consumeStashFor(bridge)
         }
 
         sa.hostCard?.setSplitStateToPlayAbility(sa)
