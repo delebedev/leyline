@@ -517,18 +517,6 @@ scenarios:
           all:
             - opponent_life: 18
             - zone_contains: { side: ours, zone: battlefield, card: Bloodbraid Elf }
-  - id: cascade-kicker-unscripted
-    puzzle: cascade-kicker-unscripted
-    run: cast Bloodbraid Elf, accept the cascaded Gnarlid Colony cast and resolve without answering its kicker
-    expect: the unanswered kicker is declined and Gnarlid Colony enters unkicked
-    steps:
-      - cast: Bloodbraid Elf
-      - cast: { card: Gnarlid Colony, zone: exile }
-      - resolve_stack: {}
-      - expect:
-          all:
-            - battlefield_stats: { side: ours, card: Gnarlid Colony, power: 2, toughness: 2 }
-            - zone_contains: { side: ours, zone: battlefield, card: Bloodbraid Elf }
   - id: discover-geological-appraiser
     puzzle: discover-geological-appraiser
     run: cast Geological Appraiser, accept the discovered Llanowar Elves cast

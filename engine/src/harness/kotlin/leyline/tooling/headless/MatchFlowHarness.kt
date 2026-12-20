@@ -667,7 +667,10 @@ class MatchFlowHarness(
             prompt?.hasCastingTimeOptionsReq() == true &&
                 bridge.hasPendingNonActionInteraction() &&
                 prompt.castingTimeOptionsReq.castingTimeOptionReqList.any { it.castingTimeOptionType == CastingTimeOptionType.Done } ->
-                submitPromptResponse(optionalCostResp(0), "optional cost response", completeWhen)
+                optionalCostResp(0).let { response ->
+                    beforeAutomaticChoice(prompt, response)
+                    submitPromptResponse(response, "optional cost response", completeWhen)
+                }
             prompt?.hasPayCostsReq() == true ->
                 submitAndAwaitClientResult(
                     submitWithGsId(

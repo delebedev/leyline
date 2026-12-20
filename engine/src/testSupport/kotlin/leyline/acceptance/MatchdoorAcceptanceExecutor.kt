@@ -40,7 +40,8 @@ class MatchdoorAcceptanceExecutor(
         require(scenario.steps.isNotEmpty()) { "scenario ${scenario.id} has no executable steps" }
         val expectedGaps = scenario.promptOptionGaps.map(PromptOptionGap::valueOf).toSet()
         var context = "${scenario.id} setup"
-        val harness =
+        lateinit var harness: MatchFlowHarness
+        harness =
             MatchFlowHarness(
                 seed = seed,
                 deckList = scenario.deckList,
@@ -63,6 +64,7 @@ class MatchdoorAcceptanceExecutor(
                         HeadlessResponseMode.AutoForTests
                     },
                 beforeAutomaticChoice = { prompt, response ->
+                    if (prompt.hasCastingTimeOptionsReq()) error(harness.unexpectedOptionalCost(context, prompt))
                     val answer =
                         if (response.hasOptionalResp()) {
                             response.optionalResp.response.name
@@ -100,6 +102,10 @@ class MatchdoorAcceptanceExecutor(
                     }
                 error("$context: scenario ended with an unanswered choice for ${prompt.choiceDescription()}. ${prompt.choiceStepHint()}")
             }
+            harness.allMessages
+                .lastOrNull { it.isPromptMessage() }
+                ?.takeIf { it.hasCastingTimeOptionsReq() && harness.bridge.hasPendingNonActionInteraction() }
+                ?.let { error(harness.unexpectedOptionalCost(context, it)) }
             harness.bridge.promptOptionGapFailure(expected = expectedGaps)?.let { throw it }
             val gaps =
                 harness.bridge
@@ -125,6 +131,19 @@ private fun scenarioStepContext(
 private fun GREToClientMessage.choiceDescription(): String {
     val seats = if (systemSeatIdsCount == 0) OUR_SEAT.value.toString() else systemSeatIdsList.joinToString()
     return "${promptName()}#${prompt.promptId} (seat=$seats, msgId=$msgId, gsId=$gameStateId)"
+}
+
+/** The Web runner, too, fails on an optional-cost request no step answers. */
+private fun MatchFlowHarness.unexpectedOptionalCost(
+    context: String,
+    prompt: GREToClientMessage,
+): String {
+    val affectedId =
+        prompt.castingTimeOptionsReq.castingTimeOptionReqList
+            .firstOrNull { it.affectedId != 0 }
+            ?.affectedId
+    val card = affectedId?.let { bridge.getForgeCardId(InstanceId(it)) }?.let(bridge::findCard)?.name ?: "iid=$affectedId"
+    return "$context: unexpected optional-cost request for $card. Use an explicit choose: { optional_cost: ... } step."
 }
 
 private fun GREToClientMessage.choiceStepHint(): String =
