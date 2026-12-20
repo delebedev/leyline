@@ -85,6 +85,9 @@ class InteractivePromptBridge(
             labelRuntime = { runtimeBindings.staticChoice },
         )
 
+    /** The optional costs of a spell cast while another spell or ability resolves. */
+    internal val resolutionCastCosts = ResolutionCastCostPromptAdapter(this, timeoutMs, prioritySignal, ::record)
+
     /**
      * Typed per-seat journal of prompt side-effects. Coordinators record
      * [PromptSideEffect] entries on the engine thread; shell-owned consumers

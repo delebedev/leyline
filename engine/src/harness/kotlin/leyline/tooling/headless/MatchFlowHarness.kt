@@ -663,6 +663,11 @@ class MatchFlowHarness(
                     stopAtInteraction = true,
                     completeWhen = completeWhen,
                 )
+            // An optional-cost request asked while a spell or ability resolves; passing declines the costs.
+            prompt?.hasCastingTimeOptionsReq() == true &&
+                bridge.hasPendingNonActionInteraction() &&
+                prompt.castingTimeOptionsReq.castingTimeOptionReqList.any { it.castingTimeOptionType == CastingTimeOptionType.Done } ->
+                submitPromptResponse(optionalCostResp(0), "optional cost response", completeWhen)
             prompt?.hasPayCostsReq() == true ->
                 submitAndAwaitClientResult(
                     submitWithGsId(

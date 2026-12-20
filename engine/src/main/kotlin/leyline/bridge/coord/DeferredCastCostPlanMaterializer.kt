@@ -14,6 +14,7 @@ import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCostInterface
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.spellability.OptionalCost
+import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityLayer
 import forge.game.zone.ZoneType
@@ -73,27 +74,8 @@ internal object DeferredCastCostPlanMaterializer {
             } else {
                 val entries =
                     optionalCosts.mapIndexed { index, cost ->
-                        val type =
-                            when (cost.type) {
-                                OptionalCost.Kicker1, OptionalCost.Kicker2 -> CastingTimeOptionType.Kicker
-                                else -> CastingTimeOptionType.AdditionalCost
-                            }
-                        val abilityGrpId =
-                            if (cost.type == OptionalCost.Bargain || cost.type == OptionalCost.Teamwork) {
-                                card
-                                    .findKeywordSlot(cost.type.name, keywordCount)
-                                    ?.let { cardData?.abilityIds?.getOrNull(it)?.first }
-                                    ?: 0
-                            } else {
-                                cardData?.abilityIds?.getOrNull(keywordCount + index)?.first ?: 0
-                            }
-                        DeferredCastCostPlan.OptionalCostEntry(
-                            type = type,
-                            abilityGrpId = abilityGrpId,
-                            keywordName = null,
-                            description = cost.toString(),
-                            manaPlan = materializeManaPlan(GameActionUtil.addOptionalCosts(ability, listOf(cost)), player),
-                        )
+                        optionalCostEntry(card, cardData, keywordCount, index, cost)
+                            .copy(manaPlan = materializeManaPlan(GameActionUtil.addOptionalCosts(ability, listOf(cost)), player))
                     } +
                         keywordCosts.map { keyword ->
                             val name = keyword.keyword.toString()
@@ -148,6 +130,31 @@ internal object DeferredCastCostPlanMaterializer {
             DeferredCastCostPlan.frozen(command.cardId, offer.action.instanceId, offer.action.grpId, hybrid, optional, alternate),
             childSelections.toMap(),
         )
+    }
+
+    /** The request row for Forge's [index]th optional cost of [card]: its type and its ability grpId. */
+    fun optionalCostEntry(
+        card: Card,
+        cardData: CardData?,
+        keywordCount: Int,
+        index: Int,
+        cost: OptionalCostValue,
+    ): DeferredCastCostPlan.OptionalCostEntry {
+        val type =
+            when (cost.type) {
+                OptionalCost.Kicker1, OptionalCost.Kicker2 -> CastingTimeOptionType.Kicker
+                else -> CastingTimeOptionType.AdditionalCost
+            }
+        val abilityGrpId =
+            if (cost.type == OptionalCost.Bargain || cost.type == OptionalCost.Teamwork) {
+                card
+                    .findKeywordSlot(cost.type.name, keywordCount)
+                    ?.let { cardData?.abilityIds?.getOrNull(it)?.first }
+                    ?: 0
+            } else {
+                cardData?.abilityIds?.getOrNull(keywordCount + index)?.first ?: 0
+            }
+        return DeferredCastCostPlan.OptionalCostEntry(type, abilityGrpId, keywordName = null, description = cost.toString())
     }
 
     /** An activated ability defers only its per-symbol mana-or-alternative choices; it has no cast-time options. */

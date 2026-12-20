@@ -23,6 +23,7 @@ import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
 import leyline.bridge.handoff.InteractivePromptBridge
+import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.OptionalActionGate
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
@@ -366,8 +367,10 @@ class CostPaymentCoordinator(
     /**
      * Optional cost resolution (kicker, buyback, flashback, cycling, warp,
      * Madness alt-cost). Reads the stashed decision from [leyline.bridge.handoff.PromptJournal]
-     * after the client responded to `CastingTimeOptionsReq`. Without a recorded
-     * choice, decline optional costs, including casts offered during resolution.
+     * after the client responded to `CastingTimeOptionsReq`. A spell cast while
+     * another spell or ability resolves (cascade, discover, "you may cast") has no
+     * recorded choice and asks here; cancelling that request withdraws the cast,
+     * as declining the offer to cast would. Otherwise decline the optional costs.
      */
     fun chooseOptionalCosts(
         chosenSa: SpellAbility,
@@ -383,6 +386,11 @@ class CostPaymentCoordinator(
                 chosenSa.hostCard?.name,
             )
             return chosen
+        }
+        if (player.game.stack.isResolving) {
+            val result = bridge.resolutionCastCosts.request(chosenSa, optionalCosts)
+            if (result.cancelled) throw ModalCastCancelledException()
+            return result.chosenIndices.map(optionalCosts::get).toMutableList()
         }
         log.info("chooseOptionalCosts: declining {} unchosen optional costs for {}", optionalCosts.size, chosenSa.hostCard?.name)
         return mutableListOf()

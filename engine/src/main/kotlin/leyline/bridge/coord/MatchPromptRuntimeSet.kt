@@ -29,6 +29,7 @@ internal class MatchPromptRuntimeSet(
     val modalChoices = MatchModalChoiceRuntime(owner, settled, runtimeSeat = runtimeSeat)
     val manaSourcePayments = own(MatchManaSourcePaymentRuntime(owner, runtimeSeat = runtimeSeat))
     val oneShotPayCosts = MatchOneShotPayCostsRuntime(owner, settled, runtimeSeat = runtimeSeat)
+    val resolutionCastCosts = MatchResolutionCastCostRuntime(owner, settled, runtimeSeat = runtimeSeat)
 
     fun bindings(seatId: SeatId): PromptRuntimeBindings {
         check(seatId == runtimeSeat) { "Prompt runtime seat does not match its bridge" }
@@ -46,6 +47,7 @@ internal class MatchPromptRuntimeSet(
             modalChoice = modalChoices,
             manaSourcePayment = manaSourcePayments,
             oneShotPayCosts = oneShotPayCosts,
+            resolutionCastCosts = resolutionCastCosts,
         )
     }
 
