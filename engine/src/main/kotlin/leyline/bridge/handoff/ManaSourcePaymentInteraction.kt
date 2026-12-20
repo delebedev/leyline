@@ -73,7 +73,7 @@ data class ManaSourcePaymentCommandReceipt(
 data class ManaSourcePaymentResult(
     val optionIndices: List<Int>,
     val shards: List<ManaSourcePaymentShardValue>,
-) : List<Int> by optionIndices
+)
 
 data class ManaSourcePaymentShardValue(
     val originalOptionIndex: Int,

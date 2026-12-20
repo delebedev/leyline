@@ -153,7 +153,7 @@ class CostPaymentCoordinator(
         val request = buildConvokeOrImproviseRequest(sa, manaCost, untappedCards, options, plan)
         val cardList = untappedCards.toList()
         val resolution = bridge.requestManaSourcePayment(request, cardList, sa)
-        val selectedCards = resolution.mapNotNull { cardList.getOrNull(it) }
+        val selectedCards = resolution.optionIndices.mapNotNull { cardList.getOrNull(it) }
         val exactShards =
             resolution.shards.mapNotNull { selected ->
                 val shard = ManaColorMapping.shardForRequirement(selected.costColors) ?: return@mapNotNull null

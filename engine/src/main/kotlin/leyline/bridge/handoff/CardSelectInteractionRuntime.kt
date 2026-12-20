@@ -5,7 +5,7 @@ import forge.game.card.Card
 data class CardSelectInteractionResult(
     val optionIndices: List<Int>,
     val handles: List<Card>,
-) : List<Int> by optionIndices
+)
 
 class CardSelectInteractionTimeoutException : RuntimeException("Card-select interaction timed out")
 

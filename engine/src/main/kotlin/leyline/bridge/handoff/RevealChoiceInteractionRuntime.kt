@@ -6,7 +6,7 @@ data class RevealChoiceInteractionResult(
     val optionIndices: List<Int>,
     val handles: List<Card>,
     val timedOut: Boolean,
-) : List<Int> by optionIndices
+)
 
 /** Blocking engine-thread contract for reveal-backed SelectN prompts. */
 interface RevealChoiceInteractionRuntime {

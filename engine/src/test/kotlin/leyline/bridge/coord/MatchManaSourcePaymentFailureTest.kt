@@ -286,7 +286,7 @@ class MatchManaSourcePaymentFailureTest :
             val finished = CountDownLatch(1)
             Thread {
                 runCatching { coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 25) }
-                    .onSuccess(result::set)
+                    .onSuccess { result.set(it.optionIndices) }
                     .onFailure(failure::set)
                 finished.countDown()
             }.start()
@@ -356,7 +356,7 @@ class MatchManaSourcePaymentFailureTest :
                     it.runtimeBindings = coordinator.prompts.bindings(SeatId(1))
                 }
             Thread {
-                result.set(bridge.requestManaSourcePayment(request(board).copy(defaultIndex = 1), candidates(board)))
+                result.set(bridge.requestManaSourcePayment(request(board).copy(defaultIndex = 1), candidates(board)).optionIndices)
                 finished.countDown()
             }.start()
             awaitPublished(coordinator)
@@ -370,6 +370,37 @@ class MatchManaSourcePaymentFailureTest :
                     .current()
                     .shouldBeNull()
                 coordinator.failure().shouldBeNull()
+            }
+        }
+
+        test("a responded payment records its option indices as a plain list") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val finished = CountDownLatch(1)
+            val bridge =
+                InteractivePromptBridge(timeoutMs = 3_000, prioritySignal = PrioritySignal()).also {
+                    it.runtimeBindings = coordinator.prompts.bindings(SeatId(1))
+                }
+            Thread {
+                bridge.requestManaSourcePayment(request(board), candidates(board))
+                finished.countDown()
+            }.start()
+            val published = awaitPublished(coordinator)
+            coordinator.drain(SeatId(1))
+            val firstId = board.instanceId(candidates(board).first().id)
+            coordinator.manaSourcePayments
+                .complete(published.interactionId, published.gameStateId, listOf(firstId))
+                .shouldNotBeNull()
+
+            finished.await(3, TimeUnit.SECONDS) shouldBe true
+            val recorded = bridge.history.last().result
+            // Plain-list equality from either side, as acceptance checks compare it.
+            assertSoftly {
+                recorded.equals(listOf(0)) shouldBe true
+                listOf(0).equals(recorded) shouldBe true
+                recorded.hashCode() shouldBe listOf(0).hashCode()
+                recorded.toString() shouldBe "[0]"
             }
         }
 
