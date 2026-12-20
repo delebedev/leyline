@@ -54,7 +54,9 @@ persistent rows.
 2. The persistent rows for the effect carry that identity as `effect_id`, in
    the same GSM unless the identity was introduced in advance. A Spacecraft,
    for example, has identities introduced when it is cast and used by the row
-   that grants its abilities once its station threshold is reached.
+   that grants its abilities once its station threshold is reached. A Case's
+   solved ability is introduced when the Case enters and used once it is
+   solved.
 3. When the effect ends, `LayeredEffectDestroyed` names the identity and the
    persistent rows are deleted.
 4. An effect that is recomputed can destroy its old identities and introduce
@@ -91,6 +93,13 @@ power/toughness change; it does not introduce an effect identity.
   that was already public in the previous GSM, its `effect_id` `MUST` be an
   identity that a `LayeredEffectCreated` introduced in the same GSM or an
   earlier one.
+- <a id="LayeredEffectCreated.dormant-static"></a>**LayeredEffectCreated.dormant-static.**
+  When a permanent enters the Battlefield with a static ability that modifies
+  power or toughness but does not apply yet, such as a Case's solved ability,
+  the entry GSM `MUST` carry a `LayeredEffectCreated` for that effect with the
+  permanent as `affectorId`. When the ability begins to apply, its persistent
+  row `MUST` carry that identity as `effect_id`, and that GSM `MUST NOT` carry
+  a `LayeredEffectCreated` or a `PowerToughnessModCreated` for it.
 
 ## Open points
 
@@ -99,6 +108,11 @@ power/toughness change; it does not introduce an effect identity.
 - When an effect ends, which persistent rows carrying its identity are deleted
   in the `LayeredEffectDestroyed` GSM and which later?
 - What rule decides when a static effect is recomputed under a new identity?
+- Does an identity introduced for a static that never applied end with
+  `LayeredEffectDestroyed` when its permanent leaves the Battlefield? Leyline
+  sends one.
+- Do statics other than power and toughness changes, and conditions other than
+  a Case's solved state, follow `LayeredEffectCreated.dormant-static`?
 - A `LayeredEffectDestroyed` can name an identity that no
   `LayeredEffectCreated` sent to the receiving seat introduced, including in
   the first GSMs of a game. Is every such identity one hidden from that seat?

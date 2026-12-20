@@ -1,7 +1,25 @@
-# protocol: AbilityWordActive.name, AbilityWordActive.threshold-with-value, AbilityWordActive.update-in-place
+# protocol: AbilityWordActive.name, AbilityWordActive.threshold-with-value, AbilityWordActive.update-in-place, LayeredEffectCreated.dormant-static
 name: Case solve progress and resolution
 scenario: {suite: mechanics-protocol, id: case-gateway-express-lifecycle}
 frames:
+  - id: entry
+    events:
+      - id: case-resolved
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+        fields: {affectedIds.length: 1}
+      - id: layer
+        type: LayeredEffectCreated
+        lane: transient
+        keys: []
+        fields: {affectedIds.length: 1}
+        equals: {affectorId: case-resolved.affectorId}
+      - id: case-entered
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [28]}
+        equals: {"affectedIds[0]": case-resolved.affectorId}
   - id: tracker
     events:
       - id: tracker
@@ -51,7 +69,7 @@ frames:
         lane: persistent
         op: create
         keys: [effect_id]
-        equals: {affectorId: tracker.affectorId}
+        equals: {affectorId: tracker.affectorId, "details.effect_id[0]": "layer.affectedIds[0]"}
       - id: solved
         type: Designation
         lane: persistent
@@ -72,6 +90,10 @@ frames:
 counts:
   - match: {type: AbilityInstanceDeleted, equals: {affectedIds: created.affectedIds}}
     exactly: 1
+  - match: {type: LayeredEffectCreated, equals: {affectorId: tracker.affectorId}}
+    exactly: 1
+  - match: {type: PowerToughnessModCreated}
+    exactly: 0
 windows:
   - id: one-solve-trigger
     after: threshold

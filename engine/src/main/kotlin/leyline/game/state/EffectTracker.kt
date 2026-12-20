@@ -52,6 +52,8 @@ class EffectTracker {
         val sourceAbilityGrpId: Int? = null,
         val sourceForgeCardId: ForgeCardId? = null,
         val affectedCardInstanceIds: List<Int> = listOf(fingerprint.cardInstanceId),
+        /** The identity was introduced while its static ability did not apply; see [DormantStatic]. */
+        val introducedEarlier: Boolean = false,
     ) {
         val cardInstanceId: Int get() = affectedCardInstanceIds.firstOrNull() ?: fingerprint.cardInstanceId
     }
@@ -59,6 +61,27 @@ class EffectTracker {
     data class DiffResult(
         val created: List<TrackedEffect>,
         val destroyed: List<TrackedEffect>,
+        /** Identities introduced for statics that do not apply yet; no persistent row names them. */
+        val introduced: List<TrackedEffect> = emptyList(),
+    )
+
+    /** A P/T static ability on the battlefield, and whether its condition holds. */
+    data class PtStatic(
+        val sourceForgeCardId: ForgeCardId,
+        val staticId: Long,
+        val applies: Boolean,
+    ) {
+        val key: DormantStatic get() = DormantStatic(sourceForgeCardId, staticId)
+    }
+
+    /**
+     * A P/T static whose identity was introduced while its condition did not hold.
+     * The persistent row reuses it once the condition holds
+     * (`protocol: LayeredEffectCreated.dormant-static`).
+     */
+    data class DormantStatic(
+        val sourceForgeCardId: ForgeCardId,
+        val staticId: Long,
     )
 
     // --- Keyword tracking ---
@@ -172,6 +195,7 @@ class EffectTracker {
     private val activeKeywordEffects = mutableMapOf<KeywordFingerprint, TrackedKeywordEffect>()
     private val activeGrantedAbilities = mutableMapOf<GrantedAbilityFingerprint, TrackedGrantedAbility>()
     private val activeRemovals = mutableMapOf<RemovalFingerprint, TrackedRemoval>()
+    private val dormantStatics = linkedMapOf<DormantStatic, TrackedEffect>()
 
     data class State(
         val initEmitted: Boolean,
@@ -180,6 +204,7 @@ class EffectTracker {
         val activeKeywordEffects: Map<KeywordFingerprint, TrackedKeywordEffect>,
         val activeGrantedAbilities: Map<GrantedAbilityFingerprint, TrackedGrantedAbility>,
         val activeRemovals: Map<RemovalFingerprint, TrackedRemoval> = emptyMap(),
+        val dormantStatics: Map<DormantStatic, TrackedEffect> = emptyMap(),
     ) {
         /** Committed keyword grants on [cardInstanceId], in lifecycle order. */
         fun keywordGrantsFor(cardInstanceId: Int): List<KeywordEntry> =
@@ -209,6 +234,7 @@ class EffectTracker {
             activeKeywordEffects = activeKeywordEffects.toMap(),
             activeGrantedAbilities = activeGrantedAbilities.toMap(),
             activeRemovals = activeRemovals.toMap(),
+            dormantStatics = dormantStatics.toMap(),
         )
 
     /** Build a private planner from a previously committed value. */
@@ -223,6 +249,8 @@ class EffectTracker {
         activeGrantedAbilities.putAll(state.activeGrantedAbilities)
         activeRemovals.clear()
         activeRemovals.putAll(state.activeRemovals)
+        dormantStatics.clear()
+        dormantStatics.putAll(state.dormantStatics)
     }
 
     /** Allocate the next monotonic synthetic effect ID. */
@@ -232,8 +260,15 @@ class EffectTracker {
      * Diff current boost table against previously tracked state.
      * Returns created/destroyed effects — callers use this to emit
      * LayeredEffectCreated / LayeredEffectDestroyed annotations.
+     *
+     * A source-wide boost whose static was dormant earlier takes the identity
+     * introduced then. A [ptStatics] entry that does not apply gets an identity in
+     * [DiffResult.introduced]; one that leaves the battlefield unapplied is destroyed.
      */
-    fun diffBoosts(currentBoosts: Map<Int, List<BoostEntry>>): DiffResult {
+    fun diffBoosts(
+        currentBoosts: Map<Int, List<BoostEntry>>,
+        ptStatics: List<PtStatic> = emptyList(),
+    ): DiffResult {
         val diff =
             diffLifecycle(
                 currentByCard = groupedBoosts(currentBoosts),
@@ -242,18 +277,46 @@ class EffectTracker {
                     EffectFingerprint(cardIid, entry.timestamp, entry.staticId, entry.sourceForgeCardId)
                 },
                 createTracked = { fp, entry ->
+                    val earlier =
+                        entry.sourceForgeCardId?.let { source -> dormantStatics.remove(DormantStatic(source, entry.staticId)) }
                     TrackedEffect(
-                        nextEffectId(),
+                        earlier?.syntheticId ?: nextEffectId(),
                         fp,
                         entry.power,
                         entry.toughness,
                         entry.sourceAbilityGrpId,
                         entry.sourceForgeCardId,
                         if (fp.cardInstanceId == 0) groupedTargets(currentBoosts, entry) else listOf(fp.cardInstanceId),
+                        introducedEarlier = earlier != null,
                     )
                 },
             )
-        return DiffResult(diff.created, diff.destroyed)
+        val present = ptStatics.mapTo(mutableSetOf()) { it.key }
+        val lapsed = dormantStatics.keys.filter { it !in present }.mapNotNull(dormantStatics::remove)
+        return DiffResult(diff.created, diff.destroyed + lapsed, introduceDormant(ptStatics))
+    }
+
+    /** Identities for statics that do not apply and have none yet. */
+    private fun introduceDormant(ptStatics: List<PtStatic>): List<TrackedEffect> {
+        val applying =
+            activeEffects.keys.mapNotNullTo(
+                mutableSetOf(),
+            ) { fp -> fp.sourceForgeCardId?.let { DormantStatic(it, fp.staticId) } }
+        return ptStatics
+            .filterNot { it.applies }
+            .map { it.key }
+            .distinct()
+            .filter { it !in dormantStatics && it !in applying }
+            .map { static ->
+                TrackedEffect(
+                    syntheticId = nextEffectId(),
+                    fingerprint = EffectFingerprint(0, 0L, static.staticId, static.sourceForgeCardId),
+                    powerDelta = 0,
+                    toughnessDelta = 0,
+                    sourceForgeCardId = static.sourceForgeCardId,
+                    affectedCardInstanceIds = emptyList(),
+                ).also { dormantStatics[static] = it }
+            }
     }
 
     private fun groupedBoosts(currentBoosts: Map<Int, List<BoostEntry>>): Map<Int, List<BoostEntry>> {
@@ -433,6 +496,7 @@ class EffectTracker {
         activeKeywordEffects.clear()
         activeGrantedAbilities.clear()
         activeRemovals.clear()
+        dormantStatics.clear()
         initEmitted = false
     }
 }

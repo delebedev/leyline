@@ -1,7 +1,8 @@
 # Design Narrative
-# Mechanic: Solve Case of the Gateway Express after exactly three creatures attack.
+# Mechanic: Cast Case of the Gateway Express, then solve it after exactly three creatures attack.
 # Forcing: Three Savannah Lions are the only attackers, so one all-attack declaration crosses the solve threshold exactly.
 # AI behavior: The opponent has no battlefield or hand, leaving no blocks, spells, or choices.
+#   With no creature to target, the Case's entry trigger is not put on the stack.
 # Failure modes:
 #   WIN = the scripted acceptance observes the solved power bonus.
 #   LOSE = the Case does not solve before the turn limit.
@@ -9,8 +10,9 @@
 # Card roles:
 #   Case of the Gateway Express — solve lifecycle under test.
 #   Savannah Lions — the three deterministic threshold attackers and solved-power probe.
-#   Plains and Mountain — deterministic draw padding.
-# Protocol path: attack declaration, solve-progress AbilityWordActive update, end-step solve ability, solved designation, and static power effect.
+#   Two battlefield Plains — pay for the Case.
+#   Library Plains and Mountain — deterministic draw padding.
+# Protocol path: Case entry introducing its solved effect identity, attack declaration, solve-progress AbilityWordActive update, end-step solve ability, solved designation, and static power effect.
 
 [metadata]
 Name:Case of the Gateway Express Lifecycle
@@ -25,6 +27,7 @@ ActivePhase=Main1
 HumanLife=20
 AILife=20
 
-humanbattlefield=Case of the Gateway Express|NoETBTrigs;Savannah Lions;Savannah Lions;Savannah Lions
+humanhand=Case of the Gateway Express
+humanbattlefield=Plains;Plains;Savannah Lions;Savannah Lions;Savannah Lions
 humanlibrary=Plains
 ailibrary=Mountain

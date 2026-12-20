@@ -478,7 +478,7 @@ object MechanicAnnotations {
         uniqueAbilityIdAllocator: (() -> Int)? = null,
         keywordExtraAbilityGrpIds: ((InstanceId, String) -> List<GrpId>)? = null,
     ): Pair<List<AnnotationInfo>, List<AnnotationInfo>> {
-        val hasBoosts = diff.created.isNotEmpty() || diff.destroyed.isNotEmpty()
+        val hasBoosts = diff.created.isNotEmpty() || diff.destroyed.isNotEmpty() || diff.introduced.isNotEmpty()
         val hasKeywords = keywordDiff.created.isNotEmpty() || keywordDiff.destroyed.isNotEmpty()
         val hasGrantedAbilities = grantedAbilityDiff.created.isNotEmpty() || grantedAbilityDiff.destroyed.isNotEmpty()
         if (!hasBoosts && !hasKeywords && !hasGrantedAbilities) {
@@ -579,8 +579,9 @@ object MechanicAnnotations {
             val effectId = EffectId(effect.syntheticId)
             val affectorId = boostAffectorResolver?.invoke(effect, sourceAbilityGrpId) ?: cardIid
 
-            transient.add(AnnotationBuilder.layeredEffectCreated(effectId, affectorId))
-            if (effect.powerDelta != 0 || effect.toughnessDelta != 0) {
+            // protocol: LayeredEffectCreated.dormant-static
+            if (!effect.introducedEarlier) transient.add(AnnotationBuilder.layeredEffectCreated(effectId, affectorId))
+            if (!effect.introducedEarlier && (effect.powerDelta != 0 || effect.toughnessDelta != 0)) {
                 for (affectedIid in affectedIids) {
                     transient.add(
                         AnnotationBuilder.powerToughnessModCreated(
@@ -605,6 +606,10 @@ object MechanicAnnotations {
             )
         }
 
+        for (effect in diff.introduced) {
+            val affectorId = boostAffectorResolver?.invoke(effect, null) ?: InstanceId(0)
+            transient.add(AnnotationBuilder.layeredEffectCreated(EffectId(effect.syntheticId), affectorId))
+        }
         for (effect in diff.destroyed) {
             transient.add(AnnotationBuilder.layeredEffectDestroyed(EffectId(effect.syntheticId)))
         }

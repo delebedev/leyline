@@ -12,6 +12,7 @@ import forge.game.keyword.KeywordInterface
 import forge.game.player.Player
 import forge.game.player.PlayerView
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbilityMode
 import forge.game.trigger.Trigger
 import forge.game.zone.ZoneType
 import forge.gamemodes.puzzle.Puzzle
@@ -2299,8 +2300,21 @@ class GameBridge(
             reconfigureStates = reconfigure,
             pendingEarthbendResolutions = pendingEarthbendResolutions.toList(),
             battlefieldEarthbendSignatures = earthbendSignatures,
+            ptStatics = ptStatics(battlefieldCards),
         )
     }
+
+    /** P/T statics on the battlefield and whether each applies; an unsolved Case's solved ability does not. */
+    private fun ptStatics(cards: List<Card>): List<EffectTracker.PtStatic> =
+        cards.flatMap { card ->
+            card.staticAbilities
+                .orEmpty()
+                .filter { static ->
+                    static.id > 0 &&
+                        static.checkMode(StaticAbilityMode.Continuous) &&
+                        (static.hasParam("AddPower") || static.hasParam("AddToughness"))
+                }.map { EffectTracker.PtStatic(ForgeCardId(card.id), it.id.toLong(), it.checkConditions()) }
+        }
 
     /**
      * Keywords of one grant, ordered by keyword definition. Forge groups them under hash-ordered keyword keys,
