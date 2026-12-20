@@ -41,6 +41,7 @@ class InvariantChecker(
     private val viewerIdentity = ViewerIdentityCheck(cardRepository)
     private val seatState = SeatStateCheck()
     private val detailKeys = lazy { AnnotationDetailKeyCheck() }
+    private val lastStepRowBySeats = mutableMapOf<List<Int>, List<Any>>()
 
     /** Known-gap lines for annotation detail keys the stream emitted; see [KnownAnnotationDetailKeys]. */
     val knownAnnotationDetailKeys: Set<String> get() = if (detailKeys.isInitialized()) detailKeys.value.knownSeen else emptySet()
@@ -89,6 +90,9 @@ class InvariantChecker(
             }
             if (selection.includes(InvariantCheck.PhaseFirst)) {
                 checkPhaseFirst(gsm)
+            }
+            if (selection.includes(InvariantCheck.PhaseStepOnce)) {
+                checkPhaseStepOnce(msg.systemSeatIdsList, gsm)
             }
             if (selection.includes(InvariantCheck.ResolutionTransferOrdering)) {
                 checkResolutionTransferOrdering(gsm)
@@ -319,6 +323,26 @@ class InvariantChecker(
             "phase_first",
             "PhaseOrStepModified at index $firstPosIdx, expected 0 (gsId=${gsm.gameStateId})",
         )
+    }
+
+    /** A seat is sent each step's row once; only an `Undo` restates it. */
+    private fun checkPhaseStepOnce(
+        seats: List<Int>,
+        gsm: GameStateMessage,
+    ) {
+        for (row in gsm.annotationsList) {
+            if (AnnotationType.PhaseOrStepModified !in row.typeList) continue
+            val key = listOf(row.detailsList.map { it.key to it.valueInt32List }.sortedBy { it.first }, row.affectedIdsList)
+            if (lastStepRowBySeats[seats] == key && gsm.update != GameStateUpdate.Undo) {
+                record(
+                    gsm.gameStateId,
+                    InvariantCheck.PhaseStepOnce.id,
+                    "PhaseOrStepModified ${row.detailsList.map { "${it.key}=${it.valueInt32List}" }} repeats the row " +
+                        "already sent to seats $seats (gsId=${gsm.gameStateId}, annotation ${row.id})",
+                )
+            }
+            lastStepRowBySeats[seats] = key
+        }
     }
 
     /**

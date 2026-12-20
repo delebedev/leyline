@@ -456,6 +456,10 @@ object GsmBuilder {
      * Build a Diff GameStateMessage for phase transitions (Beginning→Main1 sequence).
      * Matches expected protocol shape: stage=Play, phase/step, life totals, timers.
      * Optionally embeds actions (for the Main1 state).
+     *
+     * [announceStep] adds the one `PhaseOrStepModified` row for the frame's step. The caller
+     * passes false when the viewer was already told about that step, so a re-presented
+     * window never repeats the row (protocol: PhaseOrStepModified.one-row-per-step).
      */
     fun buildTransitionState(
         gameStateId: Int,
@@ -467,6 +471,7 @@ object GsmBuilder {
         isStageTransition: Boolean = false,
         actions: ActionsAvailableReq? = null,
         actionSeatId: Int = 0,
+        announceStep: Boolean = true,
     ): GameStateMessage {
         val builder =
             GameStateMessage
@@ -477,10 +482,9 @@ object GsmBuilder {
                 .setTurnInfo(frame.turnInfo())
                 .addPlayers(PlayerMapper.buildFromSnapshot(snap, 1))
                 .addPlayers(PlayerMapper.buildFromSnapshot(snap, 2))
-                .addAnnotations(frame.phaseAnnotation { bridge.nextAnnotationId() }) // phase change
-                .addAnnotations(frame.phaseAnnotation { bridge.nextAnnotationId() }) // step change
                 .addAllTimers(PlayerMapper.buildTimers())
                 .setUpdate(GameStateUpdate.SendHiFi)
+        if (announceStep) builder.addAnnotations(frame.phaseAnnotation { bridge.nextAnnotationId() })
 
         if (isStageTransition) {
             builder.setGameInfo(buildTransitionGameInfo(matchId))

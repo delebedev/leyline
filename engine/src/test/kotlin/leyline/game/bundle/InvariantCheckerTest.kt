@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
@@ -17,6 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 
@@ -326,6 +328,41 @@ class InvariantCheckerTest :
                         }.shouldNotBeEmpty()
                 }
             }
+        }
+
+        fun stepRow(
+            id: Int,
+            step: Int,
+        ) = AnnotationBuilder
+            .phaseOrStepModified(SeatId(1), 1, step)
+            .toBuilder()
+            .setId(id)
+            .build()
+
+        fun stepGsm(
+            gsId: Int,
+            vararg rows: AnnotationInfo,
+            update: GameStateUpdate = GameStateUpdate.SendHiFi,
+        ) = gsm(gsId, rows.toList()).toBuilder().setUpdate(update).build()
+
+        test("phase_step_once flags a step row repeated in the same GSM or a later one") {
+            // protocol: PhaseOrStepModified.one-row-per-step
+            val checker = checkerFor("step rows", InvariantCheck.PhaseStepOnce)
+            checker.process(greMessage(1, stepGsm(1, stepRow(1, step = 1), stepRow(2, step = 2), stepRow(3, step = 2))))
+            checker.process(greMessage(2, stepGsm(2, stepRow(4, step = 2))))
+
+            checker.violations.map { it.gsId to it.check } shouldBe listOf(1 to "phase_step_once", 2 to "phase_step_once")
+        }
+
+        test("phase_step_once accepts each step once and an Undo that restates the step") {
+            // protocol: PhaseOrStepModified.one-row-per-step
+            val checker = checkerFor("step rows", InvariantCheck.PhaseStepOnce)
+            checker.process(greMessage(1, stepGsm(1, stepRow(1, step = 1), stepRow(2, step = 2))))
+            checker.process(greMessage(2, stepGsm(2)))
+            checker.process(greMessage(3, stepGsm(3, stepRow(3, step = 2), update = GameStateUpdate.Undo)))
+            checker.process(greMessage(4, stepGsm(4, stepRow(4, step = 3))))
+
+            checker.violations.shouldBeEmpty()
         }
 
         test("phase_first violation when PhaseOrStepModified is not at index 0") {

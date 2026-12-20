@@ -612,7 +612,6 @@ class BundleBuilder(
                     if (phaseTransition) {
                         builder.phaseTransitionStateMessages(
                             state,
-                            checkNotNull(frame.fold.phaseTransitionCommitAnnotation),
                             contentMsgId,
                             checkNotNull(echoLink),
                             checkNotNull(echoMsgId),
@@ -633,7 +632,6 @@ class BundleBuilder(
 
     private fun phaseTransitionStateMessages(
         state: GameStateMessage,
-        commitPhaseAnnotation: AnnotationInfo,
         contentMsgId: Int,
         echoLink: LogicalSequencePlanner.GameStateLink,
         echoMsgId: Int,
@@ -663,7 +661,6 @@ class BundleBuilder(
                 .setType(GameStateType.Diff)
                 .setGameStateId(commitLink.gsId)
                 .setPrevGameStateId(echoLink.gsId)
-                .addAnnotations(commitPhaseAnnotation)
                 .addAllTimers(PlayerMapper.buildTimers())
                 .setUpdate(GameStateUpdate.SendAndRecord)
         if (state.hasTurnInfo()) commitStateBuilder.setTurnInfo(state.turnInfo)
@@ -1129,7 +1126,15 @@ class BundleBuilder(
                             activationOccurrences = it.output.activationOccurrences,
                         )
                     }
-                buildPhaseTransitionDiff(game, counter, priorityActions, includePriorityPrompt, fallback, compiled?.projectionSnapshot)
+                buildPhaseTransitionDiff(
+                    game,
+                    counter,
+                    priorityActions,
+                    includePriorityPrompt,
+                    fallback,
+                    compiled?.projectionSnapshot,
+                    viewerSawStep = priorProjection.viewerCursors[SeatId(seatId)]?.fullState?.turnInfo,
+                )
             }
         val viewerSeatId = SeatId(seatId)
         val priorCursor = next.viewerCursors[viewerSeatId] ?: ViewerProjectionCursor()
@@ -1177,12 +1182,19 @@ class BundleBuilder(
         includePriorityPrompt: Boolean,
         fallback: ActionMapper.ActionProjection? = null,
         snapshot: GsmSnapshot? = null,
+        viewerSawStep: TurnInfo? = null,
     ): PhaseTransitionResult {
         val prevGs = counter.currentGsId()
         val nextGs = counter.nextGsId()
         val snap = snapshot?.withGameStateId(nextGs) ?: GsmSnapshot.capture(game, bridge, matchId, nextGs)
 
         val frame = GsmFrame.from(snap)
+        val stepTurnInfo = frame.turnInfo()
+        val stepAnnounced =
+            viewerSawStep != null &&
+                viewerSawStep.turnNumber == stepTurnInfo.turnNumber &&
+                viewerSawStep.phase == stepTurnInfo.phase &&
+                viewerSawStep.step == stepTurnInfo.step
         // Naive actions: always show human's full hand (Cast/Play) regardless of phase.
         // Client expects Cast/Play actions embedded regardless of current phase (cosmetic only;
         // actual priority gating uses ActionsAvailableReq sent when human gets priority).
@@ -1191,7 +1203,7 @@ class BundleBuilder(
         val actions = priorityActions ?: ActionMapper.buildNaiveActionsFromSnapshot(seatId, snap, bridge)
         val actionOffers = priorityProjection?.offers ?: emptyList()
 
-        // Message 1: SendHiFi with 2x PhaseOrStepModified + gameInfo
+        // Message 1: SendHiFi + gameInfo, with the step's PhaseOrStepModified unless the viewer already has it
         val gs1 =
             GsmBuilder.buildTransitionState(
                 nextGs,
@@ -1203,6 +1215,7 @@ class BundleBuilder(
                 isStageTransition = true,
                 actions = actions,
                 actionSeatId = seatId,
+                announceStep = !stepAnnounced,
             )
         val msg1 =
             makeGRE(GREMessageType.GameStateMessage_695e, nextGs, counter.nextMsgId()) {
@@ -1226,7 +1239,7 @@ class BundleBuilder(
                 it.gameStateMessage = echoBuilder.build()
             }
 
-        // Message 3: SendAndRecord with 1x PhaseOrStepModified
+        // Message 3: SendAndRecord commit; message 1 already carried any step row.
         val commitGs = counter.nextGsId()
         val commitBuilder =
             GameStateMessage
@@ -1235,7 +1248,6 @@ class BundleBuilder(
                 .setGameStateId(commitGs)
                 .setPrevGameStateId(echoGs)
                 .setTurnInfo(frame.turnInfo())
-                .addAnnotations(frame.phaseAnnotation { bridge.nextAnnotationId() })
                 .addAllTimers(PlayerMapper.buildTimers())
                 .setUpdate(GameStateUpdate.SendAndRecord)
         embedActions(commitBuilder, actions, seatId, pending = includePriorityPrompt)
