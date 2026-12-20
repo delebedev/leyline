@@ -13,4 +13,12 @@ data class PhaseSnapshot(
     val priorityPlayer: SeatId?,
     val phase: PhaseType?,
     val combatNumber: Int = 0,
-)
+) {
+    /** Whether [earlier] is this same step of this turn, whose step row the viewer already has. */
+    fun continuesStepOf(earlier: PhaseSnapshot?): Boolean =
+        earlier != null &&
+            earlier.turn == turn &&
+            earlier.activePlayer == activePlayer &&
+            earlier.phase == phase &&
+            earlier.combatNumber == combatNumber
+}

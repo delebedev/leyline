@@ -70,7 +70,6 @@ object StateProjectionCompiler {
     data class FoldResult(
         val viewers: List<ViewerResult>,
         val transition: ProjectionTransition,
-        val phaseTransitionCommitAnnotation: AnnotationInfo? = null,
     )
 
     fun compileOneViewer(
@@ -153,26 +152,9 @@ object StateProjectionCompiler {
                         idReallocations = planned.output.idReallocations + plannedOrder.idReallocations,
                     ),
             )
-        val phaseTransitionCommitFrame =
-            if (ProjectionSupplement.PhaseTransition in canonical.intent.supplements) {
-                val frame = GsmFrame.from(stagedCanonical.snapshot)
-                AnnotationFrameFinalizer
-                    .finalize(
-                        listOf(
-                            AnnotationBuilder.phaseOrStepModified(
-                                stagedCanonical.snapshot.phase.activePlayer,
-                                frame.phase.number,
-                                frame.step.number,
-                            ),
-                        ),
-                        finalized.nextId,
-                    )
-            } else {
-                null
-            }
         editor.persistentAnnotations =
             editor.persistentAnnotations.copy(
-                nextAnnotationId = phaseTransitionCommitFrame?.nextId ?: finalized.nextId,
+                nextAnnotationId = finalized.nextId,
             )
 
         val projected =
@@ -207,7 +189,6 @@ object StateProjectionCompiler {
                     ViewerResult(seatId, result.copy(transition = transition))
                 },
             transition = transition,
-            phaseTransitionCommitAnnotation = phaseTransitionCommitFrame?.annotations?.single(),
         )
     }
 
@@ -596,7 +577,13 @@ object StateProjectionCompiler {
 
                 ProjectionSupplement.PhaseTransition -> {
                     val frame = GsmFrame.from(input.snapshot)
-                    repeat(2) {
+                    val announced =
+                        input.snapshot.phase.continuesStepOf(input.previousSnapshot?.phase) ||
+                            input.events.events.any {
+                                it is GameEvent.PhaseChanged && it.phase == frame.phase.number && it.step == frame.step.number
+                            }
+                    // protocol: PhaseOrStepModified.one-row-per-step
+                    if (!announced) {
                         annotations +=
                             AnnotationBuilder.phaseOrStepModified(
                                 input.snapshot.phase.activePlayer,

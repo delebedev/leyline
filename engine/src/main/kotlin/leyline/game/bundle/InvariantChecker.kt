@@ -90,6 +90,9 @@ class InvariantChecker(
             if (selection.includes(InvariantCheck.PhaseFirst)) {
                 checkPhaseFirst(gsm)
             }
+            if (selection.includes(InvariantCheck.PhaseStepOnce)) {
+                checkPhaseStepOnce(gsm)
+            }
             if (selection.includes(InvariantCheck.ResolutionTransferOrdering)) {
                 checkResolutionTransferOrdering(gsm)
             }
@@ -319,6 +322,27 @@ class InvariantChecker(
             "phase_first",
             "PhaseOrStepModified at index $firstPosIdx, expected 0 (gsId=${gsm.gameStateId})",
         )
+    }
+
+    /**
+     * A GSM never carries two identical step rows. Whether a row in a later GSM restates a step or
+     * announces it entered again (an additional step) is not visible in the stream, so tests that
+     * own a transition assert that half of the statement directly.
+     */
+    private fun checkPhaseStepOnce(gsm: GameStateMessage) {
+        val seen = mutableSetOf<List<Any>>()
+        for (row in gsm.annotationsList) {
+            if (AnnotationType.PhaseOrStepModified !in row.typeList) continue
+            val key = listOf(row.detailsList.map { it.key to it.valueInt32List }.sortedBy { it.first }, row.affectedIdsList)
+            if (!seen.add(key)) {
+                record(
+                    gsm.gameStateId,
+                    InvariantCheck.PhaseStepOnce.id,
+                    "PhaseOrStepModified ${row.detailsList.map { "${it.key}=${it.valueInt32List}" }} repeats a row " +
+                        "of the same GSM (gsId=${gsm.gameStateId}, annotation ${row.id})",
+                )
+            }
+        }
     }
 
     /**

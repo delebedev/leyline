@@ -84,16 +84,19 @@ class AiTurnInteractionTest :
                 aiTurnActionsAvailableReqs(postHandshakeMessages).shouldBeEmpty()
             }
 
-            // GSM N+0: SendHiFi with 2+ PhaseOrStepModified + gameInfo
+            // GSM N+0: SendHiFi + gameInfo, announcing the step unless an earlier GSM did
             val gsm0 = gsms[ptStart]
-            val phaseAnns0 =
-                gsm0.annotationsList
-                    .filter { AnnotationType.PhaseOrStepModified in it.typeList }
+            val stepRows =
+                gsms.take(ptStart + 3).flatMap { it.annotationsList }.filter { row ->
+                    AnnotationType.PhaseOrStepModified in row.typeList &&
+                        row.detailsList.single { it.key == "phase" }.getValueInt32(0) == gsm0.turnInfo.phase.number &&
+                        row.detailsList.single { it.key == "step" }.getValueInt32(0) == gsm0.turnInfo.step.number
+                }
 
             // GSM N+1: SendHiFi echo with turnInfo
             val gsm1 = gsms[ptStart + 1]
 
-            // GSM N+2: SendAndRecord with 1 PhaseOrStepModified
+            // GSM N+2: SendAndRecord commit, which never repeats the step row
             val gsm2 = gsms[ptStart + 2]
             val phaseAnns2 =
                 gsm2.annotationsList
@@ -103,7 +106,8 @@ class AiTurnInteractionTest :
                 gsm0.type shouldBe GameStateType.Diff
                 gsm0.update shouldBe GameStateUpdate.SendHiFi
                 gsm0.hasGameInfo().shouldBeTrue()
-                phaseAnns0.size shouldBeGreaterThanOrEqual 2
+                // protocol: PhaseOrStepModified.one-row-per-step
+                stepRows shouldHaveSize 1
 
                 gsm1.type shouldBe GameStateType.Diff
                 gsm1.update shouldBe GameStateUpdate.SendHiFi
@@ -111,8 +115,8 @@ class AiTurnInteractionTest :
 
                 gsm2.type shouldBe GameStateType.Diff
                 gsm2.update shouldBe GameStateUpdate.SendAndRecord
-                phaseAnns2 shouldHaveSize 1
-                phaseAnns2.single().id shouldBe gsm0.annotationsList.maxOf { it.id } + 1
+                // protocol: PhaseOrStepModified.one-row-per-step
+                phaseAnns2.shouldBeEmpty()
             }
         }
 
