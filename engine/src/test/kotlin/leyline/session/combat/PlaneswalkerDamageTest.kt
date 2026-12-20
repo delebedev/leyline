@@ -1,6 +1,5 @@
 package leyline.session.combat
 
-import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -12,14 +11,10 @@ import io.kotest.matchers.shouldBe
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantSelection
 import leyline.testkit.SessionTest
-import leyline.testkit.TestCardInjector
-import leyline.testkit.clientMessage
 import leyline.tooling.headless.MatchFlowHarness
 import leyline.tooling.headless.planeswalkerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
-import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
-import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersResp
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 
 /**
@@ -48,31 +43,24 @@ class PlaneswalkerDamageTest :
                 HumanLife=20
                 AILife=20
 
-                humanbattlefield=Mountain
+                humanbattlefield=Raging Goblin;Raging Goblin
+                aibattlefield=Liliana of the Veil|Counters:LOYALTY=3
                 humanlibrary=Mountain;Mountain;Mountain
                 ailibrary=Mountain;Mountain;Mountain
                 """,
-            turns = 5,
             validation = validation,
         ) {
-            val attackers =
-                List(2) {
-                    TestCardInjector.inject(bridge, HUMAN_SEAT, "Raging Goblin", ZoneType.Battlefield, sick = false).instanceId
-                }
-            val planeswalker = TestCardInjector.inject(bridge, OPPONENT_SEAT, "Liliana of the Veil", ZoneType.Battlefield)
-            planeswalker.card.setCounters(CounterEnumType.LOYALTY, 3)
-            val startTurn = turn()
+            val attackers = goblins()
+            val planeswalker = ai.battlefield.iid("Liliana of the Veil")
+            attackPlaneswalker(attackers, planeswalker)
 
-            attackPlaneswalker(planeswalker.instanceId)
-            passThroughCombat(startTurn)
-
-            val gsm = damageGsm(planeswalker.instanceId)
-            val damage = gsm.rows(AnnotationType.DamageDealt_af5a).filter { planeswalker.instanceId in it.affectedIdsList }
-            val loyalty = gsm.rows(AnnotationType.CounterRemoved).filter { planeswalker.instanceId in it.affectedIdsList }
+            val gsm = damageGsm(planeswalker)
+            val damage = gsm.rows(AnnotationType.DamageDealt_af5a).filter { planeswalker in it.affectedIdsList }
+            val loyalty = gsm.rows(AnnotationType.CounterRemoved).filter { planeswalker in it.affectedIdsList }
             assertSoftly {
                 damage.map { it.affectorId } shouldContainExactlyInAnyOrder attackers
                 damage.forEach { row ->
-                    row.affectedIdsList shouldContainExactly listOf(planeswalker.instanceId)
+                    row.affectedIdsList shouldContainExactly listOf(planeswalker)
                     row.int("damage") shouldBe 1
                     row.int("type") shouldBe 1
                 }
@@ -125,33 +113,26 @@ class PlaneswalkerDamageTest :
                 HumanLife=20
                 AILife=20
 
-                humanbattlefield=Mountain
+                humanbattlefield=Raging Goblin;Raging Goblin
+                aibattlefield=Liliana of the Veil|Counters:LOYALTY=2
                 humanlibrary=Mountain;Mountain;Mountain
                 ailibrary=Mountain;Mountain;Mountain
                 """,
-            turns = 5,
             validation = validation,
         ) {
-            val attackers =
-                List(2) {
-                    TestCardInjector.inject(bridge, HUMAN_SEAT, "Raging Goblin", ZoneType.Battlefield, sick = false).instanceId
-                }
-            val planeswalker = TestCardInjector.inject(bridge, OPPONENT_SEAT, "Liliana of the Veil", ZoneType.Battlefield)
-            planeswalker.card.setCounters(CounterEnumType.LOYALTY, 2)
-            val startTurn = turn()
+            val attackers = goblins()
+            val planeswalker = ai.battlefield.iid("Liliana of the Veil")
+            attackPlaneswalker(attackers, planeswalker)
 
-            attackPlaneswalker(planeswalker.instanceId)
-            passThroughCombat(startTurn)
-
-            val gsm = damageGsm(planeswalker.instanceId)
-            val damage = gsm.rows(AnnotationType.DamageDealt_af5a).filter { planeswalker.instanceId in it.affectedIdsList }
+            val gsm = damageGsm(planeswalker)
+            val damage = gsm.rows(AnnotationType.DamageDealt_af5a).filter { planeswalker in it.affectedIdsList }
             val loyalty = gsm.rows(AnnotationType.CounterRemoved)
-            val idChange = gsm.rows(AnnotationType.ObjectIdChanged).single { planeswalker.instanceId in it.affectedIdsList }
+            val idChange = gsm.rows(AnnotationType.ObjectIdChanged).single { planeswalker in it.affectedIdsList }
             assertSoftly {
                 damage.map { it.affectorId } shouldContainExactlyInAnyOrder attackers
                 loyalty.map { it.affectorId } shouldContainExactlyInAnyOrder attackers
                 loyalty.forEach { row ->
-                    row.affectedIdsList shouldContainExactly listOf(planeswalker.instanceId)
+                    row.affectedIdsList shouldContainExactly listOf(planeswalker)
                     gsm.annotationsList.indexOf(row) shouldBeLessThan gsm.annotationsList.indexOf(idChange)
                 }
             }
@@ -207,24 +188,20 @@ private fun MatchFlowHarness.damageGsm(permanent: Int): GameStateMessage =
             }
     }
 
-/** Auto-declares every attacker at [planeswalker] and submits the attack. */
-private fun MatchFlowHarness.attackPlaneswalker(planeswalker: Int) {
-    passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }
-    send(
-        submitWithGsId(
-            clientMessage(ClientMessageType.DeclareAttackersResp_097b) {
-                setDeclareAttackersResp(
-                    DeclareAttackersResp
-                        .newBuilder()
-                        .setAutoDeclare(true)
-                        .setAutoDeclareDamageRecipient(planeswalkerDamageRecipient(planeswalker)),
-                )
-            },
-        ),
-    )
-    allMessages.addAll(sink.messages)
-    allRawMessages.addAll(sink.rawMessages)
-    accumulator.processAll(sink.messages)
-    sink.clear()
-    submitAttackers()
+private fun MatchFlowHarness.goblins(): List<Int> =
+    human
+        .getZone(ZoneType.Battlefield)
+        .cards
+        .filter { it.name == "Raging Goblin" }
+        .map { human.battlefield.iid(it) }
+
+/** Declares [attackers] at [planeswalker] and plays through combat damage. */
+private fun MatchFlowHarness.attackPlaneswalker(
+    attackers: List<Int>,
+    planeswalker: Int,
+) {
+    passUntil(8) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+    val startTurn = turn()
+    declareAttackers(attackers, attackers.associateWith { planeswalkerDamageRecipient(planeswalker) })
+    passThroughCombat(startTurn)
 }

@@ -55,14 +55,18 @@ object CombatAnnotations {
      * The combat object's attackers list is empty by the time we build the GSM,
      * so we cannot query it here.
      *
-     * Annotation ordering matches expected protocol shape: PhaseOrStepModified → DamageDealt(s)
+     * Also reads the [GameEvent.CountersChanged] loyalty or defense decreases that Forge fires just
+     * before the matching damage event.
+     *
+     * Annotation ordering matches expected protocol shape: PhaseOrStepModified → DamageDealt(s), each
+     * followed by the CounterRemoved for the loyalty or defense loss it caused (CR 120.3c, CR 120.3h)
      * → SyntheticEvent → ModifiedLife → (ObjectIdChanged/ZoneTransfer handled by Stage 1).
      *
      * Takes frame values and an identity resolver for independent testability.
      *
      * [idResolver] finds the wire identity after the number of zone moves preceding each hit.
      */
-    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only damage events contribute hit rows.
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen") // Only damage events and the counter losses they cause contribute rows.
     internal fun combatAnnotations(
         events: List<GameEvent>,
         idResolver: (ForgeCardId, Int?) -> InstanceId,

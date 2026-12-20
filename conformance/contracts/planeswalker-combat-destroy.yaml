@@ -1,4 +1,4 @@
-# protocol: Card.attack-recipient
+# protocol: Card.attack-recipient, DamageDealt.combat-type, DamageDealt.counter-loss-source
 name: Attack recipient remains addressable when the planeswalker leaves combat
 scenario: {suite: mechanics-protocol, id: planeswalker-combat-destroy}
 frames:
@@ -21,11 +21,18 @@ frames:
         equals: {raw.attackInfo.targetId: defender.affectorId}
   - id: damage
     events:
+      - id: dealt
+        type: DamageDealt
+        lane: transient
+        where: {equals: {'affectedIds[0]': defender.affectorId}}
+        fields: {details.type: [1]}
+        equals: {affectorId: attacker.affectorId}
       - id: hit
         type: CounterRemoved
         lane: transient
         where: {equals: {'affectedIds[0]': defender.affectorId}}
         fields: {details.counter_type: [7], details.transaction_amount: [1]}
+        equals: {affectorId: dealt.affectorId}
   - id: leave-combat
     events:
       - id: move
