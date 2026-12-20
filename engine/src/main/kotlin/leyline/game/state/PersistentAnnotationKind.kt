@@ -115,10 +115,6 @@ enum class CollisionStrategy {
      *  Designation kinds (PreparedCopyZcid swaps), and TargetSpec (target or
      *  distribution changes within one group). */
     REPLACE_IF_CHANGED,
-
-    /** Active row always gets replaced — fresh id every collision. Counter (every counter
-     *  add allocates a new id even if the value is unchanged). */
-    REPLACE_ALWAYS,
 }
 
 private fun designationTypeOf(ann: AnnotationInfo): Int? =
@@ -170,10 +166,16 @@ data object DungeonStatusKind : PersistentAnnotationKind {
     override fun preserveIdOnChange(ann: AnnotationInfo): Boolean = true
 }
 
+/**
+ * Counter rows. [PersistentAnnotationStore.computeBatch] applies them itself: a row keeps its ID
+ * and counter identity while its count changes and is deleted when the count reaches zero.
+ */
 data object CounterKind : PersistentAnnotationKind {
     override val name = "Counter"
     override val pruneStale = false
-    override val collisionStrategy = CollisionStrategy.REPLACE_ALWAYS
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun preserveIdOnChange(ann: AnnotationInfo): Boolean = true
 
     override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.Counter_803b in ann.typeList
 

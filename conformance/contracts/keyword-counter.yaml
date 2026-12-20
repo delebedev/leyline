@@ -1,0 +1,61 @@
+# protocol: Counter.keyword-grant
+# protocol: Counter.identity
+# protocol: Counter.persistent
+# protocol: Counter.change-rows
+# protocol: Counter.lifecycle
+name: A flying counter's grant rides on its Counter row
+scenario: {suite: mechanics-protocol, id: keyword-counter}
+frames:
+  - id: counter-placed
+    events:
+      - id: added
+        type: CounterAdded
+        lane: transient
+        keys: [counter_type, transaction_amount]
+        fields:
+          details.counter_type: [137]
+          details.transaction_amount: [1]
+          detailTypes.counter_type: Int32
+          detailTypes.transaction_amount: Int32
+          affectedIds.length: 1
+      - id: flying-counter
+        type: Counter
+        lane: persistent
+        op: create
+        keys: [originalAbilityObjectZcid, UniqueAbilityId, grpid, count, counter_type]
+        fields:
+          raw.type.length: 2
+          "raw.type[0]": AddAbility
+          "raw.type[1]": Counter
+          affectorId: 4002
+          details.originalAbilityObjectZcid: [4002]
+          details.grpid: [8]
+          details.count: [1]
+          details.counter_type: [137]
+          detailTypes.count: Int32
+          detailTypes.counter_type: Int32
+          affectedIds.length: 1
+        equals: {affectedIds: added.affectedIds}
+  - id: second-counter
+    events:
+      - id: added-again
+        type: CounterAdded
+        lane: transient
+        keys: [counter_type, transaction_amount]
+        fields: {details.counter_type: [137], details.transaction_amount: [1]}
+        equals: {affectedIds: added.affectedIds}
+      - id: two-counters
+        type: Counter
+        lane: persistent
+        op: update
+        sameRow: flying-counter
+        keys: [originalAbilityObjectZcid, UniqueAbilityId, grpid, count, counter_type]
+        fields: {raw.type.length: 2, "raw.type[0]": AddAbility, affectorId: 4002, details.count: [2], details.grpid: [8]}
+        equals:
+          affectedIds: added.affectedIds
+          details.UniqueAbilityId: flying-counter.details.UniqueAbilityId
+counts:
+  - match: {type: LayeredEffect, lane: persistent, op: create}
+    exactly: 0
+  - match: {type: AddAbility, lane: persistent, op: create}
+    exactly: 1

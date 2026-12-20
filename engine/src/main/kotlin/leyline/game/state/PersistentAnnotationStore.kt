@@ -2,6 +2,7 @@ package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.CombatAnnotationResult
 import leyline.game.annotations.MechanicAnnotationResult
 import leyline.game.codes.DetailKeys
@@ -26,7 +27,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  * in [computeBatch] in this order:
  *   1. **Effect lifecycle** — [EffectTracker] creates/destroys LayeredEffect pAnns
  *   2. **Transfer-originated** — zone transfers produce EnteredZoneThisTurn pAnns
- *   3. **Mechanic-originated** — counters (upsert: old deleted, new created),
+ *   3. **Mechanic-originated** — counters (updated in place, deleted at zero),
  *      attachments, DisplayCardUnderCard, ControllerChanged+LayeredEffect
  *   4. **Cleanup** — detached auras, exile sources leaving play, controller reverts
  *
@@ -34,13 +35,14 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  * pAnns survive unless a step explicitly removes them. The caller supplies the
  * prior [ProjectionState] value before calculation begins.
  *
- * **Replace-on-update:** Counters use upsert semantics — when a counter of
- * the same type on the same instanceId already exists, the old pAnn is deleted
- * and a new one created with a fresh ID and updated value.
+ * **Counters:** a Counter row of one type on one instanceId keeps its ID and
+ * counter identity (allocated from [BatchResult.nextCounterIdentity]) while its
+ * count changes, carries its keyword counter grant, and is deleted when the
+ * count reaches zero.
  *
  * **Delete:** Removal happens within [computeBatch] for four reasons:
  *   - Effect destroyed (LayeredEffect pAnn matched by effect_id)
- *   - Counter upsert (old counter replaced by new)
+ *   - Counter count reached zero
  *   - Aura detached (Attachment pAnn matched by affectorId)
  *   - Exile source left play (DisplayCardUnderCard matched by reverse forgeCardId lookup)
  *   - Controller reverted (ControllerChanged+LayeredEffect matched by affectedIds)
@@ -74,6 +76,8 @@ object PersistentAnnotationStore {
         val deletedIds: List<Int>,
         /** Counter value after numbering all new persistent annotations. */
         val nextPersistentId: Int,
+        /** Next counter identity after this batch's new Counter rows. */
+        val nextCounterIdentity: Int = INITIAL_COUNTER_IDENTITY,
         /** Effect IDs from controller-change reverts — caller emits LayeredEffectDestroyed for each. */
         val revertedEffectIds: List<Int> = emptyList(),
         /** Controller-steal membership after this same persistent lifecycle batch. */
@@ -87,6 +91,9 @@ object PersistentAnnotationStore {
 
     /** Persistent annotation IDs start at 1. */
     const val INITIAL_PERSISTENT_ANNOTATION_ID = 1
+
+    /** First identity a game gives a Counter row; see the Counter protocol page. */
+    const val INITIAL_COUNTER_IDENTITY = 4002
 
     private fun isExistingCastingOption(
         ann: AnnotationInfo,
@@ -145,6 +152,7 @@ object PersistentAnnotationStore {
         resolveForgeCardId: (InstanceId) -> ForgeCardId? = { null },
         destroyedEffectIds: List<Int> = emptyList(),
         previousImprintDisplayIds: Set<Int> = emptySet(),
+        startCounterIdentity: Int = INITIAL_COUNTER_IDENTITY,
     ): BatchResult {
         val active = currentActive.toMutableMap()
         val deletions = mutableListOf<Int>()
@@ -171,8 +179,10 @@ object PersistentAnnotationStore {
             }
         }
 
-        // 1. Effect lifecycle
+        // 1. Effect lifecycle. Keyword counter grants wait for their Counter row (3b).
+        val counterRows = CounterRows(active, deletions, startCounterIdentity)
         for (ann in effectPersistent) {
+            if (counterRows.holdGrant(ann)) continue
             val numbered = ann.toBuilder().setId(nextId++).build()
             active[numbered.id] = numbered
         }
@@ -208,29 +218,20 @@ object PersistentAnnotationStore {
 
         // 3b. Mechanic-originated mixed list (Counter + Attachment +
         //     DisplayCardUnderCard + ControllerChangedEffect). Counter
-        //     rows go through CounterKind's REPLACE_ALWAYS collision
-        //     handling; non-Counter rows pure-append since their lifecycle
-        //     is cleanup-driven (steps 4-6).
+        //     rows go through [CounterRows]; non-Counter rows pure-append
+        //     since their lifecycle is cleanup-driven (steps 4-6).
         for (ann in normalizeImprintDisplays(active, deletions, mechanicResult, previousImprintDisplayIds)) {
             if (isExistingCastingOption(ann, active.values)) {
                 continue
             }
             if (CounterKind.matches(ann)) {
-                val key = CounterKind.identityKey(ann)
-                if (key != null) {
-                    val existingId =
-                        active.entries
-                            .firstOrNull { (_, e) -> CounterKind.matches(e) && CounterKind.identityKey(e) == key }
-                            ?.key
-                    if (existingId != null) {
-                        active.remove(existingId)
-                        deletions.add(existingId)
-                    }
-                }
+                nextId = counterRows.upsert(ann, nextId)
+                continue
             }
             val numbered = ann.toBuilder().setId(nextId++).build()
             active[numbered.id] = numbered
         }
+        counterRows.completeGrants()
 
         // 3c-3j. Other registry-driven kinds — full upsert dispatch via
         //        identity + collision strategy declared on each row.
@@ -282,6 +283,7 @@ object PersistentAnnotationStore {
             allAnnotations = active.values.toList(),
             deletedIds = deletions,
             nextPersistentId = nextId,
+            nextCounterIdentity = counterRows.nextIdentity,
             revertedEffectIds = cleanupReverts,
             activeStealForgeCardIds = nextActiveSteals,
             imprintDisplayIds = imprintDisplayIds.intersect(active.keys),
@@ -352,11 +354,10 @@ object PersistentAnnotationStore {
      * rails, etc.).
      *
      * Collision: per [PersistentAnnotationKind.collisionStrategy], decide
-     * whether to keep the existing row, replace if details differ, or
-     * always replace (Counter — fresh id every collision; Counter is
-     * dispatched separately by [computeBatch] to preserve legacy
-     * id-allocation order and let non-Counter mechanicResult.persistent
-     * rows interleave).
+     * whether to keep the existing row or replace it if details differ.
+     * Counter rows are not dispatched here; [computeBatch] applies them
+     * through [CounterRows] so non-Counter mechanicResult.persistent rows
+     * interleave in order.
      */
     private fun upsertByKind(
         active: MutableMap<Int, AnnotationInfo>,
@@ -414,12 +415,6 @@ object PersistentAnnotationStore {
                             active[numbered.id] = numbered
                         }
                     }
-                }
-                CollisionStrategy.REPLACE_ALWAYS -> {
-                    active.remove(existingEntry.key)
-                    deletions.add(existingEntry.key)
-                    val numbered = ann.toBuilder().setId(nextId++).build()
-                    active[numbered.id] = numbered
                 }
             }
         }
@@ -597,4 +592,101 @@ object PersistentAnnotationStore {
                 ann.typeList.any { it == AnnotationType.DisplayCardUnderCard } &&
                     resolveForgeCardId(InstanceId(ann.affectorId)) in leftPlayForgeIds
             }.map { it.key }
+}
+
+private fun hasCounters(counterRow: AnnotationInfo): Boolean =
+    counterRow.detailsList
+        .firstOrNull { it.key == DetailKeys.COUNT }
+        ?.valueInt32List
+        ?.firstOrNull()
+        ?.let { it > 0 } == true
+
+/**
+ * Counter rows of one batch: each keeps its annotation ID and counter identity while its count
+ * changes, goes when its count reaches zero, and carries its keyword counter grant.
+ */
+private class CounterRows(
+    private val active: MutableMap<Int, AnnotationInfo>,
+    private val deletions: MutableList<Int>,
+    var nextIdentity: Int,
+) {
+    private val grants = mutableMapOf<Any, AnnotationInfo>()
+
+    /**
+     * Holds [ann] when it is a keyword counter grant or revocation from the effect lifecycle. A grant
+     * wins over a revocation of the same counter in one frame: Forge re-stamps the counter's static.
+     */
+    fun holdGrant(ann: AnnotationInfo): Boolean {
+        if (!CounterKind.matches(ann)) return false
+        val key = CounterKind.identityKey(ann) ?: return true
+        if (isGrant(ann) || key !in grants) grants[key] = ann
+        return true
+    }
+
+    /** Applies the Counter row [ann]; returns the next persistent ID. */
+    fun upsert(
+        ann: AnnotationInfo,
+        nextId: Int,
+    ): Int {
+        val key = CounterKind.identityKey(ann)
+        if (key == null) {
+            active[nextId] = ann.toBuilder().setId(nextId).build()
+            return nextId + 1
+        }
+        val existing = find(key)
+        if (!hasCounters(ann)) {
+            // protocol: Counter.lifecycle
+            grants.remove(key)
+            existing?.let {
+                active.remove(it.key)
+                deletions.add(it.key)
+            }
+            return nextId
+        }
+        val grant = grantFor(key, existing?.value)
+        // protocol: Counter.lifecycle
+        val id = existing?.key ?: nextId
+        active[id] =
+            AnnotationBuilder
+                .counterWithIdentity(ann, identityOf(existing?.value), grant)
+                .toBuilder()
+                .setId(id)
+                .build()
+        return if (existing == null) nextId + 1 else nextId
+    }
+
+    /** A grant whose counter did not change this frame completes the counter's standing row. */
+    fun completeGrants() {
+        for (key in grants.keys.toList()) {
+            val existing = find(key)
+            if (existing == null) {
+                grants.remove(key)
+                continue
+            }
+            active[existing.key] =
+                AnnotationBuilder.counterWithIdentity(existing.value, identityOf(existing.value), grantFor(key, existing.value))
+        }
+    }
+
+    /**
+     * The grant [standing] carries on: none once revoked, and the slot already published while the
+     * counter keeps granting the same keyword.
+     */
+    private fun grantFor(
+        key: Any,
+        standing: AnnotationInfo?,
+    ): AnnotationInfo? {
+        val published = standing?.takeIf(::isGrant)
+        val held = grants.remove(key) ?: return published
+        if (!isGrant(held)) return null
+        return if (published != null && grpIdOf(published) == grpIdOf(held)) published else held
+    }
+
+    private fun grpIdOf(ann: AnnotationInfo) = ann.detailsList.firstOrNull { it.key == DetailKeys.GRPID }?.valueInt32List
+
+    private fun isGrant(ann: AnnotationInfo) = AnnotationType.AddAbility_af5a in ann.typeList
+
+    private fun find(key: Any) = active.entries.firstOrNull { (_, e) -> CounterKind.matches(e) && CounterKind.identityKey(e) == key }
+
+    private fun identityOf(existing: AnnotationInfo?): Int = existing?.affectorId?.takeIf { it != 0 } ?: nextIdentity++
 }

@@ -50,17 +50,16 @@ class PlayerCounterAnnotationTest :
             updated.annotationsList
                 .single { AnnotationType.CounterAdded in it.typeList }
                 .detailInt("transaction_amount") shouldBe 1
-            updated.persistentAnnotationsList
-                .single { AnnotationType.Counter_803b in it.typeList }
-                .detailInt("count") shouldBe 3
+            val energyRow = updated.persistentAnnotationsList.single { AnnotationType.Counter_803b in it.typeList }
+            energyRow.detailInt("count") shouldBe 3
             val cleared = board.snapshotDiff { human.clearCounters() }
             val remove = cleared.annotationsList.single { AnnotationType.CounterRemoved in it.typeList }
             assertSoftly {
                 remove.detailInt("counter_type") shouldBe ProtoCounterType.Energy.number
                 remove.detailInt("transaction_amount") shouldBe 3
-                cleared.persistentAnnotationsList
-                    .single { AnnotationType.Counter_803b in it.typeList }
-                    .detailInt("count") shouldBe 0
+                // protocol: Counter.lifecycle
+                cleared.persistentAnnotationsList.none { AnnotationType.Counter_803b in it.typeList } shouldBe true
+                cleared.diffDeletedPersistentAnnotationIdsList shouldContain energyRow.id
             }
         }
 
@@ -83,7 +82,7 @@ class PlayerCounterAnnotationTest :
                 gsm.persistentAnnotationsList
                     .filter { AnnotationType.Counter_803b in it.typeList }
                     .associate { it.detailInt("counter_type") to it.detailInt("count") } shouldBe
-                    mapOf(ProtoCounterType.Poison.number to 0, ProtoCounterType.Energy.number to 4)
+                    mapOf(ProtoCounterType.Energy.number to 4)
             }
             val cleared = board.snapshotDiff { board.human.setCounters(HashMultiset.create()) }
             cleared.annotationsList

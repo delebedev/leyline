@@ -843,6 +843,75 @@ object AnnotationBuilder {
             .build()
     }
 
+    /**
+     * The ability slot a keyword counter grants, for [PersistentAnnotationStore][leyline.game.state.PersistentAnnotationStore]
+     * to fold into that counter's [counter] row; it is never published as it is.
+     */
+    fun keywordCounterGrant(
+        instanceId: InstanceId,
+        counterType: Int,
+        grpId: GrpId,
+        uniqueAbilityId: Int,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.AddAbility_af5a)
+            .addType(AnnotationType.Counter_803b)
+            .addAffectedIds(instanceId.value)
+            .addDetails(int32Detail(DetailKeys.UNIQUE_ABILITY_ID, uniqueAbilityId))
+            .addDetails(int32Detail(DetailKeys.GRPID, grpId.value))
+            .addDetails(int32Detail(DetailKeys.COUNTER_TYPE, counterType))
+            .build()
+
+    /**
+     * Ends a keyword counter's grant: the counter's row goes back to a plain [counter] row unless a
+     * [keywordCounterGrant] for the same counter arrives in the same frame.
+     */
+    fun keywordCounterRevoke(
+        instanceId: InstanceId,
+        counterType: Int,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.Counter_803b)
+            .addAffectedIds(instanceId.value)
+            .addDetails(int32Detail(DetailKeys.COUNTER_TYPE, counterType))
+            .build()
+
+    /**
+     * A [counter] row under its counter identity [identity], carrying the ability slot of [grant]
+     * (a [keywordCounterGrant] or an earlier keyword counter row) when the counter grants a keyword,
+     * and no grant when [grant] is null.
+     */
+    fun counterWithIdentity(
+        row: AnnotationInfo,
+        identity: Int,
+        grant: AnnotationInfo?,
+    ): AnnotationInfo {
+        // protocol: Counter.identity
+        val builder = row.toBuilder().setAffectorId(identity)
+        val grantKeys = setOf(DetailKeys.ORIGINAL_ABILITY_OBJECT_ZCID, DetailKeys.UNIQUE_ABILITY_ID, DetailKeys.GRPID)
+        if (grant == null) {
+            return builder
+                .clearType()
+                .addAllType(row.typeList.filter { it != AnnotationType.AddAbility_af5a })
+                .clearDetails()
+                .addAllDetails(row.detailsList.filter { it.key !in grantKeys })
+                .build()
+        }
+        val slot = grant.detailsList.filter { it.key == DetailKeys.UNIQUE_ABILITY_ID || it.key == DetailKeys.GRPID }
+        // protocol: Counter.keyword-grant
+        return builder
+            .clearType()
+            .addType(AnnotationType.AddAbility_af5a)
+            .addAllType(row.typeList.filter { it != AnnotationType.AddAbility_af5a })
+            .clearDetails()
+            .addDetails(int32Detail(DetailKeys.ORIGINAL_ABILITY_OBJECT_ZCID, identity))
+            .addAllDetails(slot)
+            .addAllDetails(row.detailsList.filter { it.key !in grantKeys })
+            .build()
+    }
+
     private fun isPowerToughnessCounter(counterType: Int): Boolean =
         counterType == CounterType.P1P1.number || counterType == CounterType.M1M1.number
 

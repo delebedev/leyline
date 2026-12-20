@@ -843,6 +843,13 @@ class GameBridge(
             id
         }
 
+    private fun nextCounterIdentity(): Int =
+        editActiveOrCommitted { editor ->
+            val id = editor.persistentAnnotations.nextCounterIdentity
+            editor.persistentAnnotations = editor.persistentAnnotations.copy(nextCounterIdentity = id + 1)
+            id
+        }
+
     private fun addPersistentAnnotation(annotation: wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo) {
         editActiveOrCommitted { editor ->
             editor.persistentAnnotations =
@@ -2159,8 +2166,11 @@ class GameBridge(
                 if (count <= 0 || counterTypeId == 0) continue
                 val ann =
                     AnnotationBuilder
-                        .playerCounter(SeatId(seatNum), counterTypeId, count)
-                        .toBuilder()
+                        .counterWithIdentity(
+                            AnnotationBuilder.playerCounter(SeatId(seatNum), counterTypeId, count),
+                            nextCounterIdentity(),
+                            grant = null,
+                        ).toBuilder()
                         .setId(nextPersistentAnnotationId())
                         .build()
                 addPersistentAnnotation(ann)
@@ -2183,8 +2193,11 @@ class GameBridge(
                     }
                     val ann =
                         AnnotationBuilder
-                            .counter(instanceId, counterTypeId, count)
-                            .toBuilder()
+                            .counterWithIdentity(
+                                AnnotationBuilder.counter(instanceId, counterTypeId, count),
+                                nextCounterIdentity(),
+                                grant = null,
+                            ).toBuilder()
                             .setId(nextPersistentAnnotationId())
                             .build()
                     addPersistentAnnotation(ann)
@@ -2236,26 +2249,7 @@ class GameBridge(
                             )
                     }
                 }
-                val keywordTable = card.changedCardKeywords
-                if (!keywordTable.isEmpty) {
-                    for (cell in keywordTable.cellSet()) {
-                        for (keyword in grantOrder(cell.value.keywords)) {
-                            keywords +=
-                                EffectProjectionFacts.KeywordEntry(
-                                    forgeCardId = forgeCardId,
-                                    timestamp = cell.rowKey,
-                                    staticId = cell.columnKey,
-                                    keyword = keyword.title,
-                                    affectorForgeCardId = keywordAffectorByStaticId[cell.columnKey],
-                                    abilityGrpId =
-                                        KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
-                                            ?: keyword.static?.hostCard?.let { source ->
-                                                cardRepository.findGrantedKeywordAbilityGrpId(resolveGrpId(source), keyword.original)
-                                            },
-                                )
-                        }
-                    }
-                }
+                keywords += keywordEntries(card, keywordAffectorByStaticId)
 
                 card.getCrewedByThisTurn()?.takeIf { it.isNotEmpty() }?.let { sources ->
                     crew +=
@@ -2390,6 +2384,34 @@ class GameBridge(
                     ?: keyword.triggers.firstNotNullOfOrNull { registry.forTrigger(it.definitionId) }
                     ?: keyword.staticAbilities.firstNotNullOfOrNull { registry.forStaticAbility(it.definitionId) }
             }
+    }
+
+    /** Keyword grants on [card], one entry per granted keyword per effect. */
+    private fun keywordEntries(
+        card: Card,
+        keywordAffectorByStaticId: Map<Long, ForgeCardId>,
+    ): List<EffectProjectionFacts.KeywordEntry> {
+        val keywordTable = card.changedCardKeywords
+        if (keywordTable.isEmpty) return emptyList()
+        // Keyword counters grant through hidden statics on the card itself (CR 122.1b).
+        val counterStaticIds = card.hiddenStaticAbilities.filter { it !== card.suspectedStatic }.mapTo(mutableSetOf()) { it.id.toLong() }
+        return keywordTable.cellSet().flatMap { cell ->
+            grantOrder(cell.value.keywords).map { keyword ->
+                EffectProjectionFacts.KeywordEntry(
+                    forgeCardId = ForgeCardId(card.id),
+                    timestamp = cell.rowKey,
+                    staticId = cell.columnKey,
+                    keyword = keyword.title,
+                    affectorForgeCardId = keywordAffectorByStaticId[cell.columnKey],
+                    abilityGrpId =
+                        KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
+                            ?: keyword.static?.hostCard?.let { source ->
+                                cardRepository.findGrantedKeywordAbilityGrpId(resolveGrpId(source), keyword.original)
+                            },
+                    counterType = if (cell.columnKey in counterStaticIds) CounterTypes.counterTypeId(keyword.title) else 0,
+                )
+            }
+        }
     }
 
     /** First battlefield owner for each live static ability, in player/zone order. */

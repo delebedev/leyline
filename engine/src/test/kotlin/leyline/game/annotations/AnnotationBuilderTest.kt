@@ -775,6 +775,10 @@ class AnnotationBuilderTest :
                 CounterTypes.counterTypeId("LOYALTY") shouldBe 7
                 CounterTypes.counterTypeId("CHARGE") shouldBe 19
                 CounterTypes.counterTypeId("AGE") shouldBe 9
+                CounterTypes.counterTypeId("Flying") shouldBe 137
+                CounterTypes.counterTypeId("First Strike") shouldBe 136
+                CounterTypes.counterTypeId("Flying") shouldBe 137
+                CounterTypes.counterTypeId("First Strike") shouldBe 136
                 CounterTypes.counterTypeId("BLOOD") shouldBe 15
                 CounterTypes.counterTypeId("STUN") shouldBe 172
                 CounterTypes.counterTypeId("DEFENSE") shouldBe 174

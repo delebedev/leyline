@@ -1126,6 +1126,7 @@ object AnnotationPipeline {
                 resolveInstanceId = ctx.editor.identities::getOrAlloc,
                 resolveForgeCardId = ctx.editor.identities::getForgeCardId,
                 previousImprintDisplayIds = ctx.editor.persistentAnnotations.imprintDisplayIds,
+                startCounterIdentity = ctx.editor.persistentAnnotations.nextCounterIdentity,
             )
 
         // Emit LayeredEffectDestroyed for reverted steals

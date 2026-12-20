@@ -9,6 +9,7 @@ data class PersistentAnnotationState(
     val activeAnnotations: Map<Int, AnnotationInfo>,
     val nextAnnotationId: Int,
     val nextPersistentId: Int,
+    val nextCounterIdentity: Int = PersistentAnnotationStore.INITIAL_COUNTER_IDENTITY,
     val imprintDisplayIds: Set<Int> = emptySet(),
     /** Original stack identity for each live spell-created exile permission effect. */
     val exilePlaySourceIds: Map<ForgeCardId, InstanceId> = emptyMap(),

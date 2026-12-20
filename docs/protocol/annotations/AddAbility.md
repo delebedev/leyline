@@ -23,8 +23,9 @@ effect covers:
 | Packed grant | One entry per granted ability, aligned with `originalAbilityObjectZcid` | One object | An Aura giving flying and first strike. |
 | Shared grant | One entry | Several objects, with one `UniqueAbilityId` entry per object | An anthem giving every creature you control vigilance. |
 
-Branch-specific keys, such as `count` and `counter_type` for grants that depend
-on counters, appear only on their branches.
+A keyword counter's grant is a branch of [Counter](Counter.md): its row is
+typed `AddAbility` and `Counter`, carries `count` and `counter_type`, and has
+no effect identity.
 
 ## Fields
 
@@ -59,8 +60,8 @@ to be equal.
 `RemoveAbility` publishes the opposite modification: abilities an effect takes
 away. `DynamicAbility` can accompany a grant when the granted ability needs a
 generated action entry with an explicit cost; it is a separate row, not a
-second copy of the grant. Counters that grant keywords use this row with
-`counter_type`, not a separate type.
+second copy of the grant. Counters that grant keywords publish the grant on
+their [Counter](Counter.md) row, not on a row of this shape.
 
 ## Contract
 
@@ -77,4 +78,5 @@ second copy of the grant. Counters that grant keywords use this row with
   from independent sources coexist on one object?
 - How do `UniqueAbilityId` entries align with `grpid` and `affectedIds` when a
   row grants several abilities to several objects?
-- What does a row without `effect_id` and without `LayeredEffect` represent?
+- Besides a keyword counter's [Counter](Counter.md) row, what does a row
+  without `effect_id` and without `LayeredEffect` represent?

@@ -27,5 +27,9 @@ object CounterTypes {
     }
 
     /** Resolve a Forge counter name to its proto [CounterType] number. Unknown names return 0. */
-    fun counterTypeId(forgeName: String): Int = forgeNameToProtoNumber[forgeName.uppercase()] ?: 0
+    fun counterTypeId(forgeName: String): Int =
+        forgeNameToProtoNumber[forgeName.uppercase()]
+            // Keyword counters carry the keyword title, such as "First Strike" for FirstStrike.
+            ?: forgeNameToProtoNumber[forgeName.replace(" ", "").uppercase()]
+            ?: 0
 }

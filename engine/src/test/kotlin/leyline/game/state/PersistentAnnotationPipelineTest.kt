@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
@@ -400,5 +401,149 @@ class PersistentAnnotationPipelineTest :
 
             result.deletedIds shouldBe listOf(1)
             result.allAnnotations.map { it.id } shouldBe listOf(2)
+        }
+
+        fun counterBatch(
+            active: Map<Int, wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo>,
+            startId: Int,
+            counters: List<wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo>,
+            grants: List<wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo> = emptyList(),
+            startCounterIdentity: Int = PersistentAnnotationStore.INITIAL_COUNTER_IDENTITY,
+        ) = PersistentAnnotationStore.computeBatch(
+            currentActive = active,
+            startPersistentId = startId,
+            effectPersistent = grants,
+            effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
+            transferPersistent = emptyList(),
+            mechanicResult = MechanicAnnotationResult(transient = emptyList(), persistent = counters),
+            resolveInstanceId = ::testResolver,
+            startCounterIdentity = startCounterIdentity,
+        )
+
+        fun int32(
+            ann: wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo,
+            key: String,
+        ): Int? =
+            ann.detailsList
+                .firstOrNull { it.key == key }
+                ?.valueInt32List
+                ?.firstOrNull()
+
+        // protocol: Counter.identity
+        // protocol: Counter.lifecycle
+        test("a Counter row keeps its id and counter identity while its count changes and is deleted at zero") {
+            val first =
+                counterBatch(emptyMap(), 1, listOf(AnnotationBuilder.counter(200.iid, 1, 1), AnnotationBuilder.counter(201.iid, 1, 1)))
+            val (bears, elf) = first.allAnnotations
+            val second =
+                counterBatch(
+                    first.allAnnotations.associateBy {
+                        it.id
+                    },
+                    first.nextPersistentId,
+                    listOf(
+                        AnnotationBuilder.counter(200.iid, 1, 2),
+                    ),
+                    startCounterIdentity = first.nextCounterIdentity,
+                )
+            val grown = second.allAnnotations.single { it.affectedIdsList == listOf(200) }
+            val third =
+                counterBatch(
+                    second.allAnnotations.associateBy {
+                        it.id
+                    },
+                    second.nextPersistentId,
+                    listOf(
+                        AnnotationBuilder.counter(200.iid, 1, 0),
+                    ),
+                    startCounterIdentity = second.nextCounterIdentity,
+                )
+            val fresh =
+                counterBatch(
+                    third.allAnnotations.associateBy {
+                        it.id
+                    },
+                    third.nextPersistentId,
+                    listOf(
+                        AnnotationBuilder.counter(202.iid, 1, 1),
+                    ),
+                    startCounterIdentity = third.nextCounterIdentity,
+                )
+            assertSoftly {
+                listOf(bears.affectorId, elf.affectorId) shouldBe listOf(4002, 4003)
+                second.deletedIds.shouldBeEmpty()
+                grown.id shouldBe bears.id
+                grown.affectorId shouldBe 4002
+                int32(grown, "count") shouldBe 2
+                third.deletedIds shouldBe listOf(bears.id)
+                third.allAnnotations.map { it.id } shouldBe listOf(elf.id)
+                fresh.allAnnotations.single { it.affectedIdsList == listOf(202) }.affectorId shouldBe 4004
+            }
+        }
+
+        // protocol: Counter.keyword-grant
+        test("a keyword counter's grant rides on its Counter row, keeps its slot across count changes and ends with its effect") {
+            val grant = AnnotationBuilder.keywordCounterGrant(200.iid, 137, GrpId(8), 7006)
+            val first = counterBatch(emptyMap(), 1, listOf(AnnotationBuilder.counter(200.iid, 137, 1)), grants = listOf(grant))
+            val row = first.allAnnotations.single()
+            // Forge re-stamps the counter's static on every added counter: a fresh grant and a revocation.
+            val second =
+                counterBatch(
+                    first.allAnnotations.associateBy { it.id },
+                    first.nextPersistentId,
+                    listOf(AnnotationBuilder.counter(200.iid, 137, 2)),
+                    grants =
+                        listOf(
+                            AnnotationBuilder.keywordCounterGrant(200.iid, 137, GrpId(8), 7007),
+                            AnnotationBuilder.keywordCounterRevoke(200.iid, 137),
+                        ),
+                    startCounterIdentity = first.nextCounterIdentity,
+                )
+            val revoked =
+                counterBatch(
+                    second.allAnnotations.associateBy { it.id },
+                    second.nextPersistentId,
+                    emptyList(),
+                    grants = listOf(AnnotationBuilder.keywordCounterRevoke(200.iid, 137)),
+                    startCounterIdentity = second.nextCounterIdentity,
+                ).allAnnotations.single()
+            val seeded =
+                AnnotationBuilder
+                    .counterWithIdentity(
+                        AnnotationBuilder.counter(300.iid, 137, 1),
+                        4010,
+                        null,
+                    ).toBuilder()
+                    .setId(9)
+                    .build()
+            val late =
+                counterBatch(
+                    mapOf(9 to seeded),
+                    10,
+                    emptyList(),
+                    grants = listOf(AnnotationBuilder.keywordCounterGrant(300.iid, 137, GrpId(8), 7008)),
+                )
+            assertSoftly {
+                row.typeList shouldBe listOf(AnnotationType.AddAbility_af5a, AnnotationType.Counter_803b)
+                row.detailsList.map { it.key } shouldBe
+                    listOf("originalAbilityObjectZcid", "UniqueAbilityId", "grpid", "count", "counter_type")
+                int32(row, "originalAbilityObjectZcid") shouldBe row.affectorId
+                int32(row, "UniqueAbilityId") shouldBe 7006
+                int32(row, "grpid") shouldBe 8
+                second.allAnnotations
+                    .single()
+                    .toBuilder()
+                    .clearDetails()
+                    .build() shouldBe row.toBuilder().clearDetails().build()
+                int32(second.allAnnotations.single(), "count") shouldBe 2
+                int32(second.allAnnotations.single(), "UniqueAbilityId") shouldBe 7006
+                revoked.id shouldBe row.id
+                revoked.affectorId shouldBe row.affectorId
+                revoked.typeList shouldBe listOf(AnnotationType.Counter_803b)
+                revoked.detailsList.map { it.key } shouldBe listOf("count", "counter_type")
+                late.deletedIds.shouldBeEmpty()
+                late.allAnnotations.single().id shouldBe 9
+                int32(late.allAnnotations.single(), "originalAbilityObjectZcid") shouldBe 4010
+            }
         }
     })

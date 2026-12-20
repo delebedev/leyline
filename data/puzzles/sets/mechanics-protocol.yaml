@@ -1533,6 +1533,23 @@ scenarios:
       - resolve_stack: {}
       - expect:
           battlefield_stats: { side: ours, card: Monastery Swiftspear, power: 5, toughness: 6 }
+  - id: keyword-counter
+    puzzle: keyword-counter
+    run: cast two Wingspan Mentors and let each trigger put a flying counter on Grizzly Bears
+    expect: Grizzly Bears has two flying counters
+    steps:
+      - cast: Wingspan Mentor
+      - resolve_stack: {}
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - cast: Wingspan Mentor
+      - resolve_stack: {}
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          annotation_seen:
+            type: CounterAdded
+            details: { counter_type: "137", transaction_amount: "1" }
   - id: enlist-demo
     puzzle: enlist-demo
     run: attack with Benalish Faithbonder using Enlist and tap Centaur Courser
