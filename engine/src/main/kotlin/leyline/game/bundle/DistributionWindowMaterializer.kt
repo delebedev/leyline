@@ -17,7 +17,7 @@ internal class DistributionWindowMaterializer {
     ): SettledPromptMaterialization {
         val sourceId =
             context.requiredInstanceId(
-                if (window.sourceIsSpell) {
+                if (window.sourceIsCard) {
                     leyline.bridge.types.ForgeCardId(window.sourceForgeCardId)
                 } else {
                     StackAbilityKey.FromAbility(window.sourceForgeAbilityId)
@@ -49,7 +49,8 @@ internal class DistributionWindowMaterializer {
                 .build()
         val promptId =
             when (window.kind) {
-                DistributionRouteKind.Damage -> PromptIds.DISTRIBUTE_DAMAGE
+                // No prompt for divided prevention is known; it reuses the damage prompt.
+                DistributionRouteKind.Damage, DistributionRouteKind.Prevention -> PromptIds.DISTRIBUTE_DAMAGE
                 DistributionRouteKind.Counters -> PromptIds.DISTRIBUTE_COUNTERS
             }
         val messages =
@@ -65,8 +66,12 @@ internal class DistributionWindowMaterializer {
                                 "Distribution object",
                             ),
                         )
-                    it.allowCancel = AllowCancel.Abort
-                    it.allowUndo = true
+                    if (window.duringResolution) {
+                        it.allowCancel = AllowCancel.No_a526
+                    } else {
+                        it.allowCancel = AllowCancel.Abort
+                        it.allowUndo = true
+                    }
                 },
             )
         return context.prepared(messages, awaitedRequest = messages.last())

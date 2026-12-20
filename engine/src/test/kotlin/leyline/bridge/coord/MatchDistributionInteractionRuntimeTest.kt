@@ -68,7 +68,7 @@ class MatchDistributionInteractionRuntimeTest :
                     minPerTarget = 1,
                     sourceForgeCardId = source.id,
                     sourceForgeAbilityId = 7,
-                    sourceIsSpell = true,
+                    sourceIsCard = true,
                 )
             val result = AtomicReference<DistributionInteractionResult>()
             val finished = CountDownLatch(1)
@@ -124,7 +124,7 @@ class MatchDistributionInteractionRuntimeTest :
                     minPerTarget = 1,
                     sourceForgeCardId = source.id,
                     sourceForgeAbilityId = 7,
-                    sourceIsSpell = true,
+                    sourceIsCard = true,
                 )
             Thread { coordinator.distribution.awaitDistribution(window, 3_000) }.start()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
@@ -151,6 +151,8 @@ class MatchDistributionInteractionRuntimeTest :
                     leyline.testkit.distributionResp(targetIds.map { it to 1 }),
                     interaction.gameStateId,
                 ) shouldBe false
+                // An empty answer leaves only a zero-minimum division to the game.
+                coordinator.acceptSettled(leyline.testkit.distributionResp(emptyList()), interaction.gameStateId) shouldBe false
                 coordinator.distribution.current() shouldBe interaction
                 coordinator.admitSettled(
                     leyline.testkit.cancelActionReq(),
@@ -178,6 +180,78 @@ class MatchDistributionInteractionRuntimeTest :
             }
         }
 
+        test("a shield division refuses a cancel and a share above its cap, and takes an empty answer as the capped split") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val targets = cardTargets(cards(board))
+            val source =
+                board.human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .single()
+            val window =
+                DistributionWindowValue(
+                    kind = DistributionRouteKind.Prevention,
+                    targets = targets,
+                    amount = 2,
+                    minPerTarget = 0,
+                    sourceForgeCardId = source.id,
+                    sourceForgeAbilityId = 0,
+                    sourceIsCard = true,
+                    duringResolution = true,
+                    maxPerTarget = mapOf(targets[0] to 0, targets[1] to 3),
+                )
+            val result = AtomicReference<DistributionInteractionResult>()
+            val finished = CountDownLatch(1)
+            Thread {
+                result.set(coordinator.distribution.awaitDistribution(window, 3_000))
+                finished.countDown()
+            }.start()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            var published = coordinator.distribution.current()
+            while (published == null && System.nanoTime() < deadline) {
+                Thread.onSpinWait()
+                published = coordinator.distribution.current()
+            }
+            val interaction = checkNotNull(published)
+            val targetIds =
+                coordinator
+                    .drain(SeatId(1))
+                    .flatten()
+                    .single { it.hasDistributionReq() }
+                    .distributionReq.targetIdsList
+            assertSoftly {
+                coordinator.acceptSettled(leyline.testkit.cancelActionReq(), interaction.gameStateId) shouldBe false
+                coordinator.acceptSettled(
+                    leyline.testkit.distributionResp(targetIds.zip(listOf(1, 1))),
+                    interaction.gameStateId,
+                ) shouldBe false
+                coordinator.distribution.current() shouldBe interaction
+                // An empty answer leaves the division to the game: an even split within the caps.
+                coordinator.acceptSettled(leyline.testkit.distributionResp(emptyList()), interaction.gameStateId) shouldBe true
+                finished.await(3, TimeUnit.SECONDS) shouldBe true
+                result.get() shouldBe DistributionInteractionResult(mapOf(targets[0] to 0, targets[1] to 2))
+            }
+        }
+
+        test("a capped fallback splits evenly and passes a share above its cap to the next targets") {
+            val first = DistributionTargetRef.Card(ForgeCardId(101))
+            val second = DistributionTargetRef.Card(ForgeCardId(102))
+            val player = DistributionTargetRef.Player(SeatId(1))
+            DistributionWindowValue(
+                kind = DistributionRouteKind.Prevention,
+                targets = listOf(first, second, player),
+                amount = 3,
+                minPerTarget = 0,
+                sourceForgeCardId = 1,
+                sourceForgeAbilityId = 0,
+                sourceIsCard = true,
+                duringResolution = true,
+                maxPerTarget = mapOf(first to 0, second to 3, player to 1),
+            ).fallback().amounts shouldBe mapOf(first to 0, second to 2, player to 1)
+        }
+
         test("wire distribution rejects an unmapped target instance id") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator
@@ -196,7 +270,7 @@ class MatchDistributionInteractionRuntimeTest :
                     minPerTarget = 1,
                     sourceForgeCardId = source.id,
                     sourceForgeAbilityId = 7,
-                    sourceIsSpell = true,
+                    sourceIsCard = true,
                 )
             Thread { coordinator.distribution.awaitDistribution(window, 3_000) }.start()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
@@ -244,7 +318,7 @@ class MatchDistributionInteractionRuntimeTest :
                     minPerTarget = 1,
                     sourceForgeCardId = source.id,
                     sourceForgeAbilityId = 7,
-                    sourceIsSpell = true,
+                    sourceIsCard = true,
                 )
             val result = AtomicReference<DistributionInteractionResult>()
             val finished = CountDownLatch(1)
@@ -293,7 +367,7 @@ class MatchDistributionInteractionRuntimeTest :
                         minPerTarget = 1,
                         sourceForgeCardId = 20,
                         sourceForgeAbilityId = 30,
-                        sourceIsSpell = true,
+                        sourceIsCard = true,
                     )
                 }
                 shouldThrow<IllegalArgumentException> {
@@ -308,7 +382,7 @@ class MatchDistributionInteractionRuntimeTest :
                         minPerTarget = 1,
                         sourceForgeCardId = 20,
                         sourceForgeAbilityId = 30,
-                        sourceIsSpell = true,
+                        sourceIsCard = true,
                     )
                 }
                 shouldThrow<IllegalArgumentException> {
@@ -323,7 +397,7 @@ class MatchDistributionInteractionRuntimeTest :
                         minPerTarget = 2,
                         sourceForgeCardId = 20,
                         sourceForgeAbilityId = 30,
-                        sourceIsSpell = true,
+                        sourceIsCard = true,
                     )
                 }
             }

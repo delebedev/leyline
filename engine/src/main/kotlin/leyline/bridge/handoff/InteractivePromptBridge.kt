@@ -844,6 +844,9 @@ enum class PromptSemantic {
     /** Allocate a fixed counter total across already-selected targets. */
     DividedAllocationCounters,
 
+    /** Divide a prevention amount among targets or among the recipients of simultaneous damage (CR 615.7). */
+    DividedAllocationPrevention,
+
     /** "Choose from revealed hand" — Duress, Revealing Eye, Thoughtseize, etc. */
     RevealChoose,
 

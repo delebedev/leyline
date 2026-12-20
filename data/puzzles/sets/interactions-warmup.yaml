@@ -23,6 +23,29 @@ scenarios:
             - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
             - zone_contains: { side: opponent, zone: graveyard, card: Savannah Lions }
             - stack_empty: true
+  - id: distribution-harms-way-shield-both-creatures
+    puzzle: distribution-harms-way-shield
+    run: redirect Pestilence's damage with Harm's Way and give one shield to each creature
+    expect: the controller divides the shield during resolution and both creatures survive
+    steps:
+      - cast: Harm's Way
+      - target: opponent
+      - target: { side: ours, zone: battlefield, card: Pestilence }
+      - resolve_stack: {}
+      - activate: Pestilence
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: ours, card: Grizzly Bears, amount: 1 }
+          - { side: ours, card: Llanowar Elves, amount: 1 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: battlefield, card: Llanowar Elves }
+            - our_life: 19
+            - opponent_life: 17
+            - stack_empty: true
   - id: commander-return-after-destroy
     puzzle: commander-return-self-bolt
     run: destroy Arabella, accept the state-based command-zone move, and verify the commander returns

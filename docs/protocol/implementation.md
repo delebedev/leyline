@@ -1023,6 +1023,25 @@ since all its branches share one outer row.
   - Leyline: sums the response amounts as `Int`, so amounts near the `Int`
     limit can wrap to the allowed total and be applied.
   - Owner: `MatchDistributionInteractionRuntime.validate`
+- **`compat`** — [DistributionReq.prompt](prompts/DistributionReq.md#DistributionReq.prompt), [DistributionReq.resp-bounds](prompts/DistributionReq.md#DistributionReq.resp-bounds), [DistributionReq.targets](prompts/DistributionReq.md#DistributionReq.targets), [DistributionReq.target-spec](prompts/DistributionReq.md#DistributionReq.target-spec), divided prevention
+  - Contract: the prompt names damage (`2234`) or counters (`4051`); no
+    prompt is known for dividing prevention.
+  - Leyline: divided prevention uses the damage prompt `2234`. Prevention
+    divided while casting (Remedy) follows the damage lifecycle. A shield
+    divided among the recipients of damage dealt at once (CR 615.7, Harm's
+    Way) is asked while the damage is dealt: `targetIds` are the players and
+    permanents dealt damage that the shield applies to (not chosen targets),
+    `minPerTarget` is `0`, `allowCancel` is `No`, the `CardId` parameter and
+    `sourceId` name the card that created the shield, and no `TargetSpec` is
+    published. A recipient's share may not exceed the damage it takes; the
+    request has no field for that cap, so a larger share is refused and the
+    request stays open. A shield that covers all the damage is applied without
+    a request. A timeout splits the shield evenly within the caps, and so does
+    an empty `DistributionResp` to any division with no per-target minimum, the
+    answer Leyline's automated players send because they cannot see the caps;
+    that empty answer is accepted though its total is outside the allowed
+    amount.
+  - Owner: `ClientGuiGame.divideShield`, `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime.validate`
 
 #### GroupReq
 
@@ -1359,6 +1378,41 @@ seat and state without a response ID.
   - Leyline: fixes the cancellation policy per window, so every echo for a
     triggered ability keeps `allowCancel=No` without `allowUndo`.
   - Owner: `TargetingWindowMaterializer.rePrompt`, `TargetingWindowCapture`
+
+#### Decisions answered for the player
+
+Forge asks the player these decisions and Leyline answers them without a
+prompt. Rows are sorted by the Forge cards whose scripts reach them. Answers
+under an `AutomaticAnswerRule` (no choice is lost), a `PromptOptionGap`, a
+prompt timeout or a non-interactive probe are not listed.
+
+| Decision | Leyline answer | Cards reached | Prompt shape | Owner | Disposition |
+|---|---|---|---|---|---|
+| Optional costs (kicker, buyback, entwine, gift and others) of a spell cast while another spell or ability resolves (cascade, discover, "you may cast") | declines every optional cost | 504 cards with an optional cost, through about 1000 cast-from-effect cards | `CastingTimeOptionsReq` | `CostPaymentCoordinator.chooseOptionalCosts` | open |
+| Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
+| New targets for a copy of a divided spell: which carried amount each new target takes, and a selection with fewer targets than the original | next carried amount in selection order; a short selection keeps the old targets | 133 divided spells, through 201 copy effects that may choose new targets | the per-target value choice desktop Forge asks, through the generic choice path; `SelectTargetsReq` re-asked | `PlayerController.allocateCarriedDivision` | open, #1044 |
+| Beginning the game with a card on the battlefield from the opening hand (CR 103.6) | yes | 21 | `OptionalActionMessage`, as the other opening-hand actions | `OpeningHandActionCoordinator` | open |
+| "You may have it assign its combat damage as though it weren't blocked" | declined | 18 static, 2 keyword variants | `OptionalActionMessage` | `PlayerController.confirmStaticApplication` | open |
+| Companion: which eligible companion, and whether to reveal it | first eligible, revealed | 10 | none before the opening hand | `PlayerController.chooseSingleEntityForEffect` | pre-game, with #1045 |
+| Commander colour chosen before the game | the deck's most prominent offered colour | 3 | none before the opening hand | `PlayerController.chooseColor` | pre-game, #1045 |
+
+Announcements of a decision's result reach the player through no prompt
+either: Forge announces the result of another player's choice or a random
+result (`notifyOfValue`) and Leyline drops it. Piles (32 cards, #1048) is
+open. The same loss affects chosen types (179), protection choices (162),
+generic modes (154), dice (138), colours (135), players (122), coin flips (84),
+numbers (61) and votes (37) where no other annotation shows the result.
+
+Accepted, not decisions Leyline makes for the player:
+
+- Mana payment order and sources under automatic payment, cost part order
+  and the pool mana spent: Forge's own human defaults; the player can pay
+  manually.
+- Sideboarding between games, Backup Plan starting hands and ante: formats
+  Leyline does not run.
+- `ClientGuiGame.assignCombatDamage`, `getInteger`, `manipulateCardList` and
+  free-text `showInputDialog`: shadowed by `PlayerController` overrides in
+  play; each logs when reached.
 
 ### Annotation exceptions
 

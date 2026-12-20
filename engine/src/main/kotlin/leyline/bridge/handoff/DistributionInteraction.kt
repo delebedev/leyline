@@ -13,7 +13,14 @@ sealed interface DistributionTargetRef {
     ) : DistributionTargetRef
 }
 
-/** Exact target identity and ordering recorded before a divided allocation prompt. */
+/**
+ * Exact target identity and ordering recorded before a divided allocation prompt.
+ *
+ * [sourceIsCard] names the source by its card (a spell, or the card whose effect divides a
+ * prevention shield) instead of its ability on the stack. A [duringResolution] division
+ * happens while an effect applies, so it cannot be cancelled or undone. [maxPerTarget] caps a
+ * target's share, such as a shield share at the damage its recipient takes.
+ */
 data class DistributionWindowValue(
     val kind: DistributionRouteKind,
     val targets: List<DistributionTargetRef>,
@@ -21,24 +28,52 @@ data class DistributionWindowValue(
     val minPerTarget: Int,
     val sourceForgeCardId: Int,
     val sourceForgeAbilityId: Int,
-    val sourceIsSpell: Boolean,
+    val sourceIsCard: Boolean,
+    val duringResolution: Boolean = false,
+    val maxPerTarget: Map<DistributionTargetRef, Int>? = null,
 ) {
     init {
         require(targets.size >= 2) { "Distribution requires at least two targets" }
-        require(minPerTarget >= 1) { "Distribution requires a positive minimum" }
+        require(minPerTarget >= 0) { "Distribution requires a non-negative minimum" }
         require(amount.toLong() > minPerTarget.toLong() * targets.size) {
             "Distribution amount must exceed the minimum for every target"
         }
         require(targets.distinct().size == targets.size) { "Distribution targets must be distinct" }
+        require(maxPerTarget == null || (maxPerTarget.keys == targets.toSet() && maxPerTarget.values.sum() > amount)) {
+            "A capped distribution must cap every target and leave a choice"
+        }
     }
 
+    fun maxFor(target: DistributionTargetRef): Int = maxPerTarget?.getValue(target) ?: amount
+
+    /** An even split in target order; a share above its cap passes to the next targets with room. */
     fun fallback(): DistributionInteractionResult {
         val base = amount / targets.size
         val remainder = amount % targets.size
-        return DistributionInteractionResult(
-            targets.mapIndexed { index, target -> target to base + if (index < remainder) 1 else 0 }.toMap(),
-            timedOut = true,
-        )
+        val shares =
+            targets
+                .mapIndexed { index, target ->
+                    target to
+                        minOf(
+                            maxFor(target),
+                            base +
+                                if (index <
+                                    remainder
+                                ) {
+                                    1
+                                } else {
+                                    0
+                                },
+                        )
+                }.toMap()
+                .toMutableMap()
+        var left = amount - shares.values.sum()
+        for (target in targets) {
+            val extra = minOf(left, maxFor(target) - shares.getValue(target))
+            shares[target] = shares.getValue(target) + extra
+            left -= extra
+        }
+        return DistributionInteractionResult(shares, timedOut = true)
     }
 }
 

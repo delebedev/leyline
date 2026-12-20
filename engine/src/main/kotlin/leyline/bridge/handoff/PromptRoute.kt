@@ -106,6 +106,7 @@ enum class OrderRouteKind {
 enum class DistributionRouteKind {
     Damage,
     Counters,
+    Prevention,
 }
 
 enum class CardSelectKind {
@@ -329,6 +330,7 @@ object PromptRouteResolver {
             PromptSemantic.OrderForTop -> ResolvedPromptRoute.Order(semantic, OrderRouteKind.Top)
             PromptSemantic.DividedAllocationDamage -> ResolvedPromptRoute.Distribution(semantic, DistributionRouteKind.Damage)
             PromptSemantic.DividedAllocationCounters -> ResolvedPromptRoute.Distribution(semantic, DistributionRouteKind.Counters)
+            PromptSemantic.DividedAllocationPrevention -> ResolvedPromptRoute.Distribution(semantic, DistributionRouteKind.Prevention)
             PromptSemantic.SelectNLegendRule -> cardSelect(semantic, CardSelectKind.LegendRule)
             PromptSemantic.SelectNDiscard -> cardSelect(semantic, CardSelectKind.Discard, choiceResultSentiment = 1)
             PromptSemantic.SelectNDiscardCleanup -> cardSelect(semantic, CardSelectKind.CleanupDiscard)

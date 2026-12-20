@@ -1789,7 +1789,7 @@ class BundleBuilder(
                 supplements =
                     listOfNotNull(
                         window.sourceForgeAbilityId
-                            .takeIf { !window.sourceIsSpell && it != 0 }
+                            .takeIf { !window.sourceIsCard && it != 0 }
                             ?.let { ProjectionSupplement.ReserveTriggeredAbility(it) },
                     ),
             )
