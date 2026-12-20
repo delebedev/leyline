@@ -430,15 +430,18 @@ class GameBridgeTest :
             // The compiled source state precedes the five-message phase presentation.
             messages.size shouldBe 5
 
-            // GRE 1: SendHiFi with 2x PhaseOrStepModified + gameInfo
+            // GRE 1: SendHiFi + gameInfo. The viewer already saw Main 1 announced on the way
+            // here, so no message of this bundle restates the step.
+            // protocol: PhaseOrStepModified.one-row-per-step
             val gre1 = messages[0]
-            gre1.gameStateMessage.update shouldBe Messages.GameStateUpdate.SendHiFi
-            gre1.gameStateMessage.hasGameInfo().shouldBeTrue()
-            val phaseAnnotations1 =
-                gre1.gameStateMessage.annotationsList
+            assertSoftly {
+                gre1.gameStateMessage.update shouldBe Messages.GameStateUpdate.SendHiFi
+                gre1.gameStateMessage.hasGameInfo().shouldBeTrue()
+                result.messages
+                    .flatMap { it.gameStateMessage.annotationsList }
                     .flatMap { it.typeList }
-                    .count { it == Messages.AnnotationType.PhaseOrStepModified }
-            phaseAnnotations1 shouldBeGreaterThanOrEqualTo 2
+                    .count { it == Messages.AnnotationType.PhaseOrStepModified } shouldBe 0
+            }
 
             // GRE 2: SendHiFi echo
             val gre2 = messages[1]
@@ -448,14 +451,9 @@ class GameBridgeTest :
                 gre2.gameStateMessage.gameStateId shouldBeGreaterThan gre1.gameStateMessage.gameStateId
             }
 
-            // GRE 3: SendAndRecord with 1x PhaseOrStepModified
+            // GRE 3: SendAndRecord commit
             val gre3 = messages[2]
             gre3.gameStateMessage.update shouldBe Messages.GameStateUpdate.SendAndRecord
-            val phaseAnnotations3 =
-                gre3.gameStateMessage.annotationsList
-                    .flatMap { it.typeList }
-                    .count { it == Messages.AnnotationType.PhaseOrStepModified }
-            phaseAnnotations3 shouldBe 1
 
             // GRE 4: PromptReq
             val gre4 = messages[3]
