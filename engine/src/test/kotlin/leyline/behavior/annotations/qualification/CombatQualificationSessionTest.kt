@@ -1,6 +1,8 @@
 package leyline.behavior.annotations.qualification
 
+import forge.game.staticability.StaticAbilityCantAttackBlock
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -126,6 +128,65 @@ class CombatQualificationSessionTest :
                 memniteQualifications
                     .singleQualification(QualificationType.CantBeBlocked)
                     .detailIntList(DetailKeys.CANT_BE_BLOCKED_BY_OBJECTS) shouldBe listOf(ai.battlefield.iid("Runeclaw Bear"))
+            }
+        }
+
+        session(
+            "sectors are lost when Space Beleren leaves, and with them the blocking restriction",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Memnite;Vindicate;Plains
+                humanbattlefield=Space Beleren|Counters:LOYALTY=3;Plains;Swamp;Swamp
+                humanlibrary=Plains
+                aibattlefield=Runeclaw Bear
+                ailibrary=Island
+                """.trimIndent(),
+            turns = 3,
+        ) {
+            activateAbility("Space Beleren", abilityIndex = 0) shouldBe true
+            passUntilResolved()
+            castSpellByName("Memnite") shouldBe true
+            passUntilResolved()
+            val sectors = listOf("Alpha", "Beta", "Gamma")
+            val otherSector = sectors.first { it != ai.battlefield.card("Runeclaw Bear").sector }
+            val assigned = after { respondToSelectN(listOf(sectors.indexOf(otherSector) + 1)) }
+            val restriction =
+                assigned.messages
+                    .allPersistentAnnotations()
+                    .qualificationsFor(human.battlefield.iid("Memnite"))
+                    .singleQualification(QualificationType.CantBeBlocked)
+
+            castSpellByName("Vindicate") shouldBe true
+            val left =
+                after {
+                    selectTargets(listOf(human.battlefield.iid("Space Beleren")))
+                    passUntilResolved()
+                }
+            val gsms = left.messages.gameStateMessages()
+            val deleted = gsms.flatMap { it.diffDeletedPersistentAnnotationIdsList }
+            // the client's persistent rows once the window's diffs are applied: none restricts Memnite any more
+            val restrictionsAfter =
+                gsms
+                    .fold(mapOf<Int, AnnotationInfo>()) { rows, gsm ->
+                        rows - gsm.diffDeletedPersistentAnnotationIdsList.toSet() + gsm.persistentAnnotationsList.associateBy { it.id }
+                    }.values
+                    .toList()
+                    .qualificationsFor(human.battlefield.iid("Memnite"))
+                    .filter { it.detailInt(DetailKeys.QUALIFICATION_TYPE) == QualificationType.CantBeBlocked.wireValue }
+
+            assertSoftly {
+                human.battlefield.card("Memnite").sector shouldBe null
+                ai.battlefield.card("Runeclaw Bear").sector shouldBe null
+                StaticAbilityCantAttackBlock.cantBlockBy(human.battlefield.card("Memnite"), ai.battlefield.card("Runeclaw Bear")) shouldBe
+                    false
+                deleted shouldContain restriction.id
+                restrictionsAfter.shouldBeEmpty()
+                isGameOver() shouldBe false
             }
         }
 
