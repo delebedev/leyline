@@ -46,6 +46,66 @@ scenarios:
             - our_life: 19
             - opponent_life: 17
             - stack_empty: true
+  - id: copy-divided-retarget-bears-takes-one
+    puzzle: copy-divided-retarget-amounts
+    run: split Arc Lightning 2 and 1, move Double Vision's copy to Grizzly Bears and Hill Giant, and give Grizzly Bears 1
+    expect: the copy asks which carried amount Grizzly Bears takes; with 1 each, both new targets survive
+    steps:
+      - cast: Arc Lightning
+      - targets:
+          - { side: opponent, zone: battlefield, card: Savannah Lions }
+          - { side: opponent, zone: battlefield, card: Coral Merfolk }
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: opponent, card: Savannah Lions, amount: 2 }
+          - { side: opponent, card: Coral Merfolk, amount: 1 }
+      - pass_until:
+          prompt: SelectTargetsReq
+      - targets:
+          - { side: opponent, zone: battlefield, card: Grizzly Bears }
+          - { side: opponent, zone: battlefield, card: Hill Giant }
+      - pass_until:
+          prompt: SelectNReq
+      - choose: { label: "1" }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: battlefield, card: Grizzly Bears }
+            - zone_contains: { side: opponent, zone: battlefield, card: Hill Giant }
+            - zone_contains: { side: opponent, zone: graveyard, card: Savannah Lions }
+            - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
+            - stack_empty: true
+  - id: copy-divided-retarget-bears-takes-two
+    puzzle: copy-divided-retarget-amounts
+    run: split Arc Lightning 2 and 1, move Double Vision's copy to Grizzly Bears and Hill Giant, and give Grizzly Bears 2
+    expect: the copy asks which carried amount Grizzly Bears takes; with 2, Grizzly Bears dies and Hill Giant survives
+    steps:
+      - cast: Arc Lightning
+      - targets:
+          - { side: opponent, zone: battlefield, card: Savannah Lions }
+          - { side: opponent, zone: battlefield, card: Coral Merfolk }
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: opponent, card: Savannah Lions, amount: 2 }
+          - { side: opponent, card: Coral Merfolk, amount: 1 }
+      - pass_until:
+          prompt: SelectTargetsReq
+      - targets:
+          - { side: opponent, zone: battlefield, card: Grizzly Bears }
+          - { side: opponent, zone: battlefield, card: Hill Giant }
+      - pass_until:
+          prompt: SelectNReq
+      - choose: { label: "2" }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: battlefield, card: Hill Giant }
+            - zone_contains: { side: opponent, zone: graveyard, card: Grizzly Bears }
+            - zone_contains: { side: opponent, zone: graveyard, card: Savannah Lions }
+            - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
+            - stack_empty: true
   - id: commander-return-after-destroy
     puzzle: commander-return-self-bolt
     run: destroy Arabella, accept the state-based command-zone move, and verify the commander returns

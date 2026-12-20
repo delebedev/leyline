@@ -221,4 +221,27 @@ class CopiedDividedSpellRetargetTest :
             ai.getCardsIn(ForgeZoneType.Graveyard).map { it.name }.toSet() shouldBe
                 setOf("Savannah Lions", "Coral Merfolk", "Llanowar Elves")
         }
+
+        session(
+            "the default carried-amount answer keeps the selection-order split",
+            puzzleFile = "data/puzzles/copy-divided-retarget-amounts.pzl",
+        ) {
+            val lions = ai.battlefield.iid("Savannah Lions")
+            val merfolk = ai.battlefield.iid("Coral Merfolk")
+            val bears = ai.battlefield.iid("Grizzly Bears")
+            val giant = ai.battlefield.iid("Hill Giant")
+            castSpellByName("Arc Lightning") shouldBe true
+            selectTargets(listOf(lions, merfolk))
+            respondToDistribution(listOf(lions to 2, merfolk to 1))
+            selectTargets(listOf(bears, giant))
+
+            // The first option, which default and timeout answers take, gives Grizzly Bears the first carried amount.
+            val choice = pendingPrompt().shouldNotBeNull()
+            respondToSelectN(listOf(choice.selectNReq.idsList.first()))
+            passUntil(maxPasses = 10) { game().stack.isEmpty }
+
+            ai.getCardsIn(ForgeZoneType.Battlefield).map { it.name } shouldBe listOf("Hill Giant")
+            ai.getCardsIn(ForgeZoneType.Graveyard).map { it.name }.toSet() shouldBe
+                setOf("Savannah Lions", "Coral Merfolk", "Grizzly Bears")
+        }
     })
