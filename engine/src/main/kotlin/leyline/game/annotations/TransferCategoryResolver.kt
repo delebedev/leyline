@@ -71,7 +71,7 @@ object TransferCategoryResolver {
             from == Zone.Sideboard && to == Zone.Hand -> TransferCategory.Put
             from in setOf(Zone.Graveyard, Zone.Exile) && to in setOf(Zone.Hand, Zone.Battlefield) ->
                 TransferCategory.Return
-            from == Zone.Exile && to == Zone.Graveyard -> TransferCategory.Put
+            from == Zone.Exile && to in setOf(Zone.Graveyard, Zone.Library) -> TransferCategory.Put
             else -> TransferCategory.ZoneTransfer
         }
 

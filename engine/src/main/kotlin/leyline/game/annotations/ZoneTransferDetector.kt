@@ -482,6 +482,7 @@ object ZoneTransferDetector {
             idAllocator,
             grpIdResolver,
             pendingSpellResolutionLookup,
+            context,
         )
 
         // Post-pass: detect triggered ability lifecycle on the stack.
@@ -733,6 +734,22 @@ object ZoneTransferDetector {
                 .firstOrNull { (abilityId, rootId, stackId) ->
                     intentAbilityIds.any { it == abilityId || it == rootId || it == stackId }
                 }?.first
+        // A resolving ability with no lifecycle event in this frame is still on the stack in the
+        // viewer's previous frame: name that instance, not the source card.
+        // protocol: Discover.reveal-affector
+        val onStackAbilityIid =
+            if (stackAbilityForgeId == null) {
+                context.previousZones.entries
+                    .firstOrNull { (iid, zone) ->
+                        zone == ZoneIds.STACK &&
+                            context.keyLookup(InstanceId(iid)).let { key ->
+                                key is StackAbilityKey.FromAbility && key.forgeAbilityId in intentAbilityIds
+                            }
+                    }?.key
+            } else {
+                null
+            }
+        if (onStackAbilityIid != null) return onStackAbilityIid
         val sourceIdentity =
             if (stackAbilityForgeId != null) {
                 StackAbilityKey.FromAbility(stackAbilityForgeId)
@@ -1130,6 +1147,7 @@ object ZoneTransferDetector {
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
         grpIdResolver: (ForgeCardId) -> GrpId,
         pendingSpellResolutionLookup: (ForgeCardId) -> GameEvent.SpellResolved?,
+        context: ZoneTransferContext,
     ) {
         val patchedZones = projection.zones
         val currentZoneById =
@@ -1217,11 +1235,14 @@ object ZoneTransferDetector {
             val newId = handoff.realloc.new.value
 
             projection.apply(handoff)
+            // protocol: Discover.residue
+            val affectorId = ledgerIntent?.takeIf { it.sourceCardId != null }?.let { moveAffectorId(it, events, context) } ?: 0
             transfers.add(
                 AppliedTransfer(
                     origId = origId,
                     moveOrder = ledgerIntent?.move?.order,
                     newId = newId,
+                    affectorId = affectorId,
                     category = category,
                     srcZoneId = prevZone,
                     destZoneId = destZone,

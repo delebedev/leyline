@@ -1,0 +1,43 @@
+# protocol: Discover.reveal-affector, Discover.resolution-start, ObjectIdChanged.precedes-transfer
+name: Triggered Discover names its ability on the reveal
+scenario: {suite: mechanics-protocol, id: discover-geological-appraiser}
+frames:
+  - id: trigger
+    events:
+      - id: appraiser
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, 'raw.subtypes[0]': Human}}
+        fields: {raw.zoneId: 28, raw.controllerSeatId: 1}
+      - id: ability
+        type: Ability
+        lane: object
+        op: create
+        where: {equals: {raw.parentId: appraiser.affectorId}}
+        equals: {raw.parentId: appraiser.affectorId, raw.objectSourceGrpId: appraiser.raw.grpId}
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        where: {equals: {affectorId: appraiser.affectorId}}
+        keys: [source_zone]
+        fields: {details.source_zone: [28]}
+        equals: {affectorId: appraiser.affectorId, 'affectedIds[0]': ability.affectorId}
+  - id: reveal
+    events:
+      - id: started
+        type: ResolutionStart
+        lane: transient
+        where: {equals: {affectorId: "created.affectedIds[0]"}}
+        keys: [grpid]
+        equals: {affectorId: "created.affectedIds[0]", 'details.grpid[0]': ability.raw.grpId}
+      - id: revealed-reallocated
+        type: ObjectIdChanged
+        lane: transient
+        keys: [orig_id, new_id]
+        equals: {affectorId: "created.affectedIds[0]"}
+      - id: revealed
+        type: ZoneTransfer
+        lane: transient
+        keys: [zone_src, zone_dest, category]
+        fields: {details.category: [Exile], details.zone_src: [32], details.zone_dest: [29]}
+        equals: {affectedIds: revealed-reallocated.details.new_id, affectorId: "created.affectedIds[0]"}
