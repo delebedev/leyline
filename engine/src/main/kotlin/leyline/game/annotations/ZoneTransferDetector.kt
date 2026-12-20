@@ -499,6 +499,7 @@ object ZoneTransferDetector {
                 context.stackAbilityLookup,
                 paradigmSourceIidLookup,
                 context.sourceZoneLookup,
+                transfers,
             )
         val (disappearances, disappearedRetiredIds) =
             detectStackAbilityDisappearances(
@@ -1369,6 +1370,7 @@ object ZoneTransferDetector {
         stackAbilityLookup: (StackAbilityKey) -> StackAbilitySourceFacts?,
         paradigmSourceIidLookup: (ForgeCardId) -> Int?,
         sourceZoneLookup: (ForgeCardId) -> Int?,
+        transfers: List<AppliedTransfer>,
     ): List<StackAbilityAppearance> {
         val appearances = mutableListOf<StackAbilityAppearance>()
         val holders = patchedObjects.filter { it.type == GameObjectType.TriggerHolder }.associateBy { it.instanceId }
@@ -1420,7 +1422,8 @@ object ZoneTransferDetector {
                                 it.zoneId == ZoneIds.BATTLEFIELD &&
                                 previousZones[sourceCardIid] == ZoneIds.STACK
                         }?.zoneId
-                    ?: if (sourceCardIid > 0) previousZones[sourceCardIid] ?: 0 else 0
+                    ?: previousZones[sourceCardIid]
+                    ?: firstSeenSourceZone(sourceCardIid, patchedObjects, transfers)
             val activationZone =
                 if (isActivated) matchingCast?.activationZoneId ?: sourceZoneId else 0
             val triggeringObjectIid =
@@ -1454,6 +1457,23 @@ object ZoneTransferDetector {
             )
         }
         return appearances
+    }
+
+    /**
+     * Zone of a trigger source first seen in this frame. A source that left the battlefield here
+     * triggered there; any other, such as a card returned under a new instance ID whose enters
+     * trigger is already pending, triggered where it is now. A source outside the frame takes the
+     * battlefield default that [leyline.game.state.MechanicSourceFacts.sourceZone] uses when the
+     * trigger's cast drains (protocol: TriggeringObject.source-zone).
+     */
+    private fun firstSeenSourceZone(
+        sourceCardIid: Int,
+        patchedObjects: List<GameObjectInfo>,
+        transfers: List<AppliedTransfer>,
+    ): Int {
+        val leftBattlefield = transfers.any { it.newId == sourceCardIid && logicalZone(it.srcZoneId) == ZoneIds.BATTLEFIELD }
+        if (leftBattlefield) return ZoneIds.BATTLEFIELD
+        return patchedObjects.firstOrNull { it.instanceId == sourceCardIid }?.zoneId ?: ZoneIds.BATTLEFIELD
     }
 
     private fun triggeringObjectZoneId(

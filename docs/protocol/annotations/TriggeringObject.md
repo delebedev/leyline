@@ -80,7 +80,7 @@ for triggered abilities that carry one.
   `AbilityInstanceCreated` naming its `affectorId`.
 - <a id="TriggeringObject.source-zone"></a>**TriggeringObject.source-zone.**
   When `source_zone` is present, its value `MUST` be a zone ID from the zone
-  layout.
+  layout. `0` names no zone and is never sent.
 
 ## Open points
 
