@@ -24,6 +24,7 @@ import leyline.game.state.PromptProjectionFacts
 import leyline.testkit.BoardTest
 import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.CardType
 
 class AbilityWordScannerTest :
     BoardTest({
@@ -143,6 +144,46 @@ class AbilityWordScannerTest :
                 listOf("Delirium", "Metalcraft").map { rows.getValue(it).single().hasAbilityGrpId() } shouldBe listOf(false, false)
                 rows.getValue("LifeGainedThisTurn").single().affectorId shouldBe apprentice
                 rows.getValue("LifeGainedThisTurn").single().hasAbilityGrpId() shouldBe true
+            }
+        }
+
+        test("Delirium row lists the graveyard's card types once each, and none at zero") {
+            // protocol: AbilityWordActive.delirium-types
+            fun deliriumRow(graveyard: List<String>): AnnotationInfo {
+                val (b, game, _) =
+                    startWithBoard { _, human, _ ->
+                        addCard("Inquisitor's Ox", human, ZoneType.Battlefield)
+                        graveyard.forEach { addCard(it, human, ZoneType.Graveyard) }
+                    }
+                val human = game.humanPlayer
+                val entries =
+                    AbilityWordScanner.scan(
+                        battlefieldCards = human.getZone(ZoneType.Battlefield).cards.toList(),
+                        instanceIdResolver = { fid -> b.getOrAllocInstanceId(fid) },
+                        registryResolver = { null },
+                    )
+                return PersistentAbilityWordFeedBuilder
+                    .build(
+                        events = emptyList(),
+                        snap = GsmSnapshot.forTest(abilityWordEntries = entries),
+                        prev = null,
+                        frameIds = FrameIdResolver(ProjectionState.initial().editor().identities),
+                        promptFacts = PromptProjectionFacts(),
+                        facts = PersistentFeedFacts(),
+                        references = ProjectionCardReferences(InMemoryCardRepository()),
+                    ).single { row -> row.detailsList.any { it.key == DetailKeys.ABILITY_WORD_NAME && it.getValueString(0) == "Delirium" } }
+            }
+
+            fun AnnotationInfo.ints(key: String) = detailsList.firstOrNull { it.key == key }?.valueInt32List
+
+            val counted = deliriumRow(listOf("Plains", "Grizzly Bears", "Forest", "Shock"))
+            val empty = deliriumRow(emptyList())
+            assertSoftly {
+                counted.ints(DetailKeys.VALUE) shouldBe listOf(3)
+                counted.ints(DetailKeys.TYPES).shouldNotBeNull() shouldContainExactlyInAnyOrder
+                    listOf(CardType.Land_a80b, CardType.Creature, CardType.Instant).map { it.number }
+                empty.ints(DetailKeys.VALUE) shouldBe listOf(0)
+                empty.ints(DetailKeys.TYPES) shouldBe null
             }
         }
 

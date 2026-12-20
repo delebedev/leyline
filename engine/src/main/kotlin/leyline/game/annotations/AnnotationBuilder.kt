@@ -887,6 +887,7 @@ object AnnotationBuilder {
         heldDesignation: SeatDesignation? = null,
         affectorId: InstanceId = instanceId,
         affectedIds: List<InstanceId> = listOf(instanceId),
+        types: List<Int>? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
@@ -899,6 +900,7 @@ object AnnotationBuilder {
                 if (threshold != null) addDetails(int32Detail(DetailKeys.THRESHOLD, threshold))
                 if (abilityGrpId != null) addDetails(int32Detail(DetailKeys.ABILITY_GRP_ID_UPPER, abilityGrpId.value))
                 if (colors != null) addDetails(int32ListDetail(DetailKeys.COLORS, colors))
+                if (types != null) addDetails(int32ListDetail(DetailKeys.TYPES, types))
                 if (heldDesignation != null) addDetails(int32Detail(heldDesignation.countDetail, 1))
             }.build()
 

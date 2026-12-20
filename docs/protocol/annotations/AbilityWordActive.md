@@ -40,6 +40,7 @@ Persistent for tracked conditions; transient for a few one-time markers.
 | `value` | The current count. |
 | `threshold` | The count at which the condition is met. Present only with `value`. |
 | `AbilityGrpId` | The ability definition that checks the condition, not an instance. |
+| `types` | `Delirium` only: the card types found among cards in the controller's graveyard, as `CardType` values. Absent while `value` is `0`. |
 | other keys | Inputs whose meaning depends on the name. |
 
 ## Identity model
@@ -92,7 +93,17 @@ evaluates the condition itself. [Qualification](Qualification.md) and
   *(provisional)* Rows named `Raid`, `Morbid`, `Infusion`, `Delirium` or
   `Metalcraft` `MUST NOT` carry `AbilityGrpId`.
 
+- <a id="AbilityWordActive.delirium-types"></a>**AbilityWordActive.delirium-types.**
+  A `Delirium` row whose `value` is nonzero `MUST` carry `types`, listing
+  each card type found among cards in the controller's graveyard exactly
+  once, so that its length equals `value`. A row whose `value` is `0`
+  `MUST NOT` carry `types`.
+
 ## Open points
+
+- In what order does `types` list the card types? Types seen so far follow
+  the order they reached the graveyard; the order within one card with
+  several types is unknown.
 
 - What selects the transient rail for a name?
 - Why are `CollectEvidenceCount` rows reissued under new IDs?

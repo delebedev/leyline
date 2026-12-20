@@ -31,6 +31,7 @@ internal object PersistentAbilityWordFeedBuilder {
                     threshold = entry.threshold,
                     abilityGrpId = entry.abilityGrpId?.let(::GrpId),
                     colors = entry.colors,
+                    types = entry.types,
                     heldDesignation = entry.heldDesignation,
                     affectorId = InstanceId(entry.affectorId ?: instanceId),
                     affectedIds =
