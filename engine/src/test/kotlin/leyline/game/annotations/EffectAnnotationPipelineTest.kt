@@ -83,6 +83,8 @@ class EffectAnnotationPipelineTest :
                 row(MechanicAnnotations.FrameResolution(GrpId(4242))).detailInt("sourceAbilityGRPID") shouldBe 4242
                 row(MechanicAnnotations.FrameResolution(null)).hasDetail("sourceAbilityGRPID") shouldBe false
                 row(null).detailInt("sourceAbilityGRPID") shouldBe 137
+                // A perpetual boost re-applied on a permanent that entered this frame keeps its own source.
+                row(MechanicAnnotations.FrameResolution(GrpId(4242), setOf(100))).detailInt("sourceAbilityGRPID") shouldBe 137
             }
         }
 

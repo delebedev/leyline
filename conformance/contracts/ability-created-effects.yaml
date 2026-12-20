@@ -4,8 +4,8 @@ scenario: {suite: mechanics-protocol, id: ability-created-effects}
 frames:
   - id: activated-pump
     events:
-      - id: pump-start
-        type: ResolutionStart
+      - id: pump-done
+        type: ResolutionComplete
         lane: transient
         keys: [grpid]
       - id: pump-row
@@ -13,11 +13,11 @@ frames:
         lane: persistent
         op: create
         keys: [effect_id, sourceAbilityGRPID]
-        equals: {"details.sourceAbilityGRPID[0]": "pump-start.details.grpid[0]"}
+        equals: {"details.sourceAbilityGRPID[0]": "pump-done.details.grpid[0]"}
   - id: activated-grant
     events:
-      - id: grant-start
-        type: ResolutionStart
+      - id: grant-done
+        type: ResolutionComplete
         lane: transient
         keys: [grpid]
       - id: grant-row
@@ -25,11 +25,11 @@ frames:
         lane: persistent
         op: create
         keys: [effect_id, grpid, UniqueAbilityId, originalAbilityObjectZcid, sourceAbilityGRPID]
-        equals: {"details.sourceAbilityGRPID[0]": "grant-start.details.grpid[0]"}
+        equals: {"details.sourceAbilityGRPID[0]": "grant-done.details.grpid[0]"}
   - id: triggered-pump
     events:
-      - id: landfall-start
-        type: ResolutionStart
+      - id: landfall-done
+        type: ResolutionComplete
         lane: transient
         keys: [grpid]
       - id: landfall-row
@@ -37,11 +37,11 @@ frames:
         lane: persistent
         op: create
         keys: [effect_id, sourceAbilityGRPID]
-        equals: {"details.sourceAbilityGRPID[0]": "landfall-start.details.grpid[0]"}
+        equals: {"details.sourceAbilityGRPID[0]": "landfall-done.details.grpid[0]"}
   - id: prowess-pump
     events:
-      - id: prowess-start
-        type: ResolutionStart
+      - id: prowess-done
+        type: ResolutionComplete
         lane: transient
         keys: [grpid]
       - id: prowess-row
@@ -49,11 +49,11 @@ frames:
         lane: persistent
         op: create
         keys: [effect_id, sourceAbilityGRPID]
-        equals: {"details.sourceAbilityGRPID[0]": "prowess-start.details.grpid[0]"}
+        equals: {"details.sourceAbilityGRPID[0]": "prowess-done.details.grpid[0]"}
   - id: spell-pump
     events:
-      - id: spell-start
-        type: ResolutionStart
+      - id: spell-done
+        type: ResolutionComplete
         lane: transient
         keys: [grpid]
       - id: spell-row

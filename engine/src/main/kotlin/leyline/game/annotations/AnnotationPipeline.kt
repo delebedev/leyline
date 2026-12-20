@@ -824,30 +824,33 @@ object AnnotationPipeline {
         }
     }
 
-    /** RemoveAbility rows; a static names its host, a resolving ability names its source card and ability. */
-
     /** The frame's last resolution; an ability gives its grpId, a spell none, and an ability of unknown grpId no resolution. */
-    private fun frameResolution(events: List<GameEvent>): MechanicAnnotations.FrameResolution? {
+    private fun frameResolution(
+        events: List<GameEvent>,
+        transferResult: TransferResult,
+    ): MechanicAnnotations.FrameResolution? {
         val resolved = events.filterIsInstance<GameEvent.SpellResolved>().lastOrNull() ?: return null
+        val entered =
+            transferResult.transfers.filter { it.destZoneId == ZoneIds.BATTLEFIELD }.mapTo(mutableSetOf()) { it.newId }
         return when {
-            !resolved.isTrigger && !resolved.isAbility -> MechanicAnnotations.FrameResolution(null)
-            resolved.abilityGrpId != 0 -> MechanicAnnotations.FrameResolution(GrpId(resolved.abilityGrpId))
+            !resolved.isTrigger && !resolved.isAbility -> MechanicAnnotations.FrameResolution(null, entered)
+            resolved.abilityGrpId != 0 -> MechanicAnnotations.FrameResolution(GrpId(resolved.abilityGrpId), entered)
             else -> null
         }
     }
+
+    /** RemoveAbility rows; a static names its host, a resolving ability names its source card and ability. */
 
     private fun abilityRemovalAnnotations(
         removalDiff: EffectTracker.RemovalDiffResult,
         events: List<GameEvent>,
         frameIds: FrameIdResolver,
+        resolution: MechanicAnnotations.FrameResolution?,
     ): Pair<List<AnnotationInfo>, List<AnnotationInfo>> {
         val lastResolved = events.filterIsInstance<GameEvent.SpellResolved>().lastOrNull()
         return MechanicAnnotations.abilityRemovalAnnotations(removalDiff) { removal ->
             removal.sourceForgeCardId?.let { frameIds.cardIid(it) to null }
-                ?: (
-                    lastResolved?.let { frameIds.cardIid(it.cardId) } to
-                        lastResolved?.abilityGrpId?.takeIf { it != 0 }?.let(::GrpId)
-                )
+                ?: (lastResolved?.let { frameIds.cardIid(it.cardId) } to resolution?.abilityGrpId)
         }
     }
 
@@ -877,6 +880,7 @@ object AnnotationPipeline {
         val events = ctx.events
         val snap = ctx.snap
         val frameIds = ctx.frameIds
+        val resolution = frameResolution(events, transferResult)
         // A payment bracket claims only the tap of the source that paid a tap cost.
         val castSpellManaTapForgeIds =
             events
@@ -1042,7 +1046,7 @@ object AnnotationPipeline {
                         }
                 },
                 uniqueAbilityIdAllocator = { ctx.effects.effects.nextEffectId() },
-                resolution = frameResolution(events),
+                resolution = resolution,
                 keywordExtraAbilityGrpIds = { instanceId, keyword ->
                     if (keyword == "Menace" && instanceId.value in suspectedIids) {
                         listOf(AnnotationConstants.SUSPECTED_CANT_BLOCK_GRP_ID)
@@ -1052,7 +1056,7 @@ object AnnotationPipeline {
                 },
             )
         annotations.addAll(effectTransient)
-        val (removalTransient, removalPersistent) = abilityRemovalAnnotations(removalDiff, events, frameIds)
+        val (removalTransient, removalPersistent) = abilityRemovalAnnotations(removalDiff, events, frameIds, resolution)
         annotations.addAll(removalTransient)
 
         // TargetSpec pAnn for each targeted spell/ability on the stack

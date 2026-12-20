@@ -49,12 +49,13 @@ owns its details.
 `effect_id` is an effect identity, not an instance ID; a
 [LayeredEffectCreated](LayeredEffectCreated.md) introduces it.
 `sourceAbilityGRPID` is an ability definition from the card database, the same
-value as the `grpid` that `ResolutionStart` and `ResolutionComplete` carry for
-the resolving ability. It is not the instance ID of the ability on the stack.
+value as the `grpid` that `ResolutionComplete` carries for the resolving
+ability. Some triggers, such as prowess, resolve with no `ResolutionStart`, so
+`ResolutionComplete` is the anchor. It is not the instance ID of the ability on the stack.
 
 ## Lifecycle
 
-1. An ability resolves: `ResolutionStart` names it and its `grpid`.
+1. An ability resolves; its `ResolutionComplete` names its `grpid`.
 2. The effect starts: a transient `LayeredEffectCreated` introduces its
    identity, and the persistent row appears with that `effect_id` and, for a
    resolving ability, its `sourceAbilityGRPID`.
@@ -74,7 +75,7 @@ moment an effect starts. A `Counter` row also carries `ModifiedPower` and
   When a resolving triggered or activated ability creates a continuous effect,
   the persistent `LayeredEffect` row that first carries its `effect_id` `MUST`
   carry `sourceAbilityGRPID` equal to the `grpid` on that ability's
-  `ResolutionStart`. A row for an effect created by a resolving spell `MUST
+  `ResolutionComplete`. A row for an effect created by a resolving spell `MUST
   NOT` carry `sourceAbilityGRPID`.
 
 ## Open points

@@ -447,10 +447,20 @@ object MechanicAnnotations {
         )
     }
 
-    /** The frame's last resolution: a triggered or activated ability's grpId, or null for a spell. */
+    /**
+     * The frame's last resolution: a triggered or activated ability's grpId, or null for a spell.
+     * Effects on permanents that entered the battlefield in the frame are not attributed to it:
+     * Forge re-applies perpetual boosts and keywords there with static id 0.
+     */
     data class FrameResolution(
         val abilityGrpId: GrpId?,
-    )
+        val enteredInstanceIds: Set<Int> = emptySet(),
+    ) {
+        fun created(
+            cardInstanceId: Int,
+            staticId: Long,
+        ): Boolean = staticId == 0L && cardInstanceId !in enteredInstanceIds
+    }
 
     /**
      * Stage 5: Build LayeredEffect lifecycle annotations from [EffectTracker.DiffResult].
@@ -509,7 +519,7 @@ object MechanicAnnotations {
             keywordAffectorInstanceId,
             uniqueAbilityIdAllocator,
             keywordExtraAbilityGrpIds,
-            resolution?.abilityGrpId,
+            resolution,
         )
         addGrantedAbilityEffectAnnotations(transient, persistent, grantedAbilityDiff, grantedAbilitySourceInstanceId)
 
@@ -586,7 +596,7 @@ object MechanicAnnotations {
             val sourceAbilityGrpId =
                 when {
                     effect.sourceForgeCardId != null -> null
-                    effect.fingerprint.staticId == 0L && resolution != null -> resolution.abilityGrpId
+                    resolution?.created(effect.cardInstanceId, effect.fingerprint.staticId) == true -> resolution.abilityGrpId
                     else -> effect.sourceAbilityGrpId?.let(::GrpId)
                 }
             val cardIid = InstanceId(effect.cardInstanceId)
@@ -638,7 +648,7 @@ object MechanicAnnotations {
         keywordAffectorInstanceId: ((ForgeCardId) -> InstanceId)?,
         uniqueAbilityIdAllocator: (() -> Int)?,
         keywordExtraAbilityGrpIds: ((InstanceId, String) -> List<GrpId>)?,
-        resolvingAbilityGrpId: GrpId?,
+        resolution: FrameResolution?,
     ) {
         if (keywordDiff.created.isNotEmpty() && uniqueAbilityIdAllocator != null) {
             val groups =
@@ -659,7 +669,9 @@ object MechanicAnnotations {
                     uniqueAbilityIdAllocator,
                     keywordExtraAbilityGrpIds,
                     // protocol: LayeredEffect.resolving-ability-source
-                    resolvingAbilityGrpId.takeIf { effects.first().fingerprint.staticId == 0L },
+                    resolution?.abilityGrpId?.takeIf {
+                        effects.all { resolution.created(it.cardInstanceId, it.fingerprint.staticId) }
+                    },
                 )
             }
         }
