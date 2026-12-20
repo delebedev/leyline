@@ -112,6 +112,8 @@ object AcceptanceSuiteLoader {
             "name_card" -> NameCardStep(value.asString("$context.name_card"))
             "static_choice" -> parseStaticChoice(value, "$context.static_choice")
             "optional_action" -> parseOptionalAction(value, "$context.optional_action")
+            "assign_damage" ->
+                AssignDamageStep(value.asMap("$context.assign_damage").requiredBoolean("as_though_unblocked", "$context.assign_damage"))
             "cancel_action" -> CancelActionStep
             "target" -> TargetStep(parseTarget(value, "$context.target"))
             "targets" ->

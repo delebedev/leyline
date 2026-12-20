@@ -109,6 +109,13 @@ data class OptionalActionStep(
     override val label: String = if (accept) "optional_action accept" else "optional_action decline"
 }
 
+/** Answer the open damage request: all of it on the attacked player or permanent, or the proposed division. */
+data class AssignDamageStep(
+    val asThoughUnblocked: Boolean,
+) : AcceptanceStep {
+    override val label: String = "assign_damage as_though_unblocked=$asThoughUnblocked"
+}
+
 /** Keep every card a scry or surveil shows on top of the library. */
 data object GroupKeepStep : AcceptanceStep {
     override val label: String = "group_keep"

@@ -4,11 +4,15 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.copilot.DefaultDecisions
+import leyline.copilot.SimDecision
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
-import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.DamageAssigner
+
+private const val AI_SEAT = 2
 
 private const val PUZZLE = "data/puzzles/assign-damage-as-unblocked.pzl"
 
@@ -35,73 +39,87 @@ private val ORGG_BLOCK = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "B
 
 /**
  * "You may have it assign its combat damage as though it weren't blocked" asks the attacking
- * player once the attacker is blocked, before any division among its blockers. Yes deals all of
- * the damage to the defending player; no, or an automated answer, divides it among the blockers.
+ * player once the attacker is blocked, as its damage request: all of the damage on the defending
+ * player accepts; a division among the blockers, or an automated answer, declines and is the
+ * division Forge asks for next, so no second request follows.
  */
 class AssignDamageAsUnblockedTest :
     SessionTest({
 
-        /** Attacks with Thorn Elemental and returns the optional request Forge asks once it is blocked. */
-        fun MatchFlowHarness.attackUntilAsked(): GREToClientMessage {
-            val thorn = human.battlefield.iid("Thorn Elemental")
+        /** Attacks with [attackers] and returns [asked]'s damage request, which offers to ignore its blockers. */
+        fun MatchFlowHarness.attackUntilAsked(
+            attackers: List<Int>,
+            asked: Int,
+        ): DamageAssigner {
             passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
-            holdNextOptionalAction()
-            declareAttackers(listOf(thorn))
-            passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
-            val request = allMessages.last { it.hasOptionalActionMessage() }
-            assertSoftly {
-                request.optionalActionMessage.sourceId shouldBe thorn
-                request.prompt.promptId shouldBe PromptIds.OPTIONAL_ACTION
-                allMessages.none { it.hasAssignDamageReq() }.shouldBeTrue()
-            }
-            return request
-        }
-
-        /** Answers the division Leyline proposes, lethal damage to each blocker in order, and finishes combat. */
-        fun MatchFlowHarness.acceptProposedDivision() {
-            passUntil(maxPasses = 4) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
+            declareAttackers(attackers)
+            passUntil(maxPasses = 6) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
             val assigner =
                 allMessages
                     .last { it.hasAssignDamageReq() }
                     .assignDamageReq.damageAssignersList
                     .single()
-            assigner.totalDamage shouldBe 7
-            assignDamage(listOf(assigner.instanceId to assigner.assignmentsList.map { it.instanceId to it.assignedDamage }))
+            // protocol: AssignDamageReq.ignore-blockers
+            val defenderSlot = assigner.assignmentsList.last()
+            assertSoftly {
+                assigner.instanceId shouldBe asked
+                assigner.canIgnoreBlockers.shouldBeTrue()
+                assigner.decisionPrompt.promptId shouldBe PromptIds.ASSIGN_DAMAGE_IGNORE_BLOCKERS
+                assigner.decisionPrompt.parametersList
+                    .single()
+                    .numberValue shouldBe asked
+                defenderSlot.instanceId shouldBe AI_SEAT
+                defenderSlot.maxDamage shouldBe assigner.totalDamage
+                defenderSlot.assignedDamage shouldBe 0
+                allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
+            }
+            return assigner
+        }
+
+        /** Answers [assigner]: all of its damage to the defending player, or the division Leyline proposes. */
+        fun MatchFlowHarness.answer(
+            assigner: DamageAssigner,
+            ignoreBlockers: Boolean,
+        ) {
+            val last = assigner.assignmentsCount - 1
+            assignDamage(
+                listOf(
+                    assigner.instanceId to
+                        assigner.assignmentsList.mapIndexed { index, slot ->
+                            slot.instanceId to
+                                when {
+                                    !ignoreBlockers -> slot.assignedDamage
+                                    index == last -> assigner.totalDamage
+                                    else -> 0
+                                }
+                        },
+                ),
+            )
             passThroughCombat()
         }
 
-        session("yes deals the blocked attacker's damage to the defending player", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
-            attackUntilAsked()
-            respondToOptionalAction(accept = true)
-            passThroughCombat()
+        session("all of the damage on the defending player assigns it as though unblocked", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
+            val thorn = human.battlefield.iid("Thorn Elemental")
+            answer(attackUntilAsked(listOf(thorn), thorn), ignoreBlockers = true)
             assertSoftly {
                 ai.life shouldBe 13
                 ai.battlefield.card("Grizzly Bears").damage shouldBe 0
                 ai.battlefield.card("Runeclaw Bear").damage shouldBe 0
-                allMessages.none { it.hasAssignDamageReq() }.shouldBeTrue()
+                allMessages.count { it.hasAssignDamageReq() } shouldBe 1
             }
         }
 
-        session("no divides the damage among the blockers", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
-            attackUntilAsked()
-            respondToOptionalAction(accept = false)
-            acceptProposedDivision()
+        session("a division among the blockers declines and is the division, asked once", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
+            val thorn = human.battlefield.iid("Thorn Elemental")
+            val assigner = attackUntilAsked(listOf(thorn), thorn)
+            assigner.totalDamage shouldBe 7
+            answer(assigner, ignoreBlockers = false)
             assertSoftly {
+                allMessages.count { it.hasAssignDamageReq() } shouldBe 1
                 ai.life shouldBe 20
                 ai.graveyard.card("Grizzly Bears").shouldNotBeNull()
                 ai.graveyard.card("Runeclaw Bear").shouldNotBeNull()
             }
-        }
-
-        /** Attacks with Butcher Orgg and Siege Behemoth and returns the Orgg once its blocker makes Forge ask. */
-        fun MatchFlowHarness.attackWithOrggUntilAsked(): Int {
-            val orgg = human.battlefield.iid("Butcher Orgg")
-            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
-            holdNextOptionalAction()
-            declareAttackers(listOf(orgg, human.battlefield.iid("Siege Behemoth")))
-            passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
-            allMessages.last { it.hasOptionalActionMessage() }.optionalActionMessage.sourceId shouldBe orgg
-            return orgg
         }
 
         session(
@@ -109,9 +127,8 @@ class AssignDamageAsUnblockedTest :
             puzzle = ORGG_PUZZLE,
             aiScript = ORGG_BLOCK,
         ) {
-            attackWithOrggUntilAsked()
-            respondToOptionalAction(accept = true)
-            passThroughCombat()
+            val orgg = human.battlefield.iid("Butcher Orgg")
+            answer(attackUntilAsked(listOf(orgg, human.battlefield.iid("Siege Behemoth")), orgg), ignoreBlockers = true)
             assertSoftly {
                 ai.life shouldBe 7
                 ai.battlefield.card("Grizzly Bears").damage shouldBe 0
@@ -119,29 +136,46 @@ class AssignDamageAsUnblockedTest :
         }
 
         session(
-            "declining as though unblocked declines the divide question without asking",
+            "declining as though unblocked with a lone blocker deals it all and declines the divide question without asking",
             puzzle = ORGG_PUZZLE,
             aiScript = ORGG_BLOCK,
         ) {
-            attackWithOrggUntilAsked()
-            respondToOptionalAction(accept = false)
-            passThroughCombat()
+            val orgg = human.battlefield.iid("Butcher Orgg")
+            answer(attackUntilAsked(listOf(orgg, human.battlefield.iid("Siege Behemoth")), orgg), ignoreBlockers = false)
             assertSoftly {
-                allMessages.count { it.hasOptionalActionMessage() } shouldBe 1
+                allMessages.count { it.hasAssignDamageReq() } shouldBe 1
+                allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
                 ai.life shouldBe 13
                 ai.graveyard.card("Grizzly Bears").shouldNotBeNull()
             }
         }
 
-        session("an automated answer declines", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
+        session("the automated answer declines", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
             val thorn = human.battlefield.iid("Thorn Elemental")
-            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
-            declareAttackers(listOf(thorn))
-            acceptProposedDivision()
+            val request = attackUntilAsked(listOf(thorn), thorn)
+            val automated = DefaultDecisions.assignDamage(allMessages.last { it.hasAssignDamageReq() }) as SimDecision.AssignDamage
+            assignDamage(
+                automated.assigners.map { assigner ->
+                    assigner.instanceId to assigner.assignments.map { it.instanceId to it.assignedDamage }
+                },
+            )
+            passThroughCombat()
             assertSoftly {
-                allMessages.single { it.hasOptionalActionMessage() }.optionalActionMessage.sourceId shouldBe thorn
+                request.assignmentsList.last().assignedDamage shouldBe 0
                 ai.life shouldBe 20
                 ai.graveyard.card("Grizzly Bears").shouldNotBeNull()
+                ai.graveyard.card("Runeclaw Bear").shouldNotBeNull()
             }
+        }
+
+        session("a split between the blockers and the defending player is refused", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
+            val thorn = human.battlefield.iid("Thorn Elemental")
+            val assigner = attackUntilAsked(listOf(thorn), thorn)
+            val (bears, runeclaw, player) = assigner.assignmentsList.map { it.instanceId }
+            val before = allMessages.count { it.hasAssignDamageReq() }
+            assignDamage(listOf(thorn to listOf(bears to 2, runeclaw to 2, player to 3)))
+            allMessages.count { it.hasAssignDamageReq() } shouldBe before + 1
+            answer(assigner, ignoreBlockers = false)
+            ai.life shouldBe 20
         }
     })

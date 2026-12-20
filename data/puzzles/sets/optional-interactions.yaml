@@ -59,8 +59,7 @@ scenarios:
     steps:
       - pass_until: { prompt: DeclareAttackersReq, max_passes: 5 }
       - attack_all: {}
-      - pass_until: { prompt: OptionalActionMessage, max_passes: 8 }
-      - optional_action: { accept: true }
+      - assign_damage: { as_though_unblocked: true }
       - pass_until: { phase: Main2, max_passes: 12 }
       - expect:
           all:
@@ -74,8 +73,7 @@ scenarios:
     steps:
       - pass_until: { prompt: DeclareAttackersReq, max_passes: 5 }
       - attack_all: {}
-      - pass_until: { prompt: OptionalActionMessage, max_passes: 8 }
-      - optional_action: { accept: false }
+      - assign_damage: { as_though_unblocked: false }
       - pass_until: { phase: Main2, max_passes: 12 }
       - expect:
           all:

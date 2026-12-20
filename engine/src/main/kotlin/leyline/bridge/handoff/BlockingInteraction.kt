@@ -16,7 +16,7 @@ sealed interface BlockingInteraction {
      *   owns the optional effect. When set, the request names that ability and the prompt's
      *   first card parameter names [sourceId].
      * @property declinedByDefault an automated answer declines the request, keeping the outcome the game had
-     *   before it asked: using an ability from the opening hand, or assigning combat damage as though unblocked.
+     *   before it asked: using an ability from the opening hand.
      */
     data class Optional(
         val sourceId: ForgeCardId?,
@@ -50,6 +50,12 @@ sealed interface BlockingInteraction {
         val instruction: String? = null,
     ) : BlockingInteraction
 
+    /**
+     * @property canIgnoreBlockers the attacker may assign all of its damage as though it weren't
+     *   blocked: the request carries a slot for the attacked player or [defenderCardId], and an
+     *   answer that puts all of the damage there accepts.
+     * @property defenderCardId the attacked permanent; null when the attacker attacks a player.
+     */
     @ConsistentCopyVisibility
     data class Damage private constructor(
         val attackerId: ForgeCardId,
@@ -58,6 +64,8 @@ sealed interface BlockingInteraction {
         val hasDeathtouch: Boolean,
         val hasTrample: Boolean,
         val hasDefender: Boolean,
+        val canIgnoreBlockers: Boolean,
+        val defenderCardId: ForgeCardId?,
     ) : BlockingInteraction {
         companion object {
             fun of(
@@ -67,6 +75,8 @@ sealed interface BlockingInteraction {
                 hasDeathtouch: Boolean,
                 hasTrample: Boolean,
                 hasDefender: Boolean,
+                canIgnoreBlockers: Boolean = false,
+                defenderCardId: ForgeCardId? = null,
             ): Damage =
                 Damage(
                     attackerId,
@@ -75,6 +85,8 @@ sealed interface BlockingInteraction {
                     hasDeathtouch,
                     hasTrample,
                     hasDefender,
+                    canIgnoreBlockers,
+                    defenderCardId,
                 )
         }
     }

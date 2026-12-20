@@ -1,14 +1,19 @@
 package leyline.bridge.coord
 
+import forge.game.card.Card
+import forge.game.card.CardCollection
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.DamageAssignmentCommand
+import leyline.bridge.handoff.DamageAssignmentGate
 import leyline.bridge.handoff.DamageAssignmentRow
+import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.testkit.BoardTest
+import leyline.testkit.TestActionWindowRuntime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -226,5 +231,29 @@ class MatchBlockingInteractionTimeoutTest :
             coordinator.beforeBlockingTimeoutClaim = null
 
             returned.get() shouldBe 2
+        }
+        test("an unanswered request to assign as though unblocked declines, and Forge divides the damage without asking again") {
+            val board = startPuzzleAtMain1(puzzle)
+            board.bridge.cutCoordinator.drain(SeatId(1))
+            val attacker =
+                board.human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .first()
+            val blockers = CardCollection(board.ai.getZone(ZoneType.Library).cards)
+            val gate =
+                DamageAssignmentGate(
+                    GameActionBridge(timeoutMs = 200, windowRuntime = TestActionWindowRuntime()),
+                    board.bridge.cutCoordinator,
+                    promptDeadlines = true,
+                )
+            val forgeDivision = mutableMapOf<Card?, Int>(blockers.first() to 2)
+
+            assertSoftly {
+                gate.awaitIgnoreBlockers(attacker, blockers, damageDealt = 2, defender = board.ai) shouldBe false
+                gate.takeDeclined(attacker, blockers) { forgeDivision } shouldBe forgeDivision
+                gate.takeDeclined(attacker, blockers) { error("taken once") } shouldBe null
+                board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
+            }
         }
     })
