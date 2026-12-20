@@ -4,9 +4,11 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.toWireId
+import leyline.game.codes.CounterTypes
 import leyline.game.event.GameEvent
 import leyline.game.event.combatDamageFact
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import kotlin.collections.iterator
 
@@ -31,6 +33,11 @@ data class CombatAnnotationResult(
     val damageStep: Step = Step.CombatDamage_a2cb,
     val damagedThisTurnPersistent: List<AnnotationInfo> = emptyList(),
     val clearDamagedThisTurn: Boolean = false,
+    /**
+     * Frame indexes of the loyalty or defense counter losses that damage caused (CR 120.3c, CR 120.3h).
+     * Their `CounterRemoved` rows are in [annotations], right after the damage, so the mechanic pass skips them.
+     */
+    val damageCounterLossEvents: Set<Int> = emptySet(),
 )
 
 /**
@@ -81,13 +88,26 @@ object CombatAnnotations {
         val victims = linkedSetOf<InstanceId>()
         var firstPlayerDamageAttacker: InstanceId? = null
         var playerDamageSeat: SeatId? = null
-        for (event in events) {
+        // Forge removes a planeswalker's loyalty or a battle's defense counters just before it reports the damage.
+        val pendingCounterLoss = mutableMapOf<ForgeCardId, IndexedValue<GameEvent.CountersChanged>>()
+        val counterLossEvents = mutableSetOf<Int>()
+        for ((index, event) in events.withIndex()) {
             when (event) {
+                is GameEvent.CountersChanged -> {
+                    if (event.newCount < event.oldCount && CounterTypes.counterTypeId(event.counterType) in DAMAGE_COUNTER_TYPES) {
+                        pendingCounterLoss[event.cardId] = IndexedValue(index, event)
+                    }
+                }
                 is GameEvent.DamageDealtToCard -> {
                     val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
                     val target = idResolver(event.targetCardId, event.precedingZoneMoves)
                     annotations.add(AnnotationBuilder.damageDealt(source, target.toWireId(), event.amount, event.sourceKind))
                     victims.add(target)
+                    pendingCounterLoss.remove(event.targetCardId)?.let { (index, loss) ->
+                        // Named before any move this damage causes, like the DamageDealt row.
+                        annotations.add(AnnotationBuilder.counterRemoved(target, loss.counterType, loss.oldCount - loss.newCount, source))
+                        counterLossEvents.add(index)
+                    }
                 }
                 is GameEvent.DamageDealtToPlayer -> {
                     val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
@@ -134,8 +154,11 @@ object CombatAnnotations {
             damageStep = events.combatDamageStep(),
             damagedThisTurnPersistent = damagedThisTurnPersistent,
             clearDamagedThisTurn = clearOnUpkeep,
+            damageCounterLossEvents = counterLossEvents,
         )
     }
+
+    private val DAMAGE_COUNTER_TYPES = setOf(CounterType.Loyalty_a40e.number, CounterType.Defense.number)
 
     private fun List<GameEvent>.combatDamageStep(): Step {
         var currentDamageStep = Step.CombatDamage_a2cb

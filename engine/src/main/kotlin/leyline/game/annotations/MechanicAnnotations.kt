@@ -94,6 +94,7 @@ object MechanicAnnotations {
         activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterAffectorResolver: (Int, GameEvent.CountersChanged) -> InstanceId? = { _, _ -> null },
+        damageCounterLossEvents: Set<Int> = emptySet(),
         playerCounterAffectorResolver: (Int, GameEvent.PlayerCountersChanged) -> InstanceId? = { _, _ -> null },
         tapAffectorResolver: (GameEvent.CardTapped) -> InstanceId? = { null },
         shuffleAffectorResolver: (Int, GameEvent.LibraryShuffled) -> InstanceId? = { _, _ -> null },
@@ -130,7 +131,7 @@ object MechanicAnnotations {
                                 affectorId = counterAffectorResolver(eventIndex, ev),
                             ),
                         )
-                    } else {
+                    } else if (eventIndex !in damageCounterLossEvents) {
                         annotations.add(AnnotationBuilder.counterRemoved(instanceId, ev.counterType, -delta))
                     }
                     // Persistent: Counter state annotation with current count

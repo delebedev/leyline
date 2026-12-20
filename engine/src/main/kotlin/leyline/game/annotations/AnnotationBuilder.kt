@@ -732,10 +732,12 @@ object AnnotationBuilder {
         instanceId: InstanceId,
         counterType: String,
         amount: Int,
+        affectorId: InstanceId? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
             .addType(AnnotationType.CounterRemoved)
+            .setOptionalAffector(affectorId)
             .addAffectedIds(instanceId.value)
             .addDetails(counterTypeDetail(counterType))
             .addDetails(int32Detail(DetailKeys.TRANSACTION_AMOUNT, amount))
