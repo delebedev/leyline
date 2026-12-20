@@ -1857,12 +1857,6 @@ Accepted, not decisions Leyline makes for the player:
     trigger the player is ordering is announced in Pending; its row first
     appears when the trigger reaches the stack.
   - Owner: `AnnotationPipeline`
-- **`diverges`** — [TriggeringObject.source-zone](annotations/TriggeringObject.md#TriggeringObject.source-zone)
-  - Contract: `source_zone` is a zone ID.
-  - Leyline: writes `0` when neither the triggering object's zone nor the
-    ability's source zone is known, as happens for some Leyline-defined
-    trigger abilities.
-  - Owner: `AnnotationPipeline`, `ZoneTransferDetector`
 - **`absent`** — [Variants](annotations/TriggeringObject.md#variants), source-and-event-objects and renamed-source branches
   - Contract: a row can name several objects of the trigger event, and can
     carry `NEW_OBJECT_ID` for a source that changed instance ID.
