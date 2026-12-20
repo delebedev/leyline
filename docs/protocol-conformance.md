@@ -43,7 +43,7 @@ Current contracts cover:
 | `graveyard/disturb-lunarch` | Graveyard cast, back-face resolution, and object identity across death and casting. |
 | `mechanics-warmup/omen-lifecycle` | Token creation, library destination after resolution, and object reallocation. |
 | `siege/zendikar-defeat-cast` | Battle identity, Defense counter type and detail types, exact add/remove deltas, persistent counts, and retirement of the replaced count row. |
-| `mechanics-protocol/ability-word-delirium-metalcraft` | One seat-named row per name for Delirium and Metalcraft, listing every source card, with no `AbilityGrpId`. |
+| `mechanics-protocol/ability-word-delirium-metalcraft` | One seat-named row per name for Delirium and Metalcraft, listing every source card, with no `AbilityGrpId`; Delirium lists the graveyard's card types (a land). |
 | `mechanics-protocol/sorin-look-top` | A top card looked at in the owner's own library reaches that owner as a private Library object before the optional reveal that names it. |
 | `mechanics-protocol/linked-exile-returns` | Separate-return and temporary exile markers, host and exiled object identities, and display persistence. |
 | `mechanics-protocol/delayed-exile-return` | Delayed return exile marker and display retirement when the permanent returns. |

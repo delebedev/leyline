@@ -109,7 +109,7 @@ object AbilityWordScanner {
                 ),
         )
 
-    /** Card types among the player's graveyard cards, once each, oldest card first. */
+    /** Card types among the player's graveyard cards, once each, in graveyard order (oldest card first). */
     private fun graveyardCardTypes(player: Player): List<Int> =
         player
             .getCardsIn(ZoneType.Graveyard)
