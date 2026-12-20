@@ -410,14 +410,20 @@ private class ScenarioRun(
         require(prompt?.hasDistributionReq() == true) {
             "$context expected latest prompt DistributionReq"
         }
-        val amounts =
-            step.assignments.map { assignment ->
+        val assigned =
+            step.assignments.associate { assignment ->
                 resolveCardInZone(assignment.side, AcceptanceZone.Battlefield, assignment.card) to assignment.amount
             }
-        require(amounts.map { it.first }.toSet() == prompt.distributionReq.targetIdsList.toSet()) {
-            "$context assignments ${amounts.map { it.first }} do not match DistributionReq targets ${prompt.distributionReq.targetIdsList}"
+        val targets = prompt.distributionReq.targetIdsList
+        require(targets.containsAll(assigned.keys)) {
+            "$context assignments ${assigned.keys} are not all DistributionReq targets $targets"
         }
-        harness.respondToDistribution(amounts)
+        // A target the step does not name keeps its minimum, as the Web prompt starts it.
+        val minimum = prompt.distributionReq.minPerTarget
+        require(minimum == 0 || assigned.keys == targets.toSet()) {
+            "$context assignments ${assigned.keys} do not name every DistributionReq target $targets"
+        }
+        harness.respondToDistribution(targets.map { it to (assigned[it] ?: minimum) })
     }
 
     private fun selectCards(step: SelectCardsStep) {

@@ -86,6 +86,22 @@ class DefaultDecisionsTest :
                 null
         }
 
+        test("a division with no per-target minimum is left to the game") {
+            val prompt = distributionPrompt(total = 2, minPerTarget = 0, targets = listOf(1, 300, 361))
+            assertSoftly {
+                DefaultDecisions.forcedDistribution(prompt) shouldBe null
+                DefaultDecisions.distribution(prompt) shouldBe SimDecision.Distribution(emptyMap())
+                // The same empty answer, supplied by a driver, maps to the same decision; a minimum-1 division still needs rows.
+                SuppliedDecisionMapper.map(SuppliedDecision(intent = "distribute"), prompt) shouldBe
+                    SuppliedMapping.Decision(SimDecision.Distribution(emptyMap()))
+                SuppliedDecisionMapper
+                    .map(
+                        SuppliedDecision(intent = "distribute"),
+                        distributionPrompt(total = 3, minPerTarget = 1, targets = listOf(300, 361)),
+                    ).shouldBeInstanceOf<SuppliedMapping.Inexpressible>()
+            }
+        }
+
         test("modal default retains the option ctoId") {
             val prompt =
                 GREToClientMessage

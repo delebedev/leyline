@@ -146,7 +146,7 @@ internal object SuppliedDecisionMapper {
             "alternate_cost" -> alternateCost(supplied, prompt)
             "optional_action" -> supplied.accept?.let { decision(SimDecision.OptionalAction(it)) } ?: missing(intent, "accept")
             "auto_tap" -> autoTap(supplied, prompt)
-            "distribute" -> distribute(supplied)
+            "distribute" -> distribute(supplied, prompt)
             "select_replacement" -> replacement(supplied, prompt)
             else -> inexpressible("intent '$intent' has no supplied-decision mapping")
         }
@@ -300,8 +300,15 @@ internal object SuppliedDecisionMapper {
         return decision(SimDecision.CastingTimeX(ctoId, value))
     }
 
-    private fun distribute(supplied: SuppliedDecision): SuppliedMapping {
-        if (supplied.distribution.isEmpty()) return missing("distribute", "distribution")
+    /** An empty distribution leaves a division with no per-target minimum (a prevention shield) to the game. */
+    private fun distribute(
+        supplied: SuppliedDecision,
+        prompt: GREToClientMessage,
+    ): SuppliedMapping {
+        if (supplied.distribution.isEmpty()) {
+            if (prompt.distributionReq.minPerTarget == 0) return decision(SimDecision.Distribution(emptyMap()))
+            return missing("distribute", "distribution")
+        }
         supplied.distribution
             .groupBy { it.instanceId }
             .entries

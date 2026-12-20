@@ -223,7 +223,12 @@ private val promptRouteFamilies =
             prepareMethod = "prepareDistributionWindow",
             runtime = "$COORD.MatchDistributionInteractionRuntime",
             routeType = ResolvedPromptRoute.Distribution::class,
-            semantics = listOf(PromptSemantic.DividedAllocationDamage, PromptSemantic.DividedAllocationCounters),
+            semantics =
+                listOf(
+                    PromptSemantic.DividedAllocationDamage,
+                    PromptSemantic.DividedAllocationCounters,
+                    PromptSemantic.DividedAllocationPrevention,
+                ),
         ),
         PromptRouteFamily(
             name = "Search",

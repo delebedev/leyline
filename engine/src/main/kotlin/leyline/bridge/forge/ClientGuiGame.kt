@@ -37,6 +37,7 @@ import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
+import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
@@ -62,6 +63,7 @@ class ClientGuiGame(
     private val stackTargetCandidate: (Int, Any?) -> TargetingCandidateValue? = { _, _ -> null },
     private val currentDividedAllocationAbility: () -> SpellAbility? = { null },
     private val beforeDividedAllocation: (SpellAbility) -> List<DistributionTargetRef> = { emptyList() },
+    private val dividingCardId: (CardView) -> Int = { it.id },
 ) : IGuiGame {
     private data class StackTargetOptionSet(
         val candidates: List<TargetingCandidateValue>,
@@ -627,11 +629,15 @@ class ClientGuiGame(
         atLeastOne: Boolean,
         amountLabel: String,
     ): Map<Any, Int> {
+        // Forge divides with atLeastOne=false only a prevention shield among the recipients of
+        // simultaneous damage (divideShield); mana combinations are answered by PlayerController.
+        if (!atLeastOne) return divideShield(effectSource, target, amount, amountLabel)
         val ability = currentDividedAllocationAbility() ?: return evenDistribution(target, amount, effectSource, amountLabel)
         val semantic =
-            when {
-                ability.api == ApiType.DealDamage -> PromptSemantic.DividedAllocationDamage
-                ability.api == ApiType.PutCounter -> PromptSemantic.DividedAllocationCounters
+            when (ability.api) {
+                ApiType.DealDamage -> PromptSemantic.DividedAllocationDamage
+                ApiType.PutCounter -> PromptSemantic.DividedAllocationCounters
+                ApiType.PreventDamage -> PromptSemantic.DividedAllocationPrevention
                 else -> return evenDistribution(target, amount, effectSource, amountLabel)
             }
         if (atLeastOne && target.size >= 2 && amount > target.size && effectSource.id > 0) {
@@ -649,20 +655,13 @@ class ClientGuiGame(
             }
             val window =
                 DistributionWindowValue(
-                    kind =
-                        if (semantic ==
-                            PromptSemantic.DividedAllocationDamage
-                        ) {
-                            DistributionRouteKind.Damage
-                        } else {
-                            DistributionRouteKind.Counters
-                        },
+                    kind = (PromptRouteResolver.resolve(semantic) as ResolvedPromptRoute.Distribution).kind,
                     targets = orderedTargets,
                     amount = amount,
                     minPerTarget = 1,
                     sourceForgeCardId = effectSource.id,
                     sourceForgeAbilityId = ability.id,
-                    sourceIsSpell = ability.isSpell,
+                    sourceIsCard = ability.isSpell,
                 )
             val request =
                 PromptRequest(
@@ -680,6 +679,69 @@ class ClientGuiGame(
         }
         return evenDistribution(target, amount, effectSource, amountLabel)
     }
+
+    /**
+     * Divides a prevention shield among the permanents and players dealt damage at once
+     * (CR 615.7). The division is made while the damage is dealt, so it cannot be cancelled.
+     * A recipient's share is capped at the damage it takes ([target]'s values), as Forge's own
+     * division is; a shield that covers every recipient's damage leaves nothing to choose.
+     */
+    private fun divideShield(
+        effectSource: CardView,
+        target: Map<Any, Int>,
+        amount: Int,
+        amountLabel: String,
+    ): Map<Any, Int> {
+        val refs = target.keys.associateWith { distributionTargetRef(it) }
+        val ordered =
+            refs.values
+                .filterNotNull()
+                .distinct()
+                .sortedWith(compareBy({ it is DistributionTargetRef.Card }, { it.sortKey() }))
+        if (target.values.sum() <= amount) return target
+        val sourceCardId = dividingCardId(effectSource)
+        if (ordered.size != target.size || ordered.size < 2 || amount <= 0 || sourceCardId <= 0) {
+            return evenDistribution(target, amount, effectSource, amountLabel)
+        }
+        val semantic = PromptSemantic.DividedAllocationPrevention
+        val window =
+            DistributionWindowValue(
+                kind = DistributionRouteKind.Prevention,
+                targets = ordered,
+                amount = amount,
+                minPerTarget = 0,
+                sourceForgeCardId = sourceCardId,
+                sourceForgeAbilityId = 0,
+                sourceIsCard = true,
+                duringResolution = true,
+                maxPerTarget = refs.entries.associate { (key, ref) -> checkNotNull(ref) to target.getValue(key) },
+            )
+        val request =
+            PromptRequest(
+                promptType = "distribution",
+                message = amountLabel,
+                options =
+                    ordered.map { ref ->
+                        refs.entries.first { it.value == ref }.key.let {
+                            (it as? GameEntityView)?.name
+                                ?: it.toString()
+                        }
+                    },
+                min = ordered.size,
+                max = ordered.size,
+                defaultIndex = 0,
+                route = PromptRouteResolver.resolve(semantic),
+                sourceEntityId = sourceCardId,
+            )
+        val result = bridge.requestDistribution(request, window)
+        return refs.mapValues { (_, ref) -> ref?.let(result.amounts::get) ?: 0 }
+    }
+
+    private fun DistributionTargetRef.sortKey(): Int =
+        when (this) {
+            is DistributionTargetRef.Player -> id.value
+            is DistributionTargetRef.Card -> id.value
+        }
 
     private fun evenDistribution(
         target: Map<Any, Int>,

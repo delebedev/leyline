@@ -62,6 +62,8 @@ class PromptRouteMatrixTest :
                         ResolvedPromptRoute.Distribution(PromptSemantic.DividedAllocationDamage, DistributionRouteKind.Damage),
                     PromptSemantic.DividedAllocationCounters to
                         ResolvedPromptRoute.Distribution(PromptSemantic.DividedAllocationCounters, DistributionRouteKind.Counters),
+                    PromptSemantic.DividedAllocationPrevention to
+                        ResolvedPromptRoute.Distribution(PromptSemantic.DividedAllocationPrevention, DistributionRouteKind.Prevention),
                     PromptSemantic.RevealChoose to
                         ResolvedPromptRoute.RevealChoice(PromptSemantic.RevealChoose),
                     PromptSemantic.SelectNResolution to selectN(PromptSemantic.SelectNResolution),

@@ -53,6 +53,7 @@ internal class MatchDistributionInteractionRuntime(
         message: ClientToGREMessage,
     ): SettledPromptOwner.SlotAdmission<DistributionInteractionResult>? {
         if (message.type == ClientMessageType.CancelActionReq_097b) {
+            if (pending.value.duringResolution) return null
             return SettledPromptOwner.SlotAdmission(
                 DistributionInteractionResult(
                     pending.value.targets.associateWith { 0 },
@@ -116,9 +117,11 @@ internal class MatchDistributionInteractionRuntime(
         pending: Window,
         rows: List<Pair<DistributionTargetRef, Int>>,
     ): DistributionInteractionResult? {
+        // An empty answer to a division with no per-target minimum leaves it to the game: the capped even split.
+        if (rows.isEmpty() && pending.value.minPerTarget == 0) return pending.value.fallback().copy(timedOut = false)
         val expected = pending.value.targets.toSet()
         if (rows.size != expected.size || rows.map { it.first }.toSet() != expected) return null
-        if (rows.any { it.second < pending.value.minPerTarget }) return null
+        if (rows.any { (target, share) -> share < pending.value.minPerTarget || share > pending.value.maxFor(target) }) return null
         if (rows.sumOf { it.second } != pending.value.amount) return null
         return DistributionInteractionResult(rows.toMap())
     }

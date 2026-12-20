@@ -34,10 +34,16 @@ internal object DefaultDecisions {
     /** Keep the order the engine offered. */
     fun order(msg: GREToClientMessage): SimDecision = SimDecision.Order(msg.orderReq.idsList.toList())
 
-    /** Allocate the required total with one point per target, giving the remainder to the first target. */
+    /**
+     * Allocate the required total with one point per target, giving the remainder to the first target.
+     * A division with no per-target minimum (a prevention shield) is left to the game with an empty
+     * answer: Leyline splits it evenly within each recipient's cap, which the request does not carry,
+     * the outcome it gave before it asked.
+     */
     fun distribution(msg: GREToClientMessage): SimDecision {
         val req = msg.distributionReq
         val ids = req.validSelectedTargetIdsList.ifEmpty { req.targetIdsList }
+        if (req.minPerTarget == 0 && ids.isNotEmpty()) return SimDecision.Distribution(emptyMap())
         val min = req.minPerTarget.coerceAtLeast(1)
         val total = req.maxAmount.coerceAtLeast(req.minAmount)
         val amounts = ids.map { it to min }.toMutableList()
