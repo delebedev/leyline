@@ -5,6 +5,7 @@ import forge.game.zone.ZoneType
 import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldNotThrowAny
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -520,15 +521,54 @@ class GameBridgeTest :
             val b1 = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b1
             b1.start(seed = 42L)
-            val hand1 = b1.getHandGrpIds(SeatId(1))
+            // Names, not grpIds: this test's card repository maps every card to 0.
+            val hand1 = b1.getHandCards(SeatId(1)).map { it.name }
             b1.shutdown()
 
             val b2 = GameBridge(cardRepository = InMemoryCardRepository())
             bridge = b2
             b2.start(seed = 42L)
-            val hand2 = b2.getHandGrpIds(SeatId(1))
+            val hand2 = b2.getHandCards(SeatId(1)).map { it.name }
 
             hand1 shouldBe hand2
+        }
+
+        test("a seeded match replays identically after a later match on the same thread shuffles") {
+            // The hand after one mulligan, in order: the redraw shuffles on the match's engine thread.
+            fun mulliganHand(b: GameBridge): List<String> {
+                check(b.submitMull(SeatId(1)))
+                return b.getHandCards(SeatId(1)).map { it.name }
+            }
+
+            fun solo(seed: Long): List<String> {
+                val b = GameBridge(cardRepository = InMemoryCardRepository())
+                return try {
+                    b.start(seed = seed)
+                    mulliganHand(b)
+                } finally {
+                    b.shutdown()
+                }
+            }
+            val expected42 = solo(42L)
+            val expected43 = solo(43L)
+            check(expected42 != expected43) { "the two seeds must deal different hands" }
+
+            listOf<Long?>(null, 43L).forEach { secondSeed ->
+                val first = GameBridge(cardRepository = InMemoryCardRepository())
+                val second = GameBridge(cardRepository = InMemoryCardRepository())
+                try {
+                    first.start(seed = 42L)
+                    second.start(seed = secondSeed)
+                    val secondHand = mulliganHand(second)
+                    assertSoftly {
+                        withClue("seed 42 after a match seeded $secondSeed") { mulliganHand(first) shouldBe expected42 }
+                        if (secondSeed != null) secondHand shouldBe expected43
+                    }
+                } finally {
+                    first.shutdown()
+                    second.shutdown()
+                }
+            }
         }
 
         test("teardown tolerates an already absent event collector") {

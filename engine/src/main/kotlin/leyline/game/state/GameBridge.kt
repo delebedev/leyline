@@ -75,6 +75,7 @@ import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import java.lang.reflect.InvocationTargetException
+import java.security.SecureRandom
 import java.util.Random
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
@@ -1049,6 +1050,12 @@ class GameBridge(
         engineSettings.aiTimeoutSeconds?.let { g.AI_TIMEOUT = it }
     }
 
+    /**
+     * Installs this match's own random stream on the starting thread. Forge keeps one stream per
+     * thread and the engine thread inherits the starting thread's stream object, so an unseeded
+     * match also needs a fresh stream: otherwise it shares the one an earlier match on this thread
+     * left behind, and each game's draws (and undo's draw count) shift the other's.
+     */
     private fun seedRandom(seed: Long?) {
         matchSeed = seed
         if (seed != null) {
@@ -1056,6 +1063,7 @@ class GameBridge(
             MyRandom.setRandom(Random(seed))
         } else {
             log.info("GameBridge: using random seed")
+            MyRandom.setRandom(SecureRandom())
         }
     }
 
