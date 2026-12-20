@@ -9,12 +9,15 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import leyline.copilot.DefaultDecisions
+import leyline.game.codes.DetailKeys
 import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
+import leyline.testkit.detailInt
 import leyline.tooling.simclient.SimDecisionSubmitter
 import leyline.tooling.simclient.SimPromptResponseValue
 import leyline.tooling.simclient.SimSubmitResult
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import forge.game.zone.ZoneType as ForgeZoneType
@@ -71,6 +74,51 @@ class FactOrFictionTest :
                     .filter { it in revealed } shouldContainExactlyInAnyOrder chosen
                 human.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactlyInAnyOrder
                     unchosen + "Fact or Fiction"
+                // The player's own pick is published, so the separating opponent sees it (CR 700.3).
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { AnnotationType.ChoiceResult in it.typeList }
+                    .onEach { it.affectedIdsList shouldBe listOf(1) } shouldHaveSize chosen.size
+            }
+        }
+
+        session(
+            "Fact or Fiction: choosing the empty pile publishes one empty-pile row",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Fact or Fiction
+                humanbattlefield=Island;Island;Island;Island
+                humanlibrary=Lightning Bolt
+                aibattlefield=Plains
+                ailibrary=Plains;Plains;Plains
+                """.trimIndent(),
+        ) {
+            // One revealed card leaves one pile empty, whichever way it is separated.
+            val req = castSpellUntilSelectNReq("Fact or Fiction")
+            val labels =
+                allMessages
+                    .last { it.hasSelectNReq() }
+                    .selectNReq.prompt.parametersList
+                    .map { it.stringValue }
+            val empty = labels.indexOfFirst { "Lightning Bolt" !in it }
+            respondToSelectN(listOf(req.idsList[empty]))
+            passUntilResolved()
+
+            val rows =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { AnnotationType.ChoiceResult in it.typeList }
+            assertSoftly {
+                human.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContain "Lightning Bolt"
+                rows.map { it.detailInt(DetailKeys.CHOICE_VALUE) } shouldBe listOf(-1)
+                rows.single().affectedIdsList shouldBe listOf(1)
             }
         }
 
@@ -132,10 +180,19 @@ class FactOrFictionTest :
                     .filter { it in revealed }
             val aiGraveyard = ai.getZone(ForgeZoneType.Graveyard).cards.map { it.name }
             val piles = listOf(pile1.map(names::getValue), pile2.map(names::getValue))
+            // The separating player is shown the AI's chosen pile (CR 700.3).
+            val chosenPile = listOf(pile1, pile2).single { pile -> pile.map(names::getValue).toSet() == aiHand.toSet() }
+            val choiceRows =
+                allMessages
+                    .filter { it.hasGameStateMessage() && 1 in it.systemSeatIdsList }
+                    .flatMap { it.gameStateMessage.annotationsList }
+                    .filter { AnnotationType.ChoiceResult in it.typeList }
             assertSoftly {
                 piles.any { it.toSet() == aiHand.toSet() && it.size == aiHand.size } shouldBe true
                 (aiHand + aiGraveyard.filter { it in revealed }) shouldContainExactlyInAnyOrder revealed
                 aiGraveyard shouldContain "Fact or Fiction"
+                choiceRows.map { it.detailInt(DetailKeys.CHOICE_VALUE) } shouldContainExactlyInAnyOrder chosenPile
+                choiceRows.forEach { it.affectedIdsList shouldBe listOf(2) }
             }
         }
 

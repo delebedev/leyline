@@ -6,14 +6,16 @@ import forge.game.card.CardCollectionView
 import forge.game.card.CardView
 import forge.game.player.Player
 import forge.game.player.PlayerView
+import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.handoff.InteractivePromptBridge
+import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 
-/** Native AI controller that also publishes reveals visible to its tracked viewer. */
+/** Native AI controller that also publishes reveals visible to its tracked viewer and the piles it chooses, as `ChoiceResult` rows. */
 class RevealTrackingAiController(
     private val trackedGame: Game,
     player: Player,
@@ -55,6 +57,16 @@ class RevealTrackingAiController(
         val ownerSeat = trackedGame.players.firstOrNull { owner.isLobbyPlayer(it.lobbyPlayer) }?.let(seating::seatOf) ?: return
         record(cards.map { ForgeCardId(it.id) }, zone, ownerSeat)
     }
+
+    override fun chooseCardsPile(
+        sa: SpellAbility,
+        pile1: CardCollectionView,
+        pile2: CardCollectionView,
+        faceUp: String,
+    ): Boolean =
+        super.chooseCardsPile(sa, pile1, pile2, faceUp).also {
+            promptBridge.recordChosenPile(sa, pile1, pile2, it, seating.seatOf(player))
+        }
 
     private fun record(
         cardIds: List<ForgeCardId>,

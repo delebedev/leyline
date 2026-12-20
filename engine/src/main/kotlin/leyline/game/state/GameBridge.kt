@@ -1794,6 +1794,10 @@ class GameBridge(
                 )
             humanController = controller
             human.dangerouslySetController(controller)
+            // The opponent's controller matches a constructed match, so its reveals and pile choices reach the player.
+            aiPlayer.dangerouslySetController(
+                RevealTrackingAiController(g, aiPlayer, promptBridge(controlledSeat), seating.familiarSeat, seating),
+            )
         } else {
             human.dangerouslySetController(aiControllerFactory(g, human))
         }

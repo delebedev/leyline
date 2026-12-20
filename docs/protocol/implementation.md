@@ -1402,8 +1402,9 @@ prompt timeout or a non-interactive probe are not listed.
 
 Announcements of a decision's result reach the player through no prompt
 either: Forge announces the result of another player's choice or a random
-result (`notifyOfValue`) and Leyline drops it. Piles (32 cards, #1048) is
-open. The same loss affects chosen types (179), protection choices (162),
+result (`notifyOfValue`) and Leyline drops it. The chosen pile (32 cards)
+is published as object `ChoiceResult` rows from the chooser's controller,
+human or AI. The same loss affects chosen types (179), protection choices (162),
 generic modes (154), dice (138), colours (135), players (122), coin flips (84),
 numbers (61) and votes (37) where no other annotation shows the result.
 
@@ -1505,9 +1506,11 @@ Accepted, not decisions Leyline makes for the player:
 - **`absent`** — [Variants](annotations/ChoiceResult.md#variants), choices outside static-list and card-selection prompts
   - Contract: choices answered through other prompts, such as `PromptReq` or a
     declined optional choice with `Choice_Value` `-1`, also produce a row.
-  - Leyline: records a choice result only from a static-list `SelectNReq`
-    and from a card-selection `SelectNReq`.
-  - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`
+  - Leyline: records a choice result only from a static-list `SelectNReq`,
+    from a card-selection `SelectNReq`, and for a chosen pile (one row per
+    card in it, `-1` for an empty pile), whoever chooses.
+  - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
+    `recordChosenPile`
 
 #### CoinFlip
 
