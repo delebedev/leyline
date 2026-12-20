@@ -107,7 +107,7 @@ class ForgeCardRepository private constructor(
         ): String? =
             raw
                 .takeIf { kind == SlotKind.Keyword && it.substringBefore(":") == OPENING_HAND_KEYWORD }
-                ?.let { variables[it.substringAfter(":")] }
+                ?.let { keyword -> keyword.split(":").getOrNull(1)?.let(variables::get) }
                 ?.let(::parseParams)
                 ?.get("SpellDescription")
 

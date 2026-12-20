@@ -46,7 +46,7 @@ import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 /** Pins typed advisor failure visibility without requiring a live Forge game. */
-@Suppress("MissingAssertSoftly")
+@Suppress("MissingAssertSoftly", "LargeClass") // One advisor fixture covers every prompt family the advisor answers.
 class PromptDecisionAdvisorTest :
     FunSpec({
         tags(UnitTag)
@@ -84,6 +84,47 @@ class PromptDecisionAdvisorTest :
                 .decide(prompt)
                 .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
                 .decision shouldBe DefaultDecisions.optionalAction(accept = true)
+        }
+
+        test("an opening-hand actions request takes the default put, or passes when none is left") {
+            val put =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.OpeningHandAction)
+                    .setInstanceId(100)
+                    .setAbilityGrpId(175903)
+                    .build()
+            val reveal =
+                Action
+                    .newBuilder()
+                    .setActionType(ActionType.OpeningHandAction)
+                    .setInstanceId(101)
+                    .setAbilityGrpId(7)
+                    .build()
+            val pass = Action.newBuilder().setActionType(ActionType.Pass).build()
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.ActionsAvailableReq_695e)
+                    .setActionsAvailableReq(
+                        ActionsAvailableReq
+                            .newBuilder()
+                            .addActions(put)
+                            .addActions(reveal)
+                            .addActions(pass),
+                    ).build()
+
+            fun answer(default: Action?) =
+                PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1))) { default }
+                    .decide(prompt)
+                    .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+                    .decision
+            assertSoftly {
+                answer(put) shouldBe SimDecision.PerformAction(put)
+                answer(null) shouldBe SimDecision.PassPriority
+                // The request alone does not say which action is a put, so a blind consult leaves it to the server default.
+                BlindDecisions.decide(prompt) shouldBe null
+            }
         }
 
         test("unknown prompt is unavailable with an explicit unsupported reason") {

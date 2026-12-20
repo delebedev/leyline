@@ -256,9 +256,9 @@ internal class MatchCutCoordinator(
 
     /**
      * The action an answer nobody chose takes next from the pending opening-hand actions request: a battlefield
-     * put, which the game took before it asked. Null passes, declining the rest.
+     * put, which the game took before it asked, for [seatId]'s own request. Null passes, declining the rest.
      */
-    fun openingHandDefaultAction(): Action? = interactions.openingHandDefaultAction()
+    fun openingHandDefaultAction(seatId: SeatId = humanSeat): Action? = promptRuntimes(seatId).blocking.openingHandDefaultAction()
 
     fun submitOptionalAnswer(
         interactionId: String,

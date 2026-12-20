@@ -645,7 +645,7 @@ internal class BlockingInteractionMaterializer(
 }
 
 /** Edits [prior] while building one bundle; the transition is null when the state did not change. */
-internal fun editProjection(
+private fun editProjection(
     prior: ProjectionState,
     block: (ProjectionState.Editor) -> BundleBuilder.BundleResult,
 ): BlockingInteractionMaterializer.Prepared {
@@ -657,7 +657,7 @@ internal fun editProjection(
 }
 
 /** The state diff that precedes a request in its batch. */
-internal fun pendingRequestState(link: LogicalSequencePlanner.GameStateLink): GameStateMessage =
+private fun pendingRequestState(link: LogicalSequencePlanner.GameStateLink): GameStateMessage =
     GameStateMessage
         .newBuilder()
         .setType(GameStateType.Diff)

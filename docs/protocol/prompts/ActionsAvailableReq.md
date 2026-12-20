@@ -35,13 +35,13 @@ revealing it. See [Opening-hand actions](#opening-hand-actions).
 
 | Field | Role |
 |---|---|
-| `systemSeatIds` | The priority player. |
+| `systemSeatIds` | The priority player; on opening-hand actions, the player whose opening hand it is. |
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the actions were computed against. |
-| `prompt` | `promptId=2` for priority; a permission-specific prompt with a `CardId` parameter for a cast-permission window. |
-| `allowCancel` | Absent on ordinary priority; `No` on a cast-permission window. |
+| `prompt` | `promptId=2` for priority; a permission-specific prompt with a `CardId` parameter for a cast-permission window; `promptId=114` with no parameters for opening-hand actions. |
+| `allowCancel` | Absent on ordinary priority; `No` on a cast-permission window and on opening-hand actions. |
 | `allowUndo` | `true` when the client may take back its last action with `UndoReq`. |
-| `actionsAvailableReq.actions` | Actions that may be submitted now. |
+| `actionsAvailableReq.actions` | Actions that may be submitted now; on opening-hand actions, one `OpeningHandAction` per usable ability plus `Pass`. |
 | `actionsAvailableReq.inactiveActions` | Actions an object exposes that cannot be taken now. Optional. |
 
 Both lists use the `Action` message. The fields an action carries depend on
@@ -119,7 +119,7 @@ The client answers with `ClientMessageType_PerformActionResp`.
 |---|---|
 | `gameStateId` | The request's `gameStateId`. |
 | `respId` | The request's `msgId`. |
-| `performActionResp.actions` | Exactly one action, copied from the request's `actions`. |
+| `performActionResp.actions` | Exactly one action, copied from the request's `actions`; on opening-hand actions, any of the offered `OpeningHandAction`s, with `Pass` to end the request. |
 | `performActionResp.autoPassPriority` | The client's auto-pass preference sent with the action: `Yes` or `No`. Optional. |
 | `systemSeatId` | May be present; it carries no additional meaning. |
 

@@ -172,6 +172,21 @@ class OpeningHandBattlefieldPutTest :
             }
         }
 
+        test("an empty answer takes the default put") {
+            val h = held()
+            try {
+                h.submitOpeningHandResponse(emptyList())
+                h.toFirstTurn()
+                assertSoftly {
+                    h.requests() shouldHaveSize 1
+                    h.axes(ZoneType.Battlefield) shouldBe 1
+                    h.axes(ZoneType.Hand) shouldBe 0
+                }
+            } finally {
+                h.shutdown()
+            }
+        }
+
         test("Gemstone Caverns still asks which card to exile after it is taken") {
             // Seed 2 makes the player the non-starting player, which Gemstone Caverns needs.
             val h =

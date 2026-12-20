@@ -38,6 +38,16 @@ class ForgeCardRepositoryTest :
             row.declaration shouldBe "MayEffectFromOpeningHand:FromHand"
         }
 
+        test("an opening-hand keyword with a condition after its effect reads as that effect's description") {
+            val repo = ForgeCardRepository.open()
+            val data = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Gemstone Caverns"))))
+            val row =
+                data.abilityIds
+                    .map { requireNotNull(repo.findAbilityLocalization(it.first)) }
+                    .single { it.declaration == "MayEffectFromOpeningHand:FromOpeningHand:!PlayFirst" }
+            row.text shouldStartWith "If CARDNAME is in your opening hand and you're not the starting player"
+        }
+
         test("every catalog name other than a face name resolves back to its card for deck entry") {
             // A face name may also be another card's own name; that card keeps it.
             val repo = ForgeCardRepository.open()

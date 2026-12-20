@@ -8,8 +8,10 @@ import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
+import leyline.copilot.CopilotProposal
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
 import leyline.testkit.TestCardRegistry
@@ -52,6 +54,24 @@ class HumanMatchFlowTest :
                     secondCards.any { it.grpId == mountain } shouldBe true
                     firstCards.any { it.grpId == mountain } shouldBe false
                     secondCards.any { it.grpId == forest } shouldBe false
+                }
+            }
+        }
+
+        test("the guest's Copilot advice for its opening-hand actions takes its own default put") {
+            HumanMatchFixture("60 Forest", "60 Leyline Axe").use { match ->
+                match.keepBoth()
+                val (_, request) =
+                    match.awaitGre(2) { gre ->
+                        gre.hasActionsAvailableReq() &&
+                            gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
+                    }
+                val put = request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction }
+                val proposal = match.guestCopilotProposal()
+                assertSoftly {
+                    proposal.intent shouldBe "perform"
+                    proposal.abilityGrpId shouldBe put.abilityGrpId
+                    proposal.responseIds shouldBe listOf(put.instanceId)
                 }
             }
         }
@@ -413,6 +433,16 @@ private class HumanMatchFixture(
     }
 
     fun detachGuest() = handle.detachSeat(2)
+
+    /** The guest session's own Copilot proposal; the runtime handle offers none in two-player matches. */
+    fun guestCopilotProposal(): CopilotProposal {
+        val registry =
+            handle.javaClass
+                .getDeclaredField("registry")
+                .apply { isAccessible = true }
+                .get(handle) as MatchRegistry
+        return (checkNotNull(registry.getPeer(matchId, SeatId(1))) as MatchSession).copilotProposal()
+    }
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history
