@@ -125,6 +125,26 @@ class ActionAutoTapSupportBoardTest :
             solution.autoTapActionsList.none { it.instanceId == township }.shouldBeTrue()
         }
 
+        test("Cactus Preserve's {3} animation taps the Preserve for one of the three") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Cactus Preserve", human)
+                    repeat(2) { addCard("Forest", human) }
+                }
+            val lands =
+                game.humanPlayer
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .associate { b.instanceId(it) to it.name }
+            val preserve = lands.entries.single { it.value == "Cactus Preserve" }.key
+            val req = ActionMapper.buildFromSnapshot(SessionTest.HUMAN_SEAT, SnapshotCapture.run(game, b, "test", 0), b)
+            req.actionsList
+                .single { it.actionType == ActionType.Activate_add3 && it.instanceId == preserve }
+                .autoTapSolution.autoTapActionsList
+                .map { it.instanceId }
+                .toSet() shouldBe lands.keys
+        }
+
         test("a land pays before a mana creature, as Forge's payment does") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
