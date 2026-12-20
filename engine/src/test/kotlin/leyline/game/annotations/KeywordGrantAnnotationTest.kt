@@ -113,6 +113,24 @@ class KeywordGrantAnnotationTest :
             transient.filter { it.typeList.contains(AnnotationType.LayeredEffectDestroyed) } shouldHaveSize 1
         }
 
+        test("an ended keyword counter effect revokes the grant on its Counter row and an effect's grant does not") {
+            val (transient, persistent) =
+                MechanicAnnotations.effectAnnotations(
+                    diff = EffectTracker.DiffResult(emptyList(), emptyList()),
+                    keywordDiff =
+                        EffectTracker.KeywordDiffResult(
+                            created = emptyList(),
+                            destroyed =
+                                listOf(
+                                    trackedKeyword(7010, 389, 1L, 5L, "Flying").copy(counterType = 137),
+                                    trackedKeyword(7011, 390, 1L, 6L, "Flying"),
+                                ),
+                        ),
+                )
+            transient.filter { it.typeList.contains(AnnotationType.LayeredEffectDestroyed) } shouldHaveSize 2
+            persistent shouldBe listOf(AnnotationBuilder.keywordCounterRevoke(InstanceId(389), 137))
+        }
+
         test("effectAnnotations skips unknown keyword grpIds") {
             val kwDiff =
                 EffectTracker.KeywordDiffResult(

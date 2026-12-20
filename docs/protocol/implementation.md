@@ -1601,6 +1601,13 @@ Accepted, not decisions Leyline makes for the player:
     `GameStateMessage` carries `LayeredEffectCreated` and
     `LayeredEffectDestroyed` for it; the row keeps its ID and slot.
   - Owner: `MechanicAnnotations`, `EffectTracker`
+- **`compat`** — [Counter.keyword-grant](annotations/Counter.md#Counter.keyword-grant), a keyword the permanent can't have
+  - Contract: unknown for a keyword counter whose keyword effect ends while
+    the counter remains.
+  - Leyline: sends the row again under the same ID as a plain `Counter` row,
+    without `AddAbility`, `grpid` or `UniqueAbilityId`, so the client does
+    not show a keyword the permanent lacks.
+  - Owner: `MechanicAnnotations`, `PersistentAnnotationStore`
 
 #### DamagedThisTurn
 

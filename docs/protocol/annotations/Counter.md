@@ -65,10 +65,6 @@ in the object's `uniqueAbilities`.
    deleted through `diffDeletedPersistentAnnotationIds`; no row ever has a
    `count` of `0`.
 
-A keyword counter's grant ends when the keyword effect ends while counters
-remain, for example when the permanent can't have the keyword: the row is sent
-again as a plain `Counter` row under the same ID.
-
 ## Sibling shapes
 
 [AddAbility](AddAbility.md) with `LayeredEffect` is the grant a continuous
@@ -108,5 +104,7 @@ counter rows co-type.
   `affectorId`; what selects that branch is not known.
 - When a keyword counter is removed, the effect introduced when it arrived is
   not seen ending with `LayeredEffectDestroyed`.
+- What a keyword counter's row carries while its permanent can't have the
+  keyword.
 - What `CounterAdded` and `CounterRemoved` name as `affectorId` outside a
   resolving spell or ability.
