@@ -447,6 +447,11 @@ object MechanicAnnotations {
         )
     }
 
+    /** The frame's last resolution: a triggered or activated ability's grpId, or null for a spell. */
+    data class FrameResolution(
+        val abilityGrpId: GrpId?,
+    )
+
     /**
      * Stage 5: Build LayeredEffect lifecycle annotations from [EffectTracker.DiffResult].
      *
@@ -477,6 +482,7 @@ object MechanicAnnotations {
         boostAffectorResolver: ((EffectTracker.TrackedEffect, GrpId?) -> InstanceId?)? = null,
         uniqueAbilityIdAllocator: (() -> Int)? = null,
         keywordExtraAbilityGrpIds: ((InstanceId, String) -> List<GrpId>)? = null,
+        resolution: FrameResolution? = null,
     ): Pair<List<AnnotationInfo>, List<AnnotationInfo>> {
         val hasBoosts = diff.created.isNotEmpty() || diff.destroyed.isNotEmpty() || diff.introduced.isNotEmpty()
         val hasKeywords = keywordDiff.created.isNotEmpty() || keywordDiff.destroyed.isNotEmpty()
@@ -493,6 +499,7 @@ object MechanicAnnotations {
             persistent,
             diff,
             boostAffectorResolver,
+            resolution,
         )
         addKeywordEffectAnnotations(
             transient,
@@ -502,6 +509,7 @@ object MechanicAnnotations {
             keywordAffectorInstanceId,
             uniqueAbilityIdAllocator,
             keywordExtraAbilityGrpIds,
+            resolution?.abilityGrpId,
         )
         addGrantedAbilityEffectAnnotations(transient, persistent, grantedAbilityDiff, grantedAbilitySourceInstanceId)
 
@@ -571,9 +579,16 @@ object MechanicAnnotations {
         persistent: MutableList<AnnotationInfo>,
         diff: EffectTracker.DiffResult,
         boostAffectorResolver: ((EffectTracker.TrackedEffect, GrpId?) -> InstanceId?)?,
+        resolution: FrameResolution?,
     ) {
         for (effect in diff.created) {
-            val sourceAbilityGrpId = effect.sourceAbilityGrpId?.takeUnless { effect.sourceForgeCardId != null }?.let(::GrpId)
+            // protocol: LayeredEffect.resolving-ability-source
+            val sourceAbilityGrpId =
+                when {
+                    effect.sourceForgeCardId != null -> null
+                    effect.fingerprint.staticId == 0L && resolution != null -> resolution.abilityGrpId
+                    else -> effect.sourceAbilityGrpId?.let(::GrpId)
+                }
             val cardIid = InstanceId(effect.cardInstanceId)
             val affectedIids = effect.affectedCardInstanceIds.map(::InstanceId)
             val effectId = EffectId(effect.syntheticId)
@@ -623,6 +638,7 @@ object MechanicAnnotations {
         keywordAffectorInstanceId: ((ForgeCardId) -> InstanceId)?,
         uniqueAbilityIdAllocator: (() -> Int)?,
         keywordExtraAbilityGrpIds: ((InstanceId, String) -> List<GrpId>)?,
+        resolvingAbilityGrpId: GrpId?,
     ) {
         if (keywordDiff.created.isNotEmpty() && uniqueAbilityIdAllocator != null) {
             val groups =
@@ -642,6 +658,8 @@ object MechanicAnnotations {
                     affectorId,
                     uniqueAbilityIdAllocator,
                     keywordExtraAbilityGrpIds,
+                    // protocol: LayeredEffect.resolving-ability-source
+                    resolvingAbilityGrpId.takeIf { effects.first().fingerprint.staticId == 0L },
                 )
             }
         }
@@ -660,6 +678,7 @@ object MechanicAnnotations {
         affectorId: InstanceId,
         uniqueAbilityIdAllocator: () -> Int,
         keywordExtraAbilityGrpIds: ((InstanceId, String) -> List<GrpId>)?,
+        sourceAbilityGrpId: GrpId?,
     ) {
         val keyword = effects.first().keyword
         val effectsWithExtras =
@@ -685,6 +704,7 @@ object MechanicAnnotations {
                     uniqueAbilityIds = grpIds.map { uniqueAbilityIdAllocator() },
                     originalAbilityObjectZcids = grpIds.map { affectorId.value },
                     affectorId = affectorId,
+                    sourceAbilityGrpId = sourceAbilityGrpId,
                 ),
             )
             log.debug(

@@ -964,6 +964,7 @@ object AnnotationBuilder {
         uniqueAbilityIds: List<Int>,
         originalAbilityObjectZcids: List<Int>,
         affectorId: InstanceId,
+        sourceAbilityGrpId: GrpId? = null,
     ): AnnotationInfo {
         require(grpIds.size == uniqueAbilityIds.size) { "grpIds and uniqueAbilityIds must match" }
         val builder =
@@ -979,6 +980,7 @@ object AnnotationBuilder {
         originalAbilityObjectZcids.forEach {
             builder.addDetails(int32Detail(DetailKeys.ORIGINAL_ABILITY_OBJECT_ZCID, it))
         }
+        sourceAbilityGrpId?.let { builder.addDetails(int32Detail(DetailKeys.SOURCE_ABILITY_GRPID, it.value)) }
         return builder.build()
     }
 

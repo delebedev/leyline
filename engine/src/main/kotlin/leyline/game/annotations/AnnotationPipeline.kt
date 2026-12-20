@@ -825,6 +825,17 @@ object AnnotationPipeline {
     }
 
     /** RemoveAbility rows; a static names its host, a resolving ability names its source card and ability. */
+
+    /** The frame's last resolution; an ability gives its grpId, a spell none, and an ability of unknown grpId no resolution. */
+    private fun frameResolution(events: List<GameEvent>): MechanicAnnotations.FrameResolution? {
+        val resolved = events.filterIsInstance<GameEvent.SpellResolved>().lastOrNull() ?: return null
+        return when {
+            !resolved.isTrigger && !resolved.isAbility -> MechanicAnnotations.FrameResolution(null)
+            resolved.abilityGrpId != 0 -> MechanicAnnotations.FrameResolution(GrpId(resolved.abilityGrpId))
+            else -> null
+        }
+    }
+
     private fun abilityRemovalAnnotations(
         removalDiff: EffectTracker.RemovalDiffResult,
         events: List<GameEvent>,
@@ -1031,6 +1042,7 @@ object AnnotationPipeline {
                         }
                 },
                 uniqueAbilityIdAllocator = { ctx.effects.effects.nextEffectId() },
+                resolution = frameResolution(events),
                 keywordExtraAbilityGrpIds = { instanceId, keyword ->
                     if (keyword == "Menace" && instanceId.value in suspectedIids) {
                         listOf(AnnotationConstants.SUSPECTED_CANT_BLOCK_GRP_ID)

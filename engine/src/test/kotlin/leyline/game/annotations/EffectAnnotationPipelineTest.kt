@@ -7,10 +7,12 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.game.annotations.MechanicAnnotations
 import leyline.game.state.EffectTracker
 import leyline.testkit.detailInt
+import leyline.testkit.hasDetail
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
@@ -53,6 +55,34 @@ class EffectAnnotationPipelineTest :
                 persistent[0].typeList shouldContain AnnotationType.LayeredEffect
                 persistent[0].affectedIdsList shouldBe listOf(100)
                 persistent[0].detailInt("effect_id") shouldBe 7005
+            }
+        }
+
+        // protocol: LayeredEffect.resolving-ability-source
+        test("a pump row names the frame's resolving ability, and none for a resolving spell") {
+            fun row(resolution: MechanicAnnotations.FrameResolution?) =
+                MechanicAnnotations
+                    .effectAnnotations(
+                        EffectTracker.DiffResult(
+                            listOf(
+                                EffectTracker.TrackedEffect(
+                                    syntheticId = 7005,
+                                    fingerprint = EffectTracker.EffectFingerprint(100, 1L, 0L),
+                                    powerDelta = 1,
+                                    toughnessDelta = 1,
+                                    sourceAbilityGrpId = 137,
+                                ),
+                            ),
+                            emptyList(),
+                        ),
+                        resolution = resolution,
+                    ).second
+                    .single()
+
+            assertSoftly {
+                row(MechanicAnnotations.FrameResolution(GrpId(4242))).detailInt("sourceAbilityGRPID") shouldBe 4242
+                row(MechanicAnnotations.FrameResolution(null)).hasDetail("sourceAbilityGRPID") shouldBe false
+                row(null).detailInt("sourceAbilityGRPID") shouldBe 137
             }
         }
 

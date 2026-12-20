@@ -1513,6 +1513,26 @@ scenarios:
           all:
             - battlefield_stats_at_least: { side: ours, card: Enduring Bondwarden, power: 1, toughness: 2 }
             - stack_empty: true
+  - id: ability-created-effects
+    puzzle: ability-created-effects
+    run: pump Shivan Dragon, give Unyielding Krumar first strike, play a land for Akoum Hellhound's landfall, and cast Giant Growth on Monastery Swiftspear
+    expect: each ability's and the spell's effect applies after it resolves
+    steps:
+      - activate: Shivan Dragon
+      - resolve_stack: {}
+      - expect:
+          battlefield_stats: { side: ours, card: Shivan Dragon, power: 6, toughness: 5 }
+      - activate: Unyielding Krumar
+      - resolve_stack: {}
+      - play_land: Mountain
+      - resolve_stack: {}
+      - expect:
+          battlefield_stats: { side: ours, card: Akoum Hellhound, power: 2, toughness: 3 }
+      - cast: Giant Growth
+      - target: { side: ours, zone: battlefield, card: Monastery Swiftspear }
+      - resolve_stack: {}
+      - expect:
+          battlefield_stats: { side: ours, card: Monastery Swiftspear, power: 5, toughness: 6 }
   - id: enlist-demo
     puzzle: enlist-demo
     run: attack with Benalish Faithbonder using Enlist and tap Centaur Courser
