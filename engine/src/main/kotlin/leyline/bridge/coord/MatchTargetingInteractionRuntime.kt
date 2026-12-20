@@ -18,6 +18,7 @@ import leyline.game.bundle.LogicalSequencePlanner
 import leyline.game.bundle.TargetingWindowMaterializer
 import leyline.game.snapshot.BoundCard
 import leyline.game.state.ProjectionState
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -407,24 +408,40 @@ internal class MatchTargetingInteractionRuntime(
         }
     }
 
-    /** The same lock chooses the winner of a response, a reconnect and the window deadline. */
+    /**
+     * The same lock chooses the winner of a response, a reconnect and the window deadline. A
+     * refusal names its reason: a submit short of the request's minimum is an invalid
+     * selection and leaves the request open; any other refusal is a mismatch.
+     */
     fun submitClientCommand(
         seatId: SeatId,
         responseId: Int,
         command: TargetingCommand,
-    ): TargetingCommandReceipt? =
-        submit(command) { pending ->
-            if (pending.value.chooserSeatId != seatId) return@submit false
-            val request = pending.request ?: return@submit false
-            val responses = owner.bridge.responseAcceptance
-            if (command is TargetingCommand.Cancel) {
-                responses.markTargetingCancellationAccepted(seatId.value, request.msgId, request.gameStateId)
-            } else {
-                if (request.msgId != responseId) return@submit false
-                responses.markResponseAccepted(responseId)
+    ): TargetingSubmission {
+        var refusal = FailureReason.ReqRespMismatch
+        val receipt =
+            submit(command) { pending ->
+                if (pending.value.chooserSeatId != seatId) return@submit false
+                val request = pending.request ?: return@submit false
+                val responses = owner.bridge.responseAcceptance
+                if (command is TargetingCommand.Cancel) {
+                    responses.markTargetingCancellationAccepted(seatId.value, request.msgId, request.gameStateId)
+                } else {
+                    if (request.msgId != responseId) return@submit false
+                    if (command is TargetingCommand.Submit && pending.submitBelowMinimum()) {
+                        refusal = FailureReason.InvalidOptionSelection
+                        return@submit false
+                    }
+                    responses.markResponseAccepted(responseId)
+                }
+                true
             }
-            true
-        }
+        return receipt?.let(TargetingSubmission::Accepted) ?: TargetingSubmission.Refused(refusal)
+    }
+
+    // An empty selection with a finish option ends optional targeting instead.
+    private fun TargetingWindow.submitBelowMinimum(): Boolean =
+        selectedOptionIndices.size < value.minTargets && !(selectedOptionIndices.isEmpty() && value.finishOptionIndex != null)
 
     private fun submit(
         command: TargetingCommand,
@@ -496,4 +513,15 @@ internal class MatchTargetingInteractionRuntime(
             is TargetingCommand.Cancel -> command.gameStateId
             is TargetingCommand.Terminal -> 0
         }
+}
+
+/** The outcome of a client's targeting command. */
+sealed interface TargetingSubmission {
+    data class Accepted(
+        val receipt: TargetingCommandReceipt,
+    ) : TargetingSubmission
+
+    data class Refused(
+        val reason: FailureReason,
+    ) : TargetingSubmission
 }

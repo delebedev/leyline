@@ -3,6 +3,7 @@ package leyline.match
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 
 internal sealed interface HandlerResult {
     data object NotHandled : HandlerResult
@@ -10,6 +11,11 @@ internal sealed interface HandlerResult {
     data object Waiting : HandlerResult
 
     data object Resume : HandlerResult
+
+    /** The response was refused for [reason]; the request it answered stays open. */
+    data class Rejected(
+        val reason: FailureReason,
+    ) : HandlerResult
 
     val resumes: Boolean
         get() = this === Resume

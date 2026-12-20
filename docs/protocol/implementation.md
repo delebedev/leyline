@@ -1358,11 +1358,16 @@ since all its branches share one outer row.
 `PlayerController.withTargeting` keeps the current ability available to
 Forge callbacks until the choice returns. When a copy changes targets,
 `chooseNewTargetsFor` also holds the original division so a retained
-target keeps its share without a second allocation prompt.
+target keeps its share without a second allocation prompt. When the carried
+amounts left for the new targets differ, each new target but the last is asked
+which amount it takes through a `SelectNReq` over the amounts, the choice
+desktop Forge asks (CR 115.7f); no client shape for it is known.
 
 `MatchTargetingInteractionRuntime` checks the connected seat, game state and
 latest request ID when accepting a selection or submission. A stale
-reply leaves the current choice outstanding. Cancellation uses the choosing
+reply leaves the current choice outstanding. A `SubmitTargetsReq` with fewer
+selected targets than the request's `minTargets` is answered with
+`IllegalRequest` (`InvalidOptionSelection`) and the request stays open. Cancellation uses the choosing
 seat and state without a response ID.
 
 - **`diverges`** — [SelectTargetsReq.groups-together](prompts/SelectTargetsReq.md#SelectTargetsReq.groups-together)
@@ -1390,7 +1395,6 @@ prompt timeout or a non-interactive probe are not listed.
 |---|---|---|---|---|---|
 | Optional costs (kicker, buyback, entwine, gift and others) of a spell cast while another spell or ability resolves (cascade, discover, "you may cast") | declines every optional cost | 504 cards with an optional cost, through about 1000 cast-from-effect cards | `CastingTimeOptionsReq` | `CostPaymentCoordinator.chooseOptionalCosts` | open |
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
-| New targets for a copy of a divided spell: which carried amount each new target takes, and a selection with fewer targets than the original | next carried amount in selection order; a short selection keeps the old targets | 133 divided spells, through 201 copy effects that may choose new targets | the per-target value choice desktop Forge asks, through the generic choice path; `SelectTargetsReq` re-asked | `PlayerController.allocateCarriedDivision` | open, #1044 |
 | Beginning the game with a card on the battlefield from the opening hand (CR 103.6) | yes | 21 | `OptionalActionMessage`, as the other opening-hand actions | `OpeningHandActionCoordinator` | open |
 | "You may have it assign its combat damage as though it weren't blocked" | declined | 18 static, 2 keyword variants | `OptionalActionMessage` | `PlayerController.confirmStaticApplication` | open |
 | Companion: which eligible companion, and whether to reveal it | first eligible, revealed | 10 | none before the opening hand | `PlayerController.chooseSingleEntityForEffect` | pre-game, with #1045 |
