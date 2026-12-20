@@ -56,11 +56,15 @@ blockers have all left combat: that request carries only the attacked slot.
 A response with all of `totalDamage` on that slot and `0` on every blocker
 assigns the damage as though the attacker weren't blocked. A response with
 damage on the blockers is the ordinary division; with trample, the excess may
-go to that slot as usual. With no blockers left and no trample, the proposal
-is `0` on the slot, and a response with `0` declines: the attacker assigns no
-combat damage (CR 506.4, 510.1c). With trample and no blockers left, the
-proposal is all of `totalDamage` on the slot, and the attacker deals all of it
-there whatever the answer (CR 702.19e). The proposal is the ordinary division, so an answer that echoes it declines.
+go to that slot as usual. While blockers remain, the proposal is the ordinary
+division, so an answer that echoes it declines. With no blockers left and no
+trample, the proposal is `0` on the slot, and a response with `0` (or an echo)
+declines: the attacker assigns no combat damage (CR 506.4, 510.1c). With
+trample and no blockers left, the proposal is all of `totalDamage` on the
+slot, so an echo counts as yes; the attacker deals all of it there either way
+(CR 702.19e). Known gap: when the attacker tramples over planeswalkers and
+attacks a planeswalker, Forge deals that yes to the planeswalker's controller
+instead.
 
 What rests on the client's own data: the client prompt table gives
 `127` as assigning damage for a card that can assign it as though it weren't
