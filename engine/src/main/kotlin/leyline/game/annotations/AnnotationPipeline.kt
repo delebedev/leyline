@@ -926,6 +926,7 @@ object AnnotationPipeline {
                 activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
                 manaAbilityGrpIdResolver = { fid -> MechanicSourceProjection.manaAbilityGrpId(snap, fid) },
                 counterAffectorResolver = { eventIndex, ev -> ctx.counterAffectorFor(eventIndex, ev) },
+                damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
                 tapAffectorResolver = { ev ->
                     MechanicSourceProjection.tapAffectorId(

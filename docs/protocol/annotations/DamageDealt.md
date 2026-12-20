@@ -43,6 +43,9 @@ Spell damage appears inside the spell's resolution, between `ResolutionStart`
 and `ResolutionComplete`. Damage to a player is accompanied in the same GSM by
 `ModifiedLife` for that seat. A creature destroyed by lethal damage moves with
 a `ZoneTransfer` whose `category` is `SBA_Damage` or `SBA_Deathtouch`.
+Damage to a planeswalker or a battle removes loyalty or defense counters
+(CR 120.3c, CR 120.3h): its `DamageDealt` row comes first, followed by a
+`CounterRemoved` for those counters.
 
 ## Sibling shapes
 
@@ -72,6 +75,11 @@ damage a spell on the stack will deal.
   Damage from a source with infect gives the player poison counters instead
   of causing life loss (CR 120.3b, CR 702.90b), and a player who can't lose
   life loses none (CR 119.8).
+- <a id="DamageDealt.counter-loss-source"></a>**DamageDealt.counter-loss-source.**
+  *(provisional)* When damage to a planeswalker or battle removes its loyalty
+  or defense counters, the same GSM `MUST` carry, after the `DamageDealt` row,
+  a `CounterRemoved` for that object whose `affectorId` equals the
+  `DamageDealt` row's `affectorId`.
 
 ## Open points
 
