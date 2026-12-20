@@ -99,6 +99,18 @@ class ForgeCardRepository private constructor(
         private const val OPENING_HAND_KEYWORD = "MayEffectFromOpeningHand"
         private const val KEYWORD_CATEGORY = 8
 
+        /** An opening-hand keyword reads as its effect's description, never as its script declaration. */
+        private fun openingHandText(
+            raw: String,
+            kind: SlotKind,
+            variables: Map<String, String>,
+        ): String? =
+            raw
+                .takeIf { kind == SlotKind.Keyword && it.substringBefore(":") == OPENING_HAND_KEYWORD }
+                ?.let { variables[it.substringAfter(":")] }
+                ?.let(::parseParams)
+                ?.get("SpellDescription")
+
         private fun categoryOf(keyword: String): Int =
             if (keyword.substringBefore(":") == OPENING_HAND_KEYWORD) OPENING_HAND_ABILITY_CATEGORY else KEYWORD_CATEGORY
 
@@ -682,7 +694,8 @@ class ForgeCardRepository private constructor(
             rows.registerAbilityInfo(id, AbilityInfo(base, mana, category, if (kind == SlotKind.Mana) 1 else 0))
             val parsed = parseParams(raw)
             val composedText =
-                charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
+                openingHandText(raw, kind, variables)
+                    ?: charmAbilityText(parsed, face.keywords.toList()) { variables[it]?.let(::parseParams) }
                     ?: composedAbilityText(parsed, variables, face.oracleText.orEmpty(), forgeAbilityTexts[key])
             rows.registerAbilityLocalization(id, rowLocalization(raw, parsed, kind, mana, composedText))
             val effect = modalEffect(raw, variables)

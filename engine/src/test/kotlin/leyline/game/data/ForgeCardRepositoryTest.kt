@@ -30,6 +30,14 @@ class ForgeCardRepositoryTest :
             }
         }
 
+        test("an opening-hand action row reads as its effect's description, not its keyword declaration") {
+            val repo = ForgeCardRepository.open()
+            val data = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Leyline Axe"))))
+            val row = data.abilityIds.map { requireNotNull(repo.findAbilityLocalization(it.first)) }.first()
+            row.text shouldBe "If this card is in your opening hand, you may begin the game with it on the battlefield."
+            row.declaration shouldBe "MayEffectFromOpeningHand:FromHand"
+        }
+
         test("every catalog name other than a face name resolves back to its card for deck entry") {
             // A face name may also be another card's own name; that card keeps it.
             val repo = ForgeCardRepository.open()
