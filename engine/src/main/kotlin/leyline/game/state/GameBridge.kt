@@ -60,6 +60,7 @@ import leyline.game.data.CardData
 import leyline.game.data.CardProtoBuilder
 import leyline.game.data.CardRepository
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.OPENING_HAND_ABILITY_CATEGORY
 import leyline.game.data.RingCatalog
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
@@ -984,7 +985,6 @@ class GameBridge(
     fun hasPendingEvents(): Boolean = eventCollector?.hasEvents() ?: false
 
     companion object {
-        private const val OPENING_HAND_ABILITY_CATEGORY = 9
         private val PT_BOOST_KEYWORDS = listOf(KeywordAbilityIds.PROWESS, KeywordAbilityIds.ENLIST)
 
         /** Fallback grpId for cards not in client DB (renders face-down). */

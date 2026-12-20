@@ -94,6 +94,14 @@ class ForgeCardRepository private constructor(
     companion object {
         private const val CARD_BASE = 200_000_000
         private const val DERIVED_ID_BASE = 300_000_000
+
+        /** Forge's opening-hand action keyword; its row carries the client's opening-hand category. */
+        private const val OPENING_HAND_KEYWORD = "MayEffectFromOpeningHand"
+        private const val KEYWORD_CATEGORY = 8
+
+        private fun categoryOf(keyword: String): Int =
+            if (keyword.substringBefore(":") == OPENING_HAND_KEYWORD) OPENING_HAND_ABILITY_CATEGORY else KEYWORD_CATEGORY
+
         private val MULTI_FACE_SEPARATOR_REGEX = Regex("""\s*//?\s*""")
         private val ELLIPSIS_REGEX = Regex("""\s*\.(?:\s*\.)+""")
         private val descriptor: ForgeCatalogDescriptor by lazy {
@@ -695,7 +703,7 @@ class ForgeCardRepository private constructor(
                 return@forEach
             }
             val parts = keyword.split(":")
-            addRow(keyword, 8, SlotKind.Keyword, keywordBases[normalize(parts.first())] ?: 0, keywordCost(parts))
+            addRow(keyword, categoryOf(keyword), SlotKind.Keyword, keywordBases[normalize(parts.first())] ?: 0, keywordCost(parts))
         }
         face.abilities.forEach { raw ->
             val parsed = parseParams(raw)
