@@ -97,6 +97,7 @@ import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.interaction.ConfirmActionPlanner
+import leyline.bridge.interaction.ForgeMessages
 import leyline.bridge.interaction.OptionalReplacementRun
 import leyline.bridge.interaction.SearchZoneRun
 import leyline.bridge.interaction.SpellAbilityShapes
@@ -2267,15 +2268,16 @@ class PlayerController(
     // ═══════════════════════════════════════════════════════════════════
 
     /**
-     * Auto-decline "assign damage as though unblocked" for trample creatures.
-     * The compatibility flow uses AssignDamageReq for manual damage distribution.
-     * Forge's desktop UI offers this as a convenience shortcut, but we suppress it
-     * to keep the prompt shape consistent.
-     *
      * Optional statics (`Optional$ True` surveil counts, mana-type conversion) arrive with no
      * mode and ask the player through the optional-action gate; PCHuman's desktop InputConfirm
      * has no headless route. Declining, also on timeout, leaves the static unapplied.
      * Payability probes ask about mana conversion too; they answer from the active policy.
+     *
+     * A blocked attacker that may assign its combat damage as though it weren't blocked asks
+     * the same way, before any division among its blockers; yes deals all of it to the
+     * defender it attacks. Automated answers, probes and timeouts decline. The other
+     * alternative assignments (dividing among the defender's creatures, an unblocked attacker
+     * assigning to a creature) are still declined without asking.
      */
     override fun confirmStaticApplication(
         hostCard: Card,
@@ -2284,8 +2286,11 @@ class PlayerController(
         logic: String?,
     ): Boolean {
         if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment) {
-            log.info("confirmStaticApplication: auto-declining AlternativeDamageAssignment for {}", hostCard.name)
-            return false
+            if (!ForgeMessages.isAssignAsUnblocked(message) || NonInteractiveScope.active != null) {
+                log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
+                return false
+            }
+            return optionalActionGate.awaitDeclinedByDefault(hostCard)
         }
         NonInteractiveScope.active?.let { policy -> return policy == NonInteractiveScope.Policy.BEST_EFFORT }
         return optionalActionGate.await(

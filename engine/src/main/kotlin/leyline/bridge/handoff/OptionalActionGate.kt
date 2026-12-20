@@ -84,8 +84,11 @@ class OptionalActionGate(
         )
     }
 
-    /** Asks whether to use an ability of [hostCard] from the opening hand; a request that times out declines. */
-    fun awaitOpeningHandAction(hostCard: Card): Boolean =
+    /**
+     * Asks a yes-or-no question about [hostCard] that the game answered no before it asked, such as using an
+     * ability from the opening hand: automated answers and a timeout decline it.
+     */
+    fun awaitDeclinedByDefault(hostCard: Card): Boolean =
         publish(
             hostCard,
             defaultOnTimeout = false,
@@ -94,7 +97,7 @@ class OptionalActionGate(
                 forceSnapshotBeforePrompt = false,
                 customPromptId = null,
                 commanderReturn = null,
-                openingHandAction = true,
+                declinedByDefault = true,
             ),
         )
 

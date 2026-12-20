@@ -52,3 +52,33 @@ scenarios:
             - zone_contains: { side: ours, zone: hand, card: Island }
             - zone_contains: { side: ours, zone: hand, card: Mountain }
             - stack_empty: true
+  - id: thorn-elemental-assign-as-unblocked
+    puzzle: assign-damage-as-unblocked
+    run: attack with Thorn Elemental and, once Ghalta blocks it, assign its damage as though it weren't blocked
+    expect: the opponent takes all seven damage and Thorn Elemental dies to Ghalta
+    steps:
+      - pass_until: { prompt: DeclareAttackersReq, max_passes: 5 }
+      - attack_all: {}
+      - pass_until: { prompt: OptionalActionMessage, max_passes: 8 }
+      - optional_action: { accept: true }
+      - pass_until: { phase: Main2, max_passes: 12 }
+      - expect:
+          all:
+            - opponent_life: 13
+            - zone_contains: { side: opponent, zone: battlefield, card: "Ghalta, Primal Hunger" }
+            - zone_contains: { side: ours, zone: graveyard, card: Thorn Elemental }
+  - id: thorn-elemental-assign-to-blocker
+    puzzle: assign-damage-as-unblocked
+    run: attack with Thorn Elemental and, once Ghalta blocks it, decline to assign its damage as though it weren't blocked
+    expect: the damage goes to Ghalta and the opponent's life is unchanged
+    steps:
+      - pass_until: { prompt: DeclareAttackersReq, max_passes: 5 }
+      - attack_all: {}
+      - pass_until: { prompt: OptionalActionMessage, max_passes: 8 }
+      - optional_action: { accept: false }
+      - pass_until: { phase: Main2, max_passes: 12 }
+      - expect:
+          all:
+            - opponent_life: 20
+            - zone_contains: { side: opponent, zone: battlefield, card: "Ghalta, Primal Hunger" }
+            - zone_contains: { side: ours, zone: graveyard, card: Thorn Elemental }

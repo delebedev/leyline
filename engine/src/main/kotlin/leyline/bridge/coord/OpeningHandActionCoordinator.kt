@@ -17,7 +17,7 @@ class OpeningHandActionCoordinator(
 ) {
     fun choose(usable: List<SpellAbility>): List<SpellAbility> = usable.filter { it.isOpeningHandBattlefieldPut() || ask(it) }
 
-    private fun ask(ability: SpellAbility): Boolean = ability.hostCard?.let(optionalActionGate::awaitOpeningHandAction) ?: false
+    private fun ask(ability: SpellAbility): Boolean = ability.hostCard?.let(optionalActionGate::awaitDeclinedByDefault) ?: false
 }
 
 private fun SpellAbility.isOpeningHandBattlefieldPut(): Boolean =

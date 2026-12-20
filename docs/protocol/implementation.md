@@ -915,6 +915,16 @@ non-mana actions.
     damage exceeds its lone blocker's lethal damage; otherwise it assigns all
     the damage to the lone blocker without a request.
   - Owner: `PlayerController.assignCombatDamage`
+- **`compat`** — [Open points](prompts/AssignDamageReq.md#open-points), assigning combat damage as though the attacker weren't blocked
+  - Contract: open; how the choice offered by "you may have it assign its
+    combat damage as though it weren't blocked" is asked is unconfirmed, and
+    whether `canIgnoreBlockers` carries it is an open point.
+  - Leyline: asks an `OptionalActionMessage` sourced from the blocked
+    attacker, with the generic prompt `1159`, before any division. Yes deals
+    all of its damage to the player or permanent it attacks and sends no
+    `AssignDamageReq`; no leads to the usual division. Automated answers and
+    a timeout decline.
+  - Owner: `PlayerController.confirmStaticApplication`
 
 #### CastingTimeOptionsReq
 
@@ -1430,9 +1440,9 @@ prompt timeout or a non-interactive probe are not listed.
 |---|---|---|---|---|---|
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
 | Beginning the game with a card on the battlefield from the opening hand (CR 103.6) | yes | 21 | `OptionalActionMessage`, as the other opening-hand actions | `OpeningHandActionCoordinator` | open |
-| "You may have it assign its combat damage as though it weren't blocked" | declined | 18 static, 2 keyword variants | `OptionalActionMessage` | `PlayerController.confirmStaticApplication` | open |
 | Companion: which eligible companion, and whether to reveal it | first eligible, revealed | 10 | none before the opening hand | `PlayerController.chooseSingleEntityForEffect` | pre-game, with #1045 |
 | Commander colour chosen before the game | the deck's most prominent offered colour | 3 | none before the opening hand | `PlayerController.chooseColor` | pre-game, #1045 |
+| Dividing an attacker's combat damage among the defending player and their creatures, or an unblocked attacker assigning it to a creature | declined | 2 keyword variants (Butcher Orgg, Cunning Giant) | unconfirmed | `PlayerController.confirmStaticApplication` | open |
 
 Announcements of a decision's result reach the player through no prompt
 either: Forge announces the result of another player's choice or a random
