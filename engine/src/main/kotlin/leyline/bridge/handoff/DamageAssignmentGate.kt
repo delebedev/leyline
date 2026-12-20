@@ -22,22 +22,20 @@ class DamageAssignmentGate(
 ) {
     private val log = LoggerFactory.getLogger(DamageAssignmentGate::class.java)
 
-    /** The division a declined [awaitIgnoreBlockers] answered for an attacker; null when nobody answered. */
-    private var declined: Pair<ForgeCardId, Map<Card?, Int>?>? = null
-
     /**
      * Asks whether [attacker] assigns its combat damage as though it weren't blocked, as one damage
      * request that also carries the division among [blockers]. True when the answer puts all of the
-     * damage on [defender]. Otherwise the answered division, or Forge's own when nobody answered,
-     * serves the following [await] for this attacker without asking again.
+     * damage on [defender]. Otherwise the answered division, or [forgeDivision] when nobody answered,
+     * is cached for the division Forge asks next, so no second request follows. With no blockers
+     * left, no assigns no damage and nothing is cached.
      */
     fun awaitIgnoreBlockers(
         attacker: Card,
         blockers: CardCollectionView,
         damageDealt: Int,
         defender: GameEntity?,
+        forgeDivision: () -> Map<Card?, Int>?,
     ): Boolean {
-        declined = null
         log.info("confirmStaticApplication: asking {} (id={}) to assign as though unblocked", attacker.name, attacker.id)
         val answer =
             interactionRuntime.awaitDamage(
@@ -46,25 +44,24 @@ class DamageAssignmentGate(
                 blockers = blockers,
                 defender = defender,
                 timeoutMs = timeoutMs(),
-                fallback = { null },
+                fallback = { forgeDivision().takeUnless { blockers.isEmpty() }?.toMutableMap() },
             )
-        val toDefender = answer.orEmpty().filterKeys { it == null || it !in blockers }
-        if (damageDealt > 0 && toDefender.values.sum() == damageDealt) return true
-        declined = ForgeCardId(attacker.id) to answer?.filterKeys { it != null && it in blockers }?.plus(null to toDefender.values.sum())
+        val toDefender =
+            answer
+                .orEmpty()
+                .filterKeys { it == null || it !in blockers }
+                .values
+                .sum()
+        if (damageDealt > 0 && toDefender == damageDealt) return true
+        if (answer != null && blockers.isNotEmpty()) interactionRuntime.cacheDamage(attacker, answer, defender)
         return false
     }
 
-    /** The division a declined [awaitIgnoreBlockers] left for [attacker], or null when it left none. */
-    fun takeDeclined(
+    /** A division cached for [attacker] by an earlier answer, or null. */
+    fun takeCached(
         attacker: Card,
         blockers: CardCollectionView,
-        fallback: () -> MutableMap<Card?, Int>?,
-    ): MutableMap<Card?, Int>? {
-        val division = (declined?.takeIf { it.first.value == attacker.id } ?: return null).second
-        declined = null
-        if (division == null || division.keys.any { it != null && it !in blockers }) return fallback()
-        return division.filterNot { (card, amount) -> card == null && amount == 0 }.toMutableMap()
-    }
+    ): MutableMap<Card?, Int>? = interactionRuntime.takeCachedDamage(attacker, blockers)
 
     fun await(
         attacker: Card,
@@ -73,8 +70,6 @@ class DamageAssignmentGate(
         defender: GameEntity?,
         fallback: () -> MutableMap<Card?, Int>?,
     ): MutableMap<Card?, Int>? {
-        interactionRuntime.takeCachedDamage(attacker, blockers)?.let { return it }
-
         log.info(
             "assignCombatDamage: prompting for {} (id={}, damage={}, blockers={})",
             attacker.name,

@@ -1,5 +1,6 @@
 package leyline.session.combat
 
+import forge.game.phase.PhaseType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -10,7 +11,10 @@ import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
+import leyline.tooling.headless.planeswalkerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DamageAssigner
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 
 private const val AI_SEAT = 2
 
@@ -32,6 +36,35 @@ private val ORGG_PUZZLE =
     humanbattlefield=Butcher Orgg;Siege Behemoth
     humanlibrary=Mountain;Mountain;Mountain
     aibattlefield=Grizzly Bears
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
+// Grizzly Bears blocks Thorn Elemental, then Thorn's controller Shocks it before damage.
+private val SHOCKED_BLOCKER_PUZZLE =
+    """
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanhand=Shock
+    humanbattlefield=Mountain;Thorn Elemental
+    humanlibrary=Forest;Forest;Forest
+    aibattlefield=Grizzly Bears
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
+private val BEARS_BLOCK_THORN = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Thorn Elemental")), ScriptedAction.PassPriority)
+
+// Thrasta tramples over planeswalkers; Siege Behemoth, attacking the player, lets it assign as though unblocked.
+private val PLANESWALKER_PUZZLE =
+    """
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanbattlefield=Thrasta, Tempest's Roar;Siege Behemoth
+    humanlibrary=Forest;Forest;Forest
+    aibattlefield=Grizzly Bears;Liliana of the Veil|Counters:LOYALTY=3
     ailibrary=Forest;Forest;Forest
     """.trimIndent()
 
@@ -165,6 +198,97 @@ class AssignDamageAsUnblockedTest :
                 ai.life shouldBe 20
                 ai.graveyard.card("Grizzly Bears").shouldNotBeNull()
                 ai.graveyard.card("Runeclaw Bear").shouldNotBeNull()
+            }
+        }
+
+        /** Attacks with Thorn Elemental, Shocks its lone blocker and returns the request that follows. */
+        fun MatchFlowHarness.askAfterBlockerShocked(): DamageAssigner {
+            val thorn = human.battlefield.iid("Thorn Elemental")
+            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            declareAttackers(listOf(thorn))
+            passUntil(maxPasses = 6) { game().phaseHandler.phase == PhaseType.COMBAT_DECLARE_BLOCKERS }.shouldBeTrue()
+            castSpellByName("Shock").shouldBeTrue()
+            selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
+            val assigner =
+                allMessages
+                    .last { it.hasAssignDamageReq() }
+                    .assignDamageReq.damageAssignersList
+                    .single()
+            // protocol: AssignDamageReq.ignore-blockers-slot
+            assertSoftly {
+                ai.graveyard.card("Grizzly Bears").shouldNotBeNull()
+                assigner.instanceId shouldBe thorn
+                assigner.canIgnoreBlockers.shouldBeTrue()
+                assigner.assignmentsList.map { Triple(it.instanceId, it.maxDamage, it.assignedDamage) } shouldBe
+                    listOf(Triple(AI_SEAT, 7, 0))
+            }
+            return assigner
+        }
+
+        session(
+            "with its blockers gone, assigning as though unblocked deals all of the damage",
+            puzzle = SHOCKED_BLOCKER_PUZZLE,
+            aiScript = BEARS_BLOCK_THORN,
+        ) {
+            val assigner = askAfterBlockerShocked()
+            assignDamage(listOf(assigner.instanceId to listOf(AI_SEAT to 7)))
+            passThroughCombat()
+            ai.life shouldBe 13
+        }
+
+        session(
+            "with its blockers gone, the automated answer declines and deals no damage",
+            puzzle = SHOCKED_BLOCKER_PUZZLE,
+            aiScript = BEARS_BLOCK_THORN,
+        ) {
+            askAfterBlockerShocked()
+            val automated = DefaultDecisions.assignDamage(allMessages.last { it.hasAssignDamageReq() }) as SimDecision.AssignDamage
+            assignDamage(automated.assigners.map { it.instanceId to it.assignments.map { slot -> slot.instanceId to slot.assignedDamage } })
+            passThroughCombat()
+            assertSoftly {
+                ai.life shouldBe 20
+                allMessages.count { it.hasAssignDamageReq() } shouldBe 1
+            }
+        }
+
+        session(
+            "declined with trample over planeswalkers, the excess stays on the attacked planeswalker",
+            puzzle = PLANESWALKER_PUZZLE,
+            aiScript = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Thrasta, Tempest's Roar")), ScriptedAction.PassPriority),
+        ) {
+            val thrasta = human.battlefield.iid("Thrasta, Tempest's Roar")
+            val liliana = ai.battlefield.iid("Liliana of the Veil")
+            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            val behemoth = human.battlefield.iid("Siege Behemoth")
+            declareAttackers(
+                listOf(thrasta, behemoth),
+                mapOf(
+                    thrasta to planeswalkerDamageRecipient(liliana),
+                    behemoth to
+                        DamageRecipient
+                            .newBuilder()
+                            .setType(DamageRecType.Player_a0e5)
+                            .setPlayerSystemSeatId(AI_SEAT)
+                            .build(),
+                ),
+            )
+            passUntil(maxPasses = 6) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
+            val assigner =
+                allMessages
+                    .last { it.hasAssignDamageReq() }
+                    .assignDamageReq.damageAssignersList
+                    .single()
+            // protocol: AssignDamageReq.ignore-blockers-slot
+            assigner.assignmentsList.map { it.instanceId to it.maxDamage }.last() shouldBe (liliana to assigner.totalDamage)
+            // Lethal to the Bears, the excess to Liliana.
+            answer(assigner, ignoreBlockers = false)
+            assertSoftly {
+                allMessages.count { it.hasAssignDamageReq() } shouldBe 1
+                ai.graveyard.card("Grizzly Bears").shouldNotBeNull()
+                ai.graveyard.card("Liliana of the Veil").shouldNotBeNull()
+                // Siege Behemoth's 7 only; none of Thrasta's damage reaches the player.
+                ai.life shouldBe 13
             }
         }
 

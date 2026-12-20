@@ -6,12 +6,12 @@
 # Failure modes:
 #   PASS  = yes deals all seven damage to the opponent; no deals it to the blockers.
 #   FAIL  = no question is asked, or the answer does not change where the damage goes.
-#   TIMEOUT = the optional request or the damage division fails to advance.
+#   TIMEOUT = the damage request fails to advance.
 # Card roles:
 #   Thorn Elemental — the seven-power attacker with the optional assignment.
 #   Ghalta, Primal Hunger — the blocker the opponent chooses on its own.
 #   Grizzly Bears, Runeclaw Bear — two-toughness creatures for scripted double blocks.
-# Protocol path: DeclareAttackersReq, OptionalActionMessage, AssignDamageReq when declined against several blockers.
+# Protocol path: DeclareAttackersReq, then one AssignDamageReq with canIgnoreBlockers.
 
 [metadata]
 Name:Assign Damage As Though Unblocked

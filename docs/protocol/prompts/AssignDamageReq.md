@@ -35,8 +35,8 @@ carries that choice; see [As though unblocked](#as-though-unblocked).
 | `maxDamage` | On the player: the most damage it can receive, which is `totalDamage` minus the blockers' `minDamage` when that is positive. |
 | `assignedDamage` | The proposed damage for this recipient. Absent means `0`. |
 
-One request carries one assigner. A player slot follows the blocker slots
-when the attacker has trample. The proposal assigns lethal damage to the
+One request carries one assigner. Without `canIgnoreBlockers`, a player slot
+follows the blocker slots when the attacker has trample. The proposal assigns lethal damage to the
 blocker slots in order until the damage runs out, and any damage left over to
 the last slot: the player with trample, otherwise the last blocker.
 
@@ -50,13 +50,15 @@ with the attacker's `CardId`, and after the blocker slots it carries one slot
 for what the attacker attacks: the defending player by seat ID, or the
 attacked permanent by instance ID. That slot's `maxDamage` is `totalDamage`;
 its proposed damage is `0`, or the excess with trample. The request is sent
-for a lone blocker too.
+for a lone blocker too, and for an attacker that is still blocked but whose
+blockers have all left combat: that request carries only the attacked slot.
 
 A response with all of `totalDamage` on that slot and `0` on every blocker
 assigns the damage as though the attacker weren't blocked. A response with
 damage on the blockers is the ordinary division; with trample, the excess may
-go to that slot as usual. The proposal is the ordinary division, so an
-answer that echoes it declines.
+go to that slot as usual. With no blockers left, a response with `0` on the
+slot declines, and the attacker assigns no combat damage (CR 506.4, 510.1c).
+The proposal is the ordinary division, so an answer that echoes it declines.
 
 What rests on the client's own data: the client prompt table gives
 `127` as assigning damage for a card that can assign it as though it weren't
@@ -100,7 +102,7 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   Every blocking creature of the attacker `MUST` have one slot carrying its
   lethal damage in `minDamage`.
 - <a id="AssignDamageReq.trample-slot"></a>**AssignDamageReq.trample-slot.**
-  When the attacker has trample and its `totalDamage` exceeds the sum of the
+  When `canIgnoreBlockers` is not set, the attacker has trample and its `totalDamage` exceeds the sum of the
   blockers' `minDamage`, the request `MUST` include a slot for the defending
   player, named by seat ID, whose `maxDamage` is `totalDamage` minus that
   sum.
@@ -109,9 +111,16 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   player or permanent the attacker attacks whose `maxDamage` is
   `totalDamage`, and a response with all of `totalDamage` on that slot
   `MUST` assign the damage as though the attacker weren't blocked.
+- <a id="AssignDamageReq.ignore-blockers-slot"></a>**AssignDamageReq.ignore-blockers-slot.**
+  When `canIgnoreBlockers` is set, the request `MUST` carry exactly one slot
+  after the blocker slots, and none other: the defending player by seat ID,
+  or the attacked planeswalker or battle by instance ID, with `maxDamage`
+  equal to `totalDamage`, also with trample. This rests on the client's own
+  data and is unconfirmed in a real game.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
   The proposed `assignedDamage` values of an assigner `MUST` add up to its
-  `totalDamage`.
+  `totalDamage`, except when `canIgnoreBlockers` is set and no blocker is
+  left: then the proposal, and a declining response, assign `0`.
 - <a id="AssignDamageReq.resp-slots"></a>**AssignDamageReq.resp-slots.** The
   server `MUST NOT` apply a response whose assigners or slots differ from the
   request's, or that assigns a negative amount.

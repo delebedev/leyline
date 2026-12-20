@@ -203,6 +203,25 @@ internal class MatchBlockingInteractionRuntime(
             resolveDamageMap(cards, assignment.assignments)
         }
 
+    override fun cacheDamage(
+        attacker: Card,
+        division: Map<Card?, Int>,
+        defender: GameEntity?,
+    ) {
+        synchronized(owner.feedLock) {
+            owner.ensureOpen()
+            val defenderId = (defender as? Card)?.let { ForgeCardId(it.id) }
+            damageCache[ForgeCardId(attacker.id)] =
+                DamageAssignmentValue(
+                    ForgeCardId(attacker.id),
+                    division.entries.associateTo(linkedMapOf()) { (card, amount) ->
+                        (card?.let { ForgeCardId(it.id) } ?: defenderId) to
+                            amount
+                    },
+                )
+        }
+    }
+
     override fun current(): PublishedBlockingInteraction? =
         synchronized(owner.feedLock) { window?.takeUnless { it.future.isDone }?.published }
 
@@ -300,7 +319,10 @@ internal class MatchBlockingInteractionRuntime(
                     if (command.assignments.map { it.targetInstanceId } != published.slots.map { it.instanceId }) return false
                     val amounts = command.assignments.map { it.assignedDamage }
                     if (amounts.any { it < 0 }) return false
-                    if (amounts.sumOf(Int::toLong) != published.totalDamage.toLong()) return false
+                    // With no blockers left, declining to assign as though unblocked assigns no damage.
+                    val noBlockers = damage?.canIgnoreBlockers == true && damage.blockerIds.isEmpty()
+                    val sum = amounts.sumOf(Int::toLong)
+                    if (sum != published.totalDamage.toLong() && !(noBlockers && sum == 0L)) return false
                     if (published.slots.zip(amounts).any { (slot, amount) -> slot.maxDamage > 0 && amount > slot.maxDamage }) {
                         return false
                     }

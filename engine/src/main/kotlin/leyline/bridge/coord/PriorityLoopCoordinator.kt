@@ -299,13 +299,14 @@ class PriorityLoopCoordinator(
         blockers: CardCollectionView,
         damageDealt: Int,
         defender: GameEntity?,
-    ): Boolean = damageAssignmentGate.awaitIgnoreBlockers(attacker, blockers, damageDealt, defender)
+        forgeDivision: () -> Map<Card?, Int>?,
+    ): Boolean = damageAssignmentGate.awaitIgnoreBlockers(attacker, blockers, damageDealt, defender, forgeDivision)
 
-    fun takeDeclinedIgnoreBlockersDivision(
+    /** The division an earlier damage answer left for [attacker], or null. */
+    fun takeCachedCombatDamage(
         attacker: Card,
         blockers: CardCollectionView,
-        fallback: () -> MutableMap<Card?, Int>?,
-    ): MutableMap<Card?, Int>? = damageAssignmentGate.takeDeclined(attacker, blockers, fallback)
+    ): MutableMap<Card?, Int>? = damageAssignmentGate.takeCached(attacker, blockers)
 
     /**
      * Prompt for manual combat damage distribution and block the engine thread

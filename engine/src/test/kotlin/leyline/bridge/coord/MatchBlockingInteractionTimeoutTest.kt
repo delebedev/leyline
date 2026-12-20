@@ -250,9 +250,9 @@ class MatchBlockingInteractionTimeoutTest :
             val forgeDivision = mutableMapOf<Card?, Int>(blockers.first() to 2)
 
             assertSoftly {
-                gate.awaitIgnoreBlockers(attacker, blockers, damageDealt = 2, defender = board.ai) shouldBe false
-                gate.takeDeclined(attacker, blockers) { forgeDivision } shouldBe forgeDivision
-                gate.takeDeclined(attacker, blockers) { error("taken once") } shouldBe null
+                gate.awaitIgnoreBlockers(attacker, blockers, damageDealt = 2, defender = board.ai) { forgeDivision } shouldBe false
+                gate.takeCached(attacker, blockers) shouldBe forgeDivision
+                gate.takeCached(attacker, blockers) shouldBe null
                 board.bridge.cutCoordinator.currentBlockingInteraction() shouldBe null
             }
         }

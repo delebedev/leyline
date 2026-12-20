@@ -924,9 +924,14 @@ non-mana actions.
     blocker. All of the damage on the attacked slot is yes; a division
     among the blockers is no and is the division Forge asks next, without a
     second request. Automated answers echo the proposal and decline, as
-    does a timeout, which leaves the division to Forge. An attacker with no
-    blockers left is declined without asking.
-  - Owner: `PlayerController.confirmStaticApplication`, `DamageAssignmentGate.awaitIgnoreBlockers`, `MatchBlockingInteractionRuntime.submitDamageCommand`
+    does a timeout, which leaves the division to Forge. An attacker still
+    blocked with no blockers left is asked with only the attacked slot;
+    `0` there declines and it deals no combat damage. The attacked slot
+    follows [ignore-blockers-slot](prompts/AssignDamageReq.md#AssignDamageReq.ignore-blockers-slot),
+    not [trample-slot](prompts/AssignDamageReq.md#AssignDamageReq.trample-slot);
+    with trample over planeswalkers, a declined excess stays on the
+    attacked planeswalker.
+  - Owner: `PlayerController.confirmStaticApplication`, `DamageAssignmentGate.awaitIgnoreBlockers`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.cacheDamage`
 
 #### CastingTimeOptionsReq
 

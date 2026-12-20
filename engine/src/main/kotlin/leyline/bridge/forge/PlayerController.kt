@@ -2274,9 +2274,10 @@ class PlayerController(
      * Payability probes ask about mana conversion too; they answer from the active policy.
      *
      * A blocked attacker that may assign its combat damage as though it weren't blocked asks
-     * with its damage request, before Forge asks for the division: all of the damage to the
-     * defender it attacks is yes, a division among its blockers is no and answers the division
-     * Forge asks next. Automated answers, probes and timeouts divide it. The other alternative
+     * with its damage request, before Forge asks for the division, also when its blockers have
+     * all left combat: all of the damage to the defender it attacks is yes, a division among its
+     * blockers is no and answers the division Forge asks next. Automated answers, probes and
+     * timeouts decline. The other alternative
      * assignments (dividing among the defender's creatures, an unblocked attacker assigning to
      * a creature) are still declined without asking.
      */
@@ -2290,16 +2291,16 @@ class PlayerController(
             val combat = hostCard.game.combat
             val blockers = combat?.getBlockers(hostCard).orEmpty()
             val coord = priorityLoopCoordinator
-            if (!ForgeMessages.isAssignAsUnblocked(message) || NonInteractiveScope.active != null || coord == null || blockers.isEmpty()) {
+            if (!ForgeMessages.isAssignAsUnblocked(message) || NonInteractiveScope.active != null || coord == null) {
                 log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
                 return false
             }
-            return coord.promptToIgnoreBlockers(
-                hostCard,
-                CardCollection(blockers),
-                hostCard.netCombatDamage,
-                combat?.getDefenderByAttacker(hostCard),
-            )
+            val ordered = CardCollection(blockers)
+            val damage = hostCard.netCombatDamage
+            val defender = combat?.getDefenderByAttacker(hostCard)
+            return coord.promptToIgnoreBlockers(hostCard, ordered, damage, defender) {
+                super.assignCombatDamage(hostCard, ordered, null, damage, defender, false)
+            }
         }
         NonInteractiveScope.active?.let { policy -> return policy == NonInteractiveScope.Policy.BEST_EFFORT }
         return optionalActionGate.await(
@@ -2329,8 +2330,8 @@ class PlayerController(
             super.assignCombatDamage(attacker, blockers, remaining, damageDealt, defender, overrideOrder)
         }
         val coord = priorityLoopCoordinator
-        // A declined request to assign as though unblocked already answered the division.
-        coord?.takeDeclinedIgnoreBlockersDivision(attacker, blockers, fallback)?.let { return it }
+        // An earlier answer (another attacker's, or declining to assign as though unblocked) already divided it.
+        coord?.takeCachedCombatDamage(attacker, blockers)?.let { return it }
         if (!needsManualAssign) return fallback()
         forcedSingleBlockerDivision(attacker, blockers, damageDealt)?.let { return it }
         if (coord == null) return fallback()

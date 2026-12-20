@@ -462,14 +462,15 @@ internal class BlockingInteractionMaterializer(
             }
             val defenderInstanceId =
                 interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: SeatId(seatId).opponent.value
-            // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample excess.
+            // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample
+            // excess. With no blockers left and no trample, the proposal (declining) assigns no damage.
             if (interaction.canIgnoreBlockers) {
                 assignments +=
                     DamageAssignment
                         .newBuilder()
                         .setInstanceId(defenderInstanceId)
                         .setMaxDamage(interaction.damageDealt)
-                        .setAssignedDamage(remaining)
+                        .setAssignedDamage(if (interaction.hasTrample) remaining else 0)
                         .build()
             } else if (interaction.hasTrample && interaction.hasDefender && remaining > 0) {
                 assignments +=

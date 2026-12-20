@@ -326,6 +326,12 @@ internal class MatchCutCoordinator(
         blockers: forge.game.card.CardCollectionView,
     ): MutableMap<forge.game.card.Card?, Int>? = interactions.takeCachedDamage(attacker, blockers)
 
+    override fun cacheDamage(
+        attacker: forge.game.card.Card,
+        division: Map<forge.game.card.Card?, Int>,
+        defender: forge.game.GameEntity?,
+    ) = interactions.cacheDamage(attacker, division, defender)
+
     fun registerViewer(
         seatId: SeatId,
         role: ProjectionViewerRole = ProjectionViewerRole.Player,
