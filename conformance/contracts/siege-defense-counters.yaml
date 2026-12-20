@@ -1,3 +1,6 @@
+# protocol: Counter.persistent
+# protocol: Counter.lifecycle
+# protocol: Counter.change-rows
 name: Siege Defense counter addition and removal
 scenario: {suite: siege, id: zendikar-defeat-cast}
 frames:
@@ -39,14 +42,6 @@ frames:
           detailTypes.counter_type: Int32
           detailTypes.transaction_amount: Int32
           affectedIds.length: 1
-      - id: final-count
-        type: Counter
-        lane: persistent
-        op: create
-        where: {equals: {"affectedIds[0]": battle.affectorId}}
-        keys: [counter_type, count]
-        fields: {details.counter_type: [174], details.count: [0], detailTypes.counter_type: Int32, detailTypes.count: Int32}
-        equals: {affectedIds: initial-count.affectedIds}
       - id: initial-count-retired
         type: Counter
         lane: persistent
@@ -59,3 +54,5 @@ counts:
     exactly: 1
   - match: {type: Counter, lane: persistent, op: delete, sameRow: initial-count}
     exactly: 1
+  - match: {type: Counter, lane: persistent, fields: {details.count: [0]}}
+    exactly: 0

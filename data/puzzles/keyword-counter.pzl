@@ -1,0 +1,31 @@
+# Design Narrative
+# Mechanic: A keyword counter grants its keyword to the creature it is on.
+# Forcing: Grizzly Bears is the only non-Human creature, so Wingspan Mentor's trigger can target only it.
+# AI behavior: The opponent has no battlefield or hand, leaving no responses.
+# Failure modes:
+#   WIN = the scripted acceptance observes the flying counter on Grizzly Bears.
+#   LOSE = Wingspan Mentor cannot be cast or its trigger does not resolve.
+#   TIMEOUT = the stack stops advancing.
+# Card roles:
+#   Wingspan Mentor — enters and puts a flying counter on target non-Human creature you control.
+#   Grizzly Bears — receives the flying counter.
+#   Three Islands — pay for Wingspan Mentor.
+# Protocol path: the counter's CounterAdded and its persistent Counter row with the granted keyword.
+
+[metadata]
+Name:Keyword Counter
+Goal:Survive
+Turns:2
+Difficulty:Easy
+Description:Cast Wingspan Mentor and put a flying counter on Grizzly Bears.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Wingspan Mentor
+humanbattlefield=Grizzly Bears;Island;Island;Island
+humanlibrary=Island;Island;Island
+ailibrary=Plains;Plains;Plains

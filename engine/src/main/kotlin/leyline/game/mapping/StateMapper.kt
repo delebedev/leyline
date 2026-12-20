@@ -725,6 +725,7 @@ object StateMapper {
             editor.persistentAnnotations.copy(
                 activeAnnotations = remaining.batch.allAnnotations.associateBy { it.id },
                 nextPersistentId = remaining.batch.nextPersistentId,
+                nextCounterIdentity = remaining.batch.nextCounterIdentity,
                 imprintDisplayIds = remaining.batch.imprintDisplayIds,
                 exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
             )
@@ -942,6 +943,7 @@ object StateMapper {
                         keyword = entry.keyword,
                         affectorForgeCardId = entry.affectorForgeCardId,
                         abilityGrpId = entry.abilityGrpId,
+                        counterType = entry.counterType,
                     ),
                 )
         }

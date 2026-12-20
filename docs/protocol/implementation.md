@@ -142,6 +142,9 @@ activation and the emblem's own abilities.
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
+| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `MechanicAnnotations` | `partial` |
+| [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | `partial` |
+| [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`, `CombatAnnotations` (damage source of a loyalty or defense loss) | `partial` |
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
@@ -191,9 +194,6 @@ the table above when its page is written.
 | `AttachmentCreated` | `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
 | `ColorProduction` | `AnnotationBuilder.colorProduction` | emitted |
 | `ControllerChanged` | `AnnotationBuilder.controllerChanged`, `AnnotationBuilder.controllerChangedEffect` | emitted |
-| `Counter` | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter` | emitted |
-| `CounterAdded` | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | emitted |
-| `CounterRemoved` | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`, `CombatAnnotations` (damage source of a loyalty or defense loss) | emitted |
 | `CrewedThisTurn` | `AnnotationBuilder.crewedThisTurn` | emitted |
 | `Designation` | `AnnotationBuilder.designation` | emitted |
 | `DisqualifiedEffect` | — | `absent` |
@@ -1577,6 +1577,17 @@ Accepted, not decisions Leyline makes for the player:
 
 - **`absent`** — [CopiedObject](annotations/CopiedObject.md), the entity
   - Leyline: publishes no `CopiedObject` row for any copy effect.
+
+#### Counter
+
+- **`diverges`** — [Counter.keyword-grant](annotations/Counter.md#Counter.keyword-grant), the `UniqueAbilityId` slot
+  - Contract: a keyword counter row's `UniqueAbilityId` is the object's
+    `uniqueAbilities` entry for the granted keyword.
+  - Leyline: takes the row's `UniqueAbilityId` from the effect identity
+    allocator, while the object numbers the keyword in its own
+    `uniqueAbilities` sequence, so the two differ; every `AddAbility` keyword
+    grant does the same.
+  - Owner: `MechanicAnnotations`, `CardProtoBuilder`
 
 #### DamagedThisTurn
 

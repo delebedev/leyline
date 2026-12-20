@@ -171,9 +171,9 @@ the type's page. Types without a page are described only by their row.
 | Annotation | Rail | Detail keys always present | Role |
 |---|---|---|---|
 | [TappedUntappedPermanent](TappedUntappedPermanent.md) | transient | `tapped` | A permanent became tapped (`tapped` is `1`) or untapped (`0`). |
-| `Counter` | persistent | `count`, `counter_type` | The current number of counters of one kind on an object or player, including a player's poison total. |
-| `CounterAdded` | transient | `counter_type`, `transaction_amount` | Counters were added; `transaction_amount` is the change and `Counter` carries the result. |
-| `CounterRemoved` | transient | `counter_type`, `transaction_amount` | Counters were removed; `transaction_amount` is the change and `Counter` carries the result. |
+| [Counter](Counter.md) | persistent | `count`, `counter_type` | The current number of counters of one kind on an object or player, including a player's poison total. |
+| [CounterAdded](Counter.md) | transient | `counter_type`, `transaction_amount` | Counters were added; `transaction_amount` is the change and `Counter` carries the result. |
+| [CounterRemoved](Counter.md) | transient | `counter_type`, `transaction_amount` | Counters were removed; `transaction_amount` is the change and `Counter` carries the result. |
 | `AbilityExhausted` | persistent | `UniqueAbilityId`, `UsesRemaining`, `AbilityGrpId` | An activated ability with limited uses, and how many remain. |
 | [ClassLevel](ClassLevel.md) | persistent | `Level` | The current level of a Class. |
 | `CrewedThisTurn` | persistent | none | A Vehicle crewed this turn, related to the creatures that crewed it. |

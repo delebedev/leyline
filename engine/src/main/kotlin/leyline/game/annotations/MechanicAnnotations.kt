@@ -656,6 +656,10 @@ object MechanicAnnotations {
                     .groupBy { Triple(it.keyword, it.fingerprint.timestamp, it.fingerprint.staticId) }
             for (effects in groups.values) {
                 val grpId = GrpId(effects.first().abilityGrpId ?: continue)
+                if (effects.first().counterType != 0) {
+                    addKeywordCounterGrants(transient, persistent, effects, grpId, uniqueAbilityIdAllocator)
+                    continue
+                }
                 val affectorForgeCardId =
                     effects.firstNotNullOfOrNull { it.affectorForgeCardId }
                         ?: keywordAffectorFallbackForgeCardId
@@ -727,5 +731,30 @@ object MechanicAnnotations {
                 creatureIid.value,
             )
         }
+    }
+}
+
+/**
+ * A keyword counter's grant: the effect starts without an affector and its ability slot rides on the
+ * counter's own row, which [leyline.game.state.PersistentAnnotationStore] completes.
+ */
+private fun addKeywordCounterGrants(
+    transient: MutableList<AnnotationInfo>,
+    persistent: MutableList<AnnotationInfo>,
+    effects: List<EffectTracker.TrackedKeywordEffect>,
+    grpId: GrpId,
+    uniqueAbilityIdAllocator: () -> Int,
+) {
+    for (effect in effects) {
+        transient.add(AnnotationBuilder.layeredEffectCreated(EffectId(effect.syntheticId), null))
+        // protocol: Counter.keyword-grant
+        persistent.add(
+            AnnotationBuilder.keywordCounterGrant(
+                InstanceId(effect.cardInstanceId),
+                effect.counterType,
+                grpId,
+                uniqueAbilityIdAllocator(),
+            ),
+        )
     }
 }

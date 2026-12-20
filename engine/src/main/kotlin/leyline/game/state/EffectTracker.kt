@@ -92,6 +92,7 @@ class EffectTracker {
         val keyword: String,
         val affectorForgeCardId: ForgeCardId? = null,
         val abilityGrpId: Int? = null,
+        val counterType: Int = 0,
     ) {
         val resolvedAbilityGrpId: Int? get() = abilityGrpId ?: KeywordGrpIds.forKeyword(keyword)
     }
@@ -109,6 +110,8 @@ class EffectTracker {
         val keyword: String,
         val affectorForgeCardId: ForgeCardId? = null,
         val abilityGrpId: Int? = null,
+        /** The keyword counter type granting this keyword, or 0 when an effect grants it. */
+        val counterType: Int = 0,
     ) {
         val cardInstanceId: Int get() = fingerprint.cardInstanceId
     }
@@ -369,6 +372,7 @@ class EffectTracker {
                         entry.keyword,
                         entry.affectorForgeCardId,
                         entry.resolvedAbilityGrpId,
+                        entry.counterType,
                     )
                 },
             )
