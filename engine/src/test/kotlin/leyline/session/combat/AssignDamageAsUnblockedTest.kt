@@ -5,14 +5,19 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import leyline.copilot.DefaultDecisions
 import leyline.copilot.SimDecision
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
+import leyline.testkit.clientMessage
 import leyline.tooling.headless.planeswalkerDamageRecipient
+import wotc.mtgo.gre.external.messaging.Messages.AssignDamageResp
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.DamageAssigner
+import wotc.mtgo.gre.external.messaging.Messages.DamageAssignment
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 
@@ -52,6 +57,9 @@ private val SHOCKED_BLOCKER_PUZZLE =
     aibattlefield=Grizzly Bears
     ailibrary=Forest;Forest;Forest
     """.trimIndent()
+
+private val GHALTA_BLOCKS_THORN =
+    listOf(ScriptedAction.Block(mapOf("Ghalta, Primal Hunger" to "Thorn Elemental")), ScriptedAction.PassPriority)
 
 private val BEARS_BLOCK_THORN = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Thorn Elemental")), ScriptedAction.PassPriority)
 
@@ -289,6 +297,60 @@ class AssignDamageAsUnblockedTest :
                 ai.graveyard.card("Liliana of the Veil").shouldNotBeNull()
                 // Siege Behemoth's 7 only; none of Thrasta's damage reaches the player.
                 ai.life shouldBe 13
+            }
+        }
+
+        listOf(true to 13, false to 20).forEach { (ignoreBlockers, life) ->
+            session(
+                "the client's own ${if (ignoreBlockers) "Yes" else "No"} answer, with its extra slot fields, is accepted",
+                puzzleFile = PUZZLE,
+                aiScript = GHALTA_BLOCKS_THORN,
+            ) {
+                val thorn = human.battlefield.iid("Thorn Elemental")
+                val asked = attackUntilAsked(listOf(thorn), thorn)
+                val (blocker, seat) = asked.assignmentsList
+                blocker.minDamage shouldBe 12
+                // protocol: AssignDamageReq.resp-slots
+                // The client leaves the unchosen slot's assignedDamage unset and adds maxDamage to the blocker slot.
+                val total = asked.totalDamage
+                val answer =
+                    DamageAssigner
+                        .newBuilder()
+                        .setInstanceId(thorn)
+                        .setTotalDamage(total)
+                        .setCanIgnoreBlockers(true)
+                        .addAssignments(
+                            DamageAssignment
+                                .newBuilder()
+                                .setInstanceId(blocker.instanceId)
+                                .setMinDamage(blocker.minDamage)
+                                .setMaxDamage(total)
+                                .apply { if (!ignoreBlockers) assignedDamage = total },
+                        ).addAssignments(
+                            DamageAssignment
+                                .newBuilder()
+                                .setInstanceId(seat.instanceId)
+                                .setMaxDamage(total)
+                                .apply { if (ignoreBlockers) assignedDamage = total },
+                        )
+                send(
+                    submitWithGsId(
+                        clientMessage(ClientMessageType.AssignDamageResp_097b) {
+                            setAssignDamageResp(AssignDamageResp.newBuilder().addAssigners(answer))
+                        },
+                    ),
+                )
+                passThroughCombat()
+                assertSoftly {
+                    allMessages.count { it.hasAssignDamageReq() } shouldBe 1
+                    ai.life shouldBe life
+                    game()
+                        .gameLog
+                        .getLogEntries(null)
+                        .map { it.message() }
+                        .single { it.startsWith("Thorn Elemental") && " deals " in it } shouldContain
+                        if (ignoreBlockers) "deals $total combat damage to AI" else "deals $total damage to Ghalta"
+                }
             }
         }
 

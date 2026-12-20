@@ -31,14 +31,17 @@ carries that choice; see [As though unblocked](#as-though-unblocked).
 | Slot field | Role |
 |---|---|
 | `instanceId` | A blocking creature, the seat ID of the defending player, or, with `canIgnoreBlockers`, the permanent the attacker attacks. |
-| `minDamage` | On a blocker: the damage that counts as lethal for it. |
+| `minDamage` | On a blocker: the damage that counts as lethal for it, even when that exceeds `totalDamage`. |
 | `maxDamage` | On the player: the most damage it can receive, which is `totalDamage` minus the blockers' `minDamage` when that is positive. |
 | `assignedDamage` | The proposed damage for this recipient. Absent means `0`. |
 
 One request carries one assigner. Without `canIgnoreBlockers`, a player slot
 follows the blocker slots when the attacker has trample. The proposal assigns lethal damage to the
 blocker slots in order until the damage runs out, and any damage left over to
-the last slot: the player with trample, otherwise the last blocker.
+the last slot: the player with trample, otherwise the last blocker. A blocker
+whose lethal damage exceeds what is left keeps its full `minDamage` and is
+proposed only what is left: a 7-power attacker blocked by a 12/12 proposes
+`minDamage` `12`, `assignedDamage` `7`.
 
 ## As though unblocked
 
@@ -66,14 +69,24 @@ slot, so an echo counts as yes; the attacker deals all of it there either way
 attacks a planeswalker, Forge deals that yes to the planeswalker's controller
 instead.
 
-What rests on the client's own data: the client prompt table gives
-`127` as assigning damage for a card that can assign it as though it weren't
-blocked; the client treats the assignment named by the attacker's attack
-target as that slot, offers the choice when `canIgnoreBlockers` is set, and
-answers yes with `maxDamage` on that slot and `0` on every other one,
-echoing `instanceId`, `totalDamage` and `canIgnoreBlockers`. A division is
-valid for the client when damage lands only on the blockers or only on that
-slot. None of this is confirmed in a real game.
+The Arena client asks the question with the attacker's name ("Assign damage
+as though Thorn Elemental weren't blocked?") and No and Yes buttons. Yes
+answers at once with all of `totalDamage` on the attacked slot and no
+`assignedDamage` on the blocker slots. No opens the
+client's own damage division among the blockers; its Done answers with that
+division and no `assignedDamage` on the attacked slot. Both answers echo
+`instanceId`, `totalDamage`, `canIgnoreBlockers` and each slot's
+`minDamage`, and give every slot `maxDamage` equal to `totalDamage`. For
+example, a 7-power Thorn Elemental blocked by a 12/12, attacking the player
+in seat 2:
+
+| Answer | Blocker slot | Slot `2` |
+|---|---|---|
+| Yes | `minDamage` `12`, `maxDamage` `7` | `maxDamage` `7`, `assignedDamage` `7` |
+| No, then Done | `minDamage` `12`, `maxDamage` `7`, `assignedDamage` `7` | `maxDamage` `7` |
+
+With a lone blocker and no trample, the division the client sends after No
+puts damage only on the blocker.
 
 ## Candidate identity
 
@@ -87,7 +100,7 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
 
 | Field | Role |
 |---|---|
-| `assignDamageResp.assigners` | One row per request assigner, with its `instanceId`, `totalDamage` and the same slots in the same order, each with its chosen `assignedDamage`. The client may add `maxDamage` to blocker slots. |
+| `assignDamageResp.assigners` | One row per request assigner, with its `instanceId`, `totalDamage` and the same slots in the same order, each with its chosen `assignedDamage`. A slot without `assignedDamage` is assigned `0`. The client echoes `canIgnoreBlockers` and the slots' `minDamage`, and may add `maxDamage` to blocker slots. |
 
 ## Lifecycle
 
@@ -119,18 +132,20 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   `MUST` assign the damage as though the attacker weren't blocked.
 - <a id="AssignDamageReq.ignore-blockers-slot"></a>**AssignDamageReq.ignore-blockers-slot.**
   When `canIgnoreBlockers` is set, the request `MUST` carry exactly one slot
-  after the blocker slots, and none other: the defending player by seat ID,
-  or the attacked planeswalker or battle by instance ID, with `maxDamage`
-  equal to `totalDamage`, also with trample. This rests on the client's own
-  data and is unconfirmed in a real game.
+  after the blocker slots, and none other, with `maxDamage` equal to
+  `totalDamage`. When the attacker attacks a player, that slot is the
+  defending player by seat ID. *(provisional)* When the attacker attacks a
+  planeswalker or battle, the slot is the attacked permanent by instance ID;
+  when the attacker has trample, the slot is the same.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
-  The proposed `assignedDamage` values of an assigner `MUST` add up to its
-  `totalDamage`, except when `canIgnoreBlockers` is set, no blocker is left
-  and the attacker has no trample: then the proposal, and a declining
-  response, assign `0`.
+  While the attacker has a blocker left, the proposed `assignedDamage` values
+  of an assigner `MUST` add up to its `totalDamage`. *(provisional)* When
+  `canIgnoreBlockers` is set, no blocker is left and the attacker has no
+  trample, the proposal, and a declining response, assign `0`.
 - <a id="AssignDamageReq.resp-slots"></a>**AssignDamageReq.resp-slots.** The
   server `MUST NOT` apply a response whose assigners or slots differ from the
-  request's, or that assigns a negative amount.
+  request's, or that assigns a negative amount. It `MUST` read a slot
+  without `assignedDamage` as assigning `0`.
 
 ## Open points
 
@@ -138,8 +153,9 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   blockers' `minDamage`, does the player slot carry `maxDamage` `0`, omit the
   field, or not appear?
 
-- Does a real game ask as described in [As though unblocked](#as-though-unblocked),
-  and how does the choice combine with trample?
+- How does the choice in [As though unblocked](#as-though-unblocked) combine
+  with trample, with an attacked planeswalker or battle, with several blockers
+  and with no blockers left?
 - How does the server answer a response it cannot apply? Is
   `FailureReason_InvalidDamageAssignment` the `IllegalRequest` reason?
 - When is the division asked rather than made by the server, and what is
