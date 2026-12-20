@@ -884,6 +884,21 @@ non-mana actions.
     embedded actions and the executable offers alike, and the ability
     identity ledger counts the dropped shape.
   - Owner: `ActionMapper`
+- **`compat`** — [Request](prompts/ActionsAvailableReq.md#request), an action only a mana source that costs mana can pay for
+  - Contract: an action is in `actions` when it can be taken now, mana
+    available included, and in `inactiveActions` when it cannot.
+  - Leyline: counts toward an offer a mana ability that costs mana only
+    when Forge's automatic payment would activate it: it makes at least as
+    much mana as it costs, and its other costs are tapping it or sacrificing
+    it when it is not a creature (Signets, filter lands, Astrolabe, Chromatic
+    Star). Forge's payment does not weigh what other costs are worth (storage
+    land counters, life, a discard, a sacrificed creature), does not choose
+    X for a source, and does not spend more mana than a source returns
+    (Celestial Prism, Koskun Keep's `{2}, {T}`), so a cast only such a source
+    pays for is inactive. The player activates the source first, and the
+    cast is offered with the floating mana. Of 158 mana abilities in the
+    card pool that cost mana, Forge's payment uses 108.
+  - Owner: `ActionAvailability.affordability`, `ActionManaCosts.canPayManaCost`
 
 #### AssignDamageReq
 

@@ -1,5 +1,6 @@
 package leyline.bridge
 
+import forge.game.card.CounterEnumType
 import forge.game.cost.Cost
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -455,6 +456,47 @@ class ActionManaCostsBoardTest :
                 ActionManaCosts.canPayManaCost(equip, player) shouldBe false
                 equip.targets shouldBeSameInstanceAs targets
                 equip.targets.targetCards.single() shouldBe player.battlefield.card("Centaur Courser")
+            }
+        }
+
+        test("Cactus Preserve taps for one of the three mana of its own animation") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Cactus Preserve", player, ZoneType.Battlefield)
+                    repeat(2) { addCard("Forest", player, ZoneType.Battlefield) }
+                }
+            val animate = getNonManaActivatedAbilities(board.human.battlefield.card("Cactus Preserve"), board.human).single()
+
+            ActionAvailability.affordability(animate, board.human) shouldBe Affordability.Affordable
+        }
+
+        test("Astrolabe funded by a Forest pays for a spell with an empty library") {
+            val board =
+                startWithBoard { _, player, _ ->
+                    addCard("Grizzly Bears", player, ZoneType.Hand)
+                    addCard("Astrolabe", player, ZoneType.Battlefield)
+                    addCard("Forest", player, ZoneType.Battlefield)
+                }
+            val spell =
+                board.human.hand
+                    .card("Grizzly Bears")
+                    .firstSpellAbility
+
+            ActionAvailability.affordability(spell, board.human) shouldBe Affordability.Affordable
+        }
+
+        for ((counters, offered) in listOf(0 to false, 2 to true)) {
+            test("Arcee, Sharpshooter with $counters +1/+1 counters offers its counter ability: $offered") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Arcee, Sharpshooter", player, ZoneType.Battlefield)
+                        addCard("Mountain", player, ZoneType.Battlefield)
+                    }
+                val arcee = board.human.battlefield.card("Arcee, Sharpshooter")
+                arcee.setCounters(CounterEnumType.P1P1, counters)
+                val ability = getNonManaActivatedAbilities(arcee, board.human).single { it.payCosts.hasXInAnyCostPart() }
+
+                ActionAvailability.canExecute(ability, board.human) shouldBe offered
             }
         }
     })
