@@ -26,6 +26,7 @@ import io.netty.buffer.Unpooled
 import io.netty.channel.embedded.EmbeddedChannel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
@@ -45,6 +46,7 @@ import leyline.domain.service.CourseService
 import leyline.domain.service.DraftService
 import leyline.domain.service.EventRegistry
 import leyline.domain.service.GeneratedPool
+import leyline.domain.service.MatchCoordinator
 import leyline.domain.service.MatchmakingService
 import leyline.native.NativeTag
 import leyline.native.frontdoor.service.PlayerService
@@ -111,6 +113,8 @@ class FrontDoorHandlerTest :
                     GeneratedPool(emptyList(), emptyList(), 0)
                 },
             draftService: DraftService? = null,
+            boardCommanders: (String) -> FdEnvelope.SeatCommanders? = { null },
+            coordinator: MatchCoordinator = MatchCoordinator.NOOP,
         ): EmbeddedChannel {
             val resolvedDraftService =
                 draftService
@@ -131,6 +135,8 @@ class FrontDoorHandlerTest :
                         draftService = resolvedDraftService,
                         writer = writer,
                         bootstrapData = bootstrapData,
+                        coordinator = coordinator,
+                        boardCommanders = boardCommanders,
                     ),
                 )
             channel = ch
@@ -311,6 +317,69 @@ class FrontDoorHandlerTest :
                     ?.jsonObject
             matchInfo.shouldNotBeNull()
             matchInfo["EventId"]?.jsonPrimitive?.content shouldBe "AIBotMatch"
+        }
+
+        test("MatchCreated lists each seat's commanders as GrpId objects") {
+            // The client reads each seat's first commander on the versus screen of a commander match.
+            fun commanders(seat: JsonElement) = seat.jsonObject["Commanders"]!!.jsonArray.map { it.jsonObject["GrpId"]!!.jsonPrimitive.int }
+
+            val ch = fdChannel(boardCommanders = { FdEnvelope.SeatCommanders(seat1 = listOf(70001), seat2 = emptyList()) })
+            val responses = ch.sendCmdAll(612, """{"deckId":"$testDeckId"}""")
+            val seats =
+                json
+                    .parseToJsonElement(responses[1].jsonPayload.shouldNotBeNull())
+                    .jsonObject["MatchInfoV4"]!!
+                    .jsonObject["PlayerInfos"]!!
+                    .jsonArray
+            seats.map { commanders(it) } shouldBe listOf(listOf(70001), listOf(70001))
+        }
+
+        test("MatchCreated gives both seats the selected Brawl deck's commander") {
+            val brawlDeckId = "test-deck-00000000-0000-0000-0000-00000000b4a1"
+            store.save(
+                Deck(
+                    id = DeckId(brawlDeckId),
+                    playerId = PlayerId(testPlayerId),
+                    name = "Brawl Deck",
+                    format = Format.Brawl,
+                    tileId = 70002,
+                    mainDeck = sampleMainDeck,
+                    sideboard = emptyList(),
+                    commandZone = listOf(DeckCard(70002, 1)),
+                    companions = emptyList(),
+                ),
+            )
+            val selected =
+                object : MatchCoordinator by MatchCoordinator.NOOP {
+                    override val selectedDeckId = brawlDeckId
+                }
+
+            val responses = fdChannel(coordinator = selected).sendCmdAll(612, """{"deckId":"$brawlDeckId"}""")
+            val seats =
+                json
+                    .parseToJsonElement(responses[1].jsonPayload.shouldNotBeNull())
+                    .jsonObject["MatchInfoV4"]!!
+                    .jsonObject["PlayerInfos"]!!
+                    .jsonArray
+            seats.map { it.jsonObject["Commanders"].toString() } shouldBe List(2) { """[{"GrpId":70002}]""" }
+        }
+
+        test("FdEnvelope encodes a commander as an object, never a bare grpId") {
+            // A bare number in Commanders makes the client reject the whole push.
+            val push =
+                FdEnvelope.buildMatchCreatedJson(
+                    "m",
+                    "localhost",
+                    30003,
+                    playerInfos = listOf(FdEnvelope.PlayerInfo(seatId = 1, teamId = 1, name = "P", commanderGrpIds = listOf(70001))),
+                )
+            val seat =
+                json
+                    .parseToJsonElement(push)
+                    .jsonObject["MatchInfoV4"]!!
+                    .jsonObject["PlayerInfos"]!!
+                    .jsonArray[0]
+            seat.jsonObject["Commanders"].toString() shouldBe """[{"GrpId":70001}]"""
         }
 
         test("CmdType 603 - SparkyStarterDeckDuel can route into puzzle match ids") {
