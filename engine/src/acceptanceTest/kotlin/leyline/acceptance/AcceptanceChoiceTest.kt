@@ -55,6 +55,15 @@ class AcceptanceChoiceTest :
                 "unexpected optional-cost request for Burst Lightning. Use an explicit choose: { optional_cost: ... } step."
         }
 
+        test("rejects a scenario that ends at an unanswered optional-cost request") {
+            val scenario = AcceptanceSuiteLoader.load("mechanics-protocol").scenarios.single { it.id == "cascade-kicker-declined" }
+            val steps = scenario.steps.takeWhile { it !is ChooseStep }
+
+            val failure = shouldThrow<IllegalStateException> { executor.runScenario(scenario.copy(steps = steps)) }
+            failure.message.orEmpty() shouldContain "step 2 (cast"
+            failure.message.orEmpty() shouldContain "unexpected optional-cost request for Burst Lightning."
+        }
+
         test("rejects a scenario that ends at a second optional request") {
             val scenario =
                 AcceptanceSuiteLoader
