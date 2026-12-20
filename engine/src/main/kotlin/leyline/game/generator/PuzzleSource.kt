@@ -82,6 +82,27 @@ object PuzzleSource {
         )
     }
 
+    /**
+     * Names of the cards marked `IsCommander` in a puzzle's `[state]`, per side,
+     * without constructing a [Puzzle]: the match-created push needs them before the game exists.
+     */
+    fun commanderNames(content: String): PuzzleCommanders {
+        val state = FileSection.parseSections(content.lines())["state"].orEmpty()
+        fun side(prefix: String) =
+            state
+                .filter { it.trim().startsWith(prefix, ignoreCase = true) && "=" in it }
+                .flatMap { it.substringAfter('=').split(';') }
+                .map { entry -> entry.split('|').map(String::trim) }
+                .filter { parts -> parts.drop(1).any { it.equals("IsCommander", ignoreCase = true) } }
+                .map { it.first() }
+        return PuzzleCommanders(human = side("human"), ai = side("ai"))
+    }
+
+    data class PuzzleCommanders(
+        val human: List<String>,
+        val ai: List<String>,
+    )
+
     data class PuzzleMetadata(
         val name: String,
         val goal: String?,

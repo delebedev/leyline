@@ -61,6 +61,8 @@ class FrontDoorHandler(
     private val writer: FdResponseWriter,
     private val bootstrapData: FrontDoorBootstrapData,
     private val coordinator: MatchCoordinator = MatchCoordinator.NOOP,
+    /** Commanders of the board the next match of this event starts from (a puzzle), or null to use the deck's. */
+    private val boardCommanders: (eventName: String) -> FdEnvelope.SeatCommanders? = { null },
 ) : ChannelInboundHandlerAdapter() {
     private val log = LoggerFactory.getLogger(FrontDoorHandler::class.java)
 
@@ -628,22 +630,15 @@ class FrontDoorHandler(
     ) {
         val matchType = if (yourSeat > 1) "Queue" else "Familiar"
 
-        // Resolve commander grpIds for Brawl events (feeds VSScreen commander reveal).
-        // AI mirrors seat 1's deck (same commander) — seat 2 gets the same grpIds.
-        val commanderGrpIds =
-            coordinator.selectedDeckId?.let { deckId ->
-                deckRepository.findById(DeckId(deckId))?.commandZone?.map { it.grpId }
-            } ?: emptyList()
-
-        val playerInfos =
-            if (commanderGrpIds.isNotEmpty()) {
-                listOf(
-                    FdEnvelope.PlayerInfo(seatId = 1, teamId = 1, name = "Player", commanderGrpIds = commanderGrpIds),
-                    FdEnvelope.PlayerInfo(seatId = 2, teamId = 2, name = "AI Opponent", commanderGrpIds = commanderGrpIds),
-                )
-            } else {
-                null
-            }
+        // The versus screen of a commander match reads each seat's commanders from this push.
+        // A puzzle board names its own; otherwise the AI mirrors seat 1's deck and its commander.
+        val commanders =
+            boardCommanders(match.eventName)
+                ?: coordinator.selectedDeckId
+                    ?.let { deckId -> deckRepository.findById(DeckId(deckId))?.commandZone?.map { it.grpId } }
+                    .orEmpty()
+                    .let { FdEnvelope.SeatCommanders(it, it) }
+        val playerInfos = commanders.playerInfos()
 
         val json =
             FdEnvelope.buildMatchCreatedJson(
@@ -660,7 +655,7 @@ class FrontDoorHandler(
             match.matchId,
             match.eventName,
             yourSeat,
-            commanderGrpIds.size,
+            commanders,
         )
         writer.send(ctx, UUID.randomUUID().toString(), FdResponse.Json(json))
     }

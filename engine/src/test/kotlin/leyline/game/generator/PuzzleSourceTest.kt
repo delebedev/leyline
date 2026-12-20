@@ -45,6 +45,24 @@ class PuzzleSourceTest :
             }
         }
 
+        test("commanderNames reads IsCommander cards per side from any zone") {
+            val content =
+                """
+                [state]
+                ActivePlayer=Human
+                humanbattlefield=Arabella, Abandoned Doll|IsCommander|CommanderCast:1;Plains
+                humancommand=Kenrith, the Returned King | IsCommander
+                aicommand=Ayula, Queen Among Bears|IsCommander
+                aibattlefield=Mountain|Tapped
+                """.trimIndent()
+
+            PuzzleSource.commanderNames(content) shouldBe
+                PuzzleSource.PuzzleCommanders(
+                    human = listOf("Arabella, Abandoned Doll", "Kenrith, the Returned King"),
+                    ai = listOf("Ayula, Queen Among Bears"),
+                )
+        }
+
         test("parseMetadata handles missing fields") {
             val content =
                 """

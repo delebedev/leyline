@@ -362,6 +362,30 @@ object FdEnvelope {
     )
 
     /**
+     * Commander grpIds per seat for a commander match. The client's versus screen
+     * reads the first commander of each seat, so a seat with none borrows the
+     * other seat's.
+     */
+    data class SeatCommanders(
+        val seat1: List<Int>,
+        val seat2: List<Int>,
+    ) {
+        fun playerInfos(): List<PlayerInfo>? {
+            if (seat1.isEmpty() && seat2.isEmpty()) return null
+            return listOf(
+                PlayerInfo(seatId = 1, teamId = 1, name = "Player", commanderGrpIds = seat1.ifEmpty { seat2 }),
+                PlayerInfo(
+                    seatId = 2,
+                    teamId = 2,
+                    name = "AI Opponent",
+                    avatarId = "Avatar_Basic_Sparky",
+                    commanderGrpIds = seat2.ifEmpty { seat1 },
+                ),
+            )
+        }
+    }
+
+    /**
      * Build a MatchCreated push notification JSON payload.
      * Shared by FrontDoorHandler.
      *
@@ -410,12 +434,9 @@ object FdEnvelope {
             put("RankingClass", "")
             put("SeatId", p.seatId)
             put("TeamId", p.teamId)
-            if (p.commanderGrpIds.isNotEmpty()) {
-                putJsonArray("Commanders") {
-                    p.commanderGrpIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
-                }
-            } else {
-                putJsonArray("Commanders") {}
+            // Each commander is an object keyed by GrpId; a bare number makes the client reject the push.
+            putJsonArray("Commanders") {
+                p.commanderGrpIds.forEach { grpId -> add(buildJsonObject { put("GrpId", grpId) }) }
             }
             putJsonObject("CosmeticsSelection") {
                 putJsonObject("Avatar") {

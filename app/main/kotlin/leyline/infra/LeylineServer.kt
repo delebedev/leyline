@@ -34,11 +34,13 @@ import leyline.domain.service.RepositoryMatchCoordinator
 import leyline.game.data.CardRepository
 import leyline.game.generator.ForgeBoosterDraftDriver
 import leyline.game.generator.PuzzleLibrary
+import leyline.game.generator.PuzzleSource
 import leyline.game.generator.SealedPoolGenerator
 import leyline.infra.persistence.SqlitePlayerStore
 import leyline.native.frontdoor.FrontDoorBootstrapData
 import leyline.native.frontdoor.FrontDoorHandler
 import leyline.native.frontdoor.service.PlayerService
+import leyline.native.frontdoor.wire.FdEnvelope
 import leyline.native.frontdoor.wire.FdResponseWriter
 import leyline.native.matchdoor.NativeMatchDoorBootstrap
 import leyline.native.protocol.ClientFrameDecoder
@@ -211,6 +213,7 @@ class LeylineServer(
                         writer = writer,
                         bootstrapData = bootstrapData,
                         coordinator = coordinator,
+                        boardCommanders = ::puzzleCommanders,
                     ),
                 )
             }
@@ -219,13 +222,29 @@ class LeylineServer(
         matchDoorChannel = bindMatchDoor(mdSsl, coordinator)
     }
 
-    private fun createMatchId(eventName: String): String {
-        val puzzle = runtimePuzzle.get()
-        val matchId = UUID.randomUUID().toString()
+    /** The runtime puzzle the next match of [eventName] starts from, if any. */
+    private fun runtimePuzzleFor(eventName: String): String? {
         // Puzzle runs are inferred from runtime puzzle injection because Arena
         // currently has no distinct Front Door event for "this is a puzzle".
         val puzzleEvent = eventName == "SparkyStarterDeckDuel" || eventName == "AIBotMatch"
-        val source = if (puzzle != null && puzzleEvent) "puzzle" else "leyline"
+        return runtimePuzzle.get()?.takeIf { puzzleEvent }
+    }
+
+    /** A puzzle board's commanders decide the match-created push, even when it has none. */
+    private fun puzzleCommanders(eventName: String): FdEnvelope.SeatCommanders? {
+        val puzzle = runtimePuzzleFor(eventName)?.let(puzzleLibrary::find) ?: return null
+        val names = PuzzleSource.commanderNames(puzzle.content)
+        fun grpIds(cards: List<String>) =
+            cards.mapNotNull { name ->
+                cardRepo.findGrpIdByName(name).also { if (it == null) log.warn("Puzzle commander not in the card database: {}", name) }
+            }
+        return FdEnvelope.SeatCommanders(seat1 = grpIds(names.human), seat2 = grpIds(names.ai))
+    }
+
+    private fun createMatchId(eventName: String): String {
+        val puzzle = runtimePuzzleFor(eventName)
+        val matchId = UUID.randomUUID().toString()
+        val source = if (puzzle != null) "puzzle" else "leyline"
         val puzzleRef = if (source == "puzzle") File(puzzle).nameWithoutExtension else null
         ScrySessionJournal.record(
             journalPath = sessionJournalFile.toPath(),
