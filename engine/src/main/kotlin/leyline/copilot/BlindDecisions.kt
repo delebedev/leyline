@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -23,7 +24,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
  *   legal answer: that answer. A counter selection the request lets the seat decline has two.
  *
  * Every other family (targets, mana payments, modes, casting-time options, numbers, names,
- * optional actions, replacement choices) has no blind answer: each pick there is a strategic
+ * optional actions, replacement choices, opening-hand actions) has no blind answer: each pick there is a strategic
  * commitment the request alone cannot justify. Every answer passes [PromptDecisionValidator].
  */
 internal object BlindDecisions {
@@ -32,7 +33,11 @@ internal object BlindDecisions {
     @Suppress("CyclomaticComplexMethod") // One row per family keeps the blind set explicit.
     private fun candidate(prompt: GREToClientMessage): SimDecision? =
         when (prompt.type) {
-            GREMessageType.ActionsAvailableReq_695e -> SimDecision.PassPriority
+            // Which opening-hand action is a battlefield put, taken by default, is not in the request.
+            GREMessageType.ActionsAvailableReq_695e ->
+                SimDecision.PassPriority.takeUnless {
+                    prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
+                }
             GREMessageType.DeclareAttackersReq_695e -> requiredAttackersStep(prompt)
             GREMessageType.DeclareBlockersReq_695e -> requiredBlocksStep(prompt)
             GREMessageType.MulliganReq_aa0d -> SimDecision.KeepHand

@@ -293,8 +293,11 @@ internal class ScriptedSeat(
                 val land = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
                 val cast = actions.firstOrNull { it.actionType == ActionType.Cast && it.grpId !in backedOut }
                 val pass = actions.firstOrNull { it.actionType == ActionType.Pass } ?: actions.first()
+                // Before the first turn, take every opening-hand action, as the client does with all of them selected.
+                val openingHand = actions.firstOrNull { it.actionType == ActionType.OpeningHandAction }
                 val pick =
                     when {
+                        openingHand != null -> openingHand
                         land != null -> land
                         cast != null -> cast.also { lastCast = it.grpId }
                         else -> pass.also { backedOut.clear() }

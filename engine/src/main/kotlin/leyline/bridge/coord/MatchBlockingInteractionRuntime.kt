@@ -7,6 +7,7 @@ import forge.game.card.CardCollectionView
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.BlockingInteractionRuntime
 import leyline.bridge.handoff.DamageAssignmentCommand
+import leyline.bridge.handoff.OpeningHandAnswer
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
@@ -15,6 +16,9 @@ import leyline.game.PendingPromptCut
 import leyline.game.bundle.BlockingInteractionMaterializer
 import leyline.game.bundle.BundleBuilder
 import leyline.game.bundle.LogicalSequencePlanner
+import org.slf4j.LoggerFactory
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -49,6 +53,10 @@ internal class MatchBlockingInteractionRuntime(
 
         data class Damage(
             val assignments: List<DamageAssignmentValue>,
+        ) : Answer
+
+        data class OpeningHand(
+            val answer: OpeningHandAnswer,
         ) : Answer
     }
 
@@ -91,6 +99,7 @@ internal class MatchBlockingInteractionRuntime(
         fun remainingMs(): Long = maxOf(0, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()))
     }
 
+    private val log = LoggerFactory.getLogger(MatchBlockingInteractionRuntime::class.java)
     private var window: Window? = null
     private val damageCache = mutableMapOf<ForgeCardId, DamageAssignmentValue>()
 
@@ -152,6 +161,20 @@ internal class MatchBlockingInteractionRuntime(
             (await(pending, timeoutMs) as Answer.Numeric).value
         } catch (_: TimeoutException) {
             interaction.defaultValue
+        } finally {
+            clear(pending)
+        }
+    }
+
+    override fun awaitOpeningHandActions(
+        interaction: BlockingInteraction.OpeningHandActions,
+        timeoutMs: Long?,
+    ): OpeningHandAnswer {
+        val pending = publish(interaction) { feed, game, planner -> feed.builder.openingHandActionsBundle(game, planner, interaction) }
+        return try {
+            (await(pending, timeoutMs) as Answer.OpeningHand).answer
+        } catch (_: TimeoutException) {
+            interaction.defaultAnswer
         } finally {
             clear(pending)
         }
@@ -279,6 +302,48 @@ internal class MatchBlockingInteractionRuntime(
             }
             pending.future.complete(Answer.Optional(accepted))
         }
+
+    fun openingHandDefaultAction(): Action? =
+        synchronized(owner.feedLock) {
+            val pending = window?.takeUnless { it.future.isDone } ?: return null
+            val interaction = pending.published.interaction as? BlockingInteraction.OpeningHandActions ?: return null
+            pending.offeredOpeningHandActions().filterIndexed { index, _ -> interaction.offers[index].takenByDefault }.firstOrNull()
+        }
+
+    /**
+     * Takes the opening-hand action [actions] names. The client answers with one offered action, and is asked again
+     * about the rest, or with a pass that declines the rest. Any other answer takes the default so the game still
+     * starts.
+     */
+    fun submitOpeningHandActions(
+        interactionId: String,
+        gameStateId: Int,
+        actions: List<Action>,
+    ): Boolean =
+        synchronized(owner.feedLock) {
+            val pending = matching(interactionId, gameStateId) ?: return false
+            val interaction = pending.published.interaction as? BlockingInteraction.OpeningHandActions ?: return false
+            val offered = pending.offeredOpeningHandActions()
+            val action = actions.singleOrNull()
+            val taken = offered.indexOfFirst { it.instanceId == action?.instanceId && it.abilityGrpId == action.abilityGrpId }
+            val answer =
+                when {
+                    action?.actionType == ActionType.Pass -> OpeningHandAnswer(emptyList(), final = true)
+                    action?.actionType == ActionType.OpeningHandAction && taken >= 0 ->
+                        OpeningHandAnswer(listOf(taken), final = offered.size == 1)
+                    else -> {
+                        log.warn("Unexpected opening-hand actions answer {}; taking the default", actions.map { it.actionType })
+                        interaction.defaultAnswer
+                    }
+                }
+            pending.future.complete(Answer.OpeningHand(answer))
+        }
+
+    private fun Window.offeredOpeningHandActions(): List<Action> =
+        cut.messages
+            .single { it.hasActionsAvailableReq() }
+            .actionsAvailableReq.actionsList
+            .filter { it.actionType == ActionType.OpeningHandAction }
 
     fun submitCardName(
         interactionId: String,

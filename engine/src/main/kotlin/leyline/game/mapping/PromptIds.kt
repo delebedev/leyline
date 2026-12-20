@@ -90,6 +90,9 @@ object PromptIds {
     const val DISCARD_COST = 1024
     const val DISCARD_TO_HAND_SIZE = 14
 
+    /** "Perform opening hand actions." The opening-hand actions request (ActionsAvailableReq) before the first turn. */
+    const val OPENING_HAND_ACTIONS = 114
+
     /** "You may" trigger decision (OptionalActionMessage). */
     const val OPTIONAL_ACTION = 1159
 

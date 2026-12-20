@@ -56,6 +56,24 @@ class HumanMatchFlowTest :
             }
         }
 
+        test("the guest's Copilot advice for its opening-hand actions takes its own default put") {
+            HumanMatchFixture("60 Forest", "60 Leyline Axe").use { match ->
+                match.keepBoth()
+                val (_, request) =
+                    match.awaitGre(2) { gre ->
+                        gre.hasActionsAvailableReq() &&
+                            gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
+                    }
+                val put = request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction }
+                val proposal = match.guestCopilotProposal()
+                assertSoftly {
+                    proposal.intent shouldBe "perform"
+                    proposal.abilityGrpId shouldBe put.abilityGrpId
+                    proposal.responseIds shouldBe listOf(put.instanceId)
+                }
+            }
+        }
+
         test("a reconnect reissues the guest's pending keep using a fresh prompt identity") {
             HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
                 val (firstSeat, keep) = match.awaitGre { it.hasMulliganReq() }
@@ -413,6 +431,8 @@ private class HumanMatchFixture(
     }
 
     fun detachGuest() = handle.detachSeat(2)
+
+    fun guestCopilotProposal() = handle.guestCopilotProposal()
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history

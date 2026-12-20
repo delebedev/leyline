@@ -15,8 +15,6 @@ sealed interface BlockingInteraction {
      * @property sourceAbilityForgeId Forge SpellAbility id of the resolving stack ability that
      *   owns the optional effect. When set, the request names that ability and the prompt's
      *   first card parameter names [sourceId].
-     * @property declinedByDefault an automated answer declines the request, keeping the outcome the game had
-     *   before it asked: using an ability from the opening hand.
      */
     data class Optional(
         val sourceId: ForgeCardId?,
@@ -27,8 +25,24 @@ sealed interface BlockingInteraction {
         val etbPayLifeReplacement: Boolean = false,
         val paymentCost: String? = null,
         val sourceAbilityForgeId: Int? = null,
-        val declinedByDefault: Boolean = false,
     ) : BlockingInteraction
+
+    /**
+     * The opening-hand actions one player may take before the first turn (CR 103.6), offered in one request.
+     * [Offer.takenByDefault] marks what an answer nobody chose takes: beginning the game with the card on the
+     * battlefield, which the game did before it asked. Revealing a card is declined by default.
+     */
+    data class OpeningHandActions(
+        val offers: List<Offer>,
+    ) : BlockingInteraction {
+        data class Offer(
+            val sourceId: ForgeCardId,
+            val takenByDefault: Boolean,
+        )
+
+        val defaultAnswer: OpeningHandAnswer
+            get() = OpeningHandAnswer(offers.indices.filter { offers[it].takenByDefault }, final = true)
+    }
 
     data class FreeCast(
         val cardGrpId: Int,
@@ -91,6 +105,15 @@ sealed interface BlockingInteraction {
         }
     }
 }
+
+/**
+ * The offers ([BlockingInteraction.OpeningHandActions.offers] indices) the player took. When not [final], the
+ * player may take more of the rest and is asked again.
+ */
+data class OpeningHandAnswer(
+    val taken: List<Int>,
+    val final: Boolean,
+)
 
 /** Immutable declaration response values; the coordinator resolves engine actions. */
 sealed interface DeclarationAnswer {

@@ -33,6 +33,12 @@ interface BlockingInteractionRuntime {
         timeoutMs: Long?,
     ): Int
 
+    /** Waits for the opening-hand actions the player takes; a runtime with no player takes the default. */
+    fun awaitOpeningHandActions(
+        interaction: BlockingInteraction.OpeningHandActions,
+        timeoutMs: Long?,
+    ): OpeningHandAnswer = interaction.defaultAnswer
+
     fun awaitDamage(
         interaction: BlockingInteraction.Damage,
         attacker: Card,

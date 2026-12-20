@@ -19,23 +19,29 @@ Enum values below are written without their type prefix: `Pass` is
 |---|---|---|---|---|
 | Priority | `2` | None | Absent | Every legal action of the player, plus `Pass` |
 | Cast-permission window | Card- or mechanic-specific, never `2` | One `CardId` number | `No` | The permitted `Cast` actions, plus `Pass` |
+| Opening-hand actions | `114` | None | `No` | One `OpeningHandAction` per usable opening-hand ability, plus `Pass` |
 
 A cast-permission window asks whether the player casts a card an effect has
 just allowed them to cast, for example a card exiled by madness, cascade or
 discover. Its prompt ID selects the instruction for that permission; the
 `Cast` actions and `Pass` are the whole decision.
 
+The opening-hand actions family asks each player, after they keep their
+opening hand and before the first turn, which abilities of cards in the opening hand the player
+uses (CR 103.6), such as beginning the game with a card on the battlefield or
+revealing it. See [Opening-hand actions](#opening-hand-actions).
+
 ## Request
 
 | Field | Role |
 |---|---|
-| `systemSeatIds` | The priority player. |
+| `systemSeatIds` | The priority player; on opening-hand actions, the player whose opening hand it is. |
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the actions were computed against. |
-| `prompt` | `promptId=2` for priority; a permission-specific prompt with a `CardId` parameter for a cast-permission window. |
-| `allowCancel` | Absent on ordinary priority; `No` on a cast-permission window. |
+| `prompt` | `promptId=2` for priority; a permission-specific prompt with a `CardId` parameter for a cast-permission window; `promptId=114` with no parameters for opening-hand actions. |
+| `allowCancel` | Absent on ordinary priority; `No` on a cast-permission window and on opening-hand actions. |
 | `allowUndo` | `true` when the client may take back its last action with `UndoReq`. |
-| `actionsAvailableReq.actions` | Actions that may be submitted now. |
+| `actionsAvailableReq.actions` | Actions that may be submitted now; on opening-hand actions, one `OpeningHandAction` per usable ability plus `Pass`. |
 | `actionsAvailableReq.inactiveActions` | Actions an object exposes that cannot be taken now. Optional. |
 
 Both lists use the `Action` message. The fields an action carries depend on
@@ -66,6 +72,36 @@ The GSM before the request also carries an `actions` summary of reduced
 action rows tagged with `seatId`. The request is the decision; the summary
 does not replace it.
 
+## Opening-hand actions
+
+| `Action` field | Role |
+|---|---|
+| `actionType` | `OpeningHandAction`. |
+| `instanceId` | The card in the opening hand. |
+| `grpId` | The card definition. |
+| `abilityGrpId` | The opening-hand ability: the card's ability of opening-hand category. |
+
+The client draws the actions as a list of their cards with every one
+selected. The player deselects what they do not use and submits, and the
+client answers one action at a time:
+
+- With nothing selected, it answers `Pass`, and nothing more is asked.
+- With a selection, it answers with one selected action. The server asks again
+  with the actions not yet taken, and the client answers each later request at
+  once without drawing the list again: with the next selected action, or with
+  `Pass` when only deselected actions remain.
+- Once the last offered action is taken, nothing more is asked, so a full
+  selection ends without a `Pass`.
+
+A `Pass` declines every action still offered. For example, with Leyline Axe
+and Sphinx of Foresight in the opening hand:
+
+| Selection | Client answers | Result |
+|---|---|---|
+| Both | Axe; Sphinx to the second request | Axe on the battlefield; Sphinx revealed, in hand |
+| Axe only | Axe; `Pass` to the second request | Axe on the battlefield; Sphinx in hand, not revealed |
+| None | `Pass` | Both in hand |
+
 ## Candidate identity
 
 An offered action is identified by its `actionType` together with the
@@ -86,8 +122,8 @@ The client answers with `ClientMessageType_PerformActionResp`.
 |---|---|
 | `gameStateId` | The request's `gameStateId`. |
 | `respId` | The request's `msgId`. |
-| `performActionResp.actions` | Exactly one action, copied from the request's `actions`. |
-| `performActionResp.autoPassPriority` | The client's auto-pass preference sent with the action: `Yes` or `No`. Optional. |
+| `performActionResp.actions` | Exactly one action, copied from the request's `actions`; on opening-hand actions, one offered `OpeningHandAction`, or `Pass`. |
+| `performActionResp.autoPassPriority` | The client's auto-pass preference sent with the action: `Yes` or `No`. Optional; on opening-hand actions `No`, and absent on a `Pass` with nothing selected. |
 | `systemSeatId` | May be present; it carries no additional meaning. |
 
 Declining to act is the `Pass` action, not an empty response. The client also
@@ -144,6 +180,20 @@ The batch and response rules shared by every request apply here:
   request's `actions`, including one that matches only an entry of
   `inactiveActions`.
 
+- <a id="ActionsAvailableReq.opening-hand-actions"></a>**ActionsAvailableReq.opening-hand-actions.**
+  The opening-hand request `MUST` carry `promptId=114` with no
+  parameters, `allowCancel=No`, one `OpeningHandAction` per usable
+  opening-hand ability with `instanceId`, `grpId` and `abilityGrpId`, and one
+  `Pass`.
+- <a id="ActionsAvailableReq.opening-hand-response"></a>**ActionsAvailableReq.opening-hand-response.**
+  The server `MUST` accept a response to the opening-hand request that
+  carries exactly one action: an offered `OpeningHandAction`, which takes it,
+  or `Pass`, which declines every action still offered.
+- <a id="ActionsAvailableReq.opening-hand-rerequest"></a>**ActionsAvailableReq.opening-hand-rerequest.**
+  After a response that takes an opening-hand action, the server `MUST` send
+  the request again with the actions not yet taken, and `MUST NOT` send it
+  again once none remain.
+
 ## Open points
 
 - What selects the prompt ID of a cast-permission window, and which object
@@ -156,3 +206,5 @@ The batch and response rules shared by every request apply here:
 - How does the GSM `actions` summary relate to the request's two lists?
 - Does the server's payment of a submitted action follow its offered
   `autoTapSolution`, and does it read the echoed solution?
+- How does the server answer an opening-hand response other than one offered
+  action or `Pass`, and an opening-hand request left unanswered?

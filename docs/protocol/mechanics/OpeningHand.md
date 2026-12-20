@@ -1,5 +1,5 @@
 ---
-summary: "Opening-hand mechanic: an ability used from the opening hand before the first turn, its dedicated accepted-action type, the Hand to Battlefield Put transfer, and the optional request for an ability that keeps the card in hand."
+summary: "Opening-hand mechanic: the opening-hand actions request before the first turn, its dedicated accepted-action type, and the Hand to Battlefield Put transfer."
 entity: mechanic/OpeningHand
 ---
 # Opening hand
@@ -40,14 +40,20 @@ One GSM, before the first turn's upkeep ends, carries in order:
 The GSM carries no `ResolutionComplete`, no prompt and no `ManaPaid`. Turn
 phase rows follow.
 
-## Ability that keeps the card in hand
+## Request
 
-Some opening-hand abilities reveal the card and leave it in hand, so that an
-effect happens later, such as at the first upkeep. The player chooses whether
-to use one: an [OptionalActionMessage](../prompts/OptionalActionMessage.md)
-with `promptId` `1159` whose `sourceId` names the hand card, sent before the
-first turn begins. Accepting uses the ability; declining leaves the card in
-hand with no effect.
+Each player is asked before the first turn, after they keep their opening
+hand and put any cards on the bottom, with an [ActionsAvailableReq](../prompts/ActionsAvailableReq.md#opening-hand-actions)
+with `promptId` `114` listing one `OpeningHandAction` (`15`) per usable
+opening-hand ability, each naming the hand card and its opening-hand ability,
+plus `Pass`. The choice of the starting player comes before the mulligan.
+
+The client draws every action selected. Each taken action is answered alone
+and the request is sent again with the rest, until the client passes or none
+remain; `Pass` declines what remains. Some abilities put the card onto the
+battlefield; others reveal it and leave it in hand, so that an effect happens
+later, such as at the first upkeep. Abilities are used in the order they were
+taken.
 
 ## Sibling shapes
 
@@ -66,14 +72,12 @@ A later cast of the same card is an ordinary cast: Hand to Stack with
 - <a id="OpeningHand.no-resolution-complete"></a>**OpeningHand.no-resolution-complete.**
   *(provisional)* The opening-hand put GSM `MUST NOT` carry a
   `ResolutionComplete` for the opening-hand ability.
-- <a id="OpeningHand.reveal-offer"></a>**OpeningHand.reveal-offer.**
-  *(provisional)* An opening-hand ability that does not put the card onto the
-  battlefield `MUST` be offered before the first turn begins by an
-  `OptionalActionMessage` with `promptId` `1159` whose `sourceId` is the hand
-  card.
+- <a id="OpeningHand.actions-request"></a>**OpeningHand.actions-request.**
+  Every usable opening-hand ability of a player `MUST` be offered before the
+  first turn begins, after the player keeps their opening hand, by one
+  `ActionsAvailableReq` with `promptId` `114`, as [ActionsAvailableReq.opening-hand-actions](../prompts/ActionsAvailableReq.md#ActionsAvailableReq.opening-hand-actions).
 
 ## Open points
 
 - What does the client see when a player declines an opening-hand action?
-- Which request, prompt text and annotations does the client see for an
-  opening-hand ability that reveals the card and keeps it in hand?
+- Does the request come before or after the companion choice?

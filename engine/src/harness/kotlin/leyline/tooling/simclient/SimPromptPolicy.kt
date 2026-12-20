@@ -94,9 +94,7 @@ internal open class GreedyPromptPolicy(
             GREMessageType.OptionalActionMessage_695e ->
                 SimPromptResponse(
                     DefaultDecisions.optionalAction(
-                        accept =
-                            !harness.awaitsDefaultDecline() &&
-                                !repeatsOptionalChoice(harness.allMessages, prompt.msg),
+                        accept = !repeatsOptionalChoice(harness.allMessages, prompt.msg),
                     ),
                 )
             GREMessageType.NumericInputReq_695e ->
@@ -151,6 +149,10 @@ internal open class GreedyPromptPolicy(
         prompt: ActivePrompt,
         attempts: ActionAttemptLedger,
     ): SimPromptResponse {
+        // Before the first turn, take the battlefield puts and decline the rest, as every automatic answer does.
+        if (prompt.aarActions().any { it.actionType == ActionType.OpeningHandAction }) {
+            (harness.openingHandDefaultAction() ?: firstPass(prompt))?.let { return it.toAarResponse() }
+        }
         val advised =
             if (hasActionableAar(prompt)) {
                 advisedAarAction(prompt, attempts)
@@ -344,7 +346,7 @@ internal class ForgeAiPromptPolicy(
     private val targetChoiceCounts = mutableMapOf<String, Int>()
     private val targetChoiceSamples = mutableMapOf<String, String>()
     private val advisorUnavailableByReason = mutableMapOf<String, Int>()
-    private val advisor = PromptDecisionAdvisor(forgeAi, harness::awaitsDefaultDecline)
+    private val advisor = PromptDecisionAdvisor(forgeAi, harness::openingHandDefaultAction)
 
     fun telemetry(): SimPromptPolicyTelemetry =
         SimPromptPolicyTelemetry(

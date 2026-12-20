@@ -72,9 +72,11 @@ a card available in that client's catalog.
 Script each optional or numeric decision. Use `optional_action: { accept: true }`
 or `optional_action: { accept: false }` for an optional action, and
 `numeric_input: 2` for a numeric response. Use `numeric_input: 0` if the
-intended payment is zero. Headless acceptance fails if the harness would supply
-one of these answers automatically or if either choice remains pending when a
-scenario ends.
+intended payment is zero. Answer the opening-hand actions request before the
+first turn with `opening_hand_actions: { take: [Leyline Axe] }`, naming the
+cards whose actions to take; `take: []` declines them all. Headless acceptance fails if the harness would supply
+one of these answers automatically or if one of these choices remains pending
+when a scenario ends.
 
 Card naming uses `name_card: Grizzly Bears`. The mandatory text request stays
 pending until that semantic step answers it. The `card-name` suite covers found

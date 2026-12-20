@@ -32,6 +32,18 @@ class AcceptanceChoiceTest :
             }
         }
 
+        test("rejects an unscripted opening-hand actions request even when the default takes the intended put") {
+            val scenario = AcceptanceSuiteLoader.load("mechanics-protocol").scenarios.single { it.id == "opening-hand-battlefield-put" }
+            val steps = scenario.steps.filterNot { it is OpeningHandActionsStep }
+
+            val failure = shouldThrow<IllegalStateException> { executor.runScenario(scenario.copy(steps = steps)) }
+            val message = failure.message.orEmpty()
+            assertSoftly {
+                message shouldContain "unexpected automatic choice OpeningHandAction for ActionsAvailableReq#114"
+                message shouldContain "Use an explicit opening_hand_actions step."
+            }
+        }
+
         test("rejects an unscripted numeric input even when the default gives the intended count") {
             val scenario = AcceptanceSuiteLoader.load("repeatable-keyword-payments").scenarios.single { it.id == "replicate-0" }
             val steps = scenario.steps.filterNot { it is NumericInputStep }

@@ -75,6 +75,7 @@ import leyline.bridge.coord.SpellExecutor
 import leyline.bridge.coord.StaticChoiceCoordinator
 import leyline.bridge.coord.TargetingCoordinator
 import leyline.bridge.handoff.AutomaticAnswerRule
+import leyline.bridge.handoff.BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.BlockingInteractionRuntime
 import leyline.bridge.handoff.CardNameInputGate
@@ -93,6 +94,7 @@ import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.RuntimeHorizonMode
 import leyline.bridge.handoff.TargetingCandidateValue
+import leyline.bridge.handoff.blockingPromptTimeout
 import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
@@ -255,7 +257,10 @@ class PlayerController(
             currentStackAbilityId = ::currentStackAbilityId,
         )
     private val costPaymentCoordinator = CostPaymentCoordinator(bridge, player, optionalActionGate)
-    private val openingHandActions = OpeningHandActionCoordinator(optionalActionGate)
+    private val openingHandActions =
+        OpeningHandActionCoordinator(interactionRuntime) {
+            blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS)
+        }
 
     private fun currentStackAbilityId(callbackAbility: SpellAbility?): Int? =
         game.stack

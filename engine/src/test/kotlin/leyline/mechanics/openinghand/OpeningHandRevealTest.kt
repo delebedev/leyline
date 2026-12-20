@@ -14,7 +14,8 @@ import leyline.IntegrationTag
 import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
-import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /** An opening-hand ability that is not a battlefield put, such as Devourer of Destiny's reveal (CR 103.6). */
 class OpeningHandRevealTest :
@@ -26,18 +27,25 @@ class OpeningHandRevealTest :
         fun harness() =
             MatchFlowHarness(seed = 7L, deckList = deck, opponentDeckList = deck, cardRepositoryOverride = ForgeCardRepository.open())
 
-        fun MatchFlowHarness.openingHandOffers() = allMessages.filter { it.type == GREMessageType.OptionalActionMessage_695e }
+        fun MatchFlowHarness.openingHandRequests() =
+            allMessages.filter { msg ->
+                msg.hasActionsAvailableReq() &&
+                    msg.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
+            }
+
+        fun GREToClientMessage.openingHandActions() =
+            actionsAvailableReq.actionsList.filter { it.actionType == ActionType.OpeningHandAction }
 
         test("revealing Devourer of Destiny from the opening hand digs four at the first upkeep") {
             val h = harness()
             try {
-                h.holdNextOptionalAction()
+                h.holdNextOpeningHandActions()
                 h.connect()
-                // protocol: OpeningHand.reveal-offer
-                val offer = h.openingHandOffers().first()
-                val source = h.cardByIid(offer.optionalActionMessage.sourceId)
+                // protocol: OpeningHand.actions-request
+                val request = h.openingHandRequests().first()
+                val sources = request.openingHandActions().map { h.cardByIid(it.instanceId) }
                 val turnAtOffer = h.game().phaseHandler.turn
-                h.respondToOptionalAction(accept = true)
+                h.respondToOpeningHandActions(take = listOf("Devourer of Destiny"))
                 val player = h.human
                 val exiled =
                     h.passUntil(maxPasses = 20) {
@@ -45,10 +53,19 @@ class OpeningHandRevealTest :
                         player.getZone(ZoneType.Exile).cards.size >= 3
                     }
                 assertSoftly {
-                    offer.prompt.promptId shouldBe PromptIds.OPTIONAL_ACTION
+                    request.prompt.promptId shouldBe PromptIds.OPENING_HAND_ACTIONS
+                    request.actionsAvailableReq.actionsList
+                        .last()
+                        .actionType shouldBe ActionType.Pass
                     turnAtOffer shouldBe 0
-                    source?.name shouldBe "Devourer of Destiny"
-                    source?.zone?.zoneType shouldBe ZoneType.Hand
+                    sources.shouldNotBeEmpty()
+                    sources.map { it?.name } shouldBe sources.map { "Devourer of Destiny" }
+                    sources.map { it?.zone?.zoneType } shouldBe sources.map { ZoneType.Hand }
+                    request
+                        .openingHandActions()
+                        .map { it.abilityGrpId }
+                        .toSet()
+                        .size shouldBe 1
                     exiled.shouldBeTrue()
                     player.getZone(ZoneType.Exile).cards.size shouldBeGreaterThanOrEqual 3
                     h.isGameOver() shouldBe false
@@ -65,9 +82,15 @@ class OpeningHandRevealTest :
                 val player = h.human
                 h.passUntil(maxPasses = 20) { h.game().phaseHandler.turn >= 3 }
                 assertSoftly {
-                    h.openingHandOffers().shouldNotBeEmpty()
-                    h.openingHandOffers().map { h.cardByIid(it.optionalActionMessage.sourceId)?.owner } shouldBe
-                        h.openingHandOffers().map { player }
+                    // One request for the human seat, answered with a pass.
+                    h.openingHandRequests().size shouldBe 1
+                    h
+                        .openingHandRequests()
+                        .single()
+                        .openingHandActions()
+                        .map { h.cardByIid(it.instanceId)?.owner }
+                        .toSet() shouldBe
+                        setOf(player)
                     h.ai.controller.shouldBeInstanceOf<PlayerControllerAi>()
                     player.getZone(ZoneType.Exile).cards.shouldBeEmpty()
                     h.isGameOver() shouldBe false

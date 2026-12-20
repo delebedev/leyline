@@ -84,23 +84,6 @@ class OptionalActionGate(
         )
     }
 
-    /**
-     * Asks a yes-or-no question about [hostCard] that the game answered no before it asked, such as using an
-     * ability from the opening hand: automated answers and a timeout decline it.
-     */
-    fun awaitDeclinedByDefault(hostCard: Card): Boolean =
-        publish(
-            hostCard,
-            defaultOnTimeout = false,
-            BlockingInteraction.Optional(
-                sourceId = ForgeCardId(hostCard.id),
-                forceSnapshotBeforePrompt = false,
-                customPromptId = null,
-                commanderReturn = null,
-                declinedByDefault = true,
-            ),
-        )
-
     private fun publish(
         hostCard: Card,
         defaultOnTimeout: Boolean,

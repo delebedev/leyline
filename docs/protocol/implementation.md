@@ -109,7 +109,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority` | `partial` |
+| [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `MulliganHandler` | `partial` |
@@ -299,7 +299,7 @@ Leyline cannot play at all is `absent`.
 | [Mutate](mechanics/Mutate.md) | `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
 | [Ninjutsu](mechanics/Ninjutsu.md) | `ActionMapper`, `OneShotPayCostsMaterializer`, `ZoneTransferDetector` | `partial` |
 | [Offspring](mechanics/Offspring.md) | `DeferredCastCostPlanMaterializer`, `GameEventCollector` | `implemented` |
-| [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `ForgeCardRepository`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
+| [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `BlockingInteractionMaterializer.openingHandActions`, `MatchBlockingInteractionRuntime.submitOpeningHandActions`, `ForgeCardRepository`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
 | Opus | `OpusAbilityWordFeedBuilder`, `CastAbilityWordScanner` | `implemented` |
 | [Overload](mechanics/Overload.md) | `CastRails`, `GameEventCollector` | `partial` |
 | [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `partial` |
@@ -876,6 +876,17 @@ non-mana actions.
     the cast follows the pick with no further request. A play effect that
     casts a copy of the picked card still asks.
   - Owner: `PlayerController.playSaFromPlayEffect`, `PlayerController.chooseSingleEntityForEffect`, `BlockingInteractionMaterializer`
+- **`compat`** — [Open points](prompts/ActionsAvailableReq.md#open-points), an opening-hand response that is not a client answer, and no answer
+  - Contract: the client answers each opening-hand request with one offered
+    `OpeningHandAction` or `Pass`; how the server answers anything else, or
+    no answer, is open.
+  - Leyline: answers any other response, such as several actions or an
+    action that is not offered, and a timeout, with the default: the
+    battlefield puts still offered are taken and the reveals declined. A
+    request asked again after the player deselected a reveal therefore
+    declines it at the timeout; a deselected battlefield put left in that
+    request would be taken.
+  - Owner: `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions`
 - **`compat`** — [Candidate identity](prompts/ActionsAvailableReq.md#candidate-identity), offers that execute different Forge abilities but share one action
   - Contract: an offered action is identified by its type and the identities
     that type uses, so the response names exactly one offer.
@@ -1444,7 +1455,6 @@ prompt timeout or a non-interactive probe are not listed.
 | Decision | Leyline answer | Cards reached | Prompt shape | Owner | Disposition |
 |---|---|---|---|---|---|
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
-| Beginning the game with a card on the battlefield from the opening hand (CR 103.6) | yes | 21 | `OptionalActionMessage`, as the other opening-hand actions | `OpeningHandActionCoordinator` | open |
 | Companion: which eligible companion, and whether to reveal it | first eligible, revealed | 10 | none before the opening hand | `PlayerController.chooseSingleEntityForEffect` | pre-game, with #1045 |
 | Commander colour chosen before the game | the deck's most prominent offered colour | 3 | none before the opening hand | `PlayerController.chooseColor` | pre-game, #1045 |
 | Dividing an attacker's combat damage among the defending player and their creatures, or an unblocked attacker assigning it to a creature | declined | 2 keyword variants (Butcher Orgg, Cunning Giant) | unconfirmed | `PlayerController.confirmStaticApplication` | open |

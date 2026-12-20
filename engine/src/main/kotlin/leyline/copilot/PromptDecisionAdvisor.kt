@@ -62,8 +62,8 @@ internal sealed interface PromptDecisionResult {
  */
 internal class PromptDecisionAdvisor(
     private val forgeAi: ForgeAiPolicy,
-    /** Whether the pending request is one the default answer declines, such as using an opening-hand ability. */
-    private val awaitsDefaultDecline: () -> Boolean = { false },
+    /** The opening-hand action the default answer takes next; null passes. */
+    private val openingHandDefault: () -> Action? = { null },
 ) {
     fun decide(
         prompt: GREToClientMessage,
@@ -99,7 +99,12 @@ internal class PromptDecisionAdvisor(
         when (prompt.type) {
             GREMessageType.MulliganReq_aa0d -> defaulted(SimDecision.KeepHand)
 
-            GREMessageType.ActionsAvailableReq_695e -> chooseAar(prompt, context)
+            GREMessageType.ActionsAvailableReq_695e ->
+                if (prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }) {
+                    defaulted(openingHandDefault()?.let(SimDecision::PerformAction) ?: SimDecision.PassPriority)
+                } else {
+                    chooseAar(prompt, context)
+                }
 
             GREMessageType.SelectTargetsReq_695e ->
                 forgeAi.chooseSelectTargets(prompt)?.let { desired ->
@@ -196,7 +201,7 @@ internal class PromptDecisionAdvisor(
                 forgeAi.chooseBlockers(prompt)?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
                     ?: defaulted(SimDecision.DeclareNoBlockers, forgeAiAttempted = true)
 
-            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction(accept = !awaitsDefaultDecline()))
+            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction(accept = true))
 
             else -> unavailable(PromptUnavailableReason.UnsupportedPrompt, "no advisor route for ${prompt.type}")
         }
@@ -595,7 +600,11 @@ internal object PromptDecisionValidator {
                             !(req.hasRequirements && required.isEmpty()) &&
                             CombatDeclarationDiff.committedAttackers(req).containsAll(required)
                     }
-            is SimDecision.PerformAction,
+            // The only default that performs an action takes an offered opening-hand action.
+            is SimDecision.PerformAction ->
+                decision.action.actionType == ActionType.OpeningHandAction &&
+                    prompt.hasActionsAvailableReq() &&
+                    decision.action in prompt.actionsAvailableReq.actionsList
             is SimDecision.SelectTargets,
             is SimDecision.UnselectTargets,
             SimDecision.SubmitTargets,

@@ -60,7 +60,7 @@ internal class BlockingInteractionMaterializer(
         interaction: BlockingInteraction.Optional,
     ): Prepared {
         require(interaction.freeCast == null) { "Free-cast interactions require a state snapshot" }
-        return edit(prior) { editor ->
+        return editProjection(prior) { editor ->
             val sourceId =
                 interaction.sourceId?.let { editor.identities.getOrAlloc(it).value }
                     ?: error("Optional interaction requires a source")
@@ -72,7 +72,7 @@ internal class BlockingInteractionMaterializer(
             val prompt =
                 optionalPrompt(interaction, sourceId)
             val link = counter.nextGameStateLink()
-            val pending = pendingMessage(link)
+            val pending = pendingRequestState(link)
             BundleBuilder.BundleResult(
                 listOf(
                     makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) { it.gameStateMessage = pending },
@@ -87,6 +87,28 @@ internal class BlockingInteractionMaterializer(
         }
     }
 
+    /** The opening-hand actions request, with its state. */
+    fun openingHandActions(
+        prior: ProjectionState,
+        counter: LogicalSequencePlanner,
+        offers: List<OpeningHandOffer>,
+    ): Prepared =
+        editProjection(prior) { editor ->
+            val link = counter.nextGameStateLink()
+            val state =
+                makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
+                    it.gameStateMessage =
+                        pendingRequestState(link)
+                }
+            val request =
+                makeGRE(
+                    GREMessageType.ActionsAvailableReq_695e,
+                    link.gsId,
+                    counter.nextMsgId(),
+                ) { it.setOpeningHandActions(offers, editor) }
+            BundleBuilder.BundleResult(listOf(state, request), actionGameStateId = link.gsId)
+        }
+
     fun etbPayLifeOptional(
         prior: ProjectionState,
         counter: LogicalSequencePlanner,
@@ -96,7 +118,7 @@ internal class BlockingInteractionMaterializer(
         abilityGrpId: Int,
         cardProto: CardProtoBuilder,
     ): Prepared =
-        edit(prior) { editor ->
+        editProjection(prior) { editor ->
             val oldId = editor.identities.getOrAlloc(sourceForgeId)
             val newId = editor.identities.reserve()
             val replacementId = leyline.bridge.types.EffectId(editor.effects.effects.nextEffectId())
@@ -114,7 +136,7 @@ internal class BlockingInteractionMaterializer(
                 )
             val link = counter.nextGameStateLink()
             val pending =
-                pendingMessage(link)
+                pendingRequestState(link)
                     .toBuilder()
                     .setUpdate(GameStateUpdate.Send)
                     .addGameObjects(
@@ -205,7 +227,7 @@ internal class BlockingInteractionMaterializer(
                     stateMessages +
                         listOf(
                             makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                                it.gameStateMessage = pendingMessage(link)
+                                it.gameStateMessage = pendingRequestState(link)
                             },
                             makeGRE(GREMessageType.ActionsAvailableReq_695e, link.gsId, counter.nextMsgId()) {
                                 it.actionsAvailableReq = actions.build()
@@ -234,7 +256,7 @@ internal class BlockingInteractionMaterializer(
                 stateMessages +
                     listOf(
                         makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                            it.gameStateMessage = pendingMessage(link)
+                            it.gameStateMessage = pendingRequestState(link)
                         },
                         makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
                             it.optionalActionMessage = optional
@@ -372,7 +394,7 @@ internal class BlockingInteractionMaterializer(
         counter: LogicalSequencePlanner,
         context: CommanderReturnPromptContext,
     ): Prepared =
-        edit(prior) { editor ->
+        editProjection(prior) { editor ->
             // Only a prompt shown under its own instance has one to delete.
             val shown = context.promptInstanceId in editor.limboInstanceIds
             editor.limboInstanceIds -= context.promptInstanceId
@@ -411,7 +433,7 @@ internal class BlockingInteractionMaterializer(
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Numeric,
     ): Prepared =
-        edit(prior) { editor ->
+        editProjection(prior) { editor ->
             val sourceId =
                 interaction.sourceId?.let { editor.identities.getOrAlloc(it).value }
                     ?: error("Numeric interaction requires a source")
@@ -419,7 +441,7 @@ internal class BlockingInteractionMaterializer(
             BundleBuilder.BundleResult(
                 listOf(
                     makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                        it.gameStateMessage = pendingMessage(link)
+                        it.gameStateMessage = pendingRequestState(link)
                     },
                     makeGRE(GREMessageType.NumericInputReq_695e, link.gsId, counter.nextMsgId()) {
                         it.numericInputReq = numericInputReq(interaction, sourceId)
@@ -438,7 +460,7 @@ internal class BlockingInteractionMaterializer(
         /** Each blocker's lethal damage, deathtouch included (Forge's `getExcessDamageValue`). */
         blockerLethal: Map<ForgeCardId, Int>,
     ): Prepared =
-        edit(prior) { editor ->
+        editProjection(prior) { editor ->
             val attackerId = editor.identities.getOrAlloc(interaction.attackerId).value
             val assignments = mutableListOf<DamageAssignment>()
             var remaining = interaction.damageDealt.coerceAtLeast(0)
@@ -508,17 +530,6 @@ internal class BlockingInteractionMaterializer(
                 makeGRE(GREMessageType.AssignDamageConfirmation_695e, counter.currentGsId(), counter.nextMsgId()) {},
             ),
         )
-
-    private fun edit(
-        prior: ProjectionState,
-        block: (ProjectionState.Editor) -> BundleBuilder.BundleResult,
-    ): Prepared {
-        val editor = prior.editor()
-        val bundle = block(editor)
-        val next = editor.freeze()
-        val changed = next.copy(revision = prior.revision) != prior
-        return Prepared(bundle, if (changed) ProjectionTransition(prior.revision, next) else null)
-    }
 
     private fun addCommanderContext(
         builder: GameStateMessage.Builder,
@@ -591,16 +602,6 @@ internal class BlockingInteractionMaterializer(
         return id
     }
 
-    private fun pendingMessage(link: LogicalSequencePlanner.GameStateLink): GameStateMessage =
-        GameStateMessage
-            .newBuilder()
-            .setType(GameStateType.Diff)
-            .setGameStateId(link.gsId)
-            .setPrevGameStateId(link.prevGsId)
-            .setPendingMessageCount(1)
-            .setUpdate(GameStateUpdate.SendAndRecord)
-            .build()
-
     private fun protocolZoneType(zoneId: Int): ZoneType =
         when (zoneId) {
             ZoneIds.BATTLEFIELD -> ZoneType.Battlefield
@@ -642,3 +643,26 @@ internal class BlockingInteractionMaterializer(
             .also(configure)
             .build()
 }
+
+/** Edits [prior] while building one bundle; the transition is null when the state did not change. */
+private fun editProjection(
+    prior: ProjectionState,
+    block: (ProjectionState.Editor) -> BundleBuilder.BundleResult,
+): BlockingInteractionMaterializer.Prepared {
+    val editor = prior.editor()
+    val bundle = block(editor)
+    val next = editor.freeze()
+    val changed = next.copy(revision = prior.revision) != prior
+    return BlockingInteractionMaterializer.Prepared(bundle, if (changed) ProjectionTransition(prior.revision, next) else null)
+}
+
+/** The state diff that precedes a request in its batch. */
+private fun pendingRequestState(link: LogicalSequencePlanner.GameStateLink): GameStateMessage =
+    GameStateMessage
+        .newBuilder()
+        .setType(GameStateType.Diff)
+        .setGameStateId(link.gsId)
+        .setPrevGameStateId(link.prevGsId)
+        .setPendingMessageCount(1)
+        .setUpdate(GameStateUpdate.SendAndRecord)
+        .build()

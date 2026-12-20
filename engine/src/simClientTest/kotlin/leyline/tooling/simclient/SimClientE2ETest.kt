@@ -12,6 +12,7 @@ import leyline.SimClientTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.SeatId
 import leyline.copilot.ForgeAiPolicy
+import leyline.copilot.SimDecision
 import leyline.game.data.ForgeCardRepository
 import leyline.game.generator.PuzzleSource
 import leyline.game.mapping.PromptIds
@@ -23,6 +24,7 @@ import leyline.testkit.settingsMessage
 import leyline.testkit.stop
 import leyline.tooling.artifact.SyntheticArtifactWriter
 import leyline.tooling.headless.HeadlessResponseMode
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.SettingScope
@@ -87,6 +89,33 @@ class SimClientE2ETest :
                     writer.close()
                     runCatching { harness.shutdown() }
                 }
+            }
+        }
+
+        test("the policy takes an opening-hand battlefield put and leaves nothing for the default once it is taken") {
+            // Seed 1 deals one Leyline Axe.
+            val harness =
+                MatchFlowHarness(seed = 1L, deckList = "4 Leyline Axe\n56 Plains", responseMode = HeadlessResponseMode.PolicyVisible)
+            try {
+                harness.holdNextOpeningHandActions()
+                harness.connect()
+                val prompt = checkNotNull(SimPromptLedger(harness).activePrompt())
+                val put = prompt.aarActions().single { it.actionType == ActionType.OpeningHandAction }
+
+                fun answer() = GreedyPromptPolicy(harness).respondToPrompt(prompt, ActionAttemptLedger { null }).value
+                val withPut = answer()
+                harness.submitOpeningHandResponse(listOf(put))
+                assertSoftly {
+                    withPut shouldBe SimPromptResponseValue.Decision(SimDecision.PerformAction(put))
+                    // The put taken, nothing is left for the default to take.
+                    harness.openingHandDefaultAction() shouldBe null
+                    harness.human
+                        .getZone(forge.game.zone.ZoneType.Battlefield)
+                        .cards
+                        .map { it.name } shouldBe listOf("Leyline Axe")
+                }
+            } finally {
+                harness.shutdown()
             }
         }
 

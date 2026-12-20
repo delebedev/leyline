@@ -58,7 +58,13 @@ class MatchdoorAcceptanceExecutor(
                     },
                 // Explicit response scripts may start at a policy-owned stop before the first main phase.
                 responseMode =
-                    if (scenario.steps.any { it is OptionalActionStep || it is NumericInputStep || it is NameCardStep }) {
+                    if (scenario.steps.any {
+                            it is OptionalActionStep ||
+                                it is OpeningHandActionsStep ||
+                                it is NumericInputStep ||
+                                it is NameCardStep
+                        }
+                    ) {
                         HeadlessResponseMode.PolicyVisible
                     } else {
                         HeadlessResponseMode.AutoForTests
@@ -68,6 +74,8 @@ class MatchdoorAcceptanceExecutor(
                     val answer =
                         if (response.hasOptionalResp()) {
                             response.optionalResp.response.name
+                        } else if (response.hasPerformActionResp()) {
+                            response.performActionResp.actionsList.joinToString { it.actionType.name }
                         } else {
                             response.numericInputResp.numericInputValue.toString()
                         }
@@ -95,10 +103,14 @@ class MatchdoorAcceptanceExecutor(
             }
             harness.awaitDeliveredStop()
             val pending = harness.bridge.cutCoordinator.currentBlockingInteraction()
-            if (pending?.interaction is BlockingInteraction.Optional || pending?.interaction is BlockingInteraction.Numeric) {
+            if (pending?.interaction is BlockingInteraction.Optional ||
+                pending?.interaction is BlockingInteraction.Numeric ||
+                pending?.interaction is BlockingInteraction.OpeningHandActions
+            ) {
                 val prompt =
                     harness.allMessages.last {
-                        it.gameStateId == pending.gameStateId && (it.hasOptionalActionMessage() || it.hasNumericInputReq())
+                        it.gameStateId == pending.gameStateId &&
+                            (it.hasOptionalActionMessage() || it.hasNumericInputReq() || it.hasActionsAvailableReq())
                     }
                 error("$context: scenario ended with an unanswered choice for ${prompt.choiceDescription()}. ${prompt.choiceStepHint()}")
             }
@@ -130,7 +142,8 @@ private fun scenarioStepContext(
 
 private fun GREToClientMessage.choiceDescription(): String {
     val seats = if (systemSeatIdsCount == 0) OUR_SEAT.value.toString() else systemSeatIdsList.joinToString()
-    return "${promptName()}#${prompt.promptId} (seat=$seats, msgId=$msgId, gsId=$gameStateId)"
+    val name = if (hasActionsAvailableReq()) "ActionsAvailableReq" else promptName()
+    return "$name#${prompt.promptId} (seat=$seats, msgId=$msgId, gsId=$gameStateId)"
 }
 
 /** The Web runner, too, fails on an optional-cost request no step answers. */
@@ -147,7 +160,11 @@ private fun MatchFlowHarness.unexpectedOptionalCost(
 }
 
 private fun GREToClientMessage.choiceStepHint(): String =
-    if (hasOptionalActionMessage()) "Use an explicit optional_action step." else "Use an explicit numeric_input step."
+    when {
+        hasOptionalActionMessage() -> "Use an explicit optional_action step."
+        hasActionsAvailableReq() -> "Use an explicit opening_hand_actions step."
+        else -> "Use an explicit numeric_input step."
+    }
 
 private fun readPuzzleText(puzzle: String): String {
     val fileName = if (puzzle.endsWith(".pzl")) puzzle else "$puzzle.pzl"
@@ -266,6 +283,7 @@ private class ScenarioRun(
             }
             is StaticChoiceStep -> staticChoice(step)
             is OptionalActionStep -> respondToOptionalAction(step)
+            is OpeningHandActionsStep -> respondToOpeningHandActions(step)
             is AssignDamageStep -> assignDamage(step)
             CancelActionStep -> harness.cancelAction()
             is TargetStep -> target(step.target)
@@ -830,6 +848,12 @@ private class ScenarioRun(
                     }
             },
         )
+    }
+
+    private fun respondToOpeningHandActions(step: OpeningHandActionsStep) {
+        val ready = harness.passUntil(maxPasses = 20) { harness.pendingOpeningHandActions() != null }
+        require(ready) { "$context opening-hand actions request did not become pending" }
+        harness.respondToOpeningHandActions(step.take)
     }
 
     private fun respondToOptionalAction(step: OptionalActionStep) {

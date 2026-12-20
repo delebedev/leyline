@@ -112,6 +112,7 @@ object AcceptanceSuiteLoader {
             "name_card" -> NameCardStep(value.asString("$context.name_card"))
             "static_choice" -> parseStaticChoice(value, "$context.static_choice")
             "optional_action" -> parseOptionalAction(value, "$context.optional_action")
+            "opening_hand_actions" -> parseOpeningHandActions(value, "$context.opening_hand_actions")
             "assign_damage" ->
                 AssignDamageStep(value.asMap("$context.assign_damage").requiredBoolean("as_though_unblocked", "$context.assign_damage"))
             "cancel_action" -> CancelActionStep
@@ -306,6 +307,15 @@ object AcceptanceSuiteLoader {
     ): StaticChoiceStep {
         val map = raw.asMap(context)
         return StaticChoiceStep(id = map.requiredInt("id", context))
+    }
+
+    private fun parseOpeningHandActions(
+        raw: Any?,
+        context: String,
+    ): OpeningHandActionsStep {
+        val take = raw.asMap(context)["take"] ?: error("$context.take is required")
+        require(take is List<*> && take.all { it is String }) { "$context.take must be a list of card names" }
+        return OpeningHandActionsStep(take.map { it as String })
     }
 
     private fun parseOptionalAction(

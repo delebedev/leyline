@@ -5,6 +5,7 @@ import leyline.bridge.handoff.BlockingInteractionRuntime
 import leyline.bridge.handoff.DamageAssignmentCommand
 import leyline.bridge.handoff.DeclarationAnswer
 import leyline.bridge.handoff.GameActionBridge
+import leyline.bridge.handoff.OpeningHandAnswer
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.types.SeatId
 import leyline.game.MaterializationDiagnostic
@@ -253,9 +254,11 @@ internal class MatchCutCoordinator(
 
     fun currentBlockingInteraction(): PublishedBlockingInteraction? = interactions.current()
 
-    /** Whether the pending request is one that automated answers decline, keeping the outcome the game had without asking. */
-    fun awaitsDefaultDecline(): Boolean =
-        (currentBlockingInteraction()?.interaction as? BlockingInteraction.Optional)?.declinedByDefault == true
+    /**
+     * The action an answer nobody chose takes next from the pending opening-hand actions request: a battlefield
+     * put, which the game took before it asked, for [seatId]'s own request. Null passes, declining the rest.
+     */
+    fun openingHandDefaultAction(seatId: SeatId = humanSeat): Action? = promptRuntimes(seatId).blocking.openingHandDefaultAction()
 
     fun submitOptionalAnswer(
         interactionId: String,
@@ -300,6 +303,11 @@ internal class MatchCutCoordinator(
     ): Boolean = interactions.awaitOptional(interaction, sourceCard, timeoutMs, defaultOnTimeout)
 
     override fun awaitCardName(interaction: BlockingInteraction.CardName): String = interactions.awaitCardName(interaction)
+
+    override fun awaitOpeningHandActions(
+        interaction: BlockingInteraction.OpeningHandActions,
+        timeoutMs: Long?,
+    ): OpeningHandAnswer = interactions.awaitOpeningHandActions(interaction, timeoutMs)
 
     fun submitCardNameAnswer(
         interactionId: String,
