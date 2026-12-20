@@ -377,6 +377,12 @@ class CostPaymentCoordinator(
         optionalCosts: MutableList<OptionalCostValue>,
     ): MutableList<OptionalCostValue> {
         val stashed = consumeStashFor(bridge)
+        // A choice stashed at priority belongs to a cast from priority, never to this one.
+        if (player.game.stack.isResolving) {
+            val result = bridge.resolutionCastCosts.request(chosenSa, optionalCosts)
+            if (result.cancelled) throw ModalCastCancelledException()
+            return result.chosenIndices.map(optionalCosts::get).toMutableList()
+        }
         if (stashed != null) {
             val chosen = stashed.mapNotNull { optionalCosts.getOrNull(it) }.toMutableList()
             log.info(
@@ -386,11 +392,6 @@ class CostPaymentCoordinator(
                 chosenSa.hostCard?.name,
             )
             return chosen
-        }
-        if (player.game.stack.isResolving) {
-            val result = bridge.resolutionCastCosts.request(chosenSa, optionalCosts)
-            if (result.cancelled) throw ModalCastCancelledException()
-            return result.chosenIndices.map(optionalCosts::get).toMutableList()
         }
         log.info("chooseOptionalCosts: declining {} unchosen optional costs for {}", optionalCosts.size, chosenSa.hostCard?.name)
         return mutableListOf()

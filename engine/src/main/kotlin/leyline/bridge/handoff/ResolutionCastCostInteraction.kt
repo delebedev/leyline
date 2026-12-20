@@ -1,5 +1,6 @@
 package leyline.bridge.handoff
 
+import forge.game.card.Card
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
@@ -31,6 +32,9 @@ internal interface ResolutionCastCostRuntime {
         costs: List<OptionalCostValue>,
         timeoutMs: Long?,
     ): ResolutionCastCostResult
+
+    /** Forget the additional-cost row chosen for [cardId], whose cast did not happen. */
+    fun castAbandoned(cardId: ForgeCardId)
 }
 
 /**
@@ -62,12 +66,18 @@ internal class ResolutionCastCostPromptAdapter(
         return try {
             runtime.awaitOptionalCosts(spell, costs, timeoutMs).also { result ->
                 val status = if (result.timedOut) PromptCallStatus.TIMEOUT else PromptCallStatus.RESPONDED
-                record(request, status, result.chosenIndices.ifEmpty { listOf(request.defaultIndex) })
+                // A cancel answers nothing, as on the modal route; an empty choice is Done.
+                val answer = if (result.cancelled) emptyList() else result.chosenIndices.ifEmpty { listOf(request.defaultIndex) }
+                record(request, status, answer)
                 if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()
             }
         } catch (ex: Exception) {
             record(request, PromptCallStatus.ERROR, emptyList())
             throw ex
         }
+    }
+
+    fun castAbandoned(card: Card) {
+        bridge.runtimeBindings.resolutionCastCosts?.castAbandoned(ForgeCardId(card.id))
     }
 }

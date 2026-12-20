@@ -77,6 +77,10 @@ internal class MatchResolutionCastCostRuntime(
         )
     }
 
+    override fun castAbandoned(cardId: ForgeCardId) {
+        owner.bridge.consumeSelectedAdditionalCostGrpId(cardId)
+    }
+
     private fun admitLocked(
         pending: Window,
         message: ClientToGREMessage,
