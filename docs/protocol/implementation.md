@@ -916,6 +916,18 @@ non-mana actions.
     though it weren't blocked; otherwise it assigns all the damage to the
     lone blocker without a request.
   - Owner: `PlayerController.assignCombatDamage`
+- **`compat`** — [Open points](prompts/AssignDamageReq.md#open-points), assigning combat damage as though the attacker weren't blocked, in the cases not yet seen
+  - Contract: open for an attacked planeswalker or battle, trample, several
+    blockers and a request with no blockers left.
+  - Leyline: automated answers echo the proposal and decline, as does a
+    timeout, which leaves the division to Forge. With no blockers left,
+    `0` declines without trample, and with trample Forge deals all of the
+    damage to the attacked slot whatever the answer. The attacked slot
+    follows [ignore-blockers-slot](prompts/AssignDamageReq.md#AssignDamageReq.ignore-blockers-slot),
+    not [trample-slot](prompts/AssignDamageReq.md#AssignDamageReq.trample-slot);
+    with trample over planeswalkers, a declined excess stays on the
+    attacked planeswalker.
+  - Owner: `DamageAssignmentGate.awaitIgnoreBlockers`, `MatchBlockingInteractionRuntime.cacheDamage`
 
 #### CastingTimeOptionsReq
 

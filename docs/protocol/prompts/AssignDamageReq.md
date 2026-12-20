@@ -85,11 +85,7 @@ in seat 2:
 | Yes | `minDamage` `12`, `maxDamage` `7` | `maxDamage` `7`, `assignedDamage` `7` |
 | No, then Done | `minDamage` `12`, `maxDamage` `7`, `assignedDamage` `7` | `maxDamage` `7` |
 
-Not seen in a real game: the attacked planeswalker or battle as that slot,
-an attacker with trample, several blockers, and the request with no blockers
-left. The client prompt table gives `127` as assigning damage for a card that
-can assign it as though it weren't blocked, and the client's own data accepts
-a division only when damage lands only on the blockers or only on the
+A division the client sends puts damage only on the blockers or only on the
 attacked slot.
 
 ## Candidate identity
@@ -137,13 +133,13 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
 - <a id="AssignDamageReq.ignore-blockers-slot"></a>**AssignDamageReq.ignore-blockers-slot.**
   When `canIgnoreBlockers` is set, the request `MUST` carry exactly one slot
   after the blocker slots, and none other: the defending player by seat ID,
-  or the attacked planeswalker or battle by instance ID, with `maxDamage`
-  equal to `totalDamage`, also with trample. The planeswalker or battle slot
-  and the trample case are not seen in a real game.
+  with `maxDamage` equal to `totalDamage`. *(provisional)* When the attacker
+  attacks a planeswalker or battle, that slot is the attacked permanent by
+  instance ID; when the attacker has trample, the slot is the same.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
   The proposed `assignedDamage` values of an assigner `MUST` add up to its
-  `totalDamage`, except when `canIgnoreBlockers` is set, no blocker is left
-  and the attacker has no trample: then the proposal, and a declining
+  `totalDamage`. *(provisional)* When `canIgnoreBlockers` is set, no blocker
+  is left and the attacker has no trample, the proposal, and a declining
   response, assign `0`.
 - <a id="AssignDamageReq.resp-slots"></a>**AssignDamageReq.resp-slots.** The
   server `MUST NOT` apply a response whose assigners or slots differ from the
