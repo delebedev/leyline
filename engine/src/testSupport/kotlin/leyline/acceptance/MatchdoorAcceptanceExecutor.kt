@@ -266,6 +266,7 @@ private class ScenarioRun(
             }
             is StaticChoiceStep -> staticChoice(step)
             is OptionalActionStep -> respondToOptionalAction(step)
+            is AssignDamageStep -> assignDamage(step)
             CancelActionStep -> harness.cancelAction()
             is TargetStep -> target(step.target)
             is TargetsStep -> targets(step.targets)
@@ -797,6 +798,39 @@ private class ScenarioRun(
                 !DefaultDecisions.isTriggerOrder(prompt.selectNReq) &&
                 harness.bridge.responseAcceptance.hasOutstandingPrompt(prompt.msgId)
         } == true
+
+    /** As though unblocked puts all of the damage on the request's last slot, the attacked player or permanent. */
+    private fun assignDamage(step: AssignDamageStep) {
+        val ready =
+            harness.passUntil(maxPasses = 20) {
+                harness.bridge.cutCoordinator
+                    .currentBlockingInteraction()
+                    ?.interaction is
+                    BlockingInteraction.Damage
+            }
+        require(ready) { "$context damage assignment did not become pending" }
+        val assigners =
+            harness.allMessages
+                .last { it.hasAssignDamageReq() }
+                .assignDamageReq.damageAssignersList
+        require(!step.asThoughUnblocked || assigners.all { it.canIgnoreBlockers }) {
+            "$context damage request does not offer to assign as though unblocked"
+        }
+        harness.assignDamage(
+            assigners.map { assigner ->
+                val last = assigner.assignmentsCount - 1
+                assigner.instanceId to
+                    assigner.assignmentsList.mapIndexed { index, slot ->
+                        slot.instanceId to
+                            when {
+                                !step.asThoughUnblocked -> slot.assignedDamage
+                                index == last -> assigner.totalDamage
+                                else -> 0
+                            }
+                    }
+            },
+        )
+    }
 
     private fun respondToOptionalAction(step: OptionalActionStep) {
         val ready =

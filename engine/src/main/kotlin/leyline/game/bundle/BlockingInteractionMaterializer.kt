@@ -460,7 +460,19 @@ internal class BlockingInteractionMaterializer(
                 assignments += last.toBuilder().setAssignedDamage(last.assignedDamage + remaining).build()
                 remaining = 0
             }
-            if (interaction.hasTrample && interaction.hasDefender && remaining > 0) {
+            val defenderInstanceId =
+                interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: SeatId(seatId).opponent.value
+            // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample
+            // excess. With no blockers left and no trample, the proposal (declining) assigns no damage.
+            if (interaction.canIgnoreBlockers) {
+                assignments +=
+                    DamageAssignment
+                        .newBuilder()
+                        .setInstanceId(defenderInstanceId)
+                        .setMaxDamage(interaction.damageDealt)
+                        .setAssignedDamage(if (interaction.hasTrample) remaining else 0)
+                        .build()
+            } else if (interaction.hasTrample && interaction.hasDefender && remaining > 0) {
                 assignments +=
                     DamageAssignment
                         .newBuilder()
@@ -469,14 +481,16 @@ internal class BlockingInteractionMaterializer(
                         .setAssignedDamage(remaining)
                         .build()
             }
+            val promptId = if (interaction.canIgnoreBlockers) PromptIds.ASSIGN_DAMAGE_IGNORE_BLOCKERS else PromptIds.ASSIGN_DAMAGE
             val assigner =
                 DamageAssigner
                     .newBuilder()
                     .setInstanceId(attackerId)
                     .setTotalDamage(interaction.damageDealt)
                     .addAllAssignments(assignments)
+                    .setCanIgnoreBlockers(interaction.canIgnoreBlockers)
                     .setDecisionPrompt(
-                        Prompt.newBuilder().setPromptId(PromptIds.ASSIGN_DAMAGE).addParameters(cardIdPromptParameter(attackerId)),
+                        Prompt.newBuilder().setPromptId(promptId).addParameters(cardIdPromptParameter(attackerId)),
                     ).build()
             BundleBuilder.BundleResult(
                 listOf(

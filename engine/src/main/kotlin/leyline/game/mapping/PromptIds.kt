@@ -9,6 +9,9 @@ object PromptIds {
     const val ORDER_BLOCKERS = 7
     const val INSUFFICIENT_BLOCKERS = 117
     const val ASSIGN_DAMAGE = 8
+
+    /** Assign damage for an attacker that can assign it as though it weren't blocked. */
+    const val ASSIGN_DAMAGE_IGNORE_BLOCKERS = 127
     const val SELECT_TARGETS = 10
     const val TARGET_CREATURE_YOU_CONTROL = 152
     const val TARGET_NONLAND_PERMANENT = 1061

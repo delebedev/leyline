@@ -911,20 +911,29 @@ non-mana actions.
 - **`compat`** — [Open points](prompts/AssignDamageReq.md#open-points), when the division is asked
   - Contract: open; when the server makes the division itself rather than
     asking is unknown.
-  - Leyline: asks only when there are several blockers, or a trampler's
-    damage exceeds its lone blocker's lethal damage; otherwise it assigns all
-    the damage to the lone blocker without a request.
+  - Leyline: asks only when there are several blockers, a trampler's damage
+    exceeds its lone blocker's lethal damage, or the attacker may assign as
+    though it weren't blocked; otherwise it assigns all the damage to the
+    lone blocker without a request.
   - Owner: `PlayerController.assignCombatDamage`
 - **`compat`** — [Open points](prompts/AssignDamageReq.md#open-points), assigning combat damage as though the attacker weren't blocked
-  - Contract: open; how the choice offered by "you may have it assign its
-    combat damage as though it weren't blocked" is asked is unconfirmed, and
-    whether `canIgnoreBlockers` carries it is an open point.
-  - Leyline: asks an `OptionalActionMessage` sourced from the blocked
-    attacker, with the generic prompt `1159`, before any division. Yes deals
-    all of its damage to the player or permanent it attacks and sends no
-    `AssignDamageReq`; no leads to the usual division. Automated answers and
-    a timeout decline.
-  - Owner: `PlayerController.confirmStaticApplication`
+  - Contract: [As though unblocked](prompts/AssignDamageReq.md#as-though-unblocked)
+    rests on the client's own data (`canIgnoreBlockers`, prompt `127`, a
+    slot for what the attacker attacks); unconfirmed in a real game.
+  - Leyline: answers Forge's question with that request, also for a lone
+    blocker. All of the damage on the attacked slot is yes; a division
+    among the blockers is no and is the division Forge asks next, without a
+    second request. Automated answers echo the proposal and decline, as
+    does a timeout, which leaves the division to Forge. An attacker still
+    blocked with no blockers left is asked with only the attacked slot.
+    Without trample, `0` there declines and it deals no combat damage;
+    with trample, Forge deals all of it to that slot whatever the answer,
+    so the question changes nothing. The attacked slot
+    follows [ignore-blockers-slot](prompts/AssignDamageReq.md#AssignDamageReq.ignore-blockers-slot),
+    not [trample-slot](prompts/AssignDamageReq.md#AssignDamageReq.trample-slot);
+    with trample over planeswalkers, a declined excess stays on the
+    attacked planeswalker.
+  - Owner: `PlayerController.confirmStaticApplication`, `DamageAssignmentGate.awaitIgnoreBlockers`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.cacheDamage`
 
 #### CastingTimeOptionsReq
 

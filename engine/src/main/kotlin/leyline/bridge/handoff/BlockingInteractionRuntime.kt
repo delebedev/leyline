@@ -46,6 +46,18 @@ interface BlockingInteractionRuntime {
         attacker: Card,
         blockers: CardCollectionView,
     ): MutableMap<Card?, Int>?
+
+    /**
+     * Keeps [division] as [attacker]'s answer for the next [takeCachedDamage]. A null key is
+     * [defender]; an attacked permanent stays keyed by itself, so it resolves to that permanent
+     * when Forge later lists it among the recipients (trample over planeswalkers), and to Forge's
+     * defender otherwise.
+     */
+    fun cacheDamage(
+        attacker: Card,
+        division: Map<Card?, Int>,
+        defender: GameEntity?,
+    ) {}
 }
 
 /** How long an optional or numeric prompt waits for its default answer when no priority timeout is configured. */

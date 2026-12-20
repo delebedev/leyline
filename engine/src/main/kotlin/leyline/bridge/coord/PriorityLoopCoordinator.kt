@@ -293,6 +293,21 @@ class PriorityLoopCoordinator(
         }
     }
 
+    /** Asks whether [attacker] assigns its combat damage as though it weren't blocked; see [DamageAssignmentGate.awaitIgnoreBlockers]. */
+    fun promptToIgnoreBlockers(
+        attacker: Card,
+        blockers: CardCollectionView,
+        damageDealt: Int,
+        defender: GameEntity?,
+        forgeDivision: () -> Map<Card?, Int>?,
+    ): Boolean = damageAssignmentGate.awaitIgnoreBlockers(attacker, blockers, damageDealt, defender, forgeDivision)
+
+    /** The division an earlier damage answer left for [attacker], or null. */
+    fun takeCachedCombatDamage(
+        attacker: Card,
+        blockers: CardCollectionView,
+    ): MutableMap<Card?, Int>? = damageAssignmentGate.takeCached(attacker, blockers)
+
     /**
      * Prompt for manual combat damage distribution and block the engine thread
      * on a dedicated future. [fallback] is invoked when the future times out or

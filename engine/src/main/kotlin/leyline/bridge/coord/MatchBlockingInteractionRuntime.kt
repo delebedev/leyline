@@ -169,7 +169,7 @@ internal class MatchBlockingInteractionRuntime(
             owner.ensureOpen()
             damageCache.clear()
         }
-        val cards = (listOf(attacker) + blockers).associateBy { ForgeCardId(it.id) }
+        val cards = (listOf(attacker) + blockers + listOfNotNull(defender as? Card)).associateBy { ForgeCardId(it.id) }
         val lethal = blockers.associate { ForgeCardId(it.id) to it.getExcessDamageValue(interaction.hasDeathtouch) }
         val pending =
             publish(interaction, cards) { feed, _, planner ->
@@ -202,6 +202,25 @@ internal class MatchBlockingInteractionRuntime(
             val cards = (listOf(attacker) + blockers).associateBy { ForgeCardId(it.id) }
             resolveDamageMap(cards, assignment.assignments)
         }
+
+    override fun cacheDamage(
+        attacker: Card,
+        division: Map<Card?, Int>,
+        defender: GameEntity?,
+    ) {
+        synchronized(owner.feedLock) {
+            owner.ensureOpen()
+            val defenderId = (defender as? Card)?.let { ForgeCardId(it.id) }
+            damageCache[ForgeCardId(attacker.id)] =
+                DamageAssignmentValue(
+                    ForgeCardId(attacker.id),
+                    division.entries.associateTo(linkedMapOf()) { (card, amount) ->
+                        (card?.let { ForgeCardId(it.id) } ?: defenderId) to
+                            amount
+                    },
+                )
+        }
+    }
 
     override fun current(): PublishedBlockingInteraction? =
         synchronized(owner.feedLock) { window?.takeUnless { it.future.isDone }?.published }
@@ -293,20 +312,35 @@ internal class MatchBlockingInteractionRuntime(
             val pending = matching(interactionId, gameStateId) ?: return false
             if (pending.damageAssigners.isEmpty()) return false
             if (commands.map { it.attackerInstanceId } != pending.damageAssigners.map { it.attackerInstanceId }) return false
+            val damage = pending.published.interaction as? BlockingInteraction.Damage
             val assignments =
                 commands.zip(pending.damageAssigners).map { (command, published) ->
                     if (command.totalDamage != 0 && command.totalDamage != published.totalDamage) return false
                     if (command.assignments.map { it.targetInstanceId } != published.slots.map { it.instanceId }) return false
                     val amounts = command.assignments.map { it.assignedDamage }
                     if (amounts.any { it < 0 }) return false
-                    if (amounts.sumOf(Int::toLong) != published.totalDamage.toLong()) return false
+                    // With no blockers left, declining to assign as though unblocked assigns no damage
+                    // (with trample, Forge still deals all of it to the attacked slot).
+                    val noBlockers = damage?.canIgnoreBlockers == true && damage.blockerIds.isEmpty()
+                    val sum = amounts.sumOf(Int::toLong)
+                    if (sum != published.totalDamage.toLong() && !(noBlockers && sum == 0L)) return false
                     if (published.slots.zip(amounts).any { (slot, amount) -> slot.maxDamage > 0 && amount > slot.maxDamage }) {
                         return false
                     }
                     val assigned = published.slots.zip(amounts)
-                    // Creature recipients have no damage order; defender damage still requires lethal on every blocker.
-                    if (assigned.any { (slot, amount) -> slot.targetId == null && amount > 0 } &&
-                        assigned.any { (slot, amount) -> slot.targetId != null && amount < slot.minDamage }
+                    val blockerIds = damage?.blockerIds.orEmpty()
+                    val (toBlockers, toDefender) = assigned.partition { (slot, _) -> slot.targetId != null && slot.targetId in blockerIds }
+                    val defenderDamage = toDefender.sumOf { it.second }
+                    // As though unblocked, all of it goes to the defender. Otherwise creature recipients have no
+                    // damage order, and defender damage needs trample and lethal on every blocker.
+                    val ignoresBlockers = damage?.canIgnoreBlockers == true && defenderDamage == published.totalDamage
+                    if (!ignoresBlockers &&
+                        defenderDamage > 0 &&
+                        (
+                            damage?.canIgnoreBlockers == true &&
+                                !damage.hasTrample ||
+                                toBlockers.any { (slot, amount) -> amount < slot.minDamage }
+                        )
                     ) {
                         return false
                     }
