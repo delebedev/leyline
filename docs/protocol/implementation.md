@@ -925,8 +925,10 @@ non-mana actions.
     among the blockers is no and is the division Forge asks next, without a
     second request. Automated answers echo the proposal and decline, as
     does a timeout, which leaves the division to Forge. An attacker still
-    blocked with no blockers left is asked with only the attacked slot;
-    `0` there declines and it deals no combat damage. The attacked slot
+    blocked with no blockers left is asked with only the attacked slot.
+    Without trample, `0` there declines and it deals no combat damage;
+    with trample, Forge deals all of it to that slot whatever the answer,
+    so the question changes nothing. The attacked slot
     follows [ignore-blockers-slot](prompts/AssignDamageReq.md#AssignDamageReq.ignore-blockers-slot),
     not [trample-slot](prompts/AssignDamageReq.md#AssignDamageReq.trample-slot);
     with trample over planeswalkers, a declined excess stays on the

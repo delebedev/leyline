@@ -56,9 +56,11 @@ blockers have all left combat: that request carries only the attacked slot.
 A response with all of `totalDamage` on that slot and `0` on every blocker
 assigns the damage as though the attacker weren't blocked. A response with
 damage on the blockers is the ordinary division; with trample, the excess may
-go to that slot as usual. With no blockers left, a response with `0` on the
-slot declines, and the attacker assigns no combat damage (CR 506.4, 510.1c).
-The proposal is the ordinary division, so an answer that echoes it declines.
+go to that slot as usual. With no blockers left and no trample, the proposal
+is `0` on the slot, and a response with `0` declines: the attacker assigns no
+combat damage (CR 506.4, 510.1c). With trample and no blockers left, the
+proposal is all of `totalDamage` on the slot, and the attacker deals all of it
+there whatever the answer (CR 702.19e). The proposal is the ordinary division, so an answer that echoes it declines.
 
 What rests on the client's own data: the client prompt table gives
 `127` as assigning damage for a card that can assign it as though it weren't
@@ -119,8 +121,9 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   data and is unconfirmed in a real game.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
   The proposed `assignedDamage` values of an assigner `MUST` add up to its
-  `totalDamage`, except when `canIgnoreBlockers` is set and no blocker is
-  left: then the proposal, and a declining response, assign `0`.
+  `totalDamage`, except when `canIgnoreBlockers` is set, no blocker is left
+  and the attacker has no trample: then the proposal, and a declining
+  response, assign `0`.
 - <a id="AssignDamageReq.resp-slots"></a>**AssignDamageReq.resp-slots.** The
   server `MUST NOT` apply a response whose assigners or slots differ from the
   request's, or that assigns a negative amount.

@@ -27,7 +27,7 @@ class DamageAssignmentGate(
      * request that also carries the division among [blockers]. True when the answer puts all of the
      * damage on [defender]. Otherwise the answered division, or [forgeDivision] when nobody answered,
      * is cached for the division Forge asks next, so no second request follows. With no blockers
-     * left, no assigns no damage and nothing is cached.
+     * left nothing is cached: no assigns no damage, or with trample all of it to [defender] anyway.
      */
     fun awaitIgnoreBlockers(
         attacker: Card,

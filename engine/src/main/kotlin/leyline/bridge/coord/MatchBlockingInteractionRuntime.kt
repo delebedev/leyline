@@ -319,7 +319,8 @@ internal class MatchBlockingInteractionRuntime(
                     if (command.assignments.map { it.targetInstanceId } != published.slots.map { it.instanceId }) return false
                     val amounts = command.assignments.map { it.assignedDamage }
                     if (amounts.any { it < 0 }) return false
-                    // With no blockers left, declining to assign as though unblocked assigns no damage.
+                    // With no blockers left, declining to assign as though unblocked assigns no damage
+                    // (with trample, Forge still deals all of it to the attacked slot).
                     val noBlockers = damage?.canIgnoreBlockers == true && damage.blockerIds.isEmpty()
                     val sum = amounts.sumOf(Int::toLong)
                     if (sum != published.totalDamage.toLong() && !(noBlockers && sum == 0L)) return false
