@@ -46,6 +46,7 @@ import leyline.domain.service.CourseService
 import leyline.domain.service.DraftService
 import leyline.domain.service.EventRegistry
 import leyline.domain.service.GeneratedPool
+import leyline.domain.service.MatchCoordinator
 import leyline.domain.service.MatchmakingService
 import leyline.native.NativeTag
 import leyline.native.frontdoor.service.PlayerService
@@ -113,6 +114,7 @@ class FrontDoorHandlerTest :
                 },
             draftService: DraftService? = null,
             boardCommanders: (String) -> FdEnvelope.SeatCommanders? = { null },
+            coordinator: MatchCoordinator = MatchCoordinator.NOOP,
         ): EmbeddedChannel {
             val resolvedDraftService =
                 draftService
@@ -133,6 +135,7 @@ class FrontDoorHandlerTest :
                         draftService = resolvedDraftService,
                         writer = writer,
                         bootstrapData = bootstrapData,
+                        coordinator = coordinator,
                         boardCommanders = boardCommanders,
                     ),
                 )
@@ -329,6 +332,36 @@ class FrontDoorHandlerTest :
                     .jsonObject["PlayerInfos"]!!
                     .jsonArray
             seats.map { commanders(it) } shouldBe listOf(listOf(70001), listOf(70001))
+        }
+
+        test("MatchCreated gives both seats the selected Brawl deck's commander") {
+            val brawlDeckId = "test-deck-00000000-0000-0000-0000-00000000b4a1"
+            store.save(
+                Deck(
+                    id = DeckId(brawlDeckId),
+                    playerId = PlayerId(testPlayerId),
+                    name = "Brawl Deck",
+                    format = Format.Brawl,
+                    tileId = 70002,
+                    mainDeck = sampleMainDeck,
+                    sideboard = emptyList(),
+                    commandZone = listOf(DeckCard(70002, 1)),
+                    companions = emptyList(),
+                ),
+            )
+            val selected =
+                object : MatchCoordinator by MatchCoordinator.NOOP {
+                    override val selectedDeckId = brawlDeckId
+                }
+
+            val responses = fdChannel(coordinator = selected).sendCmdAll(612, """{"deckId":"$brawlDeckId"}""")
+            val seats =
+                json
+                    .parseToJsonElement(responses[1].jsonPayload.shouldNotBeNull())
+                    .jsonObject["MatchInfoV4"]!!
+                    .jsonObject["PlayerInfos"]!!
+                    .jsonArray
+            seats.map { it.jsonObject["Commanders"].toString() } shouldBe List(2) { """[{"GrpId":70002}]""" }
         }
 
         test("FdEnvelope encodes a commander as an object, never a bare grpId") {
