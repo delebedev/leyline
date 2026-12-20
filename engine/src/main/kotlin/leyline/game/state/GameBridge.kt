@@ -2304,7 +2304,7 @@ class GameBridge(
         )
     }
 
-    /** P/T statics on the battlefield and whether each applies; an unsolved Case's solved ability does not. */
+    /** A Case's solved P/T statics on the battlefield and whether each applies (`protocol: LayeredEffectCreated.dormant-static`). */
     private fun ptStatics(cards: List<Card>): List<EffectTracker.PtStatic> =
         cards.flatMap { card ->
             card.staticAbilities
@@ -2312,7 +2312,8 @@ class GameBridge(
                 .filter { static ->
                     static.id > 0 &&
                         static.checkMode(StaticAbilityMode.Continuous) &&
-                        (static.hasParam("AddPower") || static.hasParam("AddToughness"))
+                        (static.hasParam("AddPower") || static.hasParam("AddToughness")) &&
+                        static.getParamOrDefault("IsPresent", "").contains("IsSolved")
                 }.map { EffectTracker.PtStatic(ForgeCardId(card.id), it.id.toLong(), it.checkConditions()) }
         }
 

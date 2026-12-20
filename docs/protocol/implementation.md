@@ -1679,6 +1679,15 @@ Accepted, not decisions Leyline makes for the player:
     moves from the hand to the battlefield.
   - Owner: `InstanceRevealedToOpponentKind`
 
+#### LayeredEffectCreated
+
+- **`compat`** — [Open points](annotations/LayeredEffectCreated.md#open-points), retiring an identity for a static that never applied
+  - Contract: whether such an identity ends with `LayeredEffectDestroyed` when
+    its permanent leaves the Battlefield is not yet known.
+  - Leyline: sends `LayeredEffectDestroyed` for it in the GSM where the static
+    is no longer on the Battlefield.
+  - Owner: `EffectTracker.diffBoosts`
+
 #### LinkInfo
 
 - **`absent`** — [Variants](annotations/LinkInfo.md#variants), `LinkType` `2` for sacrifice costs

@@ -94,12 +94,12 @@ power/toughness change; it does not introduce an effect identity.
   identity that a `LayeredEffectCreated` introduced in the same GSM or an
   earlier one.
 - <a id="LayeredEffectCreated.dormant-static"></a>**LayeredEffectCreated.dormant-static.**
-  When a permanent enters the Battlefield with a static ability that modifies
-  power or toughness but does not apply yet, such as a Case's solved ability,
-  the entry GSM `MUST` carry a `LayeredEffectCreated` for that effect with the
-  permanent as `affectorId`. When the ability begins to apply, its persistent
-  row `MUST` carry that identity as `effect_id`, and that GSM `MUST NOT` carry
-  a `LayeredEffectCreated` or a `PowerToughnessModCreated` for it.
+  When a Case enters the Battlefield unsolved, the entry GSM `MUST` carry a
+  `LayeredEffectCreated` for each power or toughness effect of its solved
+  ability, with the Case as `affectorId`. When the Case is solved, the
+  ability's persistent row `MUST` carry that identity as `effect_id`, and that
+  GSM `MUST NOT` carry a `LayeredEffectCreated` or a `PowerToughnessModCreated`
+  for it.
 
 ## Open points
 
@@ -109,10 +109,10 @@ power/toughness change; it does not introduce an effect identity.
   in the `LayeredEffectDestroyed` GSM and which later?
 - What rule decides when a static effect is recomputed under a new identity?
 - Does an identity introduced for a static that never applied end with
-  `LayeredEffectDestroyed` when its permanent leaves the Battlefield? Leyline
-  sends one.
-- Do statics other than power and toughness changes, and conditions other than
-  a Case's solved state, follow `LayeredEffectCreated.dormant-static`?
+  `LayeredEffectDestroyed` when its permanent leaves the Battlefield?
+- Do other statics that do not apply when their permanent enters, such as
+  ones that need another permanent or a turn, follow
+  `LayeredEffectCreated.dormant-static`?
 - A `LayeredEffectDestroyed` can name an identity that no
   `LayeredEffectCreated` sent to the receiving seat introduced, including in
   the first GSMs of a game. Is every such identity one hidden from that seat?
