@@ -234,7 +234,7 @@ object StateMapper {
         val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, snap, prev, editor)
         val initEffectDiff = effectPlanner.effects.emitInitEffectsOnce()
         val boostSnapshot = boostEntries(effectFacts, editor.identities)
-        val effectDiff = effectPlanner.effects.diffBoosts(boostSnapshot)
+        val effectDiff = effectPlanner.effects.diffBoosts(boostSnapshot, effectFacts.ptStatics)
         val keywordSnapshot = keywordEntries(effectFacts, effectPlanner.earthbend, editor.identities)
         val keywordDiff = effectPlanner.effects.diffKeywords(keywordSnapshot)
         val grantedAbilitySnapshot = grantedAbilityEntries(effectFacts, editor.identities)

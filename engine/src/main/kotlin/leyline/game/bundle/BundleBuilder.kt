@@ -854,6 +854,7 @@ class BundleBuilder(
             saddleStates = saddleStates,
             reconfigureStates = reconfigureStates,
             battlefieldEarthbendSignatures = battlefieldEarthbendSignatures,
+            ptStatics = ptStatics,
         )
 
     private fun ProjectionAcknowledgements.merge(next: ProjectionAcknowledgements): ProjectionAcknowledgements =

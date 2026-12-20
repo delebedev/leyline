@@ -52,6 +52,50 @@ class EffectTrackerTest :
             }
         }
 
+        // protocol: LayeredEffectCreated.dormant-static
+        test("a static that does not apply at entry keeps its identity until it applies, and a later lapse introduces none") {
+            val tracker = EffectTracker()
+            val case = ForgeCardId(9)
+            val unsolved = listOf(EffectTracker.PtStatic(case, 5L, applies = false))
+            val solved = listOf(EffectTracker.PtStatic(case, 5L, applies = true))
+            val boost = EffectTracker.BoostEntry(1L, 5L, 1, 0, sourceForgeCardId = case)
+            val entry = tracker.diffBoosts(emptyMap(), unsolved)
+            val identity = entry.introduced.single().syntheticId
+            tracker.diffBoosts(emptyMap(), unsolved).introduced.shouldBeEmpty()
+            val solve = tracker.diffBoosts(mapOf(101 to listOf(boost), 102 to listOf(boost)), solved)
+            val lapse = tracker.diffBoosts(emptyMap(), unsolved)
+            assertSoftly {
+                solve.introduced.shouldBeEmpty()
+                solve.created.single().syntheticId shouldBe identity
+                solve.created.single().introducedEarlier shouldBe true
+                solve.created.single().affectedCardInstanceIds shouldBe listOf(101, 102)
+                lapse.destroyed.single().syntheticId shouldBe identity
+                lapse.introduced.shouldBeEmpty()
+                tracker.diffBoosts(emptyMap(), emptyList()).destroyed.shouldBeEmpty()
+            }
+        }
+
+        test("a dormant identity ends when its static leaves the battlefield unapplied") {
+            val tracker = EffectTracker()
+            val unsolved = listOf(EffectTracker.PtStatic(ForgeCardId(9), 5L, applies = false))
+            val identity =
+                tracker
+                    .diffBoosts(emptyMap(), unsolved)
+                    .introduced
+                    .single()
+                    .syntheticId
+            val left = tracker.diffBoosts(emptyMap(), emptyList())
+            assertSoftly {
+                left.destroyed.single().syntheticId shouldBe identity
+                left.introduced.shouldBeEmpty()
+                tracker
+                    .diffBoosts(emptyMap(), unsolved)
+                    .introduced
+                    .single()
+                    .syntheticId shouldNotBe identity
+            }
+        }
+
         test("allocates synthetic IDs starting at 7002") {
             val tracker = EffectTracker()
             assertSoftly {

@@ -248,11 +248,17 @@ scenarios:
             - stack_empty: true
   - id: case-gateway-express-lifecycle
     puzzle: case-gateway-express-lifecycle
-    run: attack with three Savannah Lions and advance to the Case solve trigger
+    run: cast the Case, attack with three Savannah Lions and advance to the Case solve trigger
     expect: solve progress reaches three, the solve ability resolves, and the solved power effect is emitted
     steps:
       - expect:
-          battlefield_stats: { side: ours, card: Savannah Lions, power: 2, toughness: 1 }
+          action: { type: cast, card: Case of the Gateway Express }
+      - cast: Case of the Gateway Express
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Case of the Gateway Express }
+            - battlefield_stats: { side: ours, card: Savannah Lions, power: 2, toughness: 1 }
       - pass_until:
           prompt: DeclareAttackersReq
           max_passes: 12

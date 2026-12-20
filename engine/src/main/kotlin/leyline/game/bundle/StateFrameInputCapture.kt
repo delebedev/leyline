@@ -164,5 +164,6 @@ internal class StateFrameInputCapture(
             reconfigureStates = reconfigureStates,
             pendingEarthbendResolutions = pendingEarthbendResolutions,
             battlefieldEarthbendSignatures = battlefieldEarthbendSignatures,
+            ptStatics = ptStatics,
         )
 }

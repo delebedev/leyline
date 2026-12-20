@@ -22,6 +22,7 @@ data class EffectProjectionFacts private constructor(
     val reconfigureStates: List<ReconfigureState>,
     val pendingEarthbendResolutions: List<PendingEarthbendResolution>,
     val battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature>,
+    val ptStatics: List<EffectTracker.PtStatic>,
 ) {
     companion object {
         operator fun invoke(
@@ -33,6 +34,7 @@ data class EffectProjectionFacts private constructor(
             reconfigureStates: List<ReconfigureState> = emptyList(),
             pendingEarthbendResolutions: List<PendingEarthbendResolution> = emptyList(),
             battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature> = emptyList(),
+            ptStatics: List<EffectTracker.PtStatic> = emptyList(),
         ): EffectProjectionFacts =
             EffectProjectionFacts(
                 unmodifiable(boostEntries),
@@ -43,6 +45,7 @@ data class EffectProjectionFacts private constructor(
                 unmodifiable(reconfigureStates),
                 unmodifiable(pendingEarthbendResolutions),
                 unmodifiable(battlefieldEarthbendSignatures),
+                unmodifiable(ptStatics),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
