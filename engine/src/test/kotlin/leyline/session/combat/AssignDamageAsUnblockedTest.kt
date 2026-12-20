@@ -78,6 +78,34 @@ class AssignDamageAsUnblockedTest :
             }
         }
 
+        session(
+            "a blocked attacker with the divide keyword is still asked to assign as though unblocked",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Butcher Orgg;Siege Behemoth
+                humanlibrary=Mountain;Mountain;Mountain
+                aibattlefield=Grizzly Bears
+                ailibrary=Forest;Forest;Forest
+                """,
+            aiScript = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Butcher Orgg")), ScriptedAction.PassPriority),
+        ) {
+            val orgg = human.battlefield.iid("Butcher Orgg")
+            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            holdNextOptionalAction()
+            declareAttackers(listOf(orgg, human.battlefield.iid("Siege Behemoth")))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            allMessages.last { it.hasOptionalActionMessage() }.optionalActionMessage.sourceId shouldBe orgg
+            respondToOptionalAction(accept = true)
+            passThroughCombat()
+            assertSoftly {
+                ai.life shouldBe 7
+                ai.battlefield.card("Grizzly Bears").damage shouldBe 0
+            }
+        }
+
         session("an automated answer declines", puzzleFile = PUZZLE, aiScript = DOUBLE_BLOCK) {
             val thorn = human.battlefield.iid("Thorn Elemental")
             passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()

@@ -56,11 +56,11 @@ import forge.game.spellability.SpellAbilityView
 import forge.game.spellability.StackItemView
 import forge.game.spellability.TargetChoices
 import forge.game.staticability.StaticAbility
-import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
 import forge.player.TargetSelectionResult
+import forge.util.Localizer
 import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
@@ -2286,7 +2286,7 @@ class PlayerController(
         logic: String?,
     ): Boolean {
         if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment) {
-            if (!hostCard.asksToAssignAsUnblocked() || NonInteractiveScope.active != null) {
+            if (!hostCard.asksToAssignAsUnblocked(message) || NonInteractiveScope.active != null) {
                 log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
                 return false
             }
@@ -2351,18 +2351,12 @@ class PlayerController(
     }
 }
 
-private const val DIVIDE_COMBAT_DAMAGE_AS_CHOOSE =
-    "You may assign CARDNAME's combat damage divided as you choose among defending player and/or any number of creatures they control."
-
 /**
- * Whether Forge's alternative-assignment question for this card is the optional "as though it weren't
- * blocked" static: Forge asks it only for a blocked attacker, and a card with the divide keyword asks that
- * keyword's question under the same mode.
+ * Whether [message] is Forge's optional "as though it weren't blocked" question for this card. The divide and
+ * assign-to-a-creature keyword questions share the mode and differ only by message.
  */
-private fun Card.asksToAssignAsUnblocked(): Boolean =
-    game.combat?.isBlocked(this) == true &&
-        StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(this) &&
-        !hasKeyword(DIVIDE_COMBAT_DAMAGE_AS_CHOOSE)
+private fun Card.asksToAssignAsUnblocked(message: String?): Boolean =
+    message == Localizer.getInstance().getMessage("lblAssignCombatDamageWerentBlocked", translatedName)
 
 /**
  * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own
