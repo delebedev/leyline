@@ -1196,9 +1196,13 @@ that is not free. An unanswered request declines every optional cost.
   - Owner: `BlockingInteractionMaterializer.commanderOptional`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt)
   - Contract: the prompt ID is specific to the optional effect.
-  - Leyline: uses one generic prompt, `1159`, for every optional effect that
-    has no dedicated prompt mapping.
-  - Owner: `BlockingInteractionMaterializer`
+  - Leyline: chooses the prompt from the Forge effect or cost shape, as the
+    page's [prompt choice](prompts/OptionalActionMessage.md#prompt-choice)
+    table lists. An optional effect outside that table gets `1159`, which
+    reads "Pay {X}?": a known-wrong placeholder until the client's handling of
+    an optional action without a prompt of its own is confirmed. Fabricate
+    and the copy-as-it-enters choice also keep `1159`.
+  - Owner: `OptionalActionPrompts`, `ConfirmActionPlanner`, `PlayerController.confirmTrigger`, `PlayerController.confirmPayment`, `BlockingInteractionMaterializer`
 
 #### OrderReq
 

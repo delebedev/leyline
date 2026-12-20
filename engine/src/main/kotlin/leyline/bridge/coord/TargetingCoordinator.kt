@@ -40,6 +40,7 @@ import leyline.bridge.interaction.ChooseSingleEntityContext
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ChooseSingleEntityRoutePolicy
 import leyline.bridge.interaction.GroupedSearchClassifier
+import leyline.bridge.interaction.SearchShape
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.interaction.UnclassifiedEntityChoicePolicy
@@ -55,7 +56,6 @@ import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 import leyline.bridge.types.toCandidateRefs
-import leyline.game.mapping.SearchShape
 import leyline.game.mapping.ZoneIds
 import org.apache.commons.lang3.tuple.ImmutablePair
 import org.slf4j.LoggerFactory

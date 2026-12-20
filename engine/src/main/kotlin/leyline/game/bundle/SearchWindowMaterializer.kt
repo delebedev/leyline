@@ -1,10 +1,10 @@
 package leyline.game.bundle
 
 import leyline.bridge.handoff.SearchWindowValue
+import leyline.bridge.interaction.SearchShape
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.mapping.PromptIds
-import leyline.game.mapping.SearchShape
 import leyline.game.mapping.ZoneIds
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionTransition

@@ -42,7 +42,39 @@ Every prompt parameter is `parameterName=CardId` of `type=Number`. The first
 names the source card: the card itself when `sourceId` is a card, or the
 card the ability came from (its `parentId`) when `sourceId` is an ability.
 Further parameters, when present, name other objects the instruction
-mentions, usually members of `recipientIds`.
+mentions, usually members of `recipientIds`. A prompt whose text names a
+count, such as `{2, Number}` in "Draw {2, Number} cards?", carries that count
+as the `numberValue` of its second `CardId` parameter.
+
+### Prompt choice
+
+Leyline chooses the prompt by the shape of the optional effect or cost, never
+by card, and only where the prompt's text is true for every card with that
+shape. IDs in the last column are provisional: their use for that effect is
+unconfirmed.
+
+| Optional effect | Prompt IDs | Unconfirmed |
+|---|---|---|
+| Search your library for a basic land card; basic land cards | `1250`; `1235` | |
+| Search your library for a creature card | `2545` | `2545` |
+| Any other search of your library for one card | `11038` "Search your library for a card?" | `11038` |
+| Mill one to four cards; more | `8891`, `6030`, `6031`, `9114`; `14697` with the count | |
+| Draw one or two cards; more | `1001`, `2447`; `6356` with the count | `2447` |
+| Pay 1 to 3 life; more | `3003`, `2233`, `2248`; `8167` with the count | `8167` |
+| Gain 1 to 3 life; more | `1056`, `1191`, `1955`; `13172` with the count | `1056`, `1191`, `1955` |
+| Pay {E} or {E}{E} | `1151`, `1150` | |
+| Put +1/+1 counters on itself | `1402` for one; `6378` with the count | `6378` |
+| Sacrifice itself | `12211` with the card as second parameter | |
+| Copy a spell; an ability; either | `1215`; `15175`; `9117` | `1215`, `9117` |
+| Exile the top card of your library | `13207` | |
+| Reveal the one card looked at | `3893` | |
+| Reveal cards from the top of your library | `13399` | |
+| Return target creature, artifact or any card from your graveyard to your hand | `1063`, `1860`, `1355` | `1860`, `1355` |
+| Tap or untap one target | `13947` "Tap {2, CardId}?" or `11874` "Untap {2, CardId}?" with the target as second parameter; for "tap or untap", the one that changes the target | |
+
+Any other optional effect is sent prompt `1159`, which reads "Pay {X}?". It
+is a placeholder, known to be wrong for those effects: whether the client
+shows an empty prompt `0` or no prompt better is unconfirmed.
 
 ## Candidate identity
 
@@ -106,8 +138,9 @@ The response does not repeat the source or the hints.
 
 ## Open points
 
-- Which prompt ID belongs to which optional effect, and is there a generic
-  one for effects without their own?
+- Which prompt ID belongs to an optional effect outside the
+  [prompt choice](#prompt-choice) table, and is there a generic one for
+  effects without their own?
 - What does `highlight` emphasise, and when is it sent?
 - Is `CardMechanicType_None` in `optionalActionTypes` different from sending
   no hint?

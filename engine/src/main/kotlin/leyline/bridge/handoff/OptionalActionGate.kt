@@ -53,6 +53,7 @@ class OptionalActionGate(
      * @param logContext human-readable tag for timeout log lines (e.g. the override name)
      * @param sourceAbilityForgeId the resolving stack ability that owns the optional effect,
      *   when the effect belongs to one
+     * @param prompt the action's own question; null sends the placeholder prompt
      */
     @Suppress("UnusedParameter")
     fun await(
@@ -60,7 +61,7 @@ class OptionalActionGate(
         forceSnapshotBeforePrompt: Boolean = false,
         defaultOnTimeout: Boolean,
         logContext: String,
-        customPromptId: Int? = null,
+        prompt: OptionalActionPrompt? = null,
         commanderReturn: CommanderReturnPromptContext? = null,
         freeCast: BlockingInteraction.FreeCast? = null,
         etbPayLifeReplacement: Boolean = false,
@@ -74,7 +75,9 @@ class OptionalActionGate(
             BlockingInteraction.Optional(
                 sourceId = ForgeCardId(hostCard.id),
                 forceSnapshotBeforePrompt = forceSnapshotBeforePrompt,
-                customPromptId = customPromptId,
+                customPromptId = prompt?.promptId,
+                promptNumber = prompt?.number,
+                promptCardId = prompt?.card?.let { ForgeCardId(it.id) },
                 commanderReturn = commanderReturn,
                 freeCast = freeCast,
                 etbPayLifeReplacement = etbPayLifeReplacement,

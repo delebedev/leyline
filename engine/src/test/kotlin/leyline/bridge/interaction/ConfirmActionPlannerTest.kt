@@ -6,6 +6,7 @@ import forge.game.card.Card
 import forge.game.player.PlayerActionConfirmMode
 import forge.game.spellability.AbilitySub
 import forge.game.zone.ZoneType
+import forge.util.Lang
 import forge.util.Localizer
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -64,7 +65,7 @@ class ConfirmActionPlannerTest :
                     plan.hostCard shouldBe shown
                     plan.defaultOnTimeout shouldBe case.default
                     plan.forceSnapshotBeforePrompt shouldBe case.snapshot
-                    plan.customPromptId shouldBe case.promptId
+                    plan.prompt?.promptId shouldBe case.promptId
                 }
             }
         }
@@ -169,7 +170,7 @@ class ConfirmActionPlannerTest :
                     plan.defaultOnTimeout shouldBe false
                     plan.forceSnapshotBeforePrompt shouldBe true
                     plan.logContext shouldBe "confirmAction"
-                    plan.customPromptId shouldBe null
+                    plan.prompt?.promptId shouldBe null
                 }
             }
         }
@@ -187,7 +188,26 @@ class ConfirmActionPlannerTest :
                 ConfirmActionPlanner
                     .plan(callback, null, null, null, null)
                     .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
-                    .customPromptId shouldBe promptId
+                    .prompt
+                    ?.promptId shouldBe promptId
+            }
+        }
+
+        test("an effect's own you-may question asks with the effect's prompt") {
+            val beastie = addCard("Patchwork Beastie", board.human)
+            val mill = generateSequence(beastie.triggers.first().ensureAbility()) { it.subAbility }.first { it.api == ApiType.Mill }
+            val question = Localizer.getInstance().getMessage("lblDoYouWantToMill", Lang.nounWithNumeral(1, "card"), "")
+            assertSoftly {
+                ConfirmActionPlanner
+                    .plan(mill, null, question, null, beastie)
+                    .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
+                    .prompt
+                    ?.promptId shouldBe 8891 // "Mill a card?"
+                // Another question about the same effect keeps the placeholder.
+                ConfirmActionPlanner
+                    .plan(mill, null, "Something else?", null, beastie)
+                    .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
+                    .prompt shouldBe null
             }
         }
 

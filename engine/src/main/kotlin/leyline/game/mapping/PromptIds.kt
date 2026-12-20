@@ -82,7 +82,7 @@ object PromptIds {
      * render the highlight-all-valid layout (every Type-matching library card
      * gets the blue glow + click-to-select-and-submit affordance).
      *
-     * Other searches use [SearchShape.promptId].
+     * Other searches use [leyline.bridge.interaction.SearchShape.promptId].
      */
     const val SEARCH_TYPECYCLING = 11626
 
@@ -93,7 +93,11 @@ object PromptIds {
     /** "Perform opening hand actions." The opening-hand actions request (ActionsAvailableReq) before the first turn. */
     const val OPENING_HAND_ACTIONS = 114
 
-    /** "You may" trigger decision (OptionalActionMessage). */
+    /**
+     * "Pay {X}?": an optional {X} payment (OptionalActionMessage). It is also the known-wrong
+     * placeholder for every optional action [leyline.bridge.interaction.OptionalActionPrompts] has no prompt for, until
+     * the client's handling of an optional action without a prompt of its own is confirmed.
+     */
     const val OPTIONAL_ACTION = 1159
 
     /** Optional shuffle after ordering library cards. */

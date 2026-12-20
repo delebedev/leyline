@@ -15,6 +15,8 @@ sealed interface BlockingInteraction {
      * @property sourceAbilityForgeId Forge SpellAbility id of the resolving stack ability that
      *   owns the optional effect. When set, the request names that ability and the prompt's
      *   first card parameter names [sourceId].
+     * @property promptNumber the count [customPromptId]'s text names, sent after the source card parameter.
+     * @property promptCardId the other card [customPromptId]'s text names, sent after the source card parameter.
      */
     data class Optional(
         val sourceId: ForgeCardId?,
@@ -25,6 +27,8 @@ sealed interface BlockingInteraction {
         val etbPayLifeReplacement: Boolean = false,
         val paymentCost: String? = null,
         val sourceAbilityForgeId: Int? = null,
+        val promptNumber: Int? = null,
+        val promptCardId: ForgeCardId? = null,
     ) : BlockingInteraction
 
     /**

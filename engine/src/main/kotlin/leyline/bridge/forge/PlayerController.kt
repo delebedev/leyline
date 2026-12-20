@@ -87,6 +87,7 @@ import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.MulliganBridge
 import leyline.bridge.handoff.NumericInputGate
 import leyline.bridge.handoff.OptionalActionGate
+import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.bridge.handoff.OwnerContext
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
@@ -100,6 +101,7 @@ import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.interaction.ConfirmActionPlanner
 import leyline.bridge.interaction.ForgeMessages
+import leyline.bridge.interaction.OptionalActionPrompts
 import leyline.bridge.interaction.OptionalReplacementRun
 import leyline.bridge.interaction.SearchZoneRun
 import leyline.bridge.interaction.SpellAbilityShapes
@@ -626,7 +628,7 @@ class PlayerController(
                     forceSnapshotBeforePrompt = plan.forceSnapshotBeforePrompt,
                     defaultOnTimeout = plan.defaultOnTimeout,
                     logContext = plan.logContext,
-                    customPromptId = plan.customPromptId,
+                    prompt = plan.prompt,
                 )
             is ConfirmActionPlan.SearchZones ->
                 searchZoneRun.start(
@@ -677,10 +679,12 @@ class PlayerController(
     override fun confirmTrigger(wrapper: WrappedAbility): Boolean {
         if (wrapper.isMandatory) return true
         if (isParadigmDelayedTrigger(wrapper)) return true
+        val prompt = OptionalActionPrompts.forEffect(wrapper.wrappedAbility)
         return optionalActionGate.await(
             hostCard = wrapper.hostCard,
             defaultOnTimeout = true,
             logContext = "confirmTrigger",
+            prompt = prompt,
         )
     }
 
@@ -831,11 +835,13 @@ class PlayerController(
         }
 
         // Any other payment, such as a cost an effect offers, is the player's choice.
+        val prompt = costPart?.let { OptionalActionPrompts.forCost(it, sa) }
         return optionalActionGate.await(
             hostCard = sa.hostCard,
             forceSnapshotBeforePrompt = true,
             defaultOnTimeout = false,
             logContext = "confirmPayment",
+            prompt = prompt,
         )
     }
 
@@ -1000,7 +1006,7 @@ class PlayerController(
             forceSnapshotBeforePrompt = true,
             defaultOnTimeout = true,
             logContext = logContext,
-            customPromptId = PromptIds.COMMANDER_RETURN_TO_COMMAND,
+            prompt = OptionalActionPrompt(PromptIds.COMMANDER_RETURN_TO_COMMAND),
             commanderReturn = hostCard?.let { commanderReturnContext(it, sa) },
         )
 
