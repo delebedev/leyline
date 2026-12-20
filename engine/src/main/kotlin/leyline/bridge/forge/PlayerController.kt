@@ -1474,8 +1474,10 @@ class PlayerController(
     /**
      * Applies the division carried by an ability whose targets are being
      * changed, such as a copy whose controller chooses new targets. The
-     * division cannot change: a kept target keeps its own amount, and each new
-     * target takes the next remaining amount in selection order. Forge passes
+     * division cannot change (CR 115.7f): a kept target keeps its own amount,
+     * and the player chooses which remaining amount each new target takes, as
+     * Forge's desktop picker asks. The last new target, or new targets left with
+     * equal amounts, take what remains in selection order. Forge passes
      * the carried amounts as a mutable list shared across its targeting passes,
      * so allocated amounts are removed from it.
      */
@@ -1494,8 +1496,16 @@ class PlayerController(
             sa.addDividedAllocation(target, amount)
             remaining.remove(amount)
         }
-        moved.forEach { target ->
-            val amount = remaining.firstOrNull() ?: return
+        moved.forEachIndexed { index, target ->
+            val offered = remaining.distinct()
+            val amount =
+                when {
+                    offered.isEmpty() -> return
+                    // Offered in carried order, so an automated answer keeps the selection-order outcome.
+                    index < moved.lastIndex && offered.size > 1 ->
+                        staticChoiceCoordinator.chooseNumber(sa, "Choose the amount ${target.name} takes", offered)
+                    else -> offered.first()
+                }
             sa.addDividedAllocation(target, amount)
             remaining.remove(amount)
         }

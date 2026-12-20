@@ -100,6 +100,7 @@ internal class ActionPerformer(
                 HandlerResult.Resume -> continuation.awaitHorizon(completedActionId)
                 HandlerResult.Waiting -> Unit
                 HandlerResult.NotHandled -> Unit
+                is HandlerResult.Rejected -> Unit
             }
             if (paymentResult != HandlerResult.NotHandled) {
                 return

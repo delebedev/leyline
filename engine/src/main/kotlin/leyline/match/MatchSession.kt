@@ -294,8 +294,8 @@ class MatchSession(
         synchronized(sessionLock) {
             val completedActionId = gameBridge.actionBridge(seatId).getPending()?.actionId
             val result = targetingHandler.onTargetResponse(message)
-            if (result == HandlerResult.NotHandled) {
-                rejectResponse(message, FailureReason.ReqRespMismatch)
+            if (result == HandlerResult.NotHandled || result is HandlerResult.Rejected) {
+                rejectResponse(message, (result as? HandlerResult.Rejected)?.reason ?: FailureReason.ReqRespMismatch)
             } else {
                 logAcceptedResponse(message)
                 awaitHandlerResult(result, completedActionId)

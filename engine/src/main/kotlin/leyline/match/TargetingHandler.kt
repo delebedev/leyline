@@ -2,6 +2,7 @@ package leyline.match
 
 import leyline.DevCheck
 import leyline.bridge.coord.TargetingCommand
+import leyline.bridge.coord.TargetingSubmission
 import leyline.bridge.handoff.TargetToggleValue
 import leyline.bridge.handoff.TargetingCommandReceipt
 import org.slf4j.LoggerFactory
@@ -53,8 +54,10 @@ class TargetingHandler(
                 ClientMessageType.CancelActionReq_097b -> TargetingCommand.Cancel(id, message.gameStateId)
                 else -> return HandlerResult.NotHandled
             }
-        val receipt = targeting.submitClientCommand(counters.seatId, message.respId, command) ?: return HandlerResult.NotHandled
-        return deliverTargetingReceipt(receipt)
+        return when (val submission = targeting.submitClientCommand(counters.seatId, message.respId, command)) {
+            is TargetingSubmission.Accepted -> deliverTargetingReceipt(submission.receipt)
+            is TargetingSubmission.Refused -> HandlerResult.Rejected(submission.reason)
+        }
     }
 
     internal fun onEffectCost(greMsg: ClientToGREMessage): HandlerResult {
@@ -105,7 +108,7 @@ class TargetingHandler(
                 .current() != null
         ) {
             val result = onTargetResponse(greMsg)
-            return if (result == HandlerResult.NotHandled) HandlerResult.Waiting else result
+            return if (result == HandlerResult.NotHandled || result is HandlerResult.Rejected) HandlerResult.Waiting else result
         }
 
         val payment = manaSourcePaymentHandler.tryHandleCancel(greMsg)
