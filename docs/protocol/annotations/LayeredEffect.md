@@ -55,10 +55,12 @@ ability. Some triggers, such as prowess, resolve with no `ResolutionStart`, so
 
 ## Lifecycle
 
-1. An ability resolves; its `ResolutionComplete` names its `grpid`.
-2. The effect starts: a transient `LayeredEffectCreated` introduces its
-   identity, and the persistent row appears with that `effect_id` and, for a
-   resolving ability, its `sourceAbilityGRPID`.
+1. While an ability resolves, the effect starts: a transient
+   `LayeredEffectCreated` introduces its identity, and the persistent row
+   appears with that `effect_id` and, for a resolving ability, its
+   `sourceAbilityGRPID`.
+2. The ability's `ResolutionComplete` closes the resolution; its `grpid` is
+   the row's `sourceAbilityGRPID`.
 3. The effect ends: `LayeredEffectDestroyed` names the identity and the row is
    retired through `diffDeletedPersistentAnnotationIds`.
 

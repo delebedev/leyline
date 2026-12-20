@@ -824,14 +824,20 @@ object AnnotationPipeline {
         }
     }
 
-    /** The frame's last resolution; an ability gives its grpId, a spell none, and an ability of unknown grpId no resolution. */
-    private fun frameResolution(
+    /**
+     * The frame's last resolution; an ability gives its grpId, a spell none, and an ability of unknown grpId no
+     * resolution. Entered permanents are listed under every id their transfers carry: effect rows are keyed
+     * by the id the snapshot held before the move.
+     */
+    internal fun frameResolution(
         events: List<GameEvent>,
         transferResult: TransferResult,
     ): MechanicAnnotations.FrameResolution? {
         val resolved = events.filterIsInstance<GameEvent.SpellResolved>().lastOrNull() ?: return null
-        val entered =
-            transferResult.transfers.filter { it.destZoneId == ZoneIds.BATTLEFIELD }.mapTo(mutableSetOf()) { it.newId }
+        val entered = mutableSetOf<Int>()
+        for (moves in transferResult.transfers.groupBy { it.forgeCardId ?: ForgeCardId(-it.newId) }.values) {
+            if (moves.any { it.destZoneId == ZoneIds.BATTLEFIELD }) moves.flatMapTo(entered) { listOf(it.origId, it.newId) }
+        }
         return when {
             !resolved.isTrigger && !resolved.isAbility -> MechanicAnnotations.FrameResolution(null, entered)
             resolved.abilityGrpId != 0 -> MechanicAnnotations.FrameResolution(GrpId(resolved.abilityGrpId), entered)

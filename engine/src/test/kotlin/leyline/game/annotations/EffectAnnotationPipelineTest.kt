@@ -10,6 +10,8 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.game.annotations.MechanicAnnotations
+import leyline.game.event.GameEvent
+import leyline.game.mapping.ZoneIds
 import leyline.game.state.EffectTracker
 import leyline.testkit.detailInt
 import leyline.testkit.hasDetail
@@ -85,6 +87,64 @@ class EffectAnnotationPipelineTest :
                 row(null).detailInt("sourceAbilityGRPID") shouldBe 137
                 // A perpetual boost re-applied on a permanent that entered this frame keeps its own source.
                 row(MechanicAnnotations.FrameResolution(GrpId(4242), setOf(100))).detailInt("sourceAbilityGRPID") shouldBe 137
+            }
+        }
+
+        // protocol: LayeredEffect.resolving-ability-source
+        test("an effect keyed by a permanent's pre-move id keeps its own source when the permanent entered in the frame") {
+            val resolution =
+                AnnotationPipeline.frameResolution(
+                    listOf(GameEvent.SpellResolved(ForgeCardId(9), false, isAbility = true, abilityGrpId = 4242)),
+                    TransferResult(
+                        listOf(
+                            AppliedTransfer(
+                                100,
+                                150,
+                                TransferCategory.Put,
+                                ZoneIds.P1_HAND,
+                                ZoneIds.BATTLEFIELD,
+                                forgeCardId = ForgeCardId(1),
+                                grpId = 1,
+                                ownerSeatId = 1,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                )
+            val (_, persistent) =
+                MechanicAnnotations.effectAnnotations(
+                    EffectTracker.DiffResult(
+                        listOf(
+                            EffectTracker.TrackedEffect(
+                                syntheticId = 7005,
+                                fingerprint = EffectTracker.EffectFingerprint(100, 1L, 0L),
+                                powerDelta = 1,
+                                toughnessDelta = 1,
+                                sourceAbilityGrpId = 137,
+                            ),
+                        ),
+                        emptyList(),
+                    ),
+                    keywordDiff =
+                        EffectTracker.KeywordDiffResult(
+                            listOf(
+                                EffectTracker.TrackedKeywordEffect(
+                                    syntheticId = 7006,
+                                    fingerprint = EffectTracker.KeywordFingerprint(100, 1L, 0L, "Flying"),
+                                    keyword = "Flying",
+                                    abilityGrpId = 8,
+                                ),
+                            ),
+                            emptyList(),
+                        ),
+                    uniqueAbilityIdAllocator = { 7007 },
+                    resolution = resolution,
+                )
+
+            assertSoftly {
+                persistent.single { AnnotationType.ModifiedPower in it.typeList }.detailInt("sourceAbilityGRPID") shouldBe 137
+                persistent.single { AnnotationType.AddAbility_af5a in it.typeList }.hasDetail("sourceAbilityGRPID") shouldBe false
             }
         }
 
