@@ -683,6 +683,9 @@ object MechanicAnnotations {
         for (effect in keywordDiff.destroyed) {
             if (effect.abilityGrpId == null) continue
             transient.add(AnnotationBuilder.layeredEffectDestroyed(EffectId(effect.syntheticId)))
+            if (effect.counterType != 0) {
+                persistent.add(AnnotationBuilder.keywordCounterRevoke(InstanceId(effect.cardInstanceId), effect.counterType))
+            }
         }
     }
 

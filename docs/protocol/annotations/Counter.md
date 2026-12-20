@@ -65,6 +65,10 @@ in the object's `uniqueAbilities`.
    deleted through `diffDeletedPersistentAnnotationIds`; no row ever has a
    `count` of `0`.
 
+A keyword counter's grant ends when the keyword effect ends while counters
+remain, for example when the permanent can't have the keyword: the row is sent
+again as a plain `Counter` row under the same ID.
+
 ## Sibling shapes
 
 [AddAbility](AddAbility.md) with `LayeredEffect` is the grant a continuous
@@ -78,7 +82,8 @@ counter rows co-type.
   `Counter` `MUST` be carried in `persistentAnnotations`, with exactly one
   `affectedIds` entry and Int32 `count` and `counter_type`.
 - <a id="Counter.identity"></a>**Counter.identity.**
-  A `Counter` row's `affectorId` `MUST` be its counter identity: no other
+  A `Counter` row's `affectorId` `MUST` be its counter identity, except on
+  a +1/+1 or -1/-1 row typed only `Counter` (see Open points): no other
   `Counter` row of the game has it, rows created later in the game have larger
   ones, and the first is `4002`.
 - <a id="Counter.lifecycle"></a>**Counter.lifecycle.**

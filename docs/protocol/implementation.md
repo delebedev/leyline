@@ -1588,6 +1588,19 @@ Accepted, not decisions Leyline makes for the player:
     `uniqueAbilities` sequence, so the two differ; every `AddAbility` keyword
     grant does the same.
   - Owner: `MechanicAnnotations`, `CardProtoBuilder`
+- **`diverges`** — [Counter.lifecycle](annotations/Counter.md#Counter.lifecycle), an object leaving
+  - Contract: an object's `Counter` rows are deleted when it leaves the
+    battlefield with counters on it.
+  - Leyline: deletes a `Counter` row only when a counter event brings its
+    count to zero; Forge fires none when the object changes zones, so the
+    row stays on the retired instance ID.
+  - Owner: `PersistentAnnotationStore`
+- **`diverges`** — [Counter.keyword-grant](annotations/Counter.md#Counter.keyword-grant), a further keyword counter
+  - Contract: not established for a keyword counter row whose count grows.
+  - Leyline: Forge restarts the keyword effect on each added counter, so the
+    `GameStateMessage` carries `LayeredEffectCreated` and
+    `LayeredEffectDestroyed` for it; the row keeps its ID and slot.
+  - Owner: `MechanicAnnotations`, `EffectTracker`
 
 #### DamagedThisTurn
 

@@ -482,21 +482,31 @@ class PersistentAnnotationPipelineTest :
         }
 
         // protocol: Counter.keyword-grant
-        test("a keyword counter's grant rides on its Counter row and survives count changes") {
+        test("a keyword counter's grant rides on its Counter row, keeps its slot across count changes and ends with its effect") {
             val grant = AnnotationBuilder.keywordCounterGrant(200.iid, 137, GrpId(8), 7006)
             val first = counterBatch(emptyMap(), 1, listOf(AnnotationBuilder.counter(200.iid, 137, 1)), grants = listOf(grant))
             val row = first.allAnnotations.single()
+            // Forge re-stamps the counter's static on every added counter: a fresh grant and a revocation.
             val second =
                 counterBatch(
-                    first.allAnnotations.associateBy {
-                        it.id
-                    },
+                    first.allAnnotations.associateBy { it.id },
                     first.nextPersistentId,
-                    listOf(
-                        AnnotationBuilder.counter(200.iid, 137, 2),
-                    ),
+                    listOf(AnnotationBuilder.counter(200.iid, 137, 2)),
+                    grants =
+                        listOf(
+                            AnnotationBuilder.keywordCounterGrant(200.iid, 137, GrpId(8), 7007),
+                            AnnotationBuilder.keywordCounterRevoke(200.iid, 137),
+                        ),
                     startCounterIdentity = first.nextCounterIdentity,
                 )
+            val revoked =
+                counterBatch(
+                    second.allAnnotations.associateBy { it.id },
+                    second.nextPersistentId,
+                    emptyList(),
+                    grants = listOf(AnnotationBuilder.keywordCounterRevoke(200.iid, 137)),
+                    startCounterIdentity = second.nextCounterIdentity,
+                ).allAnnotations.single()
             val seeded =
                 AnnotationBuilder
                     .counterWithIdentity(
@@ -527,6 +537,10 @@ class PersistentAnnotationPipelineTest :
                     .build() shouldBe row.toBuilder().clearDetails().build()
                 int32(second.allAnnotations.single(), "count") shouldBe 2
                 int32(second.allAnnotations.single(), "UniqueAbilityId") shouldBe 7006
+                revoked.id shouldBe row.id
+                revoked.affectorId shouldBe row.affectorId
+                revoked.typeList shouldBe listOf(AnnotationType.Counter_803b)
+                revoked.detailsList.map { it.key } shouldBe listOf("count", "counter_type")
                 late.deletedIds.shouldBeEmpty()
                 late.allAnnotations.single().id shouldBe 9
                 int32(late.allAnnotations.single(), "originalAbilityObjectZcid") shouldBe 4010

@@ -2386,8 +2386,6 @@ class GameBridge(
             }
     }
 
-    /** First battlefield owner for each live static ability, in player/zone order. */
-
     /** Keyword grants on [card], one entry per granted keyword per effect. */
     private fun keywordEntries(
         card: Card,
@@ -2416,6 +2414,7 @@ class GameBridge(
         }
     }
 
+    /** First battlefield owner for each live static ability, in player/zone order. */
     private fun keywordAffectorByStaticId(cards: List<Card>): Map<Long, ForgeCardId> =
         buildMap {
             for (card in cards) {

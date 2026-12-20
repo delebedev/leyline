@@ -27,7 +27,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  * in [computeBatch] in this order:
  *   1. **Effect lifecycle** — [EffectTracker] creates/destroys LayeredEffect pAnns
  *   2. **Transfer-originated** — zone transfers produce EnteredZoneThisTurn pAnns
- *   3. **Mechanic-originated** — counters (upsert: old deleted, new created),
+ *   3. **Mechanic-originated** — counters (updated in place, deleted at zero),
  *      attachments, DisplayCardUnderCard, ControllerChanged+LayeredEffect
  *   4. **Cleanup** — detached auras, exile sources leaving play, controller reverts
  *
@@ -35,13 +35,14 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  * pAnns survive unless a step explicitly removes them. The caller supplies the
  * prior [ProjectionState] value before calculation begins.
  *
- * **Replace-on-update:** Counters use upsert semantics — when a counter of
- * the same type on the same instanceId already exists, the old pAnn is deleted
- * and a new one created with a fresh ID and updated value.
+ * **Counters:** a Counter row of one type on one instanceId keeps its ID and
+ * counter identity (allocated from [BatchResult.nextCounterIdentity]) while its
+ * count changes, carries its keyword counter grant, and is deleted when the
+ * count reaches zero.
  *
  * **Delete:** Removal happens within [computeBatch] for four reasons:
  *   - Effect destroyed (LayeredEffect pAnn matched by effect_id)
- *   - Counter upsert (old counter replaced by new)
+ *   - Counter count reached zero
  *   - Aura detached (Attachment pAnn matched by affectorId)
  *   - Exile source left play (DisplayCardUnderCard matched by reverse forgeCardId lookup)
  *   - Controller reverted (ControllerChanged+LayeredEffect matched by affectedIds)
@@ -217,9 +218,8 @@ object PersistentAnnotationStore {
 
         // 3b. Mechanic-originated mixed list (Counter + Attachment +
         //     DisplayCardUnderCard + ControllerChangedEffect). Counter
-        //     rows go through CounterKind's REPLACE_ALWAYS collision
-        //     handling; non-Counter rows pure-append since their lifecycle
-        //     is cleanup-driven (steps 4-6).
+        //     rows go through [CounterRows]; non-Counter rows pure-append
+        //     since their lifecycle is cleanup-driven (steps 4-6).
         for (ann in normalizeImprintDisplays(active, deletions, mechanicResult, previousImprintDisplayIds)) {
             if (isExistingCastingOption(ann, active.values)) {
                 continue
@@ -354,11 +354,10 @@ object PersistentAnnotationStore {
      * rails, etc.).
      *
      * Collision: per [PersistentAnnotationKind.collisionStrategy], decide
-     * whether to keep the existing row, replace if details differ, or
-     * always replace (Counter — fresh id every collision; Counter is
-     * dispatched separately by [computeBatch] to preserve legacy
-     * id-allocation order and let non-Counter mechanicResult.persistent
-     * rows interleave).
+     * whether to keep the existing row or replace it if details differ.
+     * Counter rows are not dispatched here; [computeBatch] applies them
+     * through [CounterRows] so non-Counter mechanicResult.persistent rows
+     * interleave in order.
      */
     private fun upsertByKind(
         active: MutableMap<Int, AnnotationInfo>,
@@ -416,12 +415,6 @@ object PersistentAnnotationStore {
                             active[numbered.id] = numbered
                         }
                     }
-                }
-                CollisionStrategy.REPLACE_ALWAYS -> {
-                    active.remove(existingEntry.key)
-                    deletions.add(existingEntry.key)
-                    val numbered = ann.toBuilder().setId(nextId++).build()
-                    active[numbered.id] = numbered
                 }
             }
         }
@@ -619,10 +612,14 @@ private class CounterRows(
 ) {
     private val grants = mutableMapOf<Any, AnnotationInfo>()
 
-    /** Holds [ann] when it is a keyword counter grant from the effect lifecycle. */
+    /**
+     * Holds [ann] when it is a keyword counter grant or revocation from the effect lifecycle. A grant
+     * wins over a revocation of the same counter in one frame: Forge re-stamps the counter's static.
+     */
     fun holdGrant(ann: AnnotationInfo): Boolean {
         if (!CounterKind.matches(ann)) return false
-        CounterKind.identityKey(ann)?.let { grants[it] = ann }
+        val key = CounterKind.identityKey(ann) ?: return true
+        if (isGrant(ann) || key !in grants) grants[key] = ann
         return true
     }
 
@@ -646,7 +643,7 @@ private class CounterRows(
             }
             return nextId
         }
-        val grant = grants.remove(key) ?: existing?.value?.takeIf { AnnotationType.AddAbility_af5a in it.typeList }
+        val grant = grantFor(key, existing?.value)
         // protocol: Counter.lifecycle
         val id = existing?.key ?: nextId
         active[id] =
@@ -660,12 +657,34 @@ private class CounterRows(
 
     /** A grant whose counter did not change this frame completes the counter's standing row. */
     fun completeGrants() {
-        for ((key, grant) in grants) {
-            val existing = find(key) ?: continue
-            active[existing.key] = AnnotationBuilder.counterWithIdentity(existing.value, identityOf(existing.value), grant)
+        for (key in grants.keys.toList()) {
+            val existing = find(key)
+            if (existing == null) {
+                grants.remove(key)
+                continue
+            }
+            active[existing.key] =
+                AnnotationBuilder.counterWithIdentity(existing.value, identityOf(existing.value), grantFor(key, existing.value))
         }
-        grants.clear()
     }
+
+    /**
+     * The grant [standing] carries on: none once revoked, and the slot already published while the
+     * counter keeps granting the same keyword.
+     */
+    private fun grantFor(
+        key: Any,
+        standing: AnnotationInfo?,
+    ): AnnotationInfo? {
+        val published = standing?.takeIf(::isGrant)
+        val held = grants.remove(key) ?: return published
+        if (!isGrant(held)) return null
+        return if (published != null && grpIdOf(published) == grpIdOf(held)) published else held
+    }
+
+    private fun grpIdOf(ann: AnnotationInfo) = ann.detailsList.firstOrNull { it.key == DetailKeys.GRPID }?.valueInt32List
+
+    private fun isGrant(ann: AnnotationInfo) = AnnotationType.AddAbility_af5a in ann.typeList
 
     private fun find(key: Any) = active.entries.firstOrNull { (_, e) -> CounterKind.matches(e) && CounterKind.identityKey(e) == key }
 
