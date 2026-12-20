@@ -56,6 +56,7 @@ import forge.game.spellability.SpellAbilityView
 import forge.game.spellability.StackItemView
 import forge.game.spellability.TargetChoices
 import forge.game.staticability.StaticAbility
+import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
@@ -2267,15 +2268,16 @@ class PlayerController(
     // ═══════════════════════════════════════════════════════════════════
 
     /**
-     * Auto-decline "assign damage as though unblocked" for trample creatures.
-     * The compatibility flow uses AssignDamageReq for manual damage distribution.
-     * Forge's desktop UI offers this as a convenience shortcut, but we suppress it
-     * to keep the prompt shape consistent.
-     *
      * Optional statics (`Optional$ True` surveil counts, mana-type conversion) arrive with no
      * mode and ask the player through the optional-action gate; PCHuman's desktop InputConfirm
      * has no headless route. Declining, also on timeout, leaves the static unapplied.
      * Payability probes ask about mana conversion too; they answer from the active policy.
+     *
+     * A blocked attacker that may assign its combat damage as though it weren't blocked asks
+     * the same way, before any division among its blockers; yes deals all of it to the
+     * defender it attacks. Automated answers, probes and timeouts decline. The other
+     * alternative assignments (dividing among the defender's creatures, an unblocked attacker
+     * assigning to a creature) are still declined without asking.
      */
     override fun confirmStaticApplication(
         hostCard: Card,
@@ -2284,8 +2286,11 @@ class PlayerController(
         logic: String?,
     ): Boolean {
         if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment) {
-            log.info("confirmStaticApplication: auto-declining AlternativeDamageAssignment for {}", hostCard.name)
-            return false
+            if (!hostCard.asksToAssignAsUnblocked() || NonInteractiveScope.active != null) {
+                log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
+                return false
+            }
+            return optionalActionGate.awaitDeclinedByDefault(hostCard)
         }
         NonInteractiveScope.active?.let { policy -> return policy == NonInteractiveScope.Policy.BEST_EFFORT }
         return optionalActionGate.await(
@@ -2345,6 +2350,19 @@ class PlayerController(
         }
     }
 }
+
+private const val DIVIDE_COMBAT_DAMAGE_AS_CHOOSE =
+    "You may assign CARDNAME's combat damage divided as you choose among defending player and/or any number of creatures they control."
+
+/**
+ * Whether Forge's alternative-assignment question for this card is the optional "as though it weren't
+ * blocked" static: Forge asks it only for a blocked attacker, and a card with the divide keyword asks that
+ * keyword's question under the same mode.
+ */
+private fun Card.asksToAssignAsUnblocked(): Boolean =
+    game.combat?.isBlocked(this) == true &&
+        StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(this) &&
+        !hasKeyword(DIVIDE_COMBAT_DAMAGE_AS_CHOOSE)
 
 /**
  * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own

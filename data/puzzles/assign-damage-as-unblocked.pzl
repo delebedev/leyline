@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: A blocked attacker that may assign its combat damage as though it weren't blocked asks its controller before any division.
+# Forcing: Thorn Elemental is the only attacker; Ghalta survives and kills it, so the opponent blocks with Ghalta on its own.
+# AI behavior: The opponent has no cards in hand and blocks only when the block kills the attacker and survives.
+# Goal: Survive only keeps the game running; the proof is the combat itself, not the puzzle result.
+# Failure modes:
+#   PASS  = yes deals all seven damage to the opponent; no deals it to the blockers.
+#   FAIL  = no question is asked, or the answer does not change where the damage goes.
+#   TIMEOUT = the optional request or the damage division fails to advance.
+# Card roles:
+#   Thorn Elemental — the seven-power attacker with the optional assignment.
+#   Ghalta, Primal Hunger — the blocker the opponent chooses on its own.
+#   Grizzly Bears, Runeclaw Bear — two-toughness creatures for scripted double blocks.
+# Protocol path: DeclareAttackersReq, OptionalActionMessage, AssignDamageReq when declined against several blockers.
+
+[metadata]
+Name:Assign Damage As Though Unblocked
+Goal:Survive
+Turns:4
+Difficulty:Tutorial
+Description:Attack with Thorn Elemental and choose whether it assigns its combat damage as though it weren't blocked.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Forest;Thorn Elemental
+humanlibrary=Forest;Forest;Forest;Forest
+aibattlefield=Forest;Ghalta, Primal Hunger;Grizzly Bears;Runeclaw Bear
+ailibrary=Forest;Forest;Forest;Forest

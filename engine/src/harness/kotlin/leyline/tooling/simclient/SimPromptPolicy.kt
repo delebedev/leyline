@@ -95,7 +95,7 @@ internal open class GreedyPromptPolicy(
                 SimPromptResponse(
                     DefaultDecisions.optionalAction(
                         accept =
-                            !harness.awaitsOpeningHandAction() &&
+                            !harness.awaitsDefaultDecline() &&
                                 !repeatsOptionalChoice(harness.allMessages, prompt.msg),
                     ),
                 )
@@ -344,7 +344,7 @@ internal class ForgeAiPromptPolicy(
     private val targetChoiceCounts = mutableMapOf<String, Int>()
     private val targetChoiceSamples = mutableMapOf<String, String>()
     private val advisorUnavailableByReason = mutableMapOf<String, Int>()
-    private val advisor = PromptDecisionAdvisor(forgeAi, harness::awaitsOpeningHandAction)
+    private val advisor = PromptDecisionAdvisor(forgeAi, harness::awaitsDefaultDecline)
 
     fun telemetry(): SimPromptPolicyTelemetry =
         SimPromptPolicyTelemetry(

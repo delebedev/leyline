@@ -2192,10 +2192,10 @@ class MatchFlowHarness(
 
         // If a test pre-seeded a one-shot response via [declineNextOptionalAction],
         // use it and clear the slot. Otherwise default to AllowYes to keep existing
-        // tests unblocked, and decline an opening-hand action as the game did before asking.
+        // tests unblocked, and decline a request the game answered no before it asked.
         val response =
             nextOptionalResponse
-                ?: if (awaitsOpeningHandAction()) OptionResponse.CancelNo else OptionResponse.AllowYes
+                ?: if (awaitsDefaultDecline()) OptionResponse.CancelNo else OptionResponse.AllowYes
         nextOptionalResponse = null
 
         val greMsg =
@@ -2223,8 +2223,8 @@ class MatchFlowHarness(
         nextOptionalResponse = OptionResponse.CancelNo
     }
 
-    /** Whether the pending request asks to use an opening-hand ability, which automated answers decline. */
-    fun awaitsOpeningHandAction(): Boolean = ::bridge.isInitialized && bridge.cutCoordinator.awaitsOpeningHandAction()
+    /** Whether the pending request is one that automated answers decline, such as using an opening-hand ability. */
+    fun awaitsDefaultDecline(): Boolean = ::bridge.isInitialized && bridge.cutCoordinator.awaitsDefaultDecline()
 
     /** Leave the next OptionalActionMessage pending so the test can call [respondToOptionalAction]. */
     fun holdNextOptionalAction() {

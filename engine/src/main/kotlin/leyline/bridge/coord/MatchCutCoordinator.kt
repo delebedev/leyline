@@ -253,9 +253,9 @@ internal class MatchCutCoordinator(
 
     fun currentBlockingInteraction(): PublishedBlockingInteraction? = interactions.current()
 
-    /** Whether the pending request asks to use an ability from the opening hand, which automated answers decline. */
-    fun awaitsOpeningHandAction(): Boolean =
-        (currentBlockingInteraction()?.interaction as? BlockingInteraction.Optional)?.openingHandAction == true
+    /** Whether the pending request is one that automated answers decline, keeping the outcome the game had without asking. */
+    fun awaitsDefaultDecline(): Boolean =
+        (currentBlockingInteraction()?.interaction as? BlockingInteraction.Optional)?.declinedByDefault == true
 
     fun submitOptionalAnswer(
         interactionId: String,

@@ -151,7 +151,7 @@ class BlockingPromptFailsafeTest :
             board.bridge.cutCoordinator.drain(SeatId(1))
             val gate = OptionalActionGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = true)
             val result = AtomicReference<Boolean>()
-            val engine = Thread { result.set(gate.awaitOpeningHandAction(board.bears())) }.also { it.start() }
+            val engine = Thread { result.set(gate.awaitDeclinedByDefault(board.bears())) }.also { it.start() }
             engine.join(3_000)
 
             assertSoftly {
