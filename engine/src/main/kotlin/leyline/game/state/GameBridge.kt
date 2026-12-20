@@ -75,6 +75,7 @@ import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import java.lang.reflect.InvocationTargetException
+import java.security.SecureRandom
 import java.util.Random
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
@@ -1062,7 +1063,7 @@ class GameBridge(
             MyRandom.setRandom(Random(seed))
         } else {
             log.info("GameBridge: using random seed")
-            MyRandom.setRandom(Random())
+            MyRandom.setRandom(SecureRandom())
         }
     }
 
