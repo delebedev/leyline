@@ -19,14 +19,17 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import forge.game.zone.ZoneType as ForgeZoneType
 
-private val PUZZLE =
+private const val PUZZLE = "data/puzzles/cascade-kicker.pzl"
+
+/** The cascade board, with Pawpatch Recruit (offspring) to cast from hand first. */
+private val OFFSPRING_FIRST =
     """
     [metadata]
-    Name:Cascade into a kicker spell
+    Name:Cascade into a kicker spell after an offspring cast
     Goal:Survive
     Turns:5
     Difficulty:Easy
-    Description:Bloodbraid Elf cascades into Burst Lightning, whose kicker the player may pay.
+    Description:Cast Pawpatch Recruit without offspring, then Bloodbraid Elf cascades into Burst Lightning.
 
     [state]
     ActivePlayer=Human
@@ -34,11 +37,13 @@ private val PUZZLE =
     HumanLife=20
     AILife=20
 
-    humanhand=Bloodbraid Elf
-    humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Forest;Forest;Forest
+    humanhand=Pawpatch Recruit;Bloodbraid Elf
+    humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Forest;Forest;Forest;Forest
     humanlibrary=Burst Lightning;Forest;Forest;Mountain;Mountain;Forest;Mountain
     ailibrary=Forest;Forest;Forest;Forest;Forest;Forest
     """.trimIndent()
+
+private fun MatchFlowHarness.untappedLands(): Int = human.getZone(ForgeZoneType.Battlefield).cards.count { it.isLand && !it.isTapped }
 
 /** Accept the cascade cast; the next request asks for Burst Lightning's optional costs. */
 private fun MatchFlowHarness.castCascadedSpell() {
@@ -58,7 +63,7 @@ private fun MatchFlowHarness.castCascadedSpell() {
 class CascadeOptionalCostTest :
     SessionTest({
 
-        session("cascaded spell asks for its kicker; kicked it deals 4", forgeCatalog = true, puzzle = PUZZLE) {
+        session("cascaded spell asks for its kicker; kicked it deals 4", forgeCatalog = true, puzzleFile = PUZZLE) {
             castCascadedSpell()
             val message = allMessages.last { it.hasCastingTimeOptionsReq() }
             val cto = message.castingTimeOptionsReq
@@ -77,31 +82,58 @@ class CascadeOptionalCostTest :
             passUntilResolved()
             assertSoftly {
                 ai.life shouldBe 16
+                // Bloodbraid Elf's four and the kicker's four leave one of the nine lands.
+                untappedLands() shouldBe 1
                 allMessages
                     .persistentAnnotationsOfType(AnnotationType.CastingTimeOption)
                     .any { it.hasDetail("kickerAbilityGrpId") } shouldBe true
             }
         }
 
-        session("cascaded spell answered Done is cast unkicked", forgeCatalog = true, puzzle = PUZZLE) {
+        session("cascaded spell answered Done is cast unkicked", forgeCatalog = true, puzzleFile = PUZZLE) {
             castCascadedSpell()
             allMessages.any { it.hasCastingTimeOptionsReq() } shouldBe true
             respondToOptionalCost(0)
             selectTargets(listOf(OPPONENT_SEAT))
             passUntilResolved()
-            ai.life shouldBe 18
+            assertSoftly {
+                ai.life shouldBe 18
+                untappedLands() shouldBe 5
+            }
         }
 
-        session("cancelling the optional-cost request withdraws the cascaded cast", forgeCatalog = true, puzzle = PUZZLE) {
+        session("cancelling the optional-cost request withdraws the cascaded cast", forgeCatalog = true, puzzleFile = PUZZLE) {
             castCascadedSpell()
             allMessages.any { it.hasCastingTimeOptionsReq() } shouldBe true
             cancelAction()
             passUntil(maxPasses = 8) { game().stackZone.isEmpty } shouldBe true
             assertSoftly {
                 ai.life shouldBe 20
+                bridge
+                    .promptBridge(SeatId(1))
+                    .history
+                    .last { it.promptType == "optional_costs" }
+                    .result shouldBe emptyList()
                 human.getZone(ForgeZoneType.Library).cards.any { it.name == "Burst Lightning" } shouldBe true
                 human.getZone(ForgeZoneType.Battlefield).cards.any { it.name == "Bloodbraid Elf" } shouldBe true
             }
+        }
+
+        session(
+            "a priority cast with only an offspring row does not answer a later cascade",
+            forgeCatalog = true,
+            puzzle = OFFSPRING_FIRST,
+        ) {
+            castSpellByName("Pawpatch Recruit") shouldBe true
+            allMessages
+                .last { it.hasCastingTimeOptionsReq() }
+                .castingTimeOptionsReq.castingTimeOptionReqList
+                .any { it.castingTimeOptionType == CastingTimeOptionType.Done } shouldBe true
+            respondToOptionalCost(0)
+            passUntilResolved()
+            val beforeCascade = messageSnapshot()
+            castCascadedSpell()
+            messagesSince(beforeCascade).any { it.hasCastingTimeOptionsReq() } shouldBe true
         }
 
         test("an unanswered optional-cost request leaves the cascaded spell unkicked") {
@@ -117,7 +149,7 @@ class CascadeOptionalCostTest :
                         ),
                 )
             try {
-                h.connect(puzzleText = PUZZLE)
+                h.connect(puzzleResource = PUZZLE)
                 h.run {
                     castCascadedSpell()
                     allMessages.any { it.hasCastingTimeOptionsReq() } shouldBe true
