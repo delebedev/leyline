@@ -926,7 +926,9 @@ non-mana actions.
     follows [ignore-blockers-slot](prompts/AssignDamageReq.md#AssignDamageReq.ignore-blockers-slot),
     not [trample-slot](prompts/AssignDamageReq.md#AssignDamageReq.trample-slot);
     with trample over planeswalkers, a declined excess stays on the
-    attacked planeswalker.
+    attacked planeswalker, but a yes (or an automated echo with no blockers
+    left) deals all of the damage to the planeswalker's controller, because
+    Forge moves the defender to that player first.
   - Owner: `DamageAssignmentGate.awaitIgnoreBlockers`, `MatchBlockingInteractionRuntime.cacheDamage`
 
 #### CastingTimeOptionsReq

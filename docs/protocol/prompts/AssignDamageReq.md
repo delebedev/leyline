@@ -85,8 +85,8 @@ in seat 2:
 | Yes | `minDamage` `12`, `maxDamage` `7` | `maxDamage` `7`, `assignedDamage` `7` |
 | No, then Done | `minDamage` `12`, `maxDamage` `7`, `assignedDamage` `7` | `maxDamage` `7` |
 
-A division the client sends puts damage only on the blockers or only on the
-attacked slot.
+With a lone blocker and no trample, the division the client sends after No
+puts damage only on the blocker.
 
 ## Candidate identity
 
@@ -132,15 +132,16 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   `MUST` assign the damage as though the attacker weren't blocked.
 - <a id="AssignDamageReq.ignore-blockers-slot"></a>**AssignDamageReq.ignore-blockers-slot.**
   When `canIgnoreBlockers` is set, the request `MUST` carry exactly one slot
-  after the blocker slots, and none other: the defending player by seat ID,
-  with `maxDamage` equal to `totalDamage`. *(provisional)* When the attacker
-  attacks a planeswalker or battle, that slot is the attacked permanent by
-  instance ID; when the attacker has trample, the slot is the same.
+  after the blocker slots, and none other, with `maxDamage` equal to
+  `totalDamage`. When the attacker attacks a player, that slot is the
+  defending player by seat ID. *(provisional)* When the attacker attacks a
+  planeswalker or battle, the slot is the attacked permanent by instance ID;
+  when the attacker has trample, the slot is the same.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
-  The proposed `assignedDamage` values of an assigner `MUST` add up to its
-  `totalDamage`. *(provisional)* When `canIgnoreBlockers` is set, no blocker
-  is left and the attacker has no trample, the proposal, and a declining
-  response, assign `0`.
+  While the attacker has a blocker left, the proposed `assignedDamage` values
+  of an assigner `MUST` add up to its `totalDamage`. *(provisional)* When
+  `canIgnoreBlockers` is set, no blocker is left and the attacker has no
+  trample, the proposal, and a declining response, assign `0`.
 - <a id="AssignDamageReq.resp-slots"></a>**AssignDamageReq.resp-slots.** The
   server `MUST NOT` apply a response whose assigners or slots differ from the
   request's, or that assigns a negative amount. It `MUST` read a slot
