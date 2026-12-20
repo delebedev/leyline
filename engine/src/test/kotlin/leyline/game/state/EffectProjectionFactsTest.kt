@@ -55,6 +55,26 @@ class EffectProjectionFactsTest :
             }
         }
 
+        // protocol: LayeredEffectCreated.dormant-static
+        test("only a Case's solved power static is listed as a dormant candidate") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Case of the Gateway Express", human, ZoneType.Battlefield)
+                    addCard("Dapper Shieldmate", human, ZoneType.Battlefield)
+                }
+            val case =
+                board.human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .single { it.name == "Case of the Gateway Express" }
+            val statics = board.bridge.materializeEffectProjectionFacts().ptStatics
+
+            assertSoftly {
+                statics.map { it.sourceForgeCardId } shouldBe listOf(ForgeCardId(case.id))
+                statics.single().applies shouldBe false
+            }
+        }
+
         test("keyword attribution freezes the source permanent at materialization") {
             val board =
                 startWithBoard { _, human, _ ->

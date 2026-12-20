@@ -267,8 +267,10 @@ class EffectTracker {
      * LayeredEffectCreated / LayeredEffectDestroyed annotations.
      *
      * A source-wide boost whose static was dormant earlier takes the identity
-     * introduced then. A [ptStatics] entry that does not apply gets an identity in
-     * [DiffResult.introduced]; one that leaves the battlefield unapplied is destroyed.
+     * introduced then. A [ptStatics] entry first seen on the battlefield while it
+     * does not apply gets an identity in [DiffResult.introduced]; one that stops
+     * applying later gets none. A dormant identity whose static leaves the
+     * battlefield unapplied is returned in [DiffResult.destroyed].
      */
     fun diffBoosts(
         currentBoosts: Map<Int, List<BoostEntry>>,
