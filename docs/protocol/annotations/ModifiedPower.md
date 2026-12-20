@@ -75,4 +75,5 @@ starts. `ModifiedPower` describes the standing state.
 ## Open points
 
 - When does an effect row created by a resolving ability omit
-  `sourceAbilityGRPID`?
+  `sourceAbilityGRPID`, against
+  `LayeredEffect.resolving-ability-source`?

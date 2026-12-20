@@ -1,0 +1,63 @@
+# protocol: LayeredEffect.resolving-ability-source
+name: Effects from resolving abilities name the ability; a spell's effect names none
+scenario: {suite: mechanics-protocol, id: ability-created-effects}
+frames:
+  - id: activated-pump
+    events:
+      - id: pump-done
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+      - id: pump-row
+        type: ModifiedPower
+        lane: persistent
+        op: create
+        keys: [effect_id, sourceAbilityGRPID]
+        equals: {"details.sourceAbilityGRPID[0]": "pump-done.details.grpid[0]"}
+  - id: activated-grant
+    events:
+      - id: grant-done
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+      - id: grant-row
+        type: AddAbility
+        lane: persistent
+        op: create
+        keys: [effect_id, grpid, UniqueAbilityId, originalAbilityObjectZcid, sourceAbilityGRPID]
+        equals: {"details.sourceAbilityGRPID[0]": "grant-done.details.grpid[0]"}
+  - id: triggered-pump
+    events:
+      - id: landfall-done
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+      - id: landfall-row
+        type: ModifiedPower
+        lane: persistent
+        op: create
+        keys: [effect_id, sourceAbilityGRPID]
+        equals: {"details.sourceAbilityGRPID[0]": "landfall-done.details.grpid[0]"}
+  - id: prowess-pump
+    events:
+      - id: prowess-done
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+      - id: prowess-row
+        type: ModifiedPower
+        lane: persistent
+        op: create
+        keys: [effect_id, sourceAbilityGRPID]
+        equals: {"details.sourceAbilityGRPID[0]": "prowess-done.details.grpid[0]"}
+  - id: spell-pump
+    events:
+      - id: spell-done
+        type: ResolutionComplete
+        lane: transient
+        keys: [grpid]
+      - id: spell-row
+        type: ModifiedPower
+        lane: persistent
+        op: create
+        keys: [effect_id]

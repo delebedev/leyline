@@ -150,6 +150,7 @@ activation and the emblem's own abilities.
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
+| [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
@@ -201,7 +202,6 @@ the table above when its page is written.
 | `GamewideHistoryCount` | — | `absent` |
 | `GroupedIds` | — | `absent` |
 | `HighlightReason` | — | `absent` |
-| `LayeredEffect` | `AnnotationBuilder.layeredEffect` | emitted |
 | `LayeredEffectDestroyed` | `AnnotationBuilder.layeredEffectDestroyed` | emitted |
 | `LoseDesignation` | `AnnotationBuilder.loseDesignation` | emitted |
 | `LossOfGame` | `AnnotationBuilder.lossOfGame` | emitted |
