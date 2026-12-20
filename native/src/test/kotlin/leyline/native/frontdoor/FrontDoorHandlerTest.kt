@@ -318,8 +318,7 @@ class FrontDoorHandlerTest :
 
         test("MatchCreated lists each seat's commanders as GrpId objects") {
             // The client reads each seat's first commander on the versus screen of a commander match.
-            fun commanders(seat: JsonElement) =
-                seat.jsonObject["Commanders"]!!.jsonArray.map { it.jsonObject["GrpId"]!!.jsonPrimitive.int }
+            fun commanders(seat: JsonElement) = seat.jsonObject["Commanders"]!!.jsonArray.map { it.jsonObject["GrpId"]!!.jsonPrimitive.int }
 
             val ch = fdChannel(boardCommanders = { FdEnvelope.SeatCommanders(seat1 = listOf(70001), seat2 = emptyList()) })
             val responses = ch.sendCmdAll(612, """{"deckId":"$testDeckId"}""")
@@ -341,7 +340,12 @@ class FrontDoorHandlerTest :
                     30003,
                     playerInfos = listOf(FdEnvelope.PlayerInfo(seatId = 1, teamId = 1, name = "P", commanderGrpIds = listOf(70001))),
                 )
-            val seat = json.parseToJsonElement(push).jsonObject["MatchInfoV4"]!!.jsonObject["PlayerInfos"]!!.jsonArray[0]
+            val seat =
+                json
+                    .parseToJsonElement(push)
+                    .jsonObject["MatchInfoV4"]!!
+                    .jsonObject["PlayerInfos"]!!
+                    .jsonArray[0]
             seat.jsonObject["Commanders"].toString() shouldBe """[{"GrpId":70001}]"""
         }
 
