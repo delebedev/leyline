@@ -234,6 +234,7 @@ class LeylineServer(
     private fun puzzleCommanders(eventName: String): FdEnvelope.SeatCommanders? {
         val puzzle = runtimePuzzleFor(eventName)?.let(puzzleLibrary::find) ?: return null
         val names = PuzzleSource.commanderNames(puzzle.content)
+
         fun grpIds(cards: List<String>) =
             cards.mapNotNull { name ->
                 cardRepo.findGrpIdByName(name).also { if (it == null) log.warn("Puzzle commander not in the card database: {}", name) }

@@ -88,6 +88,7 @@ object PuzzleSource {
      */
     fun commanderNames(content: String): PuzzleCommanders {
         val state = FileSection.parseSections(content.lines())["state"].orEmpty()
+
         fun side(prefix: String) =
             state
                 .filter { it.trim().startsWith(prefix, ignoreCase = true) && "=" in it }
