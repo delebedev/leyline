@@ -128,17 +128,17 @@ class InvariantChecker(
     }
 
     /**
-     * Check one delivered batch for [seat]'s own library cards it may not know; [hiddenFor] gives
-     * those instances per state message from the snapshot and reveals behind its cut.
+     * Check one delivered batch for library cards [seat] may not know; [knowledgeFor] gives what
+     * it may know per message from the snapshot, reveals and choice offers behind its cut.
      */
-    fun checkOwnLibraryKnowledge(
+    fun checkLibraryKnowledge(
         messages: List<GREToClientMessage>,
         seat: Int,
-        hiddenFor: (GREToClientMessage) -> Set<Int>?,
+        knowledgeFor: (GREToClientMessage) -> LibraryKnowledge?,
     ) {
-        if (selection.includes(InvariantCheck.OwnLibraryKnowledge)) {
-            viewerIdentity.checkOwnLibraryKnowledge(messages, seat, hiddenFor) { gsId, message ->
-                record(gsId, InvariantCheck.OwnLibraryKnowledge.id, message)
+        if (selection.includes(InvariantCheck.LibraryKnowledge)) {
+            viewerIdentity.checkLibraryKnowledge(messages, seat, knowledgeFor) { gsId, message ->
+                record(gsId, InvariantCheck.LibraryKnowledge.id, message)
             }
         }
     }

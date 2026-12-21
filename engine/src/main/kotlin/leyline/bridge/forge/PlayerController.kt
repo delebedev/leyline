@@ -525,6 +525,17 @@ class PlayerController(
         isOptional: Boolean,
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
+    ): T? =
+        withChoiceOffer(optionList, delayedReveal, sa) {
+            chooseSingleOfferedEntity(optionList, delayedReveal, sa, title, isOptional)
+        }
+
+    private fun <T : GameEntity> chooseSingleOfferedEntity(
+        optionList: FCollectionView<T>,
+        delayedReveal: DelayedReveal?,
+        sa: SpellAbility?,
+        title: String?,
+        isOptional: Boolean,
     ): T? {
         if (sa?.api == ApiType.CompanionChoose) return chooseDesignatedCompanion(optionList, player)
         if (delayedReveal != null &&
@@ -575,16 +586,39 @@ class PlayerController(
         title: String?,
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
-    ): List<T> {
-        if (delayedReveal != null &&
-            !(
-                delayedReveal.zone == setOf(ZoneType.Library) &&
-                    ChooseSingleEntityPlanner.isLibrarySearchAbility(sa)
-            )
-        ) {
-            reveal(delayedReveal)
+    ): List<T> =
+        withChoiceOffer(optionList, delayedReveal, sa) {
+            if (delayedReveal != null &&
+                !(
+                    delayedReveal.zone == setOf(ZoneType.Library) &&
+                        ChooseSingleEntityPlanner.isLibrarySearchAbility(sa)
+                )
+            ) {
+                reveal(delayedReveal)
+            }
+            targetingCoordinator.chooseEntities(optionList, min, max, title, sa)
         }
-        return targetingCoordinator.chooseEntities(optionList, min, max, title, sa)
+
+    /** Tells a test observer what Forge lets this seat see for one choice: the options and the delayed reveal. */
+    private inline fun <R> withChoiceOffer(
+        optionList: FCollectionView<out GameEntity>,
+        delayedReveal: DelayedReveal?,
+        sa: SpellAbility?,
+        choose: () -> R,
+    ): R {
+        val observer = bridge.choiceOfferObserver ?: return choose()
+        observer(
+            InteractivePromptBridge.ChoiceOffer(
+                sa?.id,
+                optionList.filterIsInstance<Card>().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
+                delayedReveal?.cards.orEmpty().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
+            ),
+        )
+        try {
+            return choose()
+        } finally {
+            observer(null)
+        }
     }
 
     // -- Targeting ---------------------------------------------------------

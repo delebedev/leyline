@@ -176,8 +176,8 @@ class ViewerIdentityCheckTest :
             fun ownLibraryViolations(
                 batch: List<GREToClientMessage>,
                 hidden: Set<Int>? = setOf(card.instanceId),
-            ) = InvariantChecker(InvariantSelection.only("own library", InvariantCheck.OwnLibraryKnowledge))
-                .apply { checkOwnLibraryKnowledge(batch, seat = 1) { hidden } }
+            ) = InvariantChecker(InvariantSelection.only("library", InvariantCheck.LibraryKnowledge))
+                .apply { checkLibraryKnowledge(batch, seat = 1) { hidden?.let { LibraryKnowledge(it, choiceOffered = false) } } }
                 .violations
                 .map { it.message }
 
@@ -189,6 +189,42 @@ class ViewerIdentityCheckTest :
                 ownLibraryViolations(listOf(shown, searchReq(999, zoneId = ZoneIds.P2_LIBRARY))).size shouldBe 1
                 ownLibraryViolations(listOf(shown), hidden = null).shouldBeEmpty()
                 violations(listOf(shown)).shouldBeEmpty()
+            }
+        }
+
+        test("while Forge offers a choice, only what it lets the seat see may reach it from any library") {
+            // A misclassified search names the whole library, so it looks like a real search.
+            val offered = opponentLibraryCard.toBuilder().setInstanceId(401).build()
+            val unoffered = opponentLibraryCard.toBuilder().setInstanceId(402).build()
+
+            fun choiceViolations(
+                batch: List<GREToClientMessage>,
+                hidden: Set<Int> = setOf(402),
+            ) = InvariantChecker(InvariantSelection.only("library", InvariantCheck.LibraryKnowledge))
+                .apply { checkLibraryKnowledge(batch, seat = 1) { LibraryKnowledge(hidden, choiceOffered = true) } }
+                .violations
+                .map { it.message }
+
+            assertSoftly {
+                choiceViolations(listOf(gsm(1, listOf(offered)), searchReq(401, zoneId = ZoneIds.P2_LIBRARY))).shouldBeEmpty()
+                choiceViolations(listOf(gsm(1, listOf(offered, unoffered)), searchReq(401, 402, zoneId = ZoneIds.P2_LIBRARY))) shouldBe
+                    listOf(
+                        "seat 1 received grpId ${unoffered.grpId} for hidden library object 402",
+                        "seat 1 received hidden library candidate 402 in ${GREMessageType.SearchReq_695e}",
+                    )
+                // A search of the seat's own library does not let it see more than Forge offered.
+                val own =
+                    offered
+                        .toBuilder()
+                        .setInstanceId(403)
+                        .setZoneId(ZoneIds.P1_LIBRARY)
+                        .setOwnerSeatId(1)
+                        .build()
+                choiceViolations(listOf(gsm(1, listOf(own)), searchReq(403, zoneId = ZoneIds.P1_LIBRARY)), hidden = setOf(403)) shouldBe
+                    listOf(
+                        "seat 1 received grpId ${own.grpId} for hidden library object 403",
+                        "seat 1 received hidden library candidate 403 in ${GREMessageType.SearchReq_695e}",
+                    )
             }
         }
 

@@ -20,8 +20,8 @@ enum class InvariantCheck(
     ZoneTransitionIdentity("zone_transition_identity"),
     ViewerIdentity("viewer_identity"),
 
-    /** A seat receives no identity of its own library card it may not know (harness knowledge, see OwnLibraryKnowledge). */
-    OwnLibraryKnowledge("own_library_knowledge"),
+    /** A seat receives no identity of a library card it may not know (harness knowledge, see LibraryKnowledgeRecorder). */
+    LibraryKnowledge("library_knowledge"),
     AnnotationDetailKeys("annotation_detail_keys"),
     ObjectIdChangedOrigin("object_id_changed_origin"),
     SubmittedTargetsObject("submitted_targets_object"),

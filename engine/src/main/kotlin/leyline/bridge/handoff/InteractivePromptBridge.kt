@@ -70,6 +70,20 @@ class InteractivePromptBridge(
     @Volatile
     var triggerStackAbilityInstanceIdResolver: ((Int) -> Int?)? = null
 
+    /**
+     * Test observer: as this seat's entity choice starts, the id of the ability it serves, the cards
+     * Forge offers and the cards its delayed reveal shows; null as the choice ends. Null in a real match.
+     */
+    @Volatile
+    internal var choiceOfferObserver: ((ChoiceOffer?) -> Unit)? = null
+
+    /** What Forge lets the seat see for one entity choice of the ability [abilityId]. */
+    data class ChoiceOffer(
+        val abilityId: Int?,
+        val options: Set<ForgeCardId>,
+        val revealed: Set<ForgeCardId>,
+    )
+
     /** Match-scoped prompt owners. One immutable value is installed and cleared at the match boundary. */
     @Volatile
     internal var runtimeBindings: PromptRuntimeBindings = PromptRuntimeBindings()

@@ -57,6 +57,37 @@ class SearchPromptSessionTest :
         }
 
         session(
+            "Myriad Landscape's second pick searches the library the first pick revealed",
+            forgeCatalog = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Myriad Landscape;Forest;Forest
+                humanlibrary=Forest;Forest;Plains;Grizzly Bears
+                ailibrary=Island;Island;Island
+                """,
+            fullControl = true,
+        ) {
+            // Forge reveals the library to the first pick only; the library knowledge check must
+            // still accept the second pick's search of it.
+            activateAbility("Myriad Landscape").shouldBeTrue()
+            passUntil(maxPasses = 6) { pendingPrompt()?.hasSearchReq() == true }.shouldBeTrue()
+            val forest = human.library.iid("Forest")
+            respondToSearch(listOf(forest))
+            passUntil(maxPasses = 6) { allMessages.count { it.hasSearchReq() } == 2 }.shouldBeTrue()
+            respondToSearch(
+                allMessages
+                    .last { it.hasSearchReq() }
+                    .searchReq.itemsSoughtList
+                    .take(1),
+            )
+            passUntilResolved()
+            human.getZone(forge.game.zone.ZoneType.Battlefield).cards.count { it.name == "Forest" } shouldBe 4
+        }
+
+        session(
             "Opposition Agent controls an opponent search and exiles the chosen card",
             puzzle = """
                 ActivePlayer=Human
