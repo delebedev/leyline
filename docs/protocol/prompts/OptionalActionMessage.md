@@ -20,7 +20,7 @@ Enum values below are written without their type prefix: `Allow_Yes` is
 | `systemSeatIds` | The deciding player. |
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the decision is made against. |
-| `prompt` | The instruction for this optional effect, with `CardId` parameters; see below. |
+| `prompt` | The instruction for this optional effect, with `CardId` parameters; see below. May be absent. |
 | `allowCancel` | `No`. Declining is an answer, not a cancellation. |
 
 | `optionalActionMessage` field | Role |
@@ -37,6 +37,9 @@ The hints vary independently and none changes the response.
 The prompt ID is specific to the optional effect, not one value for every
 optional action: it is chosen for the instruction the player reads, so
 related cards can share one and one card with two optional effects uses two.
+An optional effect with no instruction of its own carries no prompt at all;
+the client then shows the source ability with its full text and the two
+answers, with no question above them.
 
 Every prompt parameter is `parameterName=CardId` of `type=Number`. The first
 names the source card: the card itself when `sourceId` is a card, or the
@@ -80,6 +83,10 @@ The response does not repeat the source or the hints.
 
 - <a id="OptionalActionMessage.no-cancel"></a>**OptionalActionMessage.no-cancel.**
   The request `MUST` carry `allowCancel=No` and no `allowUndo`.
+- <a id="OptionalActionMessage.no-prompt"></a>**OptionalActionMessage.no-prompt.**
+  The request `MAY` omit `prompt`. A request without one is still answered
+  with `OptionalActionResp`; the statements on prompt parameters apply only
+  when a prompt is present.
 - <a id="OptionalActionMessage.card-parameters"></a>**OptionalActionMessage.card-parameters.**
   Every outer prompt parameter `MUST` be `parameterName=CardId` of
   `type=Number`, and there `MUST` be at least one.
@@ -108,8 +115,7 @@ The response does not repeat the source or the hints.
 
 ## Open points
 
-- Which prompt ID belongs to which optional effect, and is there a generic
-  one for effects without their own?
+- Which prompt ID belongs to which optional effect?
 - What does `highlight` emphasise, and when is it sent?
 - Is `CardMechanicType_None` in `optionalActionTypes` different from sending
   no hint?

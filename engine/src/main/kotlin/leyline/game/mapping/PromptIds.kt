@@ -94,11 +94,10 @@ object PromptIds {
     const val OPENING_HAND_ACTIONS = 114
 
     /**
-     * "Pay {X}?": an optional {X} payment (OptionalActionMessage). It is also the known-wrong
-     * placeholder for every optional action [leyline.bridge.interaction.OptionalActionPrompts] has no prompt for, until
-     * the client's handling of an optional action without a prompt of its own is confirmed.
+     * "Pay {X}?": an optional mana payment (OptionalActionMessage), such as an optional {X} or an
+     * unless cost. An optional action with no prompt of its own sends no prompt at all, never this one.
      */
-    const val OPTIONAL_ACTION = 1159
+    const val OPTIONAL_PAY_MANA = 1159
 
     // Optional actions' own questions (OptionalActionMessage), chosen by
     // leyline.bridge.interaction.OptionalActionPrompts. `{2, Number}` and `{2, CardId}` read the

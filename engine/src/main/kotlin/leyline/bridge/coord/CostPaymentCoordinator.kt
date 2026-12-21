@@ -454,6 +454,7 @@ class CostPaymentCoordinator(
                 hostCard = hostCard,
                 defaultOnTimeout = false,
                 logContext = "payCostToPreventEffect:$context",
+                prompt = OptionalActionPrompt(leyline.game.mapping.PromptIds.OPTIONAL_PAY_MANA),
             )
         if (!accepted) return false
 

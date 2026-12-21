@@ -1216,7 +1216,10 @@ that is not free. An unanswered request declines every optional cost.
     - Pay {E} or {E}{E}: `1151`, `1150`.
     - Put +1/+1 counters on itself: `1402`; more than one: `6378`
       *unconfirmed* with the count.
-    - Sacrifice itself: `12211` with the card.
+    - Sacrifice itself: `12211` with the card. Dreamcatcher, whose trigger
+      is asked this way, is not in the Arena client's card data, so no card
+      that head can show is asked it through a trigger: an accepted limit.
+    - Pay mana, such as an optional {X} or an unless cost: `1159`.
     - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
       *unconfirmed*.
     - Exile the top card of your library: `13207`.
@@ -1226,10 +1229,10 @@ that is not free. An unanswered request declines every optional cost.
       your hand: `1063`, `1860` *unconfirmed*, `1355` *unconfirmed*.
     - Tap or untap one target: `13947` or `11874` with the target; for "tap or
       untap", the one that changes the target.
-  - Leyline: every other optional effect gets `1159`, the optional {X}
-    payment's prompt: a known-wrong placeholder until the client's handling of
-    an optional action without a prompt of its own is confirmed. Fabricate
-    and the copy-as-it-enters choice also keep `1159`.
+  - Leyline: every other optional effect is sent without a prompt, as
+    [no-prompt](prompts/OptionalActionMessage.md#OptionalActionMessage.no-prompt)
+    allows, among them Fabricate, the copy-as-it-enters choice, other optional
+    replacements, an optional repeat and an optional static application.
   - Owner: `OptionalActionPrompts`, `ConfirmActionPlanner`, `PlayerController.confirmTrigger`, `PlayerController.confirmPayment`, `BlockingInteractionMaterializer`
 
 #### OrderReq

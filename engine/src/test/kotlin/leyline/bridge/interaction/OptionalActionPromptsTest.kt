@@ -124,7 +124,7 @@ class OptionalActionPromptsTest :
             OptionalActionPrompts.forEffect(mill) shouldBe prompt(PromptIds.OPTIONAL_MILL_N, 5)
         }
 
-        test("an effect whose text no prompt states keeps the placeholder") {
+        test("an effect whose text no prompt states has no prompt") {
             assertSoftly {
                 // The draw belongs to the damaging creature's controller, not necessarily the deciding player.
                 OptionalActionPrompts.forEffect(triggered("Gix, Yawgmoth Praetor", ApiType.Draw)) shouldBe null

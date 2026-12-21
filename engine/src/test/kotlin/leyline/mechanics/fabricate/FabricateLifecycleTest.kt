@@ -44,14 +44,12 @@ class FabricateLifecycleTest :
                             it.instanceId == prompt.optionalActionMessage.sourceId
                         }
                     assertSoftly {
-                        // protocol: OptionalActionMessage.ability-source, OptionalActionMessage.source-card
+                        // protocol: OptionalActionMessage.ability-source
                         sourceObject.type shouldBe GameObjectType.Ability
                         sourceObject.zoneId shouldBe ZoneIds.STACK
                         sourceObject.parentId shouldBe human.battlefield.iid(card)
-                        prompt.prompt.parametersList
-                            .single { it.parameterName == "CardId" }
-                            .numberValue shouldBe
-                            human.battlefield.iid(card)
+                        // Fabricate has no prompt of its own: the client shows the ability's text.
+                        prompt.hasPrompt() shouldBe false
                         source.getCounters(CounterEnumType.P1P1) shouldBe 0
                         human.getCardsIn(ZoneType.Battlefield).count { it.isToken } shouldBe 0
                     }
