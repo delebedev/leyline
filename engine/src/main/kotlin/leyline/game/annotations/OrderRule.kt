@@ -42,6 +42,7 @@ object OrderRules {
             AbilityCreationFirstRule,
             ResolveTransferOrderingRule,
             SubmittedTargetsLeadsFrameRule,
+            ShuffleFollowsArrivalRule,
         )
 }
 
@@ -144,6 +145,31 @@ data object DamageLifetimeRule : OrderRule {
                     .filter { it.index < index }
                     .forEach { add(it.index to index) }
             }
+        }
+    }
+}
+
+/**
+ * A card that entered a library in this frame arrives before the shuffle that retires its arrival id.
+ * protocol: Shuffle.arrival-retired
+ */
+data object ShuffleFollowsArrivalRule : OrderRule {
+    override val name: String = "shuffle_follows_arrival"
+
+    override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> {
+        val arrivals =
+            annotations
+                .withIndex()
+                .filter { AnnotationType.ZoneTransfer_af5a in it.value.typeList }
+                .flatMap { (index, transfer) -> transfer.affectedIdsList.map { it to index } }
+                .toMap()
+        if (arrivals.isEmpty()) return emptyList()
+        return annotations.withIndex().flatMap { (index, shuffle) ->
+            if (AnnotationType.Shuffle !in shuffle.typeList) return@flatMap emptyList()
+            shuffle.detailsList
+                .filter { it.key == DetailKeys.OLD_IDS }
+                .flatMap { it.valueInt32List }
+                .mapNotNull { arrivals[it]?.to(index) }
         }
     }
 }

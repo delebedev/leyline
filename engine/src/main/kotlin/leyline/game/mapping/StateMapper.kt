@@ -124,21 +124,57 @@ object StateMapper {
             )
         }
 
+    /**
+     * Fills each shuffle's id pairs and renames every card that entered the shuffled library in this
+     * frame too: the library lists a fresh id that carries no identity, and the arrival id, the only one
+     * the transfer showed, leaves with the next diff like any transient transfer object.
+     * protocol: Shuffle.rename, Shuffle.arrival-retired
+     */
     private fun applyShuffleIdentityPlans(
         events: MutableList<GameEvent>,
         plans: List<ShuffleIdentityPlan>,
         transferResult: TransferResult,
-    ) {
+        editor: ProjectionState.Editor,
+    ): TransferResult {
+        if (plans.isEmpty()) return transferResult
         val transfersByCard = transferResult.transfers.mapNotNull { transfer -> transfer.forgeCardId?.let { it to transfer } }.toMap()
+        val arrivals = mutableMapOf<Int, Int>()
         plans.forEach { plan ->
             val pairs =
                 plan.cardIds.mapNotNull { cardId ->
                     plan.reallocations[cardId]?.let { it.old.value to it.new.value }
-                        ?: transfersByCard[cardId]?.let { it.origId to it.newId }
+                        ?: transfersByCard[cardId]?.let {
+                            val renamed = editor.identities.realloc(cardId)
+                            arrivals[renamed.old.value] = renamed.new.value
+                            renamed.old.value to renamed.new.value
+                        }
                 }
             val event = events[plan.eventIndex] as GameEvent.LibraryShuffled
             events[plan.eventIndex] = event.copy(oldIds = pairs.map { it.first }, newIds = pairs.map { it.second })
         }
+        if (arrivals.isEmpty()) return transferResult
+        val libraries =
+            plans
+                .mapTo(
+                    mutableSetOf(),
+                ) { (events[it.eventIndex] as GameEvent.LibraryShuffled).seatId.value }
+                .map(ZoneIds::libraryOf)
+        val zones =
+            transferResult.patchedZones.map { zone ->
+                if (zone.zoneId !in libraries) {
+                    zone
+                } else {
+                    zone
+                        .toBuilder()
+                        .clearObjectInstanceIds()
+                        .addAllObjectInstanceIds(zone.objectInstanceIdsList.map { arrivals[it] ?: it })
+                        .build()
+                }
+            }
+        return transferResult.copy(
+            patchedZones = zones,
+            transientTransferObjectIds = transferResult.transientTransferObjectIds + arrivals.keys,
+        )
     }
 
     /** Keep the published permanent instance as the target for the rest of this combat. */
@@ -428,7 +464,7 @@ object StateMapper {
                 mechanicSourceFacts,
                 zoneMoves = events.zoneMoves,
             )
-        applyShuffleIdentityPlans(eventsMutable, shuffleIdentityPlans, transferResult)
+        transferResult = applyShuffleIdentityPlans(eventsMutable, shuffleIdentityPlans, transferResult, editor)
         recordParadigmSourceStackIids(transferResult, snap, annotationJournal)
         // Frame-scoped id resolver — uses the planned-realloc map so any consumer
         // asking "what iid will the client see for this card?" gets the

@@ -177,6 +177,7 @@ activation and the emblem's own abilities.
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `SnapshotCapture.captureStack` (executing ability), `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
+| [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `implemented` |
 | [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
@@ -225,7 +226,6 @@ the table above when its page is written.
 | `SaddledThisTurn` | `AnnotationBuilder.saddledThisTurn` | emitted |
 | `Scry` | `AnnotationBuilder.scry` | emitted |
 | `SelectNdecoration` | `AnnotationBuilder.selectNDecoration` | emitted |
-| `Shuffle` | `AnnotationBuilder.shuffle` | emitted |
 | `SupplementalText` | — | `absent` |
 | `SuppressedPowerAndToughness` | `AnnotationBuilder.suppressedPowerAndToughness` | emitted |
 | `TextChange` | — | `absent` |
@@ -1930,6 +1930,17 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: emits only `RedundantActivation`, once, in the GSM where a
     Vehicle becomes crewed.
   - Owner: `VehicleAttachContributor`
+
+#### Shuffle
+
+- **`diverges`** — [Shuffle.separate-gsm](annotations/Shuffle.md#Shuffle.separate-gsm)
+  - Contract: a card's arrival in a library and the `Shuffle` that retires its
+    arrival ID are consecutive GSMs.
+  - Leyline: sends both in one GSM. The `Shuffle` follows the arrival's
+    `ZoneTransfer` and retires its arrival ID, the library zone lists only
+    `NewIds`, and the arrival's object is deleted in the next GSM. Tracked in
+    #1511.
+  - Owner: `StateMapper.applyShuffleIdentityPlans`
 
 #### SyntheticEvent
 

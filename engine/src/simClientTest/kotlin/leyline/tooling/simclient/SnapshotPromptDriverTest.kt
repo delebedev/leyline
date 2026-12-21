@@ -7,8 +7,6 @@ import io.kotest.matchers.shouldBe
 import leyline.SimClientTag
 import leyline.bridge.types.SeatId
 import leyline.copilot.ForgeAiPolicy
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.MatchFlowHarness
 import leyline.tooling.artifact.SyntheticArtifactWriter
@@ -22,9 +20,8 @@ class SnapshotPromptDriverTest :
         fun runPuzzle(
             puzzle: String,
             policy: SimClientPolicyMode,
-            validation: InvariantSelection = InvariantSelection.protocolFacts(),
         ): GameStats {
-            val harness = MatchFlowHarness(seed = 42L, validation = validation)
+            val harness = MatchFlowHarness(seed = 42L)
             val writer = Files.createTempFile("snapshot-prompt-driver-", ".log").toFile().bufferedWriter()
             return try {
                 SimClientDriver(
@@ -89,13 +86,8 @@ class SnapshotPromptDriverTest :
         }
 
         test("snapshot host fallback preserves an Omen cast offer through the generic matcher") {
-            val omenReturn =
-                InvariantSelection.protocolFactsExcept(
-                    "#1508: the shuffled-in Omen card keeps its identity at its library position",
-                    InvariantCheck.OwnLibraryKnowledge,
-                )
-            val baseline = runPuzzle("omen-signaling-roar-lethal.pzl", SimClientPolicyMode.ForgeAi, omenReturn)
-            val snapshot = runPuzzle("omen-signaling-roar-lethal.pzl", SimClientPolicyMode.Snapshot, omenReturn)
+            val baseline = runPuzzle("omen-signaling-roar-lethal.pzl", SimClientPolicyMode.ForgeAi)
+            val snapshot = runPuzzle("omen-signaling-roar-lethal.pzl", SimClientPolicyMode.Snapshot)
 
             assertSoftly {
                 baseline.winnerSeat shouldBe 1
