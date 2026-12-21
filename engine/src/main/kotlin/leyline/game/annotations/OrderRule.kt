@@ -698,7 +698,11 @@ internal fun AnnotationInfo.detailString(key: String): String =
             if (it.valueStringCount > 0) it.getValueString(0) else null
         }.orEmpty()
 
-/** Source-owned effects can use a card affector while their ability owns the bracket. */
+/**
+ * Source-owned effects can use a card affector while their ability owns the bracket. The ability's
+ * `ResolutionStart` may lie in an earlier frame, when a choice paused the resolution, so its
+ * completion and deletion in this frame are enough to name it.
+ */
 private fun sourceResolutionOwners(
     annotations: List<AnnotationInfo>,
     executionOwners: Map<Int, Int>,
@@ -712,7 +716,7 @@ private fun sourceResolutionOwners(
             deletions
                 .flatMap { it.affectedIdsList }
                 .distinct()
-                .singleOrNull { it in starts && it in completed }
+                .singleOrNull { it in completed }
                 ?.let { source to it }
         }.toMap() + executionOwners.filterValues { it in starts }
 }
