@@ -140,7 +140,7 @@ activation and the emblem's own abilities.
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
-| [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `implemented` |
+| [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
 | [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `MechanicAnnotations` | `partial` |
 | [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | `partial` |
