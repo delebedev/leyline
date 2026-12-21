@@ -2,10 +2,12 @@ package leyline.match
 
 import com.google.common.eventbus.Subscribe
 import forge.game.event.GameEventShuffle
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -16,6 +18,8 @@ import leyline.bridge.coord.GameLoopController
 import leyline.bridge.types.MulliganPhase
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
+import leyline.domain.DeckCard
+import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
 import leyline.game.state.GameBridge
 import leyline.infra.ListMessageSink
@@ -493,6 +497,33 @@ class MatchStartupTest :
                     bridge.mulliganBridge(SeatId(1)).pendingPrompt().shouldBeNull()
                     match.state shouldBe MatchState.FINISHED
                 }
+            }
+        }
+
+        // An all-Plains deck meets Lurrus and Jegantha but not Yorion (80 cards). Each seat gets the named
+        // companion, none when it is not eligible, and the same first eligible card when none is named
+        // (seed 1: Forge's random AI pick would differ there).
+        val companions = listOf("Lurrus of the Dream-Den", "Jegantha, the Wellspring", "Yorion, Sky Nomad")
+        (companions + null).forEach { named ->
+            test("each seat's companion follows its deck's designation: $named") {
+                val ids = (companions + "Plains").associateWith { DeckCard(TestCardRegistry.ensureCardRegistered(it), 1) }
+                val sideboard = companions.map(ids::getValue)
+                val deck =
+                    DeckSource.Cards(
+                        DeckCards(listOf(ids.getValue("Plains").copy(quantity = 60)), sideboard, companions = listOfNotNull(ids[named])),
+                    )
+                val match = Match("companion-designated", newBridge()).apply { start(seed = 1L, deck1 = deck, deck2 = deck) }
+                val players =
+                    match.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players
+                val chosen = players.map { player -> player.getCardsIn(ZoneType.Command).filter { it.isCreature }.map { it.name } }
+                val sideboards = players.map { player -> player.getCardsIn(ZoneType.Sideboard).map { it.name } }
+                val expected = if (named == null) chosen.first().also { it.size shouldBe 1 } else listOf(named) - companions.last()
+                match.close()
+                chosen.forEach { it shouldBe expected }
+                sideboards.forEach { it shouldContainExactlyInAnyOrder companions - expected }
             }
         }
 
