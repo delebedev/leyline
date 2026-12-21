@@ -81,7 +81,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [Activate](actions/Activate.md) | `ActivatedActionEmitter`, `ActionMapper` | `implemented` |
+| [Activate](actions/Activate.md) | `ActivatedActionEmitter`, `ActionMapper` | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer` | `partial` |
 | [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
@@ -564,6 +564,17 @@ grouped by family, then by entity.
   - Owner: `LinkedFaceCompanionProjector`
 
 ### Action exceptions
+
+#### Activate
+
+- **`compat`** — [Open points](actions/Activate.md#open-points), `shouldStop` and sources outside the observed zones
+  - Contract: open. `shouldStop` is absent on some offers in the active
+    player's beginning of combat step; sources in exile, the command zone or
+    a library have not been seen.
+  - Leyline: sets `shouldStop` on every affordable offer, in every step, and
+    gives sources in exile, the command zone or a library the same fields as
+    hand and graveyard sources.
+  - Owner: `ActivatedActionEmitter`, `ActionMapper`
 
 #### Activate_Mana
 

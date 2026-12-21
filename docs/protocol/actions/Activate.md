@@ -47,8 +47,9 @@ manaCost         = [{ color = [White], count = 1, abilityGrpId = <Cycling abilit
 ## Contract
 
 - <a id="Activate.source-identity"></a>**Activate.source-identity.**
-  Every `Activate` offer `MUST` carry the source's `grpId`, and `facetId`
-  equal to its `instanceId`, whatever zone the source is in.
+  An `Activate` offer whose source is on the battlefield, in a hand or in a
+  graveyard `MUST` carry the source's `grpId`, and `facetId` equal to its
+  `instanceId`.
 
 ## Open points
 

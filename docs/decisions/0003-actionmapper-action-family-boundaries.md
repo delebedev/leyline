@@ -145,14 +145,11 @@ It may own:
 - Per-card activation emission for non-hand source zones if the context boundary is ready.
 - Ability id and unique ability id resolution helpers.
 - Produced-mana color collection if it did not move with the cost helper.
-- The existing `ActivatedActionEnvelope` distinction between permanent-source
-  and ability-only shapes.
 
 It must preserve explicit field-shape differences:
 
-- Battlefield activations include source identity and may set `shouldStop`.
-- Hand-zone and non-hand source-zone activations omit source identity fields.
-- Activations from non-hand source zones omit `grpId`, `facetId`, and `shouldStop`. Arena's hand and graveyard `Activate` offers carry them; see #1030.
+- Activations from every zone include source identity (`grpId`, `facetId`) and
+  may set `shouldStop` (amended by #1030: one shape, no ability-only envelope).
 - `ActivateMana` carries predictive mana payment options, snow specs, ability ids, and unique ability ids.
 - Activations from non-hand source zones run through `emitPlayableNonManaActivatedAbilities`,
   with the same can-pay check and auto-tap solution as hand activations.
@@ -213,11 +210,10 @@ Existing direct can-pay checks remain direct unless the branch explicitly files
 and tests a behavior change. This is especially relevant for room, Omen,
 disguise face-up, and non-hand source-zone activated action paths.
 
-Activation envelopes must remain distinct:
+Activation offers share one shape (#1030):
 
-- Battlefield activations include `grpId` and `facetId`, and may set `shouldStop`.
-- Hand-zone activations omit source identity fields, and mana requirements echo `abilityGrpId`.
-- Activations from non-hand source zones omit `grpId`, `facetId`, and `shouldStop` (#1030).
+- Activations from every zone include `grpId` and `facetId`, and may set `shouldStop`.
+- Mana requirements echo `abilityGrpId`.
 
 `ActivateMana` keeps predictive mana ids starting at 10, snow spec propagation,
 ability grp id behavior, and unique ability id behavior.
@@ -282,9 +278,8 @@ Activated-action changes:
 - `ActionMapperPureTest` activation cases.
 - `ActionMapperSnapshotTest` activation/uniqueAbilityId/snow cases.
 - Board tests for Channel/Ninjutsu/graveyard and exile activations if touched.
-- Focused shape tests that hand-zone activations omit `grpId`/`facetId` and echo
+- Focused shape tests that activations from every zone carry `grpId`/`facetId` and echo
   `abilityGrpId` on mana costs.
-- Focused shape tests that non-hand source-zone activations omit `grpId`/`facetId`/`shouldStop`.
 
 If any cast-adjacent helper moves, also run relevant mechanic tests for Plot,
 Foretell, Flashback, Disturb, Escape, Room, Omen, and Adventure action shapes.
