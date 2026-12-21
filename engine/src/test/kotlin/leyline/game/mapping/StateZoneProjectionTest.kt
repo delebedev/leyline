@@ -213,7 +213,6 @@ class StateZoneProjectionTest :
             val bridge = GameBridge(cardRepository = InMemoryCardRepository())
             ZoneMapper.addStackAbilitiesFromSnapshot(
                 snap = snap,
-                environment = bridge.stateProjectionEnvironment,
                 instanceIdLookup = bridge::getOrAllocInstanceId,
                 paradigmSourceStackIidLookup = { forgeCardId ->
                     StateZoneProjection.paradigmSourceStackIid(facts, forgeCardId) { id ->

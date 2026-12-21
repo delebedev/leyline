@@ -1,4 +1,4 @@
-# protocol: PlayerSubmittedTargets.object-held
+# protocol: PlayerSubmittedTargets.object-held, Ability.identity-only
 name: Altar of Dementia keeps one ability instance through a sacrifice cost chosen after its target
 scenario: {suite: cost-selection-warmup, id: sacrifice-after-target}
 frames:
@@ -8,7 +8,13 @@ frames:
         type: Ability
         lane: object
         op: create
-        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+        fields:
+          raw.zoneId: 27
+          raw.controllerSeatId: 1
+          raw.overlayGrpId: 0
+          raw.name: 0
+          raw.cardTypes.length: 0
+          raw.uniqueAbilities.length: 0
   - id: target-prompt
     events:
       - id: prompt

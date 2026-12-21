@@ -394,7 +394,6 @@ object ZoneMapper {
      */
     internal fun addStackAbilitiesFromSnapshot(
         snap: GsmSnapshot,
-        environment: StateProjectionEnvironment,
         instanceIdLookup: (ProjectionKey) -> InstanceId,
         paradigmSourceStackIidLookup: (ForgeCardId) -> Int?,
         zones: MutableList<ZoneInfo>,
@@ -433,7 +432,6 @@ object ZoneMapper {
                 sourceCardGrpId = sourceCardGrpId,
                 instanceId = instanceIdLookup(abilityKey).value,
                 ownerSeatId = entry.owner.value,
-                cardProto = environment.cardProto,
                 parentInstanceId = parentInstanceId,
                 zoneId = zoneId,
             )

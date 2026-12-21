@@ -150,6 +150,12 @@ class PredictedDirectDamageTest :
                 row.detailInt("value") shouldBe 2
                 stackObject(row.affectorId).type shouldBe GameObjectType.Ability
                 stackObject(row.affectorId).grpId shouldBe 137939
+                // protocol: Ability.identity-only
+                stackObject(row.affectorId).cardTypesList.shouldBeEmpty()
+                stackObject(row.affectorId).hasPower() shouldBe false
+                stackObject(row.affectorId).uniqueAbilitiesList.shouldBeEmpty()
+                stackObject(row.affectorId).overlayGrpId shouldBe 0
+                stackObject(row.affectorId).name shouldBe 0
             }
 
             passUntilResolved()

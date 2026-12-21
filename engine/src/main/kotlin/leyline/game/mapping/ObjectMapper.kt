@@ -80,28 +80,26 @@ object ObjectMapper {
     }
 
     /**
-     * Build a [GameObjectInfo] for an ability on the stack.
+     * Build a [GameObjectInfo] for an ability on the stack or in Pending.
      *
-     * [grpId] and [sourceCardGrpId] are independent: [grpId] is the ability row id
-     * (e.g. 86 for Cascade), [sourceCardGrpId] is the host permanent's grpId.
-     * `cardProto.buildObjectInfo(sourceCardGrpId)` carries the printed card type /
-     * color / supertype context the client uses to render the stack tile; the
-     * ability's identity rides on the top-level [grpId] field.
+     * [grpId] is the ability row id (e.g. 86 for Cascade), [sourceCardGrpId] the host
+     * card's grpId. The object carries only its identities: no card characteristics,
+     * overlay or abilities of the source card. With those, the client draws the stack
+     * tile as the whole card and loses the ability's own stack display.
      */
     fun buildAbilityObject(
         grpId: Int,
         sourceCardGrpId: Int,
         instanceId: Int,
         ownerSeatId: Int,
-        cardProto: CardProtoBuilder,
         parentInstanceId: Int = 0,
         zoneId: Int = ZoneIds.STACK,
     ): GameObjectInfo {
         val builder =
-            cardProto
-                .buildObjectInfo(sourceCardGrpId)
-                .setGrpId(grpId)
+            GameObjectInfo
+                .newBuilder()
                 .setInstanceId(instanceId)
+                .setGrpId(grpId)
                 .setType(GameObjectType.Ability)
                 .setZoneId(zoneId)
                 .setVisibility(Visibility.Public)

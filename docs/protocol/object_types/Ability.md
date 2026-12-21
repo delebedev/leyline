@@ -22,6 +22,12 @@ definition and to the object it came from.
 parent instance can leave or be replaced while the ability is still live; the
 source definition does not stand in for the parent relationship.
 
+The object carries nothing else of its source: none of the source card's
+types, colors, power or toughness, `name`, `overlayGrpId` or ability rows.
+The client reads the ability's text and the source's look from the two
+definitions. An ability object can still list ability rows of its own in
+`uniqueAbilities` (see [ResolutionStart.grpid](../annotations/ResolutionStart.md#ResolutionStart.grpid)).
+
 ## Zone and visibility
 
 Ability objects are public and live on the Stack or in Pending; their ID is a
@@ -64,6 +70,9 @@ fires.
 - <a id="Ability.definition"></a>**Ability.definition.** An `Ability`
   object's `grpId` `MUST` be the ability's definition; the source card's
   definition belongs in `objectSourceGrpId`.
+- <a id="Ability.identity-only"></a>**Ability.identity-only.** An `Ability`
+  object `MUST NOT` carry the source card's characteristics, `name`,
+  `overlayGrpId` or the source card's `uniqueAbilities` entries.
 - <a id="Ability.parent"></a>**Ability.parent.** An `Ability` object `MUST`
   carry `parentId` naming the instance of the object it came from.
 - <a id="Ability.mana-no-object"></a>**Ability.mana-no-object.** A mana

@@ -67,7 +67,6 @@ class ZoneMapperSnapshotTest :
                 val objects = mutableListOf<GameObjectInfo>()
                 ZoneMapper.addStackAbilitiesFromSnapshot(
                     GsmSnapshot.forTest(stack = StackSnapshot(case.entries)),
-                    compilerEnvironment(),
                     { ids.getValue(it) },
                     { null },
                     zones,
