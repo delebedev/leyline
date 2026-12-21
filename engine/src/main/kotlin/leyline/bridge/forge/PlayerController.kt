@@ -679,7 +679,7 @@ class PlayerController(
     override fun confirmTrigger(wrapper: WrappedAbility): Boolean {
         if (wrapper.isMandatory) return true
         if (isParadigmDelayedTrigger(wrapper)) return true
-        val prompt = OptionalActionPrompts.forEffect(wrapper.wrappedAbility)
+        val prompt = OptionalActionPrompts.forTrigger(wrapper.wrappedAbility, player)
         return optionalActionGate.await(
             hostCard = wrapper.hostCard,
             defaultOnTimeout = true,
@@ -835,7 +835,7 @@ class PlayerController(
         }
 
         // Any other payment, such as a cost an effect offers, is the player's choice.
-        val prompt = costPart?.let { OptionalActionPrompts.forCost(it, sa) }
+        val prompt = costPart?.let { OptionalActionPrompts.forCost(it, sa, player) }
         return optionalActionGate.await(
             hostCard = sa.hostCard,
             forceSnapshotBeforePrompt = true,

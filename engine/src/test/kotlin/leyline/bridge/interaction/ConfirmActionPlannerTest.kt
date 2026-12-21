@@ -202,7 +202,7 @@ class ConfirmActionPlannerTest :
                     .plan(mill, null, question, null, beastie)
                     .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
                     .prompt
-                    ?.promptId shouldBe 8891 // "Mill a card?"
+                    ?.promptId shouldBe PromptIds.OPTIONAL_MILL_1
                 // Another question about the same effect keeps the placeholder.
                 ConfirmActionPlanner
                     .plan(mill, null, "Something else?", null, beastie)

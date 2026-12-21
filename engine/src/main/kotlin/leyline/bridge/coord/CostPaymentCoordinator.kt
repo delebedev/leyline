@@ -421,7 +421,7 @@ class CostPaymentCoordinator(
                     if (etbLandReplacement) {
                         OptionalActionPrompt(leyline.game.mapping.PromptIds.SHOCK_LAND_ETB)
                     } else {
-                        OptionalActionPrompts.forCost(lifePart, sa)
+                        OptionalActionPrompts.forCost(lifePart, sa, player)
                     },
                 etbPayLifeReplacement = etbLandReplacement,
             )

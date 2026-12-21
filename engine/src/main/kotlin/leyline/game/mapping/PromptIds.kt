@@ -100,6 +100,118 @@ object PromptIds {
      */
     const val OPTIONAL_ACTION = 1159
 
+    // Optional actions' own questions (OptionalActionMessage), chosen by
+    // leyline.bridge.interaction.OptionalActionPrompts. `{2, Number}` and `{2, CardId}` read the
+    // prompt's second parameter.
+
+    /** "Search your library for a basic land card?" */
+    const val OPTIONAL_SEARCH_BASIC_LAND = 1250
+
+    /** "Search your library for basic land cards?" */
+    const val OPTIONAL_SEARCH_BASIC_LANDS = 1235
+
+    /** "Search your library for a creature card?" */
+    const val OPTIONAL_SEARCH_CREATURE = 2545
+
+    /** "Search your library for a card?" */
+    const val OPTIONAL_SEARCH_CARD = 11038
+
+    /** "Mill a card?" */
+    const val OPTIONAL_MILL_1 = 8891
+
+    /** "Mill two cards?" */
+    const val OPTIONAL_MILL_2 = 6030
+
+    /** "Mill three cards?" */
+    const val OPTIONAL_MILL_3 = 6031
+
+    /** "Mill four cards?" */
+    const val OPTIONAL_MILL_4 = 9114
+
+    /** "Mill {2, Number} cards?" */
+    const val OPTIONAL_MILL_N = 14697
+
+    /** "Draw a card?" */
+    const val OPTIONAL_DRAW_1 = 1001
+
+    /** "Draw two cards?" */
+    const val OPTIONAL_DRAW_2 = 2447
+
+    /** "Draw {2, Number} cards?" */
+    const val OPTIONAL_DRAW_N = 6356
+
+    /** "Pay 1 life?" */
+    const val OPTIONAL_PAY_1_LIFE = 3003
+
+    /** "Pay 2 life?", also the shock land's question. */
+    const val OPTIONAL_PAY_2_LIFE = 2233
+
+    /** "Pay 3 life?" */
+    const val OPTIONAL_PAY_3_LIFE = 2248
+
+    /** "Pay {2, Number} life?" */
+    const val OPTIONAL_PAY_N_LIFE = 8167
+
+    /** "Gain 1 life?" */
+    const val OPTIONAL_GAIN_1_LIFE = 1056
+
+    /** "Gain 2 life?" */
+    const val OPTIONAL_GAIN_2_LIFE = 1191
+
+    /** "Gain 3 life?" */
+    const val OPTIONAL_GAIN_3_LIFE = 1955
+
+    /** "Gain {2, Number} life?" */
+    const val OPTIONAL_GAIN_N_LIFE = 13172
+
+    /** "Pay {E}?" */
+    const val OPTIONAL_PAY_1_ENERGY = 1151
+
+    /** "Pay {E}{E}?" */
+    const val OPTIONAL_PAY_2_ENERGY = 1150
+
+    /** "Put a +1/+1 counter on {1, CardId}?" */
+    const val OPTIONAL_PLUS_ONE_COUNTER_ON_IT = 1402
+
+    /** "Put {2, Number} +1/+1 counters on {1, CardId}?" */
+    const val OPTIONAL_PLUS_ONE_COUNTERS_ON_IT = 6378
+
+    /** "Sacrifice {2, CardId}?" */
+    const val OPTIONAL_SACRIFICE_IT = 12211
+
+    /** "Copy that spell?" */
+    const val OPTIONAL_COPY_SPELL = 1215
+
+    /** "Copy that ability?" */
+    const val OPTIONAL_COPY_ABILITY = 15175
+
+    /** "Copy it?" */
+    const val OPTIONAL_COPY_IT = 9117
+
+    /** "Exile the top card of your library?" */
+    const val OPTIONAL_EXILE_TOP_CARD = 13207
+
+    /** "Reveal cards from the top of your library?" */
+    const val OPTIONAL_REVEAL_FROM_TOP = 13399
+
+    /** "Reveal that card?" */
+    const val OPTIONAL_REVEAL_THAT_CARD = 3893
+
+    /** "Return target creature card from your graveyard to your hand?" */
+    const val OPTIONAL_RETURN_CREATURE_TO_HAND = 1063
+
+    /** "Return target card from your graveyard to your hand?" */
+    const val OPTIONAL_RETURN_CARD_TO_HAND = 1355
+
+    /** "Return target artifact card from your graveyard to your hand?" */
+    const val OPTIONAL_RETURN_ARTIFACT_TO_HAND = 1860
+
+    /** "Tap {2, CardId}?" */
+    const val OPTIONAL_TAP_IT = 13947
+
+    /** "Untap {2, CardId}?" */
+    const val OPTIONAL_UNTAP_IT = 11874
+
     /** Optional shuffle after ordering library cards. */
     const val OPTIONAL_SHUFFLE = 7221
 
@@ -113,7 +225,7 @@ object PromptIds {
     const val LEARN_LESSON_ONLY = 148
 
     /** Shock land ETB "pay life or enter tapped" (OptionalActionMessage). */
-    const val SHOCK_LAND_ETB = 2233
+    const val SHOCK_LAND_ETB = OPTIONAL_PAY_2_LIFE
 
     /** Endure trigger resolution "put +1/+1 counters or create a Spirit token" (OptionalActionMessage).
      *  Loc text: "Put N +1/+1 counters on this creature?" — Yes = counters, No = Spirit token. */

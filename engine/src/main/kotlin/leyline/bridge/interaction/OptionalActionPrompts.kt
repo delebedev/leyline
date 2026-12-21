@@ -6,9 +6,11 @@ import forge.game.card.Card
 import forge.game.cost.CostDraw
 import forge.game.cost.CostMill
 import forge.game.cost.CostPart
+import forge.game.cost.CostPartMana
 import forge.game.cost.CostPayEnergy
 import forge.game.cost.CostPayLife
 import forge.game.cost.CostSacrifice
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.game.mapping.PromptIds
@@ -31,12 +33,15 @@ object OptionalActionPrompts {
             ApiType.Sacrifice ->
                 sacrifice(sa.hostCard).takeIf { sa.getParamOrDefault("SacValid", "Self") == "Self" && !sa.hasParam("Defined") }
             ApiType.CopySpellAbility -> copy(sa)
-            ApiType.Dig -> prompt(EXILE_TOP_CARD).takeIf { isExileTopCard(sa) }
-            ApiType.DigUntil -> prompt(REVEAL_FROM_TOP).takeIf { asksYou(sa) && !sa.hasParam("NoReveal") }
-            ApiType.Tap -> oneTarget(sa)?.let { OptionalActionPrompt(TAP_IT, card = it) }
-            ApiType.Untap -> oneTarget(sa)?.let { OptionalActionPrompt(UNTAP_IT, card = it) }
+            ApiType.Dig -> prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD).takeIf { isExileTopCard(sa) }
+            ApiType.DigUntil -> prompt(PromptIds.OPTIONAL_REVEAL_FROM_TOP).takeIf { asksYou(sa) && !sa.hasParam("NoReveal") }
+            ApiType.Tap -> oneTarget(sa)?.let { OptionalActionPrompt(PromptIds.OPTIONAL_TAP_IT, card = it) }
+            ApiType.Untap -> oneTarget(sa)?.let { OptionalActionPrompt(PromptIds.OPTIONAL_UNTAP_IT, card = it) }
             // "Tap or untap": the question is the one that changes the target.
-            ApiType.TapOrUntap -> oneTarget(sa)?.let { OptionalActionPrompt(if (it.isTapped) UNTAP_IT else TAP_IT, card = it) }
+            ApiType.TapOrUntap ->
+                oneTarget(sa)?.let {
+                    OptionalActionPrompt(if (it.isTapped) PromptIds.OPTIONAL_UNTAP_IT else PromptIds.OPTIONAL_TAP_IT, card = it)
+                }
             else -> null
         }
 
@@ -48,19 +53,41 @@ object OptionalActionPrompts {
                 ApiType.Dig -> sa.getParam("DigNum")
                 else -> null
             }
-        return prompt(REVEAL_THAT_CARD).takeIf { looked == "1" }
+        return prompt(PromptIds.OPTIONAL_REVEAL_THAT_CARD).takeIf { looked == "1" }
     }
 
-    /** "You may <pay cost>": an optional cost of [sa] such as a trigger's "you may draw a card". */
+    /**
+     * The question of an optional trigger. A trigger with a cost is optional because of that cost,
+     * and accepting it pays the cost, so it is asked by its one cost, never by its effect.
+     */
+    fun forTrigger(
+        sa: SpellAbility,
+        payer: Player,
+    ): OptionalActionPrompt? {
+        val parts =
+            sa.payCosts
+                ?.costParts
+                .orEmpty()
+                .filterNot { it is CostPartMana && it.mana.isZero }
+        return when {
+            parts.isEmpty() -> forEffect(sa)
+            parts.size == 1 && parts[0] !is CostPartMana -> forCost(parts[0], sa, payer)
+            else -> null
+        }
+    }
+
+    /** "You may <pay cost>": an optional cost [payer] pays for [sa], such as a trigger's "you may draw a card". */
     fun forCost(
         cost: CostPart,
         sa: SpellAbility,
+        payer: Player,
     ): OptionalActionPrompt? {
         val n = cost.getAbilityAmount(sa)
         return when (cost) {
-            is CostDraw -> draw(n)
+            // "Draw a card?" only while the payer is the one who draws.
+            is CostDraw -> draw(n).takeIf { cost.getPotentialPlayers(payer, sa).toList() == listOf(payer) }
             is CostMill -> mill(n)
-            is CostPayLife -> counted(n, LIFE_PAYMENTS, PAY_N_LIFE)
+            is CostPayLife -> counted(n, LIFE_PAYMENTS, PromptIds.OPTIONAL_PAY_N_LIFE)
             is CostPayEnergy -> ENERGY_PAYMENTS[n]?.let(::prompt)
             is CostSacrifice -> sacrifice(sa.hostCard).takeIf { cost.payCostFromSource() }
             else -> null
@@ -84,9 +111,9 @@ object OptionalActionPrompts {
     private fun search(sa: SpellAbility): OptionalActionPrompt? {
         val one = amount(sa, "ChangeNum") == 1
         return when (SearchShape.promptId(sa.getParam("ChangeType"))) {
-            PromptIds.SEARCH_BASIC_LAND -> prompt(if (one) SEARCH_BASIC_LAND else SEARCH_BASIC_LANDS)
-            PromptIds.SEARCH_CREATURE -> prompt(SEARCH_CREATURE).takeIf { one }
-            else -> prompt(SEARCH_CARD).takeIf { one }
+            PromptIds.SEARCH_BASIC_LAND -> prompt(if (one) PromptIds.OPTIONAL_SEARCH_BASIC_LAND else PromptIds.OPTIONAL_SEARCH_BASIC_LANDS)
+            PromptIds.SEARCH_CREATURE -> prompt(PromptIds.OPTIONAL_SEARCH_CREATURE).takeIf { one }
+            else -> prompt(PromptIds.OPTIONAL_SEARCH_CARD).takeIf { one }
         }
     }
 
@@ -102,7 +129,8 @@ object OptionalActionPrompts {
     private fun plusOneCountersOnSelf(sa: SpellAbility): OptionalActionPrompt? {
         if (sa.getParam("Defined") != "Self" || sa.getParam("CounterType") != "P1P1") return null
         val n = amount(sa, "CounterNum")
-        return if (n == 1) prompt(PUT_PLUS_ONE_COUNTER_ON_IT) else OptionalActionPrompt(PUT_N_PLUS_ONE_COUNTERS_ON_IT, n)
+        if (n == 1) return prompt(PromptIds.OPTIONAL_PLUS_ONE_COUNTER_ON_IT)
+        return OptionalActionPrompt(PromptIds.OPTIONAL_PLUS_ONE_COUNTERS_ON_IT, n)
     }
 
     private fun copy(sa: SpellAbility): OptionalActionPrompt {
@@ -114,10 +142,10 @@ object OptionalActionPrompts {
                 .orEmpty()
         return prompt(
             when {
-                copied.isEmpty() -> COPY_IT
-                copied.all { it.isSpell } -> COPY_THAT_SPELL
-                copied.none { it.isSpell } -> COPY_THAT_ABILITY
-                else -> COPY_IT
+                copied.isEmpty() -> PromptIds.OPTIONAL_COPY_IT
+                copied.all { it.isSpell } -> PromptIds.OPTIONAL_COPY_SPELL
+                copied.none { it.isSpell } -> PromptIds.OPTIONAL_COPY_ABILITY
+                else -> PromptIds.OPTIONAL_COPY_IT
             },
         )
     }
@@ -131,7 +159,7 @@ object OptionalActionPrompts {
     /** The one card [sa] targets, chosen before the question is asked. */
     private fun oneTarget(sa: SpellAbility): Card? = sa.takeIf { it.usesTargeting() && it.maxTargets == 1 }?.targetCard
 
-    private fun sacrifice(card: Card) = OptionalActionPrompt(SACRIFICE_IT, card = card)
+    private fun sacrifice(card: Card) = OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = card)
 
     /** The effect acts on the deciding player: no target and no other defined player. */
     private fun asksYou(sa: SpellAbility): Boolean = !sa.usesTargeting() && sa.getParamOrDefault("Defined", "You") == "You"
@@ -141,11 +169,11 @@ object OptionalActionPrompts {
         param: String,
     ): Int = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault(param, "1"), sa)
 
-    private fun mill(n: Int) = counted(n, MILLS, MILL_N)
+    private fun mill(n: Int) = counted(n, MILLS, PromptIds.OPTIONAL_MILL_N)
 
-    private fun draw(n: Int) = counted(n, DRAWS, DRAW_N)
+    private fun draw(n: Int) = counted(n, DRAWS, PromptIds.OPTIONAL_DRAW_N)
 
-    private fun gainLife(n: Int) = counted(n, LIFE_GAINS, GAIN_N_LIFE)
+    private fun gainLife(n: Int) = counted(n, LIFE_GAINS, PromptIds.OPTIONAL_GAIN_N_LIFE)
 
     /** The prompt whose text names [n] itself, else [plural] with [n] filled in. */
     private fun counted(
@@ -160,44 +188,27 @@ object OptionalActionPrompts {
 
     private fun prompt(id: Int) = OptionalActionPrompt(id)
 
-    // The client's prompt table: each id with the question it reads.
-    private const val SEARCH_BASIC_LAND = 1250 // "Search your library for a basic land card?"
-    private const val SEARCH_BASIC_LANDS = 1235 // "Search your library for basic land cards?"
-    private const val SEARCH_CREATURE = 2545 // "Search your library for a creature card?"
-    private const val SEARCH_CARD = 11038 // "Search your library for a card?"
-    private const val MILL_N = 14697 // "Mill {2, Number} cards?" (plural form)
-    private const val DRAW_N = 6356 // "Draw {2, Number} cards?" (plural form)
-    private const val GAIN_N_LIFE = 13172 // "Gain {2, Number} life?"
-    private const val PAY_N_LIFE = 8167 // "Pay {2, Number} life?"
-    private const val PUT_PLUS_ONE_COUNTER_ON_IT = 1402 // "Put a +1/+1 counter on {1, CardId}?"
-    private const val PUT_N_PLUS_ONE_COUNTERS_ON_IT = 6378 // "Put {2, Number} +1/+1 counters on {1, CardId}?"
-    private const val SACRIFICE_IT = 12211 // "Sacrifice {2, CardId}?"
-    private const val COPY_THAT_SPELL = 1215 // "Copy that spell?"
-    private const val COPY_THAT_ABILITY = 15175 // "Copy that ability?"
-    private const val COPY_IT = 9117 // "Copy it?"
-    private const val EXILE_TOP_CARD = 13207 // "Exile the top card of your library?"
-    private const val REVEAL_FROM_TOP = 13399 // "Reveal cards from the top of your library?"
-    private const val REVEAL_THAT_CARD = 3893 // "Reveal that card?"
-    private const val TAP_IT = 13947 // "Tap {2, CardId}?"
-    private const val UNTAP_IT = 11874 // "Untap {2, CardId}?"
-
-    /** "Mill a card?", "Mill two cards?", "Mill three cards?", "Mill four cards?" */
-    private val MILLS = mapOf(1 to 8891, 2 to 6030, 3 to 6031, 4 to 9114)
-
-    /** "Draw a card?", "Draw two cards?" */
-    private val DRAWS = mapOf(1 to 1001, 2 to 2447)
-
-    /** "Gain 1 life?", "Gain 2 life?", "Gain 3 life?" */
-    private val LIFE_GAINS = mapOf(1 to 1056, 2 to 1191, 3 to 1955)
-
-    /** "Pay 1 life?", "Pay 2 life?", "Pay 3 life?" */
-    private val LIFE_PAYMENTS = mapOf(1 to 3003, 2 to 2233, 3 to 2248)
-
-    /** "Pay {E}?", "Pay {E}{E}?" */
-    private val ENERGY_PAYMENTS = mapOf(1 to 1151, 2 to 1150)
+    private val MILLS =
+        mapOf(
+            1 to PromptIds.OPTIONAL_MILL_1,
+            2 to PromptIds.OPTIONAL_MILL_2,
+            3 to PromptIds.OPTIONAL_MILL_3,
+            4 to PromptIds.OPTIONAL_MILL_4,
+        )
+    private val DRAWS = mapOf(1 to PromptIds.OPTIONAL_DRAW_1, 2 to PromptIds.OPTIONAL_DRAW_2)
+    private val LIFE_GAINS =
+        mapOf(1 to PromptIds.OPTIONAL_GAIN_1_LIFE, 2 to PromptIds.OPTIONAL_GAIN_2_LIFE, 3 to PromptIds.OPTIONAL_GAIN_3_LIFE)
+    private val LIFE_PAYMENTS =
+        mapOf(1 to PromptIds.OPTIONAL_PAY_1_LIFE, 2 to PromptIds.OPTIONAL_PAY_2_LIFE, 3 to PromptIds.OPTIONAL_PAY_3_LIFE)
+    private val ENERGY_PAYMENTS = mapOf(1 to PromptIds.OPTIONAL_PAY_1_ENERGY, 2 to PromptIds.OPTIONAL_PAY_2_ENERGY)
 
     /** "Return target <kind> card from your graveyard to your hand?" by the target's card type. */
-    private val RETURN_TO_HAND = mapOf("Creature" to 1063, "Card" to 1355, "Artifact" to 1860)
+    private val RETURN_TO_HAND =
+        mapOf(
+            "Creature" to PromptIds.OPTIONAL_RETURN_CREATURE_TO_HAND,
+            "Card" to PromptIds.OPTIONAL_RETURN_CARD_TO_HAND,
+            "Artifact" to PromptIds.OPTIONAL_RETURN_ARTIFACT_TO_HAND,
+        )
 
     /** Restrictions that keep a graveyard target the deciding player's own card. */
     private val OWN_CARD = setOf("YouCtrl", "YouOwn")

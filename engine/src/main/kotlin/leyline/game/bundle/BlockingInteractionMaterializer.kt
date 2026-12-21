@@ -257,9 +257,11 @@ internal class BlockingInteractionMaterializer(
             optionalPrompt(
                 interaction,
                 sourceId,
+                // The named card is the source or a target, so the projection carries it like the source.
                 interaction.promptCardId?.let {
                     transition.nextState.identities.keyToInstanceId[it]
                         ?.value
+                        ?: error("Optional prompt card has no projected identity")
                 },
             )
         return Prepared(
