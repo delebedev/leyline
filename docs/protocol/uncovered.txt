@@ -6,6 +6,7 @@ ActionsAvailableReq.resp-single
 Activate.should-stop-default
 Activate_Mana.color-in-option
 AddAbility.layered-cotype
+AddAbility.unique-ability-slot
 Adventure.stack-face
 Afterlife.tokens
 Afterlife.trigger-with-death
@@ -341,6 +342,7 @@ Prowess.shared-ability
 Prowess.stat-change
 Qualification.no-source
 Qualification.object-list-type
+Qualification.source-left
 Qualification.source-parent
 Reconfigure.attach-rows
 Reconfigure.attach-target-spec

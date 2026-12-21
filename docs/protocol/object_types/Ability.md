@@ -88,3 +88,8 @@ fires.
 - Which ability families wait in Pending, and for how long?
 - When the source has already been replaced, does `parentId` name its old or
   its new instance ID?
+- What do `parentId`, `grpId` and `objectSourceGrpId` name on a trigger whose
+  source is a player-level effect with no card, such as the initiative's
+  venture when a player takes it? A speed trigger names its designation's
+  `TriggerHolder` ([PlayerSpeed.stack-source](../designations/PlayerSpeed.md#PlayerSpeed.stack-source));
+  whether the initiative uses a holder of the same kind is unknown.

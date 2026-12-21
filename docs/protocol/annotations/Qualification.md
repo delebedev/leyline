@@ -98,6 +98,12 @@ player-level effects and can share a row with `Qualification`.
   *(provisional)* When `affectorId` names a card or permanent that the
   receiving seat has seen, `SourceParent` `MUST` equal it. When it names an
   ability object, `SourceParent` `MUST` equal that object's `parentId`.
+- <a id="Qualification.source-left"></a>**Qualification.source-left.**
+  *(provisional)* When a row's source permanent leaves the battlefield and
+  gets a new instance ID, the row `MUST` either be deleted in that same GSM,
+  when its predicate depended on the source, or keep naming the old ID, when
+  the effect outlasts the source. No row `MAY` be created with the source's
+  new instance ID as `affectorId`.
 
 - <a id="Qualification.exile-play-permission"></a>**Qualification.exile-play-permission.**
   *(provisional)* When a spell exiles cards and grants permission to play
