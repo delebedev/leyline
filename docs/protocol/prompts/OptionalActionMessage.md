@@ -98,12 +98,16 @@ The response does not repeat the source or the hints.
   The first `CardId` parameter `MUST` equal `sourceId` when `sourceId` names a
   card, and `MUST` equal the ability's `parentId` when `sourceId` names an
   ability.
-- <a id="OptionalActionMessage.recipient"></a>**OptionalActionMessage.recipient.**
+- <a id="OptionalActionMessage.recipient"></a>**OptionalActionMessage.recipient.** *(provisional)*
   On a request without `optionalActionTypes` whose second `CardId` parameter
   names an object, `recipientIds` `MUST` be exactly that object's instance ID.
-- <a id="OptionalActionMessage.count-no-recipient"></a>**OptionalActionMessage.count-no-recipient.**
+  Scope: the move, sacrifice, transform, tap and untap, and reveal prompts
+  that name one card (such as `2217`, `1759`, `3641`, `7018`, `12211`,
+  `12344`, `3893`).
+- <a id="OptionalActionMessage.count-no-recipient"></a>**OptionalActionMessage.count-no-recipient.** *(provisional)*
   On a request without `optionalActionTypes` whose second `CardId` parameter
-  carries a count, `recipientIds` `MUST` be empty.
+  carries a count, `recipientIds` `MUST` be empty. Scope: the draw, mill and
+  life-gain count prompts (`6356`, `14697`, `13172`).
 - <a id="OptionalActionMessage.ability-source"></a>**OptionalActionMessage.ability-source.**
   When the optional effect belongs to a resolving triggered or activated
   ability, `sourceId` `MUST` be the instance ID of that ability on the stack.
