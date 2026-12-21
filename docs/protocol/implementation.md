@@ -1512,11 +1512,11 @@ published from its announcement as a row with no domain
 (`recordAnnouncedChoice`). Chosen players (122), generic
 modes (154) and dungeon rooms correctly publish no row: the player gets none
 for them, and a mode's picked object has its own. Coin flips publish no row
-either: every flip in the 83 scripts that flip a coin (82 `FlipCoin` effects
-and one flip cost), by either player, carries its result on its own
-[CoinFlip](annotations/CoinFlip.md) annotation, including flips repeated
-until a loss and flips under Krark's Thumb, where the ignored coin gets none.
-Leyline drops the rest: dice (138) and votes (37) where no other annotation
+either: a coin flip carries its result on its own
+[CoinFlip](annotations/CoinFlip.md) annotation, tested for a flip made by
+an activated ability, by each player in turn, repeatedly until a loss, as a
+card enters and as a cumulative upkeep cost (Krark's Thumb: see
+[CoinFlip](#coinflip) below). Leyline drops the rest: dice (138) and votes (37) where no other annotation
 shows the result.
 
 Accepted, not decisions Leyline makes for the player:
@@ -1629,6 +1629,17 @@ Accepted, not decisions Leyline makes for the player:
     picked gets a row), dungeon rooms, and X costs correctly get no row.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
     `recordChosenPile`, `recordAnnouncedChoice`, `recordChosenNumber`
+
+#### CoinFlip
+
+- **`diverges`** — [Lifecycle](annotations/CoinFlip.md#lifecycle), flips under Krark's Thumb
+  - Contract: one `CoinFlip` row and one `PromptReq` per flip.
+  - Leyline: under Krark's Thumb the player flips two coins and keeps one.
+    Forge's `FlipCoinEffect.flipCoin` fires one flip event, for the kept
+    coin, so only that coin gets a row and a prompt; the ignored coin gets
+    none. Whether the ignored coin should get one is unconfirmed (see
+    [Open points](annotations/CoinFlip.md#open-points)).
+  - Owner: `GameEventCollector`
 
 #### CopiedObject
 
