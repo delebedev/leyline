@@ -2,12 +2,10 @@ package leyline.game.state
 
 import forge.game.trigger.Trigger
 import leyline.game.data.CardData
+import leyline.game.data.ForgeCardRepository
 
 /** Binds a card's printed triggers to the catalog trigger rows that describe them. */
 internal object TriggerRows {
-    /** Catalog base of a Saga chapter row. */
-    private const val CHAPTER_BASE_ID = 166
-
     /**
      * Row index in [slots] for each trigger definition id, or nothing when the layout does not line up.
      *
@@ -48,8 +46,10 @@ internal object TriggerRows {
         val chapterRows =
             cardData.abilityIds
                 .zip(cardData.abilityCategories)
-                .filter { (row, category) -> category == AbilityRegistry.TRIGGER_CATEGORY && rowBaseId(row.first) == CHAPTER_BASE_ID }
-                .map { (row, _) -> row.first }
+                .filter { (row, category) ->
+                    category == AbilityRegistry.TRIGGER_CATEGORY &&
+                        rowBaseId(row.first) == ForgeCardRepository.CHAPTER_BASE_ID
+                }.map { (row, _) -> row.first }
         if (chapterRows.size != chapterTriggers.mapTo(mutableSetOf()) { it.chapter }.size) return emptyMap()
         return chapterTriggers.associate { it.definitionId to chapterRows[it.chapter - 1] }
     }
