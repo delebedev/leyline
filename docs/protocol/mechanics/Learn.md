@@ -1,5 +1,5 @@
 ---
-summary: "Learn: discarding a card to draw, or putting a Lesson from outside the game into the hand; the SelectNReq prompts 147 and 148 over sideboard and hand cards and the Lesson branch's move and reveal."
+summary: "Learn: discarding a card to draw, or putting a Lesson from outside the game into the hand; the SelectNReq prompts 147 and 148 over sideboard and hand cards, the discard branch's transfers and the Lesson branch's move and reveal."
 entity: mechanic/Learn
 ---
 # Learn
@@ -53,6 +53,16 @@ The branch is carried by the zone of the chosen instance.
 5. `MultistepEffectComplete` closes with `SubCategory` `17`, and the ability
    is deleted in the same GSM.
 
+## Discard lifecycle
+
+1. The choice above is answered with a hand card.
+2. In one GSM, the card gets a new instance ID and moves Hand to Graveyard
+   with `category` `Discard`; then the drawn card gets a new instance ID and
+   moves Library to Hand with `category` `Draw`
+   ([AnnotationOrdering.effect-order](../stream/annotation-ordering.md#AnnotationOrdering.effect-order)).
+3. `MultistepEffectComplete` closes with `SubCategory` `17`, followed by the
+   ability's `ResolutionComplete`.
+
 ## Sibling shapes
 
 A library search also moves a hidden card to the hand and may reveal it, but
@@ -71,6 +81,4 @@ hand cards.
 
 ## Open points
 
-- How is the discard branch published: the discard's category and the draw
-  that follows?
 - What does `CardRevealed` carry once the Lesson has left the hand?

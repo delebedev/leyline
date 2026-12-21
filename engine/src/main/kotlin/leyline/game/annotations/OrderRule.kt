@@ -363,15 +363,7 @@ data object ResolutionLifecycleRule : OrderRule {
                     lifecycle.completions[annotation.affectorId]?.let { add(index to it) }
                     continue
                 }
-                val reallocation =
-                    if (AnnotationType.ZoneTransfer_af5a in annotation.typeList) {
-                        val movedId = annotation.affectedIdsList.firstOrNull()
-                        annotations.indexOfFirst {
-                            AnnotationType.ObjectIdChanged in it.typeList && it.detailInt(DetailKeys.NEW_ID) == movedId
-                        }
-                    } else {
-                        -1
-                    }
+                val reallocation = reallocationOf(annotations, annotation)
                 val originalId = annotations.getOrNull(reallocation)?.detailInt(DetailKeys.ORIG_ID)
                 if (!isResolutionEffect(annotation, lifecycle.starts.keys, originalId)) continue
                 val id = annotation.affectorId
@@ -385,9 +377,35 @@ data object ResolutionLifecycleRule : OrderRule {
                 }
                 val owner = if (annotation.affectorId in lifecycle.starts) annotation.affectorId else sourceAbilities[annotation.affectorId]
                 if (reallocation >= 0) lifecycle.starts[owner]?.let { add(it to reallocation) }
+                if (reallocation >= 0) addRevealEdges(annotations, reallocation, index)
                 lifecycle.starts[owner]?.let { add(it to index) }
                 lifecycle.completions[owner]?.let { add(index to it) }
             }
+        }
+    }
+
+    /** The index of the ObjectIdChanged that gave a transfer's moved object its ID, or -1. */
+    private fun reallocationOf(
+        annotations: List<AnnotationInfo>,
+        annotation: AnnotationInfo,
+    ): Int {
+        if (AnnotationType.ZoneTransfer_af5a !in annotation.typeList) return -1
+        val movedId = annotation.affectedIdsList.firstOrNull()
+        return annotations.indexOfFirst {
+            AnnotationType.ObjectIdChanged in it.typeList && it.detailInt(DetailKeys.NEW_ID) == movedId
+        }
+    }
+
+    /** A returned card's reveal is written between its ObjectIdChanged and its transfer; keep it there. */
+    private fun MutableList<Pair<Int, Int>>.addRevealEdges(
+        annotations: List<AnnotationInfo>,
+        reallocation: Int,
+        transfer: Int,
+    ) {
+        for (reveal in reallocation + 1 until transfer) {
+            if (AnnotationType.RevealedCardCreated !in annotations[reveal].typeList) continue
+            add(reallocation to reveal)
+            add(reveal to transfer)
         }
     }
 

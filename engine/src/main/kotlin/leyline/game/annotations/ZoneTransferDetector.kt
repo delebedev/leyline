@@ -545,11 +545,13 @@ object ZoneTransferDetector {
             }
         }
 
+        // Transfers of one frame follow Forge's move order, such as a discard before the draw it pays for.
+        val moveOrdered = inMoveOrder(transfers)
         val orderedTransfers =
             if (chains.isEmpty()) {
-                transfers
+                moveOrdered
             } else {
-                orderChainedTransfers(transfers, chainIntents, events, context)
+                withChainAffectors(moveOrdered, chainIntents, events, context)
             }
         return TransferResult(
             orderedTransfers,
@@ -661,7 +663,13 @@ object ZoneTransferDetector {
             .setVisibility(Visibility.Public)
             .build()
 
-    private fun orderChainedTransfers(
+    /** Sorts the transfers that carry a Forge move order among their own slots; the rest keep their place. */
+    private fun inMoveOrder(transfers: List<AppliedTransfer>): List<AppliedTransfer> {
+        val ordered = transfers.filter { it.moveOrder != null }.sortedBy { it.moveOrder }.iterator()
+        return transfers.map { if (it.moveOrder != null) ordered.next() else it }
+    }
+
+    private fun withChainAffectors(
         transfers: List<AppliedTransfer>,
         chainIntents: Map<Int, ZoneMoveIntent>,
         events: List<GameEvent>,
@@ -673,9 +681,7 @@ object ZoneTransferDetector {
                 .mapNotNull { t ->
                     t.forgeCardId?.let { it to t.newId }
                 }.toMap()
-        val ordered = transfers.filter { it.moveOrder != null }.sortedBy { it.moveOrder }.iterator()
-        return transfers.map { original ->
-            val transfer = if (original.moveOrder != null) ordered.next() else original
+        return transfers.map { transfer ->
             val intent = chainIntents[transfer.newId] ?: return@map transfer
             transfer.copy(affectorId = moveAffectorId(intent, events, context, castIids))
         }

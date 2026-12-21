@@ -1,5 +1,5 @@
 ---
-summary: "Order of annotations inside one GSM: identity before reference, same-object precedence, damage before death, resolution, cast and draw blocks."
+summary: "Order of annotations inside one GSM: identity before reference, same-object precedence, damage before death, resolution, moves in effect order, cast and draw blocks."
 read_when:
   - "emitting several annotations in one GameStateMessage"
   - "debugging an animation or identity error caused by annotation order"
@@ -102,6 +102,29 @@ A permanent spell that resolves onto the Battlefield keeps its instance ID
 so only its `ZoneTransfer` follows `ResolutionComplete`. When the permanent
 needs a choice as it enters, that `ZoneTransfer` can arrive in a later GSM.
 
+## Moves in effect order
+
+When one resolution moves objects in sequence, their `ZoneTransfer` rows, each
+behind its `ObjectIdChanged`, follow the order the effect moves them. "Discard
+your hand, then draw that many cards" writes every `Discard` transfer before
+the first `Draw` transfer; "draw a card, then discard a card" writes the
+`Draw` first. "Sacrifice a creature. If you do, draw a card" writes the
+`Sacrifice` before the `Draw`, and "exile, then return" writes the `Exile`
+before the `Return`:
+
+```text
+ObjectIdChanged       discarded card
+ZoneTransfer          Discard: Hand -> Graveyard
+ObjectIdChanged       drawn card
+ZoneTransfer          Draw: Library -> Hand
+ResolutionComplete
+```
+
+Rows that react to a move, such as `AbilityInstanceCreated` for a trigger on
+the discard, can sit between the two groups. When a choice pauses the
+resolution between the steps, as a discard prompt after a draw does, the
+later step's rows arrive in a later GSM.
+
 ## Cast and draw blocks
 
 A targeted cast opens with:
@@ -153,6 +176,10 @@ ZoneTransfer          Draw: Library -> Hand
 - <a id="AnnotationOrdering.cast-block"></a>**AnnotationOrdering.cast-block.**
   On a targeted cast, `ObjectIdChanged`, the `CastSpell` `ZoneTransfer` and
   `PlayerSelectingTargets` `MUST` appear in that order.
+- <a id="AnnotationOrdering.effect-order"></a>**AnnotationOrdering.effect-order.**
+  When one resolution moves objects one instruction after another, such as a
+  discard and then a draw, the `ZoneTransfer` rows of an earlier instruction
+  `MUST` precede those of a later one in the same GSM.
 - <a id="AnnotationOrdering.draw-block"></a>**AnnotationOrdering.draw-block.**
   A draw-step draw `MUST` order the step's `PhaseOrStepModified`, then the
   drawn card's `ObjectIdChanged`, then its `Draw` `ZoneTransfer`.
