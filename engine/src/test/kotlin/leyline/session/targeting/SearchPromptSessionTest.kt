@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
+import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.assertGsIdChain
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -216,5 +217,41 @@ class SearchPromptSessionTest :
         ) {
             castSpellUntilSearchReq("Diabolic Tutor")
             allMessages.last { it.hasSearchReq() }.prompt.promptId shouldBe PromptIds.SEARCH_CARD
+        }
+
+        fun cyclingBoard(card: String) =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=$card
+            humanbattlefield=Swamp;Island;Island
+            humanlibrary=Swamp;Island;Mountain;Grizzly Bears
+            ailibrary=Forest
+            """
+
+        fun MatchFlowHarness.cycleUntilSearch(card: String): Int {
+            check(activateAbilityFromHand(card)) { "Could not cycle $card" }
+            check(passUntil { allMessages.any { it.hasSearchReq() } }) { "$card sent no search" }
+            return allMessages.last { it.hasSearchReq() }.prompt.promptId
+        }
+
+        // Swampcycling is pinned by the swampcycling-search-prompt conformance contract.
+        for ((card, cycling, prompt) in listOf(
+            Triple("Marauding Brinefang", "Islandcycling", PromptIds.SEARCH_ISLAND),
+            Triple("Bedhead Beastie", "Mountaincycling", PromptIds.SEARCH_MOUNTAIN),
+        )) {
+            session("$cycling is titled by the type it searches for", puzzle = cyclingBoard(card)) {
+                // protocol: SearchReq.typecycling-prompt
+                cycleUntilSearch(card) shouldBe prompt
+            }
+        }
+
+        // Basic landcycling's own prompt is not grounded: `1065` is the `compat` fallback of the
+        // SearchReq Prompt row in implementation.md, the broadest prompt that stays true.
+        session("Basic landcycling is titled as a basic land search", puzzle = cyclingBoard("A.I.M. Scientists")) {
+            cycleUntilSearch("A.I.M. Scientists") shouldBe PromptIds.SEARCH_BASIC_LAND
         }
     })

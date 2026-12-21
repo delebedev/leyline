@@ -1,0 +1,15 @@
+# protocol: SearchReq.general-prompts
+# protocol: SearchReq.prompt-by-sought
+name: Sylvan Ranger's tutor to hand asks a search for a basic land card
+scenario: {suite: resolution-choice, id: sylvan-ranger-search-prompt}
+frames:
+  - id: search
+    events:
+      - id: search
+        type: SearchReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 1065
+counts:
+  - match: {type: SearchReq, lane: prompt}
+    exactly: 1

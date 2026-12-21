@@ -18,6 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 import wotc.mtgo.gre.external.messaging.Messages.OptionalActionMessage
 import wotc.mtgo.gre.external.messaging.Messages.OrderReq
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
+import wotc.mtgo.gre.external.messaging.Messages.SearchReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 
 /** Pure checker regressions over synthetic messages, independent of gameplay execution. */
@@ -471,6 +472,7 @@ class ProtocolContractTest :
                 "ActionsAvailableReq" to GREToClientMessage.newBuilder().setActionsAvailableReq(ActionsAvailableReq.getDefaultInstance()),
                 "CastingTimeOptionsReq" to
                     GREToClientMessage.newBuilder().setCastingTimeOptionsReq(CastingTimeOptionsReq.getDefaultInstance()),
+                "SearchReq" to GREToClientMessage.newBuilder().setSearchReq(SearchReq.getDefaultInstance()),
             )) {
                 val contract =
                     ProtocolContract.parse(

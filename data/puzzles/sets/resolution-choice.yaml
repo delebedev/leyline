@@ -57,6 +57,41 @@ scenarios:
             - zone_contains: { side: ours, zone: library, card: "Ral, Caller of Storms" }
             - zone_contains: { side: opponent, zone: hand, card: Grizzly Bears }
             - stack_empty: true
+  - id: swampcycling-search-prompt
+    puzzle: search-prompt-swampcycling
+    headless: { full_control: true }
+    run: swampcycle Troll of Khazad-dûm and take the Swamp
+    expect: the search finds the Swamp and puts it into hand
+    steps:
+      - activate: { card: Troll of Khazad-dûm, zone: hand }
+      - pass_until:
+          prompt: { type: SearchReq }
+      - search_cards: { side: ours, cards: [Swamp] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: Swamp }
+            - zone_contains: { side: ours, zone: graveyard, card: Troll of Khazad-dûm }
+            - stack_empty: true
+  - id: sylvan-ranger-search-prompt
+    puzzle: search-prompt-sylvan-ranger
+    headless: { full_control: true }
+    run: cast Sylvan Ranger and take the Forest with its entry search
+    expect: the search finds the Forest and puts it into hand
+    steps:
+      - cast: Sylvan Ranger
+      - pass_until:
+          prompt: { type: OptionalActionMessage }
+      - optional_action: { accept: true }
+      - pass_until:
+          prompt: { type: SearchReq }
+      - search_cards: { side: ours, cards: [Forest] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: Forest }
+            - zone_contains: { side: ours, zone: battlefield, card: Sylvan Ranger }
+            - stack_empty: true
   - id: atraxa-enter-card-per-type
     puzzle: atraxa-enter-reveal-types
     headless: { full_control: true }

@@ -66,25 +66,24 @@ object PromptIds {
 
     /** "Search for a creature card." */
     const val SEARCH_CREATURE = 1305
+
+    /** "Search for an Island card." */
+    const val SEARCH_ISLAND = 11626
+
+    /** "Search for a Swamp card." */
+    const val SEARCH_SWAMP = 3926
+
+    /** "Search for a Mountain card." */
+    const val SEARCH_MOUNTAIN = 5595
+
+    /** "Search for a basic Plains card." */
+    const val SEARCH_BASIC_PLAINS = 5388
+
     const val SEARCH_FROM_GROUPS = 3713
     const val SELECT_REPLACEMENT = 74
 
     /** Static SelectN color choice — "Choose a color." */
     const val CHOOSE_COLOR = 118
-
-    /**
-     * Typecycling-shape library search — "Search your library for an X card,
-     * reveal it, put it into your hand, then shuffle."
-     *
-     * Typecycling and basiccycling cards (cycling/swampcycling/islandcycling/
-     * forestcycling/mountaincycling/plainscycling/basiccycling/wizardcycling/
-     * slivercycling) all map to this promptId. The picker UI keys on it to
-     * render the highlight-all-valid layout (every Type-matching library card
-     * gets the blue glow + click-to-select-and-submit affordance).
-     *
-     * Other searches use [leyline.bridge.interaction.SearchShape.promptId].
-     */
-    const val SEARCH_TYPECYCLING = 11626
 
     /** Mandatory additional cost (discard). Client expects PayCostsReq promptId=1024. */
     const val DISCARD_COST = 1024

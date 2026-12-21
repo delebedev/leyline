@@ -40,7 +40,6 @@ import leyline.bridge.interaction.ChooseSingleEntityContext
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ChooseSingleEntityRoutePolicy
 import leyline.bridge.interaction.GroupedSearchClassifier
-import leyline.bridge.interaction.SearchShape
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.interaction.UnclassifiedEntityChoicePolicy
@@ -393,7 +392,6 @@ class TargetingCoordinator(
             hostCardId = (ability?.hostCard?.id ?: currentSourceEntityId())?.let(::ForgeCardId),
             forgeAbilityId = exactStackAbilityId ?: ability?.id ?: 0,
             abilityOnStack = exactStackAbilityId != null,
-            typeCycling = SearchShape.isTypeCycling(ability),
             changeType = ability?.getParam("ChangeType"),
         )
     }

@@ -35,12 +35,7 @@ internal class SearchWindowMaterializer(
                 ?.takeIf { it.abilityOnStack && it.forgeAbilityId != 0 }
                 ?.let { context.requiredInstanceId(StackAbilityKey.FromAbility(it.forgeAbilityId), "Search card") }
                 ?: hostId
-        val promptId =
-            if (window.source?.let { it.abilityOnStack && it.typeCycling } == true) {
-                PromptIds.SEARCH_TYPECYCLING
-            } else {
-                SearchShape.promptId(window.source?.changeType)
-            }
+        val promptId = SearchShape.promptId(window.source?.changeType)
         val request =
             if (window.groups.isNotEmpty()) {
                 context.message(GREMessageType.SearchFromGroupsReq_695e) {

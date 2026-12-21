@@ -384,11 +384,8 @@ SearchFromGroupsReq.disjoint-groups
 SearchFromGroupsReq.no-cancel
 SearchFromGroupsReq.resp-across-groups
 SearchFromGroupsReq.resp-find-nothing
-SearchReq.general-prompts
 SearchReq.no-cancel
-SearchReq.prompt-by-sought
 SearchReq.source-card
-SearchReq.typecycling-prompt
 SelectNReq.cleanup-discard
 SelectNReq.follows-state
 SelectNReq.mana-color

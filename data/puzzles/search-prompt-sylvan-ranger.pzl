@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: a tutor to hand for a basic land card is titled as a basic land search, not as typecycling.
+# Forcing: Sylvan Ranger is the only hand card and two Forests pay for it; the library holds one basic land.
+# AI behavior: Opponent has no hand or mana; the scripted player casts the Ranger and takes the Forest.
+# Failure modes:
+#   WIN = not a goal here: the scenario reads the board after the search resolves, so the game keeps running.
+#   LOSE = Sylvan Ranger could not be cast or its trigger did not resolve within the turn budget.
+#   TIMEOUT = no SearchReq appeared for the basic land.
+# Card roles:
+#   Sylvan Ranger - enters and may search for a basic land card, put into hand.
+#   Forest (library) - the only card the search can find.
+#   Grizzly Bears (library) - a card the search cannot find.
+#   Forests (battlefield) - pay {1}{G}.
+# Protocol path: Cast -> entry trigger -> optional search (yes) -> SearchReq -> resolution.
+
+[metadata]
+Name:Sylvan Ranger Search Prompt
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Cast Sylvan Ranger and find the Forest.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Forest;Forest
+humanhand=Sylvan Ranger
+humanlibrary=Grizzly Bears;Forest
+ailibrary=Island;Island;Island
