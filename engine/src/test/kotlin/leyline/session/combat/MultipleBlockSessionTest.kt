@@ -3,6 +3,7 @@ package leyline.session.combat
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import leyline.testkit.ScriptedAction
@@ -98,11 +99,21 @@ class MultipleBlockSessionTest :
             // The attacker without Lure first: Forge accepts it only once the wall blocks the Lure attacker.
             toggleBlockers(mapOf(wall to ai.battlefield.iid("Runeclaw Bear")))
             toggleBlockers(mapOf(wall to ai.battlefield.iid("Grizzly Bears")))
-            val requests = allMessages.count { it.hasDeclareBlockersReq() }
+            val requests = allMessages.size
             submitBlockers()
-            // Accepted: no fresh request, and neither bear deals damage.
+            // The 0-power wall leaves nothing to stop on, so the game runs past combat: read the
+            // declared blocks from the state sent after the submit, then the life after damage.
+            val blocks =
+                allMessages
+                    .drop(requests)
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .filter { it.instanceId == wall && it.hasBlockInfo() }
+                    .map { it.blockInfo.attackerIdsList.toSet() }
+            passUntil(maxPasses = 40) { bridge.getGame()!!.isGameOver || bridge.getGame()!!.phaseHandler.turn > 1 }.shouldBeTrue()
             assertSoftly {
-                allMessages.count { it.hasDeclareBlockersReq() } shouldBe requests
+                allMessages.drop(requests).none { it.hasDeclareBlockersReq() }.shouldBeTrue()
+                blocks shouldContain setOf(ai.battlefield.iid("Grizzly Bears"), ai.battlefield.iid("Runeclaw Bear"))
                 human.life shouldBe 20
             }
         }
