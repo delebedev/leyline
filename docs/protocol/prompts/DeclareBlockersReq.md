@@ -32,9 +32,9 @@ blocker-to-attacker map as the accumulated state.
 | Blocker row field | Role |
 |---|---|
 | `blockerInstanceId` | The creature. |
-| `attackerInstanceIds` | The legal attackers it does not block yet, while it may block more: every legal attacker on an unassigned row, none once it blocks `maxAttackers` attackers. |
-| `selectedAttackerInstanceIds` | On an assigned row: the attackers it blocks. |
-| `maxAttackers` | How many attackers it may block: `1` for ordinary creatures, one more for each additional creature it can block, and the number of attackers it can legally block when it can block any number of creatures. |
+| `attackerInstanceIds` | On an unassigned row: the attackers it can legally block. |
+| `selectedAttackerInstanceIds` | On an assigned row: the attackers it blocks. A `maxAttackers=1` row that is assigned carries no `attackerInstanceIds`. |
+| `maxAttackers` | How many attackers it may block; `1` for ordinary creatures. |
 | `mustBlock` | Present when the creature is required to block (CR 509.1c). |
 
 ## Block requirements
@@ -67,11 +67,6 @@ instance IDs.
 | `gameStateId`, `respId` | The current request's `gameStateId` and `msgId`. |
 | `declareBlockersResp.selectedBlockers` | Rows to change. A row with `selectedAttackerInstanceIds` assigns that blocker; a row without it, or with an empty list, removes its assignment. The client may copy other fields from the request row. |
 
-A row's `selectedAttackerInstanceIds` names the blocker's whole selection.
-For a blocker that may block several attackers, a row naming a single
-attacker it does not block yet adds that attacker while it blocks fewer than
-`maxAttackers`; a blocker with `maxAttackers=1` is reassigned instead.
-
 The response is a delta. It can carry one row or several, and blockers it does
 not mention keep their current assignment.
 
@@ -103,12 +98,10 @@ block, so a blocking requirement does not always rule it out.
 - <a id="DeclareBlockersReq.row-shape"></a>**DeclareBlockersReq.row-shape.**
   An unassigned blocker row `MUST` carry `attackerInstanceIds` and no
   `selectedAttackerInstanceIds`. An assigned row `MUST` carry
-  `selectedAttackerInstanceIds`; it `MUST` carry no `attackerInstanceIds`
-  once it blocks `maxAttackers` attackers, and until then it lists the legal
-  attackers it does not block yet.
+  `selectedAttackerInstanceIds`. An assigned row with `maxAttackers=1`
+  `MUST` carry no `attackerInstanceIds`.
 - <a id="DeclareBlockersReq.max-attackers"></a>**DeclareBlockersReq.max-attackers.**
-  Every blocker row `MUST` carry `maxAttackers`, and the server `MUST NOT`
-  accept a declaration in which a blocker blocks more attackers than that.
+  Every blocker row `MUST` carry `maxAttackers`.
 - <a id="DeclareBlockersReq.empty-mana-cost"></a>**DeclareBlockersReq.empty-mana-cost.**
   *(provisional)* With no blocking cost, `manaCost` `MUST` hold exactly one
   empty entry.
@@ -148,9 +141,9 @@ block, so a blocking requirement does not always rule it out.
   an attacker has some but too few blockers, or also when it has none?
 - Which other `BlockWarningType` values exist, and does a warning stop
   `SubmitBlockersReq` from being accepted?
-- When a creature that can block several attackers adds a second one, does
-  the response row name only the new attacker or the whole selection? The
-  server accepts both.
+- How is a creature that can block several attackers offered once it blocks
+  one, and what does `maxAttackers` above `1` look like in a response: does
+  the row name only the new attacker or the whole selection?
 - Does a creature that must block any attacker if able, or an attacker that
   every able creature must block, show as `mustBlock` rows, and which
   `BlockWarningType` does each raise?

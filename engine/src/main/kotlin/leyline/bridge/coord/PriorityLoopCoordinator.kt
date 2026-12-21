@@ -267,21 +267,22 @@ class PriorityLoopCoordinator(
                     else -> continue
                 }
             val applied = mutableListOf<Pair<Card, Card>>()
-            var validPairs = true
-            for ((blockerId, attackerId) in assignments.flatMap { (blocker, attackers) -> attackers.map { blocker to it } }) {
-                val blocker = findCard(game, blockerId)
-                val attacker = findCard(game, attackerId)
-                if (blocker == null ||
-                    attacker == null ||
-                    blocker.controller != defender ||
-                    !combat.isAttacking(attacker) ||
-                    !CombatUtil.canBlock(attacker, blocker, combat)
-                ) {
-                    validPairs = false
-                    break
+            var pending = assignments.flatMap { (blocker, attackers) -> attackers.map { findCard(game, blocker) to findCard(game, it) } }
+            var validPairs =
+                pending.all { (blocker, attacker) ->
+                    blocker != null && attacker != null && blocker.controller == defender && combat.isAttacking(attacker)
                 }
-                combat.addBlocker(attacker, blocker)
-                applied.add(attacker to blocker)
+            // Forge checks each block against the ones already made (a creature blocking a Lure
+            // attacker may then block others), so add the pairs it accepts until none is left,
+            // whatever order the player picked them in.
+            while (validPairs && pending.isNotEmpty()) {
+                val (now, later) = pending.partition { (blocker, attacker) -> CombatUtil.canBlock(attacker!!, blocker!!, combat) }
+                if (now.isEmpty()) validPairs = false
+                for ((blocker, attacker) in now) {
+                    combat.addBlocker(attacker!!, blocker!!)
+                    applied.add(attacker to blocker)
+                }
+                pending = later
             }
             if (validPairs && CombatUtil.validateBlocks(combat, defender) == null) return
 

@@ -1086,6 +1086,18 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: never answers `SubmitBlockersReq` with `IllegalRequest`; it
     hands the declaration to the engine.
   - Owner: `CombatHandler.onDeclareBlockers`
+- **`compat`** — [Open points](prompts/DeclareBlockersReq.md#open-points), a blocker with `maxAttackers` above `1`
+  - Contract: the row shape once such a blocker blocks, and the response
+    shape that adds an attacker, are not yet known.
+  - Leyline: sets `maxAttackers` from the engine (any number of creatures:
+    every attacker it can legally block; otherwise one plus its additional
+    blocks). An assigned row lists its attackers in
+    `selectedAttackerInstanceIds` and, while it may block more, the other
+    legal attackers in `attackerInstanceIds`. A response row names the
+    blocker's whole selection, except that a row naming one attacker the
+    blocker does not block yet adds it while there is room; a declaration
+    over `maxAttackers` is refused.
+  - Owner: `RequestBuilder.buildDeclareBlockersReq`, `RuntimeCombatWindow.nextBlockers`
 
 #### DistributionReq
 

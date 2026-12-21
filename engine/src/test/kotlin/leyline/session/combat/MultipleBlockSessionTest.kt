@@ -5,7 +5,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
-import leyline.bridge.types.ForgeCardId
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
 
@@ -13,31 +12,21 @@ import leyline.testkit.SessionTest
 @Suppress("MissingAssertSoftly")
 class MultipleBlockSessionTest :
     SessionTest({
-        fun board(blocker: String) =
-            """
+        fun board(
+            blocker: String,
+            attackers: String = "Grizzly Bears;Runeclaw Bear;Centaur Courser",
+        ) = """
             ActivePlayer=AI
             ActivePhase=Main1
             HumanLife=20
             AILife=20
             humanbattlefield=$blocker
             humanlibrary=Forest;Forest;Forest;Forest;Forest
-            aibattlefield=Grizzly Bears;Runeclaw Bear;Centaur Courser
+            aibattlefield=$attackers
             ailibrary=Island;Island;Island;Island;Island
             """.trimIndent()
 
         val attack = listOf(ScriptedAction.Attack(listOf("Grizzly Bears", "Runeclaw Bear", "Centaur Courser")), ScriptedAction.PassPriority)
-
-        fun leyline.tooling.headless.MatchFlowHarness.attacker(name: String): Int =
-            bridge
-                .getOrAllocInstanceId(
-                    ForgeCardId(
-                        bridge
-                            .getGame()!!
-                            .combat.attackers
-                            .first { it.name == name }
-                            .id,
-                    ),
-                ).value
 
         fun leyline.tooling.headless.MatchFlowHarness.row(blocker: Int) =
             allMessages
@@ -48,14 +37,14 @@ class MultipleBlockSessionTest :
         session("a creature that blocks any number of creatures blocks two attackers", puzzle = board("Wall of Glare"), aiScript = attack) {
             passUntil(maxPasses = 40) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
             val wall = humanBattlefieldCreatures().single().first
-            val bears = attacker("Grizzly Bears")
-            val runeclaw = attacker("Runeclaw Bear")
+            val bears = ai.battlefield.iid("Grizzly Bears")
+            val runeclaw = ai.battlefield.iid("Runeclaw Bear")
             row(wall).maxAttackers shouldBe 3
 
             toggleBlockers(mapOf(wall to bears))
             assertSoftly(row(wall)) {
                 selectedAttackerInstanceIdsList shouldBe listOf(bears)
-                attackerInstanceIdsList shouldContainExactlyInAnyOrder listOf(runeclaw, attacker("Centaur Courser"))
+                attackerInstanceIdsList shouldContainExactlyInAnyOrder listOf(runeclaw, ai.battlefield.iid("Centaur Courser"))
             }
             toggleBlockers(mapOf(wall to runeclaw))
             row(wall).selectedAttackerInstanceIdsList shouldContainExactlyInAnyOrder listOf(bears, runeclaw)
@@ -74,8 +63,8 @@ class MultipleBlockSessionTest :
         ) {
             passUntil(maxPasses = 40) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
             val guard = humanBattlefieldCreatures().single().first
-            val bears = attacker("Grizzly Bears")
-            val runeclaw = attacker("Runeclaw Bear")
+            val bears = ai.battlefield.iid("Grizzly Bears")
+            val runeclaw = ai.battlefield.iid("Runeclaw Bear")
             row(guard).maxAttackers shouldBe 2
 
             toggleBlockers(mapOf(guard to bears))
@@ -96,6 +85,25 @@ class MultipleBlockSessionTest :
             assertSoftly {
                 ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldBe listOf("Grizzly Bears")
                 human.life shouldBe 17
+            }
+        }
+
+        session(
+            "a blocker takes a Lure attacker and another one in either order",
+            puzzle = board("Wall of Glare", "Grizzly Bears|Id:301;Lure|Id:302|AttachedTo:301;Runeclaw Bear"),
+            aiScript = listOf(ScriptedAction.Attack(listOf("Grizzly Bears", "Runeclaw Bear")), ScriptedAction.PassPriority),
+        ) {
+            passUntil(maxPasses = 40) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val wall = humanBattlefieldCreatures().single().first
+            // The attacker without Lure first: Forge accepts it only once the wall blocks the Lure attacker.
+            toggleBlockers(mapOf(wall to ai.battlefield.iid("Runeclaw Bear")))
+            toggleBlockers(mapOf(wall to ai.battlefield.iid("Grizzly Bears")))
+            val requests = allMessages.count { it.hasDeclareBlockersReq() }
+            submitBlockers()
+            // Accepted: no fresh request, and neither bear deals damage.
+            assertSoftly {
+                allMessages.count { it.hasDeclareBlockersReq() } shouldBe requests
+                human.life shouldBe 20
             }
         }
     })
