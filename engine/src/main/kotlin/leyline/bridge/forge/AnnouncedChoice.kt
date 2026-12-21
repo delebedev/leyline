@@ -78,11 +78,20 @@ fun InteractivePromptBridge.recordChosenNumber(
     seating: Seating,
 ) {
     // A secretly chosen number, and an opponent's guess at it, stay hidden. `ChooseAnyNumber` is an
-    // open amount (mana to pay; Volcano Hellion's damage), which gets no row.
-    if (sa.api != ApiType.ChooseNumber || sa.hasParam("Secretly") || sa.hasParam("ChooseAnyNumber")) return
+    // open amount (mana to pay; Volcano Hellion's damage), and a number a later `UnlessCost` pays
+    // (energy, life or mana to pay) is an amount to pay: neither gets a row.
+    if (sa.api != ApiType.ChooseNumber || sa.hasParam("Secretly") || sa.hasParam("ChooseAnyNumber") || sa.paysChosenNumber()) return
     val source = sa.hostCard?.id?.takeIf { it > 0 } ?: return
     journal.record(PromptSideEffect.ChoiceResult(ForgeCardId(source), seating.seatOf(chooser), value, numberDomain = true))
 }
+
+/** True when an `UnlessCost` in this ability's sub-ability chain pays the number chosen here (`Count$ChosenNumber`). */
+private fun SpellAbility.paysChosenNumber(): Boolean =
+    generateSequence(this) { it.subAbility }.any { sub ->
+        sub.getParam("UnlessCost")?.let { cost ->
+            Regex("[A-Za-z]\\w*").findAll(cost).any { sub.getSVar(it.value) == "Count\$ChosenNumber" }
+        } ?: false
+    }
 
 /** The colors `ChooseColorEffect` offers for [sa]: its `Choices` or `ColorsFrom` colors, less any excluded ones. */
 private fun offeredColors(sa: SpellAbility): ColorSet {

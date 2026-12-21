@@ -1505,9 +1505,11 @@ colour (135) is published as a static-list `ChoiceResult` row
 anything but a colour, publish nothing. Forge announces only a few chosen
 numbers, so a number chosen for a `ChooseNumber` effect is published as a
 `number` row by the chooser's own controller, human or AI
-(`recordChosenNumber`). A secretly chosen number, a guess at it, and any
-`ChooseAnyNumber` amount publish nothing: an amount of mana to pay, and
-Volcano Hellion's amount of damage, which is treated like one (unconfirmed). A number chosen at random is
+(`recordChosenNumber`). A secretly chosen number, a guess at it, and an
+amount to pay publish nothing: a number a later unless-cost of the same
+effect pays (energy, life or mana; 28 scripts, such as Harnessed Lightning),
+and any `ChooseAnyNumber` amount, including Volcano Hellion's amount of
+damage, which is treated like one (unconfirmed). A number chosen at random is
 published from its announcement as a row with no domain
 (`recordAnnouncedChoice`). Chosen players (122), generic
 modes (154) and dungeon rooms correctly publish no row: the player gets none
@@ -1619,8 +1621,9 @@ Accepted, not decisions Leyline makes for the player:
     colour or protection colour that another player or a random result chose,
     and for a number chosen for a `ChooseNumber` effect, by a player or at
     random, except a secretly chosen number and a guess at it (The
-    Toymaker's Trap) and any `ChooseAnyNumber` amount (Errant Minion's mana,
-    and Volcano Hellion's damage, unconfirmed), which publish nothing. Chosen
+    Toymaker's Trap), an amount of energy, life or mana to pay (Harnessed
+    Lightning, Errant Minion) and any other `ChooseAnyNumber` amount (Volcano
+    Hellion's damage, unconfirmed), which publish nothing. Chosen
     players, modes or actions picked as an effect resolves (only an object
     picked gets a row), dungeon rooms, and X costs correctly get no row.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
