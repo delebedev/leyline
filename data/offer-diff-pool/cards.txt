@@ -434,5 +434,7 @@ Spectral Procession
 Chthonian Nightmare
 Tear Asunder
 Nesting Grounds
+# Equipment whose enters trigger manifests dread and then attaches it: the trigger finishes in a later GSM,
+# and the play-probe gate keeps AttachmentCreated ahead of its LayeredEffectCreated rows checked (#1178).
 Dissection Tools
 Killer's Mask
