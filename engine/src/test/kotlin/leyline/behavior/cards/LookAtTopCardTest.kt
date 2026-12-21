@@ -3,6 +3,8 @@ package leyline.behavior.cards
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.ZoneIds
@@ -49,6 +51,19 @@ class LookAtTopCardTest :
                     obj.visibility shouldBe Visibility.Private
                     obj.viewersList shouldBe listOf(1)
                 }
+            }
+            // The look Forge recorded, not the snapshot, is what the own-library check accepts it by.
+            val shownIn =
+                allMessages.take(promptAt).last { message ->
+                    message.gameStateMessage.gameObjectsList.any {
+                        it.instanceId ==
+                            topIid
+                    }
+                }
+            val hidden = checkNotNull(validatingSink?.ownLibraryKnowledge?.hiddenFor(shownIn))
+            assertSoftly {
+                hidden shouldNotContain topIid
+                hidden.shouldNotBeEmpty()
             }
             return topIid
         }

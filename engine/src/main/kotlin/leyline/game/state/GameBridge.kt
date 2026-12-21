@@ -500,8 +500,9 @@ class GameBridge(
         )
 
     /** Test observer: each reveal record as a frame drains it. Null in a real match. */
+    @VisibleForTesting
     @Volatile
-    var revealObserver: ((InteractivePromptBridge.RevealRecord) -> Unit)? = null
+    internal var revealObserver: ((InteractivePromptBridge.RevealRecord) -> Unit)? = null
 
     /** Drain reveal queue(s) for a specific viewer; seat 0 drains all seats. */
     fun drainReveals(viewingSeatId: Int): List<InteractivePromptBridge.RevealRecord> =

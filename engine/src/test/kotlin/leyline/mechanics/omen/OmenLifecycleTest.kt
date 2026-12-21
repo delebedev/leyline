@@ -171,6 +171,13 @@ class OmenLifecycleTest :
                 annotations.indexOf(shuffle) shouldBeLessThan annotations.indexOf(resolutionComplete)
                 libraryZone.objectInstanceIdsList.count { it == libraryParent.instanceId } shouldBe 1
             }
+
+            // #1508: the own-library check this session waives sees the Omen card as hidden where it is shown.
+            val shownIn =
+                lifecycleMessages.first { message ->
+                    message.gameStateMessage.gameObjectsList.any { it.instanceId == libraryParent.instanceId }
+                }
+            checkNotNull(validatingSink?.ownLibraryKnowledge?.hiddenFor(shownIn)) shouldContain libraryParent.instanceId
         }
 
         session(

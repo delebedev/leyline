@@ -186,6 +186,7 @@ class ViewerIdentityCheckTest :
                     listOf("seat 1 received grpId ${card.grpId} for hidden library object ${card.instanceId}")
                 ownLibraryViolations(listOf(shown, groupReq(card.instanceId))).shouldBeEmpty()
                 ownLibraryViolations(listOf(shown, searchReq(999, zoneId = ZoneIds.P1_LIBRARY))).shouldBeEmpty()
+                ownLibraryViolations(listOf(shown, searchReq(999, zoneId = ZoneIds.P2_LIBRARY))).size shouldBe 1
                 ownLibraryViolations(listOf(shown), hidden = null).shouldBeEmpty()
                 violations(listOf(shown)).shouldBeEmpty()
             }

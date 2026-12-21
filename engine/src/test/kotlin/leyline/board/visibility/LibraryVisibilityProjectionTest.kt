@@ -20,8 +20,8 @@ import leyline.game.state.MechanicSourceFacts
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import leyline.testkit.StateMapperShell
-import leyline.testkit.hiddenLibraryIdsFor
 import leyline.testkit.libraryDisclosureViolations
+import leyline.tooling.headless.hiddenLibraryIdsFor
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.Visibility

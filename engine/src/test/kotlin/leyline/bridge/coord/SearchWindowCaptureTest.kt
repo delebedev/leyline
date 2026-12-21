@@ -20,8 +20,8 @@ import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.ProjectionViewerRole
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
-import leyline.testkit.hiddenLibraryIdsFor
 import leyline.testkit.libraryDisclosureViolations
+import leyline.tooling.headless.hiddenLibraryIdsFor
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
