@@ -170,14 +170,15 @@ sealed interface DeclarationAnswer {
 
     @ConsistentCopyVisibility
     data class Blockers internal constructor(
-        val blockAssignments: Map<Int, Int>,
+        /** Per touched blocker, the attackers its response row names; empty removes its blocks. */
+        val blockAssignments: Map<Int, List<Int>>,
         val touchedBlockerInstanceIds: List<Int>,
     ) : DeclarationAnswer {
         companion object {
             fun of(
-                blockAssignments: Map<Int, Int>,
+                blockAssignments: Map<Int, List<Int>>,
                 touchedBlockerInstanceIds: List<Int> = blockAssignments.keys.toList(),
-            ): Blockers = Blockers(blockAssignments.toMap(), touchedBlockerInstanceIds.toList())
+            ): Blockers = Blockers(blockAssignments.mapValues { it.value.toList() }, touchedBlockerInstanceIds.toList())
         }
     }
 }

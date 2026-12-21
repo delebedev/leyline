@@ -24,7 +24,7 @@ class RequestBuilderTest :
                 listOf("Walking Corpse", "Grizzly Bears", "Runeclaw Bear")
                     .map { board.bridge.instanceId(board.human.battlefield.card(it)) }
             for (count in 0..3) {
-                val assignments = blockers.take(count).associateWith { attackerId }
+                val assignments = blockers.take(count).associateWith { listOf(attackerId) }
                 val request = RequestBuilder.buildDeclareBlockersReq(board.game, board.human, board.bridge, assignments)
                 assertSoftly {
                     request.hasRestrictions shouldBe true
@@ -47,7 +47,15 @@ class RequestBuilderTest :
                 }
             val blockerId = board.bridge.instanceId(board.human.battlefield.card("Walking Corpse"))
             val attackerId = board.bridge.instanceId(board.ai.battlefield.card("Centaur Courser"))
-            val request = RequestBuilder.buildDeclareBlockersReq(board.game, board.human, board.bridge, mapOf(blockerId to attackerId))
+            val request =
+                RequestBuilder.buildDeclareBlockersReq(
+                    board.game,
+                    board.human,
+                    board.bridge,
+                    mapOf(
+                        blockerId to listOf(attackerId),
+                    ),
+                )
             request.blockWarningsCount shouldBe 0
         }
     })

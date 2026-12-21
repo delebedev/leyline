@@ -115,7 +115,8 @@ sealed class PlayerAction {
     ) : PlayerAction()
 
     data class DeclareBlockers(
-        val blockAssignments: Map<ForgeCardId, ForgeCardId>,
+        /** Each blocker and the attackers it blocks. */
+        val blockAssignments: Map<ForgeCardId, List<ForgeCardId>>,
     ) : PlayerAction()
 
     /** Auto-pass all remaining priority in this turn (matches desktop "End Turn" button). */

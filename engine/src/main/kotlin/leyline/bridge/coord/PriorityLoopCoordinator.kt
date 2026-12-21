@@ -268,7 +268,7 @@ class PriorityLoopCoordinator(
                 }
             val applied = mutableListOf<Pair<Card, Card>>()
             var validPairs = true
-            for ((blockerId, attackerId) in assignments) {
+            for ((blockerId, attackerId) in assignments.flatMap { (blocker, attackers) -> attackers.map { blocker to it } }) {
                 val blocker = findCard(game, blockerId)
                 val attacker = findCard(game, attackerId)
                 if (blocker == null ||

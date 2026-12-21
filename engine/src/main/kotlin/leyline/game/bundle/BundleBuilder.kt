@@ -1401,7 +1401,7 @@ class BundleBuilder(
     internal fun prepareEchoBlockers(
         game: Game,
         counter: LogicalSequencePlanner,
-        blockAssignments: Map<Int, Int>,
+        blockAssignments: Map<Int, List<Int>>,
         allLegalBlockerIds: Collection<Int>,
         presentationActions: ActionsAvailableReq,
         combatant: ForgePlayerId? = null,
@@ -1416,7 +1416,7 @@ class BundleBuilder(
             defender,
             provisionalBlockAssignments = blockAssignments,
         ) {
-            // Re-prompt with assigned blockers' attackerInstanceIds cleared
+            // Re-prompt with each blocker's assignments; a full blocker offers no more attackers
             val req =
                 RequestBuilder.buildDeclareBlockersReq(
                     game,
@@ -1434,14 +1434,14 @@ class BundleBuilder(
 
     /** Apply the selected but not yet declared block or attack to a provisional combat row. */
     private fun GameObjectInfo.withProvisionalCombatState(
-        blockedAttackerId: Int?,
+        blockedAttackerIds: List<Int>?,
         attackRecipient: DamageRecipient?,
     ): GameObjectInfo =
         when {
-            blockedAttackerId != null ->
+            !blockedAttackerIds.isNullOrEmpty() ->
                 toBuilder()
                     .setBlockState(BlockState.Declared_aa2d)
-                    .setBlockInfo(BlockInfo.newBuilder().addAttackerIds(blockedAttackerId))
+                    .setBlockInfo(BlockInfo.newBuilder().addAllAttackerIds(blockedAttackerIds))
                     .build()
             attackRecipient != null -> {
                 val target =
@@ -1465,7 +1465,7 @@ class BundleBuilder(
         requestType: GREMessageType,
         presentationActions: ActionsAvailableReq,
         combatant: Player,
-        provisionalBlockAssignments: Map<Int, Int> = emptyMap(),
+        provisionalBlockAssignments: Map<Int, List<Int>> = emptyMap(),
         provisionalAttackTargets: Map<Int, DamageRecipient> = emptyMap(),
         buildRequestConfig: () -> (GREToClientMessage.Builder) -> Unit,
     ): ActionWindowPrepared {

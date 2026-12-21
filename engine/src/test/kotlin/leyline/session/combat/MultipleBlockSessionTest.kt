@@ -1,0 +1,101 @@
+package leyline.session.combat
+
+import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import leyline.bridge.types.ForgeCardId
+import leyline.testkit.ScriptedAction
+import leyline.testkit.SessionTest
+
+// Steps of one declaration: each check gates the next step.
+@Suppress("MissingAssertSoftly")
+class MultipleBlockSessionTest :
+    SessionTest({
+        fun board(blocker: String) =
+            """
+            ActivePlayer=AI
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanbattlefield=$blocker
+            humanlibrary=Forest;Forest;Forest;Forest;Forest
+            aibattlefield=Grizzly Bears;Runeclaw Bear;Centaur Courser
+            ailibrary=Island;Island;Island;Island;Island
+            """.trimIndent()
+
+        val attack = listOf(ScriptedAction.Attack(listOf("Grizzly Bears", "Runeclaw Bear", "Centaur Courser")), ScriptedAction.PassPriority)
+
+        fun leyline.tooling.headless.MatchFlowHarness.attacker(name: String): Int =
+            bridge
+                .getOrAllocInstanceId(
+                    ForgeCardId(
+                        bridge
+                            .getGame()!!
+                            .combat.attackers
+                            .first { it.name == name }
+                            .id,
+                    ),
+                ).value
+
+        fun leyline.tooling.headless.MatchFlowHarness.row(blocker: Int) =
+            allMessages
+                .last { it.hasDeclareBlockersReq() }
+                .declareBlockersReq.blockersList
+                .single { it.blockerInstanceId == blocker }
+
+        session("a creature that blocks any number of creatures blocks two attackers", puzzle = board("Wall of Glare"), aiScript = attack) {
+            passUntil(maxPasses = 40) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val wall = humanBattlefieldCreatures().single().first
+            val bears = attacker("Grizzly Bears")
+            val runeclaw = attacker("Runeclaw Bear")
+            row(wall).maxAttackers shouldBe 3
+
+            toggleBlockers(mapOf(wall to bears))
+            assertSoftly(row(wall)) {
+                selectedAttackerInstanceIdsList shouldBe listOf(bears)
+                attackerInstanceIdsList shouldContainExactlyInAnyOrder listOf(runeclaw, attacker("Centaur Courser"))
+            }
+            toggleBlockers(mapOf(wall to runeclaw))
+            row(wall).selectedAttackerInstanceIdsList shouldContainExactlyInAnyOrder listOf(bears, runeclaw)
+
+            submitBlockers()
+            // Both bears are blocked: only the unblocked Centaur Courser deals damage. The 0-power
+            // wall has no damage to divide, so no damage prompt holds the game.
+            passUntil(maxPasses = 40) { human.life < 20 }.shouldBeTrue()
+            human.life shouldBe 17
+        }
+
+        session(
+            "a creature that blocks an additional creature blocks two attackers, not three",
+            puzzle = board("Night Market Guard"),
+            aiScript = attack,
+        ) {
+            passUntil(maxPasses = 40) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val guard = humanBattlefieldCreatures().single().first
+            val bears = attacker("Grizzly Bears")
+            val runeclaw = attacker("Runeclaw Bear")
+            row(guard).maxAttackers shouldBe 2
+
+            toggleBlockers(mapOf(guard to bears))
+            toggleBlockers(mapOf(guard to runeclaw))
+            assertSoftly(row(guard)) {
+                selectedAttackerInstanceIdsList shouldContainExactlyInAnyOrder listOf(bears, runeclaw)
+                attackerInstanceIdsCount shouldBe 0
+            }
+            submitBlockers()
+            val blocked = bridge.getGame()!!.combat.getAttackersBlockedBy(human.battlefield.card("Night Market Guard"))
+            blocked.map { it.name } shouldContainExactlyInAnyOrder listOf("Grizzly Bears", "Runeclaw Bear")
+
+            // The blocker divides its 3 damage between the two attackers it blocks.
+            passUntil(maxPasses = 40) { pendingPrompt()?.hasAssignDamageReq() == true }.shouldBeTrue()
+            pendingPrompt()!!.assignDamageReq.damageAssignersList.map { it.instanceId } shouldBe listOf(guard)
+            assignDamage(listOf(guard to listOf(bears to 2, runeclaw to 1)))
+            passUntil(maxPasses = 40) { human.life < 20 }.shouldBeTrue()
+            assertSoftly {
+                ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldBe listOf("Grizzly Bears")
+                human.life shouldBe 17
+            }
+        }
+    })

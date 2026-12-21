@@ -223,16 +223,15 @@ open class CombatHandler(
 
         if (!isSubmit) {
             // DeclareBlockersResp is diff-style: each entry carries only the
-            // toggled blocker. Non-empty selectedAttackerInstanceIds → assign;
-            // empty → deselect. Server must accumulate across responses.
+            // toggled blocker and the attackers its row names; empty → deselect.
+            // The combat window merges rows into the accumulated declaration.
             val resp = greMsg.declareBlockersResp
             val pending = bridge.seat(counters.seatId).action.getPending() ?: return false
             val touched = resp.selectedBlockersList.map { it.blockerInstanceId }
             val assignments =
                 resp.selectedBlockersList
-                    .mapNotNull { blocker ->
-                        blocker.selectedAttackerInstanceIdsList.firstOrNull()?.let { blocker.blockerInstanceId to it }
-                    }.toMap()
+                    .filter { it.selectedAttackerInstanceIdsCount > 0 }
+                    .associate { it.blockerInstanceId to it.selectedAttackerInstanceIdsList }
             if (!bridge.cutCoordinator.updateDeclaration(
                     pending.actionId,
                     greMsg.gameStateId,
