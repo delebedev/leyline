@@ -12,7 +12,7 @@ import leyline.game.mapping.ZoneIds
 /**
  * Splits a cut in which a card enters a library and that library is then shuffled into two frames:
  * the arrival with the rest of the cut, then the shuffle, which deletes the arrival's instance ID.
- * The arrival frame lists the arrivals on top of the library's prior order, since its snapshot
+ * The arrival frame lists each arrival where it entered the library's prior order, since its snapshot
  * already holds the shuffled order.
  * protocol: Shuffle.separate-gsm
  *
@@ -48,7 +48,7 @@ internal object LibraryArrivalShufflePlanner {
         val libraryArrivals =
             moves
                 .filter { it.to == Zone.Library && it.toSeat in markedSeats }
-                .groupBy({ ZoneIds.libraryOf(checkNotNull(it.toSeat).value) }, { it.cardId })
+                .groupBy { ZoneIds.libraryOf(checkNotNull(it.toSeat).value) }
         return listOf(
             spec.copy(events = FrameEventLog(rest.map { it.value }, moves), echo = false, libraryArrivals = libraryArrivals),
             BundleBuilder.PlaybackFrameSpec(FrameEventLog(shuffleEvents)),

@@ -32,6 +32,7 @@ import leyline.game.codes.DetailKeys
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.event.ZoneMove
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.CapturedStateFrame
 import leyline.game.mapping.ObjectMapper
@@ -217,11 +218,10 @@ class BundleBuilder(
         /** False when the next frame follows this one directly, with no empty diff between them. */
         val echo: Boolean = true,
         /**
-         * Cards that entered each library zone this frame, in arrival order, before a shuffle the next
-         * frame carries. The frame lists them on top of the library's prior order, not where the shuffle
-         * put them.
+         * Moves into each library zone this frame, in order, before a shuffle the next frame carries. The
+         * frame lists each where it entered the library's prior order, not where the shuffle put it.
          */
-        val libraryArrivals: Map<Int, List<ForgeCardId>> = emptyMap(),
+        val libraryArrivals: Map<Int, List<ZoneMove>> = emptyMap(),
     )
 
     internal fun prepareFullState(
@@ -744,7 +744,7 @@ class BundleBuilder(
                         effectFactsOverride = if (index == 0) shellEffectFacts else laterEffectFacts,
                     )
                 captureProjection = input.priorProjection
-                val frame = input.frame.withLibraryArrivalsOnTop(spec.libraryArrivals, initialProjection)
+                val frame = input.frame.withLibraryArrivalsInPlace(spec.libraryArrivals, initialProjection)
                 if (actions == null) {
                     val (mappedActions, actionProjection) =
                         bridge.editProjection(captureProjection) {
@@ -785,9 +785,9 @@ class BundleBuilder(
         )
     }
 
-    /** The prior library order under the arrivals, last arrival on top: the shuffle that reorders it comes next. */
-    private fun CapturedStateFrame.withLibraryArrivalsOnTop(
-        arrivals: Map<Int, List<ForgeCardId>>,
+    /** The prior library order with each arrival put back where it entered: the shuffle that reorders it comes next. */
+    private fun CapturedStateFrame.withLibraryArrivalsInPlace(
+        arrivals: Map<Int, List<ZoneMove>>,
         prior: ProjectionState,
     ): CapturedStateFrame {
         if (arrivals.isEmpty()) return this
@@ -798,10 +798,13 @@ class BundleBuilder(
                 .orEmpty()
         val zones =
             snapshot.zones.mapValues { (zoneId, zone) ->
-                val arrived = arrivals[zoneId] ?: return@mapValues zone
+                val moves = arrivals[zoneId] ?: return@mapValues zone
+                val arrived = moves.mapTo(mutableSetOf()) { it.cardId }
                 val present = zone.contents.toSet()
-                val rest = priorZones[zoneId]?.contents.orEmpty().filter { it in present && it !in arrived }
-                zone.copy(contents = arrived.asReversed() + rest + (zone.contents - arrived.toSet() - rest.toSet()))
+                val order = priorZones[zoneId]?.contents.orEmpty().filterTo(mutableListOf()) { it in present && it !in arrived }
+                order += zone.contents.filter { it !in arrived && it !in order }
+                moves.forEach { move -> order.add((move.libraryIndex ?: 0).coerceIn(0, order.size), move.cardId) }
+                zone.copy(contents = order)
             }
         return copy(snapshot = snapshot.copy(zones = zones))
     }

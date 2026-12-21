@@ -2095,8 +2095,8 @@ Accepted, not decisions Leyline makes for the player:
   - Contract: a card's arrival in a library and the `Shuffle` that retires its
     arrival ID are consecutive GSMs.
   - Leyline: splits a resolution whose last zone move is the arrival into the
-    arrival GSM, which lists the arrivals on top of the library's prior
-    order, and the `Shuffle` GSM, which deletes the arrival IDs. It still
+    arrival GSM, which lists each arrival where it entered the library's
+    prior order, and the `Shuffle` GSM, which deletes the arrival IDs. It still
     sends both in one GSM when a card moves after the shuffle in the same
     resolution. That covers most instants and sorceries, which go to the
     graveyard after their effect (Mnemonic Nexus), and Chaos Warp revealing

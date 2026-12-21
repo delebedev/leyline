@@ -5,7 +5,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
-import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.ZoneIds
@@ -58,8 +57,8 @@ class LibraryArrivalShuffleTest :
             assertSoftly {
                 arrivals.size shouldBe 2
                 arrivalState.annotationsList.none { AnnotationType.Shuffle in it.typeList }.shouldBeTrue()
-                arrivalLibrary.take(arrivalIds.size) shouldContainExactlyInAnyOrder arrivalIds
-                arrivalLibrary.drop(arrivalIds.size) shouldBe priorLibrary
+                arrivalLibrary shouldContainAll arrivalIds
+                arrivalLibrary.filterNot { it in arrivalIds } shouldBe priorLibrary
                 shuffleState.prevGameStateId shouldBe arrivalState.gameStateId
                 shuffleState.annotationsList.none { AnnotationType.ZoneTransfer_af5a in it.typeList }.shouldBeTrue()
                 shuffle.detailIntList("OldIds") shouldContainAll arrivalIds
