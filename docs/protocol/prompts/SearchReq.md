@@ -41,6 +41,29 @@ first names the source card: `sourceId` when it is a card, or the ability's
 `parentId` when `sourceId` is an ability. A second parameter, when present,
 carries a number the instruction uses and does not name an object.
 
+The prompt names what is sought, not where the found card goes or which
+mechanic searched. Searches for the same description share one prompt: a
+search for a basic land card uses the same prompt whether the card goes to
+the battlefield (Evolving Wilds) or to the hand (Bushwhack). A typecycling
+search uses the prompt of a search for a card of that type, the same one a
+tutor for that type uses.
+
+| Sought | Prompt | Seen from |
+|---|---|---|
+| A card | `1030` | Demonic Tutor, to the hand |
+| A basic land card | `1065` | Evolving Wilds, to the battlefield; Bushwhack, to the hand |
+| A creature card | `1305` | A tutor to the hand |
+| Up to two basic land cards | `1111` | To the battlefield |
+| A Forest card | `2513` | To the battlefield |
+| A basic Plains card | `5388` | To the hand |
+| An Island card | `11626` | Islandcycling |
+| A Swamp card | `3926` | Swampcycling |
+| A Mountain card | `5595` | Mountaincycling, and a tutor to the hand |
+
+A narrower description (a land card, an Equipment card, a creature card
+with a mana value bound, "a basic land card or Cave card") has a prompt of
+its own.
+
 ## Candidate identity
 
 Every object in `itemsToSearch` is a game object published in a GSM before
@@ -80,6 +103,20 @@ The client answers with `ClientMessageType_SearchResp`, correlated as in
 - <a id="SearchReq.source-card"></a>**SearchReq.source-card.** The first
   `CardId` parameter `MUST` equal `sourceId` when `sourceId` names a card, and
   `MUST` equal the ability's `parentId` when `sourceId` names an ability.
+- <a id="SearchReq.prompt-by-sought"></a>**SearchReq.prompt-by-sought.**
+  *(provisional)* Grounded for searches for a basic land card and for a
+  Mountain card: two searches for the same description `MUST` carry the
+  same prompt ID whatever the destination and whatever spell, ability or
+  keyword performs them.
+- <a id="SearchReq.general-prompts"></a>**SearchReq.general-prompts.**
+  *(provisional)* A search for exactly "a card", "a basic land card" or "a
+  creature card" `MUST` carry prompt `1030`, `1065` or `1305` respectively.
+  Grounded for `1030` and `1305` on searches to the hand and for `1065` on
+  searches to the hand and to the battlefield.
+- <a id="SearchReq.typecycling-prompt"></a>**SearchReq.typecycling-prompt.**
+  *(provisional)* Grounded for islandcycling, swampcycling and
+  mountaincycling: a land-type cycling search `MUST` carry the prompt of a
+  search for a card of that type, `11626`, `3926` and `5595` respectively.
 - <a id="SearchReq.resp-sought"></a>**SearchReq.resp-sought.** The server
   `MUST NOT` apply an `itemsFound` that names an ID outside `itemsSought`,
   names an ID twice, or names more than `maxFind` objects.
@@ -92,6 +129,9 @@ The client answers with `ClientMessageType_SearchResp`, correlated as in
 - Without `allowFailToFind`, must the client choose exactly `maxFind` objects,
   or at least `minFind`? `minFind` is often absent in that case.
 - What number does the second `CardId` parameter carry?
+- Which prompts do plainscycling, forestcycling, landcycling, basic
+  landcycling and creature-type cycling carry? Does forestcycling share
+  `2513` with a Forest search?
 - How are searches of several zones, such as a library and a graveyard,
   offered?
 - What does `UndoReq` do against a request with `allowUndo=true`?

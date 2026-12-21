@@ -5,9 +5,12 @@ entity: prompt/OptionalActionMessage
 # OptionalActionMessage
 
 `OptionalActionMessage` asks whether the player wants an optional effect to
-happen: a "you may" in a resolving spell or ability (CR 609.3), an optional
-payment such as a ward cost, or a choice to put a card somewhere. The answer
-is yes or no. The request carries no choice domain; what is being decided is
+happen: a "you may" in a resolving spell or ability (CR 609.3) or a choice
+to put a card somewhere. The answer is yes or no. An optional mana payment
+asked while a spell or ability resolves, such as a ward tax or "you may pay
+{1}", is not asked here: it is a
+[PayCostsReq](PayCostsReq.md#optional-payment-while-resolving) the player
+pays or declines. The request carries no choice domain; what is being decided is
 named by its source and its prompt.
 
 Enum values below are written without their type prefix: `Allow_Yes` is

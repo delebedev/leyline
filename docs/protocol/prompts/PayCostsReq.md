@@ -34,7 +34,7 @@ reads, such as "sacrifice", "tap untapped creatures with total power N" or
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the payment is made against. |
 | `prompt` | Mana: the remaining cost as a mana-symbol string in a `Cost` parameter of `type=NonLocalizedString`, for example `oB`. Other families: a `CardId` parameter naming the spell or ability whose cost is paid. |
-| `allowCancel` | `Abort` when the player may abandon the spell or ability. `Continue` on some mana payments; see Open points. |
+| `allowCancel` | `Abort` when the player may abandon the spell or ability. `Continue` on an optional mana payment asked while a spell or ability resolves; see below. |
 | `allowUndo` | `true` alongside `Abort`. |
 
 ### Mana payment
@@ -45,6 +45,19 @@ reads, such as "sacrifice", "tap untapped creatures with total power N" or
 | `paymentActions.actions` | Ways to pay one part: `Activate_Mana` for a mana ability, `Make_Payment` for paying with an object directly, as convoke or improvise do. Each carries `manaPaymentOptions` describing the mana it would provide. |
 | `paymentSelection` | Mana already in the pool that may be spent: a `SelectNReq`-shaped selection with `SelectionContext_ManaPool`, `OptionContext_Payment`, `Dynamic` and `IdType_ManaId`. |
 | `autoTapActionsReq.autoTapSolutions` | Complete payments the server proposes, each a list of `autoTapActions`. Optional. |
+
+### Optional payment while resolving
+
+Some effects let a player pay mana while a spell or ability resolves, and
+the result depends on whether they do: "you may pay {1}. If you do, …",
+"sacrifice it unless you pay {1}", "that player may pay {2}. If the player
+doesn't, …", or a ward tax ([Ward](../mechanics/Ward.md)). The server asks
+that payment directly as a mana-payment request with prompt `11` and
+`allowCancel=Continue`, sent to the player who may pay, who need not
+control the resolving ability. No yes-or-no
+[OptionalActionMessage](OptionalActionMessage.md) asks first whether to pay:
+paying answers yes, declining answers no. The `Cost` parameter and
+`manaCost` carry the amount to pay, coloured and hybrid symbols included.
 
 ### Object-selection cost
 
@@ -98,6 +111,14 @@ and `abilityGrpId`; pool mana is identified by `manaId`.
 | Counter gathering | `EffectCostResp` | `effectCostType=GatherCounters` and `gatherResp.gatherings`: `{instanceId, amount}` per source used. |
 
 Every response carries `gameStateId` and `respId` naming the request.
+
+Against `allowCancel=Continue`, an optional payment while resolving, the
+client declines by sending `CancelActionReq` with the request's
+`gameStateId` and no `respId`. Declining is not a cancellation of anything:
+the resolution goes on with the cost unpaid. The next GSM completes the
+resolving ability with the declined branch ("if you do" does not happen;
+"unless you pay" and "if the player doesn't" do), and no further request
+asks for the same payment.
 
 With `allowCancel=Abort` the client can instead send `CancelActionReq` with
 the request's `gameStateId` and no `respId`. The server abandons the spell or
@@ -157,6 +178,25 @@ The response rule shared by every request applies here:
 - <a id="PayCostsReq.cancel-keeps-bounds"></a>**PayCostsReq.cancel-keeps-bounds.**
   `allowCancel=Abort` `MUST NOT` lower the cost's bound: an empty or short
   `EffectCostResp` is not a cancellation, and the server `MUST NOT` apply it.
+- <a id="PayCostsReq.resolving-optional"></a>**PayCostsReq.resolving-optional.**
+  *(provisional)* Grounded for triggered abilities whose effect depends on
+  an optional mana payment ("you may pay", "unless you pay", "unless that
+  player pays", ward): the payment `MUST` be requested while the ability
+  resolves, of the player who may pay, as a mana-payment `PayCostsReq` with
+  `promptId` `11` and `allowCancel=Continue`.
+- <a id="PayCostsReq.resolving-no-yes-no"></a>**PayCostsReq.resolving-no-yes-no.**
+  *(provisional)* In the same scope, the server `MUST NOT` send an
+  `OptionalActionMessage` asking whether to make that payment, before or
+  instead of the `PayCostsReq`.
+- <a id="PayCostsReq.continue-decline"></a>**PayCostsReq.continue-decline.**
+  Against a request with `allowCancel=Continue`, the server `MUST` accept a
+  `CancelActionReq` carrying the request's `gameStateId` and no `respId` as
+  declining the payment, and `MUST` continue the resolution with the cost
+  unpaid rather than abandon the resolving spell or ability.
+- <a id="PayCostsReq.continue-decline-final"></a>**PayCostsReq.continue-decline-final.**
+  After a declined `allowCancel=Continue` payment, the server `MUST NOT` send
+  another request for the same payment; the next GSM `MUST` carry the
+  resolving ability's `ResolutionComplete`.
 - <a id="PayCostsReq.gather-shape"></a>**PayCostsReq.gather-shape.**
   *(provisional)* On the counter-gathering family, grounded for a single
   counter cost of an ability on the stack, `destinationId` `MUST` be that
@@ -179,8 +219,13 @@ The response rule shared by every request applies here:
 ## Open points
 
 - What distinguishes mana-payment prompt `11` from prompt `140`?
-- What does `allowCancel=Continue` on a mana payment allow, and what does
-  `CancelActionReq` do against it?
+- Is a spell's "counter target spell unless its controller pays" asked of
+  the targeted spell's controller the same way, and which object does its
+  `manaCost.objectId` name?
+- What does cumulative upkeep's payment carry: the same optional-payment
+  shape, and one `Cost` for the whole accumulated amount?
+- Can an optional payment while resolving be paid step by step with
+  `PerformActionResp`, or from pool mana, as an ordinary mana payment can?
 - When does a mana payment carry no `autoTapActionsReq`, and how should the
   client pay then?
 - Which object does `manaCost.objectId` name when an ability, not a spell, is
