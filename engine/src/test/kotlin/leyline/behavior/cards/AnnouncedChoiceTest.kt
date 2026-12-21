@@ -3,6 +3,7 @@ package leyline.behavior.cards
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.DetailKeys
@@ -147,7 +148,7 @@ class AnnouncedChoiceTest :
         ) {
             val rows = choiceRows("Desert Cenote")
             val cenote = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Desert Cenote" }
-            cenote.chosenColors.toList().isEmpty() shouldBe false
+            cenote.chosenColors.toList().shouldNotBeEmpty()
             rows.map { it.detailInt(DetailKeys.CHOICE_VALUE) } shouldBe cenote.chosenColors.map { StaticChoiceIds.colorIdForName(it) }
             rows.forEach { it.shouldNameAiChoice(landIid("Desert Cenote"), StaticList.Colors, it.detailInt(DetailKeys.CHOICE_VALUE)) }
         }
