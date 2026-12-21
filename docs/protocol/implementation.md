@@ -1150,7 +1150,8 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: sends a life bid (the opening bid and each raise) as
     `NumericInputType_ChooseAnyAmount` with prompt `51`; every other number,
     including other effect amounts, as `NumericInputType_ChooseX` with prompt
-    `51`.
+    `51`. The Arena client titles such a picker with its own text, "Select a
+    value for X." (Expel the Interlopers).
   - Owner: `BlockingInteractionMaterializer.numeric`, `LifeBidding`
 - **`diverges`** — [NumericInputReq.cost-x](prompts/NumericInputReq.md#NumericInputReq.cost-x) *(provisional statement)*
   - Contract: the X of a cost paid during resolution names the resolving
@@ -1230,7 +1231,9 @@ that is not free. An unanswered request declines every optional cost.
     - Sacrifice itself: `12211` with the card. Dreamcatcher, whose trigger
       is asked this way, is not in the Arena client's card data, so no card
       that head can show is asked it through a trigger: an accepted limit.
-    - Discard your hand, as an effect or a cost: `8606`.
+    - Discard your hand, as an effect or a cost: `8606`, confirmed on the
+      Arena head (Balin, Loremaster: "Discard your hand?" with Decline and
+      Take Action).
     - Pay mana, such as an optional {X} or an unless cost: `1159`.
     - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
       *unconfirmed*.
@@ -1521,7 +1524,10 @@ effect pays (energy, life or mana; 28 scripts, such as Harnessed Lightning),
 and any `ChooseAnyNumber` amount, including Volcano Hellion's amount of
 damage, which is treated like one (unconfirmed). A number chosen at random is
 published from its announcement as a row with no domain
-(`recordAnnouncedChoice`). Chosen players (122), generic
+(`recordAnnouncedChoice`). The Arena client draws no number row, chosen or
+random (By Invitation Only with the AI choosing, Expel the Interlopers with
+the player choosing, Haktos the Unscarred's random number): the rows are sent,
+not seen drawn, and harmless; the card detail on hover is unchecked. Chosen players (122), generic
 modes (154) and dungeon rooms correctly publish no row: the player gets none
 for them, and a mode's picked object has its own. Coin flips publish no row
 either: a coin flip carries its result on its own
