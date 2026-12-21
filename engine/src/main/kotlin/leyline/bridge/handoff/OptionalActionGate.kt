@@ -53,7 +53,7 @@ class OptionalActionGate(
      * @param logContext human-readable tag for timeout log lines (e.g. the override name)
      * @param sourceAbilityForgeId the resolving stack ability that owns the optional effect,
      *   when the effect belongs to one
-     * @param prompt the action's own question; null sends the placeholder prompt
+     * @param prompt the action's own question; null sends the request without a prompt
      */
     @Suppress("UnusedParameter")
     fun await(

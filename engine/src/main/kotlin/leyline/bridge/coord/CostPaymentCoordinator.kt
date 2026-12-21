@@ -454,7 +454,9 @@ class CostPaymentCoordinator(
                 hostCard = hostCard,
                 defaultOnTimeout = false,
                 logContext = "payCostToPreventEffect:$context",
-                prompt = OptionalActionPrompt(leyline.game.mapping.PromptIds.OPTIONAL_PAY_MANA),
+                prompt =
+                    (cost.costParts.firstOrNull { it is CostPartMana } as? CostPartMana)
+                        ?.let { OptionalActionPrompts.forCost(it, sa, player) },
             )
         if (!accepted) return false
 

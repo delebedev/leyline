@@ -7,6 +7,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 
 class CumulativeUpkeepTest :
@@ -37,6 +38,7 @@ class CumulativeUpkeepTest :
             passUntil(maxPasses = 40) {
                 allMessages.count { it.hasOptionalActionMessage() } > priorPrompts
             }.shouldBeTrue()
+            allMessages.last { it.hasOptionalActionMessage() }.prompt.promptId shouldBe PromptIds.OPTIONAL_PAY_MANA
         }
 
         session("decline sacrifices Mystic Remora without spending mana", puzzle = puzzle()) {

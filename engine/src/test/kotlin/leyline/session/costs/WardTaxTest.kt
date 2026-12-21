@@ -6,6 +6,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 
@@ -59,6 +60,7 @@ class WardTaxTest :
                 tapped shouldContain "Mountain"
                 tapped.count { it == "Forest" } shouldBe 2
                 gy shouldContain "Lightning Bolt"
+                allMessages.last { it.hasOptionalActionMessage() }.prompt.promptId shouldBe PromptIds.OPTIONAL_PAY_MANA
             }
         }
 
