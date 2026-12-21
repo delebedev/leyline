@@ -62,6 +62,7 @@ class PlayerControllerStructureTest :
                 "chooseSingleSpellForEffect",
                 "chooseSingleStaticAbility",
                 "chooseSomeType",
+                "notifyOfValue",
                 "chooseSpellAbilityToPlay",
                 "chooseSpellAbilitiesForEffect",
                 "chooseSingleReplacementEffect",

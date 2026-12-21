@@ -22,7 +22,10 @@ Transient only, never combined with another type.
 | Static-list choice | `Choice_Domain` present | A value of the list named by `Choice_Domain`, such as a `CardColor` or a subtype. |
 | No choice | `Choice_Value` `-1` | Nothing was chosen, for example a declined optional choice. |
 
-One choice of several values produces one row per value.
+One choice of several values produces one row per value. A choice another
+player made, such as the opponent's creature type or color, reaches the
+player as the same row, naming the chooser's seat, though the player was
+never prompted.
 
 ## Fields
 

@@ -1,6 +1,8 @@
 package leyline.bridge.types
 
+import forge.card.ColorSet
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import wotc.mtgo.gre.external.messaging.Messages.SubType
 
 /** Arena static-list ids used by enum-domain SelectN prompts. */
@@ -26,6 +28,9 @@ object StaticChoiceIds {
     fun colorIdForMask(mask: Byte): Int? = WubrgColorMapping.staticIdForMagicMask(mask)
 
     fun colorIdForName(name: String): Int? = WubrgColorMapping.staticIdForName(name)
+
+    /** The list a color choice among [options] uses: Colors when all five are offered, else CardColors. */
+    fun colorListFor(options: ColorSet): StaticList = if (options.isAllColors) StaticList.Colors else StaticList.CardColors
 
     fun parityIdForName(name: String): Int? =
         when (normalize(name)) {

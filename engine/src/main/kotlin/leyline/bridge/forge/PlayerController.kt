@@ -1156,6 +1156,15 @@ class PlayerController(
             bridge.recordChosenPile(sa, pile1, pile2, it, playerSeat())
         }
 
+    override fun notifyOfValue(
+        saSource: SpellAbility?,
+        realtedTarget: GameObject?,
+        value: String?,
+    ) {
+        super.notifyOfValue(saSource, realtedTarget, value)
+        bridge.recordAnnouncedChoice(player, saSource, realtedTarget, value, seating)
+    }
+
     override fun chooseSomeType(
         kindOfType: String,
         sa: SpellAbility?,
