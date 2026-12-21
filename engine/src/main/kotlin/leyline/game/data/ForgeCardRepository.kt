@@ -32,6 +32,11 @@ class ForgeCardRepository private constructor(
 ) : CardRepository {
     private val rows = InMemoryCardRepository().also(RingCatalog::register)
     private val loading = mutableSetOf<String>()
+
+    /** Rows whose effect makes a choice the permanent remembers: ChooseType or ChooseColor. */
+    private val choiceAbilityIds: MutableSet<Int> =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet()
     private val tokens = mutableMapOf<String, MutableSet<Int>>()
     private val primaryIds = cardIndexByName.values.map { CARD_BASE + it }.toSet()
     private val primaryNameById = cardIndexByName.entries.associate { (name, index) -> CARD_BASE + index to name }
@@ -683,10 +688,12 @@ class ForgeCardRepository private constructor(
             kind: SlotKind,
             base: Int = 0,
             cost: String = "",
+            effect: String? = etbEffect(raw.split(":")),
         ): Int {
             val keySlot = semanticSlot++
             val key = "$identityPrefix:ability:$keySlot:$raw"
             val id = identityId(key)
+            id.takeIf { makesRememberedChoice(effect, variables) }?.let(choiceAbilityIds::add)
             val mana = manaTokensToPairs(cost.split(Regex("\\s+")))
             abilities += id to id
             kinds += kind
@@ -736,7 +743,7 @@ class ForgeCardRepository private constructor(
                 cost = parsed["Cost"].orEmpty(),
             )
         }
-        face.triggers.forEach { raw -> addRow(raw, 2, SlotKind.Intrinsic) }
+        face.triggers.forEach { raw -> addRow(raw, 2, SlotKind.Intrinsic, effect = parseParams(raw)["Execute"]) }
         face.staticAbilities.forEach { raw ->
             val category = if (parseParams(raw)["Mode"] == "AlternativeCost") 8 else 3
             addRow(raw, category, SlotKind.Intrinsic)
@@ -749,7 +756,7 @@ class ForgeCardRepository private constructor(
             }
         }
         resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
-        face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
+        face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic, effect = parseParams(raw)["ReplaceWith"]) }
         val emblemAbilityIds = registerEmblemAbilities(face, identityPrefix, variables)
         if (face.type.isBasicLand) {
             BasicLandAbilities.byForgeSubtypeNames(face.type.subtypes)?.let { id ->
@@ -926,9 +933,26 @@ class ForgeCardRepository private constructor(
     @Synchronized
     override fun findAbilityInfo(abilityGrpId: Int): AbilityInfo? = rows.findAbilityInfo(abilityGrpId)
 
+    /** Forge's statics are never the choosing ability, so no static stands in for it. */
+    override fun findChoiceAbilityGrpId(data: CardData): Int? = data.abilityIds.firstOrNull { (id, _) -> id in choiceAbilityIds }?.first
+
     @Synchronized
     override fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = rows.findAbilityLocalization(abilityGrpId)
 }
+
+/** The effect an `ETBReplacement:<layer>:<effect>[:Optional]` keyword runs. */
+private fun etbEffect(parts: List<String>): String? = parts.getOrNull(2)?.takeIf { parts.first() == "ETBReplacement" }
+
+private val REMEMBERED_CHOICE_EFFECTS = setOf("ChooseType", "ChooseColor")
+
+/** True when the effect named [variable], or one of its sub-abilities, chooses a type or colour. */
+private fun makesRememberedChoice(
+    variable: String?,
+    variables: Map<String, String>,
+): Boolean =
+    generateSequence(variable?.let(variables::get)?.let(::parseParams)) { params ->
+        params["SubAbility"]?.let(variables::get)?.let(::parseParams)
+    }.take(8).any { params -> params["DB"] in REMEMBERED_CHOICE_EFFECTS }
 
 private fun normalize(value: String): String = value.lowercase().filter(Char::isLetterOrDigit)
 

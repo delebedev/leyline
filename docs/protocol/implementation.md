@@ -155,7 +155,7 @@ activation and the emblem's own abilities.
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
-| [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
+| [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
@@ -1772,6 +1772,15 @@ Accepted, not decisions Leyline makes for the player:
     records no `ChoiceResult` for a type with no list value, so such a
     choice produces the row with no `ChoiceResult`.
   - Owner: `PersistentFeedBuilder`, `MatchStaticChoiceInteractionRuntime`
+- **`compat`** — [Fields](annotations/LinkInfo.md#fields), `sourceAbilityGRPID`
+  - Contract: a `LinkType` `3` row normally names the ability that made the
+    choice.
+  - Leyline: names it from the card data. The client's card database files
+    the choosing ability as the card's first static ability; the Forge
+    catalog names the enters replacement, trigger or replacement whose effect
+    chooses a type or color. When the card data names none, the row is sent
+    without `sourceAbilityGRPID` rather than dropped.
+  - Owner: `CardRepository.findChoiceAbilityGrpId`, `PersistentFeedBuilder`
 
 #### LoyaltyActivationsRemaining
 

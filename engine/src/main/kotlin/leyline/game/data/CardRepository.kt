@@ -20,6 +20,8 @@ import kotlin.collections.iterator
  * [ForgeCardRepository] provides catalog-scoped identities from Forge definitions.
  * Tests use [leyline.game.InMemoryCardRepository] with fixture data.
  */
+private const val STATIC_ABILITY_CATEGORY = 3
+
 interface CardRepository {
     fun findByGrpId(grpId: Int): CardData?
 
@@ -104,6 +106,14 @@ interface CardRepository {
      * Returns null if the repository does not carry ability data or the row is absent.
      */
     fun findAbilityInfo(abilityGrpId: Int): AbilityInfo? = null
+
+    /**
+     * The ability that makes a choice the permanent remembers, such as "As this
+     * enters, choose a creature type" (CR 607), or null when none is known.
+     * The client's card database files that ability as the card's first static.
+     */
+    fun findChoiceAbilityGrpId(data: CardData): Int? =
+        data.abilityIds.firstOrNull { (abilityGrpId, _) -> findAbilityInfo(abilityGrpId)?.category == STATIC_ABILITY_CATEGORY }?.first
 
     /** Raw localized text and owned cost metadata for one ability row. */
     fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = null

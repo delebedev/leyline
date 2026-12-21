@@ -223,7 +223,6 @@ JumpStart.resolve-exile
 LayeredEffectCreated.introduces-effect-id
 LayeredEffectCreated.single-effect
 Learn.prompt
-LinkInfo.choice-kind
 LinkInfo.choice-with-result
 LinkInfo.persistent
 LinkInfo.sacrificed-prior-id
