@@ -1001,7 +1001,9 @@ non-mana actions.
     Automated answers, probes and timeouts decline. Where a blocked attacker
     was just asked to assign as though it weren't blocked, the divide
     question declines without asking, because that request already carried
-    the division.
+    the division. A yes counts only for the damage step it was given in:
+    when the blocker's creatures form a band, the attacking player assigns
+    the division and no request reaches the player.
   - Owner: `PlayerController.confirmStaticApplication`, `PlayerController.assignCombatDamage`, `BlockingInteractionMaterializer.damage`, `ForgeAiPolicy.declinesOptionalAction`
 
 #### CastingTimeOptionsReq

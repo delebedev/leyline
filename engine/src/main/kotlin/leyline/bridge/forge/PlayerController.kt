@@ -43,6 +43,7 @@ import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.mana.ManaConversionMatrix
 import forge.game.mana.ManaCostBeingPaid
+import forge.game.phase.PhaseType
 import forge.game.player.DelayedReveal
 import forge.game.player.PlaySpellAbility
 import forge.game.player.Player
@@ -2417,7 +2418,7 @@ class PlayerController(
             }
             if (!ForgeMessages.isAssignAsUnblocked(message)) {
                 val yes = optionalActionGate.await(hostCard = hostCard, defaultOnTimeout = false, logContext = "confirmStaticApplication")
-                if (yes && divides) dividingAsChosen += hostCard.id
+                if (yes && divides) dividingAsChosen[hostCard.id] = damageStep(hostCard)
                 return yes
             }
             val ordered = CardCollection(blockers)
@@ -2439,8 +2440,17 @@ class PlayerController(
     // Combat damage assignment
     // ═══════════════════════════════════════════════════════════════════
 
-    /** Cards whose player chose to divide their combat damage as they choose; Forge asks for that division next. */
-    private val dividingAsChosen = mutableSetOf<Int>()
+    /**
+     * Cards whose player chose to divide their combat damage as they choose, with the damage step of that
+     * answer; Forge asks for that division next. When the card's damage joins a band, the attacking player
+     * assigns it instead, so an answer counts only in its own step.
+     */
+    private val dividingAsChosen = mutableMapOf<Int, Pair<Int, PhaseType?>>()
+
+    private fun damageStep(card: Card) = card.game.phaseHandler.let { it.turn to it.phase }
+
+    /** Whether [card]'s next damage request in this step is the division its player chose. */
+    private fun isDividingAsChosen(card: Card) = dividingAsChosen[card.id] == damageStep(card)
 
     override fun assignCombatDamage(
         attacker: Card,
@@ -2450,7 +2460,8 @@ class PlayerController(
         defender: GameEntity?,
         overrideOrder: Boolean,
     ): MutableMap<Card?, Int>? {
-        val dividesAsChosen = dividingAsChosen.remove(attacker.id)
+        val dividesAsChosen = isDividingAsChosen(attacker)
+        dividingAsChosen -= attacker.id
         // No damage to divide (a 0-power creature blocking several attackers): nothing to ask.
         if (damageDealt <= 0) return mutableMapOf()
         // Single blocker, no trample → auto-assign, no UI needed.

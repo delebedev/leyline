@@ -109,7 +109,9 @@ When such a creature blocks, its own controller is the defending player. The
 request goes to that player, its assigner names the blocking creature, and
 its slots are that player's creatures, the blocker included, then that
 player's own seat. Nothing is proposed for that seat: the proposal assigns
-lethal damage to each creature in order and the rest to the last one.
+lethal damage to each creature in order and the rest to the last one. When
+those creatures include one with banding, the attacking player assigns the
+division and the blocker's controller gets no request.
 
 An unblocked attacker that may assign its combat damage to a creature the
 defending player controls (Cunning Giant) is asked the same way. On yes, the
@@ -137,7 +139,8 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
    [the message stream](../stream/messages.md), for each attacker whose
    division is a choice or that may assign as though it weren't blocked, and
    for each blocker whose controller chose to divide its damage as they
-   choose; that request goes to the blocker's controller.
+   choose, unless the creatures it may damage include one with banding; that
+   request goes to the blocker's controller.
 3. The client answers.
 4. The next GSMs deal combat damage or ask about the next attacker.
 
@@ -172,7 +175,9 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   creature the defending player controls, each with `minDamage` `0`, then
   one slot for the defending player by seat ID with `maxDamage` equal to
   `totalDamage`. A response whose amounts add up to `totalDamage` `MUST`
-  apply as given.
+  apply as given. When the attacking player assigns a blocker's division
+  (the creatures it may damage include one with banding), the server
+  `MUST NOT` send the blocker's controller a request for it.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
   While the attacker has a blocker left, the proposed `assignedDamage` values
   of an assigner `MUST` add up to its `totalDamage`. *(provisional)* When
