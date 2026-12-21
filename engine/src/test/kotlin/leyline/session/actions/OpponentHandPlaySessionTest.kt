@@ -2,6 +2,7 @@ package leyline.session.actions
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -23,6 +24,7 @@ class OpponentHandPlaySessionTest :
             AILife=20
             removesummoningsickness=true
             humanbattlefield=Sen Triplets;Forest;Forest;Forest;Forest
+            humanhand=Llanowar Elves
             humanlibrary=Island;Island;Island
             aihand=Grizzly Bears;Runeclaw Bear;Mountain
             ailibrary=Island;Island;Island
@@ -37,7 +39,12 @@ class OpponentHandPlaySessionTest :
 
         session("Sen Triplets offers the opponent's hand and casts from it", puzzle = senTriplets) {
             val bears = ai.hand.iid("Grizzly Bears")
+            // Without the permission, no action, active or inactive, names a card in the opponent's hand.
+            val aiHand = ai.getZone(ZoneType.Hand).cards.map(bridge::instanceId)
             passUntil(maxPasses = 40) { turn() == 3 && pendingPrompt()?.hasSelectTargetsReq() == true }
+            val unpermitted = allMessages.filter { it.hasActionsAvailableReq() }.map { it.actionsAvailableReq }
+            unpermitted.size shouldBeGreaterThan 0
+            unpermitted.flatMap { it.actionsList + it.inactiveActionsList }.filter { it.instanceId in aiHand } shouldBe emptyList()
             selectTargets(listOf(2))
             passUntil(maxPasses = 10) { phase() == "MAIN1" }
             val land = bridge.instanceId(ai.getZone(ZoneType.Hand).cards.first { it.isLand })

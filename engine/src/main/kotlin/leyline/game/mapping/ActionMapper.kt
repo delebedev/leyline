@@ -303,12 +303,13 @@ object ActionMapper {
         }
 
         val handZoneId = ZoneIds.handOf(seatId)
-        // Cards in another player's hand join when Forge lets this player play them (Sen Triplets).
+        // Cards in another player's hand join when the priority candidates hold them:
+        // Forge lets this player play them (Sen Triplets).
         val playableOtherHands =
             listOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
                 .filter { it != handZoneId }
                 .flatMap { snap.zones[it]?.contents.orEmpty() }
-                .filter { fid -> player != null && bridge.findCard(fid)?.mayPlay(player)?.isNotEmpty() == true }
+                .filter { fid -> bridge.findCard(fid)?.let { candidates?.contains(it) } == true }
         val hand = snap.zones[handZoneId]?.contents.orEmpty() + playableOtherHands
         val battlefield =
             snap.zones[ZoneIds.BATTLEFIELD]
