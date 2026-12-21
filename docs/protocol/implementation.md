@@ -1262,7 +1262,8 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: every other optional effect is sent without a prompt, as
     [no-prompt](prompts/OptionalActionMessage.md#OptionalActionMessage.no-prompt)
     allows, among them Fabricate, the copy-as-it-enters choice, other optional
-    replacements, an optional repeat and an optional static application.
+    replacements, an optional repeat for each player and an optional static
+    application.
   - Owner: `OptionalActionPrompts`, `ConfirmActionPlanner`, `PlayerController.confirmTrigger`, `PlayerController.confirmPayment`, `BlockingInteractionMaterializer`
 
 #### OrderReq

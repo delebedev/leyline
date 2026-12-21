@@ -1,6 +1,23 @@
 name: optional-interactions
 description: Optional trigger and replacement decisions that must remain actionable across consecutive prompts.
 scenarios:
+  - id: optional-action-recipients
+    puzzle: optional-action-recipients
+    run: Shock Grizzly Bears and exile it with Koh, then attack with the lured Saprazzan Heir and draw three
+    expect: Grizzly Bears is exiled and three cards are drawn
+    steps:
+      - cast: Shock
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - pass_until: { prompt: OptionalActionMessage, max_passes: 8 }
+      - optional_action: { accept: true }
+      - pass_until: { prompt: DeclareAttackersReq, max_passes: 8 }
+      - attack: { cards: [Saprazzan Heir] }
+      - pass_until: { prompt: OptionalActionMessage, max_passes: 8 }
+      - optional_action: { accept: true }
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: exile, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: hand, card: Island }
   - id: sculpting-steel-copy-sol-ring
     puzzle: sculpting-steel-copy
     run: cast Sculpting Steel, accept the optional replacement, and choose Sol Ring

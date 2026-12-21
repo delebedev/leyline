@@ -60,21 +60,17 @@ internal class BlockingInteractionMaterializer(
             }.build()
     }
 
-    // protocol: OptionalActionMessage.recipient. The card the prompt names as its second parameter is the
-    // request's recipient; a count in that place names none.
+    // protocol: OptionalActionMessage.recipient. The recipient is the card the prompt names; a prompt
+    // that names a count has no prompt card.
     private fun optionalMessage(
-        interaction: BlockingInteraction.Optional,
         sourceId: Int,
         promptCardId: Int?,
     ): OptionalActionMessage =
         OptionalActionMessage
             .newBuilder()
             .setSourceId(sourceId)
-            .apply {
-                promptCardId
-                    ?.takeIf { interaction.customPromptId != null && interaction.promptNumber == null }
-                    ?.let { addRecipientIds(it) }
-            }.build()
+            .apply { promptCardId?.let { addRecipientIds(it) } }
+            .build()
 
     fun generalOptional(
         prior: ProjectionState,
@@ -91,7 +87,7 @@ internal class BlockingInteractionMaterializer(
                     editor.identities.peek(StackAbilityKey.FromAbility(it))?.value
                 }
             val promptCardId = interaction.promptCardId?.let { editor.identities.getOrAlloc(it).value }
-            val optional = optionalMessage(interaction, abilityId ?: sourceId, promptCardId)
+            val optional = optionalMessage(abilityId ?: sourceId, promptCardId)
             val prompt = optionalPrompt(interaction, sourceId, promptCardId)
             val link = counter.nextGameStateLink()
             val pending = pendingRequestState(link)
@@ -277,7 +273,7 @@ internal class BlockingInteractionMaterializer(
                     ?.value
                     ?: error("Optional prompt card has no projected identity")
             }
-        val optional = optionalMessage(interaction, abilityId ?: sourceId, promptCardId)
+        val optional = optionalMessage(abilityId ?: sourceId, promptCardId)
         val prompt = optionalPrompt(interaction, sourceId, promptCardId)
         return Prepared(
             BundleBuilder.BundleResult(
