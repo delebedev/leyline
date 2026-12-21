@@ -1,0 +1,31 @@
+# Design Narrative
+# Mechanic: an effect that may repeat itself asks whether to repeat after each card (prompt 9773, "Repeat this process?").
+# Forcing: Ad Nauseam is the only spell in hand and five Swamps pay for it; resolving it puts the top card into hand and asks to repeat.
+# AI behavior: the AI has no hand and no permanents, so it takes no action before the question.
+# Failure modes:
+#   question shows 9773 = the candidate prompt reaches the client
+#   question shows the ability text = no prompt was sent
+#   no question = the repeat was answered automatically
+# Card roles:
+#   Ad Nauseam - the optional repeat
+#   Swamp x5 - mana for Ad Nauseam
+#   Grizzly Bears - a nonzero mana value revealed in the library so the life loss shows
+# Protocol path: ActionsAvailableReq cast, OptionalActionMessage per repeat.
+
+[metadata]
+Name:Optional repeat - Ad Nauseam
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Cast Ad Nauseam; after each card it asks whether to repeat the process.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Ad Nauseam
+humanbattlefield=Swamp;Swamp;Swamp;Swamp;Swamp
+humanlibrary=Swamp;Grizzly Bears;Island;Island;Island
+ailibrary=Island;Island;Island

@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: Retriever Phoenix in the graveyard offers to return it to the battlefield instead of learning (prompt 8328).
+# Forcing: Igneous Inspiration is the only spell in hand; it deals 3 damage and then you learn, which Retriever Phoenix may replace.
+# AI behavior: the AI has no hand and no permanents, so it takes no action before the question.
+# Failure modes:
+#   question shows 8328 = the candidate prompt reaches the client
+#   question shows the ability text = no prompt was sent
+#   Retriever Phoenix stays in the graveyard without a question = the replacement was not offered
+# Card roles:
+#   Igneous Inspiration - the learn source; target the opponent
+#   Retriever Phoenix - the optional learn replacement, in the graveyard
+#   Mountain x3 - mana for Igneous Inspiration
+# Protocol path: ActionsAvailableReq cast, SelectTargetsReq, OptionalActionMessage for the replacement.
+
+[metadata]
+Name:Learn replacement - Retriever Phoenix
+Goal:Survive
+Turns:1
+Difficulty:Easy
+Description:Cast Igneous Inspiration at the opponent; Retriever Phoenix in the graveyard asks whether to return instead of learning.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Igneous Inspiration
+humanbattlefield=Mountain;Mountain;Mountain
+humangraveyard=Retriever Phoenix
+humanlibrary=Island;Island;Island
+ailibrary=Island;Island;Island

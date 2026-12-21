@@ -92,7 +92,7 @@ class OptionalActionPromptWireTest :
 
         session(
             "Ad Nauseam's optional repeat asks Repeat this process?",
-            puzzle = board("Swamp;Swamp;Swamp;Swamp;Swamp", hand = "Ad Nauseam", library = "Swamp;Grizzly Bears;Island;Island;Island"),
+            puzzleFile = "data/puzzles/optional-repeat-ad-nauseam.pzl",
         ) {
             holdNextOptionalAction()
             castSpellByName("Ad Nauseam").shouldBeTrue()
@@ -101,9 +101,7 @@ class OptionalActionPromptWireTest :
 
         session(
             "Retriever Phoenix's return instead of learning asks its own question",
-            puzzle =
-                board("Mountain;Mountain;Mountain", hand = "Igneous Inspiration")
-                    .replace("humanhand=", "humangraveyard=Retriever Phoenix\nhumanhand="),
+            puzzleFile = "data/puzzles/learn-replacement-retriever-phoenix.pzl",
         ) {
             holdNextOptionalAction()
             castSpellByName("Igneous Inspiration").shouldBeTrue()
