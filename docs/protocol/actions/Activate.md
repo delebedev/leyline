@@ -1,0 +1,60 @@
+---
+summary: "Activate action: activating a non-mana ability from any zone; offer fields and the source identity every offer carries."
+entity: action/Activate
+---
+# Activate
+
+## Meaning and object model
+
+`Activate` activates a non-mana activated ability (CR 602). The source may be
+a permanent, or a card in a hand (Cycling, Channel), a graveyard (Unearth,
+Embalm, Eternalize) or another zone that allows the ability. An accepted
+activation puts an [Ability](../object_types/Ability.md) object on the stack.
+Mana abilities use [Activate_Mana](Activate_Mana.md).
+
+`instanceId` names the source; `abilityGrpId` names the ability. One action
+row is one ability of one source.
+
+## Offer
+
+| Field | Role |
+|---|---|
+| `actionType` | `Activate`. |
+| `instanceId` | The source. |
+| `grpId` | The source's definition. |
+| `facetId` | The source's `instanceId`. |
+| `abilityGrpId` | The activated ability's definition. |
+| `uniqueAbilityId` | The matching row of the source's `uniqueAbilities`. |
+| `shouldStop` | `true` on most offers; absent on some (see Open points). |
+| `manaCost` | The activation's mana cost, when it has one. |
+| `targets` | The legal targets, when the ability targets. |
+| `autoTapSolution` | A payment the client can apply, when the cost is payable from the seat's sources. |
+| `maxActivations` | The per-turn activation limit for a limited-use offer. |
+
+A card in a hand or graveyard carries the same source fields as a permanent:
+
+```text
+actionType       = Activate
+instanceId       = <card in hand>
+grpId            = <card>
+facetId          = <card in hand>
+abilityGrpId     = <Cycling ability>
+uniqueAbilityId  = <row>
+shouldStop       = true
+manaCost         = [{ color = [White], count = 1, abilityGrpId = <Cycling ability> }]
+```
+
+## Contract
+
+- <a id="Activate.source-identity"></a>**Activate.source-identity.**
+  An `Activate` offer whose source is on the battlefield, in a hand or in a
+  graveyard `MUST` carry the source's `grpId`, and `facetId` equal to its
+  `instanceId`.
+
+## Open points
+
+- What decides an absent `shouldStop`? It is absent on `Activate` offers from
+  a hand, and on casts and battlefield activations alike, in the active
+  player's beginning of combat step, and present in other steps.
+- Do sources in exile, the command zone or a library carry the same fields?
+  Only hand and graveyard sources have been seen.

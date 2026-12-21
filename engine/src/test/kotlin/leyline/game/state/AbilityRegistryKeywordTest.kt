@@ -266,7 +266,6 @@ class AbilityRegistryKeywordTest :
                             uniqueAbilityId = identity.uniqueAbilityId,
                             abilityCost = ability.payCosts.totalMana,
                             canPay = true,
-                            envelope = ActivatedActionEmitter.Envelope.PERMANENT_SOURCE,
                         )
                     GameActionBridge.ActionOffer(
                         action,

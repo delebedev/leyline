@@ -140,8 +140,15 @@ class CyclingPuzzleTest :
                     .flatMap { it.gameStateMessage.gameObjectsList }
                     .last { it.instanceId == firstIid }
                     .uniqueAbilitiesList
+            val sourceGrpId =
+                allMessages
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .last { it.instanceId == firstIid }
+                    .grpId
             assertSoftly {
                 firstOffers.size shouldBe 2
+                // protocol: Activate.source-identity
+                firstOffers.map { listOf(it.grpId, it.facetId) }.distinct() shouldBe listOf(listOf(sourceGrpId, firstIid))
                 firstOffers.count { it.manaCostCount == 0 } shouldBe 1
                 firstOffers.count { it.manaCostCount > 0 } shouldBe 1
                 firstOffers
