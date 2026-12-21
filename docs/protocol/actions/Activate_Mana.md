@@ -102,7 +102,7 @@ manaSelections
      activation's ability instance ID in `affectedIds`;
    - the cost's state changes, such as `TappedUntappedPermanent` for a tap,
      and the `ObjectIdChanged` and `ZoneTransfer` (category `Sacrifice`) of
-     a permanent the cost sacrifices, each with the activation's ability
+     a permanent other than the source that the cost sacrifices, each with the activation's ability
      instance as `affectorId`;
    - `UserActionTaken` with `actionType` `4`;
    - `ManaPaid`, when a payment in progress consumes the mana at once;
@@ -153,7 +153,7 @@ mana abilities; it is not how a multi-color ability is offered.
   across GSMs, and `UserActionTaken` still comes before
   `AbilityInstanceDeleted`.
 - <a id="Activate_Mana.cost-sacrifice"></a>**Activate_Mana.cost-sacrifice.**
-  When a mana ability's cost sacrifices a permanent, that permanent's
+  When a mana ability's cost sacrifices a permanent other than its source, that permanent's
   `ObjectIdChanged` and `ZoneTransfer` with category `Sacrifice` `MUST` lie
   inside the activation's bracket, after `AbilityInstanceCreated` and before
   `UserActionTaken`, with the activation's ability instance as `affectorId`.

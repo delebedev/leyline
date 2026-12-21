@@ -323,7 +323,8 @@ object TransferAnnotations {
     /**
      * Cast-event annotations: one mana-ability bracket per mana source plus the cast-action UAT.
      * A bracket is AbilityInstanceCreated, TappedUntappedPermanent (only when a payment
-     * taps the source), one UserActionTaken per distinct mana ability of the source,
+     * taps the source), the ObjectIdChanged and ZoneTransfer (Sacrifice, by the ability) of
+     * each permanent its cost sacrificed, one UserActionTaken per distinct mana ability of the source,
      * one ManaPaid per mana the source paid, then AbilityInstanceDeleted. A source whose mana
      * was all floated earlier ([GameEvent.ManaPayment.fromPool]) adds only its ManaPaid rows.
      *
@@ -391,7 +392,8 @@ object TransferAnnotations {
 
     /**
      * The bracket for an activation that floats its mana: AbilityInstanceCreated, the tap when
-     * [tapsSource], UserActionTaken and AbilityInstanceDeleted. The spell that later spends the
+     * [tapsSource], the ObjectIdChanged and ZoneTransfer (Sacrifice, by the ability) of each
+     * permanent in [costSacrifices], UserActionTaken and AbilityInstanceDeleted. The spell that later spends the
      * mana adds only its ManaPaid rows ([GameEvent.ManaPayment.fromPool]).
      */
     internal fun floatedManaAnnotations(

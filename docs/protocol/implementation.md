@@ -609,6 +609,16 @@ grouped by family, then by entity.
     An activation that floats mana by sacrificing its source (a Treasure) reports no
     `AbilityInstanceCreated`, `UserActionTaken` or `AbilityInstanceDeleted`.
   - Owner: `GameEventCollector`, `TransferAnnotations`
+- **`diverges`** — [Activate_Mana.cost-sacrifice](actions/Activate_Mana.md#Activate_Mana.cost-sacrifice), sacrifices outside a cast or floated bracket
+  - Contract: a permanent other than the source that a mana ability's cost
+    sacrifices moves inside the activation's bracket, by the ability.
+  - Leyline: does so when the mana pays for a cast or activation or is
+    floated. When it pays a cost while something resolves (a ward or
+    "unless" payment) or a companion's cost, the sacrifice keeps its own
+    `ObjectIdChanged` and `ZoneTransfer`, named by the source. A source that
+    sacrifices itself (a Treasure) reports its own rows without the ability
+    as `affectorId`.
+  - Owner: `AnnotationContext.manaCostSacrifices`, `SacrificeManaPlan`, `TransferAnnotations`
 - **`diverges`** — [Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket) and [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), spell payment across an additional-cost prompt
   - Contract: activation follows the cost's state changes, and `ManaPaid`
     for a spell precedes the producer's `AbilityInstanceDeleted`.
