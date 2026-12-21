@@ -1,6 +1,8 @@
 package leyline.bridge.forge
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.forge.PlayerController
@@ -128,6 +130,79 @@ class PlayerControllerStructureTest :
             // The (name, paramTypes) count exceeds the unique-name count by 5.
             overridingMethods.size shouldBe expectedOverrides.size + 5
         }
+
+        // Every decision Forge's PlayerController declares abstract that Leyline does not override is
+        // answered by Forge's human controller. Each is listed with what covers it: a prompt the
+        // player answers through ClientGuiGame, a "Decisions answered for the player" row or an
+        // "Accepted" bullet in docs/protocol/implementation.md, or not a decision at all.
+        val inheritedDecisions =
+            mapOf(
+                "chooseCardName(SpellAbility, List, String)" to "prompt: ClientGuiGame.one of the card faces",
+                "chooseCardToKeepStickers(CardCollectionView)" to "prompt: chooseSingleEntityForEffect",
+                "chooseCardsForEffectMultiple(Map, SpellAbility, String, boolean)" to "prompt: chooseCardsForEffect per group",
+                "chooseCardsForSplice(SpellAbility, List)" to "prompt: ClientGuiGame.many",
+                "chooseContraptionsToCrank(List)" to "prompt: ClientGuiGame.many",
+                "chooseCounterType(List, SpellAbility, String, Map)" to "prompt: ClientGuiGame.one",
+                "chooseDiceToReroll(List)" to "prompt: ClientGuiGame.many",
+                "chooseFlipResult(SpellAbility, Player, boolean)" to "prompt: ClientGuiGame.one",
+                "chooseKeywordForPump(List, SpellAbility, String, Card)" to "prompt: ClientGuiGame.one",
+                "choosePDRollToIgnore(List)" to "prompt: ClientGuiGame.one",
+                "chooseRollSwapValue(List, Integer, int, int)" to "prompt: ClientGuiGame.oneOrNone",
+                "chooseRollToIgnore(List)" to "prompt: ClientGuiGame.one",
+                "chooseRollToModify(List)" to "prompt: ClientGuiGame.oneOrNone",
+                "chooseRollToSwap(List)" to "prompt: ClientGuiGame.oneOrNone",
+                "chooseSector(Card, String, List)" to "prompt: ClientGuiGame.one",
+                "chooseSingleCardForZoneChange(ZoneType, List, SpellAbility, CardCollection, DelayedReveal, String, boolean, Player)" to
+                    "prompt: chooseSingleEntityForEffect",
+                "chooseSingleCardState(SpellAbility, List, String, Map)" to "prompt: ClientGuiGame.one",
+                "chooseSprocket(Card, List)" to "prompt: ClientGuiGame.getChoices",
+                "chooseSticker(List, Card, SpellAbility, boolean)" to "prompt: ClientGuiGame.one or getChoices",
+                "chooseStickerNamePosition(Sticker, Card)" to "prompt: ClientGuiGame.one",
+                "chooseTarget(SpellAbility, List)" to "prompt: ClientGuiGame.getChoices",
+                "divideShield(Card, Map, int)" to "prompt: ClientGuiGame.assignGenericAmount",
+                "getAbilityToPlay(Card, List, ITriggerEvent)" to "prompt: ClientGuiGame.getAbilityToPlay",
+                "orderAttackers(Card, CardCollection)" to "not reached: legacy combatant ordering is off",
+                "orderBlocker(Card, Card, CardCollection)" to "not reached: legacy combatant ordering is off",
+                "orderBlockers(Card, CardCollection)" to "not reached: legacy combatant ordering is off",
+                "payCostDuringRoll(Cost, SpellAbility)" to "prompt: the cost's own payment decisions",
+                "chooseManaFromPool(List)" to "Accepted: the pool mana spent",
+                "orderCosts(List)" to "Accepted: cost part order",
+                "chooseCardsYouWonToAddToDeck(List)" to "Accepted: ante",
+                "chooseStartingHand(List)" to "Accepted: Backup Plan starting hands",
+                "sideboard(Deck, GameType, String)" to "Accepted: sideboarding between games",
+                "autoPassCancel()" to "not a decision",
+                "awaitNextInput()" to "not a decision",
+                "cancelAwaitNextInput()" to "not a decision",
+                "playSpellAbilityNoStack(SpellAbility, boolean)" to "not a decision: plays an ability already chosen",
+                "revealAISkipCards(String, Map)" to "not a decision: a reveal",
+                "revealAnte(String, Multimap)" to "not a decision: a reveal",
+                "revealUnsupported(Map)" to "not a decision: a reveal",
+            )
+
+        test("every Forge decision is overridden or listed with what answers it") {
+            val decisions =
+                forge.game.player.PlayerController::class.java.declaredMethods
+                    .filter {
+                        java.lang.reflect.Modifier
+                            .isAbstract(it.modifiers)
+                    }.map { it.signature() }
+                    .toSet()
+            val overridden =
+                PlayerController::class.java.declaredMethods
+                    .filter {
+                        !it.isSynthetic &&
+                            !java.lang.reflect.Modifier
+                                .isStatic(it.modifiers)
+                    }.map { it.signature() }
+                    .toSet()
+            assertSoftly {
+                // A new Forge decision, or a new overload of one, must be routed in PlayerController or listed above.
+                (decisions - overridden - inheritedDecisions.keys).shouldBeEmpty()
+                // A listed decision Leyline now overrides, or Forge no longer declares, comes off the list.
+                (inheritedDecisions.keys intersect overridden).shouldBeEmpty()
+                (inheritedDecisions.keys - decisions).shouldBeEmpty()
+            }
+        }
     })
 
 private fun java.lang.reflect.Method.isDeclaredInAnyAncestor(start: Class<*>?): Boolean {
@@ -140,3 +215,6 @@ private fun java.lang.reflect.Method.isDeclaredInAnyAncestor(start: Class<*>?): 
     }
     return false
 }
+
+/** `name(ParamType, ...)` with erased simple type names, the key overloads are told apart by. */
+private fun java.lang.reflect.Method.signature(): String = "$name(${parameterTypes.joinToString(", ") { it.simpleName }})"

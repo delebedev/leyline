@@ -71,3 +71,5 @@ annotations, not details of `CoinFlip`.
 
 - Does a flip made outside a resolution, or by an opponent's effect, use the
   same shape?
+- When an effect has a player flip more coins and ignore some (Krark's
+  Thumb), does each ignored coin get its own `CoinFlip` row and `PromptReq`?

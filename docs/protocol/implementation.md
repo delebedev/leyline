@@ -140,7 +140,7 @@ activation and the emblem's own abilities.
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
-| [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `implemented` |
+| [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
 | [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `MechanicAnnotations` | `partial` |
 | [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | `partial` |
@@ -1513,9 +1513,13 @@ damage, which is treated like one (unconfirmed). A number chosen at random is
 published from its announcement as a row with no domain
 (`recordAnnouncedChoice`). Chosen players (122), generic
 modes (154) and dungeon rooms correctly publish no row: the player gets none
-for them, and a mode's picked object has its own. Leyline drops the rest:
-dice (138), coin flips (84) and votes (37) where no other annotation shows
-the result.
+for them, and a mode's picked object has its own. Coin flips publish no row
+either: a coin flip carries its result on its own
+[CoinFlip](annotations/CoinFlip.md) annotation, tested for a flip made by
+an activated ability, by each player in turn, repeatedly until a loss, as a
+card enters and as a cumulative upkeep cost (Krark's Thumb: see
+[CoinFlip](#coinflip) below). Leyline drops the rest: dice (138) and votes (37) where no other annotation
+shows the result.
 
 Accepted, not decisions Leyline makes for the player:
 
@@ -1628,6 +1632,17 @@ Accepted, not decisions Leyline makes for the player:
     picked gets a row), dungeon rooms, and X costs correctly get no row.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
     `recordChosenPile`, `recordAnnouncedChoice`, `recordChosenNumber`
+
+#### CoinFlip
+
+- **`diverges`** — [Lifecycle](annotations/CoinFlip.md#lifecycle), flips under Krark's Thumb
+  - Contract: one `CoinFlip` row and one `PromptReq` per flip.
+  - Leyline: under Krark's Thumb the player flips two coins and keeps one.
+    Forge's `FlipCoinEffect.flipCoin` fires one flip event, for the kept
+    coin, so only that coin gets a row and a prompt; the ignored coin gets
+    none. Whether the ignored coin should get one is unconfirmed (see
+    [Open points](annotations/CoinFlip.md#open-points)).
+  - Owner: `GameEventCollector`
 
 #### CopiedObject
 
