@@ -32,6 +32,8 @@ data class ProjectionState(
     val emblemLineage: Map<ForgeCardId, EmblemSnapshot> = emptyMap(),
     /** Instance ID of the spell or ability each token was created by, fixed when the token first appears. */
     val tokenParentInstanceIds: Map<ForgeCardId, Int> = emptyMap(),
+    /** Cards shown on the stack only for a prompt while Forge holds them in no zone. */
+    val promptOnlyCards: Set<ForgeCardId> = emptySet(),
     val viewerCursors: Map<SeatId, ViewerProjectionCursor> = emptyMap(),
     val sequence: LogicalSequenceState = LogicalSequenceState(),
 ) {
@@ -54,6 +56,7 @@ data class ProjectionState(
         val tokenGrpIds = prior.tokenGrpIds.toMutableMap()
         val emblemLineage = prior.emblemLineage.toMutableMap()
         val tokenParentInstanceIds = prior.tokenParentInstanceIds.toMutableMap()
+        var promptOnlyCards: Set<ForgeCardId> = prior.promptOnlyCards
         val viewerCursors = prior.viewerCursors.toMutableMap()
         private val sequence = LogicalSequencePlanner(prior.sequence)
 
@@ -80,6 +83,7 @@ data class ProjectionState(
                 tokenGrpIds = tokenGrpIds.toMap(),
                 emblemLineage = emblemLineage.toMap(),
                 tokenParentInstanceIds = tokenParentInstanceIds.toMap(),
+                promptOnlyCards = promptOnlyCards,
                 viewerCursors = viewerCursors.toMap(),
                 sequence = sequence.snapshot(),
             )

@@ -7,10 +7,12 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.game.codes.DetailKeys
 import leyline.game.event.FrameEventLog
@@ -116,6 +118,47 @@ class CopyTokenIntegrationTest :
                 token.isTapped shouldBe true
                 human.manaPool.totalMana() shouldBe manaBefore + 4
                 human.manaPool.getAmountOfColor(MagicColor.GREEN) shouldBe greenBefore + 4
+            }
+        }
+
+        session(
+            "an embalmed token that chooses what to copy as it enters is created new, not renamed from the prompt's object",
+            puzzle =
+                """
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humangraveyard=Vizier of Many Faces
+                humanbattlefield=Island;Island;Island;Island;Island;Grizzly Bears;Hill Giant
+                humanlibrary=Island;Island;Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            holdNextOptionalAction()
+            activateAbilityFromGraveyard("Vizier of Many Faces").shouldBeTrue()
+            passUntil(maxPasses = 10) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            val promptObjectIid = allMessages.last { it.hasOptionalActionMessage() }.optionalActionMessage.sourceId
+            respondToOptionalAction(accept = true)
+            val bears = human.battlefield.iid("Grizzly Bears")
+            lastSelectNReq().idsList shouldContain bears
+            respondToSelectN(listOf(bears))
+            passUntil(maxPasses = 10) { human.getZone(ZoneType.Battlefield).cards.any { it.isToken } }.shouldBeTrue()
+            val token = human.getZone(ZoneType.Battlefield).cards.single { it.isToken }
+            val tokenIid = human.battlefield.iid(token)
+            val annotations =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+            // protocol: ObjectIdChanged.orig-not-ended
+            assertSoftly {
+                token.name shouldBe "Grizzly Bears"
+                tokenIid shouldNotBe promptObjectIid
+                annotations.filter { AnnotationType.TokenCreated in it.typeList }.flatMap { it.affectedIdsList } shouldContain tokenIid
+                annotations
+                    .filter { AnnotationType.ObjectIdChanged in it.typeList }
+                    .map { it.detailInt(DetailKeys.ORIG_ID) } shouldNotContain promptObjectIid
             }
         }
 
