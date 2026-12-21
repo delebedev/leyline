@@ -75,6 +75,10 @@ class AnnotationContext(
             castStackIidsByCard[cast.cardId]
         }
 
+    /** The stack ID a cast or activation names: its staged stack identity, else its card. */
+    internal fun castStackIid(cast: GameEvent.SpellCast): InstanceId =
+        stackInstanceForCast(cast) ?: cast.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: frameIds.cardIid(cast.cardId)
+
     internal fun sacrificeManaBracket(transfer: AppliedTransfer): TransferAnnotations.SacrificeManaBracket? {
         val claim = sacrificeManaPlan.byOriginalInstanceId[transfer.origId]
         if (claim == null) {
@@ -88,8 +92,7 @@ class AnnotationContext(
         }
         val source = checkNotNull(transfer.forgeCardId)
         val cast = events[claim.castEventIndex] as GameEvent.SpellCast
-        val consumerIid =
-            stackInstanceForCast(cast) ?: cast.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: frameIds.cardIid(cast.cardId)
+        val consumerIid = castStackIid(cast)
         val units = claim.unitIndices.map { IndexedValue(it, cast.manaPayments[it]) }
         val abilityGrpIds =
             units

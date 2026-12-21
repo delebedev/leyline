@@ -4,12 +4,15 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import leyline.acceptance.AcceptancePaths
 import leyline.game.codes.DetailKeys
+import leyline.testkit.ProtocolContract
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Life paid as a cost names the spell or ability it paid for (ModifiedLife.affector). */
@@ -17,6 +20,27 @@ class PayLifeCostAffectorTest :
     SessionTest({
         fun List<AnnotationInfo>.castSpell(): AnnotationInfo =
             single { a -> AnnotationType.ZoneTransfer_af5a in a.typeList && a.detailsList.any { "CastSpell" in it.valueStringList } }
+
+        /** Life paid toward a spell comes at or after its CastSpell transfer, cued and naming the spell. */
+        fun assertPaidForSpell(
+            gsms: List<GameStateMessage>,
+            life: Int,
+        ) {
+            val paidIn = gsms.indexOfFirst { g -> g.annotationsList.any { AnnotationType.ModifiedLife in it.typeList } }
+            val rows = gsms[paidIn].annotationsList
+            val paid = rows.indexOfFirst { AnnotationType.ModifiedLife in it.typeList }
+            val cast = gsms.flatMap { it.annotationsList }.castSpell()
+            val castIn = gsms.indexOfFirst { cast in it.annotationsList }
+            withClue("annotations=$rows") {
+                assertSoftly {
+                    rows[paid].detailInt(DetailKeys.LIFE) shouldBe life
+                    rows[paid].affectorId shouldBe cast.affectedIdsList.single()
+                    (AnnotationType.SyntheticEvent in rows[paid - 1].typeList) shouldBe true
+                    rows[paid - 1].affectorId shouldBe rows[paid].affectorId
+                    (castIn <= paidIn) shouldBe true
+                }
+            }
+        }
 
         // protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss
         session(
@@ -52,6 +76,7 @@ class PayLifeCostAffectorTest :
                     types.indexOf(AnnotationType.SyntheticEvent) + 1 shouldBe types.indexOf(AnnotationType.ModifiedLife)
                 }
             }
+            ProtocolContract.load(AcceptancePaths.resolve("conformance/contracts/tavern-swindler-pay-life.yaml")).verify(allMessages)
         }
 
         // protocol: ModifiedLife.affector
@@ -76,18 +101,7 @@ class PayLifeCostAffectorTest :
             respondToManaTypeChoices(listOf(rows[0] to ManaColor.Phyrexian_afc9, rows[1] to ManaColor.Black_afc9))
             selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
 
-            val annotations: List<AnnotationInfo> =
-                messagesSince(before)
-                    .filter { it.hasGameStateMessage() }
-                    .flatMap { it.gameStateMessage.annotationsList }
-            val life = annotations.single { AnnotationType.ModifiedLife in it.typeList }
-            val cast = annotations.castSpell()
-            withClue("annotations=$annotations") {
-                assertSoftly {
-                    life.detailInt(DetailKeys.LIFE) shouldBe -2
-                    life.affectorId shouldBe cast.affectedIdsList.single()
-                }
-            }
+            assertPaidForSpell(messagesSince(before).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }, -2)
         }
 
         // protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss
@@ -130,7 +144,7 @@ class PayLifeCostAffectorTest :
             }
         }
 
-        // protocol: ModifiedLife.affector
+        // protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss
         session(
             "life chosen as an additional cost names the spell on the stack",
             puzzle = """
@@ -155,16 +169,39 @@ class PayLifeCostAffectorTest :
             respondToAlternateCost(option.ctoId, option.selectNReq.idsList[0])
             selectTargets(listOf(ai.battlefield.iid("Centaur Courser")))
 
-            val annotations =
+            assertPaidForSpell(messagesSince(before).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }, -3)
+        }
+
+        // protocol: ModifiedLife.affector
+        session(
+            "life paid before a later cost prompt names the paying permanent",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Warren Soultrader;Grizzly Bears;Llanowar Elves
+                humanlibrary=Swamp;Swamp
+                ailibrary=Forest;Forest
+                """,
+        ) {
+            val before = messageSnapshot()
+            activateAbility("Warren Soultrader") shouldBe true
+            val life =
                 messagesSince(before)
                     .filter { it.hasGameStateMessage() }
                     .flatMap { it.gameStateMessage.annotationsList }
-            val life = annotations.first { AnnotationType.ModifiedLife in it.typeList }
-            val cast = annotations.castSpell()
-            withClue("annotations=$annotations") {
+                    .single { AnnotationType.ModifiedLife in it.typeList }
+            val sacrifice =
+                messagesSince(before)
+                    .last { it.hasPayCostsReq() }
+                    .payCostsReq.effectCostReq.costSelection
+            respondToEffectCost(listOf(sacrifice.idsList.first()))
+            withClue("life=$life") {
                 assertSoftly {
-                    life.detailInt(DetailKeys.LIFE) shouldBe -3
-                    life.affectorId shouldBe cast.affectedIdsList.single()
+                    life.detailInt(DetailKeys.LIFE) shouldBe -1
+                    life.affectorId shouldBe human.battlefield.iid("Warren Soultrader")
                 }
             }
         }

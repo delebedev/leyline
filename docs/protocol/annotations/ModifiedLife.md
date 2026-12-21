@@ -51,7 +51,7 @@ The row appears in the GSM where the life total changes. For damage, it
 follows the `DamageDealt` rows for that player, and a loss is preceded by a
 [SyntheticEvent](SyntheticEvent.md) row of `type` `1`. For an effect, it sits
 inside the resolution, between `ResolutionStart` and `ResolutionComplete`.
-For a cost, it sits in the GSM where the spell or ability is cast, after the
+For a cost, it sits in the GSM where the cost is paid, after the
 row that creates its affector, and a [SyntheticEvent](SyntheticEvent.md) row
 of `type` `1` with the same `affectorId` precedes it. Life paid to a mana
 ability sits inside that ability's bracket, before its
