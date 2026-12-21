@@ -163,4 +163,25 @@ class LinkInfoChoiceSourceTest :
                 linkInfoRows(instanceIdOf("Caldera Kavu", human)).shouldBeEmpty()
             }
         }
+
+        session(
+            "Hall of Gemstone's color, chosen by its upkeep trigger, is not a remembered choice",
+            turns = 3,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Forest
+                humanlibrary=Mountain;Mountain;Mountain
+                aihand=Llanowar Elves;Giant Growth
+                aibattlefield=Hall of Gemstone;Grizzly Bears
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            val hall = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Hall of Gemstone" }
+            passUntil { hall.hasChosenColor() } shouldBe true
+            linkInfoRows(instanceIdOf("Hall of Gemstone", ai)).shouldBeEmpty()
+        }
     })
