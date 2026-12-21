@@ -951,7 +951,7 @@ non-mana actions.
     was just asked to assign as though it weren't blocked, the divide
     question declines without asking, because that request already carried
     the division.
-  - Owner: `PlayerController.confirmStaticApplication`, `PlayerController.assignCombatDamage`, `BlockingInteractionMaterializer.damage`
+  - Owner: `PlayerController.confirmStaticApplication`, `PlayerController.assignCombatDamage`, `BlockingInteractionMaterializer.damage`, `ForgeAiPolicy.declinesOptionalAction`
 
 #### CastingTimeOptionsReq
 

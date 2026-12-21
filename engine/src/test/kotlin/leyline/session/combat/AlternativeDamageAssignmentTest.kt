@@ -239,4 +239,24 @@ class AlternativeDamageAssignmentTest :
                 ai.graveyard.card("Centaur Courser").shouldNotBeNull()
             }
         }
+
+        session(
+            "an automated answer declines an unblocked Cunning Giant's question",
+            puzzle = GIANT_PUZZLE,
+            aiScript = NO_BLOCKS,
+        ) {
+            passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            holdNextOptionalAction()
+            declareAttackers(listOf(human.battlefield.iid("Cunning Giant")))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ bridge }, SeatId(1)))
+            val answer = advisor.decide(allMessages.last { it.hasOptionalActionMessage() })
+            (answer as PromptDecisionResult.Chosen).decision shouldBe SimDecision.OptionalAction(accept = false)
+            respondToOptionalAction(false)
+            passThroughCombat()
+            assertSoftly {
+                ai.life shouldBe 16
+                ai.battlefield.card("Grizzly Bears").shouldNotBeNull()
+            }
+        }
     })

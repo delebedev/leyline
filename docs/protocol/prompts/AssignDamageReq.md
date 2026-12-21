@@ -101,7 +101,7 @@ among the defending player and any number of creatures that player controls
 its request carries `promptId=8`, one slot for each creature the defending
 player controls (its blockers first), each with `minDamage` `0`, and then a
 slot for the defending player by seat ID. That slot's `maxDamage` is
-`totalDamage`, and it is proposed all of it. The player slot needs no
+`totalDamage`; for an attacker, it is proposed all of it. The player slot needs no
 trample, and no lethal damage order applies: any division that adds up to
 `totalDamage` stands. On no, the ordinary division follows.
 
