@@ -1355,6 +1355,16 @@ that is not free. An unanswered request declines every optional cost.
     sacrifice or graveyard-exile cost, the parameter names the card the
     ability belongs to. Spells and tap payments name the right object.
   - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`
+- **`diverges`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
+  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no),
+  [PayCostsReq.continue-decline](prompts/PayCostsReq.md#PayCostsReq.continue-decline)
+  - Contract: an optional mana payment while an ability resolves ("unless
+    pays", "you may pay", ward) is a mana-payment `PayCostsReq` with prompt
+    `11` and `allowCancel=Continue`, with no yes-or-no question first; a
+    `CancelActionReq` without `respId` declines it and resolution goes on.
+  - Leyline: asks an `OptionalActionMessage` with prompt `1159` and a `Cost`
+    parameter and, on yes, pays by auto-tapping; no `PayCostsReq` is sent.
+  - Owner: `PlayerController.payCostToPreventEffect`, `CostPaymentCoordinator.payOptionalManaCost`
 
 #### SearchFromGroupsReq
 
@@ -1387,13 +1397,24 @@ that is not free. An unanswered request declines every optional cost.
     player's seat ID.
   - Owner: `SearchWindowMaterializer`
 - **`compat`** — [Prompt](prompts/SearchReq.md#prompt)
-  - Contract: the prompt ID is specific to the search effect.
+  - Contract: the prompt ID is specific to what is sought.
   - Leyline: uses `1065` ("Search for a basic land card.") for a basic land
-    search, `1305` ("Search for a creature card.") for a creature search,
-    `1030` ("Search for a card.") for every other search, and `11626` for
-    typecycling. A narrower search (a named card, a mana value) gets the
-    broadest of these that stays true.
-  - Owner: `SearchWindowMaterializer`
+    search, `1305` ("Search for a creature card.") for a creature search and
+    `1030` ("Search for a card.") for every other search. A narrower search
+    (a named card, a mana value, one land type) gets the broadest of these
+    that stays true.
+  - Owner: `SearchShape.promptId`
+- **`diverges`** — [SearchReq.typecycling-prompt](prompts/SearchReq.md#SearchReq.typecycling-prompt),
+  [SearchReq.prompt-by-sought](prompts/SearchReq.md#SearchReq.prompt-by-sought),
+  [SearchReq.general-prompts](prompts/SearchReq.md#SearchReq.general-prompts)
+  - Contract: the prompt follows what is sought: islandcycling `11626`,
+    swampcycling `3926`, mountaincycling `5595`; a tutor to the hand for a
+    basic land card, a creature card or any card uses `1065`, `1305` or
+    `1030`.
+  - Leyline: sends `11626` for every library-to-hand search whose type is
+    narrower than any card, so other typecycling searches and typed tutors to
+    the hand (Sylvan Ranger, Eladamri's Call) ask for an Island card.
+  - Owner: `SearchShape.isTypeCycling`, `SearchWindowMaterializer`
 - **`compat`** — [Request](prompts/SearchReq.md#request)
   - Contract: how a search of several zones is offered is an
     [open point](prompts/SearchReq.md#open-points).

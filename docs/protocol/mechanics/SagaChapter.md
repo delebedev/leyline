@@ -37,7 +37,9 @@ state-based action. CR 702.155 defines read ahead.
    the same GSM creates a chapter
    `Ability` with `AbilityInstanceCreated` from the Saga, `source_zone` the
    Battlefield, and the Saga as `parentId`. Each chapter has its own ability
-   `grpId`.
+   `grpId`: the one listed for that chapter in the Saga's
+   `uniqueAbilities`, whose text is the chapter's rules text. A creature
+   Saga's chapters follow the same rule.
 3. A targeted chapter chooses targets as any triggered ability does.
 4. The chapter resolves inside `ResolutionStart` and `ResolutionComplete` with
    its `grpid`, then `AbilityInstanceDeleted`.
@@ -71,6 +73,10 @@ levels, not triggers.
   triggered chapter `MUST` be its own `Ability` with the Saga as `parentId`,
   created by `AbilityInstanceCreated` from the Saga in the GSM of the lore
   increase.
+- <a id="SagaChapter.chapter-grpid"></a>**SagaChapter.chapter-grpid.** A
+  chapter `Ability`'s `grpId`, and the `grpid` of its `ResolutionStart` and
+  `ResolutionComplete`, `MUST` be the ability `grpId` listed for that
+  chapter among the Saga's `uniqueAbilities`, distinct for each chapter.
 - <a id="SagaChapter.final-sacrifice"></a>**SagaChapter.final-sacrifice.**
   *(provisional)* Grounded for a non-transforming Saga: when the Saga is
   sacrificed in the GSM in which its final chapter finishes resolving, the
@@ -81,6 +87,9 @@ levels, not triggers.
 ## Open points
 
 - How are several chapters crossed by one lore increase ordered?
+- How is the mode of a chapter that chooses one mode at random announced,
+  and in which GSM: a choice result row, a mode `grpId`, or only the effect's
+  own rows?
 - What does the client see when the final chapter is countered?
 - What does the final chapter's resolution carry when the Saga is not
   sacrificed then, for example because another of its chapter abilities is

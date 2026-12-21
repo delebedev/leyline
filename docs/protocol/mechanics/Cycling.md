@@ -67,6 +67,7 @@ discarding are separate triggers with their own ability objects.
 
 - How is the discard published when a replacement effect sends the card
   elsewhere, such as a madness card going to exile?
-- Which prompt and response does typecycling's search use, and in which GSM
-  is the found card revealed?
+- In which GSM is the card found by a typecycling search revealed? Its
+  prompt follows
+  [SearchReq.typecycling-prompt](../prompts/SearchReq.md#SearchReq.typecycling-prompt).
 - How is a cycling cost with no mana and an additional non-mana part ordered?
