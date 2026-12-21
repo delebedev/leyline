@@ -72,6 +72,7 @@ Current contracts cover:
 | `mechanics-protocol/three-trigger-order` | The trigger-order request fields (outer prompt `23`, `TriggeredAbility`/`Stacking`, `Dynamic`, instance IDs, `minSel` 1, `maxSel` 3), and one request when the automatic answer orders the abilities. |
 | `selection-cardinality/discard-unless-type-refused` | One hand selection with `minSel` 1 and `maxSel` 2 for a discard-unless-type effect, the same selection asked again after a refused answer, and one discard. |
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
+| `storied/no-story-control` | Balin, Loremaster's discard then draw: every `Discard` transfer precedes the first `Draw` transfer in the same message. |
 
 Scenario YAML owns gameplay intent. Contract YAML owns protocol expectations;
 Kotlin interprets the contracts. Changing an emitted field requires checking its protocol meaning

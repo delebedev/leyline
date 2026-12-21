@@ -1,0 +1,51 @@
+# protocol: AnnotationOrdering.effect-order, ZoneTransfer.single-object, ObjectIdChanged.precedes-transfer
+name: Balin, Loremaster discards the hand, then draws, in effect order
+scenario: {suite: storied, id: no-story-control}
+frames:
+- id: ask
+  events:
+  - id: ask
+    type: OptionalActionMessage
+    lane: prompt
+- id: discard-then-draw
+  events:
+  - id: resolving
+    type: ResolutionStart
+    lane: transient
+    keys: [grpid]
+  - id: first-discard
+    type: ZoneTransfer
+    lane: transient
+    keys: [zone_src, zone_dest, category]
+    where: {fields: {details.category: [Discard]}}
+    fields: {details.category: [Discard], details.zone_src: [31], details.zone_dest: [33], affectedIds.length: 1}
+  - id: second-discard-id
+    type: ObjectIdChanged
+    lane: transient
+    keys: [orig_id, new_id]
+  - id: second-discard
+    type: ZoneTransfer
+    lane: transient
+    keys: [zone_src, zone_dest, category]
+    fields: {details.category: [Discard], details.zone_src: [31], details.zone_dest: [33]}
+    equals: {affectedIds: second-discard-id.details.new_id}
+  - id: first-draw-id
+    type: ObjectIdChanged
+    lane: transient
+    keys: [orig_id, new_id]
+  - id: first-draw
+    type: ZoneTransfer
+    lane: transient
+    keys: [zone_src, zone_dest, category]
+    fields: {details.category: [Draw], details.zone_src: [32], details.zone_dest: [31]}
+    equals: {affectedIds: first-draw-id.details.new_id}
+  - id: second-draw
+    type: ZoneTransfer
+    lane: transient
+    keys: [zone_src, zone_dest, category]
+    fields: {details.category: [Draw], details.zone_src: [32], details.zone_dest: [31]}
+windows:
+- id: no-draw-before-discard
+  after: resolving
+  before: first-discard
+  absent: {type: ZoneTransfer, lane: transient, fields: {details.category: [Draw]}}
