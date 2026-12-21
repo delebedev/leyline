@@ -23,7 +23,7 @@ class OpponentHandPlaySessionTest :
             HumanLife=20
             AILife=20
             removesummoningsickness=true
-            humanbattlefield=Sen Triplets;Forest;Forest;Forest;Forest
+            humanbattlefield=Sen Triplets;Telepathy;Forest;Forest;Forest;Forest
             humanhand=Llanowar Elves
             humanlibrary=Island;Island;Island
             aihand=Grizzly Bears;Runeclaw Bear;Mountain
@@ -39,7 +39,7 @@ class OpponentHandPlaySessionTest :
 
         session("Sen Triplets offers the opponent's hand and casts from it", puzzle = senTriplets) {
             val bears = ai.hand.iid("Grizzly Bears")
-            // Without the permission, no action, active or inactive, names a card in the opponent's hand.
+            // Without the permission (the hand is only revealed), no action, active or inactive, names a card in the opponent's hand.
             val aiHand = ai.getZone(ZoneType.Hand).cards.map(bridge::instanceId)
             passUntil(maxPasses = 40) { turn() == 3 && pendingPrompt()?.hasSelectTargetsReq() == true }
             val unpermitted = allMessages.filter { it.hasActionsAvailableReq() }.map { it.actionsAvailableReq }

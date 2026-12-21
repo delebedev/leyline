@@ -304,7 +304,7 @@ object ActionMapper {
 
         val handZoneId = ZoneIds.handOf(seatId)
         // Cards in another player's hand join when the priority candidates hold them:
-        // Forge lets this player play them (Sen Triplets).
+        // Forge grants this player a play permission on them (Sen Triplets).
         val playableOtherHands =
             listOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
                 .filter { it != handZoneId }

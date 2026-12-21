@@ -82,9 +82,13 @@ class PriorityActionCandidates internal constructor(
             player: Player,
         ): List<Card> =
             (
-                // Forge filters each hand: the player's own in full, another player's to cards
-                // it lets this player play (Sen Triplets).
-                game.players.flatMap { it.getZone(ZoneType.Hand).getCardsPlayerCanActivate(player) } +
+                // The player's own hand in full; another player's hand only for cards Forge grants
+                // this player a play permission on (Sen Triplets), not ones it may merely look at.
+                player.getZone(ZoneType.Hand).cards +
+                    game.players
+                        .filter { it != player }
+                        .flatMap { it.getZone(ZoneType.Hand).cards }
+                        .filter { card -> card.mayPlay(player).any { it.grantsZonePermissions() } } +
                     player.getZone(ZoneType.Battlefield).cards +
                     game.getCardsIn(
                         listOf(
