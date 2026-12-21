@@ -172,7 +172,9 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   creature the defending player controls, each with `minDamage` `0`, then
   one slot for the defending player by seat ID with `maxDamage` equal to
   `totalDamage`. A response whose amounts add up to `totalDamage` `MUST`
-  apply as given.
+  apply as given. When the attacking player assigns a blocker's division
+  (the creatures it may damage include one with banding), the server
+  `MUST NOT` send the blocker's controller a request for it.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
   While the attacker has a blocker left, the proposed `assignedDamage` values
   of an assigner `MUST` add up to its `totalDamage`. *(provisional)* When

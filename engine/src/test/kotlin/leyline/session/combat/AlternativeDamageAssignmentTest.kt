@@ -55,6 +55,19 @@ private val ORGG_BLOCKS_PUZZLE =
     ailibrary=Forest;Forest;Forest
     """.trimIndent()
 
+// Benalish Hero has banding, so Butcher Orgg and Hero form a band: the attacking player assigns Orgg's damage.
+private val ORGG_BLOCKS_WITH_BAND_PUZZLE =
+    """
+    ActivePlayer=AI
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanbattlefield=Butcher Orgg;Benalish Hero
+    humanlibrary=Mountain;Mountain;Mountain
+    aibattlefield=Centaur Courser
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
 private val BEARS_BLOCK_ORGG = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Butcher Orgg")), ScriptedAction.PassPriority)
 private val NO_BLOCKS = listOf(ScriptedAction.DeclareNoBlockers, ScriptedAction.PassPriority)
 private val COURSER_ATTACKS = listOf(ScriptedAction.Attack(listOf("Centaur Courser")), ScriptedAction.PassPriority)
@@ -220,6 +233,25 @@ class AlternativeDamageAssignmentTest :
                 human.life shouldBe 20
                 human.graveyard.card("Llanowar Elves").shouldNotBeNull()
                 human.battlefield.card("Butcher Orgg").shouldNotBeNull()
+            }
+        }
+
+        session(
+            "a blocking Butcher Orgg's division among a band is assigned by the attacking player",
+            puzzle = ORGG_BLOCKS_WITH_BAND_PUZZLE,
+            aiScript = COURSER_ATTACKS,
+        ) {
+            val orgg = game().cardsInGame.first { it.name == "Butcher Orgg" }
+            blockWithOrgg()
+            respondToOptionalAction(true)
+            passThroughCombat()
+            // protocol: AssignDamageReq.divide-as-chosen
+            assertSoftly {
+                // The attacking player's split of Orgg's 6 damage reaches the band: combat damage was dealt.
+                human.graveyard.card("Benalish Hero").shouldNotBeNull()
+                allMessages.none { it.hasAssignDamageReq() }.shouldBeTrue()
+                ai.battlefield.card("Centaur Courser").damage shouldBe 0
+                bridge.humanController.shouldNotBeNull().isDividingAsChosen(orgg) shouldBe false
             }
         }
 
