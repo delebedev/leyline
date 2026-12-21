@@ -103,6 +103,7 @@ object MechanicAnnotations {
         castSpellTransferCardIds: Set<ForgeCardId> = emptySet(),
         convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>> = emptyMap(),
         sacrificePaymentUnitsByCastEvent: Map<Int, Set<Int>> = emptyMap(),
+        manaCostSacrifices: Map<ForgeCardId, List<AppliedTransfer>> = emptyMap(),
         delayedTriggerHolderResolver: (ForgeCardId) -> InstanceId? = { null },
         hasExileReturn: (source: ForgeCardId, affected: ForgeCardId) -> Boolean = { _, _ -> false },
         isExiled: (ForgeCardId) -> Boolean = { true },
@@ -164,12 +165,7 @@ object MechanicAnnotations {
                         annotations.add(AnnotationBuilder.playerCounterRemoved(ev.seatId, counterType, -delta))
                     }
                     persistent.add(AnnotationBuilder.playerCounter(ev.seatId, counterType, ev.newCount))
-                    log.debug(
-                        "mechanic: player counter {} {} on seat={}",
-                        if (delta > 0) "added" else "removed",
-                        ev.counterType,
-                        ev.seatId.value,
-                    )
+                    log.debug("mechanic: player counter {}{} seat={}", if (delta > 0) "+" else "-", ev.counterType, ev.seatId.value)
                 }
                 is GameEvent.LibraryShuffled -> {
                     annotations.add(AnnotationBuilder.shuffle(ev.seatId, ev.oldIds, ev.newIds, shuffleAffectorResolver(eventIndex, ev)))
@@ -213,6 +209,7 @@ object MechanicAnnotations {
                                 tapsSource = events.any { it is GameEvent.CardTapped && it.cardId == ev.cardId && it.tapped },
                                 idResolver,
                                 manaAbilityGrpIdResolver,
+                                manaCostSacrifices[ev.cardId].orEmpty(),
                             ),
                         )
                     }
@@ -225,6 +222,7 @@ object MechanicAnnotations {
                             stackInstanceResolver,
                             convokePaymentsBySource[ev.cardId].orEmpty(),
                             sacrificePaymentUnits = sacrificePaymentUnitsByCastEvent[eventIndex].orEmpty(),
+                            costSacrifices = manaCostSacrifices,
                         ),
                     )
                     if (ev.cardId !in castSpellTransferCardIds) {

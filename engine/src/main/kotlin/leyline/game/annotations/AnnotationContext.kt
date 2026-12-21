@@ -79,6 +79,30 @@ class AnnotationContext(
     internal fun castStackIid(cast: GameEvent.SpellCast): InstanceId =
         stackInstanceForCast(cast) ?: cast.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: frameIds.cardIid(cast.cardId)
 
+    /**
+     * Permanents a mana ability sacrificed as its cost (Phyrexian Tower), by that ability's
+     * source: the transfer names the source as affector and the source made mana in this
+     * frame. They are reported inside the activation's bracket. A source that sacrifices
+     * itself (Treasure) is [sacrificeManaBracket]'s instead.
+     */
+    internal val manaCostSacrifices: Map<ForgeCardId, List<AppliedTransfer>> by lazy(LazyThreadSafetyMode.NONE) {
+        val activatedSources =
+            events
+                .filterIsInstance<GameEvent.SpellCast>()
+                .flatMap { cast ->
+                    cast.manaPayments.filterNot { it.fromPool }.map { it.sourceCardId }
+                }.toSet() + events.filterIsInstance<GameEvent.ManaAbilityActivated>().map { it.cardId }
+        val candidates =
+            transferResult?.transfers.orEmpty().filter {
+                it.category == TransferCategory.Sacrifice && it.affectorId != 0 && it.forgeCardId !in activatedSources
+            }
+        // Resolve source identities only when a candidate exists: a lookup can allocate one.
+        val sourceByIid = if (candidates.isEmpty()) emptyMap() else activatedSources.associateBy { frameIds.cardIid(it).value }
+        candidates
+            .mapNotNull { transfer -> sourceByIid[transfer.affectorId]?.let { it to transfer } }
+            .groupBy({ it.first }, { it.second })
+    }
+
     internal fun sacrificeManaBracket(transfer: AppliedTransfer): TransferAnnotations.SacrificeManaBracket? {
         val claim = sacrificeManaPlan.byOriginalInstanceId[transfer.origId]
         if (claim == null) {

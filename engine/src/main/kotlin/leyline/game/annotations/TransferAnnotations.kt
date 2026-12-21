@@ -267,7 +267,7 @@ object TransferAnnotations {
     }
 
     /**
-     * Tap-for-mana prelude: (AbilityInstanceCreated, TappedUntapped) for one land.
+     * Tap-for-mana prelude: (AbilityInstanceCreated, TappedUntapped, cost sacrifices) for one land.
      * Used by both the CastSpell path and the Sacrifice path. A mana ability without
      * a {T} cost leaves its source untapped, so [tapsSource] false omits TappedUntapped.
      */
@@ -277,6 +277,7 @@ object TransferAnnotations {
         landIid: InstanceId,
         sourceZoneId: Int,
         tapsSource: Boolean,
+        costSacrifices: List<AppliedTransfer> = emptyList(),
     ) {
         annotations.add(
             AnnotationBuilder.abilityInstanceCreated(
@@ -288,6 +289,21 @@ object TransferAnnotations {
         if (tapsSource) {
             annotations.add(
                 AnnotationBuilder.tappedUntappedPermanent(permanentId = landIid, abilityId = manaAbilityIid),
+            )
+        }
+        // A permanent the ability sacrifices as its cost (Phyrexian Tower) moves inside the bracket, by the ability.
+        for (transfer in costSacrifices) {
+            val origId = InstanceId(transfer.origId)
+            val newId = InstanceId(transfer.newId)
+            if (origId != newId) annotations.add(AnnotationBuilder.objectIdChanged(origId, newId, manaAbilityIid))
+            annotations.add(
+                AnnotationBuilder.zoneTransfer(
+                    newId,
+                    transfer.srcZoneId,
+                    transfer.destZoneId,
+                    transfer.category.label,
+                    affectorId = manaAbilityIid,
+                ),
             )
         }
     }
@@ -332,6 +348,7 @@ object TransferAnnotations {
         spellIid: InstanceId,
         idResolver: (ForgeCardId) -> InstanceId,
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
+        costSacrifices: Map<ForgeCardId, List<AppliedTransfer>> = emptyMap(),
     ): List<AnnotationInfo> {
         val annotations = mutableListOf<AnnotationInfo>()
         // One bracket per source: an activation that makes several mana (Sol Ring, Phyrexian Tower)
@@ -343,7 +360,14 @@ object TransferAnnotations {
             val activatedNow = sourcePayments.filterNot { it.value.fromPool }
             val manaAbilityIid by lazy(LazyThreadSafetyMode.NONE) { idResolver(FrameIdResolver.manaAbilityForgeId(sourceCardId)) }
             if (activatedNow.isNotEmpty()) {
-                emitManaTap(annotations, manaAbilityIid, landIid, ZoneIds.BATTLEFIELD, activatedNow.any { it.value.tapsSource })
+                emitManaTap(
+                    annotations,
+                    manaAbilityIid,
+                    landIid,
+                    ZoneIds.BATTLEFIELD,
+                    activatedNow.any { it.value.tapsSource },
+                    costSacrifices[sourceCardId].orEmpty(),
+                )
                 // A source paying through more than one of its mana abilities names each of them.
                 activatedNow
                     .map { MechanicSourceProjection.paymentAbilityGrpId(it.value, manaAbilityGrpIdResolver) }
@@ -375,11 +399,12 @@ object TransferAnnotations {
         tapsSource: Boolean,
         idResolver: (ForgeCardId) -> InstanceId,
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
+        costSacrifices: List<AppliedTransfer> = emptyList(),
     ): List<AnnotationInfo> {
         val annotations = mutableListOf<AnnotationInfo>()
         val sourceIid = idResolver(ev.cardId)
         val manaAbilityIid = idResolver(FrameIdResolver.manaAbilityForgeId(ev.cardId))
-        emitManaTap(annotations, manaAbilityIid, sourceIid, ZoneIds.BATTLEFIELD, tapsSource)
+        emitManaTap(annotations, manaAbilityIid, sourceIid, ZoneIds.BATTLEFIELD, tapsSource, costSacrifices)
         annotations.add(
             AnnotationBuilder.userActionTaken(
                 instanceId = manaAbilityIid,
@@ -412,10 +437,18 @@ object TransferAnnotations {
         stackInstanceResolver: (GameEvent.SpellCast) -> InstanceId? = { null },
         convokePayments: List<ConvokePaymentRecord> = emptyList(),
         sacrificePaymentUnits: Set<Int> = emptySet(),
+        costSacrifices: Map<ForgeCardId, List<AppliedTransfer>> = emptyMap(),
     ): List<AnnotationInfo> {
         val payments = ev.manaPayments.withIndex().filterNot { it.index in sacrificePaymentUnits }
         if (ev.isAbility && !ev.isTrigger) {
-            return activatedAbilityEventAnnotations(ev, payments, idResolver, manaAbilityGrpIdResolver, stackInstanceResolver)
+            return activatedAbilityEventAnnotations(
+                ev,
+                payments,
+                idResolver,
+                manaAbilityGrpIdResolver,
+                stackInstanceResolver,
+                costSacrifices,
+            )
         }
         if (ev.isAbility) return emptyList()
         val annotations = mutableListOf<AnnotationInfo>()
@@ -431,7 +464,7 @@ object TransferAnnotations {
                 ),
             )
         }
-        annotations.addAll(manaPaymentAnnotations(payments, ev.seatId, spellIid, idResolver, manaAbilityGrpIdResolver))
+        annotations.addAll(manaPaymentAnnotations(payments, ev.seatId, spellIid, idResolver, manaAbilityGrpIdResolver, costSacrifices))
         for (payment in convokePayments) {
             emitConvokePayment(
                 annotations = annotations,
@@ -470,6 +503,7 @@ object TransferAnnotations {
         idResolver: (ForgeCardId) -> InstanceId,
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId,
         stackInstanceResolver: (GameEvent.SpellCast) -> InstanceId? = { null },
+        costSacrifices: Map<ForgeCardId, List<AppliedTransfer>> = emptyMap(),
     ): List<AnnotationInfo> {
         val abilityIid = stackInstanceResolver(ev) ?: ev.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: idResolver(ev.cardId)
         val annotations =
@@ -479,6 +513,7 @@ object TransferAnnotations {
                 abilityIid,
                 idResolver,
                 manaAbilityGrpIdResolver,
+                costSacrifices,
             ).toMutableList()
         annotations.add(
             AnnotationBuilder.userActionTaken(
