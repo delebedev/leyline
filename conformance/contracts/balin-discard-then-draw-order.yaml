@@ -2,8 +2,17 @@
 name: Balin, Loremaster discards the hand, then draws, in effect order
 scenario: {suite: storied, id: no-story-control}
 frames:
+- id: ask
+  events:
+  - id: ask
+    type: OptionalActionMessage
+    lane: prompt
 - id: discard-then-draw
   events:
+  - id: resolving
+    type: ResolutionStart
+    lane: transient
+    keys: [grpid]
   - id: first-discard
     type: ZoneTransfer
     lane: transient
@@ -35,3 +44,8 @@ frames:
     lane: transient
     keys: [zone_src, zone_dest, category]
     fields: {details.category: [Draw], details.zone_src: [32], details.zone_dest: [31]}
+windows:
+- id: no-draw-before-discard
+  after: resolving
+  before: first-discard
+  absent: {type: ZoneTransfer, lane: transient, fields: {details.category: [Draw]}}

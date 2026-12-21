@@ -449,6 +449,7 @@ object ZoneTransferDetector {
             transfers,
             forgeIdLookup,
             idAllocator,
+            pendingLedgerIntents,
         )
 
         // Post-pass: detect exile-return transforms (saga final chapter,
@@ -1683,6 +1684,7 @@ object ZoneTransferDetector {
         transfers: MutableList<AppliedTransfer>,
         forgeIdLookup: (InstanceId) -> ForgeCardId?,
         idAllocator: (ForgeCardId) -> InstanceIdRegistry.IdReallocation,
+        pendingLedgerIntents: MutableList<ZoneMoveIntent>,
     ) {
         val patchedObjects = projection.objects
         val patchedZones = projection.zones
@@ -1737,6 +1739,11 @@ object ZoneTransferDetector {
                     forgeCardId = forgeCardId,
                     grpId = resolvedGrpId,
                     ownerSeatId = ownerSeat.value,
+                    moveOrder =
+                        pendingLedgerIntents
+                            .removeFirstOrNull { it.matches(forgeCardId, ZoneIds.BATTLEFIELD, destZone) }
+                            ?.move
+                            ?.order,
                 ),
             )
             log.debug("disappeared token: iid {} → {} category=Sacrifice", origId, newId)
