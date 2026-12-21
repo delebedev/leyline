@@ -1,7 +1,7 @@
 ---
-summary: "ADR: A throw while listing one card's priority actions drops that card for the pass in a match and fails tests."
+summary: "ADR: A throw while listing one card's spells or activated abilities lists none for it in a match and fails tests."
 read_when:
-  - "changing PriorityActionCandidates or FaultContainment"
+  - "changing the CardLookup listing functions or FaultContainment"
   - "deciding whether a per-object projection fault should end the game"
 ---
 # ADR 0023: Contain One Card's Priority Listing Faults
@@ -12,20 +12,24 @@ Accepted.
 
 ## Context
 
-At every priority window Leyline asks Forge, card by card, which spells,
-abilities and land plays the player has (`PriorityActionCandidates`). Forge
-can throw for one unusual card: a clone of a prepared creature (#1519), a
-token copy of a face-down double-faced card (#1527). The exception escaped the
-priority loop and ended the game, although every other card's actions could
-still have been offered. The window is rebuilt at the next pass, so a card
-left out once costs the player at most that card's actions for that pass.
+Leyline lists one card's castable spells (`getAllCastableAbilities`) and
+non-mana activated abilities (`getNonManaActivatedAbilities`) through Forge
+for the priority window, and again for each state frame (activation
+occurrences, ability exhaustion, the actions shown outside priority). Forge
+can throw while doing so for one unusual card: a clone of a prepared creature
+(#1519), a token copy of a face-down double-faced card (#1527). The exception
+ended the game, although every other card's actions could still have been
+offered. Both lists are rebuilt at every pass and frame, so a card listed
+empty once costs the player at most that card's actions while the fault
+lasts.
 
 ## Decision
 
-`PriorityActionCandidates` lists each card inside `FaultContainment.contain`.
-In a running match (the server without strict mode, the browser engine) a
-`RuntimeException` from one card's listing drops that card's candidates for
-the pass and is logged at ERROR with the card and the stack trace. The heads
+The two listing functions run inside `FaultContainment.contain`, so every
+caller is covered at once. In a running match (the server without strict
+mode, the browser engine) a `RuntimeException` while listing one card returns
+no abilities for that card and is logged at ERROR with the card and the stack
+trace. The heads
 already surface that level: the server writes it to its log, the browser
 engine to the console, which the Web end-to-end suite treats as a failure.
 
@@ -34,18 +38,23 @@ The build sets the JVM property `leyline.faults=throw` on every Gradle test and
 effect: there the exception is rethrown, so a contained fault still fails the
 test or harness run that meets it.
 
-Only this seam is contained. The other per-object seams in a projection are
-left to fail:
+Only these listings are contained. The other per-object seams in a
+projection are left to fail:
 
-- `ActionMapper.collectActions` maps candidates Forge has already listed into
-  action rows; its faults are Leyline mapping bugs that tests reach, and both
-  observed faults came from Forge's listing.
+- Mana abilities and land plays are read directly from Forge with no Leyline
+  listing logic, and no fault has been seen there; whether an ability can be
+  paid for already turns a throw into "unsure" (`ActionAvailability`).
+- `ActionMapper.collectActions` maps abilities Forge has already listed into
+  action rows; its faults are Leyline mapping bugs that tests reach.
 - Annotations and trigger presentation describe what happened. Dropping one
   object's share would leave the client's picture of the game out of step
   with Forge for the rest of the game, which is worse than a visible stop.
 
 ## Alternatives
 
+- **Contain per card in `PriorityActionCandidates`.** The first version did;
+  the same listing runs again in every state frame, where it still ended the
+  game.
 - **Catch at the game loop and skip the pass.** Loses every card's actions
   and leaves the player with nothing to do; the next pass throws again.
 - **Contain in every per-object seam.** Hides desyncs in annotations and

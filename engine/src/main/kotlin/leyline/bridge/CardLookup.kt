@@ -14,6 +14,7 @@ import forge.game.spellability.LandAbility
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
+import leyline.FaultContainment
 import leyline.bridge.handoff.Target
 import leyline.bridge.types.ForgeCardId
 
@@ -67,11 +68,22 @@ internal fun resolveAttackDefender(
  * [checkTiming] false skips the final cast timing filter for embedded action
  * lists built while another player holds the turn. Room unlocks always come
  * from Forge's available actions.
+ *
+ * A card whose listing throws has none in a running match ([FaultContainment]).
  */
 fun getAllCastableAbilities(
     card: Card,
     player: Player,
     checkTiming: Boolean = true,
+): List<SpellAbility> =
+    FaultContainment.contain({ "the castable abilities of $card" }, { emptyList() }) {
+        castableAbilities(card, player, checkTiming)
+    }
+
+private fun castableAbilities(
+    card: Card,
+    player: Player,
+    checkTiming: Boolean,
 ): List<SpellAbility> {
     // Face-down exile has no current spells; original abilities retain Forge's
     // player-specific cast permissions and alternative costs without revealing the card.
@@ -319,7 +331,16 @@ fun chooseCastAbility(
     return all.firstOrNull { it.hasParam("WithoutManaCost") } ?: all.first()
 }
 
+/** A card whose listing throws has none in a running match ([FaultContainment]). */
 fun getNonManaActivatedAbilities(
+    card: Card,
+    player: Player,
+): List<SpellAbility> =
+    FaultContainment.contain({ "the activated abilities of $card" }, { emptyList() }) {
+        nonManaActivatedAbilities(card, player)
+    }
+
+private fun nonManaActivatedAbilities(
     card: Card,
     player: Player,
 ): List<SpellAbility> {
