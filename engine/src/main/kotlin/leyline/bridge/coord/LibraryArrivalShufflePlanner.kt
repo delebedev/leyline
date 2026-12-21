@@ -7,10 +7,13 @@ import leyline.game.bundle.BundleBuilder
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.mapping.ZoneIds
 
 /**
  * Splits a cut in which a card enters a library and that library is then shuffled into two frames:
  * the arrival with the rest of the cut, then the shuffle, which deletes the arrival's instance ID.
+ * The arrival frame lists the arrivals on top of the library's prior order, since its snapshot
+ * already holds the shuffled order.
  * protocol: Shuffle.separate-gsm
  *
  * Every frame of a cut projects the same final state, so the split is made only when no card moves
@@ -42,8 +45,12 @@ internal object LibraryArrivalShufflePlanner {
                 val arrivals = moves.filter { it.to == Zone.Library && it.toSeat == shuffle.seatId }.mapTo(mutableSetOf()) { it.cardId }
                 shuffle.copy(arrivalCardIds = arrivals)
             }
+        val libraryArrivals =
+            moves
+                .filter { it.to == Zone.Library && it.toSeat in markedSeats }
+                .groupBy({ ZoneIds.libraryOf(checkNotNull(it.toSeat).value) }, { it.cardId })
         return listOf(
-            spec.copy(events = FrameEventLog(rest.map { it.value }, moves), echo = false),
+            spec.copy(events = FrameEventLog(rest.map { it.value }, moves), echo = false, libraryArrivals = libraryArrivals),
             BundleBuilder.PlaybackFrameSpec(FrameEventLog(shuffleEvents)),
         )
     }

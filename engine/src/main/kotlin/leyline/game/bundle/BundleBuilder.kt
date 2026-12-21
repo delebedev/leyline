@@ -216,6 +216,12 @@ class BundleBuilder(
         val lifeTotals: Map<Int, Int> = emptyMap(),
         /** False when the next frame follows this one directly, with no empty diff between them. */
         val echo: Boolean = true,
+        /**
+         * Cards that entered each library zone this frame, in arrival order, before a shuffle the next
+         * frame carries. The frame lists them on top of the library's prior order, not where the shuffle
+         * put them.
+         */
+        val libraryArrivals: Map<Int, List<ForgeCardId>> = emptyMap(),
     )
 
     internal fun prepareFullState(
@@ -738,10 +744,11 @@ class BundleBuilder(
                         effectFactsOverride = if (index == 0) shellEffectFacts else laterEffectFacts,
                     )
                 captureProjection = input.priorProjection
+                val frame = input.frame.withLibraryArrivalsOnTop(spec.libraryArrivals, initialProjection)
                 if (actions == null) {
                     val (mappedActions, actionProjection) =
                         bridge.editProjection(captureProjection) {
-                            ActionMapper.buildNaiveActionsFromSnapshot(seatId, input.frame.snapshot, bridge)
+                            ActionMapper.buildNaiveActionsFromSnapshot(seatId, frame.snapshot, bridge)
                         }
                     actions = mappedActions
                     captureProjection = actionProjection.copy(revision = initialProjection.revision)
@@ -756,13 +763,13 @@ class BundleBuilder(
                     )
                 val contentMsgId = counter.nextMsgId()
                 val coinFlipMsgIds =
-                    input.frame.events.events
+                    frame.events.events
                         .filterIsInstance<GameEvent.CoinFlipped>()
                         .map { counter.nextMsgId() }
-                val echoLink = counter.nextGameStateLink().takeIf { spec.echo }
-                val echoMsgId = counter.nextMsgId().takeIf { spec.echo }
+                val echoLink = if (spec.echo) counter.nextGameStateLink() else null
+                val echoMsgId = if (spec.echo) counter.nextMsgId() else null
                 PlaybackFrameCut(
-                    frame = input.frame,
+                    frame = frame,
                     intent = ViewerProjectionIntent.of(supplements),
                     contentMsgId = contentMsgId,
                     coinFlipMsgIds = coinFlipMsgIds,
@@ -776,6 +783,27 @@ class BundleBuilder(
             actions = checkNotNull(actions),
             frames = frames,
         )
+    }
+
+    /** The prior library order under the arrivals, last arrival on top: the shuffle that reorders it comes next. */
+    private fun CapturedStateFrame.withLibraryArrivalsOnTop(
+        arrivals: Map<Int, List<ForgeCardId>>,
+        prior: ProjectionState,
+    ): CapturedStateFrame {
+        if (arrivals.isEmpty()) return this
+        val priorZones =
+            prior.viewerCursors[SeatId(seatId)]
+                ?.previousSnapshot
+                ?.zones
+                .orEmpty()
+        val zones =
+            snapshot.zones.mapValues { (zoneId, zone) ->
+                val arrived = arrivals[zoneId] ?: return@mapValues zone
+                val present = zone.contents.toSet()
+                val rest = priorZones[zoneId]?.contents.orEmpty().filter { it in present && it !in arrived }
+                zone.copy(contents = arrived.asReversed() + rest + (zone.contents - arrived.toSet() - rest.toSet()))
+            }
+        return copy(snapshot = snapshot.copy(zones = zones))
     }
 
     internal fun compilePlaybackCut(

@@ -8,7 +8,10 @@ import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.state.GameBridge
 
-/** Shell-side combat frame inputs derived from the closed journal and final Forge state. */
+/**
+ * Shell-side frame inputs derived from the closed journal and final Forge state: combat frames, and
+ * a library arrival split from the shuffle that follows it.
+ */
 internal object PlaybackFrameSpecMaterializer {
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     fun materialize(
