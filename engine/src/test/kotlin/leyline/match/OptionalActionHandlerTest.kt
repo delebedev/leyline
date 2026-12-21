@@ -119,6 +119,7 @@ class OptionalActionHandlerTest :
             val request = allMessages.last { it.hasOptionalActionMessage() }
             request.prompt.promptId shouldBe PromptIds.OPTIONAL_DISCARD_HAND
             respondToOptionalAction(accept = true)
-            human.getZone(ZoneType.Graveyard).cards.map { it.name }.sorted() shouldBe listOf("Forest", "Island")
+            val discarded = human.getZone(ZoneType.Graveyard).cards.map { it.name }
+            discarded.sorted() shouldBe listOf("Forest", "Island")
         }
     })
