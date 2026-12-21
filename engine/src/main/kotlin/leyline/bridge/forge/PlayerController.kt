@@ -67,6 +67,7 @@ import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
+import leyline.bridge.bootstrap.designatedCompanion
 import leyline.bridge.coord.CostPaymentCoordinator
 import leyline.bridge.coord.LifeBidding
 import leyline.bridge.coord.OpeningHandActionCoordinator
@@ -517,8 +518,7 @@ class PlayerController(
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
     ): T? {
-        // ponytail: one eligible companion; add a pregame choice when multiple candidates are supported.
-        if (sa?.api == ApiType.CompanionChoose) return optionList.firstOrNull()
+        if (sa?.api == ApiType.CompanionChoose) return chooseDesignatedCompanion(optionList, player) { optionList.firstOrNull() }
         if (delayedReveal != null &&
             !(
                 delayedReveal.zone == setOf(ZoneType.Library) &&
@@ -2428,3 +2428,16 @@ private fun CostReturn.returnSemantic(): PromptSemantic =
         type.contains("canBeBeamedUp") -> PromptSemantic.ReturnCreatureCost
         else -> PromptSemantic.Generic
     }
+
+/**
+ * Forge's companion choice for [player]: the companion its deck designates, or none when that
+ * card is not eligible; [undesignated] answers for a deck that designates no companion.
+ */
+internal fun <T : GameEntity> chooseDesignatedCompanion(
+    options: FCollectionView<T>,
+    player: Player,
+    undesignated: () -> T?,
+): T? {
+    val named = player.registeredPlayer.deck.designatedCompanion ?: return undesignated()
+    return options.firstOrNull { (it as? Card)?.paperCard?.name == named }
+}

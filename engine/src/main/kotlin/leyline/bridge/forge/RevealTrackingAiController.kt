@@ -2,13 +2,17 @@ package leyline.bridge.forge
 
 import forge.ai.PlayerControllerAi
 import forge.game.Game
+import forge.game.GameEntity
 import forge.game.GameObject
+import forge.game.ability.ApiType
 import forge.game.card.CardCollectionView
 import forge.game.card.CardView
+import forge.game.player.DelayedReveal
 import forge.game.player.Player
 import forge.game.player.PlayerView
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
+import forge.util.collect.FCollectionView
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.types.ForgeCardId
@@ -85,6 +89,19 @@ class RevealTrackingAiController(
         options: List<Int>,
         relatedPlayer: Player?,
     ): Int = super.chooseNumber(sa, title, options, relatedPlayer).also { promptBridge.recordChosenNumber(player, sa, it, seating) }
+
+    override fun <T : GameEntity> chooseSingleEntityForEffect(
+        optionList: FCollectionView<T>,
+        delayedReveal: DelayedReveal?,
+        sa: SpellAbility?,
+        title: String?,
+        isOptional: Boolean,
+        targetedPlayer: Player?,
+        params: MutableMap<String, Any>?,
+    ): T? {
+        val choose = { super.chooseSingleEntityForEffect(optionList, delayedReveal, sa, title, isOptional, targetedPlayer, params) }
+        return if (sa?.api == ApiType.CompanionChoose) chooseDesignatedCompanion(optionList, player, choose) else choose()
+    }
 
     override fun notifyOfValue(
         saSource: SpellAbility?,

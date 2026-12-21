@@ -15,6 +15,12 @@ class DeckRealizationException(
     val errors: List<String>,
 ) : Exception(errors.joinToString("; "))
 
+private const val COMPANION_TAG = "leyline-companion:"
+
+/** The card name of the companion this deck's source designates, if it designates one. */
+val Deck.designatedCompanion: String?
+    get() = tags.firstOrNull { it.startsWith(COMPANION_TAG) }?.removePrefix(COMPANION_TAG)
+
 /** The only seam that turns a [DeckSource] into a Forge [Deck]. */
 object DeckLoader {
     /**
@@ -90,8 +96,18 @@ object DeckLoader {
         place(ForgeDeckSection.Main, cards.mainDeck)
         place(ForgeDeckSection.Sideboard, cards.sideboard)
         place(ForgeDeckSection.Commander, cards.commandZone)
-        // Forge's match setup assigns companions from the sideboard zone.
-        place(ForgeDeckSection.Sideboard, cards.companions)
+        // Forge's match setup assigns the companion from the sideboard zone. A designated
+        // companion usually already sits in the sideboard; add only the missing copies.
+        place(
+            ForgeDeckSection.Sideboard,
+            cards.companions.mapNotNull { companion ->
+                val held = cards.sideboard.filter { it.grpId == companion.grpId }.sumOf { it.quantity }
+                companion.copy(quantity = companion.quantity - held).takeIf { it.quantity > 0 }
+            },
+        )
+        cards.companions.firstOrNull()?.let { companion ->
+            nameByGrpId(companion.grpId)?.let { deck.tags += COMPANION_TAG + it }
+        }
 
         if (errors.isNotEmpty()) throw DeckRealizationException(errors)
         require(deck.getOrCreate(ForgeDeckSection.Main).countAll() > 0) { "No valid cards in deck" }
