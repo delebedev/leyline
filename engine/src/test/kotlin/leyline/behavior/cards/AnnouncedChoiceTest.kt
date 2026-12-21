@@ -64,7 +64,11 @@ class AnnouncedChoiceTest :
             val rows = choiceRows()
             val cavern = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Cavern of Souls" }
             rows shouldHaveSize 1
-            rows.single().shouldNameAiChoice(landIid("Cavern of Souls"), StaticList.SubTypes, StaticChoiceIds.subtypeIdFor(cavern.chosenType))
+            rows.single().shouldNameAiChoice(
+                landIid("Cavern of Souls"),
+                StaticList.SubTypes,
+                StaticChoiceIds.subtypeIdFor(cavern.chosenType),
+            )
         }
 
         session(
@@ -76,7 +80,11 @@ class AnnouncedChoiceTest :
             val rows = choiceRows()
             val haven = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Uncharted Haven" }
             rows shouldHaveSize 1
-            rows.single().shouldNameAiChoice(landIid("Uncharted Haven"), StaticList.Colors, StaticChoiceIds.colorIdForName(haven.chosenColor))
+            rows.single().shouldNameAiChoice(
+                landIid("Uncharted Haven"),
+                StaticList.Colors,
+                StaticChoiceIds.colorIdForName(haven.chosenColor),
+            )
         }
 
         session(

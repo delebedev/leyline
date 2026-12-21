@@ -138,7 +138,7 @@ activation and the emblem's own abilities.
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated` | `implemented` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
-| [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime` | `partial` |
+| [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `recordAnnouncedChoice` | `partial` |
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
@@ -1493,11 +1493,14 @@ prompt timeout or a non-interactive probe are not listed.
 
 Announcements of a decision's result reach the player through no prompt
 either: Forge announces the result of another player's choice or a random
-result (`notifyOfValue`) and Leyline drops it. The chosen pile (32 cards)
+result (`notifyOfValue`). The chosen pile (32 cards)
 is published as object `ChoiceResult` rows from the chooser's controller,
-human or AI. The same loss affects chosen types (179), protection choices (162),
-generic modes (154), dice (138), colours (135), players (122), coin flips (84),
-numbers (61) and votes (37) where no other annotation shows the result.
+human or AI. An announced chosen type (179), protection colour (162) or
+colour (135) is published as a static-list `ChoiceResult` row
+(`recordAnnouncedChoice`); a type with no list value, and protection from
+anything but a colour, publish nothing. Leyline drops the rest: generic modes
+(154), dice (138), players (122), coin flips (84), numbers (61) and votes (37)
+where no other annotation shows the result.
 
 Accepted, not decisions Leyline makes for the player:
 
@@ -1598,10 +1601,11 @@ Accepted, not decisions Leyline makes for the player:
   - Contract: choices answered through other prompts, such as `PromptReq` or a
     declined optional choice with `Choice_Value` `-1`, also produce a row.
   - Leyline: records a choice result only from a static-list `SelectNReq`,
-    from a card-selection `SelectNReq`, and for a chosen pile (one row per
-    card in it, `-1` for an empty pile), whoever chooses.
+    from a card-selection `SelectNReq`, for a chosen pile (one row per
+    card in it, `-1` for an empty pile), whoever chooses, and for a type,
+    colour or protection colour that another player or a random result chose.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
-    `recordChosenPile`
+    `recordChosenPile`, `recordAnnouncedChoice`
 
 #### CoinFlip
 
@@ -1773,9 +1777,8 @@ Accepted, not decisions Leyline makes for the player:
 - **`diverges`** — [LinkInfo.choice-with-result](annotations/LinkInfo.md#LinkInfo.choice-with-result) *(provisional statement)*
   - Contract: the row first appears with the choice's `ChoiceResult`.
   - Leyline: derives the row from the permanent's remembered choice, and
-    records a `ChoiceResult` only for a choice made through a prompt, so a
-    choice made by a computer-controlled opponent produces the row with no
-    `ChoiceResult`.
+    records no `ChoiceResult` for a type with no list value, so such a
+    choice produces the row with no `ChoiceResult`.
   - Owner: `PersistentFeedBuilder`, `MatchStaticChoiceInteractionRuntime`
 
 #### LoyaltyActivationsRemaining
