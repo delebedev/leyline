@@ -7,6 +7,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import forge.util.Localizer
 import leyline.bridge.handoff.AutomaticAnswerRule
+import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
@@ -29,7 +30,7 @@ sealed interface ConfirmActionPlan {
         val defaultOnTimeout: Boolean,
         val forceSnapshotBeforePrompt: Boolean,
         val logContext: String,
-        val customPromptId: Int? = null,
+        val prompt: OptionalActionPrompt? = null,
     ) : ConfirmActionPlan
 
     /**
@@ -105,25 +106,50 @@ object ConfirmActionPlanner {
             cardToShow != null && mode == null && ForgeMessages.precedesOptionalCast(message) ->
                 ConfirmActionPlan.Automatic(AutomaticAnswerRule.PlayEffectPrecedesOptionalCast)
             sa?.api == ApiType.Endure ->
-                ConfirmActionPlan.OptionalAction(hostCard, true, false, "confirmAction:Endure", PromptIds.ENDURE_PUT_COUNTERS)
+                ConfirmActionPlan.OptionalAction(
+                    hostCard,
+                    true,
+                    false,
+                    "confirmAction:Endure",
+                    OptionalActionPrompt(PromptIds.ENDURE_PUT_COUNTERS),
+                )
             sa?.api == ApiType.CopySpellAbility && sa.hasParam("Optional") ->
-                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:Optional")
+                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:Optional", effectPrompt(sa, message))
             sa?.api == ApiType.RearrangeTopOfLibrary && sa.hasParam("MayShuffle") ->
-                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:MayShuffle", PromptIds.OPTIONAL_SHUFFLE)
+                ConfirmActionPlan.OptionalAction(
+                    hostCard,
+                    false,
+                    true,
+                    "confirmAction:MayShuffle",
+                    OptionalActionPrompt(PromptIds.OPTIONAL_SHUFFLE),
+                )
             sa?.api == ApiType.Repeat && sa.hasParam("RepeatOptional") ->
                 ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:RepeatOptional")
             // A resolving optional transfer must expose its current zones before consent.
             sa?.api == ApiType.ChangeZone &&
                 sa.hasParam("Optional") &&
                 (mode == null || mode == PlayerActionConfirmMode.ChangeZoneGeneral) ->
-                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:OptionalZoneChange")
-            else -> askPlan(options, hostCard)
+                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:OptionalZoneChange", effectPrompt(sa, message))
+            else -> askPlan(options, hostCard, effectPrompt(sa, message))
         }
     }
+
+    /** The prompt of [message] when it is the effect's own "you may" question, such as "Do you want to mill a card?". */
+    private fun effectPrompt(
+        sa: SpellAbility?,
+        message: String?,
+    ): OptionalActionPrompt? =
+        when {
+            sa == null -> null
+            ForgeMessages.isRevealToOthers(message) -> OptionalActionPrompts.forReveal(sa)
+            ForgeMessages.asksForEffect(sa.api, message) -> OptionalActionPrompts.forEffect(sa)
+            else -> null
+        }
 
     private fun askPlan(
         options: List<String>?,
         hostCard: Card?,
+        prompt: OptionalActionPrompt?,
     ): ConfirmActionPlan {
         val labels = options?.takeIf { it.isNotEmpty() }?.toList() ?: YES_NO
         val sourceEntityId = hostCard?.id?.takeIf { it > 0 }
@@ -132,7 +158,7 @@ object ConfirmActionPlanner {
             parityIds != null -> ConfirmActionPlan.Choice.Parity(labels, sourceEntityId, parityIds)
             labels != YES_NO || hostCard == null -> ConfirmActionPlan.Choice.Labels(labels, sourceEntityId)
             // The gate publishes the pre-decision state and declines on timeout.
-            else -> ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction")
+            else -> ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction", prompt)
         }
     }
 
@@ -159,6 +185,35 @@ internal object ForgeMessages {
      */
     fun isAssignAsUnblocked(message: String?): Boolean =
         message != null && message == Localizer.getInstance().getMessage("lblAssignCombatDamageWerentBlocked")
+
+    /** The optional reveal of a card the player looked at. */
+    fun isRevealToOthers(message: String?): Boolean =
+        message != null && message == Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers")
+
+    /** True when [message] is the question Forge asks before the [api] effect itself happens. */
+    fun asksForEffect(
+        api: ApiType?,
+        message: String?,
+    ): Boolean =
+        when {
+            api == ApiType.Mill -> startsLike(message, "lblDoYouWantToMill")
+            api == ApiType.Draw -> matches(message, "lblDoYouWantDrawCards")
+            api == ApiType.DigUntil -> message != null && message == Localizer.getInstance().getMessage("lblDoYouWantDigYourLibrary")
+            api == ApiType.Sacrifice -> matches(message, "lblDoYouWantSacrificeThis")
+            api == ApiType.CopySpellAbility -> matches(message, "lblDoyouWantCopyTheSpell")
+            api == ApiType.ChangeZone ->
+                startsLike(message, "lblSearchPlayerZoneConfirm") || startsLike(message, "lblDoYouWantMoveTargetFromOriToDest")
+            else -> false
+        }
+
+    /** True when [message] starts as the template [key] does, before its first argument. */
+    private fun startsLike(
+        message: String?,
+        key: String,
+    ): Boolean {
+        val prefix = Localizer.getInstance().getMessage(key, PLACEHOLDER, PLACEHOLDER, PLACEHOLDER).substringBefore(PLACEHOLDER)
+        return message != null && prefix.isNotEmpty() && message.startsWith(prefix)
+    }
 
     /** True when [message] is the template [key] with its one argument filled in. */
     private fun matches(

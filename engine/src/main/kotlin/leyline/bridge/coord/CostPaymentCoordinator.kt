@@ -25,12 +25,14 @@ import leyline.bridge.handoff.FinalManaSourcePaymentValue
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.OptionalActionGate
+import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.interaction.ConvokeOrImproviseCostPlan
 import leyline.bridge.interaction.ConvokeOrImproviseCostPlanner
+import leyline.bridge.interaction.OptionalActionPrompts
 import leyline.bridge.interaction.candidateRefs
 import leyline.bridge.interaction.shouldInclude
 import leyline.bridge.types.ForgeCardId
@@ -415,9 +417,12 @@ class CostPaymentCoordinator(
                 hostCard = hostCard,
                 defaultOnTimeout = false,
                 logContext = "payCostToPreventEffect",
-                customPromptId =
-                    leyline.game.mapping.PromptIds.SHOCK_LAND_ETB
-                        .takeIf { etbLandReplacement },
+                prompt =
+                    if (etbLandReplacement) {
+                        OptionalActionPrompt(leyline.game.mapping.PromptIds.SHOCK_LAND_ETB)
+                    } else {
+                        OptionalActionPrompts.forCost(lifePart, sa, player)
+                    },
                 etbPayLifeReplacement = etbLandReplacement,
             )
         if (accepted) player.payLife(amount, sa, true)

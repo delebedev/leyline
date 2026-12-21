@@ -1,0 +1,135 @@
+package leyline.bridge.interaction
+
+import forge.game.ability.AbilityKey
+import forge.game.ability.ApiType
+import forge.game.card.Card
+import forge.game.cost.Cost
+import forge.game.spellability.SpellAbility
+import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.OptionalActionPrompt
+import leyline.game.mapping.PromptIds
+import leyline.testkit.Board
+import leyline.testkit.BoardTest
+
+class OptionalActionPromptsTest :
+    BoardTest({
+        lateinit var board: Board
+        beforeEach { board = startWithBoard { _, _, _ -> } }
+
+        fun card(name: String): Card = addCard(name, board.human, ZoneType.Battlefield)
+
+        /** The ability the card's first trigger with [api] somewhere in its chain resolves. */
+        fun triggered(
+            name: String,
+            api: ApiType,
+        ): SpellAbility =
+            card(name)
+                .triggers
+                .asSequence()
+                .flatMap { generateSequence(it.ensureAbility()) { sa -> sa.subAbility } }
+                .first { it.api == api }
+
+        fun prompt(
+            id: Int,
+            number: Int? = null,
+        ) = OptionalActionPrompt(id, number)
+
+        test("an optional effect's prompt is its own question") {
+            val cases =
+                listOf(
+                    // "When this creature enters, you may search your library for a basic land card..."
+                    Triple("Environmental Scientist", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_BASIC_LAND)),
+                    // "...a basic land card or a Desert card": the broadest true text.
+                    Triple("Silver Deputy", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_CARD)),
+                    Triple("Graveshifter", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_RETURN_CREATURE_TO_HAND)),
+                    Triple("Patchwork Beastie", ApiType.Mill, prompt(PromptIds.OPTIONAL_MILL_1)),
+                    Triple("Deathcap Marionette", ApiType.Mill, prompt(PromptIds.OPTIONAL_MILL_2)),
+                    Triple("Mold Adder", ApiType.PutCounter, prompt(PromptIds.OPTIONAL_PLUS_ONE_COUNTER_ON_IT)),
+                    Triple("Harnesser of Storms", ApiType.Dig, prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD)),
+                )
+            assertSoftly {
+                for ((name, api, expected) in cases) {
+                    withClue(name) { OptionalActionPrompts.forEffect(triggered(name, api)) shouldBe expected }
+                }
+            }
+        }
+
+        test("a copy names what it copies") {
+            val copy = triggered("Firebender Ascension", ApiType.CopySpellAbility)
+            val attackTrigger = triggered("Stadium Tidalmage", ApiType.Discard)
+            copy.rootAbility.setTriggeringObject(AbilityKey.SpellAbility, attackTrigger)
+            OptionalActionPrompts.forEffect(copy) shouldBe prompt(PromptIds.OPTIONAL_COPY_ABILITY)
+        }
+
+        test("an optional reveal of the one card looked at asks to reveal that card") {
+            OptionalActionPrompts.forReveal(triggered("Traveling Botanist", ApiType.PeekAndReveal)) shouldBe
+                prompt(PromptIds.OPTIONAL_REVEAL_THAT_CARD)
+        }
+
+        test("an optional cost's prompt is the cost's own question") {
+            // "...you may draw a card. If you do, discard a card."
+            val tidalmage = triggered("Stadium Tidalmage", ApiType.Discard)
+            OptionalActionPrompts.forCost(tidalmage.payCosts.costParts.single(), tidalmage, board.human) shouldBe
+                prompt(PromptIds.OPTIONAL_DRAW_1)
+        }
+
+        test("a draw cost asks to draw only the player who draws") {
+            // "...defending player may have you draw a card": the defending player pays, the attacker draws.
+            val heavy = triggered("Shakedown Heavy", ApiType.Untap).also { it.setActivatingPlayer(board.human) }
+            val draw = Cost(heavy.getParam("UnlessCost"), true).costParts.single()
+            assertSoftly {
+                OptionalActionPrompts.forCost(draw, heavy, board.ai) shouldBe null
+                OptionalActionPrompts.forCost(draw, heavy, board.human) shouldBe prompt(PromptIds.OPTIONAL_DRAW_1)
+            }
+        }
+
+        test("an optional trigger with a cost is asked by its cost, never by its effect") {
+            // "...you may sacrifice Dreamcatcher. If you do, draw a card."
+            val dreamcatcher = triggered("Dreamcatcher", ApiType.Draw)
+            // "...you may pay 1 life. If you do, draw a card."
+            val spoils = triggered("Raiders' Spoils", ApiType.Draw)
+            // A cost of mana and another part has no one question.
+            val mixed = triggered("Raiders' Spoils", ApiType.Draw).also { it.payCosts = Cost("1 PayLife<1>", true) }
+            assertSoftly {
+                OptionalActionPrompts.forTrigger(dreamcatcher, board.human) shouldBe
+                    OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = dreamcatcher.hostCard)
+                OptionalActionPrompts.forTrigger(spoils, board.human) shouldBe prompt(PromptIds.OPTIONAL_PAY_1_LIFE)
+                OptionalActionPrompts.forTrigger(mixed, board.human) shouldBe null
+                // Without a cost the effect is the question.
+                OptionalActionPrompts.forTrigger(triggered("Patchwork Beastie", ApiType.Mill), board.human) shouldBe
+                    prompt(PromptIds.OPTIONAL_MILL_1)
+            }
+        }
+
+        test("a prompt naming another card carries it") {
+            // "...you may sacrifice it. If you do, proliferate."
+            val scamp = triggered("Cacophony Scamp", ApiType.Proliferate)
+            OptionalActionPrompts.forTrigger(scamp, board.human) shouldBe
+                OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = scamp.hostCard)
+
+            // "...you may tap or untap target creature": the question is the one that changes it.
+            val tapOrUntap = triggered("Sewer-veillance Cam", ApiType.TapOrUntap)
+            val target = addCard("Grizzly Bears", board.ai)
+            tapOrUntap.targets.add(target)
+            OptionalActionPrompts.forEffect(tapOrUntap) shouldBe OptionalActionPrompt(PromptIds.OPTIONAL_TAP_IT, card = target)
+            target.tap(null, null)
+            OptionalActionPrompts.forEffect(tapOrUntap) shouldBe OptionalActionPrompt(PromptIds.OPTIONAL_UNTAP_IT, card = target)
+        }
+
+        test("a count without a prompt of its own fills the plural prompt") {
+            val mill = triggered("Deathcap Marionette", ApiType.Mill).also { it.putParam("NumCards", "5") }
+            OptionalActionPrompts.forEffect(mill) shouldBe prompt(PromptIds.OPTIONAL_MILL_N, 5)
+        }
+
+        test("an effect whose text no prompt states keeps the placeholder") {
+            assertSoftly {
+                // The draw belongs to the damaging creature's controller, not necessarily the deciding player.
+                OptionalActionPrompts.forEffect(triggered("Gix, Yawgmoth Praetor", ApiType.Draw)) shouldBe null
+                // The quest counter goes on the enchantment, not a +1/+1 counter.
+                OptionalActionPrompts.forEffect(triggered("Firebender Ascension", ApiType.PutCounter)) shouldBe null
+            }
+        }
+    })

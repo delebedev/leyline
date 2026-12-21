@@ -1,10 +1,14 @@
 package leyline.match
 
 import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 import leyline.testkit.hand
+import leyline.tooling.headless.HeadlessResponseMode
 
 class OptionalActionHandlerTest :
     SessionTest({
@@ -37,5 +41,59 @@ class OptionalActionHandlerTest :
             search.itemsSoughtCount shouldBe 1
             respondToSearch(search.itemsSoughtList)
             human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Grizzly Bears"
+        }
+
+        session(
+            "an optional search trigger asks its own question",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Environmental Scientist
+                humanbattlefield=Forest;Forest
+                humanlibrary=Forest;Island;Island
+                """.trimIndent(),
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+
+            castSpellByName("Environmental Scientist").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+
+            val request = allMessages.last { it.hasOptionalActionMessage() }
+            assertSoftly {
+                request.prompt.promptId shouldBe PromptIds.OPTIONAL_SEARCH_BASIC_LAND
+                request.prompt.parametersList.map { it.parameterName } shouldBe listOf("CardId")
+            }
+            respondToOptionalAction(accept = false)
+        }
+
+        session(
+            "an optional trigger with a cost asks its cost, not its effect",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Dreamcatcher
+                humanbattlefield=Dreamcatcher;Island
+                humanlibrary=Island;Island
+                """.trimIndent(),
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+
+            castSpellByName("Dreamcatcher").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+
+            val request = allMessages.last { it.hasOptionalActionMessage() }
+            assertSoftly {
+                request.prompt.promptId shouldBe PromptIds.OPTIONAL_SACRIFICE_IT
+                request.prompt.parametersList.map { it.parameterName } shouldBe listOf("CardId", "CardId")
+            }
+            respondToOptionalAction(accept = false)
         }
     })

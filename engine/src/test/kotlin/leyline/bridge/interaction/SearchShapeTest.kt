@@ -1,9 +1,10 @@
-package leyline.game.mapping
+package leyline.bridge.interaction
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.game.mapping.PromptIds
 
 class SearchShapeTest :
     FunSpec({

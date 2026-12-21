@@ -1,6 +1,7 @@
-package leyline.game.mapping
+package leyline.bridge.interaction
 
 import forge.game.spellability.SpellAbility
+import leyline.game.mapping.PromptIds
 
 /**
  * Discriminator for `SearchReq` picker layout selection — different

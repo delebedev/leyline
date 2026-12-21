@@ -42,7 +42,9 @@ Every prompt parameter is `parameterName=CardId` of `type=Number`. The first
 names the source card: the card itself when `sourceId` is a card, or the
 card the ability came from (its `parentId`) when `sourceId` is an ability.
 Further parameters, when present, name other objects the instruction
-mentions, usually members of `recipientIds`.
+mentions, usually members of `recipientIds`. *(provisional)* A prompt whose
+instruction names a count carries that count as the `numberValue` of its
+second `CardId` parameter.
 
 ## Candidate identity
 

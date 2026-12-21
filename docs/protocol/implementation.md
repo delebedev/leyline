@@ -1196,9 +1196,41 @@ that is not free. An unanswered request declines every optional cost.
   - Owner: `BlockingInteractionMaterializer.commanderOptional`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt)
   - Contract: the prompt ID is specific to the optional effect.
-  - Leyline: uses one generic prompt, `1159`, for every optional effect that
-    has no dedicated prompt mapping.
-  - Owner: `BlockingInteractionMaterializer`
+  - Leyline: chooses the prompt from the Forge effect or cost shape, never by
+    card, and only where the prompt's text is true for every card with that
+    shape (`PromptIds.OPTIONAL_*`). An optional trigger with a cost is asked
+    by that cost. IDs marked *unconfirmed* are not yet confirmed for that
+    effect. A count or a second card the prompt names is its second `CardId`
+    parameter.
+    - Search your library for a basic land card, basic land cards, a creature
+      card, any one card: `1250`, `1235`, `2545` *unconfirmed*, `11038`
+      *unconfirmed*.
+    - Mill one to four cards: `8891`, `6030`, `6031`, `9114`; more: `14697`
+      with the count.
+    - Draw one or two cards: `1001`, `2447` *unconfirmed*; more: `6356` with
+      the count. A draw cost only when the payer draws.
+    - Pay 1 to 3 life: `3003`, `2233`, `2248`; more: `8167` *unconfirmed* with
+      the count.
+    - Gain 1 to 3 life: `1056`, `1191`, `1955`, all *unconfirmed*; more:
+      `13172` with the count.
+    - Pay {E} or {E}{E}: `1151`, `1150`.
+    - Put +1/+1 counters on itself: `1402`; more than one: `6378`
+      *unconfirmed* with the count.
+    - Sacrifice itself: `12211` with the card.
+    - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
+      *unconfirmed*.
+    - Exile the top card of your library: `13207`.
+    - Reveal the one card looked at: `3893`; reveal cards from the top of
+      your library: `13399`.
+    - Return target creature, artifact or any card from your graveyard to
+      your hand: `1063`, `1860` *unconfirmed*, `1355` *unconfirmed*.
+    - Tap or untap one target: `13947` or `11874` with the target; for "tap or
+      untap", the one that changes the target.
+  - Leyline: every other optional effect gets `1159`, the optional {X}
+    payment's prompt: a known-wrong placeholder until the client's handling of
+    an optional action without a prompt of its own is confirmed. Fabricate
+    and the copy-as-it-enters choice also keep `1159`.
+  - Owner: `OptionalActionPrompts`, `ConfirmActionPlanner`, `PlayerController.confirmTrigger`, `PlayerController.confirmPayment`, `BlockingInteractionMaterializer`
 
 #### OrderReq
 

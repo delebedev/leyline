@@ -37,12 +37,16 @@ internal class BlockingInteractionMaterializer(
     private fun optionalPrompt(
         interaction: BlockingInteraction.Optional,
         sourceId: Int,
+        promptCardId: Int?,
     ): Prompt =
         Prompt
             .newBuilder()
+            // 1159 reads "Pay {X}?": a known-wrong placeholder for actions without their own prompt.
             .setPromptId(interaction.customPromptId ?: PromptIds.OPTIONAL_ACTION)
             .addParameters(cardIdPromptParameter(sourceId))
             .apply {
+                // The count or card a prompt's text names, such as "Draw {2, Number} cards?", is its second parameter.
+                (interaction.promptNumber ?: promptCardId)?.let { addParameters(cardIdPromptParameter(it)) }
                 interaction.paymentCost?.let { cost ->
                     addParameters(
                         PromptParameter
@@ -70,7 +74,7 @@ internal class BlockingInteractionMaterializer(
                 }
             val optional = OptionalActionMessage.newBuilder().setSourceId(abilityId ?: sourceId).build()
             val prompt =
-                optionalPrompt(interaction, sourceId)
+                optionalPrompt(interaction, sourceId, interaction.promptCardId?.let { editor.identities.getOrAlloc(it).value })
             val link = counter.nextGameStateLink()
             val pending = pendingRequestState(link)
             BundleBuilder.BundleResult(
@@ -250,7 +254,16 @@ internal class BlockingInteractionMaterializer(
             }
         val optional = OptionalActionMessage.newBuilder().setSourceId(abilityId ?: sourceId).build()
         val prompt =
-            optionalPrompt(interaction, sourceId)
+            optionalPrompt(
+                interaction,
+                sourceId,
+                // The named card is the source or a target, so the projection carries it like the source.
+                interaction.promptCardId?.let {
+                    transition.nextState.identities.keyToInstanceId[it]
+                        ?.value
+                        ?: error("Optional prompt card has no projected identity")
+                },
+            )
         return Prepared(
             BundleBuilder.BundleResult(
                 stateMessages +
