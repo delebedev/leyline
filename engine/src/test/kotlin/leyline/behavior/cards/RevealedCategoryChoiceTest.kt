@@ -9,6 +9,7 @@ import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
 import leyline.testkit.beOnBattlefieldOf
+import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 
 /**
  * "Reveal the top N cards; choose a creature card and/or a land card from among them" asks
@@ -130,6 +131,42 @@ class RevealedCategoryChoiceTest :
                 "Grizzly Bears" should beInHandOf(human)
                 "Mountain" should beInHandOf(human)
                 "Green Sun's Twilight" should beInGraveyardOf(human)
+            }
+        }
+
+        session(
+            "Green Sun's Twilight asks again after both picks are skipped, still showing every revealed card",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Green Sun's Twilight
+                humanbattlefield=Forest;Forest
+                humanlibrary=Grizzly Bears;Mountain;Lightning Bolt;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            nextNumericInput(1)
+            val requests = mutableListOf<SelectNReq>()
+            var req = castSpellUntilSelectNReq("Green Sun's Twilight")
+            repeat(4) { index ->
+                requests += req
+                respondToSelectN(if (index < 2) emptyList() else req.idsList)
+                req = lastSelectNReq()
+            }
+            passUntilResolved()
+
+            // protocol: SelectNReq.filtered-reveal
+            assertSoftly {
+                requests.forEach { request ->
+                    request.idsList.size shouldBe 1
+                    request.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Mountain")
+                }
+                "Grizzly Bears" should beInHandOf(human)
+                "Mountain" should beInHandOf(human)
             }
         }
     })

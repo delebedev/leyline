@@ -416,15 +416,18 @@ class TargetingCoordinator(
                     cards.size == revealed.size && cards.containsAll(offered)
                 }
             }
+        val result = CardCollection()
         try {
-            val result = CardCollection()
             for ((category, cards) in validMap) {
                 result.addAll(chooseCardsForEffect(cards, sa, "$title ($category)", 0, 1, isOptional, shown))
             }
-            return result
-        } finally {
+        } catch (ex: Throwable) {
             bridge.journal.clearRevealedCards()
+            throw ex
         }
+        // Forge asks again after an empty answer to a mandatory choice; keep the shown set for that ask.
+        if (isOptional || result.isNotEmpty()) bridge.journal.clearRevealedCards()
+        return result
     }
 
     fun chooseCardsForEffect(
