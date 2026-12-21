@@ -1511,9 +1511,13 @@ Volcano Hellion's amount of damage, which is treated like one (unconfirmed). A n
 published from its announcement as a row with no domain
 (`recordAnnouncedChoice`). Chosen players (122), generic
 modes (154) and dungeon rooms correctly publish no row: the player gets none
-for them, and a mode's picked object has its own. Leyline drops the rest:
-dice (138), coin flips (84) and votes (37) where no other annotation shows
-the result.
+for them, and a mode's picked object has its own. Coin flips publish no row
+either: every flip in the 83 scripts that flip a coin (82 `FlipCoin` effects
+and one flip cost), by either player, carries its result on its own
+[CoinFlip](annotations/CoinFlip.md) annotation, including flips repeated
+until a loss and flips under Krark's Thumb, where the ignored coin gets none.
+Leyline drops the rest: dice (138) and votes (37) where no other annotation
+shows the result.
 
 Accepted, not decisions Leyline makes for the player:
 

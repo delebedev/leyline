@@ -1,6 +1,8 @@
 package leyline.bridge.forge
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.forge.PlayerController
@@ -127,6 +129,71 @@ class PlayerControllerStructureTest :
             // and chooseSingleCardFace has predicate and finite-list overloads.
             // The (name, paramTypes) count exceeds the unique-name count by 5.
             overridingMethods.size shouldBe expectedOverrides.size + 5
+        }
+
+        // Every decision Forge's PlayerController declares abstract that Leyline does not override is
+        // answered by Forge's human controller. Each is listed with what covers it: a prompt the
+        // player answers through ClientGuiGame, a "Decisions answered for the player" row or an
+        // "Accepted" bullet in docs/protocol/implementation.md, or not a decision at all.
+        val inheritedDecisions =
+            mapOf(
+                "chooseCardToKeepStickers" to "prompt: chooseSingleEntityForEffect",
+                "chooseCardsForEffectMultiple" to "prompt: chooseCardsForEffect per group",
+                "chooseCardsForSplice" to "prompt: ClientGuiGame.many",
+                "chooseContraptionsToCrank" to "prompt: ClientGuiGame.many",
+                "chooseCounterType" to "prompt: ClientGuiGame.one",
+                "chooseDiceToReroll" to "prompt: ClientGuiGame.many",
+                "chooseFlipResult" to "prompt: ClientGuiGame.one",
+                "chooseKeywordForPump" to "prompt: ClientGuiGame.one",
+                "choosePDRollToIgnore" to "prompt: ClientGuiGame.one",
+                "chooseRollSwapValue" to "prompt: ClientGuiGame.oneOrNone",
+                "chooseRollToIgnore" to "prompt: ClientGuiGame.one",
+                "chooseRollToModify" to "prompt: ClientGuiGame.oneOrNone",
+                "chooseRollToSwap" to "prompt: ClientGuiGame.oneOrNone",
+                "chooseSector" to "prompt: ClientGuiGame.one",
+                "chooseSingleCardForZoneChange" to "prompt: chooseSingleEntityForEffect",
+                "chooseSingleCardState" to "prompt: ClientGuiGame.one",
+                "chooseSprocket" to "prompt: ClientGuiGame.getChoices",
+                "chooseSticker" to "prompt: ClientGuiGame.one or getChoices",
+                "chooseStickerNamePosition" to "prompt: ClientGuiGame.one",
+                "chooseTarget" to "prompt: ClientGuiGame.getChoices",
+                "divideShield" to "prompt: ClientGuiGame.assignGenericAmount",
+                "getAbilityToPlay" to "prompt: ClientGuiGame.getAbilityToPlay",
+                "orderAttackers" to "not reached: legacy combatant ordering is off",
+                "orderBlocker" to "not reached: legacy combatant ordering is off",
+                "orderBlockers" to "not reached: legacy combatant ordering is off",
+                "payCostDuringRoll" to "prompt: the cost's own payment decisions",
+                "chooseManaFromPool" to "Accepted: the pool mana spent",
+                "orderCosts" to "Accepted: cost part order",
+                "chooseCardsYouWonToAddToDeck" to "Accepted: ante",
+                "chooseStartingHand" to "Accepted: Backup Plan starting hands",
+                "sideboard" to "Accepted: sideboarding between games",
+                "autoPassCancel" to "not a decision",
+                "awaitNextInput" to "not a decision",
+                "cancelAwaitNextInput" to "not a decision",
+                "playSpellAbilityNoStack" to "not a decision: plays an ability already chosen",
+                "revealAISkipCards" to "not a decision: a reveal",
+                "revealAnte" to "not a decision: a reveal",
+                "revealUnsupported" to "not a decision: a reveal",
+            )
+
+        test("every Forge decision is overridden or listed with what answers it") {
+            val decisions =
+                forge.game.player.PlayerController::class.java.declaredMethods
+                    .filter {
+                        java.lang.reflect.Modifier
+                            .isAbstract(it.modifiers)
+                    }.map { it.name }
+                    .toSet()
+            val overridden = expectedOverrides intersect decisions
+
+            assertSoftly {
+                // A new Forge decision must be routed in PlayerController or listed above.
+                (decisions - overridden - inheritedDecisions.keys).shouldBeEmpty()
+                // A listed decision Leyline now overrides, or Forge no longer declares, comes off the list.
+                (inheritedDecisions.keys intersect expectedOverrides).shouldBeEmpty()
+                (inheritedDecisions.keys - decisions).shouldBeEmpty()
+            }
         }
     })
 
