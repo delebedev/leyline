@@ -738,34 +738,23 @@ class ForgeCardRepository private constructor(
     /** Suspend's parameters are `count:cost`; other keyword costs lead. */
     private fun keywordCost(parts: List<String>): String = parts.getOrElse(if (parts.first() == "Suspend") 2 else 1) { "" }
 
-    /**
-     * One trigger row per chapter a `Chapter` keyword declares, in chapter order, each reading as its
-     * printed chapter. The keyword row stays for binding; the chapter triggers then move to these rows
-     * ([leyline.game.state.TriggerRows.chapters]). A face declares at most one `Chapter` keyword.
-     */
-    @Suppress("LongParameterList")
-    private fun registerChapterRows(
+    /** Registers [chapter]'s trigger row, reading as its printed chapter paragraph, else the chapter effect's description. */
+    private fun registerChapterRow(
         face: ICardFace,
         keyword: String,
+        chapter: Int,
         identityPrefix: String,
-        abilities: MutableList<Pair<Int, Int>>,
-        kinds: MutableList<SlotKind>,
-        categories: MutableList<Int>,
-    ) {
-        for (chapter in chapterNumbers(keyword)) {
-            val id = identityId("$identityPrefix:chapter:$chapter")
-            rows.registerAbilityInfo(id, AbilityInfo(CHAPTER_BASE_ID, emptyList(), 2, 0))
-            val text =
-                chapterText(face.oracleText.orEmpty(), chapter)
-                    ?: chapterVariable(keyword, chapter)
-                        ?.let { name -> face.variables.firstOrNull { it.key == name }?.value }
-                        ?.let(::parseParams)
-                        ?.get("SpellDescription")
-            rows.registerAbilityLocalization(id, AbilityLocalization(text ?: keyword))
-            abilities += id to id
-            kinds += SlotKind.Intrinsic
-            categories += 2
-        }
+    ): Int {
+        val id = identityId("$identityPrefix:chapter:$chapter")
+        val text =
+            chapterText(face.oracleText.orEmpty(), chapter)
+                ?: chapterVariable(keyword, chapter)
+                    ?.let { name -> face.variables.firstOrNull { it.key == name }?.value }
+                    ?.let(::parseParams)
+                    ?.get("SpellDescription")
+        rows.registerAbilityInfo(id, AbilityInfo(CHAPTER_BASE_ID, emptyList(), 2, 0))
+        rows.registerAbilityLocalization(id, AbilityLocalization(text ?: keyword))
+        return id
     }
 
     private fun registerFace(
@@ -818,13 +807,25 @@ class ForgeCardRepository private constructor(
             return id
         }
 
+        /**
+         * One trigger row per chapter a `Chapter` keyword declares, in chapter order. The keyword row stays for
+         * binding; the chapter triggers then move to these rows ([leyline.game.state.TriggerRows.chapters]).
+         * A face declares at most one `Chapter` keyword.
+         */
+        fun addChapterRows(keyword: String) {
+            val ids = chapterNumbers(keyword).map { chapter -> registerChapterRow(face, keyword, chapter, identityPrefix) }
+            abilities += ids.map { it to it }
+            kinds += ids.map { SlotKind.Intrinsic }
+            categories += ids.map { 2 }
+        }
+
         definitionKeywords(face).forEach { keyword ->
             if (face.type.isDungeon) {
                 addRow(keyword, 2, SlotKind.Intrinsic)
                 return@forEach
             }
             addRow(keyword, categoryOf(keyword), SlotKind.Keyword, keywordBase(keyword), keywordCost(keyword.split(":")))
-            registerChapterRows(face, keyword, identityPrefix, abilities, kinds, categories)
+            addChapterRows(keyword)
         }
         face.abilities.forEach { raw ->
             val parsed = parseParams(raw)
@@ -1025,7 +1026,7 @@ class ForgeCardRepository private constructor(
     ): Int? {
         val id = catalogIdentityIds["granted-keyword:$keyword"] ?: return null
         val localization = localizeGrantedKeyword(keyword) ?: return null
-        val base = keywordBases[normalize(keyword.substringBefore(':'))] ?: 0
+        val base = keywordBase(keyword)
         rows.registerAbilityInfo(id, AbilityInfo(base, localization.manaCost, if (base == 0) 0 else 8, 0))
         rows.registerAbilityLocalization(id, localization)
         return id

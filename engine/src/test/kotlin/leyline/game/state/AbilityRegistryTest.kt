@@ -517,6 +517,30 @@ class AbilityRegistryTest :
             }
         }
 
+        test("a Saga's other printed trigger keeps its own row beside the chapter rows on the Forge catalog") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val card = TestCardInjector.inject(bridge, 1, "The Best of Both Worlds", ZoneType.Battlefield).card
+            val repository = ForgeCardRepository.open()
+            val cardData = checkNotNull(repository.findByGrpId(checkNotNull(repository.findGrpIdByName(card.name))))
+            // Rows: the Chapter keyword, chapters I to III, then the printed cleanup trigger.
+            val triggerRows =
+                cardData.abilityIds
+                    .zip(cardData.abilityCategories)
+                    .filter { it.second == AbilityRegistry.TRIGGER_CATEGORY }
+                    .map { it.first.first }
+            val chapters = card.triggers.filter { (it.chapter ?: 0) >= 1 }.sortedBy { it.chapter }
+            val cleanup = card.triggers.single { (it.chapter ?: 0) == 0 }
+
+            val registry =
+                AbilityRegistry.build(card, cardData, rowBaseId = { row -> repository.findAbilityInfo(row)?.baseId ?: 0 })
+
+            assertSoftly {
+                triggerRows.size shouldBe 4
+                chapters.map { registry.forTrigger(it.definitionId) } shouldBe triggerRows.take(3)
+                registry.forTrigger(cleanup.definitionId) shouldBe triggerRows.last()
+            }
+        }
+
         test("a two-event trigger maps both events to its one row on a one-row-per-ability catalog") {
             val (bridge, _, _) = startWithBoard { _, _, _ -> }
             val card = TestCardInjector.inject(bridge, 1, "Carrot Cake", ZoneType.Battlefield).card
