@@ -4,9 +4,11 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
+import leyline.testkit.beInGraveyardOf
 import leyline.testkit.detailInt
 import leyline.testkit.persistentAnnotationsOfType
 import leyline.tooling.headless.MatchFlowHarness
@@ -72,6 +74,33 @@ class PredictedDirectDamageTest :
             predictionRows().single().detailInt("value") shouldBe 10
             passUntilResolved()
             ai.life shouldBe 10
+        }
+
+        // protocol: PredictedDirectDamage.value
+        session(
+            "a raid spell predicts the raid damage after an attack",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Firecannon Blast
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain;Grizzly Bears
+                humanlibrary=Mountain
+                aibattlefield=Craw Wurm
+                ailibrary=Mountain
+                """,
+        ) {
+            advanceToCombat()
+            declareAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            advanceToMain2()
+            castSpellByName("Firecannon Blast") shouldBe true
+            selectTargets(listOf(ai.battlefield.iid("Craw Wurm")))
+
+            predictionRows().single().detailInt("value") shouldBe 6
+            passUntilResolved()
+            "Craw Wurm" should beInGraveyardOf(ai)
         }
 
         // protocol: PredictedDirectDamage.marked-abilities
