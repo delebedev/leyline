@@ -25,6 +25,8 @@ data class CardSelectWindowValue(
     val defaultOptionIndex: Int,
     val choiceResultSentiment: Int?,
     val forgeAbilityId: Int = 0,
+    /** Every card shown for the choice when it is wider than [candidates]; empty when only the candidates are shown. */
+    val shownForgeCardIds: List<ForgeCardId> = emptyList(),
 )
 
 data class PublishedCardSelectInteraction(

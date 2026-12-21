@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
@@ -33,9 +34,13 @@ class RevealedCategoryChoiceTest :
             var req = castSpellUntilSelectNReq("Relentless Pursuit")
             repeat(2) {
                 categories += req.idsList.map { checkNotNull(cardByIid(it)).name }
+                // protocol: SelectNReq.filtered-reveal - every revealed card is shown, only the category is selectable.
                 assertSoftly {
                     req.minSel shouldBe 0
                     req.maxSel shouldBe 1
+                    req.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Mountain", "Lightning Bolt", "Shock")
+                    allMessages.last { it.hasSelectNReq() }.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
                 }
                 respondToSelectN(req.idsList)
                 req = lastSelectNReq()

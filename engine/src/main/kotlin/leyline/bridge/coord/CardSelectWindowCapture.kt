@@ -45,6 +45,7 @@ internal object CardSelectWindowCapture {
                     defaultOptionIndex = request.defaultIndex,
                     choiceResultSentiment = route.descriptor.choiceResultSentiment,
                     forgeAbilityId = request.forgeAbilityId,
+                    shownForgeCardIds = request.unfilteredRefs.map { ForgeCardId(it.entityId) },
                 ),
             handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
         )
@@ -89,6 +90,11 @@ internal object CardSelectWindowCapture {
             check(request.sourceEntityId != null) { "Resolution card choice requires a card source" }
             check(candidateHandles.all { it.isInZone(ZoneType.Library) }) {
                 "Resolution card choice candidates must be in library"
+            }
+            check(
+                request.unfilteredRefs.isEmpty() || request.unfilteredRefs.map { it.entityId }.containsAll(candidateHandles.map { it.id }),
+            ) {
+                "Resolution card choice must show every selectable card"
             }
         }
         if (route.descriptor.kind == CardSelectKind.ResolutionMapped) {

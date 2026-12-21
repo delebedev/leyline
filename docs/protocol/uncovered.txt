@@ -379,7 +379,6 @@ SearchFromGroupsReq.resp-find-nothing
 SearchReq.no-cancel
 SearchReq.source-card
 SelectNReq.cleanup-discard
-SelectNReq.filtered-reveal
 SelectNReq.follows-state
 SelectNReq.mana-color
 SelectNReq.resp-domain

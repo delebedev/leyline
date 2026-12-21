@@ -91,7 +91,11 @@ internal class CardSelectWindowMaterializer {
                     CardSelectKind.LibraryChoice,
                     CardSelectKind.ResolutionMapped,
                     -> {
-                        addAllUnfilteredIds(idsList)
+                        if (window.shownForgeCardIds.isEmpty()) {
+                            addAllUnfilteredIds(idsList)
+                        } else {
+                            addAllUnfilteredIds(window.shownForgeCardIds.map { context.requiredInstanceId(it, "CardSelect card") })
+                        }
                         setSelectNInnerPrompt(PromptIds.SELECT_N_INNER_PARAMETER)
                     }
                     CardSelectKind.Learn -> setSelectNInnerPrompt(PromptIds.SELECT_N_LEARN_INNER_PARAMETER)

@@ -214,6 +214,9 @@ The response rule shared by every request applies here:
   `SelectNReq` at all?
 - Which mana-producing contexts besides a resolving mana ability use
   `ManaFromAbility`?
+- Which outer prompt does a choice per card category among revealed cards
+  ("you may put a creature card and/or a land card from among them") carry,
+  and does each category get its own request?
 - Does a zone choice for a search the player must make (no "may") set
   `minSel` to `1`, and does its `sourceId` name the resolving ability or the
   card?

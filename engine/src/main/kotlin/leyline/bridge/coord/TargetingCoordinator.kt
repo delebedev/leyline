@@ -398,6 +398,27 @@ class TargetingCoordinator(
         )
     }
 
+    /** Cards of the latest reveal this seat saw; the category choices that follow show them all. */
+    @Volatile private var lastRevealed: List<Card> = emptyList()
+
+    /**
+     * Asks once per category, as Forge does, over the revealed cards: each request shows every
+     * revealed card and offers only that category's.
+     */
+    fun chooseCardsForEffectMultiple(
+        validMap: Map<String, CardCollection>,
+        sa: SpellAbility?,
+        title: String?,
+        isOptional: Boolean,
+    ): CardCollection {
+        val shown = lastRevealed.takeIf { revealed -> validMap.values.all { revealed.containsAll(it) } }
+        val result = CardCollection()
+        for ((category, cards) in validMap) {
+            result.addAll(chooseCardsForEffect(cards, sa, "$title ($category)", 0, 1, isOptional, shown))
+        }
+        return result
+    }
+
     fun chooseCardsForEffect(
         sourceList: CardCollectionView,
         sa: SpellAbility?,
@@ -405,6 +426,7 @@ class TargetingCoordinator(
         min: Int,
         max: Int,
         isOptional: Boolean,
+        shown: List<Card>? = null,
     ): CardCollectionView {
         if (sa != null && isPileSeparation(sa, sourceList, min, max)) return separatePiles(sourceList, title, pileSplit(sa))
         val reveal = bridge.journal.activeRevealEntry()
@@ -438,7 +460,7 @@ class TargetingCoordinator(
             title ?: "Choose cards",
             semantic = semantic,
             candidateRefs = plan.candidateRefsPolicy.candidateRefs(candidateRefs),
-            unfilteredRefs = plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
+            unfilteredRefs = shown?.let(::buildCandidateRefs) ?: plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
             sourceEntityId = plan.sourceIdPolicy.sourceEntityId(sa),
             forcePrompt = plan.forcePrompt,
             searchSource = searchSource(semantic, sa),
@@ -619,6 +641,7 @@ class TargetingCoordinator(
         lookOnly: Boolean = false,
     ) {
         if (cards.isEmpty()) return
+        lastRevealed = cards.toList()
         val cardIds = cards.map { ForgeCardId(it.id) }
         val ownerSeat = owner.ownerSeat()
         bridge.recordReveal(
