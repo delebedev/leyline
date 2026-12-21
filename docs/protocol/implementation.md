@@ -870,6 +870,17 @@ grouped by family, then by entity.
     `GainDesignation`.
   - Owner: `AnnotationBuilder.loseDesignationOnGame`
 
+#### PlayerSpeed
+
+- **`diverges`** — [PlayerSpeed.stack-source](designations/PlayerSpeed.md#PlayerSpeed.stack-source)
+  - Contract: a speed trigger's stack ability carries `grpId` `355` and names
+    the designation's `TriggerHolder` in `parentId`.
+  - Leyline: publishes the speed trigger with no `grpId` or
+    `objectSourceGrpId`, and its `parentId` names a command-zone object that
+    is never published; the `TriggerHolder` stays in the designation row.
+    The initiative's venture trigger has the same shape.
+  - Owner: `ObjectMapper`
+
 #### Plotted
 
 - **`compat`** — [Open points](designations/Plotted.md#open-points), the loss row when the exile object is consumed
@@ -1674,6 +1685,15 @@ Accepted, not decisions Leyline makes for the player:
     for example for `Threshold`, `Delirium` and `LifeGainedThisTurn`.
   - Owner: `AbilityWordActiveKind`
 
+#### AddAbility
+
+- **`diverges`** — [AddAbility.unique-ability-slot](annotations/AddAbility.md#AddAbility.unique-ability-slot) *(provisional statement)*
+  - Contract: an `AddAbility` row's `UniqueAbilityId` list holds each
+    affected object's `uniqueAbilities` id for the granted ability.
+  - Leyline: takes `UniqueAbilityId` from the effect identity allocator, so it
+    matches no `uniqueAbilities` entry on the object.
+  - Owner: `MechanicAnnotations`, `CardProtoBuilder`
+
 #### CardRevealed
 
 - **`diverges`** — [CardRevealed.one-row-per-view](annotations/CardRevealed.md#CardRevealed.one-row-per-view)
@@ -2024,6 +2044,14 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: the grant row remains until Forge's permission ends and then
     retires. The row carries no `durationWarning` update.
   - Owner: `ExilePlayPermissionProjection`
+- **`diverges`** — [Qualification.source-left](annotations/Qualification.md#Qualification.source-left) *(provisional statement)*, a sector blocking restriction
+  - Contract: a row whose source leaves is deleted in that GSM and never
+    re-created under the source's new ID.
+  - Leyline: when Space Beleren leaves after its +1, the GSM for that
+    resolution deletes the `CantBeBlocked` row and re-creates it with
+    Beleren's graveyard ID as `affectorId`, because the sectors are cleared
+    by a state-based check after the cut. The next GSM deletes it.
+  - Owner: `PersistentFeedBuilder`
 
 #### ReplacementEffect
 

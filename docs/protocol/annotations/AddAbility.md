@@ -71,12 +71,23 @@ their [Counter](Counter.md) row, not on a row of this shape.
   A row that carries `effect_id` `MUST` also be typed `LayeredEffect`, and a
   row typed `LayeredEffect` `MUST` carry `effect_id`.
 
+- <a id="AddAbility.unique-ability-slot"></a>**AddAbility.unique-ability-slot.**
+  *(provisional)* Grounded for keyword grants from static abilities, Auras
+  and Equipment. For every object in `affectedIds`, the id of its
+  `uniqueAbilities` entry whose `grpId` is the row's `grpid` `MUST` appear in
+  the row's `UniqueAbilityId` list. On a row with one affected object and one
+  `UniqueAbilityId`, the two are equal. `UniqueAbilityId` `MUST NOT` carry an
+  effect identity.
+
 ## Open points
 
 - What selects whether a grant carries `sourceAbilityGRPID`?
 - How is `UniqueAbilityId` allocated, and how do grants of the same ability
   from independent sources coexist on one object?
-- How do `UniqueAbilityId` entries align with `grpid` and `affectedIds` when a
-  row grants several abilities to several objects?
+- On a row with several affected objects, `UniqueAbilityId` holds one slot
+  per object but not in `affectedIds` order: what orders it? A row whose
+  grant moves to another object can also keep the earlier object's slot in
+  the list next to the new one: when is a stale slot dropped? How do the
+  entries align when a row grants several abilities?
 - Besides a keyword counter's [Counter](Counter.md) row, what does a row
   without `effect_id` and without `LayeredEffect` represent?
