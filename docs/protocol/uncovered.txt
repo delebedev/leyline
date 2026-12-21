@@ -282,6 +282,11 @@ NumericInputReq.resp-bounds
 NumericInputReq.resp-zero
 NumericInputReq.source-card
 ObjectIdChanged.resolve-battlefield-keeps-id
+ObjectsSelected.affected
+ObjectsSelected.found
+ObjectsSelected.lifecycle
+ObjectsSelected.persistent
+ObjectsSelected.player
 Offspring.decline
 Offspring.option-row
 Offspring.paid-option

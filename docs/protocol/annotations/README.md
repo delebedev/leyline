@@ -98,7 +98,7 @@ the type's page. Types without a page are described only by their row.
 | `PlayerSelectingTargets` | transient | none | A seat began choosing targets for a stack object. Carries no target data. |
 | [PlayerSubmittedTargets](PlayerSubmittedTargets.md) | transient | none | A seat finished choosing targets for a stack object. |
 | [ChoiceResult](ChoiceResult.md) | transient | `Choice_Value`, `Choice_Sentiment` | The result of a player choice made during resolution. |
-| `ObjectsSelected` | persistent | `playerId` | A seat committed a selection for an effect; `affectedIds` holds the chosen object, or `0` for an implicit selection. |
+| [ObjectsSelected](ObjectsSelected.md) | persistent | `playerId` | A seat's selection for a resolving effect took effect, such as a library search; `affectedIds` holds `0` per card from a hidden zone, or a chosen card's earlier instance ID. |
 | `GroupedIds` | persistent | `group_id` | One row per group, such as a pile in a pile split; `affectedIds` are the group's members. |
 | `SelectNdecoration` | not established | not established | The object set a selection applies to. |
 | `Scry` | transient | `topIds`, `bottomIds` | A scry result: the instance IDs kept on top and those put on the bottom. |
