@@ -75,14 +75,14 @@ one row with `affectorId` and `affectedIds` both the Blast's stack ID and
 
 ## Open points
 
-- In a few cases the row is deleted while its object stays on the stack, as
-  another object joins the stack, and is published again under a new `id`
-  with the same `value`. What triggers the re-issue is unknown.
+- A row can be deleted while its object stays on the stack, as another object
+  joins the stack, and published again under a new `id` with the same
+  `value`. What triggers the re-issue is unknown.
 - Because `value` is fixed at creation, it can disagree with the damage
-  actually dealt when the amount changes before resolution (a predicted `2`
-  that dealt `4`). Whether the row is ever refreshed is unknown.
-- A marked spell has been seen without a row (Slash of Light, once), and an
-  ability with another `NumericAid` value (`118`, Combustion Technique) gets
-  none. What other values mean is unknown.
+  actually dealt when the amount changes before resolution. Whether the row
+  is ever refreshed is unknown.
+- A marked spell can lack the row (Slash of Light), and an ability with
+  another `NumericAid` value (Combustion Technique) gets none. What other
+  values mean is unknown.
 - When a marked object's damage effect is not the first damage effect in its
   ability, which one the row predicts is unknown.
