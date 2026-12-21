@@ -138,7 +138,7 @@ activation and the emblem's own abilities.
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated` | `implemented` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
-| [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue` | `partial` |
+| [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `implemented` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
@@ -1498,9 +1498,15 @@ is published as object `ChoiceResult` rows from the chooser's controller,
 human or AI. An announced chosen type (179), protection colour (162) or
 colour (135) is published as a static-list `ChoiceResult` row
 (`recordAnnouncedChoice`); a type with no list value, and protection from
-anything but a colour, publish nothing. Leyline drops the rest: generic modes
-(154), dice (138), players (122), coin flips (84), numbers (61) and votes (37)
-where no other annotation shows the result.
+anything but a colour, publish nothing. A number chosen for a `ChooseNumber`
+effect is published as a `number` row by the chooser's own controller, human
+or AI (`recordChosenNumber`), since Forge announces only a few chosen
+numbers, except a secretly chosen one; a number chosen at random is published from its announcement as a
+row with no domain (`recordAnnouncedChoice`). Chosen players (122), generic
+modes (154) and dungeon rooms correctly publish no row: the player gets none
+for them, and a mode's picked object has its own. Leyline drops the rest:
+dice (138), coin flips (84) and votes (37) where no other annotation shows
+the result.
 
 Accepted, not decisions Leyline makes for the player:
 
@@ -1602,10 +1608,15 @@ Accepted, not decisions Leyline makes for the player:
     declined optional choice with `Choice_Value` `-1`, also produce a row.
   - Leyline: records a choice result only from a static-list `SelectNReq`,
     from a card-selection `SelectNReq`, for a chosen pile (one row per
-    card in it, `-1` for an empty pile), whoever chooses, and for a type,
-    colour or protection colour that another player or a random result chose.
+    card in it, `-1` for an empty pile), whoever chooses, for a type,
+    colour or protection colour that another player or a random result chose,
+    and for a number chosen for a `ChooseNumber` effect, by a player or at
+    random, except a secretly chosen number and a guess at it (The
+    Toymaker's Trap), which publish nothing. Chosen players, modes or actions picked as an effect resolves
+    (only an object picked gets a row), dungeon rooms, and X or other amounts
+    to pay correctly get no row.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
-    `recordChosenPile`, `recordAnnouncedChoice`
+    `recordChosenPile`, `recordAnnouncedChoice`, `recordChosenNumber`
 
 #### CopiedObject
 

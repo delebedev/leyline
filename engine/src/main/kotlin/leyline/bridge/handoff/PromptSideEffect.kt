@@ -92,5 +92,9 @@ sealed interface PromptSideEffect {
         val choiceValue: Int,
         val choiceDomain: Int? = null,
         val sentiment: Int = 2,
+        /** A chosen number: `Choice_Domain` is the string `number` instead of a list value. */
+        val numberDomain: Boolean = false,
+        /** `Choice_Options`, set on a number chosen at random. */
+        val options: Int? = null,
     ) : PromptSideEffect
 }

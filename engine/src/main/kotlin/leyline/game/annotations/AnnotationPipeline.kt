@@ -786,6 +786,8 @@ object AnnotationPipeline {
                 choiceValue = result.choiceValue,
                 choiceDomain = result.choiceDomain,
                 sentiment = result.sentiment,
+                numberDomain = result.numberDomain,
+                options = result.options,
             )
         }
 

@@ -17,7 +17,8 @@ import wotc.mtgo.gre.external.messaging.Messages.StaticList
 /**
  * Publishes a choice Forge announces to the other players (`notifyOfValue`) as static-list
  * `ChoiceResult` rows, one per value: a chosen type, chosen colors, or a chosen protection
- * color. The rows name [sa]'s card and the chooser's seat.
+ * color. The rows name [sa]'s card and the chooser's seat. A number chosen at random is one row
+ * with no domain, `Choice_Options` 1 and sentiment 5.
  *
  * Leyline's own prompts record the choices they ask, so an announcement is recorded only for
  * a choice no prompt asked: one a computer player made, or one made at random. Forge
@@ -36,6 +37,11 @@ fun InteractivePromptBridge.recordAnnouncedChoice(
     val recorder = if (chooser.controller is PlayerController) chooser else receiver.game.players.firstOrNull { it != chooser }
     if (receiver != recorder || sa == null || value == null) return
     val source = sa.hostCard?.id?.takeIf { it > 0 } ?: return
+    if (sa.api == ApiType.ChooseNumber && sa.hasParam("Random")) {
+        val number = value.toIntOrNull() ?: return
+        journal.record(PromptSideEffect.ChoiceResult(ForgeCardId(source), seating.seatOf(chooser), number, sentiment = 5, options = 1))
+        return
+    }
     val (domain, values) = announcedValues(sa, value) ?: return
     values.forEach {
         journal.record(PromptSideEffect.ChoiceResult(ForgeCardId(source), seating.seatOf(chooser), it, domain.number, sentiment = 2))
@@ -59,6 +65,23 @@ private fun announcedValues(
         ApiType.Protection, ApiType.ProtectionAll -> colorIds(value)?.let { StaticList.CardColors to it }
         else -> null
     }
+
+/**
+ * Publishes a number [chooser] chose for a `ChooseNumber` effect as a `number` `ChoiceResult` row.
+ * Forge does not announce most chosen numbers, so the chooser's own controller records its answer:
+ * exactly one row per choice, for every seat. A number chosen at random is announced instead.
+ */
+fun InteractivePromptBridge.recordChosenNumber(
+    chooser: Player,
+    sa: SpellAbility,
+    value: Int,
+    seating: Seating,
+) {
+    // A secretly chosen number, and an opponent's guess at it, stay hidden.
+    if (sa.api != ApiType.ChooseNumber || sa.hasParam("Secretly")) return
+    val source = sa.hostCard?.id?.takeIf { it > 0 } ?: return
+    journal.record(PromptSideEffect.ChoiceResult(ForgeCardId(source), seating.seatOf(chooser), value, numberDomain = true))
+}
 
 /** The colors `ChooseColorEffect` offers for [sa]: its `Choices` or `ColorsFrom` colors, less any excluded ones. */
 private fun offeredColors(sa: SpellAbility): ColorSet {

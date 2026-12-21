@@ -1,0 +1,110 @@
+package leyline.behavior.cards
+
+import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.ints.shouldBeInRange
+import io.kotest.matchers.shouldBe
+import leyline.game.codes.DetailKeys
+import leyline.testkit.SessionTest
+import leyline.testkit.detail
+import leyline.testkit.detailInt
+import leyline.testkit.detailString
+import leyline.tooling.headless.MatchFlowHarness
+import leyline.tooling.headless.ScriptedAction
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+
+/**
+ * A chosen number reaches the player as a `number` `ChoiceResult` row, whoever chose it; a
+ * number chosen at random as a row with no domain, `Choice_Options` 1 and sentiment 5.
+ */
+class NumberChoiceResultTest :
+    SessionTest({
+        fun MatchFlowHarness.choiceRows(): List<AnnotationInfo> =
+            allMessages
+                .filter { it.hasGameStateMessage() }
+                .flatMap { it.gameStateMessage.annotationsList }
+                .filter { AnnotationType.ChoiceResult in it.typeList }
+
+        fun aiCasts(
+            spell: String,
+            lands: String,
+        ) = """
+            ActivePlayer=AI
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanbattlefield=Serra Angel;Grizzly Bears
+            humanlibrary=Mountain;Mountain;Mountain
+            aihand=$spell
+            aibattlefield=$lands
+            ailibrary=Forest;Forest;Forest
+            """.trimIndent()
+
+        // protocol: ChoiceResult.number-domain, ChoiceResult.chooser-seat
+        session(
+            "the opponent's Expel the Interlopers number is one number row",
+            turns = 3,
+            puzzle = aiCasts("Expel the Interlopers", "Plains;Plains;Plains;Plains;Plains"),
+        ) {
+            // The AI's own controller chooses, so the AI plays without a script.
+            passUntil { ai.getZone(ZoneType.Graveyard).cards.any { it.name == "Expel the Interlopers" } && game().stack.isEmpty }
+            val rows = choiceRows()
+            rows shouldHaveSize 1
+            assertSoftly {
+                rows.single().affectedIdsList shouldBe listOf(2)
+                rows.single().detailString(DetailKeys.CHOICE_DOMAIN) shouldBe "number"
+                rows.single().detailInt(DetailKeys.CHOICE_VALUE) shouldBeInRange 0..10
+                rows.single().detailInt(DetailKeys.CHOICE_SENTIMENT) shouldBe 2
+            }
+        }
+
+        session(
+            "the player's own Talion number is one number row",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Talion, the Kindly Lord
+                humanbattlefield=Island;Swamp;Island;Swamp
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            nextNumericInput(7)
+            castSpellByName("Talion, the Kindly Lord") shouldBe true
+            passUntilResolved()
+            val rows = choiceRows()
+            rows shouldHaveSize 1
+            assertSoftly {
+                rows.single().affectorId shouldBe instanceIdOf("Talion, the Kindly Lord", human)
+                rows.single().affectedIdsList shouldBe listOf(1)
+                rows.single().detailString(DetailKeys.CHOICE_DOMAIN) shouldBe "number"
+                rows.single().detailInt(DetailKeys.CHOICE_VALUE) shouldBe 7
+            }
+        }
+
+        // protocol: ChoiceResult.random-number
+        session(
+            "the opponent's random Haktos number is one row with no domain",
+            turns = 3,
+            puzzle = aiCasts("Haktos the Unscarred", "Mountain;Mountain;Plains;Plains"),
+            aiScript = listOf(ScriptedAction.CastSpell("Haktos the Unscarred")),
+        ) {
+            passUntil { ai.getZone(ZoneType.Battlefield).cards.any { it.name == "Haktos the Unscarred" } && game().stack.isEmpty }
+            val haktos = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Haktos the Unscarred" }
+            val rows = choiceRows()
+            rows shouldHaveSize 1
+            assertSoftly {
+                rows.single().affectorId shouldBe instanceIdOf("Haktos the Unscarred", ai)
+                rows.single().affectedIdsList shouldBe listOf(2)
+                rows.single().detail(DetailKeys.CHOICE_DOMAIN) shouldBe null
+                rows.single().detailInt(DetailKeys.CHOICE_VALUE) shouldBe haktos.chosenNumber
+                rows.single().detailInt(DetailKeys.CHOICE_OPTIONS) shouldBe 1
+                rows.single().detailInt(DetailKeys.CHOICE_SENTIMENT) shouldBe 5
+            }
+        }
+    })

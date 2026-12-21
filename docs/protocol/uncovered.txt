@@ -62,7 +62,6 @@ Casualty.cast-option
 Casualty.copy
 Casualty.sacrifice
 ChoiceResult.before-resolution
-ChoiceResult.chooser-seat
 ChoiceResult.domain-sentiment
 ChooseStartingPlayerReq.candidates
 ChooseStartingPlayerReq.resp-candidate

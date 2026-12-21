@@ -64,6 +64,8 @@ data class ChoiceResult(
     val choiceValue: Int,
     val choiceDomain: Int?,
     val sentiment: Int,
+    val numberDomain: Boolean = false,
+    val options: Int? = null,
 )
 
 data class RevealStarted(

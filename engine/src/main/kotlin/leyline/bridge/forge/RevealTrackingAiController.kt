@@ -72,6 +72,20 @@ class RevealTrackingAiController(
             promptBridge.recordChosenPile(sa, pile1, pile2, it, seating.seatOf(player))
         }
 
+    override fun chooseNumber(
+        sa: SpellAbility,
+        title: String,
+        min: Int,
+        max: Int,
+    ): Int = super.chooseNumber(sa, title, min, max).also { promptBridge.recordChosenNumber(player, sa, it, seating) }
+
+    override fun chooseNumber(
+        sa: SpellAbility,
+        title: String,
+        options: List<Int>,
+        relatedPlayer: Player?,
+    ): Int = super.chooseNumber(sa, title, options, relatedPlayer).also { promptBridge.recordChosenNumber(player, sa, it, seating) }
+
     override fun notifyOfValue(
         saSource: SpellAbility?,
         realtedTarget: GameObject?,
