@@ -518,7 +518,7 @@ class PlayerController(
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
     ): T? {
-        if (sa?.api == ApiType.CompanionChoose) return chooseDesignatedCompanion(optionList, player) { optionList.firstOrNull() }
+        if (sa?.api == ApiType.CompanionChoose) return chooseDesignatedCompanion(optionList, player)
         if (delayedReveal != null &&
             !(
                 delayedReveal.zone == setOf(ZoneType.Library) &&
@@ -2430,14 +2430,13 @@ private fun CostReturn.returnSemantic(): PromptSemantic =
     }
 
 /**
- * Forge's companion choice for [player]: the companion its deck designates, or none when that
- * card is not eligible; [undesignated] answers for a deck that designates no companion.
+ * Forge's companion choice for [player], the same on every seat: the companion its deck
+ * designates (none when that card is not eligible), or the first eligible one when it designates none.
  */
 internal fun <T : GameEntity> chooseDesignatedCompanion(
     options: FCollectionView<T>,
     player: Player,
-    undesignated: () -> T?,
 ): T? {
-    val named = player.registeredPlayer.deck.designatedCompanion ?: return undesignated()
+    val named = player.registeredPlayer.deck.designatedCompanion ?: return options.firstOrNull()
     return options.firstOrNull { (it as? Card)?.paperCard?.name == named }
 }

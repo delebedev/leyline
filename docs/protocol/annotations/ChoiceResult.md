@@ -58,12 +58,12 @@ instance ID even when it is a large number, such as a card title for
 3. The next GSM carries `ChoiceResult`, normally as its first annotation and
    before the zone transfers, counters, layered effects and
    [ResolutionComplete](ResolutionComplete.md) that apply the choice.
+4. The row lasts for that GSM only.
 
 A number row, chosen or random, is sent but not seen drawn: the Arena client
 shows the number in no label, banner or log entry (checked for a number the
 opponent chose, one the player chose and a random one). Whether the card
 detail on hover shows it is unchecked.
-4. The row lasts for that GSM only.
 
 For example, an exploit creature's controller sacrificing a creature produces
 a row with the exploit creature as `affectorId`, the controller's seat in

@@ -98,10 +98,12 @@ class RevealTrackingAiController(
         isOptional: Boolean,
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
-    ): T? {
-        val choose = { super.chooseSingleEntityForEffect(optionList, delayedReveal, sa, title, isOptional, targetedPlayer, params) }
-        return if (sa?.api == ApiType.CompanionChoose) chooseDesignatedCompanion(optionList, player, choose) else choose()
-    }
+    ): T? =
+        if (sa?.api == ApiType.CompanionChoose) {
+            chooseDesignatedCompanion(optionList, player)
+        } else {
+            super.chooseSingleEntityForEffect(optionList, delayedReveal, sa, title, isOptional, targetedPlayer, params)
+        }
 
     override fun notifyOfValue(
         saSource: SpellAbility?,
