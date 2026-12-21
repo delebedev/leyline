@@ -737,8 +737,9 @@ class PlayerController(
      * Forge's PlayEffect for Madness, Discover, Cascade-into-cast, and similar
      * optional-cast paths. The default inherited behavior (PlayerControllerHuman)
      * routes through PlaySpellAbility which bypasses the client entirely;
-     * we need to surface the choice through the client. Cascade and Discover use
-     * a free-cast action window; other play effects retain the optional action UI.
+     * we need to surface the choice through the client. A cast without paying its
+     * mana cost (cascade, discover and other play effects) is offered as a cast and a
+     * pass; a cast that costs mana, such as Madness, keeps the optional action UI.
      * On Accept, delegate to
      * `super.playSaFromPlayEffect(tgtSA)` which drives the real cast flow via
      * PlaySpellAbility (targeting, mana payment, stack placement — our alt-cost
@@ -754,14 +755,14 @@ class PlayerController(
         }
 
         val hostCard = tgtSA.hostCard
-        val castingPermission = castingPermission(hostCard)
+        val castingPermission = castingPermission(tgtSA)
         castingPermission?.let(bridge.journal::record)
         val freeCast =
             castingPermission?.let {
                 BlockingInteraction.FreeCast(
                     cardGrpId = hostCard?.let(bridge::resolveCardGrpId) ?: 0,
                     abilityGrpId = it.castAbilityGrpId,
-                    sourceAbilityForgeId = it.sourceAbilityForgeId,
+                    sourceAbilityForgeId = it.sourceAbilityForgeId.takeUnless { game.stack.resolvingAbility?.isSpell == true },
                     alternativeSourceForgeCardId = it.sourceForgeCardId,
                 )
             }
@@ -808,7 +809,8 @@ class PlayerController(
         }
     }
 
-    private fun castingPermission(card: Card?): PromptSideEffect.CastingPermission? {
+    private fun castingPermission(tgtSA: SpellAbility): PromptSideEffect.CastingPermission? {
+        val card = tgtSA.hostCard
         // A spell cast earlier in the same resolution sits above the resolving
         // ability, so the stack top can be an unrelated spell.
         val stackAbility = game.stack.resolvingAbility ?: return null
@@ -818,10 +820,14 @@ class PlayerController(
             when {
                 rootAbility.hostCard?.hasKeyword("Cascade") == true -> KeywordAbilityIds.CASCADE
                 discoverAbility != null -> bridge.resolveAbilityIdentity(discoverAbility)?.abilityGrpId ?: 0
-                else -> 0
+                // Forge marks every cast a play effect grants without paying its mana cost. The granting
+                // ability is named when it has an identity; a resolving spell's own effect may have none.
+                // A copy made to be cast (Isochron Scepter) is not yet an object the player can be offered.
+                tgtSA.hasParam("WithoutManaCost") && card?.copiedPermanent == null ->
+                    bridge.resolveAbilityIdentity(rootAbility)?.abilityGrpId ?: 0
+                else -> return null
             }
         return card
-            ?.takeIf { castAbilityGrpId != 0 }
             ?.let {
                 PromptSideEffect.CastingPermission(
                     ForgeCardId(it.id),

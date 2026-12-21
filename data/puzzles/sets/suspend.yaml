@@ -15,9 +15,9 @@ scenarios:
             - annotation_seen: CounterAdded
             - stack_empty: true
       - pass_until:
-          prompt: OptionalActionMessage
+          action: { type: cast, card: Crashing Footfalls }
           max_passes: 80
-      - optional_action: { accept: true }
+      - cast: { card: Crashing Footfalls, zone: exile }
       - resolve_stack: {}
       - expect:
           all:
@@ -38,9 +38,9 @@ scenarios:
             - zone_contains: { side: ours, zone: exile, card: Rift Bolt }
             - stack_empty: true
       - pass_until:
-          prompt: OptionalActionMessage
+          action: { type: cast, card: Rift Bolt }
           max_passes: 40
-      - optional_action: { accept: true }
+      - cast: { card: Rift Bolt, zone: exile }
       - target: opponent
       - resolve_stack: {}
       - expect:

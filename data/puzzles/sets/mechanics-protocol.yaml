@@ -494,6 +494,40 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Bloodbraid Elf }
             - zone_contains: { side: ours, zone: battlefield, card: Llanowar Elves }
+  - id: kari-zev-expertise-free-cast
+    puzzle: kari-zev-expertise-free-cast
+    run: cast Kari Zev's Expertise on Grizzly Bears, then cast the offered Shock from hand for free at the opponent
+    expect: Grizzly Bears changes control and Shock deals 2 without a mana payment
+    steps:
+      - cast: Kari Zev's Expertise
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - cast: { card: Shock, zone: hand }
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: graveyard, card: Shock }
+            - opponent_life: 18
+            - stack_empty: true
+  - id: kari-zev-expertise-free-cast-passed
+    puzzle: kari-zev-expertise-free-cast
+    run: cast Kari Zev's Expertise on Grizzly Bears, then pass on the offered Shock
+    expect: Grizzly Bears changes control and Shock stays in hand
+    steps:
+      - cast: Kari Zev's Expertise
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - wait:
+          action: { type: cast, card: Shock }
+      - pass_until:
+          stack_empty: true
+          max_passes: 2
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: hand, card: Shock }
+            - opponent_life: 20
+            - stack_empty: true
   - id: cascade-kicker-paid
     puzzle: cascade-kicker
     run: cast Bloodbraid Elf, accept the cascaded Burst Lightning cast and pay its kicker

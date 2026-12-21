@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -81,8 +82,9 @@ private fun MatchFlowHarness.suspendRow(cardName: String): Int {
     return bridge.cardRepository.findKeywordAbilityGrpId(grpId, KeywordAbilityIds.SUSPEND)!!
 }
 
+/** Suspend's cast without paying its mana cost is offered as a cast and a pass. */
 private fun MatchFlowHarness.freeCastOffered(): Boolean =
-    bridge.cutCoordinator.currentBlockingInteraction()?.interaction is BlockingInteraction.Optional &&
-        allMessages.last().hasOptionalActionMessage()
+    (bridge.cutCoordinator.currentBlockingInteraction()?.interaction as? BlockingInteraction.Optional)?.freeCast != null &&
+        allMessages.last().let { it.hasActionsAvailableReq() && it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL }
 
 private fun MatchFlowHarness.timeCounters(cardName: String): Int = human.exile.card(cardName).getCounters(CounterEnumType.TIME)

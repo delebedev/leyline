@@ -48,10 +48,11 @@ sealed interface BlockingInteraction {
             get() = OpeningHandAnswer(offers.indices.filter { offers[it].takenByDefault }, final = true)
     }
 
+    /** [sourceAbilityForgeId] is null when the resolving spell itself grants the cast: the spell is then the source. */
     data class FreeCast(
         val cardGrpId: Int,
         val abilityGrpId: Int,
-        val sourceAbilityForgeId: Int,
+        val sourceAbilityForgeId: Int?,
         val alternativeSourceForgeCardId: ForgeCardId,
     )
 
