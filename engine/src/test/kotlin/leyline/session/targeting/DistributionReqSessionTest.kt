@@ -1,5 +1,6 @@
 package leyline.session.targeting
 
+import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
@@ -134,6 +135,78 @@ class DistributionReqSessionTest :
             passUntilResolved()
             ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly
                 listOf("Savannah Lions", "Grizzly Bears")
+        }
+
+        session(
+            "an uneven split of fewer counters than the maximum puts every counter",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main2
+                HumanLife=20
+                AILife=20
+
+                humanhand=Sacred Nectar
+                humanbattlefield=Lathiel, the Bounteous Dawn;Grizzly Bears;Plains;Plains
+                humanlibrary=Plains;Plains
+                aibattlefield=Giant Spider
+                ailibrary=Island;Island
+                """,
+        ) {
+            val bears = human.battlefield.card("Grizzly Bears")
+            val spider = ai.battlefield.card("Giant Spider")
+            val bearsIid = human.battlefield.iid("Grizzly Bears")
+            val spiderIid = ai.battlefield.iid("Giant Spider")
+
+            // Gain 4 life, then Lathiel's end step trigger may distribute up to 4 counters.
+            castSpellByName("Sacred Nectar") shouldBe true
+            passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+
+            // Choose 3 of the 4: two targets and three counters need a split.
+            nextNumericInput(3)
+            selectTargets(listOf(bearsIid, spiderIid))
+            val distribution = allMessages.last { it.hasDistributionReq() }.distributionReq
+            assertSoftly {
+                distribution.minAmount shouldBe 3
+                distribution.maxAmount shouldBe 3
+                distribution.minPerTarget shouldBe 1
+                distribution.targetIdsList.toSet() shouldBe setOf(bearsIid, spiderIid)
+            }
+
+            respondToDistribution(listOf(bearsIid to 2, spiderIid to 1))
+            passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
+            assertSoftly {
+                bears.getCounters(CounterEnumType.P1P1) shouldBe 2
+                spider.getCounters(CounterEnumType.P1P1) shouldBe 1
+            }
+        }
+
+        session(
+            "a fixed number of counters split unevenly lands on both targets",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Ajani, Mentor of Heroes|Counters:LOYALTY=4;Grizzly Bears;Runeclaw Bear
+                humanlibrary=Plains;Plains
+                ailibrary=Island;Island
+                """,
+        ) {
+            val bears = human.battlefield.card("Grizzly Bears")
+            val runeclaw = human.battlefield.card("Runeclaw Bear")
+            val bearsIid = human.battlefield.iid("Grizzly Bears")
+            val runeclawIid = human.battlefield.iid("Runeclaw Bear")
+
+            activateAbility("Ajani, Mentor of Heroes", abilityIndex = 0) shouldBe true
+            selectTargets(listOf(bearsIid, runeclawIid))
+            allMessages.last { it.hasDistributionReq() }.distributionReq.maxAmount shouldBe 3
+            respondToDistribution(listOf(bearsIid to 1, runeclawIid to 2))
+            passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
+            assertSoftly {
+                bears.getCounters(CounterEnumType.P1P1) shouldBe 1
+                runeclaw.getCounters(CounterEnumType.P1P1) shouldBe 2
+            }
         }
 
         session(
