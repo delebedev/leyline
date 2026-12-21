@@ -177,6 +177,7 @@ activation and the emblem's own abilities.
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `SnapshotCapture.captureStack` (executing ability), `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
+| [Scry](annotations/Scry.md) | `AnnotationBuilder.scry`, `MechanicAnnotations` | `partial` |
 | [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `implemented` |
@@ -224,7 +225,6 @@ the table above when its page is written.
 | `RevealedCardCreated` | `AnnotationBuilder.revealedCardCreated` | emitted |
 | `RevealedCardDeleted` | `AnnotationBuilder.revealedCardDeleted` | emitted |
 | `SaddledThisTurn` | `AnnotationBuilder.saddledThisTurn` | emitted |
-| `Scry` | `AnnotationBuilder.scry` | emitted |
 | `SelectNdecoration` | `AnnotationBuilder.selectNDecoration` | emitted |
 | `SupplementalText` | — | `absent` |
 | `SuppressedPowerAndToughness` | `AnnotationBuilder.suppressedPowerAndToughness` | emitted |
@@ -1975,6 +1975,13 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: writes the `grpId` of the face-down object each viewer receives,
     so a viewer who cannot see the face gets the face-down identity.
   - Owner: `StateProjectionCompiler.viewerRevealAnnotations`
+
+#### Scry
+
+- **`diverges`** — [Fields](annotations/Scry.md#fields), `affectorId`
+  - Contract: the row names the resolving object that scried.
+  - Leyline: sends the row without `affectorId`.
+  - Owner: `AnnotationBuilder.scry`, `MechanicAnnotations`
 
 #### ShouldntPlay
 

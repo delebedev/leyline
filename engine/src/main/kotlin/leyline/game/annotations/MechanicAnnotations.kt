@@ -180,9 +180,8 @@ object MechanicAnnotations {
                     log.debug("mechanic: scry seat={} top={} bottom={}", ev.seatId.value, ev.topIds, ev.bottomIds)
                 }
                 is GameEvent.Surveil -> {
-                    // Surveil is mechanically similar to scry — use scry annotation
-                    // with surveil semantics (library = top, graveyard = bottom).
-                    annotations.add(AnnotationBuilder.scry(ev.seatId, ev.libraryIds, ev.graveyardIds))
+                    // No result row: the MultistepEffectComplete bracket and the graveyard
+                    // ZoneTransfer report a surveil (protocol: Scry.scry-only).
                     log.debug("mechanic: surveil seat={} lib={} gy={}", ev.seatId.value, ev.libraryIds, ev.graveyardIds)
                 }
                 is GameEvent.TokenCreated -> {

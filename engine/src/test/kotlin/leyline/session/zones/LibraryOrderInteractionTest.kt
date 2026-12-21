@@ -21,6 +21,7 @@ import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.detailInt
 import leyline.testkit.detailIntList
 import leyline.testkit.detailString
 import leyline.testkit.haveOnTop
@@ -79,7 +80,12 @@ class LibraryOrderInteractionTest :
 
             respondToGroupReq(awayInstanceIds = emptyList(), allInstanceIds = cardIds)
 
-            human.library should haveOnTop("Grizzly Bears")
+            assertSoftly {
+                human.library should haveOnTop("Grizzly Bears")
+                // protocol: Scry.scry-only
+                allMessages.annotationsOfType(AnnotationType.Scry_af5a).shouldBeEmpty()
+                allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).single().detailInt("SubCategory") shouldBe 11
+            }
         }
 
         session("grouping prompt rejects SelectTargetsResp without consuming the pending route", puzzle = surveil1State) {
@@ -239,21 +245,16 @@ class LibraryOrderInteractionTest :
             allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldBeEmpty()
             respondToOrder(orderedIds)
             passUntilResolved()
-            allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).shouldHaveSize(1)
-            allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldHaveSize(1)
-
-            val annotation =
-                allMessages
-                    .flatMap { if (it.hasGameStateMessage()) it.gameStateMessage.annotationsList else emptyList() }
-                    .last { AnnotationType.Scry_af5a in it.typeList }
             assertSoftly {
+                allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).shouldHaveSize(1)
+                allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldHaveSize(1)
                 human
                     .getZone(ForgeZoneType.Library)
                     .cards
                     .take(2)
                     .map { it.name } shouldBe orderedNames
-                annotation.detailIntList("topIds") shouldBe orderedIds
-                annotation.detailIntList("bottomIds") shouldBe emptyList()
+                // protocol: Scry.scry-only
+                allMessages.annotationsOfType(AnnotationType.Scry_af5a).shouldBeEmpty()
             }
         }
 

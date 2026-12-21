@@ -1,4 +1,4 @@
-# protocol: MultistepEffectStarted.identity, MultistepEffectStarted.before-group, MultistepEffectStarted.completion
+# protocol: MultistepEffectStarted.identity, MultistepEffectStarted.before-group, MultistepEffectStarted.completion, Scry.scry-only
 name: Surveil opens and completes a library arrangement
 scenario: {suite: empower, id: academic-ascent-creates-jace-and-surveils}
 frames:
@@ -30,10 +30,6 @@ frames:
         equals: {gameStateId: started.gameStateId}
   - id: finish
     events:
-      - id: arranged
-        type: Scry
-        lane: transient
-        where: {equals: {'affectedIds[0]': 'request.raw.groupReq.instanceIds[0]'}}
       - id: completed
         type: MultistepEffectComplete
         lane: transient
@@ -48,6 +44,8 @@ counts:
     exactly: 1
   - match: {type: MultistepEffectComplete, lane: transient}
     exactly: 1
+  - match: {type: Scry, lane: transient}
+    exactly: 0
 accepts:
   - mutation: drop resolving-ability
     reason: the same ability object is sent again while its GroupReq is pending
