@@ -2,8 +2,20 @@ package leyline.game.mapping
 
 /** Protocol prompt IDs matching expected protocol values. */
 object PromptIds {
-    /** Cast a revealed card without paying its mana cost. */
+    /** Cast a revealed card without paying its mana cost: the free-cast offer's prompt unless [freeCastOffer] names another. */
     const val FREE_CAST_FROM_REVEAL = 1134
+
+    /**
+     * Free-cast offers worded for one granting ability: Dreadhorde Arcanist's attack trigger, Daring
+     * Waverider's enters trigger and Mad Wizard's Lair. Keyed by ability, because each wording names
+     * that card's own restriction (its power, mana value 4, "one of them"), which no script parameter
+     * separates from play effects worded otherwise.
+     */
+    private val FREE_CAST_BY_ABILITY = mapOf(133064 to 7445, 173876 to 13194, 146081 to 8369)
+
+    /** The prompt of the offer to cast a card without paying its mana cost, granted by [abilityGrpId]. */
+    fun freeCastOffer(abilityGrpId: Int): Int = FREE_CAST_BY_ABILITY[abilityGrpId] ?: FREE_CAST_FROM_REVEAL
+
     const val PASS_PRIORITY = 2
     const val DECLARE_ATTACKERS = 6
     const val ORDER_BLOCKERS = 7

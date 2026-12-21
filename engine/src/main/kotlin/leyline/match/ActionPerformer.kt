@@ -76,12 +76,12 @@ internal class ActionPerformer(
                 val action = greMsg.performActionResp.actionsList.firstOrNull() ?: return
                 val cardInstanceId = optional.sourceId?.let(bridge::peekInstanceId)?.value ?: return
                 val promptBridge = bridge.promptBridge(counters.seatId)
-                val sourceInstanceId =
-                    promptBridge.resolveTriggerStackAbilityInstanceId(freeCast.sourceAbilityForgeId)
-                        ?: return
                 val alternativeSourceZcid =
                     bridge.peekInstanceId(freeCast.alternativeSourceForgeCardId)?.value
                         ?: return
+                val sourceInstanceId =
+                    freeCast.sourceAbilityForgeId?.let { promptBridge.resolveTriggerStackAbilityInstanceId(it) ?: return }
+                        ?: alternativeSourceZcid
                 val accepted =
                     when (action.actionType) {
                         ActionType.Pass -> false

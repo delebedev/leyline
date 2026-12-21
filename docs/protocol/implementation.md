@@ -908,18 +908,24 @@ Scripted per-turn limits are included as `maxActivations` on activation
 offers. `ActivatedActionEmitter` reads the same Forge limit for mana and
 non-mana actions.
 
-- **`compat`** — [ActionsAvailableReq.permission-window](prompts/ActionsAvailableReq.md#ActionsAvailableReq.permission-window), permissions other than cascade and discover
+- **`compat`** — [ActionsAvailableReq.permission-window](prompts/ActionsAvailableReq.md#ActionsAvailableReq.permission-window), permissions other than a play effect's free cast of a card
   - Contract: a cast-permission window, such as casting a card exiled by
     madness, is an `ActionsAvailableReq` with a permission-specific prompt,
     a `CardId` parameter, `allowCancel=No`, and the permitted `Cast` beside
     `Pass`.
-  - Leyline: sends the window as a priority request with prompt `1134` only
-    for cascade and discover. Every other cast permission granted while an
-    effect resolves is an `OptionalActionMessage` sourced from the card,
-    except a card the player picked in an optional card choice (`SelectNReq`
-    with `minSel` 0, such as Svella, Ice Shaper or Etali, Primal Conqueror):
-    the cast follows the pick with no further request. A play effect that
-    casts a copy of the picked card still asks.
+  - Leyline: sends the window as a priority request for every cast a
+    resolving effect grants without paying its mana cost, such as cascade,
+    discover, suspend, Kari Zev's Expertise or Dreadhorde Arcanist. The
+    prompt is `1134`, except Dreadhorde Arcanist (`7445`), Daring Waverider
+    (`13194`) and Mad Wizard's Lair (`8369`), keyed by the granting ability.
+    When the granting effect is the resolving spell itself, the `Cast`'s
+    `sourceId` is that spell (unconfirmed). A cast permission that still costs
+    mana or another cost in its place, such as madness or The Infamous
+    Cruelclaw's discard, or that casts a copy made for it, such as Isochron
+    Scepter, is an `OptionalActionMessage` sourced from the card. A card the player picked in an optional card choice (`SelectNReq`
+    with `minSel` 0, such as Svella, Ice Shaper or Etali, Primal Conqueror)
+    is cast with no further request. A play effect that casts a copy of the
+    picked card still asks.
   - Owner: `PlayerController.playSaFromPlayEffect`, `PlayerController.chooseSingleEntityForEffect`, `BlockingInteractionMaterializer`
 - **`compat`** — [Open points](prompts/ActionsAvailableReq.md#open-points), an opening-hand response that is not a client answer, and no answer
   - Contract: the client answers each opening-hand request with one offered

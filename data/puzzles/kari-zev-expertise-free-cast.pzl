@@ -1,0 +1,18 @@
+[metadata]
+Name:Kari Zev's Expertise free cast
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Kari Zev's Expertise takes Grizzly Bears and offers Shock from hand without paying its mana cost. All three Mountains pay for the Expertise, so Shock is castable only through the offer.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Kari Zev's Expertise;Shock
+humanbattlefield=Mountain;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+aibattlefield=Grizzly Bears
+ailibrary=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

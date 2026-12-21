@@ -658,6 +658,18 @@ class MatchFlowHarness(
                     "selection response",
                     completeWhen,
                 )
+            // A free-cast offer is a cast and a pass; passing declines it, as its timeout does.
+            pendingFreeCast() ->
+                submitAndAwaitClientResult(
+                    submitWithGsId(
+                        performAction { actionType = ActionType.Pass }
+                            .toBuilder()
+                            .setGameStateId(latestPromptGsId())
+                            .build(),
+                    ),
+                    "free-cast pass",
+                    completeWhen = completeWhen,
+                )
             pendingKind == PendingActionKind.DECLARE_ATTACKERS -> declareNoAttackers(completeWhen)
             pendingKind == PendingActionKind.DECLARE_BLOCKERS -> declareNoBlockers(completeWhen)
             pendingKind == PendingActionKind.PRIORITY || pendingKind == PendingActionKind.SYNC_ONLY ->

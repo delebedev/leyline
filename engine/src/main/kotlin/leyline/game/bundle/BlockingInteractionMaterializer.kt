@@ -205,14 +205,16 @@ internal class BlockingInteractionMaterializer(
                 ?: error("Optional interaction requires a source")
         val link = counter.nextGameStateLink()
         interaction.freeCast?.let { freeCast ->
-            val abilityInstanceId =
-                transition.nextState.identities.keyToInstanceId[
-                    StackAbilityKey.FromAbility(freeCast.sourceAbilityForgeId),
-                ]?.value ?: error("Free-cast source ability has no projected identity")
             val alternativeSourceZcid =
                 transition.nextState.identities.keyToInstanceId[freeCast.alternativeSourceForgeCardId]
                     ?.value
                     ?: error("Free-cast alternative source has no projected identity")
+            val abilityInstanceId =
+                freeCast.sourceAbilityForgeId?.let {
+                    transition.nextState.identities.keyToInstanceId[StackAbilityKey.FromAbility(it)]
+                        ?.value
+                        ?: error("Free-cast source ability has no projected identity")
+                } ?: alternativeSourceZcid
             val cast =
                 Action
                     .newBuilder()
@@ -238,7 +240,7 @@ internal class BlockingInteractionMaterializer(
             val prompt =
                 Prompt
                     .newBuilder()
-                    .setPromptId(PromptIds.FREE_CAST_FROM_REVEAL)
+                    .setPromptId(PromptIds.freeCastOffer(freeCast.abilityGrpId))
                     .addParameters(cardIdPromptParameter(alternativeSourceZcid))
             return Prepared(
                 BundleBuilder.BundleResult(

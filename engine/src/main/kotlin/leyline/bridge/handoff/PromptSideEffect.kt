@@ -69,7 +69,7 @@ sealed interface PromptSideEffect {
         val payments: List<ConvokePayment>,
     ) : PromptSideEffect
 
-    /** Free-cast permission displayed on an exile-resident Cascade or Discover result. */
+    /** Permission to cast a card a resolving play effect offers without paying its mana cost, from any zone. */
     data class CastingPermission(
         val cardForgeId: ForgeCardId,
         val castAbilityGrpId: Int,

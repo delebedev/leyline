@@ -15,9 +15,9 @@ scenarios:
             - annotation_seen: CounterAdded
             - stack_empty: true
       - pass_until:
-          prompt: OptionalActionMessage
+          action: { type: cast, card: Crashing Footfalls }
           max_passes: 80
-      - optional_action: { accept: true }
+      - cast: { card: Crashing Footfalls, zone: exile }
       - resolve_stack: {}
       - expect:
           all:
@@ -38,13 +38,31 @@ scenarios:
             - zone_contains: { side: ours, zone: exile, card: Rift Bolt }
             - stack_empty: true
       - pass_until:
-          prompt: OptionalActionMessage
+          action: { type: cast, card: Rift Bolt }
           max_passes: 40
-      - optional_action: { accept: true }
+      - cast: { card: Rift Bolt, zone: exile }
       - target: opponent
       - resolve_stack: {}
       - expect:
           all:
             - opponent_life: 17
             - zone_contains: { side: ours, zone: graveyard, card: Rift Bolt }
+            - stack_empty: true
+  - id: rift-bolt-passed
+    puzzle: suspend-rift-bolt
+    native: { skip: Rift Bolt is unavailable in the native card catalog. }
+    run: suspend Rift Bolt, then pass on the free cast offered when its time counter comes off
+    expect: Rift Bolt stays in exile and deals no damage
+    steps:
+      - cast: { card: Rift Bolt, alt_cost: suspend }
+      - pass_until:
+          action: { type: cast, card: Rift Bolt }
+          max_passes: 40
+      - pass_until:
+          action_not_available: { type: cast, card: Rift Bolt }
+          max_passes: 1
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: Rift Bolt }
+            - opponent_life: 20
             - stack_empty: true

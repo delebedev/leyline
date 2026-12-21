@@ -1,0 +1,11 @@
+name: "Dreadhorde Arcanist"
+grpId: 69576
+titleId: 336580
+abilities:
+  - id: 14
+    textId: 28
+    category: 3
+  - id: 133064
+    textId: 605646
+    category: 2
+expansionCode: "WAR"
