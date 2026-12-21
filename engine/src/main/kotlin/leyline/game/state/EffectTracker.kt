@@ -93,6 +93,8 @@ class EffectTracker {
         val affectorForgeCardId: ForgeCardId? = null,
         val abilityGrpId: Int? = null,
         val counterType: Int = 0,
+        /** The recipient's `uniqueAbilities` slot of a tracked grant; null before the grant is tracked. */
+        val uniqueAbilityId: Int? = null,
     ) {
         val resolvedAbilityGrpId: Int? get() = abilityGrpId ?: KeywordGrpIds.forKeyword(keyword)
     }
@@ -112,6 +114,8 @@ class EffectTracker {
         val abilityGrpId: Int? = null,
         /** The keyword counter type granting this keyword, or 0 when an effect grants it. */
         val counterType: Int = 0,
+        /** The recipient's `uniqueAbilities` slot for the granted keyword, shared by its object and its grant row. */
+        val uniqueAbilityId: Int = 0,
     ) {
         val cardInstanceId: Int get() = fingerprint.cardInstanceId
     }
@@ -222,6 +226,7 @@ class EffectTracker {
                         it.keyword,
                         it.affectorForgeCardId,
                         it.abilityGrpId,
+                        uniqueAbilityId = it.uniqueAbilityId,
                     )
                 }
 
@@ -366,18 +371,42 @@ class EffectTracker {
                     KeywordFingerprint(cardIid, entry.timestamp, entry.staticId, entry.keyword)
                 },
                 createTracked = { fp, entry ->
+                    val syntheticId = nextEffectId()
                     TrackedKeywordEffect(
-                        nextEffectId(),
+                        syntheticId,
                         fp,
                         entry.keyword,
                         entry.affectorForgeCardId,
                         entry.resolvedAbilityGrpId,
                         entry.counterType,
+                        uniqueAbilityId = nextEffectId(),
                     )
                 },
             )
-        return KeywordDiffResult(diff.created, diff.destroyed)
+        // protocol: Counter.keyword-grant
+        // Forge restarts a keyword counter's effect when another counter arrives; the grant keeps its slot.
+        val created =
+            diff.created.map { effect ->
+                val restarted =
+                    diff.destroyed.firstOrNull {
+                        effect.counterType != 0 &&
+                            it.counterType == effect.counterType &&
+                            it.cardInstanceId == effect.cardInstanceId &&
+                            it.keyword == effect.keyword
+                    } ?: return@map effect
+                effect.copy(uniqueAbilityId = restarted.uniqueAbilityId).also { activeKeywordEffects[it.fingerprint] = it }
+            }
+        return KeywordDiffResult(created, diff.destroyed)
     }
+
+    /** [current] keyword grants with the `uniqueAbilities` slot of each tracked grant. */
+    fun withKeywordSlots(current: Map<Int, List<KeywordEntry>>): Map<Int, List<KeywordEntry>> =
+        current.mapValues { (cardIid, entries) ->
+            entries.map { entry ->
+                val fingerprint = KeywordFingerprint(cardIid, entry.timestamp, entry.staticId, entry.keyword)
+                entry.copy(uniqueAbilityId = activeKeywordEffects[fingerprint]?.uniqueAbilityId)
+            }
+        }
 
     /** Diff generated activated abilities supplied by continuous effects. */
     fun diffGrantedAbilities(currentAbilities: Map<Int, List<GrantedAbilityEntry>>): GrantedAbilityDiffResult {

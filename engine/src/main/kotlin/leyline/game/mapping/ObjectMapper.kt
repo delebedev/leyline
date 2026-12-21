@@ -187,7 +187,8 @@ object ObjectMapper {
                 // but represent normal castable spells — projected as plain Cards.
                 GameObjectType.Card
             }
-        val extrinsicKws = cardSnap.survivingKeywordGrants(keywordGrants).mapNotNull { it.resolvedAbilityGrpId }
+        val keywordRows = cardSnap.survivingKeywordGrants(keywordGrants).filter { it.resolvedAbilityGrpId != null }
+        val extrinsicKws = keywordRows.mapNotNull { it.resolvedAbilityGrpId }
         if (isProjectedFaceDown(cardSnap, zoneId)) {
             return buildFaceDownObject(
                 cardSnap,
@@ -195,14 +196,17 @@ object ObjectMapper {
                 zoneId,
                 ownerSeatId,
                 cardProto,
-                extrinsicKws,
+                keywordRows,
                 cardSnap.survivingGrantedAbilities(grantedAbilities),
                 withCombat = false,
             )
         }
         return cardProto
-            .buildObjectInfo(cardSnap.grpId, extrinsicKeywordGrpIds = extrinsicKws + cardSnap.mergedComponentAbilityGrpIds)
-            .setInstanceId(instanceId)
+            .buildObjectInfo(
+                cardSnap.grpId,
+                extrinsicKeywordGrpIds = extrinsicKws + cardSnap.mergedComponentAbilityGrpIds,
+                extrinsicKeywordSlotIds = keywordRows.map { it.uniqueAbilityId },
+            ).setInstanceId(instanceId)
             .setType(objType)
             .setZoneId(zoneId)
             .setVisibility(Visibility.Public)
@@ -235,7 +239,7 @@ object ObjectMapper {
         zoneId: Int,
         ownerSeatId: Int,
         cardProto: CardProtoBuilder,
-        extrinsicKeywordGrpIds: List<Int>,
+        keywordRows: List<EffectTracker.KeywordEntry>,
         grantedAbilities: List<EffectTracker.TrackedGrantedAbility>,
         withCombat: Boolean,
     ): GameObjectInfo {
@@ -250,8 +254,12 @@ object ObjectMapper {
             } &&
                 cardSnap.abilityRemovals.none { it.removesOwnKeyword("Ward") }
         return cardProto
-            .buildFaceDownObjectInfo(cardSnap.grpId, hasIntrinsicWard, extrinsicKeywordGrpIds)
-            .setInstanceId(instanceId)
+            .buildFaceDownObjectInfo(
+                cardSnap.grpId,
+                hasIntrinsicWard,
+                keywordRows.mapNotNull { it.resolvedAbilityGrpId },
+                keywordRows.map { it.uniqueAbilityId },
+            ).setInstanceId(instanceId)
             .setType(GameObjectType.Card)
             .setZoneId(zoneId)
             .setVisibility(Visibility.Private)
@@ -345,7 +353,9 @@ object ObjectMapper {
                     },
                 ).build()
         }
-        val extrinsicKws = cardSnap.survivingKeywordGrants(keywordSnapshot[instanceId].orEmpty()).mapNotNull { it.resolvedAbilityGrpId }
+        val keywordRows =
+            cardSnap.survivingKeywordGrants(keywordSnapshot[instanceId].orEmpty()).filter { it.resolvedAbilityGrpId != null }
+        val extrinsicKws = keywordRows.mapNotNull { it.resolvedAbilityGrpId }
         if (isProjectedFaceDown(cardSnap, zoneId)) {
             return buildFaceDownObject(
                 cardSnap,
@@ -353,7 +363,7 @@ object ObjectMapper {
                 zoneId,
                 ownerSeatId,
                 cardProto,
-                extrinsicKws,
+                keywordRows,
                 cardSnap.survivingGrantedAbilities(grantedAbilitySnapshot[instanceId].orEmpty()),
                 withCombat = true,
             )
@@ -371,8 +381,11 @@ object ObjectMapper {
         val extraAbilityGrpIds = extrinsicKws + cardSnap.mergedComponentAbilityGrpIds
         val builder =
             cardProto
-                .buildObjectInfo(cardSnap.grpId, extrinsicKeywordGrpIds = extraAbilityGrpIds)
-                .setInstanceId(instanceId)
+                .buildObjectInfo(
+                    cardSnap.grpId,
+                    extrinsicKeywordGrpIds = extraAbilityGrpIds,
+                    extrinsicKeywordSlotIds = keywordRows.map { it.uniqueAbilityId },
+                ).setInstanceId(instanceId)
                 .setType(objType)
                 .setZoneId(zoneId)
                 .setVisibility(visibility)

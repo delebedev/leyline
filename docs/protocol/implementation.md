@@ -136,7 +136,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated` | `implemented` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot) | `implemented` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
@@ -1685,15 +1685,6 @@ Accepted, not decisions Leyline makes for the player:
     for example for `Threshold`, `Delirium` and `LifeGainedThisTurn`.
   - Owner: `AbilityWordActiveKind`
 
-#### AddAbility
-
-- **`diverges`** — [AddAbility.unique-ability-slot](annotations/AddAbility.md#AddAbility.unique-ability-slot) *(provisional statement)*
-  - Contract: an `AddAbility` row's `UniqueAbilityId` list holds each
-    affected object's `uniqueAbilities` id for the granted ability.
-  - Leyline: takes `UniqueAbilityId` from the effect identity allocator, so it
-    matches no `uniqueAbilities` entry on the object.
-  - Owner: `MechanicAnnotations`, `CardProtoBuilder`
-
 #### CardRevealed
 
 - **`diverges`** — [CardRevealed.one-row-per-view](annotations/CardRevealed.md#CardRevealed.one-row-per-view)
@@ -1775,14 +1766,6 @@ Accepted, not decisions Leyline makes for the player:
 
 #### Counter
 
-- **`diverges`** — [Counter.keyword-grant](annotations/Counter.md#Counter.keyword-grant), the `UniqueAbilityId` slot
-  - Contract: a keyword counter row's `UniqueAbilityId` is the object's
-    `uniqueAbilities` entry for the granted keyword.
-  - Leyline: takes the row's `UniqueAbilityId` from the effect identity
-    allocator, while the object numbers the keyword in its own
-    `uniqueAbilities` sequence, so the two differ; every `AddAbility` keyword
-    grant does the same.
-  - Owner: `MechanicAnnotations`, `CardProtoBuilder`
 - **`diverges`** — [Counter.lifecycle](annotations/Counter.md#Counter.lifecycle), an object leaving
   - Contract: an object's `Counter` rows are deleted when it leaves the
     battlefield with counters on it.
