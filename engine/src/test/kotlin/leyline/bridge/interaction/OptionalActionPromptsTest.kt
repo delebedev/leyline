@@ -8,6 +8,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.game.mapping.PromptIds
@@ -121,6 +122,37 @@ class OptionalActionPromptsTest :
             OptionalActionPrompts.forEffect(tapOrUntap) shouldBe OptionalActionPrompt(PromptIds.OPTIONAL_TAP_IT, card = target)
             target.tap(null, null)
             OptionalActionPrompts.forEffect(tapOrUntap) shouldBe OptionalActionPrompt(PromptIds.OPTIONAL_UNTAP_IT, card = target)
+        }
+
+        test("a defined card's move or transform outside its prompt's shape has no prompt") {
+            // "...you may return Dovin's Acuity to its owner's hand": Defined$ Self, Battlefield to Hand.
+            fun acuity(vararg params: Pair<String, String>) =
+                triggered("Dovin's Acuity", ApiType.ChangeZone).also { sa ->
+                    sa.setActivatingPlayer(board.human)
+                    params.forEach { (k, v) -> sa.putParam(k, v) }
+                }
+
+            fun vincent(vararg params: Pair<String, String>) =
+                triggered("Vincent Valentine", ApiType.SetState).also { sa -> params.forEach { (k, v) -> sa.putParam(k, v) } }
+            assertSoftly {
+                // Inside the guards, each asks its own question.
+                val returnItself = acuity()
+                OptionalActionPrompts.forEffect(returnItself) shouldBe
+                    OptionalActionPrompt(PromptIds.OPTIONAL_RETURN_ITSELF_TO_HAND, card = returnItself.hostCard)
+                OptionalActionPrompts.forEffect(acuity("Destination" to "Graveyard")).shouldNotBeNull().promptId shouldBe
+                    PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD
+                OptionalActionPrompts.forEffect(vincent()).shouldNotBeNull().promptId shouldBe PromptIds.OPTIONAL_TRANSFORM_IT
+                // An exile out of a library is the top-card question, not "Exile it?".
+                OptionalActionPrompts.forEffect(acuity("Origin" to "Library", "Destination" to "Exile")) shouldBe null
+                // "Put it into your graveyard?" is false when the deciding player doesn't own the card.
+                OptionalActionPrompts.forEffect(acuity("Destination" to "Graveyard").also { it.setActivatingPlayer(board.ai) }) shouldBe
+                    null
+                // A return to hand from anywhere but the battlefield.
+                OptionalActionPrompts.forEffect(acuity("Origin" to "Graveyard")) shouldBe null
+                // Transform applies only to the card itself, and only by transforming.
+                OptionalActionPrompts.forEffect(vincent("Mode" to "Flip")) shouldBe null
+                OptionalActionPrompts.forEffect(vincent("Defined" to "Targeted")) shouldBe null
+            }
         }
 
         test("a count without a prompt of its own fills the plural prompt") {

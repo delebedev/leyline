@@ -10,8 +10,10 @@ import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 
 /**
- * An optional action with no prompt of its own is sent without one, so the client shows the ability's
- * text; "Pay {X}?" stays on an optional mana payment.
+ * An optional action sends the prompt that states its own question, naming the card it moves or
+ * transforms: exile it, put it into your graveyard, return it to its owner's hand, transform it. One
+ * with no prompt of its own is sent without one, so the client shows the ability's text; "Pay {X}?"
+ * stays on an optional mana payment.
  */
 class OptionalActionPromptWireTest :
     SessionTest({
@@ -63,7 +65,8 @@ class OptionalActionPromptWireTest :
             turns = 2,
             puzzle = board("Traveling Botanist", library = "Grizzly Bears;Island;Island"),
         ) {
-            attackWith("Traveling Botanist").promptId shouldBe PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD
+            val top = human.library.iid("Grizzly Bears")
+            attackWith("Traveling Botanist").idAndCard() shouldBe (PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD to top)
         }
 
         session(
