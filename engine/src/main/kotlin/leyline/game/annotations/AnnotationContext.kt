@@ -87,12 +87,18 @@ class AnnotationContext(
      * sacrifice with no reporting bracket here keeps its transfer rows.
      */
     internal val manaCostSacrifices: Map<ForgeCardId, List<AppliedTransfer>> by lazy(LazyThreadSafetyMode.NONE) {
+        // A cast's payment units a source's own sacrifice claimed get no cast bracket.
         val bracketSources =
             events
-                .filterIsInstance<GameEvent.SpellCast>()
-                .filterNot { it.isTrigger }
-                .flatMap { cast -> cast.manaPayments.filterNot { it.fromPool }.map { it.sourceCardId } }
-                .toSet() + events.filterIsInstance<GameEvent.ManaAbilityActivated>().filter { it.floated }.map { it.cardId }
+                .withIndex()
+                .flatMap { (index, ev) ->
+                    if (ev !is GameEvent.SpellCast || ev.isTrigger) return@flatMap emptyList()
+                    val claimed = sacrificeManaPlan.claimedUnitsByCastEvent[index].orEmpty()
+                    ev.manaPayments
+                        .withIndex()
+                        .filter { !it.value.fromPool && it.index !in claimed }
+                        .map { it.value.sourceCardId }
+                }.toSet() + events.filterIsInstance<GameEvent.ManaAbilityActivated>().filter { it.floated }.map { it.cardId }
         val transfers = transferResult?.transfers.orEmpty().filter { it.category == TransferCategory.Sacrifice }
         events
             .filterIsInstance<GameEvent.CardSacrificed>()

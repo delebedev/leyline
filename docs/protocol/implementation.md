@@ -617,7 +617,9 @@ grouped by family, then by entity.
     "unless" payment) or a companion's cost, the sacrifice keeps its own
     `ObjectIdChanged` and `ZoneTransfer`, named by the source. A source that
     sacrifices itself (a Treasure) reports its own rows without the ability
-    as `affectorId`.
+    as `affectorId`; when such a source's mana pays a spell, its other cost
+    sacrifices (Krark-Clan Ironworks sacrificing an artifact and then
+    itself) keep their own rows too.
   - Owner: `AnnotationContext.manaCostSacrifices`, `SacrificeManaPlan`, `TransferAnnotations`
 - **`diverges`** — [Activate_Mana.bracket](actions/Activate_Mana.md#Activate_Mana.bracket) and [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), spell payment across an additional-cost prompt
   - Contract: activation follows the cost's state changes, and `ManaPaid`

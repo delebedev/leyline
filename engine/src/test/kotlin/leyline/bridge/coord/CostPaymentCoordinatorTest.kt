@@ -8,6 +8,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.game.annotations.AnnotationOrderEnforcer
@@ -108,6 +109,33 @@ class CostPaymentCoordinatorTest :
             assertSoftly {
                 human.battlefield.card("Bad Moon").name shouldBe "Bad Moon"
                 human.battlefield.card("Craterhoof Behemoth").name shouldBe "Craterhoof Behemoth"
+            }
+        }
+
+        // protocol: Activate_Mana.cost-sacrifice
+        session(
+            "a source that also sacrifices itself keeps the other sacrifice's transfer rows",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Juggernaut
+                humanbattlefield=Krark-Clan Ironworks;Ornithopter
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            castSpellByName("Juggernaut").shouldBeTrue()
+            passUntil(maxPasses = 8) { runCatching { human.battlefield.card("Juggernaut") }.isSuccess }
+            val ornithopter = human.graveyard.iid("Ornithopter")
+            // Ironworks pays with Ornithopter, then with itself: its own sacrifice claims the cast bracket.
+            val rows = allMessages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.annotationsList }
+            assertSoftly {
+                human.graveyard.card("Krark-Clan Ironworks").name shouldBe "Krark-Clan Ironworks"
+                rows.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }.map { it.affectedIdsList } shouldContain listOf(ornithopter)
             }
         }
 
