@@ -3,6 +3,7 @@ package leyline.behavior.cards
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.testkit.SessionTest
@@ -54,6 +55,13 @@ class LibrarySplitPromptTest :
                 castSpellUntilSearchReq(spell).let { search -> respondToSearch(search.itemsSoughtList.take(2)) }
                 val split = checkNotNull(pendingPrompt()?.takeIf { it.hasSelectNReq() }) { "Expected the split choice" }
                 split.shouldBeLibrarySplit()
+                // The first search's look at the library does not carry over to the split, which
+                // shows only the two revealed lands.
+                val knowledge = checkNotNull(validatingSink?.libraryKnowledge?.knowledgeFor(split))
+                assertSoftly {
+                    knowledge.choiceOffered shouldBe true
+                    knowledge.hidden shouldContain human.library.iid("Grizzly Bears")
+                }
                 respondToSelectN(split.selectNReq.idsList.take(1))
                 passUntilResolved()
                 assertSoftly {

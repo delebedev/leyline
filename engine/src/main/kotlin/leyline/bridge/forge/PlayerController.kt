@@ -526,7 +526,7 @@ class PlayerController(
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
     ): T? =
-        withChoiceOffer(optionList, delayedReveal) {
+        withChoiceOffer(optionList, delayedReveal, sa) {
             chooseSingleOfferedEntity(optionList, delayedReveal, sa, title, isOptional)
         }
 
@@ -587,7 +587,7 @@ class PlayerController(
         targetedPlayer: Player?,
         params: MutableMap<String, Any>?,
     ): List<T> =
-        withChoiceOffer(optionList, delayedReveal) {
+        withChoiceOffer(optionList, delayedReveal, sa) {
             if (delayedReveal != null &&
                 !(
                     delayedReveal.zone == setOf(ZoneType.Library) &&
@@ -603,17 +603,21 @@ class PlayerController(
     private inline fun <R> withChoiceOffer(
         optionList: FCollectionView<out GameEntity>,
         delayedReveal: DelayedReveal?,
+        sa: SpellAbility?,
         choose: () -> R,
     ): R {
         val observer = bridge.choiceOfferObserver ?: return choose()
         observer(
-            optionList.filterIsInstance<Card>().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
-            delayedReveal?.cards.orEmpty().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
+            InteractivePromptBridge.ChoiceOffer(
+                sa?.id,
+                optionList.filterIsInstance<Card>().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
+                delayedReveal?.cards.orEmpty().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
+            ),
         )
         try {
             return choose()
         } finally {
-            observer(null, emptySet())
+            observer(null)
         }
     }
 

@@ -31,15 +31,23 @@ class LibraryKnowledgeRecorder(
     @Volatile
     private var choiceOffer: Set<ForgeCardId>? = null
 
+    /** The last choice's ability and the library its delayed reveal showed. */
+    private var searchReveal: Pair<Int?, Set<ForgeCardId>>? = null
+
     fun install(bridge: GameBridge) {
         bridge.revealObserver = { record ->
             if (record.viewerSeatId == seat) revealed += record.forgeCardIds
         }
-        // Forge passes a one-at-a-time search's delayed reveal to its first pick only, so the
-        // revealed library stays known like any reveal, until a shuffle reallocates it.
-        bridge.promptBridge(seat).choiceOfferObserver = { options, shown ->
-            revealed += shown
-            choiceOffer = options
+        bridge.promptBridge(seat).choiceOfferObserver = { offer ->
+            choiceOffer =
+                offer?.let {
+                    // Forge passes a one-at-a-time search's delayed reveal to its first pick only;
+                    // the later picks of the same ability keep it, another ability's choice does not.
+                    val kept = searchReveal?.takeIf { (ability, _) -> it.revealed.isEmpty() && ability == it.abilityId }
+                    val reveal = kept ?: (it.abilityId to it.revealed)
+                    searchReveal = reveal
+                    it.options + reveal.second
+                }
         }
         bridge.cutCoordinator.setCommittedStateObserver(seat, ::record)
     }
