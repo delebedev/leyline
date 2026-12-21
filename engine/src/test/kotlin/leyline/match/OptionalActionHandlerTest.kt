@@ -69,4 +69,31 @@ class OptionalActionHandlerTest :
             }
             respondToOptionalAction(accept = false)
         }
+
+        session(
+            "an optional trigger with a cost asks its cost, not its effect",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Dreamcatcher
+                humanbattlefield=Dreamcatcher;Island
+                humanlibrary=Island;Island
+                """.trimIndent(),
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+
+            castSpellByName("Dreamcatcher").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+
+            val request = allMessages.last { it.hasOptionalActionMessage() }
+            assertSoftly {
+                request.prompt.promptId shouldBe PromptIds.OPTIONAL_SACRIFICE_IT
+                request.prompt.parametersList.map { it.parameterName } shouldBe listOf("CardId", "CardId")
+            }
+            respondToOptionalAction(accept = false)
+        }
     })
