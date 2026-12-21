@@ -499,13 +499,17 @@ class GameBridge(
             mulligan = mulliganBridge(seatId),
         )
 
+    /** Test observer: each reveal record as a frame drains it. Null in a real match. */
+    @Volatile
+    var revealObserver: ((InteractivePromptBridge.RevealRecord) -> Unit)? = null
+
     /** Drain reveal queue(s) for a specific viewer; seat 0 drains all seats. */
     fun drainReveals(viewingSeatId: Int): List<InteractivePromptBridge.RevealRecord> =
         if (viewingSeatId == 0) {
             promptBridges.toSortedMap().values.flatMap { it.drainReveals() }
         } else {
             seat(SeatId(viewingSeatId)).drainReveals()
-        }
+        }.also { records -> revealObserver?.let(records::forEach) }
 
     /**
      * Pre-populate auto-pass bridges for a synthetic seat.

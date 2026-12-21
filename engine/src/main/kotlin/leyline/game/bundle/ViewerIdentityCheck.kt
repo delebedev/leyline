@@ -118,6 +118,29 @@ internal class ViewerIdentityCheck(
         }
     }
 
+    /**
+     * Checks one delivered batch against what [seat] may know of its own library at each cut.
+     * [hiddenFor] gives, for a state message, the library instances the seat may not know there,
+     * or null when no knowledge was recorded for it. A card a request in the same batch offers the
+     * seat is known to it through that request, and a search request lets the searcher see its
+     * whole library (CR 701.23a), so a batch carrying one is not checked.
+     */
+    fun checkOwnLibraryKnowledge(
+        messages: List<GREToClientMessage>,
+        seat: Int,
+        hiddenFor: (GREToClientMessage) -> Set<Int>?,
+        report: (Int, String) -> Unit,
+    ) {
+        if (messages.any { it.type in SEARCH_GRE_TYPES }) return
+        val offered = mutableSetOf<Int>()
+        messages.filter { it.type in PROMPT_GRE_TYPES }.forEach { collectCandidateIds(it, offered) }
+        for (msg in messages) {
+            if (!msg.hasGameStateMessage()) continue
+            val hidden = hiddenFor(msg) ?: continue
+            checkLibraryDisclosure(msg, seat, hidden - offered, report)
+        }
+    }
+
     /** A message addressed to several seats reaches each of them. */
     private fun check(
         msg: GREToClientMessage,
@@ -294,6 +317,8 @@ internal class ViewerIdentityCheck(
         /** Request fields that carry offered object ids (groups, selections, searches, orders, targets, actions). */
         val CANDIDATE_FIELDS =
             setOf("instanceId", "instanceIds", "ids", "unfilteredIds", "itemsToSearch", "itemsSought", "targetInstanceId", "targetIds")
+
+        val SEARCH_GRE_TYPES = setOf(GREMessageType.SearchReq_695e, GREMessageType.SearchFromGroupsReq_695e)
 
         /** Annotations whose `grpid` names the card itself rather than an ability. */
         val IDENTITY_ANNOTATIONS = setOf(AnnotationType.ResolutionStart, AnnotationType.ResolutionComplete)

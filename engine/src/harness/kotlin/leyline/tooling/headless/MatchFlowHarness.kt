@@ -472,6 +472,9 @@ class MatchFlowHarness(
     private fun bindEngineHandles() {
         bridge = checkNotNull(registry.getMatch(matchId)).bridge
         gameRef = checkNotNull(bridge.getGame())
+        validatingSink?.let { sink ->
+            sink.ownLibraryKnowledge = OwnLibraryKnowledge(seatId).also { it.install(bridge) }
+        }
         cacheSeatPlayers()
     }
 

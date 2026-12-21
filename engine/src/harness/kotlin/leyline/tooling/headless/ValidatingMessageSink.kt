@@ -38,6 +38,10 @@ class ValidatingMessageSink(
     /** Known-gap lines for listed annotation detail keys the stream emitted. */
     val knownAnnotationDetailKeys: Set<String> get() = checker.knownAnnotationDetailKeys
 
+    /** The receiving seat's own-library knowledge, recorded behind each cut; null skips that check. */
+    @Volatile
+    var ownLibraryKnowledge: OwnLibraryKnowledge? = null
+
     // --- MessageSink ---
 
     override fun send(messages: List<GREToClientMessage>) {
@@ -47,6 +51,10 @@ class ValidatingMessageSink(
         }
         checker.endBatch()
         recordNew()
+        ownLibraryKnowledge?.let { knowledge ->
+            checker.checkOwnLibraryKnowledge(messages, knowledge.seat.value, knowledge::hiddenFor)
+            recordNew()
+        }
         inner.send(messages)
     }
 
