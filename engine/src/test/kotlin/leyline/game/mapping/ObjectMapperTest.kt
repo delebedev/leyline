@@ -64,10 +64,6 @@ class ObjectMapperTest :
             // (e.g. 86 for Cascade) from the source card's grpId. Pre-fix these
             // two fields collapsed to the same value; the fix reroutes any
             // future regression that re-collapses them straight into this test.
-            val (b, _, _) =
-                startWithBoard { _, human, _ ->
-                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
-                }
             val abilityGrpId = 86 // Cascade
             val sourceCardGrpId = 93301 // Bloodbraid Elf (canonical Cascade host)
             val abilityIid = 9999
@@ -78,7 +74,6 @@ class ObjectMapperTest :
                     sourceCardGrpId = sourceCardGrpId,
                     instanceId = abilityIid,
                     ownerSeatId = 1,
-                    cardProto = b.cardProto,
                 )
 
             io.kotest.assertions.assertSoftly {
@@ -89,6 +84,11 @@ class ObjectMapperTest :
                 obj.instanceId shouldBe abilityIid
                 obj.ownerSeatId shouldBe 1
                 obj.controllerSeatId shouldBe 1
+                // protocol: Ability.identity-only
+                obj.cardTypesCount shouldBe 0
+                obj.hasPower() shouldBe false
+                obj.uniqueAbilitiesCount shouldBe 0
+                obj.overlayGrpId shouldBe 0
             }
         }
     })

@@ -432,7 +432,6 @@ object StateMapper {
         val stateZoneFacts = StateZoneProjection.zoneTransferFacts(snap)
         ZoneMapper.addStackAbilitiesFromSnapshot(
             snap = snap,
-            environment = environment,
             instanceIdLookup = editor.identities::getOrAlloc,
             paradigmSourceStackIidLookup = { forgeCardId ->
                 StateZoneProjection.paradigmSourceStackIid(
