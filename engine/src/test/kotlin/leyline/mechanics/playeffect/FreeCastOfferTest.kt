@@ -3,6 +3,7 @@ package leyline.mechanics.playeffect
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
+import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
 import leyline.testkit.battlefield
 import leyline.testkit.hand
@@ -52,13 +53,38 @@ private val ARCANIST_PUZZLE =
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
 
+private val CRUELCLAW_PUZZLE =
+    """
+    [metadata]
+    Name:The Infamous Cruelclaw paid cast
+    Goal:Survive
+    Turns:5
+    Difficulty:Easy
+    Description:The Infamous Cruelclaw exiles Memory Plunder, whose own spell is free, and offers it for a discard.
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Mountain
+    humanbattlefield=The Infamous Cruelclaw
+    humanlibrary=Memory Plunder;Mountain;Mountain;Mountain
+    ailibrary=Forest;Forest;Forest;Forest
+    """.trimIndent()
+
 private fun leyline.testkit.MatchFlowHarness.pendingFreeCastOffer() =
     allMessages.lastOrNull {
         it.hasActionsAvailableReq() &&
             it.actionsAvailableReq.actionsList.any { action -> action.alternativeGrpId == 149 }
     }
 
-/** A play effect's cast without paying its mana cost is offered as a cast and a pass, as cascade's is (#1503). */
+/**
+ * A play effect's cast without paying its mana cost is offered as a cast and a pass, as cascade's is (#1503).
+ * Pinned so Dreadhorde Arcanist carries its client trigger id; the other sessions use the Forge catalog.
+ */
+@FixturePinned
 class FreeCastOfferTest :
     SessionTest({
 
@@ -109,6 +135,22 @@ class FreeCastOfferTest :
         }
 
         session(
+            "The Infamous Cruelclaw's cast for a discard keeps the yes/no though Memory Plunder's own spell is free",
+            forgeCatalog = true,
+            puzzle = CRUELCLAW_PUZZLE,
+        ) {
+            holdNextOptionalAction()
+            passUntil(maxPasses = 20) { phase() == "COMBAT_DECLARE_ATTACKERS" } shouldBe true
+            declareAttackers(listOf(human.battlefield.iid("The Infamous Cruelclaw")))
+            passUntil(maxPasses = 12) { allMessages.any { it.hasOptionalActionMessage() } || pendingFreeCastOffer() != null } shouldBe
+                true
+            assertSoftly {
+                allMessages.any { it.hasOptionalActionMessage() } shouldBe true
+                pendingFreeCastOffer() shouldBe null
+            }
+        }
+
+        session(
             "Dreadhorde Arcanist's free cast names its attack trigger, whose prompt the offer carries",
             puzzle = ARCANIST_PUZZLE,
         ) {
@@ -128,20 +170,11 @@ class FreeCastOfferTest :
             passUntil(maxPasses = 8) { pendingFreeCastOffer() != null } shouldBe true
             val offer = pendingFreeCastOffer()!!
             val cast = offer.actionsAvailableReq.actionsList.first()
-            // The catalog gives the trigger its second row; the client's row for it is keyed in PromptIds.
-            val trigger =
-                bridge.cardRepository
-                    .findByGrpId(
-                        bridge.cardRepository.findGrpIdByName("Dreadhorde Arcanist")!!,
-                    )!!
-                    .abilityIds[1]
-                    .first
             assertSoftly {
                 cast.actionType shouldBe ActionType.Cast
-                cast.abilityGrpId shouldBe trigger
+                cast.abilityGrpId shouldBe 133064
                 cast.alternativeGrpId shouldBe 149
-                offer.prompt.promptId shouldBe PromptIds.freeCastOffer(cast.abilityGrpId)
-                PromptIds.freeCastOffer(133064) shouldBe 7445
+                offer.prompt.promptId shouldBe 7445
             }
         }
     })

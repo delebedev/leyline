@@ -820,10 +820,12 @@ class PlayerController(
             when {
                 rootAbility.hostCard?.hasKeyword("Cascade") == true -> KeywordAbilityIds.CASCADE
                 discoverAbility != null -> bridge.resolveAbilityIdentity(discoverAbility)?.abilityGrpId ?: 0
-                // Forge marks every cast a play effect grants without paying its mana cost. The granting
-                // ability is named when it has an identity; a resolving spell's own effect may have none.
+                // The resolving play effect grants the cast without paying its mana cost. Read the granting
+                // effect, not the cast spell: Invoke Calamity's own spell carries WithoutManaCost too.
+                // The granting ability is named when it has an identity; a resolving spell's may have none.
                 // A copy made to be cast (Isochron Scepter) is not yet an object the player can be offered.
-                tgtSA.hasParam("WithoutManaCost") && card?.copiedPermanent == null ->
+                generateSequence(rootAbility) { it.subAbility }.any { it.api == ApiType.Play && it.hasParam("WithoutManaCost") } &&
+                    card?.copiedPermanent == null ->
                     bridge.resolveAbilityIdentity(rootAbility)?.abilityGrpId ?: 0
                 else -> return null
             }
