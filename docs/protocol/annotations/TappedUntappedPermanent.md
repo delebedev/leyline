@@ -30,6 +30,9 @@ direction: `1` tapped, `0` untapped.
 - **Mana ability cost.** The affector is the mana ability instance that the
   activation's [AbilityInstanceCreated](AbilityInstanceCreated.md) created, and
   `affectedIds` is that row's source.
+- **Activation cost.** When a non-mana activated ability's cost taps its
+  source, the affector is the ability instance that the activation's
+  `AbilityInstanceCreated` created, published in the same GSM.
 - **Untap step and attacking.** The row either has no affector or names the
   permanent itself; see Open points.
 - **Other costs and effects.** The affector names the responsible spell,
@@ -54,6 +57,10 @@ publishes one row with `tapped` `1` for each attacker that taps.
   When a mana ability's cost taps its source, `affectorId` `MUST` be the
   instance in that activation's `AbilityInstanceCreated` `affectedIds`, and
   `affectedIds` `MUST` be that row's `affectorId`.
+- <a id="TappedUntappedPermanent.activation-cost-affector"></a>**TappedUntappedPermanent.activation-cost-affector.**
+  When a non-mana activated ability's cost taps its source, `affectorId`
+  `MUST` be the instance in that activation's `AbilityInstanceCreated`
+  `affectedIds`, and `affectedIds` `MUST` be that row's `affectorId`.
 - <a id="TappedUntappedPermanent.agrees-with-object"></a>**TappedUntappedPermanent.agrees-with-object.**
   *(provisional)* For a permanent on the battlefield, the last row for it in a
   GSM `MUST` carry a `tapped` value that matches the `isTapped` the recipient

@@ -1,4 +1,4 @@
-# protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss
+# protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss, TappedUntappedPermanent.activation-cost-affector
 name: Tavern Swindler — life paid to activate names the ability
 scenario: {suite: mechanics-protocol, id: coin-flip-tavern-swindler}
 frames:
@@ -22,3 +22,10 @@ frames:
     fields:
       details.life: [-3]
     equals: {affectorId: 'created.affectedIds[0]'}
+  - id: tapped
+    type: TappedUntappedPermanent
+    lane: transient
+    keys: [tapped]
+    fields:
+      details.tapped: [1]
+    equals: {affectorId: 'created.affectedIds[0]', 'affectedIds[0]': 'created.affectorId'}

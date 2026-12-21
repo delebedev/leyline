@@ -45,7 +45,7 @@ class PayLifeCostAffectorTest :
             }
         }
 
-        // protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss
+        // protocol: ModifiedLife.affector, SyntheticEvent.precedes-life-loss, TappedUntappedPermanent.activation-cost-affector
         session(
             "life paid to activate an ability names that ability",
             puzzle = """
@@ -71,8 +71,11 @@ class PayLifeCostAffectorTest :
             val created = gsm.annotationsList.single { AnnotationType.AbilityInstanceCreated in it.typeList }
             val types = gsm.annotationsList.map { it.typeList.first() }
             val synthetic = gsm.annotationsList.single { AnnotationType.SyntheticEvent in it.typeList }
+            val tapped = gsm.annotationsList.single { AnnotationType.TappedUntappedPermanent in it.typeList }
             withClue("annotations=${gsm.annotationsList}") {
                 assertSoftly {
+                    tapped.affectorId shouldBe created.affectedIdsList.single()
+                    tapped.affectedIdsList shouldBe listOf(created.affectorId)
                     life.detailInt(DetailKeys.LIFE) shouldBe -3
                     life.affectorId shouldBe created.affectedIdsList.single()
                     synthetic.affectorId shouldBe life.affectorId

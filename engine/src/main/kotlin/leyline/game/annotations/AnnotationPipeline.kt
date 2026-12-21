@@ -579,12 +579,30 @@ object AnnotationPipeline {
         event: GameEvent.LifeChanged,
     ): Int {
         val payer = event.paidFor
-        return payer?.let { lifeCostAffector(ctx, events, index, it) }
+        return payer?.let { costPaidAffector(ctx, events, index, it) }
             ?: nextResolvedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
             ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: 0
     }
+
+    /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
+    private fun tapAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        eventIndex: Int,
+        ev: GameEvent.CardTapped,
+        resolvingStackIidsByCard: Map<ForgeCardId, InstanceId>,
+        castStackIidsByCard: Map<ForgeCardId, InstanceId>,
+    ): InstanceId? =
+        ev.paidFor?.let { costPaidAffector(ctx, events, eventIndex, it) }?.let(::InstanceId)
+            ?: MechanicSourceProjection.tapAffectorId(
+                ev,
+                resolvingStackIidsByCard,
+                castStackIidsByCard,
+                ctx.frameIds::triggerStackAbilityIid,
+                ctx.frameIds::cardIid,
+            )
 
     /**
      * Life paid as a cost names what it paid for: a mana ability's instance, or the stack object
@@ -594,11 +612,11 @@ object AnnotationPipeline {
      * is named, else the paying card, an object the client holds.
      * protocol: ModifiedLife.affector
      */
-    private fun lifeCostAffector(
+    private fun costPaidAffector(
         ctx: AnnotationContext,
         events: List<GameEvent>,
         afterIndex: Int,
-        payer: GameEvent.LifeCostPayer,
+        payer: GameEvent.CostPayer,
     ): Int? {
         if (payer.manaAbility) return ctx.frameIds.manaAbilityIid(payer.cardId).value
         val cast =
@@ -996,14 +1014,8 @@ object AnnotationPipeline {
                 counterAffectorResolver = { eventIndex, ev -> ctx.counterAffectorFor(eventIndex, ev) },
                 damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
-                tapAffectorResolver = { ev ->
-                    MechanicSourceProjection.tapAffectorId(
-                        ev,
-                        resolvingStackIidsByCard,
-                        castStackIidsByCard,
-                        frameIds::triggerStackAbilityIid,
-                        frameIds::cardIid,
-                    )
+                tapAffectorResolver = { eventIndex, ev ->
+                    tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },
                 shuffleAffectorResolver = { _, ev ->
                     ev.affectorCardId?.let { resolvingStackIidsByCard[it] ?: frameIds.cardIid(it) }
