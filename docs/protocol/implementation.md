@@ -1501,8 +1501,9 @@ colour (135) is published as a static-list `ChoiceResult` row
 anything but a colour, publish nothing. Forge announces only a few chosen
 numbers, so a number chosen for a `ChooseNumber` effect is published as a
 `number` row by the chooser's own controller, human or AI
-(`recordChosenNumber`). A secretly chosen number, a guess at it, and an amount
-of mana to pay (`ChooseAnyNumber`) publish nothing. A number chosen at random is
+(`recordChosenNumber`). A secretly chosen number, a guess at it, and any
+`ChooseAnyNumber` amount publish nothing: an amount of mana to pay, and
+Volcano Hellion's amount of damage, which is treated like one (unconfirmed). A number chosen at random is
 published from its announcement as a row with no domain
 (`recordAnnouncedChoice`). Chosen players (122), generic
 modes (154) and dungeon rooms correctly publish no row: the player gets none
