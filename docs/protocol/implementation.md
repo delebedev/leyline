@@ -1954,8 +1954,9 @@ Accepted, not decisions Leyline makes for the player:
 
 - **`diverges`** — [ObjectIdChanged.orig-not-ended](annotations/ObjectIdChanged.md#ObjectIdChanged.orig-not-ended) *(provisional statement)*
   - Contract: `orig_id` never names an instance an earlier GSM retired.
-  - Leyline: renames a card from an id that already ended when a Paradigm
-    original moves after exiling itself (#1160).
+  - Leyline: renames a token from an id that already ended when the token was
+    shown only for a prompt as it entered (Vizier of Many Faces' embalm
+    copy choice) (#1160).
   - Owner: `ZoneTransferDetector`, `StateProjectionCompiler`
 
 #### PhasedIn

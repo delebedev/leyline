@@ -5,8 +5,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.MatchFlowHarness
@@ -70,11 +68,6 @@ class ParadigmLifecycleTest :
         session(
             "untargeted Paradigm original self-exiles, creates Main1 trigger, and casts copy for free",
             puzzle = GERMINATION_PUZZLE,
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1160: a later move renames the original from its ended id",
-                    InvariantCheck.ObjectIdChangedOrigin,
-                ),
         ) {
             resolveSpell("Germination Practicum").shouldBeTrue()
             human
@@ -120,10 +113,8 @@ class ParadigmLifecycleTest :
             val triggerIid = copyTransfer.affectorId
             // protocol: Paradigm.holder-persists, Paradigm.copy-transfer, Paradigm.copy-accepted
             assertSoftly {
-                allAnnotations
-                    .count { it.isStackToExileParadigmTransfer() }
-                    .let { it >= 2 }
-                    .shouldBeTrue()
+                // One self-exile each for the original and the copy.
+                allAnnotations.count { it.isStackToExileParadigmTransfer() } shouldBe 2
 
                 pendingHolder?.parentId shouldBe originalStackIid
                 allGsms.none { pendingHolder?.instanceId in it.diffDeletedInstanceIdsList }.shouldBeTrue()
@@ -137,6 +128,9 @@ class ParadigmLifecycleTest :
                         objectIdChanged.affectorId shouldBe triggerIid
                         objectIdChanged.detailInt("orig_id") shouldNotBe copyStackIid
                     } shouldNotBe null
+                // protocol: ObjectIdChanged.orig-not-ended
+                val copyExileIid = allAnnotations.filter { it.isStackToExileParadigmTransfer() }[1].affectedIdsList.single()
+                allAnnotations.first { it.isObjectIdChangedTo(copyExileIid) }.detailInt("orig_id") shouldBe copyStackIid
                 allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
             }
         }
@@ -233,9 +227,7 @@ class ParadigmLifecycleTest :
                     .firstOrNull { it.isParadigmCopyCastAction() } shouldNotBe null
                 gsms()
                     .flatMap { it.annotationsList }
-                    .count { it.isStackToExileParadigmTransfer() }
-                    .let { it >= 2 }
-                    .shouldBeTrue()
+                    .count { it.isStackToExileParadigmTransfer() } shouldBe 2
                 allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
             }
         }
