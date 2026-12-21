@@ -321,7 +321,7 @@ class StaticChoiceCoordinator(
                     defaultIndex = 0,
                     route = PromptRouteResolver.resolve(PromptSemantic.StaticColorChoice),
                     sourceEntityId = sourceEntityId(sa),
-                    staticList = if (colors.isAllColors) StaticList.Colors else StaticList.CardColors,
+                    staticList = StaticChoiceIds.colorListFor(colors),
                     staticOptionIds = colorChoices.mapNotNull { StaticChoiceIds.colorIdForMask(it.colorMask) },
                 ),
             )
@@ -416,7 +416,7 @@ class StaticChoiceCoordinator(
                     defaultIndex = 0,
                     route = PromptRouteResolver.resolve(PromptSemantic.StaticColorChoice),
                     sourceEntityId = sourceEntityId(sa),
-                    staticList = if (options.isAllColors) StaticList.Colors else StaticList.CardColors,
+                    staticList = StaticChoiceIds.colorListFor(options),
                     staticOptionIds = colorChoices.mapNotNull { StaticChoiceIds.colorIdForMask(it.colorMask) },
                 ),
             )

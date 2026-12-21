@@ -1,7 +1,10 @@
 package leyline.bridge.forge
 
+import forge.card.ColorSet
 import forge.game.GameObject
+import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
+import forge.game.card.CardUtil
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.InteractivePromptBridge
@@ -39,9 +42,6 @@ fun InteractivePromptBridge.recordAnnouncedChoice(
     }
 }
 
-/** Parameters that narrow a color choice below all five colors. */
-private val NARROWED_COLOR_CHOICE = listOf("Choices", "ColorsFrom", "Exclude", "ExcludeColorsFrom")
-
 /** The list and values a prompt for the same choice would offer; null when the value has no list value. */
 private fun announcedValues(
     sa: SpellAbility,
@@ -55,10 +55,25 @@ private fun announcedValues(
                 StaticChoiceIds.subtypeIdFor(value)?.let { StaticList.SubTypes to listOf(it) }
             }
         ApiType.ChooseColor ->
-            colorIds(value)?.let { (if (NARROWED_COLOR_CHOICE.any(sa::hasParam)) StaticList.CardColors else StaticList.Colors) to it }
+            colorIds(value)?.let { StaticChoiceIds.colorListFor(offeredColors(sa)) to it }
         ApiType.Protection, ApiType.ProtectionAll -> colorIds(value)?.let { StaticList.CardColors to it }
         else -> null
     }
+
+/** The colors `ChooseColorEffect` offers for [sa]: its `Choices` or `ColorsFrom` colors, less any excluded ones. */
+private fun offeredColors(sa: SpellAbility): ColorSet {
+    fun definedColors(param: String): Int =
+        sa.getParam(param)?.let { CardUtil.getColorsFromCards(AbilityUtils.getDefinedCards(sa.hostCard, it, sa)).color.toInt() } ?: 0
+    val offered =
+        when {
+            sa.hasParam("ColorsFrom") -> definedColors("ColorsFrom")
+            sa.hasParam("Choices") -> ColorSet.fromNames(sa.getParam("Choices").split(",")).color.toInt()
+            else -> ColorSet.WUBRG.color.toInt()
+        }
+    val excluded =
+        (sa.getParam("Exclude")?.let { ColorSet.fromNames(it.split(",")).color.toInt() } ?: 0) or definedColors("ExcludeColorsFrom")
+    return ColorSet.fromMask(offered and excluded.inv())
+}
 
 /** Color ids of an announced list such as "white and blue"; null when any part is not a color. */
 private fun colorIds(value: String): List<Int>? =
