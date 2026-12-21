@@ -23,13 +23,13 @@ import leyline.game.state.FrameContext
 import leyline.game.state.InstanceRevealedToOpponentKind
 import leyline.game.state.ManaCreatureDesignationKind
 import leyline.game.state.ManaDetailsKind
-import leyline.game.state.PredictedDirectDamageKind
 import leyline.game.state.MechanicSourceFacts
 import leyline.game.state.ModifiedTypeForCrewKind
 import leyline.game.state.MutateLayeredEffectKind
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.PersistentAnnotationStore
 import leyline.game.state.PersistentFeedFacts
+import leyline.game.state.PredictedDirectDamageKind
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.QualificationKind
 import leyline.game.state.SaddledThisTurnKind
