@@ -19,8 +19,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 class PredictedDirectDamageTest :
     SessionTest({
 
-        // protocol: PredictedDirectDamage.persistent, PredictedDirectDamage.self-affecting,
-        // PredictedDirectDamage.value, PredictedDirectDamage.lifecycle
+        // protocol: PredictedDirectDamage.persistent, PredictedDirectDamage.self-affecting
+        // protocol: PredictedDirectDamage.value, PredictedDirectDamage.lifecycle
         session(
             "a marked damage spell predicts its conditional amount until it resolves",
             puzzle = """
