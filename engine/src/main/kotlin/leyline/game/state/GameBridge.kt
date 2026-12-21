@@ -762,7 +762,15 @@ class GameBridge(
                     PromptProjectionFacts.ChoiceResultFact(
                         PromptFactKey(seatId, entry.version),
                         entry.result.let {
-                            ChoiceResult(it.sourceForgeCardId, it.chooserSeatId, it.choiceValue, it.choiceDomain, it.sentiment)
+                            ChoiceResult(
+                                it.sourceForgeCardId,
+                                it.chooserSeatId,
+                                it.choiceValue,
+                                it.choiceDomain,
+                                it.sentiment,
+                                it.numberDomain,
+                                it.options,
+                            )
                         },
                     )
                 }

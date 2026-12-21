@@ -1872,20 +1872,22 @@ class PlayerController(
         title: String,
         min: Int,
         max: Int,
-    ): Int {
-        // PCHuman short-circuits when the range is degenerate; preserve that
-        // invariant so we don't ship a NumericInputReq with maxValue == minValue
-        // (or worse, max < min) and wait for a pointless client roundtrip.
-        if (min >= max) return min
-        if (sa.api == ApiType.BidLife) return lifeBidding.chooseNumber(sa, min, max)
-        return numericInputGate.await(
-            sourceCard = sa.hostCard,
-            min = min,
-            max = max,
-            defaultOnTimeout = min,
-            logContext = "chooseNumber",
-        )
-    }
+    ): Int =
+        when {
+            // PCHuman short-circuits when the range is degenerate; preserve that
+            // invariant so we don't ship a NumericInputReq with maxValue == minValue
+            // (or worse, max < min) and wait for a pointless client roundtrip.
+            min >= max -> min
+            sa.api == ApiType.BidLife -> lifeBidding.chooseNumber(sa, min, max)
+            else ->
+                numericInputGate.await(
+                    sourceCard = sa.hostCard,
+                    min = min,
+                    max = max,
+                    defaultOnTimeout = min,
+                    logContext = "chooseNumber",
+                )
+        }.also { bridge.recordChosenNumber(player, sa, it, seating) }
 
     /**
      * Params overload: currently ignores `params` by design — the no-params
@@ -1918,7 +1920,7 @@ class PlayerController(
         title: String,
         values: MutableList<Int>,
         relatedPlayer: Player?,
-    ): Int = staticChoiceCoordinator.chooseNumber(sa, title, values)
+    ): Int = staticChoiceCoordinator.chooseNumber(sa, title, values).also { bridge.recordChosenNumber(player, sa, it, seating) }
 
     /**
      * Forge's `PCHuman.announceRequirements` only routes through `chooseNumber` when

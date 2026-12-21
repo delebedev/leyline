@@ -494,12 +494,17 @@ object AnnotationBuilder {
             .addDetails(int32Detail(DetailKeys.REPLACEMENT_SOURCE_ZCID, sourceZoneChangeId.value))
             .build()
 
+    /** `Choice_Domain` of a chosen number, a string where the other domains are `StaticList` values. */
+    const val NUMBER_CHOICE_DOMAIN = "number"
+
     fun choiceResult(
         sourceInstanceId: InstanceId,
         chooserSeatId: SeatId,
         choiceValue: Int,
         choiceDomain: Int? = null,
         sentiment: Int = 2,
+        numberDomain: Boolean = false,
+        options: Int? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
@@ -508,6 +513,8 @@ object AnnotationBuilder {
             .addAffectedIds(chooserSeatId.value)
             .addDetails(int32Detail(DetailKeys.CHOICE_VALUE, choiceValue))
             .apply { choiceDomain?.let { addDetails(int32Detail(DetailKeys.CHOICE_DOMAIN, it)) } }
+            .apply { if (numberDomain) addDetails(typedStringDetail(DetailKeys.CHOICE_DOMAIN, NUMBER_CHOICE_DOMAIN)) }
+            .apply { options?.let { addDetails(int32Detail(DetailKeys.CHOICE_OPTIONS, it)) } }
             .addDetails(int32Detail(DetailKeys.CHOICE_SENTIMENT, sentiment))
             .build()
 
