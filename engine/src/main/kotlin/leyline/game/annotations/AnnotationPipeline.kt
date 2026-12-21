@@ -589,6 +589,13 @@ object AnnotationPipeline {
             ?: 0
     }
 
+    /** The resolving stack object, or the affector fixed before a split cut, else the source card. */
+    private fun shuffleAffector(
+        ev: GameEvent.LibraryShuffled,
+        resolvingStackIidsByCard: Map<ForgeCardId, InstanceId>,
+        frameIds: FrameIdResolver,
+    ): InstanceId? = ev.affectorInstanceId ?: ev.affectorCardId?.let { resolvingStackIidsByCard[it] ?: frameIds.cardIid(it) }
+
     /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
     private fun tapAffector(
         ctx: AnnotationContext,
@@ -1020,9 +1027,7 @@ object AnnotationPipeline {
                 tapAffectorResolver = { eventIndex, ev ->
                     tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },
-                shuffleAffectorResolver = { _, ev ->
-                    ev.affectorCardId?.let { resolvingStackIidsByCard[it] ?: frameIds.cardIid(it) }
-                },
+                shuffleAffectorResolver = { _, ev -> shuffleAffector(ev, resolvingStackIidsByCard, frameIds) },
                 tokenAffectorResolver = { ev ->
                     tokenCreatedAffectorId(
                         ev,

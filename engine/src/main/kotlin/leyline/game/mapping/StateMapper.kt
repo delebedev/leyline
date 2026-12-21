@@ -150,7 +150,9 @@ object StateMapper {
                         }
                 }
             val event = events[plan.eventIndex] as GameEvent.LibraryShuffled
-            events[plan.eventIndex] = event.copy(oldIds = pairs.map { it.first }, newIds = pairs.map { it.second })
+            val retiredIds = event.arrivalCardIds.mapNotNull { plan.reallocations[it]?.old?.value }
+            events[plan.eventIndex] =
+                event.copy(oldIds = pairs.map { it.first }, newIds = pairs.map { it.second }, retiredIds = retiredIds)
         }
         if (arrivals.isEmpty()) return transferResult
         val libraries =
@@ -794,7 +796,8 @@ object StateMapper {
                 diffDeletedInstanceIds =
                     (
                         stackTransferDeletedIds(transferResult) + resolvedStackAbilityIids +
-                            transferResult.stackAbilityDisappearances.filter { it.fromPending }.map { it.abilityInstanceId }
+                            transferResult.stackAbilityDisappearances.filter { it.fromPending }.map { it.abilityInstanceId } +
+                            eventsMutable.filterIsInstance<GameEvent.LibraryShuffled>().flatMap { it.retiredIds }
                     ).distinct()
                         .map { InstanceId(it) },
                 openingHandAbilityDeletedInstanceIds =

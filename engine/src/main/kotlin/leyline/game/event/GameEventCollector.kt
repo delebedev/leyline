@@ -1597,7 +1597,7 @@ class GameEventCollector(
                 ?.hostCard
                 ?.id
                 ?.let(::ForgeCardId)
-        frame.add(GameEvent.LibraryShuffled(seat, affectorCardId = affectorCardId))
+        frame.add(GameEvent.LibraryShuffled(seat, affectorCardId = affectorCardId, zoneMovesBefore = zoneMoves.size))
         log.debug("event: LibraryShuffled seat={}", seat)
     }
 

@@ -150,8 +150,8 @@ class BundleBuilder(
         val intent: ViewerProjectionIntent,
         val contentMsgId: Int,
         val coinFlipMsgIds: List<Int>,
-        val echoLink: LogicalSequencePlanner.GameStateLink,
-        val echoMsgId: Int,
+        val echoLink: LogicalSequencePlanner.GameStateLink?,
+        val echoMsgId: Int?,
         val lifeTotals: Map<Int, Int> = emptyMap(),
     )
 
@@ -214,6 +214,8 @@ class BundleBuilder(
         val events: FrameEventLog,
         val turnStarted: Boolean = false,
         val lifeTotals: Map<Int, Int> = emptyMap(),
+        /** False when the next frame follows this one directly, with no empty diff between them. */
+        val echo: Boolean = true,
     )
 
     internal fun prepareFullState(
@@ -757,8 +759,8 @@ class BundleBuilder(
                     input.frame.events.events
                         .filterIsInstance<GameEvent.CoinFlipped>()
                         .map { counter.nextMsgId() }
-                val echoLink = counter.nextGameStateLink()
-                val echoMsgId = counter.nextMsgId()
+                val echoLink = counter.nextGameStateLink().takeIf { spec.echo }
+                val echoMsgId = counter.nextMsgId().takeIf { spec.echo }
                 PlaybackFrameCut(
                     frame = input.frame,
                     intent = ViewerProjectionIntent.of(supplements),
@@ -821,8 +823,11 @@ class BundleBuilder(
                         it.gameStateMessage = gsm
                     }
                 val prompts = builder.coinFlipPromptMessages(state.events.events, state.gameStateId, frame.coinFlipMsgIds)
-                val echo = builder.buildEchoDiffGsm(frame.echoLink, frame.echoMsgId, GameStateUpdate.SendHiFi, state.gameStateId)
-                batches.getValue(viewer.seatId) += (listOf(content) + prompts + echo).withLifeTotals(frame.lifeTotals)
+                val echo =
+                    frame.echoLink?.let { link ->
+                        builder.buildEchoDiffGsm(link, checkNotNull(frame.echoMsgId), GameStateUpdate.SendHiFi, state.gameStateId)
+                    }
+                batches.getValue(viewer.seatId) += (listOf(content) + prompts + listOfNotNull(echo)).withLifeTotals(frame.lifeTotals)
             }
             framePrior = fold.transition.nextState
             acknowledgements = acknowledgements.merge(fold.transition.acknowledgements)

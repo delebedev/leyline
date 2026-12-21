@@ -165,6 +165,13 @@ class OmenLifecycleTest :
                 }
                 annotations.indexOf(resolutionComplete) shouldBeLessThan annotations.indexOf(shuffle)
                 annotations.indexOf(parentTransfers.single()) shouldBeLessThan annotations.indexOf(shuffle)
+                // protocol: Shuffle.separate-gsm
+                val states = lifecycleMessages.gameStateMessages()
+                val arrivalMessage = states[states.indexOf(shuffleMessage) - 1]
+                arrivalMessage.annotationsList shouldContain parentTransfers.single()
+                arrivalMessage.zonesList.single { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList shouldContain
+                    libraryParent.instanceId
+                shuffleMessage.diffDeletedInstanceIdsList shouldContain libraryParent.instanceId
             }
         }
 

@@ -36,6 +36,8 @@ internal object PlaybackFrameSpecMaterializer {
                 }.toMap()
         val turnPlayer = game.phaseHandler.playerTurn
         val currentTurnSeat = turnPlayer?.let { player -> matchSeats.firstOrNull { bridge.getPlayer(SeatId(it)) == player } }
-        return CombatPlaybackFramePlanner.plan(request, events, seatId, currentTurnSeat, matchSeats, sourceControllerSeats)
+        val specs = CombatPlaybackFramePlanner.plan(request, events, seatId, currentTurnSeat, matchSeats, sourceControllerSeats)
+        val identities = bridge.projectionStateSnapshot().identities.keyToInstanceId
+        return specs.singleOrNull()?.let { LibraryArrivalShufflePlanner.split(it, identities::get) } ?: specs
     }
 }

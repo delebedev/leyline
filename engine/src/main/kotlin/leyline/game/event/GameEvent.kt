@@ -501,12 +501,21 @@ sealed interface GameEvent {
         val isBackSide: Boolean get() = newStateName == CardStateName.Backside
     }
 
-    /** A player's library was shuffled. */
+    /**
+     * A player's library was shuffled. [zoneMovesBefore] is the number of the frame's zone moves made
+     * before the shuffle, which places it among them; null when unknown. [arrivalCardIds] are cards
+     * that entered the library in the diff just before this shuffle; their [retiredIds] are deleted
+     * with it. [affectorInstanceId] fixes the affector when the shuffle follows its resolution's diff.
+     */
     data class LibraryShuffled(
         val seatId: SeatId,
         val oldIds: List<Int> = emptyList(),
         val newIds: List<Int> = emptyList(),
         val affectorCardId: ForgeCardId? = null,
+        val zoneMovesBefore: Int? = null,
+        val arrivalCardIds: Set<ForgeCardId> = emptySet(),
+        val retiredIds: List<Int> = emptyList(),
+        val affectorInstanceId: InstanceId? = null,
     ) : GameEvent
 
     /** A player flipped a coin while resolving a spell or ability. */

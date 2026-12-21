@@ -179,7 +179,7 @@ activation and the emblem's own abilities.
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `SnapshotCapture.captureStack` (executing ability), `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
 | [Scry](annotations/Scry.md) | `AnnotationBuilder.scry`, `MechanicAnnotations` | `partial` |
-| [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `ShuffleFollowsArrivalRule` | `partial` |
+| [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `LibraryArrivalShufflePlanner`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
@@ -2094,12 +2094,13 @@ Accepted, not decisions Leyline makes for the player:
 - **`diverges`** — [Shuffle.separate-gsm](annotations/Shuffle.md#Shuffle.separate-gsm)
   - Contract: a card's arrival in a library and the `Shuffle` that retires its
     arrival ID are consecutive GSMs.
-  - Leyline: sends both in one GSM. The `Shuffle` follows the arrival's
-    `ZoneTransfer` and retires its arrival ID, the library zone lists only
-    `NewIds`, and the arrival's object is deleted in the next GSM. The client
-    accepts this shape (see [Lifecycle](annotations/Shuffle.md#lifecycle)).
-    Tracked in #1511.
-  - Owner: `StateMapper.applyShuffleIdentityPlans`
+  - Leyline: splits a resolution whose last zone move is the arrival into the
+    arrival GSM and the `Shuffle` GSM, which deletes the arrival ID. It still
+    sends both in one GSM when a card moves after the shuffle in the same
+    resolution, such as Chaos Warp revealing a permanent card, or when the
+    cut already has several frames. The client accepts that shape (see
+    [Lifecycle](annotations/Shuffle.md#lifecycle)).
+  - Owner: `LibraryArrivalShufflePlanner`, `StateMapper.applyShuffleIdentityPlans`
 
 #### SyntheticEvent
 
