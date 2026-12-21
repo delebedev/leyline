@@ -1736,7 +1736,7 @@ class BundleBuilderTest :
                     .cards
                     .first { it.isCreature }
             val blockerId = b.instanceId(blocker)
-            val blockAssignments = mapOf(blockerId to 999)
+            val blockAssignments = mapOf(blockerId to listOf(999))
 
             val prepared =
                 bundleBuilder(b).prepareEchoBlockers(

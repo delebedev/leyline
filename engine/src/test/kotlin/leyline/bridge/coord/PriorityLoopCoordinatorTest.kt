@@ -67,11 +67,11 @@ class PriorityLoopCoordinatorTest :
                     PlayerAction.DeclareBlockers(emptyMap()),
                     PlayerAction.DeclareBlockers(
                         linkedMapOf(
-                            ForgeCardId(corpse.id) to ForgeCardId(courser.id),
-                            ForgeCardId(bear.id) to ForgeCardId(elemental.id),
+                            ForgeCardId(corpse.id) to listOf(ForgeCardId(courser.id)),
+                            ForgeCardId(bear.id) to listOf(ForgeCardId(elemental.id)),
                         ),
                     ),
-                    PlayerAction.DeclareBlockers(mapOf(ForgeCardId(corpse.id) to ForgeCardId(courser.id))),
+                    PlayerAction.DeclareBlockers(mapOf(ForgeCardId(corpse.id) to listOf(ForgeCardId(courser.id)))),
                 )
             var published = 0
             val delegate = TestActionWindowRuntime { token -> actions[token.toInt() - 1] }

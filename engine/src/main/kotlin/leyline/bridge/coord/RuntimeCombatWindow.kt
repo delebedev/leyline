@@ -25,16 +25,18 @@ internal class RuntimeCombatWindow(
     private val targetCardByInstanceId: Map<Int, ForgeCardId>,
     private val playerBySeatId: Map<Int, ForgePlayerId>,
     private val defaultDefender: ForgePlayerId?,
+    /** How many attackers each offered blocker may block, as the request published it; absent means one. */
+    private val maxAttackersByBlocker: Map<Int, Int> = emptyMap(),
 ) {
     private val attackers = linkedMapOf<Int, RuntimeAttackerSelection>()
-    private val blockers = linkedMapOf<Int, Int>()
+    private val blockers = linkedMapOf<Int, List<Int>>()
 
     fun replaceAttackers(next: Map<Int, RuntimeAttackerSelection>) {
         attackers.clear()
         attackers.putAll(next)
     }
 
-    fun replaceBlockers(next: Map<Int, Int>) {
+    fun replaceBlockers(next: Map<Int, List<Int>>) {
         blockers.clear()
         blockers.putAll(next)
     }
@@ -50,7 +52,7 @@ internal class RuntimeCombatWindow(
 
     fun legalBlockerInstanceIds(): Set<Int> = blockerByInstanceId.keys
 
-    fun selectedBlockAssignments(): Map<Int, Int> = blockers.toMap()
+    fun selectedBlockAssignments(): Map<Int, List<Int>> = blockers.toMap()
 
     @Suppress("ReturnCount")
     fun nextAttackers(answer: DeclarationAnswer.Attackers): Map<Int, RuntimeAttackerSelection>? {
@@ -93,15 +95,31 @@ internal class RuntimeCombatWindow(
         return next
     }
 
-    fun nextBlockers(answer: DeclarationAnswer.Blockers): Map<Int, Int>? {
+    /**
+     * Merge a response into the declaration. A row names the blocker's whole selection, except
+     * that a row naming one attacker the blocker does not block yet adds it while the blocker
+     * may block more; a blocker that blocks one creature is simply reassigned.
+     */
+    @Suppress("ReturnCount")
+    fun nextBlockers(answer: DeclarationAnswer.Blockers): Map<Int, List<Int>>? {
         if (answer.touchedBlockerInstanceIds.distinct().size != answer.touchedBlockerInstanceIds.size) return null
         if (answer.touchedBlockerInstanceIds.any { it !in blockerByInstanceId }) return null
         if (answer.blockAssignments.keys.any { it !in answer.touchedBlockerInstanceIds }) return null
-        if (answer.blockAssignments.values.any { it !in attackerByInstanceId }) return null
+        if (answer.blockAssignments.values.any { named ->
+                named.distinct().size != named.size || named.any { it !in attackerByInstanceId }
+            }
+        ) {
+            return null
+        }
         val next = blockers.toMutableMap()
         answer.touchedBlockerInstanceIds.forEach { blockerId ->
-            val attackerId = answer.blockAssignments[blockerId]
-            if (attackerId == null) next.remove(blockerId) else next[blockerId] = attackerId
+            val named = answer.blockAssignments[blockerId].orEmpty()
+            val current = next[blockerId].orEmpty()
+            val max = maxAttackersByBlocker[blockerId] ?: 1
+            val selection =
+                if (named.size == 1 && named.single() !in current && current.size < max) current + named else named
+            if (selection.size > max) return null
+            if (selection.isEmpty()) next.remove(blockerId) else next[blockerId] = selection
         }
         return next
     }
@@ -165,10 +183,9 @@ internal class RuntimeCombatWindow(
             PendingActionKind.DECLARE_BLOCKERS ->
                 PlayerAction.DeclareBlockers(
                     blockers
-                        .mapNotNull { (blocker, attacker) ->
+                        .mapNotNull { (blocker, attackers) ->
                             val blockerId = blockerByInstanceId[blocker] ?: return@mapNotNull null
-                            val attackerId = attackerByInstanceId[attacker] ?: return@mapNotNull null
-                            blockerId to attackerId
+                            blockerId to attackers.mapNotNull(attackerByInstanceId::get)
                         }.toMap(),
                 )
             PendingActionKind.PRIORITY,
@@ -236,6 +253,11 @@ internal class RuntimeCombatWindow(
                 targetCardByInstanceId = targetIds.associateWith(cardByInstanceId::getValue),
                 playerBySeatId = players,
                 defaultDefender = defaultDefender,
+                maxAttackersByBlocker =
+                    blockersReq
+                        ?.blockersList
+                        .orEmpty()
+                        .associate { it.blockerInstanceId to it.maxAttackers.coerceAtLeast(1) },
             )
         }
     }

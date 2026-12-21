@@ -33,7 +33,7 @@ blocker-to-attacker map as the accumulated state.
 |---|---|
 | `blockerInstanceId` | The creature. |
 | `attackerInstanceIds` | On an unassigned row: the attackers it can legally block. |
-| `selectedAttackerInstanceIds` | On an assigned row: the attacker it blocks. An assigned row carries no `attackerInstanceIds`. |
+| `selectedAttackerInstanceIds` | On an assigned row: the attackers it blocks. A `maxAttackers=1` row that is assigned carries no `attackerInstanceIds`. |
 | `maxAttackers` | How many attackers it may block; `1` for ordinary creatures. |
 | `mustBlock` | Present when the creature is required to block (CR 509.1c). |
 
@@ -98,7 +98,8 @@ block, so a blocking requirement does not always rule it out.
 - <a id="DeclareBlockersReq.row-shape"></a>**DeclareBlockersReq.row-shape.**
   An unassigned blocker row `MUST` carry `attackerInstanceIds` and no
   `selectedAttackerInstanceIds`. An assigned row `MUST` carry
-  `selectedAttackerInstanceIds` and no `attackerInstanceIds`.
+  `selectedAttackerInstanceIds`. An assigned row with `maxAttackers=1`
+  `MUST` carry no `attackerInstanceIds`.
 - <a id="DeclareBlockersReq.max-attackers"></a>**DeclareBlockersReq.max-attackers.**
   Every blocker row `MUST` carry `maxAttackers`.
 - <a id="DeclareBlockersReq.empty-mana-cost"></a>**DeclareBlockersReq.empty-mana-cost.**
@@ -140,8 +141,9 @@ block, so a blocking requirement does not always rule it out.
   an attacker has some but too few blockers, or also when it has none?
 - Which other `BlockWarningType` values exist, and does a warning stop
   `SubmitBlockersReq` from being accepted?
-- How is a creature that can block several attackers offered, and what does
-  `maxAttackers` above `1` look like in a response?
+- How is a creature that can block several attackers offered once it blocks
+  one, and what does `maxAttackers` above `1` look like in a response: does
+  the row name only the new attacker or the whole selection?
 - Does a creature that must block any attacker if able, or an attacker that
   every able creature must block, show as `mustBlock` rows, and which
   `BlockWarningType` does each raise?

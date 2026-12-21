@@ -2392,6 +2392,8 @@ class PlayerController(
         overrideOrder: Boolean,
     ): MutableMap<Card?, Int>? {
         val dividesAsChosen = dividingAsChosen.remove(attacker.id)
+        // No damage to divide (a 0-power creature blocking several attackers): nothing to ask.
+        if (damageDealt <= 0) return mutableMapOf()
         // Single blocker, no trample → auto-assign, no UI needed.
         val needsManualAssign =
             dividesAsChosen ||

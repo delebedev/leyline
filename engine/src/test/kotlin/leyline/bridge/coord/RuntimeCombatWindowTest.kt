@@ -21,7 +21,7 @@ class RuntimeCombatWindowTest :
             assertSoftly {
                 window.legalAttackerInstanceIds() shouldBe setOf(101)
                 window.legalBlockerInstanceIds() shouldBe setOf(201)
-                window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to 102))) shouldBe mapOf(201 to 102)
+                window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to listOf(102)))) shouldBe mapOf(201 to listOf(102))
             }
         }
 
@@ -46,11 +46,34 @@ class RuntimeCombatWindowTest :
             handles.replaceAttackers(checkNotNull(handles.nextAttackers(secondAttack)))
             handles.selectedAttackerInstanceIds() shouldBe listOf(102)
 
-            val firstBlock = DeclarationAnswer.Blockers.of(mapOf(201 to 102))
+            val firstBlock = DeclarationAnswer.Blockers.of(mapOf(201 to listOf(102)))
             handles.replaceBlockers(checkNotNull(handles.nextBlockers(firstBlock)))
-            handles.selectedBlockAssignments() shouldBe mapOf(201 to 102)
+            handles.selectedBlockAssignments() shouldBe mapOf(201 to listOf(102))
             handles.replaceBlockers(checkNotNull(handles.nextBlockers(DeclarationAnswer.Blockers.of(emptyMap(), listOf(201)))))
             handles.selectedBlockAssignments() shouldBe emptyMap()
+        }
+
+        test("a blocker that may block several attackers takes them one row at a time or as a whole selection") {
+            val window = handles(maxAttackersByBlocker = mapOf(201 to 2))
+
+            fun answer(vararg attackers: Int) =
+                checkNotNull(window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to attackers.toList()))))
+                    .also(window::replaceBlockers)
+
+            assertSoftly {
+                answer(101) shouldBe mapOf(201 to listOf(101))
+                answer(102) shouldBe mapOf(201 to listOf(101, 102))
+                answer(102) shouldBe mapOf(201 to listOf(102))
+                answer(101, 102) shouldBe mapOf(201 to listOf(101, 102))
+                window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to listOf(101, 101)))).shouldBeNull()
+            }
+        }
+
+        test("a blocker that blocks one creature is reassigned by a row naming another attacker") {
+            val window = handles()
+            window.replaceBlockers(checkNotNull(window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to listOf(101))))))
+            window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to listOf(102)))) shouldBe mapOf(201 to listOf(102))
+            window.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to listOf(101, 102)))).shouldBeNull()
         }
 
         test("combat runtime rejects duplicate, unknown, illegal, and wrong-kind declarations") {
@@ -67,8 +90,8 @@ class RuntimeCombatWindowTest :
                             defenderByAttacker = mapOf(101 to DeclarationAnswer.Target.Player(2)),
                         ),
                     ).shouldBeNull()
-                handles.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(999 to 101))).shouldBeNull()
-                handles.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to 999))).shouldBeNull()
+                handles.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(999 to listOf(101)))).shouldBeNull()
+                handles.nextBlockers(DeclarationAnswer.Blockers.of(mapOf(201 to listOf(999)))).shouldBeNull()
                 handles.resolveDeclaration(PendingActionKind.PRIORITY).shouldBeNull()
             }
         }
@@ -117,14 +140,17 @@ class RuntimeCombatWindowTest :
         }
     }) {
     companion object {
-        private fun handles(attackOptions: Map<Int, Set<Int>> = mapOf(101 to setOf(0, 7), 102 to setOf(0))) =
-            RuntimeCombatWindow(
-                attackerByInstanceId = mapOf(101 to ForgeCardId(11), 102 to ForgeCardId(12)),
-                legalAlternativesByAttacker = attackOptions,
-                blockerByInstanceId = mapOf(201 to ForgeCardId(21)),
-                targetCardByInstanceId = mapOf(301 to ForgeCardId(31)),
-                playerBySeatId = mapOf(1 to ForgePlayerId(100), 2 to ForgePlayerId(200)),
-                defaultDefender = ForgePlayerId(200),
-            )
+        private fun handles(
+            attackOptions: Map<Int, Set<Int>> = mapOf(101 to setOf(0, 7), 102 to setOf(0)),
+            maxAttackersByBlocker: Map<Int, Int> = emptyMap(),
+        ) = RuntimeCombatWindow(
+            attackerByInstanceId = mapOf(101 to ForgeCardId(11), 102 to ForgeCardId(12)),
+            legalAlternativesByAttacker = attackOptions,
+            blockerByInstanceId = mapOf(201 to ForgeCardId(21)),
+            targetCardByInstanceId = mapOf(301 to ForgeCardId(31)),
+            playerBySeatId = mapOf(1 to ForgePlayerId(100), 2 to ForgePlayerId(200)),
+            defaultDefender = ForgePlayerId(200),
+            maxAttackersByBlocker = maxAttackersByBlocker,
+        )
     }
 }

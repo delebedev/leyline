@@ -209,20 +209,30 @@ object RequestBuilder {
     }
 
     /**
+     * How many attackers [blocker] may block, from Forge: any number (all [legalAttackers]
+     * of them), or one plus its additional blocks.
+     */
+    fun maxBlockedAttackers(
+        blocker: Card,
+        legalAttackers: Int,
+    ): Int = if (blocker.canBlockAny()) legalAttackers.coerceAtLeast(1) else 1 + blocker.canBlockAdditional()
+
+    /**
      * Build [DeclareBlockersReq] listing the [defender]'s creatures that can legally block.
      *
      * @param defender the defending player. The seat receiving the request may be another
      *   player who chooses how this player's creatures block.
      *
-     * @param blockerAssignments committed blocker→attacker assignments (instanceIds).
-     *   Committed blockers get `selectedAttackerInstanceIds` set and `attackerInstanceIds`
-     *   cleared. Uncommitted blockers get `attackerInstanceIds` (available targets).
+     * @param blockerAssignments committed blocker→attackers assignments (instanceIds).
+     *   A blocker's assigned attackers go in `selectedAttackerInstanceIds`; while it may block
+     *   more (Forge's block count, see [maxBlockedAttackers]), the other legal attackers stay
+     *   in `attackerInstanceIds`.
      */
     fun buildDeclareBlockersReq(
         game: Game,
         defender: Player,
         bridge: GameBridge,
-        blockerAssignments: Map<Int, Int> = emptyMap(),
+        blockerAssignments: Map<Int, List<Int>> = emptyMap(),
     ): DeclareBlockersReq {
         val combat = game.phaseHandler.combat ?: return DeclareBlockersReq.getDefaultInstance()
         val builder = DeclareBlockersReq.newBuilder()
@@ -237,22 +247,24 @@ object RequestBuilder {
             if (legalAttackers.isEmpty()) continue
 
             val instanceId = bridge.instanceId(card)
+            val maxAttackers = maxBlockedAttackers(card, legalAttackers.size)
+            val assigned = blockerAssignments[instanceId].orEmpty()
             val blocker =
                 Blocker
                     .newBuilder()
                     .setBlockerInstanceId(instanceId)
-                    .setMaxAttackers(1)
-
-            val assignedAttacker = blockerAssignments[instanceId]
-            if (assignedAttacker != null) {
-                blocker.addSelectedAttackerInstanceIds(assignedAttacker)
-            } else {
-                val legalAttackerIds = legalAttackers.map(bridge::instanceId)
-                blocker.addAllAttackerInstanceIds(legalAttackerIds)
+                    .setMaxAttackers(maxAttackers)
+                    .addAllSelectedAttackerInstanceIds(assigned)
+            if (assigned.size < maxAttackers) {
+                blocker.addAllAttackerInstanceIds(legalAttackers.map(bridge::instanceId).filter { it !in assigned })
             }
             builder.addBlockers(blocker)
         }
-        val assignedCounts = blockerAssignments.values.groupingBy { it }.eachCount()
+        val assignedCounts =
+            blockerAssignments.values
+                .flatten()
+                .groupingBy { it }
+                .eachCount()
         for (attacker in combat.attackers) {
             val minimum = CombatUtil.getMinNumBlockersForAttacker(attacker, defender)
             if (minimum <= 1) continue
