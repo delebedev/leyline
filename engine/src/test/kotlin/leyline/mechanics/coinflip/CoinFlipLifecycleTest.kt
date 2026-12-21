@@ -3,9 +3,7 @@ package leyline.mechanics.coinflip
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.comparables.shouldBeLessThan
-import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
@@ -73,10 +71,9 @@ class CoinFlipLifecycleTest :
                     resolutionComplete.affectorId shouldBe resolutionStart.affectorId
                     abilityDeleted.affectedIdsList shouldContain resolutionStart.affectorId
                     coinFlip.affectedIdsList shouldBe listOf(1)
-                    coinFlip.detailInt(DetailKeys.COIN_FLIP_RESULT).shouldBeInRange(0..1)
-                    lifeDeltas.shouldNotBeEmpty()
                     lifeDeltas shouldContain -3
-                    if (coinFlip.detailInt(DetailKeys.COIN_FLIP_RESULT) == 1) lifeDeltas shouldContain 6
+                    // A won flip gains 6 life; the result code is 1 for a won flip and 2 for a lost one.
+                    coinFlip.detailInt(DetailKeys.COIN_FLIP_RESULT) shouldBe if (6 in lifeDeltas) 1 else 2
                 }
             }
 

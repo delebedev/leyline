@@ -505,8 +505,14 @@ sealed interface GameEvent {
         val sourceCardId: ForgeCardId,
         val abilityForgeId: Int,
         val abilityGrpId: Int,
+        /** The `CoinFlipResult` code: [WON] or [LOST]. */
         val result: Int,
-    ) : GameEvent
+    ) : GameEvent {
+        companion object {
+            const val WON = 1
+            const val LOST = 2
+        }
+    }
 
     /** A player scried (looked at top N, put some on top / some on bottom). */
     data class Scry(

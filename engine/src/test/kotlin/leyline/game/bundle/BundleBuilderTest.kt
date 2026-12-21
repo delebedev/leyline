@@ -551,7 +551,7 @@ class BundleBuilderTest :
                                 sourceCardId = ForgeCardId(100),
                                 abilityForgeId = 200,
                                 abilityGrpId = 19490,
-                                result = 0,
+                                result = 2,
                             ),
                         ),
                     gsId = 10,

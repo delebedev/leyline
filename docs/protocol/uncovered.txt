@@ -68,7 +68,6 @@ ChooseStartingPlayerReq.candidates
 ChooseStartingPlayerReq.resp-candidate
 Cleave.text-effect
 CoinFlip.prompt
-CoinFlip.result-code
 CollectEvidence.count
 CollectEvidence.exile
 CollectEvidence.option

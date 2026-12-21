@@ -2757,7 +2757,15 @@ class BundleBuilder(
                                     Reference
                                         .newBuilder()
                                         .setType(ReferenceType.LocalizationId)
-                                        .setId(if (event.result == 1) COIN_FLIP_WIN_LOCALIZATION_ID else COIN_FLIP_LOSS_LOCALIZATION_ID),
+                                        .setId(
+                                            if (event.result ==
+                                                GameEvent.CoinFlipped.WON
+                                            ) {
+                                                COIN_FLIP_WIN_LOCALIZATION_ID
+                                            } else {
+                                                COIN_FLIP_LOSS_LOCALIZATION_ID
+                                            },
+                                        ),
                                 ),
                         ).build(),
                 )

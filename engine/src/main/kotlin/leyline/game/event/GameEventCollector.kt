@@ -1358,7 +1358,7 @@ class GameEventCollector(
                 sourceCardId = ForgeCardId(card.id),
                 abilityForgeId = abilityForgeId,
                 abilityGrpId = abilityContext?.abilityGrpId ?: 0,
-                result = if (won) 1 else 0,
+                result = if (won) GameEvent.CoinFlipped.WON else GameEvent.CoinFlipped.LOST,
             ),
         )
         log.debug(
