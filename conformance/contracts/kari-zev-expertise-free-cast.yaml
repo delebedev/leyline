@@ -2,6 +2,14 @@
 name: Play effect free cast offered from hand by the resolving spell
 scenario: {suite: mechanics-protocol, id: kari-zev-expertise-free-cast}
 frames:
+  - id: expertise-cast
+    events:
+      - id: expertise
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [CastSpell]}}
+        keys: [zone_src, zone_dest, category]
+        fields: {details.category: [CastSpell], affectedIds.length: 1}
   - id: free-cast-prompt
     events:
       - id: prompt
@@ -16,6 +24,10 @@ frames:
           "raw.actionsAvailableReq.actions[0].actionType": Cast
           "raw.actionsAvailableReq.actions[0].alternativeGrpId": 149
           "raw.actionsAvailableReq.actions[1].actionType": Pass
+        equals:
+          "raw.actionsAvailableReq.actions[0].sourceId": "expertise.affectedIds[0]"
+          "raw.actionsAvailableReq.actions[0].alternativeSourceZcid": "expertise.affectedIds[0]"
+          "raw.prompt.parameters[0].numberValue": "expertise.affectedIds[0]"
   - id: cast
     events:
       - id: option
