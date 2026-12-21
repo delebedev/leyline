@@ -1328,11 +1328,20 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventPlayerLivesChanged) {
         val seat = bridge.seatOf(ev.player()) ?: return
+        // Forge holds a cost-payment entry while a cost is paid; its ability paid this life.
+        val payer =
+            bridge
+                .getGame()
+                ?.costPaymentStack
+                ?.peek()
+                ?.payment()
+                ?.ability
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
+                paidFor = payer?.hostCard?.let { GameEvent.LifeCostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),
         )
     }

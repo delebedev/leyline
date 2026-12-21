@@ -499,18 +499,13 @@ object AnnotationPipeline {
                         if (playIndex >= 0) annotations.addAll(playIndex, payment) else unmatched.addAll(payment)
                         return@forEachIndexed
                     }
-                    val resolved = nextResolvedAbility(events, index)
-                    val affector =
-                        resolved?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-                            ?: previousActivatedAbility(events, index)?.let {
-                                ctx.stackAbilityIid(it.abilityForgeId, it.cardId)
-                            }
-                            ?: 0
+                    val affector = lifeAffector(ctx, events, index, event)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
                     if (coverage.coveredLoss > 0) {
                         damageResiduals.add(annotation)
                     } else {
+                        lifeCostCue(event, affector, delta)?.let { addPayload(affector, it) }
                         addPayload(affector, annotation)
                     }
                 }
@@ -566,6 +561,52 @@ object AnnotationPipeline {
             .drop(afterIndex + 1)
             .filterIsInstance<GameEvent.SpellResolved>()
             .firstOrNull { it.isTrigger || it.isAbility }
+
+    /** Life paid as a cost is cued like any other loss. protocol: SyntheticEvent.precedes-life-loss */
+    private fun lifeCostCue(
+        event: GameEvent.LifeChanged,
+        affector: Int,
+        delta: Int,
+    ): AnnotationInfo? =
+        AnnotationBuilder
+            .syntheticEvent(InstanceId(affector), event.seatId)
+            .takeIf { event.paidFor != null && affector != 0 && delta < 0 }
+
+    private fun lifeAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        index: Int,
+        event: GameEvent.LifeChanged,
+    ): Int =
+        event.paidFor?.let { lifeCostAffector(ctx, events, index, it) }
+            ?: nextResolvedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: 0
+
+    /**
+     * Life paid as a cost names what it paid for: a mana ability's instance, or the stack object
+     * of the spell or ability being cast, which Forge records after its costs are paid.
+     * protocol: ModifiedLife.affector
+     */
+    private fun lifeCostAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        afterIndex: Int,
+        payer: GameEvent.LifeCostPayer,
+    ): Int? {
+        if (payer.manaAbility) return ctx.frameIds.manaAbilityIid(payer.cardId).value
+        val cast =
+            events
+                .asSequence()
+                .drop(afterIndex + 1)
+                .filterIsInstance<GameEvent.SpellCast>()
+                .firstOrNull { it.cardId == payer.cardId && !it.isTrigger } ?: return null
+        return (
+            ctx.stackInstanceForCast(cast)
+                ?: cast.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId)
+                ?: ctx.frameIds.cardIid(cast.cardId)
+        ).value
+    }
 
     private fun previousActivatedAbility(
         events: List<GameEvent>,

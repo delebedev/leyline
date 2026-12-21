@@ -160,7 +160,7 @@ activation and the emblem's own abilities.
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
-| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `CombatAnnotations` | `partial` |
+| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (life cost payer), `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
@@ -1833,8 +1833,7 @@ Accepted, not decisions Leyline makes for the player:
 - **`diverges`** — [ModifiedLife.affector](annotations/ModifiedLife.md#ModifiedLife.affector)
   - Contract: every row names what changed the life total.
   - Leyline: omits `affectorId` when no ability on the stack caused the
-    change, for example for a resolving spell's effect, a life cost, or
-    lifelink damage. It can also name the wrong object: an effect row takes
+    change, for example for a resolving spell's effect or lifelink damage. It can also name the wrong object: an effect row takes
     any trigger or ability that resolves later in the frame, else any ability
     activated earlier in it, and a combat row names the first source that
     damaged any player, for every damaged seat.
@@ -1985,6 +1984,11 @@ Accepted, not decisions Leyline makes for the player:
   - Contract: an object-scoped cue exists as `type` `3`.
   - Leyline: builds only `type` `1`.
   - Owner: `AnnotationBuilder.syntheticEvent`
+- **`absent`** — [Meaning](annotations/SyntheticEvent.md#meaning), `type` `1` for a spell's or ability's effect
+  - Contract: a life loss carries a `type` `1` row before its `ModifiedLife`.
+  - Leyline: sends one for combat damage, for life paid as a cost and for life
+    paid as a land enters, not for life lost to a resolving effect.
+  - Owner: `AnnotationPipeline`
 
 #### TriggeringObject
 

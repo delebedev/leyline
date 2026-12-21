@@ -261,7 +261,6 @@ Mobilize.token-rows
 ModifiedCost.combined-row
 ModifiedCost.removed-absent
 ModifiedCost.self-envelope
-ModifiedLife.affector
 ModifiedType.effect-introduced
 ModifiedType.expiry-destroys
 ModifiedType.perpetual-affected
@@ -433,7 +432,6 @@ Station.threshold-rows
 Station.threshold-value
 Suspected.no-detail
 SyntheticEvent.one-per-combat-loss
-SyntheticEvent.precedes-life-loss
 TargetSpec.distribution-same-row
 TargetSpec.distributions-aligned
 TargetSpec.request-group

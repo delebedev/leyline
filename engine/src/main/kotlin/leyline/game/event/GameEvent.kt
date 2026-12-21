@@ -301,7 +301,15 @@ sealed interface GameEvent {
         val seatId: SeatId,
         val oldLife: Int,
         val newLife: Int,
+        /** The spell or ability whose cost paid this life, when it was paid as a cost. */
+        val paidFor: LifeCostPayer? = null,
     ) : GameEvent
+
+    /** The spell or ability, possibly a mana ability, whose open cost payment paid life. */
+    data class LifeCostPayer(
+        val cardId: ForgeCardId,
+        val manaAbility: Boolean,
+    )
 
     /** Attackers were declared. */
     data class AttackersDeclared(
