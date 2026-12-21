@@ -2,6 +2,7 @@ package leyline.bridge.forge
 
 import forge.ai.PlayerControllerAi
 import forge.game.Game
+import forge.game.GameObject
 import forge.game.card.CardCollectionView
 import forge.game.card.CardView
 import forge.game.player.Player
@@ -15,7 +16,10 @@ import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 
-/** Native AI controller that also publishes reveals visible to its tracked viewer and the piles it chooses, as `ChoiceResult` rows. */
+/**
+ * Native AI controller that also publishes reveals visible to its tracked viewer, and as
+ * `ChoiceResult` rows the piles it chooses and the choices Forge announces to it.
+ */
 class RevealTrackingAiController(
     private val trackedGame: Game,
     player: Player,
@@ -67,6 +71,15 @@ class RevealTrackingAiController(
         super.chooseCardsPile(sa, pile1, pile2, faceUp).also {
             promptBridge.recordChosenPile(sa, pile1, pile2, it, seating.seatOf(player))
         }
+
+    override fun notifyOfValue(
+        saSource: SpellAbility?,
+        realtedTarget: GameObject?,
+        value: String?,
+    ) {
+        super.notifyOfValue(saSource, realtedTarget, value)
+        promptBridge.recordAnnouncedChoice(player, saSource, realtedTarget, value, seating)
+    }
 
     private fun record(
         cardIds: List<ForgeCardId>,
