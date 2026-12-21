@@ -883,11 +883,15 @@ object ZoneTransferDetector {
         }
 
         for (resolved in resolvedCopyIds.values) {
-            val stackId = stackIdsByCard[resolved.cardId] ?: resolved.stackInstanceId
-            if (transfers.any { it.origId == stackId && it.srcZoneId == ZoneIds.STACK && it.destZoneId == ZoneIds.EXILE }) {
+            val castStackId = stackIdsByCard[resolved.cardId] ?: resolved.stackInstanceId
+            if (transfers.any { it.origId == castStackId && it.srcZoneId == ZoneIds.STACK && it.destZoneId == ZoneIds.EXILE }) {
                 continue
             }
             val handoff = ZoneHandoff.fromRealloc(idAllocator(resolved.cardId), ZoneIds.EXILE)
+            // The cast event's stack id predates the cast handoff's rename; the registry holds the live one.
+            val stackId =
+                handoff.realloc.old.value
+                    .takeIf { it != handoff.realloc.new.value } ?: castStackId
             val exileId = handoff.realloc.new.value
             transfers.add(
                 AppliedTransfer(
