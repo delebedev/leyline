@@ -454,6 +454,9 @@ class CostPaymentCoordinator(
                 hostCard = hostCard,
                 defaultOnTimeout = false,
                 logContext = "payCostToPreventEffect:$context",
+                prompt =
+                    (cost.costParts.firstOrNull { it is CostPartMana } as? CostPartMana)
+                        ?.let { OptionalActionPrompts.forCost(it, sa, player) },
             )
         if (!accepted) return false
 

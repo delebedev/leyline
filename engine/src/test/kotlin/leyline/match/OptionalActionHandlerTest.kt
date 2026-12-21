@@ -96,4 +96,30 @@ class OptionalActionHandlerTest :
             }
             respondToOptionalAction(accept = false)
         }
+
+        session(
+            "an optional discard of the hand asks to discard the hand",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Balin, Loremaster;Forest;Island
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain
+                humanlibrary=Island;Island;Island
+                """.trimIndent(),
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+
+            castSpellByName("Balin, Loremaster").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+
+            val request = allMessages.last { it.hasOptionalActionMessage() }
+            request.prompt.promptId shouldBe PromptIds.OPTIONAL_DISCARD_HAND
+            respondToOptionalAction(accept = true)
+            val discarded = human.getZone(ZoneType.Graveyard).cards.map { it.name }
+            discarded.sorted() shouldBe listOf("Forest", "Island")
+        }
     })

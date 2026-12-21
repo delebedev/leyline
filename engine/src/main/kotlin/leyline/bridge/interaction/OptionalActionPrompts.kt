@@ -3,6 +3,7 @@ package leyline.bridge.interaction
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
+import forge.game.cost.CostDiscard
 import forge.game.cost.CostDraw
 import forge.game.cost.CostMill
 import forge.game.cost.CostPart
@@ -19,7 +20,7 @@ import leyline.game.mapping.PromptIds
  * Chooses the client's prompt for an optional action from the Forge effect or cost, the way
  * [SearchShape] chooses a search prompt: by effect shape, never by card. Each prompt's text is
  * the action's own question, so a shape is mapped only where that text stays true for every
- * card with the shape. Null leaves the request on the placeholder [PromptIds.OPTIONAL_ACTION].
+ * card with the shape. Null sends the request without a prompt, and the client shows the ability's text.
  */
 object OptionalActionPrompts {
     /** "You may <effect>": the question of an optional trigger or an optional effect of [sa]. */
@@ -29,6 +30,7 @@ object OptionalActionPrompts {
             ApiType.Mill -> if (asksYou(sa)) mill(amount(sa, "NumCards")) else null
             ApiType.Draw -> if (asksYou(sa)) draw(amount(sa, "NumCards")) else null
             ApiType.GainLife -> if (asksYou(sa)) gainLife(amount(sa, "LifeAmount")) else null
+            ApiType.Discard -> prompt(PromptIds.OPTIONAL_DISCARD_HAND).takeIf { asksYou(sa) && sa.getParam("Mode") == "Hand" }
             ApiType.PutCounter -> plusOneCountersOnSelf(sa)
             ApiType.Sacrifice ->
                 sacrifice(sa.hostCard).takeIf { sa.getParamOrDefault("SacValid", "Self") == "Self" && !sa.hasParam("Defined") }
@@ -71,7 +73,7 @@ object OptionalActionPrompts {
                 .filterNot { it is CostPartMana && it.mana.isZero }
         return when {
             parts.isEmpty() -> forEffect(sa)
-            parts.size == 1 && parts[0] !is CostPartMana -> forCost(parts[0], sa, payer)
+            parts.size == 1 -> forCost(parts[0], sa, payer)
             else -> null
         }
     }
@@ -87,6 +89,8 @@ object OptionalActionPrompts {
             // "Draw a card?" only while the payer is the one who draws.
             is CostDraw -> draw(n).takeIf { cost.getPotentialPlayers(payer, sa).toList() == listOf(payer) }
             is CostMill -> mill(n)
+            is CostDiscard -> prompt(PromptIds.OPTIONAL_DISCARD_HAND).takeIf { cost.type == "Hand" }
+            is CostPartMana -> prompt(PromptIds.OPTIONAL_PAY_MANA).takeUnless { cost.mana.isZero }
             is CostPayLife -> counted(n, LIFE_PAYMENTS, PromptIds.OPTIONAL_PAY_N_LIFE)
             is CostPayEnergy -> ENERGY_PAYMENTS[n]?.let(::prompt)
             is CostSacrifice -> sacrifice(sa.hostCard).takeIf { cost.payCostFromSource() }

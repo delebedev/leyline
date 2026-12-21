@@ -272,9 +272,8 @@ class GenericEffectChoiceTest :
             val sourceId = ai.battlefield.iid("Abundance")
             assertSoftly {
                 consent.optionalActionMessage.sourceId shouldBe sourceId
-                consent.prompt.parametersList
-                    .single { it.parameterName == "CardId" }
-                    .numberValue shouldBe sourceId
+                // An optional replacement has no prompt of its own.
+                consent.hasPrompt() shouldBe false
                 consent.allowCancel shouldBe AllowCancel.No_a526
                 allMessages.takeWhile { it != consent }.gameStateMessages().any { gsm ->
                     gsm.gameObjectsList.any { it.instanceId == sourceId && it.grpId > 0 }

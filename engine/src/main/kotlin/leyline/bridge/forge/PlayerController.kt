@@ -1311,6 +1311,7 @@ class PlayerController(
                         hostCard = sa.hostCard,
                         defaultOnTimeout = false,
                         logContext = "payCostToPreventEffect:mana",
+                        prompt = OptionalActionPrompts.forCost(single, sa, player),
                         paymentCost = single.mana.toString(),
                     )
                 if (!accepted) return false

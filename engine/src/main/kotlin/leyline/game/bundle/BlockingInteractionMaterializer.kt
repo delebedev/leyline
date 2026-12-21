@@ -38,11 +38,12 @@ internal class BlockingInteractionMaterializer(
         interaction: BlockingInteraction.Optional,
         sourceId: Int,
         promptCardId: Int?,
-    ): Prompt =
-        Prompt
+    ): Prompt? {
+        // An action without a prompt of its own sends none; the client shows the ability's text.
+        val promptId = interaction.customPromptId ?: return null
+        return Prompt
             .newBuilder()
-            // 1159 reads "Pay {X}?": a known-wrong placeholder for actions without their own prompt.
-            .setPromptId(interaction.customPromptId ?: PromptIds.OPTIONAL_ACTION)
+            .setPromptId(promptId)
             .addParameters(cardIdPromptParameter(sourceId))
             .apply {
                 // The count or card a prompt's text names, such as "Draw {2, Number} cards?", is its second parameter.
@@ -57,6 +58,7 @@ internal class BlockingInteractionMaterializer(
                     )
                 }
             }.build()
+    }
 
     fun generalOptional(
         prior: ProjectionState,
@@ -82,7 +84,7 @@ internal class BlockingInteractionMaterializer(
                     makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) { it.gameStateMessage = pending },
                     makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
                         it.optionalActionMessage = optional
-                        it.prompt = prompt
+                        prompt?.let { p -> it.prompt = p }
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),
@@ -273,7 +275,7 @@ internal class BlockingInteractionMaterializer(
                         },
                         makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
                             it.optionalActionMessage = optional
-                            it.prompt = prompt
+                            prompt?.let { p -> it.prompt = p }
                             it.allowCancel = AllowCancel.No_a526
                         },
                     ),
@@ -376,7 +378,7 @@ internal class BlockingInteractionMaterializer(
         val prompt =
             Prompt
                 .newBuilder()
-                .setPromptId(interaction.customPromptId ?: PromptIds.OPTIONAL_ACTION)
+                .setPromptId(interaction.customPromptId ?: PromptIds.COMMANDER_RETURN_TO_COMMAND)
                 .addParameters(cardIdPromptParameter(0))
                 .addParameters(cardIdPromptParameter(recipientId))
                 .build()

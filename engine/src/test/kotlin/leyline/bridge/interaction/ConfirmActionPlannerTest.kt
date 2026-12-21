@@ -203,7 +203,7 @@ class ConfirmActionPlannerTest :
                     .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
                     .prompt
                     ?.promptId shouldBe PromptIds.OPTIONAL_MILL_1
-                // Another question about the same effect keeps the placeholder.
+                // Another question about the same effect has no prompt of its own.
                 ConfirmActionPlanner
                     .plan(mill, null, "Something else?", null, beastie)
                     .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
