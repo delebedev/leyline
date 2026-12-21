@@ -1,0 +1,31 @@
+# Design Narrative
+# Mechanic: A spell whose damage depends on the game shows the amount it will deal while it waits on the stack.
+# Forcing: three Ornithopters turn on metalcraft, so Galvanic Blast deals 4 instead of 2.
+# AI behavior: The opponent has no battlefield or hand, leaving no responses.
+# Failure modes:
+#   WIN = the scripted acceptance sees the opponent at 16 life.
+#   LOSE = Galvanic Blast cannot be cast or deals 2.
+#   TIMEOUT = the stack stops advancing.
+# Card roles:
+#   Galvanic Blast — deals 4 damage to the opponent with metalcraft.
+#   Three Ornithopters — the artifacts for metalcraft.
+#   Mountain — pays for Galvanic Blast.
+# Protocol path: the spell's PredictedDirectDamage row, published once it is on the stack with value 4 and deleted when it resolves.
+
+[metadata]
+Name:Predicted Direct Damage
+Goal:Survive
+Turns:2
+Difficulty:Easy
+Description:Cast Galvanic Blast with metalcraft at the opponent.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Galvanic Blast
+humanbattlefield=Mountain;Ornithopter;Ornithopter;Ornithopter
+humanlibrary=Mountain;Mountain;Mountain
+ailibrary=Plains;Plains;Plains
