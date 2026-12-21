@@ -312,6 +312,7 @@ object SnapshotCapture {
                     runtimeTriggerId = runtimeTriggerId,
                     effectSourceForgeCardId = sourceCard.effectSource?.let { ForgeCardId(it.id) },
                     sourceTriggerHolderId = FrameIdResolver.speedTriggerHolderIid(ownerSeat).takeIf { isSpeed },
+                    predictedDamage = PredictedDamage.of(entry.spellAbility, entry.isSpell, grpId, sourceCardGrpId, bridge.cardRepository),
                 ),
             )
         }

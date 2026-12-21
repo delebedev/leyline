@@ -1677,7 +1677,7 @@ object AnnotationBuilder {
                 temporaryZoneTransfer?.let { addDetails(int32Detail(DetailKeys.TEMPORARY_ZONE_TRANSFER, it)) }
             }.build()
 
-    /** Predicted direct damage preview text. client type 66 (PredictedDirectDamage). */
+    /** Damage a stack object will deal; the object is both affector and affected. client type 66 (PredictedDirectDamage). */
     fun predictedDirectDamage(
         instanceId: InstanceId,
         value: Int,
@@ -1685,6 +1685,7 @@ object AnnotationBuilder {
         AnnotationInfo
             .newBuilder()
             .addType(AnnotationType.PredictedDirectDamage)
+            .setAffectorId(instanceId.value)
             .addAffectedIds(instanceId.value)
             .addDetails(int32Detail(DetailKeys.VALUE, value))
             .build()

@@ -1551,6 +1551,16 @@ scenarios:
           annotation_seen:
             type: CounterAdded
             details: { counter_type: "137", transaction_amount: "1" }
+  - id: predicted-direct-damage
+    puzzle: predicted-direct-damage
+    run: cast Galvanic Blast with metalcraft at the opponent
+    expect: Galvanic Blast with metalcraft deals 4 damage
+    steps:
+      - cast: Galvanic Blast
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          opponent_life: 16
   - id: enlist-demo
     puzzle: enlist-demo
     run: attack with Benalish Faithbonder using Enlist and tap Centaur Courser

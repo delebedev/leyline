@@ -1,0 +1,9 @@
+name: "Firecannon Blast"
+grpId: 66255
+titleId: 173818
+abilities:
+  - id: 138840
+    textId: 441911
+    category: 4
+    numericAid: 1
+expansionCode: "XLN"

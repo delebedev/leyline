@@ -1,0 +1,12 @@
+name: "Heartfire Immolator"
+grpId: 93914
+titleId: 433930
+abilities:
+  - id: 137
+    textId: 71
+    category: 2
+  - id: 137939
+    textId: 900892
+    category: 1
+    numericAid: 1
+expansionCode: "FDN"

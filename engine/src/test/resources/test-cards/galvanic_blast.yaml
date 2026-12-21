@@ -1,0 +1,9 @@
+name: "Galvanic Blast"
+grpId: 38203
+titleId: 32535
+abilities:
+  - id: 144203
+    textId: 502473
+    category: 4
+    numericAid: 1
+expansionCode: "SOM"

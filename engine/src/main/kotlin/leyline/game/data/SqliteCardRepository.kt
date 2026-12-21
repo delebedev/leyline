@@ -76,6 +76,7 @@ internal class SqliteCardRepository(
         // treated as non-activated by the consumer.
         val category = integer("Category").default(0)
         val subCategory = integer("SubCategory").default(0)
+        val numericAid = integer("NumericAid").default(0)
         override val primaryKey = PrimaryKey(id)
     }
 
@@ -251,6 +252,7 @@ internal class SqliteCardRepository(
                             manaCost = parseManaCost(row[Abilities.oldSchoolManaText]),
                             category = row[Abilities.category],
                             subCategory = row[Abilities.subCategory],
+                            numericAid = row[Abilities.numericAid],
                         )
                     }
             }

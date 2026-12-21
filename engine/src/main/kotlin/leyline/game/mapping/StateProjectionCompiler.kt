@@ -659,12 +659,7 @@ object StateProjectionCompiler {
     private fun resolutionInstanceId(
         entry: leyline.game.snapshot.StackEntry,
         frameIds: FrameIdResolver,
-    ): InstanceId =
-        if (entry.isSpell) {
-            frameIds.cardIid(entry.forgeCardId)
-        } else {
-            InstanceId(AnnotationContext.stackAbilityIid(entry.forgeAbilityId, entry.forgeCardId, frameIds))
-        }
+    ): InstanceId = AnnotationContext.stackEntryIid(entry, frameIds)
 
     private fun appendResolutionStart(
         entry: leyline.game.snapshot.StackEntry,
