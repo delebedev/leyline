@@ -61,6 +61,34 @@ class NumberChoiceResultTest :
         }
 
         session(
+            "the opponent's Errant Minion payment, chosen as any number, is one number row",
+            turns = 3,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main2
+                HumanLife=20
+                AILife=20
+                humanlibrary=Mountain;Mountain;Mountain
+                aibattlefield=Island;Island;Island;Grizzly Bears|Id:201;Errant Minion|Id:202|AttachedTo:201
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            passUntil {
+                game().phaseHandler.turn == 2 &&
+                    game().phaseHandler.phase.isAfter(forge.game.phase.PhaseType.UPKEEP) &&
+                    game().stack.isEmpty
+            }
+            val rows = choiceRows()
+            rows shouldHaveSize 1
+            assertSoftly {
+                rows.single().affectorId shouldBe instanceIdOf("Errant Minion", ai)
+                rows.single().affectedIdsList shouldBe listOf(2)
+                rows.single().detailString(DetailKeys.CHOICE_DOMAIN) shouldBe "number"
+            }
+        }
+
+        session(
             "the player's own Talion number is one number row",
             puzzle =
                 """
