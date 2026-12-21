@@ -49,6 +49,12 @@ follow this precedence:
 | 6 | `LayeredEffectCreated` | `affectorId` |
 | 7 | `AttachmentCreated` | `affectorId` |
 
+The table holds when an Aura spell resolves and attaches. When a permanent's
+own ability attaches it, as an equip ability or an Equipment's enters trigger
+does, `AttachmentCreated` comes before the `LayeredEffectCreated` rows of the
+effects the attachment grants. This holds also when the ability's
+`ResolutionStart` went out in an earlier GSM because a choice paused it.
+
 ## Damage and death
 
 Damage rows come before the identity change and zone transfer of permanents
@@ -140,6 +146,10 @@ ZoneTransfer          Draw: Library -> Hand
   A resolved spell's `ZoneTransfer` off the stack `MUST` precede the
   `ObjectIdChanged` and `ZoneTransfer` of a permanent destroyed by its effect
   through state-based actions.
+- <a id="AnnotationOrdering.attach-before-effect"></a>**AnnotationOrdering.attach-before-effect.**
+  When a permanent's own ability attaches it, the `AttachmentCreated` row
+  naming that permanent as `affectorId` `MUST` precede the
+  `LayeredEffectCreated` rows with the same `affectorId` in the same GSM.
 - <a id="AnnotationOrdering.cast-block"></a>**AnnotationOrdering.cast-block.**
   On a targeted cast, `ObjectIdChanged`, the `CastSpell` `ZoneTransfer` and
   `PlayerSelectingTargets` `MUST` appear in that order.

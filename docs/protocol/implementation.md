@@ -348,8 +348,11 @@ grouped by family, then by entity.
   - Contract: when one resolution changes an object in several steps, the
     rows follow the order of those steps.
   - Leyline: reorders every same-object row into the precedence table's
-    order, even for changes made one after another.
-  - Owner: `SameCardIncrementalRule`
+    order, even for changes made one after another. When the object's own
+    ability attaches it, `AttachmentCreated` stays ahead of that object's
+    `LayeredEffectCreated` rows
+    ([AnnotationOrdering.attach-before-effect](stream/annotation-ordering.md#AnnotationOrdering.attach-before-effect)).
+  - Owner: `SameCardIncrementalRule`, `ResolutionLifecycleRule`
 
 #### IdentityAndZones
 
