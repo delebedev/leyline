@@ -4,6 +4,7 @@ import forge.ai.ComputerUtilMana
 import forge.ai.PlayerControllerAi
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
+import forge.game.ability.AbilityUtils
 import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCollectionView
@@ -430,8 +431,8 @@ class CostPaymentCoordinator(
     }
 
     /**
-     * Optional single-part mana cost. Yes/No via [OptionalActionGate]; on
-     * accept, drain mana through the shared auto-pay path. Decline on timeout.
+     * Optional single-part mana cost, asked as a payment [player] may decline; on
+     * payment, drain mana through the shared auto-pay path. Decline on timeout.
      *
      * Payer is `[player]` (the controller whose [PlayerController] Forge
      * dispatches `payCostToPreventEffect` on), NOT `sa.activatingPlayer`.
@@ -449,22 +450,12 @@ class CostPaymentCoordinator(
             player.lobbyPlayer?.name,
             context,
         )
-        val accepted =
-            optionalActionGate.await(
-                hostCard = hostCard,
-                defaultOnTimeout = false,
-                logContext = "payCostToPreventEffect:$context",
-                prompt =
-                    (cost.costParts.firstOrNull { it is CostPartMana } as? CostPartMana)
-                        ?.let { OptionalActionPrompts.forCost(it, sa, player) },
-            )
-        if (!accepted) return false
-
         val manaPart = cost.costParts.firstOrNull { it is CostPartMana } as? CostPartMana
         if (manaPart == null) {
-            log.warn("Optional mana cost accepted but no CostPartMana in cost {} — declining", cost)
+            log.warn("Optional mana cost has no CostPartMana in cost {} — declining", cost)
             return false
         }
+        if (!requestOptionalManaPayment(manaPart, sa)) return false
         val toPay = ManaCostBeingPaid(manaPart.mana)
         // Effect payments gather static conversions themselves, as PlaySpellAbility.payManaCost does.
         val matrix = ManaConversionMatrix().apply { restoreColorReplacements() }
@@ -474,6 +465,45 @@ class CostPaymentCoordinator(
             log.warn("Optional mana cost: auto-tap could not pay {} for {}", cost, hostCard?.name)
         }
         return paid
+    }
+
+    /**
+     * Asks [player] for an optional mana payment while [sa] resolves: a mana-payment request they may decline,
+     * with no yes-or-no question first. True when they pay; mana they made in the window floats for the payment.
+     * A request nobody answers declines, as the yes-or-no question it replaces did.
+     */
+    fun requestOptionalManaPayment(
+        part: CostPartMana,
+        sa: SpellAbility,
+    ): Boolean {
+        val shards = ManaColorMapping.paymentShardCounts(amountToPay(part, sa))
+        val request =
+            PromptRequest(
+                promptType = "optional_mana_payment",
+                message = "Pay ${part.mana}",
+                options = listOf("Pay", "Don't pay"),
+                min = 0,
+                max = 0,
+                defaultIndex = 1,
+                route = PromptRouteResolver.resolve(PromptSemantic.OptionalManaPayment),
+                sourceEntityId = sa.hostCard?.id,
+                sourceCardName = sa.hostCard?.name,
+                waterbendManaCost = shards,
+                waterbendCostString = ManaCostText.clientText(shards),
+            )
+        return !bridge.requestManaSourcePayment(request, emptyList(), sa, player).declined
+    }
+
+    /** [part]'s mana with X at the value Forge pays it at, as `PlaySpellAbility.payManaCost` sets it. */
+    private fun amountToPay(
+        part: CostPartMana,
+        sa: SpellAbility,
+    ): ManaCost {
+        if (part.amountOfX == 0) return part.mana
+        val xInCard = sa.getParamOrDefault("XAlternative", sa.getSVar("X"))
+        val x =
+            if (xInCard != "Count\$xPaid") AbilityUtils.calculateAmount(sa.hostCard, xInCard, sa) else sa.xManaCostPaid ?: return part.mana
+        return ManaCostBeingPaid(part.mana).apply { setXManaCostPaid(x, sa.xColor) }.toManaCost()
     }
 
     companion object {

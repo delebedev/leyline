@@ -10,6 +10,7 @@ import forge.game.cost.CostTap
 import forge.game.cost.CostUntap
 import forge.game.mana.Mana
 import forge.game.mana.ManaCostBeingPaid
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
@@ -50,6 +51,7 @@ internal class ManaSourcePaymentWindowCapture(
         request: PromptRequest,
         candidateHandles: List<Card>,
         payingAbility: SpellAbility?,
+        payer: Player? = payingAbility?.activatingPlayer,
     ): Initial {
         val route = request.route as? ResolvedPromptRoute.PayCosts ?: error("Mana-source payment requires a PayCosts route")
         val kind = route.descriptor.manaSourcePayment ?: error("PayCosts route is not an iterative mana-source payment")
@@ -86,6 +88,7 @@ internal class ManaSourcePaymentWindowCapture(
                 defaultOptionIndex = request.defaultIndex,
                 maxSelection = request.max,
                 payingAbility = payingAbility,
+                payer = payer,
             )
         return Initial(built.value, handlesByOption, built.manaAbilities)
     }
@@ -99,6 +102,7 @@ internal class ManaSourcePaymentWindowCapture(
         handlesByOption: Map<Int, Card>,
         selectedOptions: List<Int>,
         payingAbility: SpellAbility?,
+        payer: Player? = payingAbility?.activatingPlayer,
     ): Built {
         val byOption = prior.candidates.associateBy { it.originalOptionIndex }
         val additions =
@@ -120,6 +124,7 @@ internal class ManaSourcePaymentWindowCapture(
             defaultOptionIndex = prior.defaultOptionIndex,
             maxSelection = prior.maxSelection,
             payingAbility = payingAbility,
+            payer = payer,
         )
     }
 
@@ -136,10 +141,13 @@ internal class ManaSourcePaymentWindowCapture(
         defaultOptionIndex: Int,
         maxSelection: Int,
         payingAbility: SpellAbility?,
+        payer: Player?,
     ): Built {
-        val manaPayment = payingAbility?.takeIf { kind != ManaSourcePaymentKind.Waterbend }
+        // The ability the mana pays for and the player who pays it: for a ward tax, not the ability's controller.
+        val manaPayment =
+            payingAbility?.takeIf { kind != ManaSourcePaymentKind.Waterbend }?.let { ability -> payer?.let { ability to it } }
         val costBeforePool = ManaColorMapping.manaCostOf(shardCounts(manaCost))
-        val cost = manaPayment?.let { afterFloatingMana(costBeforePool, it) } ?: costBeforePool
+        val cost = manaPayment?.let { (ability, player) -> afterFloatingMana(costBeforePool, ability, player) } ?: costBeforePool
         val displayedCost = if (cost === costBeforePool) manaCost else wireCost(cost)
         // Forge picks what each creature pays, as it does for the payment itself.
         val convokeShards =
@@ -181,8 +189,9 @@ internal class ManaSourcePaymentWindowCapture(
             }
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
-        val offered = manaPayment?.let { manaAbilities(it, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
-        val plan = manaPayment?.takeIf { !cost.isNoCost }?.let { autoTapSolution(it, costBeforePool) }
+        val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
+        val plan =
+            manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
         // Forge plans with chosen cards still untapped; a plan that taps one does not survive Done.
         val identities =
             owner.bridge
@@ -220,8 +229,9 @@ internal class ManaSourcePaymentWindowCapture(
     private fun afterFloatingMana(
         cost: ManaCost,
         ability: SpellAbility,
+        payer: Player,
     ): ManaCost {
-        val pool = ability.activatingPlayer?.manaPool ?: return cost
+        val pool = payer.manaPool
         if (pool.isEmpty || cost.isNoCost) return cost
         val toPay = ManaCostBeingPaid(cost)
         val spent = mutableListOf<Mana>()
@@ -240,10 +250,9 @@ internal class ManaSourcePaymentWindowCapture(
      * payment cannot answer, or spends a card the payment may count.
      */
     private fun manaAbilities(
-        ability: SpellAbility,
+        player: Player,
         excluded: Set<ForgeCardId>,
     ): Map<ManaSourcePaymentManaAbilityValue, SpellAbility> {
-        val player = ability.activatingPlayer ?: return emptyMap()
         val bridge = owner.bridge
         val identities = bridge.projectionStateSnapshot().identities.keyToInstanceId
         return player
@@ -276,9 +285,9 @@ internal class ManaSourcePaymentWindowCapture(
      */
     private fun autoTapSolution(
         ability: SpellAbility,
+        player: Player,
         cost: ManaCost,
     ): AutoTapSolution? {
-        val player = ability.activatingPlayer ?: return null
         val bridge = owner.bridge
         val context =
             ActionBuildContext(

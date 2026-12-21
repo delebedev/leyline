@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 
 class CumulativeUpkeepTest :
     SessionTest({
@@ -32,18 +33,24 @@ class CumulativeUpkeepTest :
             ailibrary=Plains;Plains;Plains;Plains
             """.trimIndent()
 
+        // The upkeep cost is asked as a payment the player may decline, with no yes-or-no question first.
         fun leyline.tooling.headless.MatchFlowHarness.reachUpkeepPayment() {
-            val priorPrompts = allMessages.count { it.hasOptionalActionMessage() }
+            val priorPrompts = allMessages.count { it.hasPayCostsReq() }
             holdNextOptionalAction()
             passUntil(maxPasses = 40) {
-                allMessages.count { it.hasOptionalActionMessage() } > priorPrompts
+                hasOptionalPayment() && allMessages.count { it.hasPayCostsReq() } > priorPrompts
             }.shouldBeTrue()
-            allMessages.last { it.hasOptionalActionMessage() }.prompt.promptId shouldBe PromptIds.OPTIONAL_PAY_MANA
+            val request = allMessages.last { it.hasPayCostsReq() }
+            assertSoftly {
+                request.prompt.promptId shouldBe PromptIds.PAY_COSTS
+                request.allowCancel shouldBe AllowCancel.Continue
+                allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
+            }
         }
 
         session("decline sacrifices Mystic Remora without spending mana", puzzle = puzzle()) {
             reachUpkeepPayment()
-            respondToOptionalAction(accept = false)
+            respondToOptionalPayment(pay = false)
 
             val battlefield = human.getZone(ZoneType.Battlefield).cards
             val graveyard = human.getZone(ZoneType.Graveyard).cards.map { it.name }
@@ -57,7 +64,7 @@ class CumulativeUpkeepTest :
 
         session("accept pays each increasing upkeep cost once", puzzle = puzzle()) {
             reachUpkeepPayment()
-            respondToOptionalAction(accept = true)
+            respondToOptionalPayment(pay = true)
 
             val remora = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Mystic Remora" }
             assertSoftly {
@@ -66,7 +73,7 @@ class CumulativeUpkeepTest :
             }
 
             reachUpkeepPayment()
-            respondToOptionalAction(accept = true)
+            respondToOptionalPayment(pay = true)
             passUntil(maxPasses = 4) {
                 remora.getCounters(CounterEnumType.AGE) == 2
             }.shouldBeTrue()
@@ -84,7 +91,7 @@ class CumulativeUpkeepTest :
                     .replace("humanbattlefield=Mystic Remora", "humanbattlefield=Breath of Dreams;Chromatic Orrery;Mountain"),
         ) {
             reachUpkeepPayment()
-            respondToOptionalAction(accept = true)
+            respondToOptionalPayment(pay = true)
 
             val breath = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Breath of Dreams" }
             breath.getCounters(CounterEnumType.AGE) shouldBe 1
@@ -92,7 +99,7 @@ class CumulativeUpkeepTest :
 
         session("accept cannot preserve Mystic Remora when the cost is unpayable", puzzle = puzzle(islands = 0)) {
             reachUpkeepPayment()
-            respondToOptionalAction(accept = true)
+            respondToOptionalPayment(pay = true)
 
             val battlefield = human.getZone(ZoneType.Battlefield).cards.map { it.name }
             val graveyard = human.getZone(ZoneType.Graveyard).cards.map { it.name }

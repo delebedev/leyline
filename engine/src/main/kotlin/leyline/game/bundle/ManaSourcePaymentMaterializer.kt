@@ -59,7 +59,9 @@ internal class ManaSourcePaymentMaterializer(
                 makeGRE(GREMessageType.PayCostsReq_695e, gameStateId, counter.nextMsgId()) {
                     it.payCostsReq = request
                     it.prompt = paymentPrompt(window)
-                    it.allowCancel = AllowCancel.Abort
+                    // Declining an optional payment goes on with the resolution; cancelling any other abandons the spell.
+                    it.allowCancel =
+                        if (window.kind == ManaSourcePaymentKind.OptionalPayment) AllowCancel.Continue else AllowCancel.Abort
                     it.allowUndo = true
                 },
             )
@@ -260,6 +262,7 @@ internal class ManaSourcePaymentMaterializer(
             ManaSourcePaymentKind.Convoke -> KeywordAbilityIds.CONVOKE_PAYMENT
             ManaSourcePaymentKind.Improvise -> KeywordAbilityIds.IMPROVISE
             ManaSourcePaymentKind.Waterbend -> WATERBEND_PAYMENT_ABILITY_GRP_ID
+            ManaSourcePaymentKind.OptionalPayment -> 0
         }
 
     private fun ProjectionState.requireInstanceId(cardId: leyline.bridge.types.ForgeCardId): Int =
