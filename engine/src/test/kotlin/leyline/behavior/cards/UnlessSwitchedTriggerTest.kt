@@ -9,6 +9,7 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.tooling.headless.HeadlessResponseMode
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
  * "You may pay X. If you do, Y": an optional trigger whose effect happens only if its decider pays
@@ -94,6 +95,31 @@ class UnlessSwitchedTriggerTest :
                 human.getCardsIn(ZoneType.Hand).size shouldBe 1
                 human.hand.card("Island").name shouldBe "Island"
                 human.getCardsIn(ZoneType.Library).size shouldBe 3
+            }
+        }
+
+        session(
+            "Curse of Chaos with an empty hand sends nothing, draws nothing, and combat continues",
+            turns = 2,
+            responseMode = HeadlessResponseMode.PolicyVisible,
+            puzzle = board("Grizzly Bears", ai = "Curse of Chaos|EnchantingPlayer:AI"),
+        ) {
+            passUntil { phase() == "COMBAT_DECLARE_ATTACKERS" }.shouldBeTrue()
+            val sentBefore = allMessages.size
+            declareAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            passUntil(maxPasses = 20) { phase() == "COMBAT_END" || phase() == "MAIN2" }.shouldBeTrue()
+            val requests =
+                allMessages.drop(sentBefore).filter {
+                    it.hasOptionalActionMessage() || it.hasSelectNReq() || it.hasPayCostsReq() || it.hasSelectTargetsReq()
+                }
+            assertSoftly {
+                // The trigger still goes on the stack and resolves; only its payment is skipped.
+                allMessages.drop(sentBefore).any { message ->
+                    message.gameStateMessage.annotationsList.any { AnnotationType.AbilityInstanceCreated in it.typeList }
+                } shouldBe true
+                requests shouldBe emptyList()
+                human.getCardsIn(ZoneType.Library).size shouldBe 3
+                ai.life shouldBe 18
             }
         }
 
