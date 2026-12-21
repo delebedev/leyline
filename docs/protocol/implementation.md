@@ -1512,7 +1512,7 @@ prompt timeout or a non-interactive probe are not listed.
 |---|---|---|---|---|---|
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
 | Companion: which eligible companion, and whether to reveal it | the companion the deck names, revealed (none when that card is not eligible); for a deck that names none, the first eligible card, revealed, on either seat | 10 | none: the deck names its companion before the game, which reveals it ([Companion](mechanics/Companion.md)) | `chooseDesignatedCompanion` (`PlayerController`, `RevealTrackingAiController`) | accepted for a named companion; for a deck that names none, open: Web decks cannot name one yet, #1045 |
-| Commander colour chosen before the game | the deck's most prominent offered colour | 3 | none before the opening hand | `PlayerController.chooseColor` | Arena: client limit, the client carries none of these cards; Web: pre-game, #1045 |
+| Commander colour chosen before the game | the deck's most prominent offered colour | 3 (Faceless One, Prismatic Piper, Clara Oswald) | none: Forge asks only while it builds the command zone at match setup, before anything reaches the player | `PlayerController.chooseColor` | accepted rule on both heads: the Arena client carries none of these cards, and three cards do not justify changing when Forge asks (#1045) |
 
 Announcements of a decision's result reach the player through no prompt
 either: Forge announces the result of another player's choice or a random
