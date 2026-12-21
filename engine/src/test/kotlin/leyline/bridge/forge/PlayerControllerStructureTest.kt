@@ -34,6 +34,7 @@ class PlayerControllerStructureTest :
                 "chooseCardsForCollectEvidence",
                 "chooseCardsForCost",
                 "chooseCardsForEffect",
+                "chooseCardsForEffectMultiple",
                 "chooseCardsForExileCost",
                 "chooseCardsForRevealCost",
                 "chooseCardsForTapCost",
@@ -139,7 +140,6 @@ class PlayerControllerStructureTest :
             mapOf(
                 "chooseCardName(SpellAbility, List, String)" to "prompt: ClientGuiGame.one of the card faces",
                 "chooseCardToKeepStickers(CardCollectionView)" to "prompt: chooseSingleEntityForEffect",
-                "chooseCardsForEffectMultiple(Map, SpellAbility, String, boolean)" to "prompt: chooseCardsForEffect per group",
                 "chooseCardsForSplice(SpellAbility, List)" to "prompt: ClientGuiGame.many",
                 "chooseContraptionsToCrank(List)" to "prompt: ClientGuiGame.many",
                 "chooseCounterType(List, SpellAbility, String, Map)" to "prompt: ClientGuiGame.one",

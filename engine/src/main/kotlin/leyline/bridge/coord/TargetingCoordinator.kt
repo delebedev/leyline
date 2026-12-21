@@ -398,6 +398,38 @@ class TargetingCoordinator(
         )
     }
 
+    /**
+     * Asks once per category, as Forge does, over the revealed cards: each request shows every
+     * revealed card and offers only that category's.
+     */
+    fun chooseCardsForEffectMultiple(
+        validMap: Map<String, CardCollection>,
+        sa: SpellAbility?,
+        title: String?,
+        isOptional: Boolean,
+    ): CardCollection {
+        val offered = validMap.values.flatten()
+        val revealed = bridge.journal.latestRevealedCards()
+        val shown =
+            offered.firstOrNull()?.game?.let { game ->
+                revealed.mapNotNull { game.findById(it.value) }.takeIf { cards ->
+                    cards.size == revealed.size && cards.containsAll(offered)
+                }
+            }
+        val result = CardCollection()
+        try {
+            for ((category, cards) in validMap) {
+                result.addAll(chooseCardsForEffect(cards, sa, "$title ($category)", 0, 1, isOptional, shown))
+            }
+        } catch (ex: Throwable) {
+            bridge.journal.clearRevealedCards()
+            throw ex
+        }
+        // Forge asks again after an empty answer to a mandatory choice; keep the shown set for that ask.
+        if (isOptional || result.isNotEmpty()) bridge.journal.clearRevealedCards()
+        return result
+    }
+
     fun chooseCardsForEffect(
         sourceList: CardCollectionView,
         sa: SpellAbility?,
@@ -405,6 +437,7 @@ class TargetingCoordinator(
         min: Int,
         max: Int,
         isOptional: Boolean,
+        shown: List<Card>? = null,
     ): CardCollectionView {
         if (sa != null && isPileSeparation(sa, sourceList, min, max)) return separatePiles(sourceList, title, pileSplit(sa))
         val reveal = bridge.journal.activeRevealEntry()
@@ -438,7 +471,7 @@ class TargetingCoordinator(
             title ?: "Choose cards",
             semantic = semantic,
             candidateRefs = plan.candidateRefsPolicy.candidateRefs(candidateRefs),
-            unfilteredRefs = plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
+            unfilteredRefs = shown?.let(::buildCandidateRefs) ?: plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
             sourceEntityId = plan.sourceIdPolicy.sourceEntityId(sa),
             forcePrompt = plan.forcePrompt,
             searchSource = searchSource(semantic, sa),
@@ -607,7 +640,8 @@ class TargetingCoordinator(
     // -- Reveal ------------------------------------------------------------
 
     /**
-     * Record revealed card IDs for the annotation pipeline. Whole-hand reveals
+     * Record revealed card IDs for the annotation pipeline and for a choice per
+     * card category among them ([chooseCardsForEffectMultiple]). Whole-hand reveals
      * also arm reveal-choose state so follow-up prompts can emit the full
      * `unfilteredIds` list. The caller is responsible for the super.reveal
      * delegation (GUI display).
@@ -620,6 +654,7 @@ class TargetingCoordinator(
     ) {
         if (cards.isEmpty()) return
         val cardIds = cards.map { ForgeCardId(it.id) }
+        bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = owner.ownerSeat()
         bridge.recordReveal(
             cardIds,
@@ -644,6 +679,7 @@ class TargetingCoordinator(
         if (cards.isEmpty()) return
         val ownerPlayer = players.firstOrNull { owner.id == it.id } ?: return
         val cardIds = cards.map { ForgeCardId(it.id) }
+        bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = ownerPlayer.ownerSeat()
         bridge.recordReveal(
             cardIds,

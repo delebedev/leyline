@@ -507,6 +507,13 @@ class PlayerController(
         params: MutableMap<String, Any>?,
     ): CardCollectionView = targetingCoordinator.chooseCardsForEffect(sourceList, sa, title, min, max, isOptional)
 
+    override fun chooseCardsForEffectMultiple(
+        validMap: Map<String, CardCollection>,
+        sa: SpellAbility?,
+        title: String?,
+        isOptional: Boolean,
+    ): CardCollection = targetingCoordinator.chooseCardsForEffectMultiple(validMap, sa, title, isOptional)
+
     // -- Choose single entity ----------------------------------------------
     // PCHuman uses useSelectCardsInput → InputSelectEntitiesFromList
 

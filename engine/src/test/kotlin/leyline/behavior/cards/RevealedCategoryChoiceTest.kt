@@ -4,10 +4,12 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
 import leyline.testkit.beOnBattlefieldOf
+import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 
 /**
  * "Reveal the top N cards; choose a creature card and/or a land card from among them" asks
@@ -33,9 +35,13 @@ class RevealedCategoryChoiceTest :
             var req = castSpellUntilSelectNReq("Relentless Pursuit")
             repeat(2) {
                 categories += req.idsList.map { checkNotNull(cardByIid(it)).name }
+                // protocol: SelectNReq.filtered-reveal - every revealed card is shown, only the category is selectable.
                 assertSoftly {
                     req.minSel shouldBe 0
                     req.maxSel shouldBe 1
+                    req.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Mountain", "Lightning Bolt", "Shock")
+                    allMessages.last { it.hasSelectNReq() }.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
                 }
                 respondToSelectN(req.idsList)
                 req = lastSelectNReq()
@@ -72,7 +78,13 @@ class RevealedCategoryChoiceTest :
                 passUntil(maxPasses = 10) { messagesSince(start).count { it.hasSelectNReq() } > index } shouldBe true
                 val req = messagesSince(start).last { it.hasSelectNReq() }.selectNReq
                 categories += req.idsList.map { checkNotNull(cardByIid(it)).name }
-                req.minSel shouldBe 0
+                // protocol: SelectNReq.filtered-reveal
+                assertSoftly {
+                    req.minSel shouldBe 0
+                    req.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Forest", "Lightning Bolt", "Shock", "Island", "Mountain")
+                    messagesSince(start).last { it.hasSelectNReq() }.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
+                }
                 respondToSelectN(req.idsList.take(1))
             }
             passUntil(maxPasses = 10) { game().stack.isEmpty } shouldBe true
@@ -103,6 +115,12 @@ class RevealedCategoryChoiceTest :
             var req = castSpellUntilSelectNReq("Green Sun's Twilight")
             repeat(2) {
                 chosen += req.idsList.map { checkNotNull(cardByIid(it)).name }
+                // protocol: SelectNReq.filtered-reveal
+                assertSoftly {
+                    req.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Mountain")
+                    allMessages.last { it.hasSelectNReq() }.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
+                }
                 respondToSelectN(req.idsList)
                 req = lastSelectNReq()
             }
@@ -113,6 +131,42 @@ class RevealedCategoryChoiceTest :
                 "Grizzly Bears" should beInHandOf(human)
                 "Mountain" should beInHandOf(human)
                 "Green Sun's Twilight" should beInGraveyardOf(human)
+            }
+        }
+
+        session(
+            "Green Sun's Twilight asks again after both picks are skipped, still showing every revealed card",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Green Sun's Twilight
+                humanbattlefield=Forest;Forest
+                humanlibrary=Grizzly Bears;Mountain;Lightning Bolt;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            nextNumericInput(1)
+            val requests = mutableListOf<SelectNReq>()
+            var req = castSpellUntilSelectNReq("Green Sun's Twilight")
+            repeat(4) { index ->
+                requests += req
+                respondToSelectN(if (index < 2) emptyList() else req.idsList)
+                req = lastSelectNReq()
+            }
+            passUntilResolved()
+
+            // protocol: SelectNReq.filtered-reveal
+            assertSoftly {
+                requests.forEach { request ->
+                    request.idsList.size shouldBe 1
+                    request.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Mountain")
+                }
+                "Grizzly Bears" should beInHandOf(human)
+                "Mountain" should beInHandOf(human)
             }
         }
     })

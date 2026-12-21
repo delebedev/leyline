@@ -87,12 +87,14 @@ object ChooseCardsForEffectPlanner {
 
     /**
      * ChooseCard, or a zone change without searching, over library cards picks among cards its effect
-     * shows the chooser. DigMultiple asks once per category over the library cards it revealed.
+     * shows the chooser. DigMultiple asks once per category over the library cards it revealed, so it
+     * is such a pick too: a look-and-pick sentence would misstate it.
      */
     private fun lookAndPickShape(sa: SpellAbility?): ResolutionAbilityShape =
         when {
-            sa?.api == ApiType.DigMultiple -> ResolutionAbilityShape.Dig
-            sa?.api == ApiType.ChooseCard || SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice
+            sa?.api == ApiType.DigMultiple ||
+                sa?.api == ApiType.ChooseCard ||
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice
             else -> ResolutionAbilityShape.Other
         }
 }

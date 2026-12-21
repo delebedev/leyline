@@ -1434,6 +1434,15 @@ that is not free. An unanswered request declines every optional cost.
     (Adaptive Armorer, Brood Astronomer) or the resolving spell's card. Two
     candidates with one definition fall back to the unclassified choice.
   - Owner: `TargetingCoordinator.chooseOutsideGameCards`, `StaticChoiceWindowMaterializer`
+- **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a choice per card category among revealed cards
+  - Contract: unknown which outer prompt the choice carries and whether each
+    category is its own request.
+  - Leyline: asks one optional single pick per category (Relentless Pursuit,
+    Green Sun's Twilight, Ojer Kaslem), each under the choose-a-card outer
+    prompt, with every revealed card in `unfilteredIds` and that category's
+    cards in `ids`
+    ([SelectNReq.filtered-reveal](prompts/SelectNReq.md#SelectNReq.filtered-reveal)).
+  - Owner: `TargetingCoordinator.chooseCardsForEffectMultiple`, `CardSelectWindowMaterializer`
 - **`compat`** — [SelectNReq.discard-unless-type-refused](prompts/SelectNReq.md#SelectNReq.discard-unless-type-refused) *(provisional statement)*
   - Contract: a refused selection is asked again.
   - Leyline: after five refused selections in a row, discards one card of the
