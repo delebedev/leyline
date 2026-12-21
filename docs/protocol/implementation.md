@@ -920,7 +920,8 @@ non-mana actions.
     (`13194`) and Mad Wizard's Lair (`8369`), keyed by the granting ability.
     When the granting effect is the resolving spell itself, the `Cast`'s
     `sourceId` is that spell (unconfirmed). A cast permission that still costs
-    mana, such as madness, or that casts a copy made for it, such as Isochron
+    mana or another cost in its place, such as madness or The Infamous
+    Cruelclaw's discard, or that casts a copy made for it, such as Isochron
     Scepter, is an `OptionalActionMessage` sourced from the card. A card the player picked in an optional card choice (`SelectNReq`
     with `minSel` 0, such as Svella, Ice Shaper or Etali, Primal Conqueror)
     is cast with no further request. A play effect that casts a copy of the

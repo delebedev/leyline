@@ -824,7 +824,7 @@ class PlayerController(
                 // effect, not the cast spell: Invoke Calamity's own spell carries WithoutManaCost too.
                 // The granting ability is named when it has an identity; a resolving spell's may have none.
                 // A copy made to be cast (Isochron Scepter) is not yet an object the player can be offered.
-                generateSequence(rootAbility) { it.subAbility }.any { it.api == ApiType.Play && it.hasParam("WithoutManaCost") } &&
+                abilityTree(rootAbility).any { it.api == ApiType.Play && it.hasParam("WithoutManaCost") } &&
                     card?.copiedPermanent == null ->
                     bridge.resolveAbilityIdentity(rootAbility)?.abilityGrpId ?: 0
                 else -> return null
@@ -838,6 +838,23 @@ class PlayerController(
                     ForgeCardId(stackAbility.hostCard.id),
                 )
             }
+    }
+
+    /** The ability and every ability it can resolve: sub-abilities, choices and repeated abilities. */
+    private fun abilityTree(root: SpellAbility): Sequence<SpellAbility> {
+        val seen = mutableSetOf<SpellAbility>()
+
+        fun walk(sa: SpellAbility): Sequence<SpellAbility> =
+            sequence {
+                if (!seen.add(sa)) return@sequence
+                yield(sa)
+                sa.subAbility?.let { yieldAll(walk(it)) }
+                sa.additionalAbilities.values.forEach { yieldAll(walk(it)) }
+                sa.additionalAbilityLists.values
+                    .flatten()
+                    .forEach { yieldAll(walk(it)) }
+            }
+        return walk(root)
     }
 
     private fun isParadigmDelayedTrigger(wrapper: WrappedAbility): Boolean =
