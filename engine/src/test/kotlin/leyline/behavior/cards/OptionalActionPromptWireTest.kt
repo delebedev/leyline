@@ -100,7 +100,7 @@ class OptionalActionPromptWireTest :
         }
 
         session(
-            "Gix's optional draw, which no prompt states, is sent without a prompt",
+            "Cultivator of Blades's optional pump, which no prompt states, is sent without a prompt",
             turns = 2,
             puzzle =
                 """
@@ -109,13 +109,13 @@ class OptionalActionPromptWireTest :
                 HumanLife=20
                 AILife=20
                 removesummoningsickness=true
-                humanbattlefield=Gix, Yawgmoth Praetor;Grizzly Bears
+                humanbattlefield=Cultivator of Blades;Grizzly Bears
                 humanlibrary=Island;Island;Island
                 ailibrary=Island;Island;Island
                 """.trimIndent(),
         ) {
             passUntil { phase() == "COMBAT_DECLARE_ATTACKERS" }.shouldBeTrue()
-            declareAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            declareAttackers(listOf(human.battlefield.iid("Cultivator of Blades")))
             passUntil(maxPasses = 20) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
             // protocol: OptionalActionMessage.no-prompt
             allMessages.first { it.hasOptionalActionMessage() }.hasPrompt() shouldBe false
