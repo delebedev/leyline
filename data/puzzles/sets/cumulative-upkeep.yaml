@@ -7,7 +7,7 @@ scenarios:
     expect: Mystic Remora is sacrificed and the Islands remain available
     steps:
       - pass_until:
-          prompt: OptionalActionMessage
+          prompt: PayCostsReq
           max_passes: 40
       - optional_action: { accept: false }
       - expect:
@@ -20,13 +20,13 @@ scenarios:
     expect: both increasing payments complete and Mystic Remora remains on the battlefield
     steps:
       - pass_until:
-          prompt: OptionalActionMessage
+          prompt: PayCostsReq
           max_passes: 40
       - optional_action: { accept: true }
       - expect:
           zone_contains: { side: ours, zone: battlefield, card: Mystic Remora }
       - pass_until:
-          prompt: OptionalActionMessage
+          prompt: PayCostsReq
           max_passes: 40
       - optional_action: { accept: true }
       - expect:
@@ -37,7 +37,7 @@ scenarios:
     expect: the failed payment sacrifices Mystic Remora and play continues
     steps:
       - pass_until:
-          prompt: OptionalActionMessage
+          prompt: PayCostsReq
           max_passes: 40
       - optional_action: { accept: true }
       - expect:
