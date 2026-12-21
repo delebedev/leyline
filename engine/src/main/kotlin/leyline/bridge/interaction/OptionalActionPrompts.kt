@@ -12,6 +12,8 @@ import forge.game.cost.CostPayEnergy
 import forge.game.cost.CostPayLife
 import forge.game.cost.CostSacrifice
 import forge.game.player.Player
+import forge.game.replacement.ReplacementEffect
+import forge.game.replacement.ReplacementType
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.game.mapping.PromptIds
@@ -39,8 +41,23 @@ object OptionalActionPrompts {
             ApiType.Dig -> prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD).takeIf { isExileTopCard(sa) }
             ApiType.DigUntil -> prompt(PromptIds.OPTIONAL_REVEAL_FROM_TOP).takeIf { asksYou(sa) && !sa.hasParam("NoReveal") }
             ApiType.Tap, ApiType.Untap, ApiType.TapOrUntap -> tapOrUntap(sa)
+            ApiType.Repeat -> prompt(PromptIds.OPTIONAL_REPEAT_PROCESS).takeIf { sa.hasParam("RepeatOptional") }
             else -> null
         }
+
+    /**
+     * The question of an optional replacement. Only "if you would learn, you may instead return this
+     * card from your graveyard to the battlefield" has one; its text names the one card with that shape.
+     */
+    fun forReplacement(re: ReplacementEffect): OptionalActionPrompt? {
+        val instead = re.overridingAbility ?: return null
+        val returnsItself =
+            instead.api == ApiType.ChangeZone &&
+                instead.getParam("Defined") == "Self" &&
+                instead.getParam("Origin") == "Graveyard" &&
+                instead.getParam("Destination") == "Battlefield"
+        return prompt(PromptIds.OPTIONAL_RETURN_INSTEAD_OF_LEARNING).takeIf { re.mode == ReplacementType.Learn && returnsItself }
+    }
 
     /** "Reveal that card?": the optional reveal of the one card [sa] looks at. */
     fun forReveal(sa: SpellAbility): OptionalActionPrompt? {

@@ -3,17 +3,21 @@ package leyline.behavior.cards
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
+import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 /**
  * An optional action sends the prompt that states its own question, naming the card it moves or
- * transforms: exile it, put it into your graveyard, return it to its owner's hand, transform it. One
- * with no prompt of its own is sent without one, so the client shows the ability's text; "Pay {X}?"
- * stays on an optional mana payment.
+ * transforms: exile it, put it into your graveyard, return it to its owner's hand, transform it. The
+ * named card is also the request's recipient. One with no prompt of its own is sent without one, so
+ * the client shows the ability's text; "Pay {X}?" stays on an optional mana payment.
  */
 class OptionalActionPromptWireTest :
     SessionTest({
@@ -35,30 +39,29 @@ class OptionalActionPromptWireTest :
             ailibrary=Island;Island;Island
             """.trimIndent()
 
-        fun MatchFlowHarness.firstOptionalPrompt(): Prompt {
+        fun MatchFlowHarness.firstOptional(): GREToClientMessage {
             passUntil(maxPasses = 20) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
-            return allMessages.first { it.hasOptionalActionMessage() }.prompt
+            return allMessages.first { it.hasOptionalActionMessage() }
         }
 
-        fun MatchFlowHarness.attackWith(name: String): Prompt {
+        fun MatchFlowHarness.firstOptionalPrompt(): Prompt = firstOptional().prompt
+
+        fun MatchFlowHarness.attackWith(name: String): GREToClientMessage {
             passUntil { phase() == "COMBAT_DECLARE_ATTACKERS" }.shouldBeTrue()
             holdNextOptionalAction()
             declareAttackers(listOf(human.battlefield.iid(name)))
-            return firstOptionalPrompt()
+            return firstOptional()
         }
 
-        /** The prompt ID and the card it names, its second parameter. */
-        fun Prompt.idAndCard() = promptId to parametersList.getOrNull(1)?.numberValue
+        /** The prompt ID, the card or count it names as its second parameter, and the request's recipients. */
+        fun GREToClientMessage.named() =
+            Triple(prompt.promptId, prompt.parametersList.getOrNull(1)?.numberValue, optionalActionMessage.recipientIdsList)
 
-        session(
-            "Koh's optional exile of a creature that died asks Exile it?, naming that card",
-            puzzle = board("Koh, the Face Stealer;Mountain", hand = "Shock", ai = "Grizzly Bears"),
-        ) {
-            holdNextOptionalAction()
-            castSpellByName("Shock").shouldBeTrue()
-            selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
-            firstOptionalPrompt().idAndCard() shouldBe (PromptIds.OPTIONAL_EXILE_IT to ai.graveyard.iid("Grizzly Bears"))
-        }
+        // protocol: OptionalActionMessage.recipient
+        fun naming(
+            promptId: Int,
+            card: Int,
+        ) = Triple(promptId, card, listOf(card))
 
         session(
             "Traveling Botanist's optional move of the card it looked at asks Put it into your graveyard?",
@@ -66,7 +69,20 @@ class OptionalActionPromptWireTest :
             puzzle = board("Traveling Botanist", library = "Grizzly Bears;Island;Island"),
         ) {
             val top = human.library.iid("Grizzly Bears")
-            attackWith("Traveling Botanist").idAndCard() shouldBe (PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD to top)
+            attackWith("Traveling Botanist").named() shouldBe naming(PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD, top)
+            // The card it names is shown to its owner, still in the library, before the question.
+            val looked =
+                allMessages
+                    .takeWhile { !it.hasOptionalActionMessage() }
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .last { it.instanceId == top }
+            assertSoftly {
+                looked.visibility shouldBe Visibility.Private
+                looked.viewersList shouldBe listOf(1)
+                looked.zoneId shouldBe ZoneIds.P1_LIBRARY
+                looked.grpId shouldNotBe 0
+            }
         }
 
         session(
@@ -76,8 +92,7 @@ class OptionalActionPromptWireTest :
             holdNextOptionalAction()
             castSpellByName("Shock").shouldBeTrue()
             selectTargets(listOf(2))
-            firstOptionalPrompt().idAndCard() shouldBe
-                (PromptIds.OPTIONAL_RETURN_ITSELF_TO_HAND to human.battlefield.iid("Dovin's Acuity"))
+            firstOptional().named() shouldBe naming(PromptIds.OPTIONAL_RETURN_ITSELF_TO_HAND, human.battlefield.iid("Dovin's Acuity"))
         }
 
         session(
@@ -87,7 +102,26 @@ class OptionalActionPromptWireTest :
             aiScript = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Centaur Courser")), ScriptedAction.PassPriority),
         ) {
             val courser = human.battlefield.iid("Centaur Courser")
-            attackWith("Centaur Courser").idAndCard() shouldBe (PromptIds.OPTIONAL_RETURN_IT_TO_HAND to courser)
+            attackWith("Centaur Courser").named() shouldBe naming(PromptIds.OPTIONAL_RETURN_IT_TO_HAND, courser)
+        }
+
+        session(
+            "Ad Nauseam's optional repeat asks Repeat this process?",
+            puzzleFile = "data/puzzles/optional-repeat-ad-nauseam.pzl",
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Ad Nauseam").shouldBeTrue()
+            firstOptionalPrompt().promptId shouldBe PromptIds.OPTIONAL_REPEAT_PROCESS
+        }
+
+        session(
+            "Retriever Phoenix's return instead of learning asks its own question",
+            puzzleFile = "data/puzzles/learn-replacement-retriever-phoenix.pzl",
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Igneous Inspiration").shouldBeTrue()
+            selectTargets(listOf(2))
+            firstOptionalPrompt().promptId shouldBe PromptIds.OPTIONAL_RETURN_INSTEAD_OF_LEARNING
         }
 
         session(
@@ -96,7 +130,7 @@ class OptionalActionPromptWireTest :
             puzzle = board("Vincent Valentine"),
         ) {
             val vincent = human.battlefield.iid("Vincent Valentine")
-            attackWith("Vincent Valentine").idAndCard() shouldBe (PromptIds.OPTIONAL_TRANSFORM_IT to vincent)
+            attackWith("Vincent Valentine").named() shouldBe naming(PromptIds.OPTIONAL_TRANSFORM_IT, vincent)
         }
 
         session(

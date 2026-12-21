@@ -124,7 +124,7 @@ object ConfirmActionPlanner {
                     OptionalActionPrompt(PromptIds.OPTIONAL_SHUFFLE),
                 )
             sa?.api == ApiType.Repeat && sa.hasParam("RepeatOptional") ->
-                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:RepeatOptional")
+                ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:RepeatOptional", OptionalActionPrompts.forEffect(sa))
             // A resolving optional transfer must expose its current zones before consent.
             sa?.api == ApiType.ChangeZone &&
                 sa.hasParam("Optional") &&

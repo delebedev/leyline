@@ -51,8 +51,8 @@ class ConfirmActionPlannerTest :
                     Case(ApiType.Endure, emptyMap(), true, false, PromptIds.ENDURE_PUT_COUNTERS),
                     Case(ApiType.CopySpellAbility, mapOf("Optional" to "True"), false, true, null),
                     Case(ApiType.RearrangeTopOfLibrary, mapOf("MayShuffle" to "True"), false, true, PromptIds.OPTIONAL_SHUFFLE),
-                    Case(ApiType.Repeat, mapOf("RepeatOptional" to "True"), false, true, null),
-                    Case(ApiType.Repeat, mapOf("RepeatOptional" to "False"), false, true, null),
+                    Case(ApiType.Repeat, mapOf("RepeatOptional" to "True"), false, true, PromptIds.OPTIONAL_REPEAT_PROCESS),
+                    Case(ApiType.Repeat, mapOf("RepeatOptional" to "False"), false, true, PromptIds.OPTIONAL_REPEAT_PROCESS),
                 )
             for (case in cases) {
                 val sa = confirmAbility(case.api, case.params)
@@ -178,7 +178,7 @@ class ConfirmActionPlannerTest :
         test("classification uses the callback subability rather than promoting an enclosing effect") {
             for ((callback, promptId) in listOf(
                 confirmAbility(ApiType.RearrangeTopOfLibrary, mapOf("MayShuffle" to "True")) to PromptIds.OPTIONAL_SHUFFLE,
-                confirmAbility(ApiType.Repeat, mapOf("RepeatOptional" to "True")) to null,
+                confirmAbility(ApiType.Repeat, mapOf("RepeatOptional" to "True")) to PromptIds.OPTIONAL_REPEAT_PROCESS,
             )) {
                 val wrapper = confirmAbility(ApiType.Draw).also { it.subAbility = callback }
                 ConfirmActionPlanner

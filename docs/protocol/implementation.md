@@ -1265,12 +1265,22 @@ that is not free. An unanswered request declines every optional cost.
       from a library), `2217`; put it into its owner's graveyard when that is
       the deciding player, `1759`; return it from the battlefield to its
       owner's hand, `3641` for itself or `7018` for another card; each with
-      that card.
-    - Transform itself: `12344` with the card.
+      that card. All four confirmed on the Arena head (Koh, the Face
+      Stealer; Traveling Botanist; Dovin's Acuity; Grazilaxx, Illithid
+      Scholar).
+    - Transform itself: `12344` with the card, confirmed on the Arena head
+      (Vincent Valentine).
+    - Repeat the process an effect may repeat: `9773`, confirmed on the
+      Arena head (Ad Nauseam: "Repeat this process?").
+    - Return this card from the graveyard to the battlefield instead of
+      learning: `8328`, confirmed on the Arena head (Retriever Phoenix:
+      "Return Retriever Phoenix to the battlefield instead of learning?");
+      its text names the one card with that replacement.
   - Leyline: every other optional effect is sent without a prompt, as
     [no-prompt](prompts/OptionalActionMessage.md#OptionalActionMessage.no-prompt)
     allows, among them Fabricate, the copy-as-it-enters choice, other optional
-    replacements, an optional repeat and an optional static application.
+    replacements, an optional repeat for each player and an optional static
+    application.
   - Owner: `OptionalActionPrompts`, `ConfirmActionPlanner`, `PlayerController.confirmTrigger`, `PlayerController.confirmPayment`, `BlockingInteractionMaterializer`
 
 #### OrderReq

@@ -1,0 +1,35 @@
+# protocol: OptionalActionMessage.recipient, OptionalActionMessage.count-no-recipient
+name: Optional action recipients for a named card and a count
+scenario: {suite: optional-interactions, id: optional-action-recipients}
+frames:
+  - id: died
+    events:
+      - id: bears
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 37}}
+  - id: exile-it
+    events:
+      - id: exile
+        type: OptionalActionMessage
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 2217
+          raw.prompt.parameters.length: 2
+          raw.optionalActionMessage.recipientIds.length: 1
+        equals:
+          "raw.prompt.parameters[1].numberValue": bears.affectorId
+          "raw.optionalActionMessage.recipientIds[0]": bears.affectorId
+  - id: draw-three
+    events:
+      - id: draw
+        type: OptionalActionMessage
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 6356
+          raw.prompt.parameters.length: 2
+          "raw.prompt.parameters[1].numberValue": 3
+          raw.optionalActionMessage.recipientIds.length: 0
+counts:
+  - match: {type: OptionalActionMessage, lane: prompt}
+    exactly: 2
