@@ -139,4 +139,24 @@ class SpellAbilityShapesTest :
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(portalNoLooking) shouldBe true
             }
         }
+
+        test("only the chooser's own one-card split of revealed lands is a library split") {
+            fun firstStep(cardName: String): SpellAbility? {
+                val rules = StaticData.instance().commonCards.getRules(cardName, false)
+                val host = Card(7, null)
+                rules.mainPart.variables.forEach { host.setSVar(it.key, it.value) }
+                val script =
+                    rules.mainPart.variables
+                        .single { it.key == "DBChangeZone1" }
+                        .value
+                return AbilityFactory.getAbility(script, host)
+            }
+
+            assertSoftly {
+                SpellAbilityShapes.isLibrarySplitToHand(firstStep("Cultivate")) shouldBe true
+                SpellAbilityShapes.isLibrarySplitToHand(firstStep("Kodama's Reach")) shouldBe true
+                SpellAbilityShapes.isLibrarySplitToHand(firstStep("Elemental Teachings")) shouldBe false
+                SpellAbilityShapes.isLibrarySplitToHand(firstStep("Viewpoint Synchronization")) shouldBe false
+            }
+        }
     })

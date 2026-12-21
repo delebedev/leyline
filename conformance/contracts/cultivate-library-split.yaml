@@ -1,0 +1,33 @@
+# protocol: SelectNReq.library-split
+name: Cultivate asks its split with the split prompt naming the spell
+scenario: {suite: search-owner, id: own-revealed-split}
+frames:
+  - id: cast
+    events:
+      - id: cast
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [CastSpell]}
+  - id: split
+    events:
+      - id: split
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 1965
+          raw.prompt.parameters.length: 1
+          'raw.prompt.parameters[0].parameterName': CardId
+          raw.allowCancel: 'No'
+          raw.selectNReq.context: Resolution
+          raw.selectNReq.listType: Dynamic
+          raw.selectNReq.idType: InstanceId
+          raw.selectNReq.ids.length: 2
+          raw.selectNReq.unfilteredIds.length: 0
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 1
+        equals:
+          raw.selectNReq.sourceId: 'cast.affectedIds[0]'
+          'raw.prompt.parameters[0].numberValue': 'cast.affectedIds[0]'
+counts:
+  - match: {type: SelectNReq, lane: prompt, fields: {raw.prompt.promptId: 1965}}
+    exactly: 1

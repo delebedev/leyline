@@ -89,6 +89,7 @@ object SpellAbilityShapes {
         sa != null &&
             isLibraryChoiceWithoutSearch(sa) &&
             sa.hasParamValue("Destination", "Battlefield") &&
+            (sa.getParamOrDefault("ChangeNum", "1") == "1") &&
             !sa.hasParam("Chooser") &&
             sa.subAbility?.let { next -> next.api == ApiType.ChangeZone && next.hasParamValue("Destination", "Hand") } == true
 

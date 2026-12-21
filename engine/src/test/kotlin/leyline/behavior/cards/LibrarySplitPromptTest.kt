@@ -5,7 +5,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -74,22 +73,5 @@ class LibrarySplitPromptTest :
             respondToSearch(pendingPrompt()!!.searchReq.itemsSoughtList.take(2))
             val split = checkNotNull(pendingPrompt()?.takeIf { it.hasSelectNReq() }) { "Expected the split choice" }
             split.shouldBeLibrarySplit()
-        }
-
-        session(
-            "an opponent's split of the revealed lands stays an ordinary library choice",
-            puzzle = puzzle("Cultivate;Elemental Teachings", "Forest"),
-            fullControl = true,
-        ) {
-            fun firstStep(name: String) =
-                human.hand
-                    .card(name)
-                    .spellAbilities
-                    .single()
-                    .subAbility
-            assertSoftly {
-                SpellAbilityShapes.isLibrarySplitToHand(firstStep("Cultivate")) shouldBe true
-                SpellAbilityShapes.isLibrarySplitToHand(firstStep("Elemental Teachings")) shouldBe false
-            }
         }
     })

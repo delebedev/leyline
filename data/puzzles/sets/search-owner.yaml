@@ -66,7 +66,7 @@ scenarios:
       - cast: Cultivate
       - pass_until: { prompt: { type: SearchReq } }
       - search_cards: { side: ours, cards: [Plains, Island] }
-      - pass_until: { prompt: { type: SelectNReq, prompt_id: 2428 }, max_passes: 8 }
+      - pass_until: { prompt: { type: SelectNReq, prompt_id: 1965 }, max_passes: 8 }
       - select_cards: { zone: library, cards: [Plains] }
       - resolve_stack: {}
       - expect:
