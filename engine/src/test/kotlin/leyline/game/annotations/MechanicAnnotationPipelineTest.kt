@@ -204,19 +204,13 @@ class MechanicAnnotationPipelineTest :
 
         // -- Surveil --
 
-        test("surveilAnnotation") {
+        test("surveil adds no Scry row") {
+            // protocol: Scry.scry-only
             val events =
                 listOf(
                     GameEvent.Surveil(seatId = SeatId(1), libraryIds = listOf(21), graveyardIds = listOf(22)),
                 )
-            val annotations = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver).transient
-
-            assertSoftly {
-                annotations.size shouldBe 1
-                annotations[0].typeList shouldContain AnnotationType.Scry_af5a
-                annotations[0].detailIntList("topIds") shouldBe listOf(21)
-                annotations[0].detailIntList("bottomIds") shouldBe listOf(22)
-            }
+            MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver).transient.shouldBeEmpty()
         }
 
         // -- TokenCreated --

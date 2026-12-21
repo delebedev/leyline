@@ -56,6 +56,7 @@ the type's page. Types without a page are described only by their row.
 | [EnteredZoneThisTurn](EnteredZoneThisTurn.md) | persistent | none | The objects that entered a zone during the current turn, keyed by that zone. |
 | `TokenCreated` | transient | none | Tokens were created; `affectedIds` are the new token instance IDs. |
 | `TokenDeleted` | transient | none | A token left the battlefield; `affectedIds` are the removed token instance IDs. |
+| [Scry](Scry.md) | transient | `topIds`, `bottomIds` | A scry finished; the cards kept on top and put on the bottom. A surveil has no row. |
 | [Shuffle](Shuffle.md) | transient | `OldIds`, `NewIds` | A library was shuffled; maps the instance IDs before the shuffle to the IDs after it. |
 | `ControllerChanged` | both | none | A control-changing effect: a transient row for the change and a persistent row for the ongoing effect, which carries effect identity such as `effect_id`. |
 | [DisplayCardUnderCard](DisplayCardUnderCard.md) | persistent | `Disable`, `TemporaryZoneTransfer` (returning exile) | Relates a card displayed under a host card (`affectorId`) to that host, such as a card exiled by a permanent. `TemporaryZoneTransfer` marks a card that will return. |
@@ -101,7 +102,6 @@ the type's page. Types without a page are described only by their row.
 | [ObjectsSelected](ObjectsSelected.md) | persistent | `playerId` | A seat's selection for a resolving effect took effect, such as a library search; `affectedIds` holds `0` per card from a hidden zone, or a chosen card's earlier instance ID. |
 | `GroupedIds` | persistent | `group_id` | One row per group, such as a pile in a pile split; `affectedIds` are the group's members. |
 | `SelectNdecoration` | not established | not established | The object set a selection applies to. |
-| `Scry` | transient | `topIds`, `bottomIds` | A scry result: the instance IDs kept on top and those put on the bottom. |
 | `ObjectsToDistinguish` | persistent | none | A source-defined set of objects; the row keeps its `id` while `affectedIds` changes. |
 | [LinkInfo](LinkInfo.md) | persistent | `LinkType` | Links a permanent to a choice or associated object, such as a chosen color or a linked card; `LinkType` selects the kind. |
 | [CoinFlip](CoinFlip.md) | transient | `CoinFlipResult` | The result of a coin flip. |

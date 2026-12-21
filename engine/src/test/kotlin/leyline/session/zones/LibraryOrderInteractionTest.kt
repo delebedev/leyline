@@ -137,6 +137,8 @@ class LibraryOrderInteractionTest :
                 surveilZt.shouldNotBeNull()
                 surveilZt.affectedIdsList shouldHaveSize 1
                 surveilZt.affectorId shouldNotBe 0
+                // protocol: Scry.scry-only
+                annotations.filter { AnnotationType.Scry_af5a in it.typeList }.shouldBeEmpty()
             }
 
             assertAccumulatorConsistent("after surveil to graveyard")
@@ -239,21 +241,16 @@ class LibraryOrderInteractionTest :
             allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldBeEmpty()
             respondToOrder(orderedIds)
             passUntilResolved()
-            allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).shouldHaveSize(1)
-            allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldHaveSize(1)
-
-            val annotation =
-                allMessages
-                    .flatMap { if (it.hasGameStateMessage()) it.gameStateMessage.annotationsList else emptyList() }
-                    .last { AnnotationType.Scry_af5a in it.typeList }
             assertSoftly {
+                allMessages.annotationsOfType(AnnotationType.MultistepEffectStarted).shouldHaveSize(1)
+                allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).shouldHaveSize(1)
                 human
                     .getZone(ForgeZoneType.Library)
                     .cards
                     .take(2)
                     .map { it.name } shouldBe orderedNames
-                annotation.detailIntList("topIds") shouldBe orderedIds
-                annotation.detailIntList("bottomIds") shouldBe emptyList()
+                // protocol: Scry.scry-only
+                allMessages.annotationsOfType(AnnotationType.Scry_af5a).shouldBeEmpty()
             }
         }
 

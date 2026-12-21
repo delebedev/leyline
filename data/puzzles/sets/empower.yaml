@@ -25,7 +25,9 @@ scenarios:
       - expect:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Jace Token }
-            - annotation_seen: Scry
+            - annotation_seen:
+                type: MultistepEffectComplete
+                details: { SubCategory: "11" }
             - action_not_available: { type: activate, card: Jace Token }
             - stack_empty: true
   - id: two-empowers-then-draw
