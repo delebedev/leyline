@@ -1,5 +1,6 @@
 package leyline.session.targeting
 
+import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
@@ -16,6 +17,20 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 class DistributionReqSessionTest :
     SessionTest({
+        val lathielPuzzle =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main2
+            HumanLife=20
+            AILife=20
+
+            humanhand=Sacred Nectar
+            humanbattlefield=Lathiel, the Bounteous Dawn;Grizzly Bears;Plains;Plains
+            humanlibrary=Plains;Plains
+            aibattlefield=Giant Spider
+            ailibrary=Island;Island
+            """.trimIndent()
+
         session(
             "Arc Lightning allocation resolves uneven damage and updates TargetSpec in place",
             puzzleFile = "data/puzzles/distribution-arc-lightning.pzl",
@@ -134,6 +149,60 @@ class DistributionReqSessionTest :
             passUntilResolved()
             ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly
                 listOf("Savannah Lions", "Grizzly Bears")
+        }
+
+        session(
+            "an uneven split of fewer counters than the maximum puts every counter",
+            puzzle = lathielPuzzle,
+        ) {
+            val bears = human.battlefield.card("Grizzly Bears")
+            val spider = ai.battlefield.card("Giant Spider")
+            val bearsIid = human.battlefield.iid("Grizzly Bears")
+            val spiderIid = ai.battlefield.iid("Giant Spider")
+
+            // Gain 4 life, then Lathiel's end step trigger may distribute up to 4 counters.
+            castSpellByName("Sacred Nectar") shouldBe true
+            passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+
+            // Choose 3 of the 4: two targets and three counters need a split.
+            nextNumericInput(3)
+            selectTargets(listOf(bearsIid, spiderIid))
+            val distribution = allMessages.last { it.hasDistributionReq() }.distributionReq
+            assertSoftly {
+                distribution.minAmount shouldBe 3
+                distribution.maxAmount shouldBe 3
+                distribution.minPerTarget shouldBe 1
+                distribution.targetIdsList.toSet() shouldBe setOf(bearsIid, spiderIid)
+            }
+
+            respondToDistribution(listOf(bearsIid to 2, spiderIid to 1))
+            passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
+            assertSoftly {
+                bears.getCounters(CounterEnumType.P1P1) shouldBe 2
+                spider.getCounters(CounterEnumType.P1P1) shouldBe 1
+            }
+        }
+
+        session(
+            "one counter per target below the maximum lands without a split prompt",
+            puzzle = lathielPuzzle,
+        ) {
+            val bears = human.battlefield.card("Grizzly Bears")
+            val spider = ai.battlefield.card("Giant Spider")
+
+            castSpellByName("Sacred Nectar") shouldBe true
+            passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+            val distributionsBefore = allMessages.count { it.hasDistributionReq() }
+
+            // Choose 2 of the 4 for two targets: each gets one, nothing to split.
+            nextNumericInput(2)
+            selectTargets(listOf(human.battlefield.iid("Grizzly Bears"), ai.battlefield.iid("Giant Spider")))
+            passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
+            assertSoftly {
+                allMessages.count { it.hasDistributionReq() } shouldBe distributionsBefore
+                bears.getCounters(CounterEnumType.P1P1) shouldBe 1
+                spider.getCounters(CounterEnumType.P1P1) shouldBe 1
+            }
         }
 
         session(
