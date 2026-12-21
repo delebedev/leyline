@@ -528,7 +528,7 @@ object AnnotationBuilder {
         sourceInstanceId: InstanceId,
         affectedIds: List<Int>,
         chooseLinkType: String,
-        sourceAbilityGrpId: GrpId?,
+        sourceAbilityGrpId: GrpId,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
@@ -537,7 +537,7 @@ object AnnotationBuilder {
             .apply { affectedIds.forEach { addAffectedIds(it) } }
             .addDetails(int32Detail(DetailKeys.LINK_TYPE, 3))
             .addDetails(typedStringDetail(DetailKeys.CHOOSE_LINK_TYPE, chooseLinkType))
-            .apply { sourceAbilityGrpId?.let { addDetails(int32Detail(DetailKeys.SOURCE_ABILITY_GRPID, it.value)) } }
+            .addDetails(int32Detail(DetailKeys.SOURCE_ABILITY_GRPID, sourceAbilityGrpId.value))
             .build()
 
     fun linkInfoActivatedAbility(

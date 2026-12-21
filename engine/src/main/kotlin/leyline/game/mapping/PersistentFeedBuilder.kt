@@ -446,8 +446,7 @@ internal object PersistentFeedBuilder {
         snap.boundCards.values.flatMap { bound ->
             if (!bound.snapshot.isOnBattlefield) return@flatMap emptyList()
             if (bound.snapshot.chosenType == null && bound.snapshot.chosenColorIds.isEmpty()) return@flatMap emptyList()
-            // Without a known choosing ability the row still goes out, without its source.
-            val sourceAbilityGrpId = references.choiceSourceAbilityGrpId(bound.data)?.let(::GrpId)
+            val sourceAbilityGrpId = references.choiceSourceAbilityGrpId(bound.data) ?: return@flatMap emptyList()
             val sourceIid = frameIds.cardIid(bound.forgeCardId)
             buildList {
                 val chosenTypeId = bound.snapshot.chosenType?.let { StaticChoiceIds.subtypeIdFor(it) }
@@ -457,7 +456,7 @@ internal object PersistentFeedBuilder {
                             sourceInstanceId = sourceIid,
                             affectedIds = listOf(6, chosenTypeId),
                             chooseLinkType = "Type",
-                            sourceAbilityGrpId = sourceAbilityGrpId,
+                            sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
                         ),
                     )
                 }
@@ -467,7 +466,7 @@ internal object PersistentFeedBuilder {
                             sourceInstanceId = sourceIid,
                             affectedIds = listOf(colorId),
                             chooseLinkType = "Color",
-                            sourceAbilityGrpId = sourceAbilityGrpId,
+                            sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
                         ),
                     )
                 }

@@ -20,8 +20,6 @@ import kotlin.collections.iterator
  * [ForgeCardRepository] provides catalog-scoped identities from Forge definitions.
  * Tests use [leyline.game.InMemoryCardRepository] with fixture data.
  */
-private const val STATIC_ABILITY_CATEGORY = 3
-
 interface CardRepository {
     fun findByGrpId(grpId: Int): CardData?
 
@@ -503,3 +501,5 @@ private fun grantedKeywordDefinition(keyword: KeywordInterface): String {
         live == keyword.original
     } ?: keyword.original
 }
+
+private const val STATIC_ABILITY_CATEGORY = 3

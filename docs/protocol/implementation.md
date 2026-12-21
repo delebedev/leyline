@@ -1772,15 +1772,6 @@ Accepted, not decisions Leyline makes for the player:
     records no `ChoiceResult` for a type with no list value, so such a
     choice produces the row with no `ChoiceResult`.
   - Owner: `PersistentFeedBuilder`, `MatchStaticChoiceInteractionRuntime`
-- **`compat`** — [Fields](annotations/LinkInfo.md#fields), `sourceAbilityGRPID`
-  - Contract: a `LinkType` `3` row normally names the ability that made the
-    choice.
-  - Leyline: names it from the card data. The client's card database files
-    the choosing ability as the card's first static ability; the Forge
-    catalog names the enters replacement, trigger or replacement whose effect
-    chooses a type or color. When the card data names none, the row is sent
-    without `sourceAbilityGRPID` rather than dropped.
-  - Owner: `CardRepository.findChoiceAbilityGrpId`, `PersistentFeedBuilder`
 
 #### LoyaltyActivationsRemaining
 

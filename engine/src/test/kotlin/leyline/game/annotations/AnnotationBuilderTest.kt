@@ -164,18 +164,6 @@ class AnnotationBuilderTest :
             }
         }
 
-        test("linkInfoChoice without a known choosing ability leaves out its source") {
-            val ann =
-                AnnotationBuilder.linkInfoChoice(
-                    sourceInstanceId = 435.iid,
-                    affectedIds = listOf(5),
-                    chooseLinkType = "Color",
-                    sourceAbilityGrpId = null,
-                )
-
-            ann.detailsList.map { it.key } shouldBe listOf(DetailKeys.LINK_TYPE, DetailKeys.CHOOSE_LINK_TYPE)
-        }
-
         // --- ObjectIdChanged ---
 
         test("objectIdChangedHasOrigAndNewId") {

@@ -398,34 +398,60 @@ class ForgeCardRepository private constructor(
                         variables[variable]?.let { modalEffect(it, variables).takeIf(Map<String, String>::isNotEmpty) }
                     }.orEmpty()
             }
-            var effect = parseParams(raw)
-            if (raw.startsWith("ETBReplacement:Other:")) {
-                val variable = raw.substringAfter("ETBReplacement:Other:").substringBefore(':')
-                effect = variables[variable]?.let(::parseParams) ?: effect
-            }
-            return reachableModalEffect(effect, variables, mutableSetOf())
+            return reachableEffect(
+                rootEffect(raw, variables),
+                variables,
+                ends = { it.containsKey("Choices") },
+                matches = { it.containsKey("Choices") && (it["DB"] ?: it["AB"] ?: it["SP"]) in MODAL_EFFECTS },
+            ).orEmpty()
         }
 
-        /** Depth-first over the references Forge resolves as part of this effect, in [CHAINED_EFFECT_KEYS] order. */
-        private fun reachableModalEffect(
+        /**
+         * True for a row that makes a choice its permanent remembers: an enters replacement or another
+         * replacement whose effect chooses a creature type or color, such as "As this enters, choose a
+         * color". An activated or triggered ability's choice is not remembered this way.
+         */
+        private fun remembersChoice(
+            raw: String,
+            variables: Map<String, String>,
+        ): Boolean =
+            (raw.startsWith("ETBReplacement:") || parseParams(raw).containsKey("Event")) &&
+                reachableEffect(rootEffect(raw, variables), variables, matches = { it["DB"] in REMEMBERED_CHOICE_EFFECTS }) != null
+
+        /** A row's own parameters, or for an `ETBReplacement:<layer>:<variable>` keyword the effect it runs. */
+        private fun rootEffect(
+            raw: String,
+            variables: Map<String, String>,
+        ): Map<String, String> =
+            raw
+                .takeIf { it.startsWith("ETBReplacement:") }
+                ?.split(':')
+                ?.getOrNull(2)
+                ?.let(variables::get)
+                ?.let(::parseParams)
+                ?: parseParams(raw)
+
+        /**
+         * Depth-first over the references Forge resolves as part of this effect, in [CHAINED_EFFECT_KEYS]
+         * order: the first effect [matches] accepts. The search does not continue past an effect [ends] accepts.
+         */
+        private fun reachableEffect(
             effect: Map<String, String>,
             variables: Map<String, String>,
-            visited: MutableSet<String>,
-        ): Map<String, String> {
-            if (effect.containsKey("Choices")) {
-                return when (effect["DB"] ?: effect["AB"] ?: effect["SP"]) {
-                    "Charm", "GenericChoice", "VillainousChoice", "Vote" -> effect
-                    else -> emptyMap()
-                }
+            ends: (Map<String, String>) -> Boolean = { false },
+            matches: (Map<String, String>) -> Boolean,
+            visited: MutableSet<String> = mutableSetOf(),
+        ): Map<String, String>? {
+            if (matches(effect)) return effect
+            if (ends(effect)) return null
+            return CHAINED_EFFECT_KEYS.firstNotNullOfOrNull { key ->
+                val variable = effect[key]?.takeIf(visited::add) ?: return@firstNotNullOfOrNull null
+                variables[variable]?.let { reachableEffect(parseParams(it), variables, ends, matches, visited) }
             }
-            return CHAINED_EFFECT_KEYS
-                .firstNotNullOfOrNull { key ->
-                    val variable = effect[key]?.takeIf(visited::add) ?: return@firstNotNullOfOrNull null
-                    variables[variable]
-                        ?.let { reachableModalEffect(parseParams(it), variables, visited) }
-                        ?.takeIf(Map<String, String>::isNotEmpty)
-                }.orEmpty()
         }
+
+        private val MODAL_EFFECTS = setOf("Charm", "GenericChoice", "VillainousChoice", "Vote")
+        private val REMEMBERED_CHOICE_EFFECTS = setOf("ChooseType", "ChooseColor")
 
         /**
          * Effect parameters naming a subability that resolves within the same effect: execution, triggers and
@@ -688,12 +714,11 @@ class ForgeCardRepository private constructor(
             kind: SlotKind,
             base: Int = 0,
             cost: String = "",
-            effect: String? = etbEffect(raw.split(":")),
         ): Int {
             val keySlot = semanticSlot++
             val key = "$identityPrefix:ability:$keySlot:$raw"
             val id = identityId(key)
-            id.takeIf { makesRememberedChoice(effect, variables) }?.let(choiceAbilityIds::add)
+            markChoiceAbility(id, raw, variables)
             val mana = manaTokensToPairs(cost.split(Regex("\\s+")))
             abilities += id to id
             kinds += kind
@@ -743,7 +768,7 @@ class ForgeCardRepository private constructor(
                 cost = parsed["Cost"].orEmpty(),
             )
         }
-        face.triggers.forEach { raw -> addRow(raw, 2, SlotKind.Intrinsic, effect = parseParams(raw)["Execute"]) }
+        face.triggers.forEach { raw -> addRow(raw, 2, SlotKind.Intrinsic) }
         face.staticAbilities.forEach { raw ->
             val category = if (parseParams(raw)["Mode"] == "AlternativeCost") 8 else 3
             addRow(raw, category, SlotKind.Intrinsic)
@@ -756,7 +781,7 @@ class ForgeCardRepository private constructor(
             }
         }
         resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
-        face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic, effect = parseParams(raw)["ReplaceWith"]) }
+        face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
         val emblemAbilityIds = registerEmblemAbilities(face, identityPrefix, variables)
         if (face.type.isBasicLand) {
             BasicLandAbilities.byForgeSubtypeNames(face.type.subtypes)?.let { id ->
@@ -933,26 +958,20 @@ class ForgeCardRepository private constructor(
     @Synchronized
     override fun findAbilityInfo(abilityGrpId: Int): AbilityInfo? = rows.findAbilityInfo(abilityGrpId)
 
+    private fun markChoiceAbility(
+        id: Int,
+        raw: String,
+        variables: Map<String, String>,
+    ) {
+        if (remembersChoice(raw, variables)) choiceAbilityIds += id
+    }
+
     /** Forge's statics are never the choosing ability, so no static stands in for it. */
     override fun findChoiceAbilityGrpId(data: CardData): Int? = data.abilityIds.firstOrNull { (id, _) -> id in choiceAbilityIds }?.first
 
     @Synchronized
     override fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = rows.findAbilityLocalization(abilityGrpId)
 }
-
-/** The effect an `ETBReplacement:<layer>:<effect>[:Optional]` keyword runs. */
-private fun etbEffect(parts: List<String>): String? = parts.getOrNull(2)?.takeIf { parts.first() == "ETBReplacement" }
-
-private val REMEMBERED_CHOICE_EFFECTS = setOf("ChooseType", "ChooseColor")
-
-/** True when the effect named [variable], or one of its sub-abilities, chooses a type or colour. */
-private fun makesRememberedChoice(
-    variable: String?,
-    variables: Map<String, String>,
-): Boolean =
-    generateSequence(variable?.let(variables::get)?.let(::parseParams)) { params ->
-        params["SubAbility"]?.let(variables::get)?.let(::parseParams)
-    }.take(8).any { params -> params["DB"] in REMEMBERED_CHOICE_EFFECTS }
 
 private fun normalize(value: String): String = value.lowercase().filter(Char::isLetterOrDigit)
 
