@@ -502,7 +502,11 @@ data object ResolutionLifecycleRule : OrderRule {
         }
 }
 
-/** Ability creation precedes costs and accepted actions owned by that ability. */
+/**
+ * Ability creation precedes costs and accepted actions owned by that ability, and life paid to an
+ * ability precedes that ability's deletion.
+ * protocol: ModifiedLife.affector
+ */
 data object AbilityCreationFirstRule : OrderRule {
     override val name = "ability_creation_first"
 
@@ -511,9 +515,15 @@ data object AbilityCreationFirstRule : OrderRule {
             for ((index, created) in annotations.withIndex()) {
                 if (AnnotationType.AbilityInstanceCreated !in created.typeList) continue
                 val abilityId = created.affectedIdsList.firstOrNull() ?: continue
+                val deleted =
+                    annotations.indexOfFirst { AnnotationType.AbilityInstanceDeleted in it.typeList && abilityId in it.affectedIdsList }
                 for ((otherIndex, other) in annotations.withIndex()) {
                     if (otherIndex != index && (other.affectorId == abilityId || abilityId in other.affectedIdsList)) {
                         add(index to otherIndex)
+                    }
+                    val lifePayment = AnnotationType.ModifiedLife in other.typeList || AnnotationType.SyntheticEvent in other.typeList
+                    if (deleted >= 0 && lifePayment && other.affectorId == abilityId) {
+                        add(otherIndex to deleted)
                     }
                 }
             }

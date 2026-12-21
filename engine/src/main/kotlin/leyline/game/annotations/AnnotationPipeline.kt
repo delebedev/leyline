@@ -499,18 +499,13 @@ object AnnotationPipeline {
                         if (playIndex >= 0) annotations.addAll(playIndex, payment) else unmatched.addAll(payment)
                         return@forEachIndexed
                     }
-                    val resolved = nextResolvedAbility(events, index)
-                    val affector =
-                        resolved?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-                            ?: previousActivatedAbility(events, index)?.let {
-                                ctx.stackAbilityIid(it.abilityForgeId, it.cardId)
-                            }
-                            ?: 0
+                    val affector = lifeAffector(ctx, events, index, event)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
                     if (coverage.coveredLoss > 0) {
                         damageResiduals.add(annotation)
                     } else {
+                        lifeCostCue(event, affector, delta)?.let { addPayload(affector, it) }
                         addPayload(affector, annotation)
                     }
                 }
@@ -566,6 +561,72 @@ object AnnotationPipeline {
             .drop(afterIndex + 1)
             .filterIsInstance<GameEvent.SpellResolved>()
             .firstOrNull { it.isTrigger || it.isAbility }
+
+    /** Life paid as a cost is cued like any other loss. protocol: SyntheticEvent.precedes-life-loss */
+    private fun lifeCostCue(
+        event: GameEvent.LifeChanged,
+        affector: Int,
+        delta: Int,
+    ): AnnotationInfo? =
+        AnnotationBuilder
+            .syntheticEvent(InstanceId(affector), event.seatId)
+            .takeIf { event.paidFor != null && affector != 0 && delta < 0 }
+
+    private fun lifeAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        index: Int,
+        event: GameEvent.LifeChanged,
+    ): Int {
+        val payer = event.paidFor
+        return payer?.let { costPaidAffector(ctx, events, index, it) }
+            ?: nextResolvedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
+            ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: 0
+    }
+
+    /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
+    private fun tapAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        eventIndex: Int,
+        ev: GameEvent.CardTapped,
+        resolvingStackIidsByCard: Map<ForgeCardId, InstanceId>,
+        castStackIidsByCard: Map<ForgeCardId, InstanceId>,
+    ): InstanceId? =
+        ev.paidFor?.let { costPaidAffector(ctx, events, eventIndex, it) }?.let(::InstanceId)
+            ?: MechanicSourceProjection.tapAffectorId(
+                ev,
+                resolvingStackIidsByCard,
+                castStackIidsByCard,
+                ctx.frameIds::triggerStackAbilityIid,
+                ctx.frameIds::cardIid,
+            )
+
+    /**
+     * Life paid as a cost names what it paid for: a mana ability's instance, or the stack object
+     * of the spell or ability being cast, which Forge records after its costs are paid. When a
+     * later cost part prompts first, the activation is recorded in a later frame under a stack ID
+     * Forge has not assigned yet. Without a cast, a resolving ability that asked for the payment
+     * is named, else the paying card, an object the client holds.
+     * protocol: ModifiedLife.affector
+     */
+    private fun costPaidAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        afterIndex: Int,
+        payer: GameEvent.CostPayer,
+    ): Int? {
+        if (payer.manaAbility) return ctx.frameIds.manaAbilityIid(payer.cardId).value
+        val cast =
+            events
+                .asSequence()
+                .drop(afterIndex + 1)
+                .filterIsInstance<GameEvent.SpellCast>()
+                .firstOrNull { it.cardId == payer.cardId && !it.isTrigger }
+        return cast?.let(ctx::castStackIid)?.value
+    }
 
     private fun previousActivatedAbility(
         events: List<GameEvent>,
@@ -953,14 +1014,8 @@ object AnnotationPipeline {
                 counterAffectorResolver = { eventIndex, ev -> ctx.counterAffectorFor(eventIndex, ev) },
                 damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
-                tapAffectorResolver = { ev ->
-                    MechanicSourceProjection.tapAffectorId(
-                        ev,
-                        resolvingStackIidsByCard,
-                        castStackIidsByCard,
-                        frameIds::triggerStackAbilityIid,
-                        frameIds::cardIid,
-                    )
+                tapAffectorResolver = { eventIndex, ev ->
+                    tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },
                 shuffleAffectorResolver = { _, ev ->
                     ev.affectorCardId?.let { resolvingStackIidsByCard[it] ?: frameIds.cardIid(it) }

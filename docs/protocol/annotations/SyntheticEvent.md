@@ -17,7 +17,7 @@ Transient only, never combined with another type. `type` selects the branch:
 
 | `type` | Branch | `affectorId` | `affectedIds` |
 |---|---|---|---|
-| `1` | A player loses life | The source: an attacking creature, a resolving spell or ability, or the permanent whose life payment it is | The seat losing life |
+| `1` | A player loses life | The source: an attacking creature, a resolving spell or ability, the permanent whose life payment it is, or the spell or ability whose cost paid the life | The seat losing life |
 | `3` | Rare object-scoped cue; see Open points | A permanent | The same permanent |
 
 ## Fields

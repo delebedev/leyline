@@ -49,6 +49,11 @@ follow. A card that entered the library before the shuffle appears in
 
 A shuffle with no arrival is step 2 alone.
 
+The client also accepts both steps in one GSM, the `Shuffle` after the
+arrival with the arrival ID in `OldIds`: across shuffle-in, library return
+and search shuffles it keeps the same library count, shows no stuck or
+phantom card and raises no error.
+
 ## Sibling shapes
 
 [ObjectIdChanged](ObjectIdChanged.md) renames one object and moves the old ID
@@ -69,8 +74,3 @@ to Limbo; `Shuffle` renames a whole library and leaves no Limbo entry.
 - <a id="Shuffle.separate-gsm"></a>**Shuffle.separate-gsm.**
   A card's arrival in a library and the `Shuffle` that retires its arrival ID
   `MUST` be carried in consecutive GSMs, the arrival first.
-
-## Open points
-
-- Does the client accept an arrival and the `Shuffle` that retires its ID in
-  one GSM?

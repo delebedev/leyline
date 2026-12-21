@@ -35,8 +35,9 @@ Transient only. A row is never restated or retired.
 `affectedIds` holds a seat number, not an instance ID. `affectorId` is an
 instance ID. A resolving spell is named by its stack ID, the same ID its
 `ResolutionStart` names; an ability by its ability instance ID; a creature
-dealing combat damage by its battlefield ID. A spell whose cost pays life is
-named by the ID it has on the stack while it is cast. A damage source is named
+dealing combat damage by its battlefield ID. A spell or ability whose cost pays life is
+named by the ID it has on the stack while it is cast; a mana ability whose
+cost pays life, by its mana ability instance ID. A damage source is named
 by the ID it had when it dealt the damage, as `DamageDealt` names it, even when
 it leaves the battlefield in the same GSM. When the player is offered the
 payment of a land that enters unless its controller pays life, the payment's
@@ -50,7 +51,11 @@ The row appears in the GSM where the life total changes. For damage, it
 follows the `DamageDealt` rows for that player, and a loss is preceded by a
 [SyntheticEvent](SyntheticEvent.md) row of `type` `1`. For an effect, it sits
 inside the resolution, between `ResolutionStart` and `ResolutionComplete`.
-For a cost, it sits in the GSM where the spell or ability is cast. For life
+For a cost, it sits in the GSM where the cost is paid, after the
+row that creates its affector, and a [SyntheticEvent](SyntheticEvent.md) row
+of `type` `1` with the same `affectorId` precedes it. Life paid to a mana
+ability sits inside that ability's bracket, before its
+`AbilityInstanceDeleted`. For life
 paid as a land enters, nothing resolves: the row sits in the GSM that moves
 the land onto the battlefield.
 [Annotation ordering](../stream/annotation-ordering.md) owns the order within

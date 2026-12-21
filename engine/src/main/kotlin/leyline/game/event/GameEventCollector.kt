@@ -1138,10 +1138,30 @@ class GameEventCollector(
                         ?.id
                         ?.takeIf { ev.spellCause() && it != 0 }
                         ?.let(::ForgeCardId),
+                paidFor = tapCostPayer(ev, cause),
             ),
         )
         log.debug("event: CardTapped card={} tapped={}", ev.card().name, ev.tapped())
     }
+
+    /** A tap paid toward the open cost payment of a non-mana activation of the causing card. */
+    private fun tapCostPayer(
+        ev: GameEventCardTapped,
+        cause: forge.game.spellability.SpellAbilityView?,
+    ): GameEvent.CostPayer? {
+        if (cause == null || ev.spellCause() || !ev.tapped()) return null
+        val host = openCostPayment()?.takeIf { !it.isManaAbility && !it.isSpell }?.hostCard?.id ?: return null
+        return GameEvent.CostPayer(ForgeCardId(host), manaAbility = false).takeIf { cause.hostCard?.id == host }
+    }
+
+    /** The spell or ability whose cost Forge is paying right now, if any. */
+    private fun openCostPayment(): forge.game.spellability.SpellAbility? =
+        bridge
+            .getGame()
+            ?.costPaymentStack
+            ?.peek()
+            ?.payment()
+            ?.ability
 
     private fun tapAbilityForgeId(
         ev: GameEventCardTapped,
@@ -1328,11 +1348,16 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventPlayerLivesChanged) {
         val seat = bridge.seatOf(ev.player()) ?: return
+        // Forge holds a cost-payment entry while a cost is paid; a loss then is life paid by its ability.
+        val payer =
+            openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.activatingPlayer?.id == ev.player().id }
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
+                paidFor =
+                    payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),
         )
     }
