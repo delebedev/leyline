@@ -249,6 +249,71 @@ class ZoneMoveLedgerTest :
             }
         }
 
+        // protocol: AnnotationOrdering.effect-order
+        test("orders a token sacrifice found after the main loop before a later draw") {
+            val tokenId = ForgeCardId(50)
+            val drawnId = ForgeCardId(51)
+            val drawn =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(101)
+                    .setGrpId(12345)
+                    .setZoneId(ZoneIds.P1_HAND)
+                    .setOwnerSeatId(1)
+                    .build()
+            val zones =
+                listOf(
+                    ZoneInfo
+                        .newBuilder()
+                        .setZoneId(ZoneIds.P1_HAND)
+                        .setType(ZoneType.Hand)
+                        .addObjectInstanceIds(101)
+                        .build(),
+                    ZoneInfo
+                        .newBuilder()
+                        .setZoneId(ZoneIds.BATTLEFIELD)
+                        .setType(ZoneType.Battlefield)
+                        .build(),
+                    ZoneInfo
+                        .newBuilder()
+                        .setZoneId(ZoneIds.P1_GRAVEYARD)
+                        .setType(ZoneType.Graveyard)
+                        .build(),
+                    ZoneInfo
+                        .newBuilder()
+                        .setZoneId(ZoneIds.LIMBO)
+                        .setType(ZoneType.Limbo)
+                        .build(),
+                )
+            val forgeIds = mapOf(100 to tokenId, 101 to drawnId)
+
+            val transfers =
+                ZoneTransferDetector
+                    .detectZoneTransfers(
+                        gameObjects = listOf(drawn),
+                        zones = zones,
+                        events = listOf(GameEvent.CardSacrificed(tokenId, seat)),
+                        context =
+                            ZoneTransferContext(
+                                previousZones = mapOf(100 to ZoneIds.BATTLEFIELD, 101 to ZoneIds.P1_LIBRARY),
+                                keyLookup = { forgeIds[it.value] },
+                                idAllocator = {
+                                    val old = forgeIds.entries.single { (_, id) -> id == it }.key
+                                    InstanceIdRegistry.IdReallocation(InstanceId(old), InstanceId(old + 100))
+                                },
+                                idLookup = { InstanceId((it as ForgeCardId).value + 1000) },
+                                grpIdResolver = { GrpId(12345) },
+                                zoneMoves =
+                                    listOf(
+                                        move(tokenId, Zone.Battlefield, Zone.Graveyard, order = 0),
+                                        move(drawnId, Zone.Library, Zone.Hand, order = 1),
+                                    ),
+                            ),
+                    ).transfers
+
+            transfers.map { it.srcZoneId } shouldContainExactly listOf(ZoneIds.BATTLEFIELD, ZoneIds.P1_LIBRARY)
+        }
+
         test("preserves same-frame Omen cast and resolve moves") {
             val moves =
                 listOf(
