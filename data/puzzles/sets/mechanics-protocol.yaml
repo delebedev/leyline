@@ -1554,7 +1554,7 @@ scenarios:
   - id: predicted-direct-damage
     puzzle: predicted-direct-damage
     run: cast Galvanic Blast with metalcraft at the opponent
-    expect: the spell predicts and deals 4 damage
+    expect: Galvanic Blast with metalcraft deals 4 damage
     steps:
       - cast: Galvanic Blast
       - target: opponent

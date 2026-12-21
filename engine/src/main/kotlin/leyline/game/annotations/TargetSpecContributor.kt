@@ -50,12 +50,7 @@ object TargetSpecContributor : AnnotationContributor {
         return stack.entries
             .filter { it.targetGroups.isNotEmpty() && it != stack.resolvingEntry }
             .flatMap { entry ->
-                val affectorIid =
-                    if (entry.isSpell) {
-                        ctx.frameIds.cardIid(entry.forgeCardId)
-                    } else {
-                        InstanceId(ctx.stackAbilityIid(entry.forgeAbilityId, entry.forgeCardId))
-                    }
+                val affectorIid = ctx.stackEntryIid(entry)
                 entry.targetGroups.mapNotNull { group ->
                     if ((affectorIid.value to group.index) in published) return@mapNotNull null
                     val targetIids =

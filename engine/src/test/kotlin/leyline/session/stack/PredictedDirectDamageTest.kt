@@ -50,6 +50,30 @@ class PredictedDirectDamageTest :
             deletedOnResolution(row) shouldBe true
         }
 
+        // protocol: PredictedDirectDamage.value
+        session(
+            "a kicked spell predicts the damage of the branch that applies",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Fight with Fire
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+                humanlibrary=Mountain
+                ailibrary=Mountain
+                """,
+        ) {
+            val options = castSpellUntilCastingTimeOptionsReq("Fight with Fire")
+            respondToOptionalCost(options.castingTimeOptionReqList.first { it.ctoId != 0 }.ctoId)
+            selectTargets(listOf(OPPONENT_SEAT))
+
+            predictionRows().single().detailInt("value") shouldBe 10
+            passUntilResolved()
+            ai.life shouldBe 10
+        }
+
         // protocol: PredictedDirectDamage.marked-abilities
         session(
             "an unmarked damage spell has no prediction",

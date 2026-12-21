@@ -10,7 +10,7 @@
 #   Galvanic Blast — deals 4 damage to the opponent with metalcraft.
 #   Three Ornithopters — the artifacts for metalcraft.
 #   Mountain — pays for Galvanic Blast.
-# Protocol path: the spell's PredictedDirectDamage row, published once it is on the stack with value 4 and deleted when it resolves.
+# Protocol path: with the client card database (Arena), the spell's PredictedDirectDamage row, published once it is on the stack with value 4 and deleted when it resolves. The scripted acceptance runs on the Forge catalog, which carries no NumericAid mark, so it checks only the damage; PredictedDirectDamageTest proves the row.
 
 [metadata]
 Name:Predicted Direct Damage

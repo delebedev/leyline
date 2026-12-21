@@ -10,6 +10,7 @@ import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.StateProjectionEnvironment
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.snapshot.StackEntry
 import leyline.game.state.AbilityExhaustionFacts
 import leyline.game.state.ConvokePayment
 import leyline.game.state.EffectProjectionFacts
@@ -183,6 +184,8 @@ class AnnotationContext(
         sourceForgeId: ForgeCardId,
     ): Int = stackAbilityIid(forgeAbilityId, sourceForgeId, frameIds)
 
+    fun stackEntryIid(entry: StackEntry): InstanceId = stackEntryIid(entry, frameIds)
+
     /** Source-card fallback for synthetic events without resolved ability identity. */
     fun abilityGrpIdForSource(cardId: ForgeCardId): Int {
         val bound = snap.boundCards[cardId] ?: return 0
@@ -237,6 +240,17 @@ class AnnotationContext(
                 frameIds.triggerStackAbilityIid(forgeAbilityId).value
             } else {
                 frameIds.stackAbilityIid(sourceForgeId).value
+            }
+
+        /** Instance id of a stack object: the spell's card, or the ability's surrogate. */
+        fun stackEntryIid(
+            entry: StackEntry,
+            frameIds: FrameIdResolver,
+        ): InstanceId =
+            if (entry.isSpell) {
+                frameIds.cardIid(entry.forgeCardId)
+            } else {
+                InstanceId(stackAbilityIid(entry.forgeAbilityId, entry.forgeCardId, frameIds))
             }
 
         fun keywordCounterResolutionForEvent(

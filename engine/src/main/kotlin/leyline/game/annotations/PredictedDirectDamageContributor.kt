@@ -1,6 +1,5 @@
 package leyline.game.annotations
 
-import leyline.bridge.types.InstanceId
 import leyline.game.state.PredictedDirectDamageKind
 
 /**
@@ -16,15 +15,7 @@ object PredictedDirectDamageContributor : AnnotationContributor {
         val rows =
             stack.entries
                 .filter { it.predictedDamage != null && it != stack.resolvingEntry }
-                .map { entry ->
-                    val iid =
-                        if (entry.isSpell) {
-                            ctx.frameIds.cardIid(entry.forgeCardId)
-                        } else {
-                            InstanceId(ctx.stackAbilityIid(entry.forgeAbilityId, entry.forgeCardId))
-                        }
-                    AnnotationBuilder.predictedDirectDamage(iid, entry.predictedDamage!!)
-                }
+                .map { AnnotationBuilder.predictedDirectDamage(ctx.stackEntryIid(it), it.predictedDamage!!) }
         return Contribution(persistent = mapOf(PredictedDirectDamageKind to rows))
     }
 }

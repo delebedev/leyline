@@ -1,0 +1,12 @@
+name: "Fight with Fire"
+grpId: 67342
+titleId: 227282
+abilities:
+  - id: 118832
+    textId: 227283
+    category: 3
+  - id: 119028
+    textId: 239617
+    category: 4
+    numericAid: 1
+expansionCode: "DAR"
