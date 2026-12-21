@@ -105,6 +105,14 @@ interface CardRepository {
      */
     fun findAbilityInfo(abilityGrpId: Int): AbilityInfo? = null
 
+    /**
+     * The ability that makes a choice the permanent remembers, such as "As this
+     * enters, choose a creature type" (CR 607), or null when none is known.
+     * The client's card database files that ability as the card's first static.
+     */
+    fun findChoiceAbilityGrpId(data: CardData): Int? =
+        data.abilityIds.firstOrNull { (abilityGrpId, _) -> findAbilityInfo(abilityGrpId)?.category == STATIC_ABILITY_CATEGORY }?.first
+
     /** Raw localized text and owned cost metadata for one ability row. */
     fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = null
 
@@ -493,3 +501,5 @@ private fun grantedKeywordDefinition(keyword: KeywordInterface): String {
         live == keyword.original
     } ?: keyword.original
 }
+
+private const val STATIC_ABILITY_CATEGORY = 3

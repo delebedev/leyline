@@ -931,7 +931,7 @@ class BundleBuilder(
         if (interaction.etbPayLifeReplacement) {
             val card = checkNotNull(sourceCard) { "ETB replacement interaction requires its source card" }
             val data = checkNotNull(stateProjectionEnvironment.cardReferences.cardDataByName(card.name))
-            val abilityGrpId = checkNotNull(stateProjectionEnvironment.cardReferences.choiceSourceAbilityGrpId(data))
+            val abilityGrpId = checkNotNull(stateProjectionEnvironment.cardReferences.firstStaticAbilityGrpId(data))
             val player =
                 blockingInteractions.etbPayLifeOptional(
                     bridge.projectionStateSnapshot(),

@@ -39,7 +39,7 @@ On `LinkType` `3`, `ChooseLinkType` names the kind of choice:
 | `affectedIds` | The remembered side, in the domain the branch selects. |
 | `LinkType` | The relation. |
 | `ChooseLinkType` | On `LinkType` `3`, the kind of choice, as a string. |
-| `sourceAbilityGRPID` | On `LinkType` `3`, normally present: the ability definition that made the choice. |
+| `sourceAbilityGRPID` | On `LinkType` `3`, normally present: the ability definition that made the choice, such as "As this enters, choose a color", not another ability of the same permanent that reads the choice. |
 
 ## Identity model
 

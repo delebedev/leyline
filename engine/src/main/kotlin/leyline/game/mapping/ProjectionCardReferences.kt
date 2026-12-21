@@ -8,7 +8,11 @@ import leyline.game.data.KeywordAbilityIds
 class ProjectionCardReferences internal constructor(
     private val cards: CardRepository,
 ) {
-    fun choiceSourceAbilityGrpId(data: CardData?): Int? =
+    /** The ability that made the choice a permanent remembers, as `LinkInfo` names it. */
+    fun choiceSourceAbilityGrpId(data: CardData?): Int? = data?.let(cards::findChoiceAbilityGrpId)
+
+    /** A permanent's first static ability: an enters-with-payment replacement's row. */
+    fun firstStaticAbilityGrpId(data: CardData?): Int? =
         data
             ?.abilityIds
             ?.firstOrNull { (abilityGrpId, _) -> cards.findAbilityInfo(abilityGrpId)?.category == STATIC_ABILITY_CATEGORY }
