@@ -77,8 +77,9 @@ fun InteractivePromptBridge.recordChosenNumber(
     value: Int,
     seating: Seating,
 ) {
-    // A secretly chosen number, and an opponent's guess at it, stay hidden.
-    if (sa.api != ApiType.ChooseNumber || sa.hasParam("Secretly")) return
+    // A secretly chosen number, and an opponent's guess at it, stay hidden. `ChooseAnyNumber` is an
+    // amount of mana to pay, which gets no row.
+    if (sa.api != ApiType.ChooseNumber || sa.hasParam("Secretly") || sa.hasParam("ChooseAnyNumber")) return
     val source = sa.hostCard?.id?.takeIf { it > 0 } ?: return
     journal.record(PromptSideEffect.ChoiceResult(ForgeCardId(source), seating.seatOf(chooser), value, numberDomain = true))
 }

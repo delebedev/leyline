@@ -86,17 +86,6 @@ class RevealTrackingAiController(
         relatedPlayer: Player?,
     ): Int = super.chooseNumber(sa, title, options, relatedPlayer).also { promptBridge.recordChosenNumber(player, sa, it, seating) }
 
-    // A ChooseAnyNumber amount reaches the AI here, never through chooseNumber.
-    override fun announceRequirements(
-        ability: SpellAbility,
-        min: Int,
-        max: Int,
-        announce: String,
-    ): Int? =
-        super.announceRequirements(ability, min, max, announce)?.also {
-            if (ability.hasParam("ChooseAnyNumber")) promptBridge.recordChosenNumber(player, ability, it, seating)
-        }
-
     override fun notifyOfValue(
         saSource: SpellAbility?,
         realtedTarget: GameObject?,

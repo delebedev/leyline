@@ -1,9 +1,12 @@
 package leyline.behavior.cards
 
+import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeInRange
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
 import leyline.testkit.SessionTest
@@ -60,31 +63,29 @@ class NumberChoiceResultTest :
             }
         }
 
-        session(
-            "the opponent's Errant Minion payment, chosen as any number, is one number row",
-            turns = 3,
-            puzzle =
-                """
-                ActivePlayer=Human
-                ActivePhase=Main2
-                HumanLife=20
-                AILife=20
-                humanlibrary=Mountain;Mountain;Mountain
-                aibattlefield=Island;Island;Island;Grizzly Bears|Id:201;Errant Minion|Id:202|AttachedTo:201
-                ailibrary=Forest;Forest;Forest
-                """.trimIndent(),
-        ) {
-            passUntil {
-                game().phaseHandler.turn == 2 &&
-                    game().phaseHandler.phase.isAfter(forge.game.phase.PhaseType.UPKEEP) &&
-                    game().stack.isEmpty
-            }
-            val rows = choiceRows()
-            rows shouldHaveSize 1
-            assertSoftly {
-                rows.single().affectorId shouldBe instanceIdOf("Errant Minion", ai)
-                rows.single().affectedIdsList shouldBe listOf(2)
-                rows.single().detailString(DetailKeys.CHOICE_DOMAIN) shouldBe "number"
+        // An amount of mana to pay (ChooseAnyNumber) gets no row, whoever pays.
+        for ((payer, active, battlefield) in listOf(
+            Triple("the opponent's", "Human", "aibattlefield=Island;Grizzly Bears|Id:201;Errant Minion|Id:202|AttachedTo:201"),
+            Triple("the player's own", "AI", "humanbattlefield=Island;Grizzly Bears|Id:201;Errant Minion|Id:202|AttachedTo:201"),
+        )) {
+            session(
+                "$payer Errant Minion payment is an amount to pay and has no row",
+                turns = 3,
+                puzzle =
+                    """
+                    ActivePlayer=$active
+                    ActivePhase=Main2
+                    HumanLife=20
+                    AILife=20
+                    humanlibrary=Mountain;Mountain;Mountain
+                    $battlefield
+                    ailibrary=Forest;Forest;Forest
+                    """.trimIndent(),
+            ) {
+                nextNumericInput(1)
+                passUntil { game().phaseHandler.turn == 2 && game().phaseHandler.phase.isAfter(PhaseType.UPKEEP) && game().stack.isEmpty }
+                (human.life + ai.life) shouldBeLessThan 40
+                choiceRows().shouldBeEmpty()
             }
         }
 
