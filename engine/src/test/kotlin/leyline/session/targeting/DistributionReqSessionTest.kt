@@ -17,6 +17,20 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 class DistributionReqSessionTest :
     SessionTest({
+        val lathielPuzzle =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main2
+            HumanLife=20
+            AILife=20
+
+            humanhand=Sacred Nectar
+            humanbattlefield=Lathiel, the Bounteous Dawn;Grizzly Bears;Plains;Plains
+            humanlibrary=Plains;Plains
+            aibattlefield=Giant Spider
+            ailibrary=Island;Island
+            """.trimIndent()
+
         session(
             "Arc Lightning allocation resolves uneven damage and updates TargetSpec in place",
             puzzleFile = "data/puzzles/distribution-arc-lightning.pzl",
@@ -139,18 +153,7 @@ class DistributionReqSessionTest :
 
         session(
             "an uneven split of fewer counters than the maximum puts every counter",
-            puzzle = """
-                ActivePlayer=Human
-                ActivePhase=Main2
-                HumanLife=20
-                AILife=20
-
-                humanhand=Sacred Nectar
-                humanbattlefield=Lathiel, the Bounteous Dawn;Grizzly Bears;Plains;Plains
-                humanlibrary=Plains;Plains
-                aibattlefield=Giant Spider
-                ailibrary=Island;Island
-                """,
+            puzzle = lathielPuzzle,
         ) {
             val bears = human.battlefield.card("Grizzly Bears")
             val spider = ai.battlefield.card("Giant Spider")
@@ -181,31 +184,24 @@ class DistributionReqSessionTest :
         }
 
         session(
-            "a fixed number of counters split unevenly lands on both targets",
-            puzzle = """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanbattlefield=Ajani, Mentor of Heroes|Counters:LOYALTY=4;Grizzly Bears;Runeclaw Bear
-                humanlibrary=Plains;Plains
-                ailibrary=Island;Island
-                """,
+            "one counter per target below the maximum lands without a split prompt",
+            puzzle = lathielPuzzle,
         ) {
             val bears = human.battlefield.card("Grizzly Bears")
-            val runeclaw = human.battlefield.card("Runeclaw Bear")
-            val bearsIid = human.battlefield.iid("Grizzly Bears")
-            val runeclawIid = human.battlefield.iid("Runeclaw Bear")
+            val spider = ai.battlefield.card("Giant Spider")
 
-            activateAbility("Ajani, Mentor of Heroes", abilityIndex = 0) shouldBe true
-            selectTargets(listOf(bearsIid, runeclawIid))
-            allMessages.last { it.hasDistributionReq() }.distributionReq.maxAmount shouldBe 3
-            respondToDistribution(listOf(bearsIid to 1, runeclawIid to 2))
+            castSpellByName("Sacred Nectar") shouldBe true
+            passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+            val distributionsBefore = allMessages.count { it.hasDistributionReq() }
+
+            // Choose 2 of the 4 for two targets: each gets one, nothing to split.
+            nextNumericInput(2)
+            selectTargets(listOf(human.battlefield.iid("Grizzly Bears"), ai.battlefield.iid("Giant Spider")))
             passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
             assertSoftly {
+                allMessages.count { it.hasDistributionReq() } shouldBe distributionsBefore
                 bears.getCounters(CounterEnumType.P1P1) shouldBe 1
-                runeclaw.getCounters(CounterEnumType.P1P1) shouldBe 2
+                spider.getCounters(CounterEnumType.P1P1) shouldBe 1
             }
         }
 
