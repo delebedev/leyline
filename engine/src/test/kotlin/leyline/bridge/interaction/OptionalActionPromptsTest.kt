@@ -49,6 +49,7 @@ class OptionalActionPromptsTest :
                     Triple("Deathcap Marionette", ApiType.Mill, prompt(PromptIds.OPTIONAL_MILL_2)),
                     Triple("Mold Adder", ApiType.PutCounter, prompt(PromptIds.OPTIONAL_PLUS_ONE_COUNTER_ON_IT)),
                     Triple("Harnesser of Storms", ApiType.Dig, prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD)),
+                    Triple("Balin, Loremaster", ApiType.Discard, prompt(PromptIds.OPTIONAL_DISCARD_HAND)),
                 )
             assertSoftly {
                 for ((name, api, expected) in cases) {
@@ -74,6 +75,9 @@ class OptionalActionPromptsTest :
             val tidalmage = triggered("Stadium Tidalmage", ApiType.Discard)
             OptionalActionPrompts.forCost(tidalmage.payCosts.costParts.single(), tidalmage, board.human) shouldBe
                 prompt(PromptIds.OPTIONAL_DRAW_1)
+            // "...you may discard your hand. If you do, draw a card for each of that spell's colors."
+            val regent = triggered("Moonveil Regent", ApiType.Draw)
+            OptionalActionPrompts.forTrigger(regent, board.human) shouldBe prompt(PromptIds.OPTIONAL_DISCARD_HAND)
         }
 
         test("a draw cost asks to draw only the player who draws") {

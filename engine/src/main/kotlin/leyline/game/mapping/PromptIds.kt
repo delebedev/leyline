@@ -178,6 +178,9 @@ object PromptIds {
     /** "Sacrifice {2, CardId}?" */
     const val OPTIONAL_SACRIFICE_IT = 12211
 
+    /** "Discard your hand?" */
+    const val OPTIONAL_DISCARD_HAND = 8606
+
     /** "Copy that spell?" */
     const val OPTIONAL_COPY_SPELL = 1215
 

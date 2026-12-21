@@ -3,6 +3,7 @@ package leyline.bridge.interaction
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
+import forge.game.cost.CostDiscard
 import forge.game.cost.CostDraw
 import forge.game.cost.CostMill
 import forge.game.cost.CostPart
@@ -29,6 +30,7 @@ object OptionalActionPrompts {
             ApiType.Mill -> if (asksYou(sa)) mill(amount(sa, "NumCards")) else null
             ApiType.Draw -> if (asksYou(sa)) draw(amount(sa, "NumCards")) else null
             ApiType.GainLife -> if (asksYou(sa)) gainLife(amount(sa, "LifeAmount")) else null
+            ApiType.Discard -> prompt(PromptIds.OPTIONAL_DISCARD_HAND).takeIf { asksYou(sa) && sa.getParam("Mode") == "Hand" }
             ApiType.PutCounter -> plusOneCountersOnSelf(sa)
             ApiType.Sacrifice ->
                 sacrifice(sa.hostCard).takeIf { sa.getParamOrDefault("SacValid", "Self") == "Self" && !sa.hasParam("Defined") }
@@ -87,6 +89,7 @@ object OptionalActionPrompts {
             // "Draw a card?" only while the payer is the one who draws.
             is CostDraw -> draw(n).takeIf { cost.getPotentialPlayers(payer, sa).toList() == listOf(payer) }
             is CostMill -> mill(n)
+            is CostDiscard -> prompt(PromptIds.OPTIONAL_DISCARD_HAND).takeIf { cost.type == "Hand" }
             is CostPartMana -> prompt(PromptIds.OPTIONAL_PAY_MANA).takeUnless { cost.mana.isZero }
             is CostPayLife -> counted(n, LIFE_PAYMENTS, PromptIds.OPTIONAL_PAY_N_LIFE)
             is CostPayEnergy -> ENERGY_PAYMENTS[n]?.let(::prompt)

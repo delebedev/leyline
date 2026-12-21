@@ -1219,6 +1219,7 @@ that is not free. An unanswered request declines every optional cost.
     - Sacrifice itself: `12211` with the card. Dreamcatcher, whose trigger
       is asked this way, is not in the Arena client's card data, so no card
       that head can show is asked it through a trigger: an accepted limit.
+    - Discard your hand, as an effect or a cost: `8606`.
     - Pay mana, such as an optional {X} or an unless cost: `1159`.
     - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
       *unconfirmed*.
