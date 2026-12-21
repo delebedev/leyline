@@ -178,6 +178,21 @@ object PromptIds {
     /** "Sacrifice {2, CardId}?" */
     const val OPTIONAL_SACRIFICE_IT = 12211
 
+    /** "Exile it?" */
+    const val OPTIONAL_EXILE_IT = 2217
+
+    /** "Put it into your graveyard?" */
+    const val OPTIONAL_PUT_IT_INTO_GRAVEYARD = 1759
+
+    /** "Return {1, CardId} to its owner's hand?" */
+    const val OPTIONAL_RETURN_ITSELF_TO_HAND = 3641
+
+    /** "Return it to its owner's hand?" */
+    const val OPTIONAL_RETURN_IT_TO_HAND = 7018
+
+    /** "Transform {2, CardId}?" */
+    const val OPTIONAL_TRANSFORM_IT = 12344
+
     /** "Discard your hand?" */
     const val OPTIONAL_DISCARD_HAND = 8606
 
