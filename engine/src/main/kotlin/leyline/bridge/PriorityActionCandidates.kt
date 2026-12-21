@@ -26,6 +26,8 @@ class PriorityActionCandidates internal constructor(
     /** Every card's candidates, in traversal order. */
     internal val all: Collection<CardCandidates> get() = byCardId.values
 
+    operator fun contains(card: Card): Boolean = card.id in byCardId
+
     fun forCard(card: Card): CardCandidates =
         byCardId[card.id]
             ?: CardCandidates(card, emptyList(), emptyList(), emptyList(), null, null)
@@ -80,7 +82,13 @@ class PriorityActionCandidates internal constructor(
             player: Player,
         ): List<Card> =
             (
+                // The player's own hand in full; another player's hand only for cards Forge grants
+                // this player a play permission on (Sen Triplets), not ones it may merely look at.
                 player.getZone(ZoneType.Hand).cards +
+                    game.players
+                        .filter { it != player }
+                        .flatMap { it.getZone(ZoneType.Hand).cards }
+                        .filter { card -> card.mayPlay(player).any { it.grantsZonePermissions() } } +
                     player.getZone(ZoneType.Battlefield).cards +
                     game.getCardsIn(
                         listOf(
