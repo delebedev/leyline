@@ -111,7 +111,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
-| [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
+| [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `MulliganHandler` | `partial` |
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq`, `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler` | `partial` |
 | [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |

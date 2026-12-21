@@ -19,6 +19,7 @@ import leyline.testkit.optionalActionResp
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType as WireZone
 
 class GenericEffectChoiceTest :
     SessionTest({
@@ -439,16 +440,30 @@ class GenericEffectChoiceTest :
                     """.trimIndent(),
                 turns = 3,
             ) {
+                val before = messageSnapshot()
                 playLand("Forest").shouldBeTrue()
                 passUntil(maxPasses = 3) {
                     allMessages.any { it.hasCastingTimeOptionsReq() }
                 }.shouldBeTrue()
                 val choiceMessage = allMessages.last { it.hasCastingTimeOptionsReq() }
-                val modal =
-                    choiceMessage.castingTimeOptionsReq
-                        .getCastingTimeOptionReq(0)
-                        .modalReq
+                val option = choiceMessage.castingTimeOptionsReq.getCastingTimeOptionReq(0)
+                val modal = option.modalReq
+                // protocol: CastingTimeOptionsReq.resolving-object
+                val trigger =
+                    messagesSince(before)
+                        .flatMap { it.gameStateMessage.annotationsList }
+                        .single { AnnotationType.AbilityInstanceCreated in it.typeList }
+                        .affectedIdsList
+                        .single()
+                val stacks =
+                    messagesSince(before).mapNotNull { m ->
+                        m.gameStateMessage.zonesList
+                            .firstOrNull { it.type == WireZone.Stack }
+                            ?.objectInstanceIdsList
+                    }
                 assertSoftly {
+                    option.affectedId shouldBe trigger
+                    stacks.filter { it.size > 1 }.shouldBeEmpty()
                     choiceMessage.allowCancel shouldBe AllowCancel.No_a526
                     choiceMessage.allowUndo shouldBe false
                     bridge.cutCoordinator.acceptSettled(cancelActionReq(), choiceMessage.gameStateId) shouldBe false
@@ -458,10 +473,16 @@ class GenericEffectChoiceTest :
                     modal.modalOptionsList.map { bridge.cardRepository.findAbilityLocalization(it.grpId)?.text } shouldBe
                         listOf("Food", "Treasure")
                 }
+                val beforeChoice = messageSnapshot()
                 respondModalChoice(listOf(modal.getModalOptions(index).grpId))
                 passUntilResolved()
-                "$token Token" should beOnBattlefieldOf(human)
-                "Tireless Provisioner" should beOnBattlefieldOf(human)
+                assertSoftly {
+                    messagesSince(beforeChoice)
+                        .first { it.gameStateMessage.diffDeletedInstanceIdsList.isNotEmpty() }
+                        .gameStateMessage.diffDeletedInstanceIdsList shouldBe listOf(trigger)
+                    "$token Token" should beOnBattlefieldOf(human)
+                    "Tireless Provisioner" should beOnBattlefieldOf(human)
+                }
             }
         }
     })

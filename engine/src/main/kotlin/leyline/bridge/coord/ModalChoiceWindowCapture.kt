@@ -138,7 +138,11 @@ internal class ModalChoiceWindowCapture(
             ModalChoiceWindowValue(
                 sourceForgeCardId = sourceForgeCardId,
                 sourceCardGrpId = sourceCardGrpId,
-                sourceForgeAbilityId = sourceAbility.id,
+                // A trigger Forge already holds, choosing on resolution, is named by its stack entry.
+                sourceForgeAbilityId =
+                    owner.bridge.getGame().stackEntryAbilityId(sourceAbility.rootAbility.id).takeIf {
+                        it != sourceAbility.rootAbility.id
+                    } ?: sourceAbility.id,
                 rootForgeAbilityId = sourceAbility.rootAbility.id,
                 parentGrpId = modalInfo.parentGrpId,
                 ctoGrpId = if (sourceAbility.isTrigger) modalInfo.parentGrpId else sourceCardGrpId,
