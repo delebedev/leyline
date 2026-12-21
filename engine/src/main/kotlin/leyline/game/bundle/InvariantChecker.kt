@@ -127,6 +127,22 @@ class InvariantChecker(
         }
     }
 
+    /**
+     * Check one delivered batch for [seat]'s own library cards it may not know; [hiddenFor] gives
+     * those instances per state message from the snapshot and reveals behind its cut.
+     */
+    fun checkOwnLibraryKnowledge(
+        messages: List<GREToClientMessage>,
+        seat: Int,
+        hiddenFor: (GREToClientMessage) -> Set<Int>?,
+    ) {
+        if (selection.includes(InvariantCheck.OwnLibraryKnowledge)) {
+            viewerIdentity.checkOwnLibraryKnowledge(messages, seat, hiddenFor) { gsId, message ->
+                record(gsId, InvariantCheck.OwnLibraryKnowledge.id, message)
+            }
+        }
+    }
+
     /** Seed with a Full GSM baseline (e.g. handshake) delivered to [seatIds]. */
     fun seedFull(
         gsm: GameStateMessage,

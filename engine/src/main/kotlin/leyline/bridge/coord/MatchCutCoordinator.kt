@@ -21,6 +21,7 @@ import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.state.GameBridge
+import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -54,6 +55,8 @@ internal class MatchCutCoordinator(
         var requestedCut: PlaybackCutRequest? = null,
         var pendingCut: PendingCut? = null,
         var beforeBatchEnqueue: ((Int, List<GREToClientMessage>) -> Unit)? = null,
+        /** Test observer: each batch with the projection state its cut commits. Null in a real match. */
+        var committedStateObserver: ((List<GREToClientMessage>, ProjectionState) -> Unit)? = null,
     )
 
     internal val feedLock = Any()
@@ -571,6 +574,14 @@ internal class MatchCutCoordinator(
         hook: ((Int, List<GREToClientMessage>) -> Unit)?,
     ) {
         synchronized(feedLock) { feed(seatId).beforeBatchEnqueue = hook }
+    }
+
+    /** Install a test observer that reads each batch for [seatId] with the projection state its cut commits. */
+    fun setCommittedStateObserver(
+        seatId: SeatId,
+        observer: ((List<GREToClientMessage>, ProjectionState) -> Unit)?,
+    ) {
+        synchronized(feedLock) { feed(seatId).committedStateObserver = observer }
     }
 
     fun requestedPlaybackCut(seatId: SeatId): PlaybackCutRequest? = synchronized(feedLock) { feeds[seatId]?.requestedCut }

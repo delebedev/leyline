@@ -163,6 +163,35 @@ class ViewerIdentityCheckTest :
                 )
         }
 
+        test("an own library card the seat may not know needs a request in its batch that offers it or searches") {
+            val card =
+                opponentLibraryCard
+                    .toBuilder()
+                    .setInstanceId(301)
+                    .setZoneId(ZoneIds.P1_LIBRARY)
+                    .setOwnerSeatId(1)
+                    .build()
+            val shown = gsm(1, listOf(card))
+
+            fun ownLibraryViolations(
+                batch: List<GREToClientMessage>,
+                hidden: Set<Int>? = setOf(card.instanceId),
+            ) = InvariantChecker(InvariantSelection.only("own library", InvariantCheck.OwnLibraryKnowledge))
+                .apply { checkOwnLibraryKnowledge(batch, seat = 1) { hidden } }
+                .violations
+                .map { it.message }
+
+            assertSoftly {
+                ownLibraryViolations(listOf(shown)) shouldBe
+                    listOf("seat 1 received grpId ${card.grpId} for hidden library object ${card.instanceId}")
+                ownLibraryViolations(listOf(shown, groupReq(card.instanceId))).shouldBeEmpty()
+                ownLibraryViolations(listOf(shown, searchReq(999, zoneId = ZoneIds.P1_LIBRARY))).shouldBeEmpty()
+                ownLibraryViolations(listOf(shown, searchReq(999, zoneId = ZoneIds.P2_LIBRARY))).size shouldBe 1
+                ownLibraryViolations(listOf(shown), hidden = null).shouldBeEmpty()
+                violations(listOf(shown)).shouldBeEmpty()
+            }
+        }
+
         test("a private object whose viewers exclude the receiving seat fails") {
             // protocol: IdentityAndZones.private-viewers
             val found =

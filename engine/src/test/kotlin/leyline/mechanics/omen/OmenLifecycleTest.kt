@@ -9,6 +9,8 @@ import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.InstanceId
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
@@ -33,6 +35,11 @@ class OmenLifecycleTest :
         session(
             "Riling Dawnbreaker Omen face follows hand stack library lifecycle",
             puzzleFile = "data/puzzles/omen-riling-dawnbreaker.pzl",
+            validation =
+                InvariantSelection.protocolFactsExcept(
+                    "#1508: the shuffled-in Omen card keeps its identity at its library position",
+                    InvariantCheck.OwnLibraryKnowledge,
+                ),
         ) {
             val handParentIid = human.hand.iid("Riling Dawnbreaker")
             val handCompanion =
@@ -164,6 +171,13 @@ class OmenLifecycleTest :
                 annotations.indexOf(shuffle) shouldBeLessThan annotations.indexOf(resolutionComplete)
                 libraryZone.objectInstanceIdsList.count { it == libraryParent.instanceId } shouldBe 1
             }
+
+            // #1508: the own-library check this session waives sees the Omen card as hidden where it is shown.
+            val shownIn =
+                lifecycleMessages.first { message ->
+                    message.gameStateMessage.gameObjectsList.any { it.instanceId == libraryParent.instanceId }
+                }
+            checkNotNull(validatingSink?.ownLibraryKnowledge?.hiddenFor(shownIn)) shouldContain libraryParent.instanceId
         }
 
         session(

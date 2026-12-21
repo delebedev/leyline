@@ -210,6 +210,7 @@ internal class CoordinatorCutInstaller(
             hooks.beforeEnqueue?.invoke()
             committedBatches.forEach { (feed, batch) ->
                 feed.beforeBatchEnqueue?.invoke(batch.batchIndex, batch.messages)
+                feed.committedStateObserver?.invoke(batch.messages, cut.transition.nextState)
                 feed.queue.add(batch)
                 enqueued += feed to batch
             }
