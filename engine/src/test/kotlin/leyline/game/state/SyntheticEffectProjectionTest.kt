@@ -37,10 +37,10 @@ class SyntheticEffectProjectionTest :
             assertSoftly {
                 first shouldBe second
                 baseline shouldBe SyntheticEffectProjection.initial()
-                first.effects.nextId shouldBe 7010
-                first.crew.active shouldBe mapOf(ForgeCardId(11) to 7007)
-                first.reconfigure.active shouldBe mapOf(ForgeCardId(12) to 7008)
-                first.mutate.active shouldBe mapOf((13 to 14) to 7009)
+                first.effects.nextId shouldBe 7011
+                first.crew.active shouldBe mapOf(ForgeCardId(11) to 7008)
+                first.reconfigure.active shouldBe mapOf(ForgeCardId(12) to 7009)
+                first.mutate.active shouldBe mapOf((13 to 14) to 7010)
             }
         }
 

@@ -494,7 +494,7 @@ class PersistentAnnotationPipelineTest :
                     listOf(AnnotationBuilder.counter(200.iid, 137, 2)),
                     grants =
                         listOf(
-                            AnnotationBuilder.keywordCounterGrant(200.iid, 137, GrpId(8), 7007),
+                            AnnotationBuilder.keywordCounterGrant(200.iid, 137, GrpId(8), 7006),
                             AnnotationBuilder.keywordCounterRevoke(200.iid, 137),
                         ),
                     startCounterIdentity = first.nextCounterIdentity,

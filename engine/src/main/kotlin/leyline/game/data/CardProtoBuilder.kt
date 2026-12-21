@@ -59,6 +59,7 @@ class CardProtoBuilder(
         grpId: Int,
         hasIntrinsicWard: Boolean,
         extrinsicKeywordGrpIds: List<Int> = emptyList(),
+        extrinsicKeywordSlotIds: List<Int?> = emptyList(),
     ): GameObjectInfo.Builder =
         GameObjectInfo
             .newBuilder()
@@ -70,15 +71,22 @@ class CardProtoBuilder(
             .setToughness(Int32Value.newBuilder().setValue(faceDownPowerAndToughness))
             .apply {
                 val intrinsicAbilities = if (hasIntrinsicWard) listOf(KeywordAbilityIds.WARD_TWO) else emptyList()
+                val slotIds = List(intrinsicAbilities.size) { null } + extrinsicKeywordSlotIds
                 (intrinsicAbilities + extrinsicKeywordGrpIds).forEachIndexed { index, abilityGrpId ->
-                    addUniqueAbilities(UniqueAbilityInfo.newBuilder().setId(50 + index).setGrpId(abilityGrpId))
+                    val id = slotIds.getOrNull(index) ?: (50 + index)
+                    addUniqueAbilities(UniqueAbilityInfo.newBuilder().setId(id).setGrpId(abilityGrpId))
                 }
             }
 
-    /** Build a [GameObjectInfo] from DB data, no template — for the buildFromSnapshot path. */
+    /**
+     * Build a [GameObjectInfo] from DB data, no template — for the buildFromSnapshot path. An extrinsic row
+     * takes its slot from [extrinsicKeywordSlotIds] at the same index when one is given, so the object and
+     * the grant's `AddAbility` row name the same slot (protocol: AddAbility.unique-ability-slot).
+     */
     fun buildObjectInfo(
         grpId: Int,
         extrinsicKeywordGrpIds: List<Int> = emptyList(),
+        extrinsicKeywordSlotIds: List<Int?> = emptyList(),
     ): GameObjectInfo.Builder {
         val builder =
             GameObjectInfo
@@ -113,8 +121,11 @@ class CardProtoBuilder(
         staticAbilityGrpIds(grpId).forEach { abilityGrpId ->
             builder.addUniqueAbilities(UniqueAbilityInfo.newBuilder().setId(abilitySeqId++).setGrpId(abilityGrpId))
         }
-        for (kwGrpId in extrinsicKeywordGrpIds) {
-            builder.addUniqueAbilities(UniqueAbilityInfo.newBuilder().setId(abilitySeqId++).setGrpId(kwGrpId))
+        extrinsicKeywordGrpIds.forEachIndexed { index, kwGrpId ->
+            val id = abilitySeqId++
+            builder.addUniqueAbilities(
+                UniqueAbilityInfo.newBuilder().setId(extrinsicKeywordSlotIds.getOrNull(index) ?: id).setGrpId(kwGrpId),
+            )
         }
         return builder
     }

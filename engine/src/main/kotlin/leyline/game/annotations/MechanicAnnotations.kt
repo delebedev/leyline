@@ -654,7 +654,7 @@ object MechanicAnnotations {
             for (effects in groups.values) {
                 val grpId = GrpId(effects.first().abilityGrpId ?: continue)
                 if (effects.first().counterType != 0) {
-                    addKeywordCounterGrants(transient, persistent, effects, grpId, uniqueAbilityIdAllocator)
+                    addKeywordCounterGrants(transient, persistent, effects, grpId)
                     continue
                 }
                 val affectorForgeCardId =
@@ -717,7 +717,8 @@ object MechanicAnnotations {
                     affectedId = creatureIid,
                     grpIds = grpIds,
                     effectId = effectId,
-                    uniqueAbilityIds = grpIds.map { uniqueAbilityIdAllocator() },
+                    // protocol: AddAbility.unique-ability-slot
+                    uniqueAbilityIds = listOf(effect.uniqueAbilityId) + extraGrpIds.map { uniqueAbilityIdAllocator() },
                     originalAbilityObjectZcids = grpIds.map { affectorId.value },
                     affectorId = affectorId,
                     sourceAbilityGrpId = sourceAbilityGrpId,
@@ -743,7 +744,6 @@ private fun addKeywordCounterGrants(
     persistent: MutableList<AnnotationInfo>,
     effects: List<EffectTracker.TrackedKeywordEffect>,
     grpId: GrpId,
-    uniqueAbilityIdAllocator: () -> Int,
 ) {
     for (effect in effects) {
         transient.add(AnnotationBuilder.layeredEffectCreated(EffectId(effect.syntheticId), null))
@@ -753,7 +753,7 @@ private fun addKeywordCounterGrants(
                 InstanceId(effect.cardInstanceId),
                 effect.counterType,
                 grpId,
-                uniqueAbilityIdAllocator(),
+                effect.uniqueAbilityId,
             ),
         )
     }

@@ -421,7 +421,7 @@ object StateMapper {
             editor,
             zones,
             gameObjects,
-            keywordSnapshot,
+            effectPlanner.effects.withKeywordSlots(keywordSnapshot),
             earthbendProjection,
             activeGrantedAbilities,
         )
