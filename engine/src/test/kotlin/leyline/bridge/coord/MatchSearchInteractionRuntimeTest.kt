@@ -184,7 +184,7 @@ class MatchSearchInteractionRuntimeTest :
                                     hostCardId = ForgeCardId(sourceCard.id),
                                     forgeAbilityId = 98_765,
                                     abilityOnStack = true,
-                                    typeCycling = true,
+                                    changeType = "Island",
                                 ),
                         ),
                         3_000,
@@ -199,7 +199,7 @@ class MatchSearchInteractionRuntimeTest :
             val counter = board.counter.snapshot()
             val acceptedResponses = board.bridge.responseAcceptance.responsesAccepted()
             assertSoftly {
-                requestMessage.prompt.promptId shouldBe PromptIds.SEARCH_TYPECYCLING
+                requestMessage.prompt.promptId shouldBe PromptIds.SEARCH_ISLAND
                 requestMessage.searchReq.sourceId shouldBeGreaterThan 0
                 requestMessage.searchReq.sourceId shouldNotBe
                     requestMessage.prompt.parametersList

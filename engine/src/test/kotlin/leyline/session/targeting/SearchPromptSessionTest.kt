@@ -217,4 +217,51 @@ class SearchPromptSessionTest :
             castSpellUntilSearchReq("Diabolic Tutor")
             allMessages.last { it.hasSearchReq() }.prompt.promptId shouldBe PromptIds.SEARCH_CARD
         }
+
+        session(
+            "a tutor to hand for a basic land is titled as a basic land search",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Sylvan Ranger
+                humanbattlefield=Forest;Forest
+                humanlibrary=Swamp;Grizzly Bears
+                ailibrary=Forest
+                """,
+        ) {
+            castSpellUntilSearchReq("Sylvan Ranger")
+            // protocol: SearchReq.general-prompts
+            // protocol: SearchReq.prompt-by-sought
+            allMessages.last { it.hasSearchReq() }.prompt.promptId shouldBe PromptIds.SEARCH_BASIC_LAND
+        }
+
+        for ((card, cycling, prompt) in listOf(
+            Triple("Troll of Khazad-dûm", "Swampcycling", PromptIds.SEARCH_SWAMP),
+            Triple("Marauding Brinefang", "Islandcycling", PromptIds.SEARCH_ISLAND),
+            Triple("Bedhead Beastie", "Mountaincycling", PromptIds.SEARCH_MOUNTAIN),
+            Triple("A.I.M. Scientists", "Basic landcycling", PromptIds.SEARCH_BASIC_LAND),
+        )) {
+            session(
+                "$cycling is titled by the type it searches for",
+                puzzle = """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=$card
+                    humanbattlefield=Swamp;Island;Island
+                    humanlibrary=Swamp;Island;Mountain;Grizzly Bears
+                    ailibrary=Forest
+                    """,
+            ) {
+                check(activateAbilityFromHand(card)) { "Could not cycle $card" }
+                check(passUntil { allMessages.any { it.hasSearchReq() } }) { "$cycling sent no search" }
+                // protocol: SearchReq.typecycling-prompt
+                allMessages.last { it.hasSearchReq() }.prompt.promptId shouldBe prompt
+            }
+        }
     })
