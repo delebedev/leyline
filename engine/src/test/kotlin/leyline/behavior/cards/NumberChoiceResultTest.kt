@@ -1,5 +1,6 @@
 package leyline.behavior.cards
 
+import forge.game.card.CounterEnumType
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -87,6 +88,43 @@ class NumberChoiceResultTest :
                 (human.life + ai.life) shouldBeLessThan 40
                 choiceRows().shouldBeEmpty()
             }
+        }
+
+        // An amount of energy to pay is chosen as a plain number but is an amount to pay: no row.
+        session(
+            "the player's own Harnessed Lightning energy payment has no row",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Harnessed Lightning
+                humanbattlefield=Mountain;Mountain
+                humanlibrary=Mountain;Mountain;Mountain
+                aibattlefield=Grizzly Bears
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            nextNumericInput(2)
+            castSpellByName("Harnessed Lightning") shouldBe true
+            selectTargets(listOf(instanceIdOf("Grizzly Bears", ai)))
+            passUntilResolved()
+            assertSoftly {
+                human.getCounters(CounterEnumType.ENERGY) shouldBe 1
+                ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldBe listOf("Grizzly Bears")
+                choiceRows().shouldBeEmpty()
+            }
+        }
+
+        session(
+            "the opponent's Galvanic Discharge energy payment has no row",
+            turns = 3,
+            puzzle = aiCasts("Galvanic Discharge", "Mountain"),
+        ) {
+            passUntil { ai.getZone(ZoneType.Graveyard).cards.any { it.name == "Galvanic Discharge" } && game().stack.isEmpty }
+            ai.getCounters(CounterEnumType.ENERGY) shouldBeLessThan 3
+            choiceRows().shouldBeEmpty()
         }
 
         session(
