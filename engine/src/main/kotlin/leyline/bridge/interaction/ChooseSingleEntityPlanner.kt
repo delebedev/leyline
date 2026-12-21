@@ -122,6 +122,7 @@ object ChooseSingleEntityPlanner {
         when {
             sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
             SpellAbilityShapes.playsCardsItIdentified(sa) -> ResolutionAbilityShape.LibraryChoice
+            SpellAbilityShapes.isLibrarySplitToHand(sa) -> ResolutionAbilityShape.LibrarySplit
             SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice
             else -> ResolutionAbilityShape.Other
         }

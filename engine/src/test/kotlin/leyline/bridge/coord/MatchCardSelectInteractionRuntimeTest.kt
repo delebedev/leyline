@@ -368,6 +368,7 @@ class MatchCardSelectInteractionRuntimeTest :
                             CardSelectKind.ManifestDread,
                             CardSelectKind.Resolution,
                             CardSelectKind.LibraryChoice,
+                            CardSelectKind.LibrarySplit,
                             CardSelectKind.ResolutionMapped,
                             CardSelectKind.Learn,
                             -> board.bridge.instanceId(source(board))

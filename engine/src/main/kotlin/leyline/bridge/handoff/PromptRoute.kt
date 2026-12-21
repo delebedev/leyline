@@ -120,6 +120,7 @@ enum class CardSelectKind {
     MutateTopBottom,
     Resolution,
     LibraryChoice,
+    LibrarySplit,
     ResolutionMapped,
     Learn,
 }
@@ -130,6 +131,7 @@ val CardSelectKind.hasPrivateCandidates: Boolean
         this == CardSelectKind.ManifestDread ||
             this == CardSelectKind.Resolution ||
             this == CardSelectKind.LibraryChoice ||
+            this == CardSelectKind.LibrarySplit ||
             this == CardSelectKind.Learn
 
 enum class ResolutionAbilityShape {
@@ -137,6 +139,9 @@ enum class ResolutionAbilityShape {
 
     /** A card choice among library cards that the resolving effect shows its chooser, outside Dig. */
     LibraryChoice,
+
+    /** The chooser's own pick of one revealed library card for the battlefield; the rest go to hand. */
+    LibrarySplit,
     Other,
 }
 
@@ -160,7 +165,7 @@ data class ResolutionRouteInput(
     val isHiddenLibraryCardChoice: Boolean
         get() =
             isCompleteLibraryCardChoice &&
-                (abilityShape == ResolutionAbilityShape.Dig || abilityShape == ResolutionAbilityShape.LibraryChoice)
+                abilityShape != ResolutionAbilityShape.Other
 
     val isMappedCardChoice: Boolean
         get() = isCompleteCardChoice && allCandidatesProjectable && !isHiddenLibraryCardChoice
@@ -338,10 +343,11 @@ object PromptRouteResolver {
             PromptSemantic.SelectNResolution ->
                 when {
                     resolutionInput?.isHiddenLibraryCardChoice == true ->
-                        if (resolutionInput.abilityShape == ResolutionAbilityShape.LibraryChoice) {
-                            cardSelect(semantic, CardSelectKind.LibraryChoice)
-                        } else {
-                            cardSelect(semantic, CardSelectKind.Resolution)
+                        when (resolutionInput.abilityShape) {
+                            ResolutionAbilityShape.LibraryChoice -> cardSelect(semantic, CardSelectKind.LibraryChoice)
+                            ResolutionAbilityShape.LibrarySplit -> cardSelect(semantic, CardSelectKind.LibrarySplit)
+                            ResolutionAbilityShape.Dig, ResolutionAbilityShape.Other ->
+                                cardSelect(semantic, CardSelectKind.Resolution)
                         }
                     resolutionInput?.isMappedCardChoice == true ->
                         cardSelect(semantic, CardSelectKind.ResolutionMapped)

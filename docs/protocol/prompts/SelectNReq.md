@@ -186,6 +186,13 @@ The response rule shared by every request applies here:
   source card as `CardId`. `minSel` `MUST` be `0` and `maxSel` the number of
   offered zones; an empty response declines the search. The server `MUST NOT`
   ask a separate yes/no question for each zone.
+- <a id="SelectNReq.library-split"></a>**SelectNReq.library-split.**
+  *(provisional)* When the player splits cards they revealed from their own
+  library, one onto the battlefield and the rest into their hand (Cultivate),
+  the choice `MUST` be one `SelectNReq` with `Resolution` contexts,
+  `minSel` and `maxSel` `1` and the revealed cards in `ids`. The outer prompt
+  `MUST` be `1965` carrying the source card as `CardId`; the inner prompt
+  `MUST` carry no parameters, and `unfilteredIds` `MUST` be absent.
 - <a id="SelectNReq.weight-sentinels"></a>**SelectNReq.weight-sentinels.**
   *(provisional)* On resolution requests with no weight constraint,
   `minWeight` and `maxWeight` `MUST` be the signed 32-bit minimum and
