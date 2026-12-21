@@ -25,6 +25,8 @@ data class ZoneMove(
     val toSeat: SeatId? = null,
     val publicFace: ZoneMovePublicFace? = null,
     val zeroToughness: Boolean = false,
+    /** Index from the top where a card entering a library was put; null for other moves. */
+    val libraryIndex: Int? = null,
 )
 
 /** The face visible on arrival, before any later move changes or conceals it. */

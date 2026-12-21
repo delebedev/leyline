@@ -982,6 +982,7 @@ class GameEventCollector(
                 publicFace = publicZoneArrivalFace(ForgeCardId(card.id), to),
                 zeroToughness =
                     cause == null && from == ZoneType.Battlefield && to == ZoneType.Graveyard && card.hasZeroToughnessAtDeparture(),
+                libraryIndex = if (to == ZoneType.Library) libraryIndexOf(ForgeCardId(card.id)) else null,
             ),
         )
         if (to == null) return
@@ -1073,6 +1074,15 @@ class GameEventCollector(
         val type = queued[TrackableProperty.Type] as? CardTypeView ?: state.type
         val toughness = queued[TrackableProperty.Toughness] as? Int ?: state.toughness
         return type.isCreature && toughness <= 0
+    }
+
+    /** Where a card that just entered a library sits, counted from the top. */
+    private fun libraryIndexOf(cardId: ForgeCardId): Int? {
+        val card = bridge.findCard(cardId) ?: return null
+        return card.zone
+            ?.cards
+            ?.indexOfFirst { it.id == card.id }
+            ?.takeIf { it >= 0 }
     }
 
     private fun publicZoneArrivalFace(
@@ -1597,7 +1607,7 @@ class GameEventCollector(
                 ?.hostCard
                 ?.id
                 ?.let(::ForgeCardId)
-        frame.add(GameEvent.LibraryShuffled(seat, affectorCardId = affectorCardId))
+        frame.add(GameEvent.LibraryShuffled(seat, affectorCardId = affectorCardId, zoneMovesBefore = zoneMoves.size))
         log.debug("event: LibraryShuffled seat={}", seat)
     }
 

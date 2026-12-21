@@ -32,6 +32,7 @@ import leyline.game.codes.DetailKeys
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.event.ZoneMove
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.CapturedStateFrame
 import leyline.game.mapping.ObjectMapper
@@ -150,8 +151,8 @@ class BundleBuilder(
         val intent: ViewerProjectionIntent,
         val contentMsgId: Int,
         val coinFlipMsgIds: List<Int>,
-        val echoLink: LogicalSequencePlanner.GameStateLink,
-        val echoMsgId: Int,
+        val echoLink: LogicalSequencePlanner.GameStateLink?,
+        val echoMsgId: Int?,
         val lifeTotals: Map<Int, Int> = emptyMap(),
     )
 
@@ -214,6 +215,13 @@ class BundleBuilder(
         val events: FrameEventLog,
         val turnStarted: Boolean = false,
         val lifeTotals: Map<Int, Int> = emptyMap(),
+        /** False when the next frame follows this one directly, with no empty diff between them. */
+        val echo: Boolean = true,
+        /**
+         * Moves into each library zone this frame, in order, before a shuffle the next frame carries. The
+         * frame lists each where it entered the library's prior order, not where the shuffle put it.
+         */
+        val libraryArrivals: Map<Int, List<ZoneMove>> = emptyMap(),
     )
 
     internal fun prepareFullState(
@@ -736,10 +744,11 @@ class BundleBuilder(
                         effectFactsOverride = if (index == 0) shellEffectFacts else laterEffectFacts,
                     )
                 captureProjection = input.priorProjection
+                val frame = input.frame.withLibraryArrivalsInPlace(spec.libraryArrivals, initialProjection)
                 if (actions == null) {
                     val (mappedActions, actionProjection) =
                         bridge.editProjection(captureProjection) {
-                            ActionMapper.buildNaiveActionsFromSnapshot(seatId, input.frame.snapshot, bridge)
+                            ActionMapper.buildNaiveActionsFromSnapshot(seatId, frame.snapshot, bridge)
                         }
                     actions = mappedActions
                     captureProjection = actionProjection.copy(revision = initialProjection.revision)
@@ -754,13 +763,13 @@ class BundleBuilder(
                     )
                 val contentMsgId = counter.nextMsgId()
                 val coinFlipMsgIds =
-                    input.frame.events.events
+                    frame.events.events
                         .filterIsInstance<GameEvent.CoinFlipped>()
                         .map { counter.nextMsgId() }
-                val echoLink = counter.nextGameStateLink()
-                val echoMsgId = counter.nextMsgId()
+                val echoLink = if (spec.echo) counter.nextGameStateLink() else null
+                val echoMsgId = if (spec.echo) counter.nextMsgId() else null
                 PlaybackFrameCut(
-                    frame = input.frame,
+                    frame = frame,
                     intent = ViewerProjectionIntent.of(supplements),
                     contentMsgId = contentMsgId,
                     coinFlipMsgIds = coinFlipMsgIds,
@@ -774,6 +783,30 @@ class BundleBuilder(
             actions = checkNotNull(actions),
             frames = frames,
         )
+    }
+
+    /** The prior library order with each arrival put back where it entered: the shuffle that reorders it comes next. */
+    private fun CapturedStateFrame.withLibraryArrivalsInPlace(
+        arrivals: Map<Int, List<ZoneMove>>,
+        prior: ProjectionState,
+    ): CapturedStateFrame {
+        if (arrivals.isEmpty()) return this
+        val priorZones =
+            prior.viewerCursors[SeatId(seatId)]
+                ?.previousSnapshot
+                ?.zones
+                .orEmpty()
+        val zones =
+            snapshot.zones.mapValues { (zoneId, zone) ->
+                val moves = arrivals[zoneId] ?: return@mapValues zone
+                val arrived = moves.mapTo(mutableSetOf()) { it.cardId }
+                val present = zone.contents.toSet()
+                val order = priorZones[zoneId]?.contents.orEmpty().filterTo(mutableListOf()) { it in present && it !in arrived }
+                order += zone.contents.filter { it !in arrived && it !in order }
+                moves.forEach { move -> order.add((move.libraryIndex ?: 0).coerceIn(0, order.size), move.cardId) }
+                zone.copy(contents = order)
+            }
+        return copy(snapshot = snapshot.copy(zones = zones))
     }
 
     internal fun compilePlaybackCut(
@@ -821,8 +854,11 @@ class BundleBuilder(
                         it.gameStateMessage = gsm
                     }
                 val prompts = builder.coinFlipPromptMessages(state.events.events, state.gameStateId, frame.coinFlipMsgIds)
-                val echo = builder.buildEchoDiffGsm(frame.echoLink, frame.echoMsgId, GameStateUpdate.SendHiFi, state.gameStateId)
-                batches.getValue(viewer.seatId) += (listOf(content) + prompts + echo).withLifeTotals(frame.lifeTotals)
+                val echo =
+                    frame.echoLink?.let { link ->
+                        builder.buildEchoDiffGsm(link, checkNotNull(frame.echoMsgId), GameStateUpdate.SendHiFi, state.gameStateId)
+                    }
+                batches.getValue(viewer.seatId) += (listOf(content) + prompts + listOfNotNull(echo)).withLifeTotals(frame.lifeTotals)
             }
             framePrior = fold.transition.nextState
             acknowledgements = acknowledgements.merge(fold.transition.acknowledgements)

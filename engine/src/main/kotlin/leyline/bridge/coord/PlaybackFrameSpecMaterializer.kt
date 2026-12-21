@@ -8,7 +8,10 @@ import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.state.GameBridge
 
-/** Shell-side combat frame inputs derived from the closed journal and final Forge state. */
+/**
+ * Shell-side frame inputs derived from the closed journal and final Forge state: combat frames, and
+ * a library arrival split from the shuffle that follows it.
+ */
 internal object PlaybackFrameSpecMaterializer {
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     fun materialize(
@@ -36,6 +39,8 @@ internal object PlaybackFrameSpecMaterializer {
                 }.toMap()
         val turnPlayer = game.phaseHandler.playerTurn
         val currentTurnSeat = turnPlayer?.let { player -> matchSeats.firstOrNull { bridge.getPlayer(SeatId(it)) == player } }
-        return CombatPlaybackFramePlanner.plan(request, events, seatId, currentTurnSeat, matchSeats, sourceControllerSeats)
+        val specs = CombatPlaybackFramePlanner.plan(request, events, seatId, currentTurnSeat, matchSeats, sourceControllerSeats)
+        val identities = bridge.projectionStateSnapshot().identities.keyToInstanceId
+        return specs.singleOrNull()?.let { LibraryArrivalShufflePlanner.split(it, identities::get) } ?: specs
     }
 }
