@@ -207,4 +207,24 @@ class DoubleFacedCloneCopiesTest :
                 token.getState(CardStateName.Original).name shouldBe "Delver of Secrets"
             }
         }
+
+        session(
+            "a token copy of a face-down double-faced creature enters as a nameless 2/2 and play goes on",
+            puzzle = clonePuzzle("Delver of Secrets;Island;Island;Island", "Quasiduplicate"),
+            fullControl = true,
+        ) {
+            val delver = human.battlefield.named("Delver of Secrets").single()
+            delver.turnFaceDown(true)
+            castSpellUntilSelectTargetsReq("Quasiduplicate")
+            selectTargets(listOf(bridge.instanceId(delver)))
+            passUntilResolved()
+            val token = human.getZone(ZoneType.Battlefield).cards.single { it.isToken }
+            assertSoftly {
+                isGameOver() shouldBe false
+                // CR 707.2: the copy takes the face-down characteristics and is face up
+                token.name shouldBe ""
+                token.netPower shouldBe 2
+                token.netToughness shouldBe 2
+            }
+        }
     })
