@@ -73,6 +73,9 @@ sealed interface BlockingInteraction {
      *   blocked: the request carries a slot for the attacked player or [defenderCardId], and an
      *   answer that puts all of the damage there accepts.
      * @property defenderCardId the attacked permanent; null when the attacker attacks a player.
+     * @property dividesAsChosen the damage is divided as the player chooses among [blockerIds] (here any
+     *   creatures the defending player controls) and the defending player, with no lethal damage order.
+     * @property defenderIsAsker the defending player of a [dividesAsChosen] division is the player asked.
      */
     @ConsistentCopyVisibility
     data class Damage private constructor(
@@ -84,6 +87,8 @@ sealed interface BlockingInteraction {
         val hasDefender: Boolean,
         val canIgnoreBlockers: Boolean,
         val defenderCardId: ForgeCardId?,
+        val dividesAsChosen: Boolean,
+        val defenderIsAsker: Boolean,
     ) : BlockingInteraction {
         companion object {
             fun of(
@@ -95,6 +100,8 @@ sealed interface BlockingInteraction {
                 hasDefender: Boolean,
                 canIgnoreBlockers: Boolean = false,
                 defenderCardId: ForgeCardId? = null,
+                dividesAsChosen: Boolean = false,
+                defenderIsAsker: Boolean = false,
             ): Damage =
                 Damage(
                     attackerId,
@@ -105,6 +112,8 @@ sealed interface BlockingInteraction {
                     hasDefender,
                     canIgnoreBlockers,
                     defenderCardId,
+                    dividesAsChosen,
+                    defenderIsAsker,
                 )
         }
     }

@@ -186,6 +186,18 @@ internal object ForgeMessages {
     fun isAssignAsUnblocked(message: String?): Boolean =
         message != null && message == Localizer.getInstance().getMessage("lblAssignCombatDamageWerentBlocked")
 
+    /** Butcher Orgg's keyword question: divide its combat damage as the player chooses. */
+    fun isDivideAsChosen(
+        message: String?,
+        card: Card,
+    ): Boolean = message != null && message == Localizer.getInstance().getMessage("lblAssignCombatDamageAsChoose", card.translatedName)
+
+    /** Cunning Giant's keyword question: an unblocked attacker assigns its combat damage to a creature. */
+    fun isAssignToCreature(
+        message: String?,
+        card: Card,
+    ): Boolean = message != null && message == Localizer.getInstance().getMessage("lblAssignCombatDamageToCreature", card.translatedName)
+
     /** The optional reveal of a card the player looked at. */
     fun isRevealToOthers(message: String?): Boolean =
         message != null && message == Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers")

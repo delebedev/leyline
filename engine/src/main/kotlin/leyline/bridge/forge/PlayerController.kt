@@ -56,6 +56,7 @@ import forge.game.spellability.SpellAbilityView
 import forge.game.spellability.StackItemView
 import forge.game.spellability.TargetChoices
 import forge.game.staticability.StaticAbility
+import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
@@ -2300,9 +2301,13 @@ class PlayerController(
      * with its damage request, before Forge asks for the division, also when its blockers have
      * all left combat: all of the damage to the defender it attacks is yes, a division among its
      * blockers is no and answers the division Forge asks next. Automated answers, probes and
-     * timeouts decline. The other alternative
-     * assignments (dividing among the defender's creatures, an unblocked attacker assigning to
-     * a creature) are still declined without asking.
+     * timeouts decline.
+     *
+     * Dividing combat damage as the player chooses (Butcher Orgg) and an unblocked attacker assigning
+     * it to a creature (Cunning Giant) ask through the optional-action gate. After yes, Forge asks for
+     * the division (a damage request with a slot for the defending player and no lethal order; see
+     * [dividingAsChosen]) or for the creature. A divide question after the as-though-unblocked request
+     * declines: that request already carried the division.
      */
     override fun confirmStaticApplication(
         hostCard: Card,
@@ -2314,9 +2319,24 @@ class PlayerController(
             val combat = hostCard.game.combat
             val blockers = combat?.getBlockers(hostCard).orEmpty()
             val coord = priorityLoopCoordinator
-            if (!ForgeMessages.isAssignAsUnblocked(message) || NonInteractiveScope.active != null || coord == null) {
+            val divides = ForgeMessages.isDivideAsChosen(message, hostCard)
+            val asks =
+                when {
+                    NonInteractiveScope.active != null || coord == null -> false
+                    ForgeMessages.isAssignAsUnblocked(message) -> true
+                    divides ->
+                        combat?.isBlocked(hostCard) != true ||
+                            !StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(hostCard)
+                    else -> ForgeMessages.isAssignToCreature(message, hostCard)
+                }
+            if (!asks || coord == null) {
                 log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
                 return false
+            }
+            if (!ForgeMessages.isAssignAsUnblocked(message)) {
+                val yes = optionalActionGate.await(hostCard = hostCard, defaultOnTimeout = false, logContext = "confirmStaticApplication")
+                if (yes && divides) dividingAsChosen += hostCard.id
+                return yes
             }
             val ordered = CardCollection(blockers)
             val damage = hostCard.netCombatDamage
@@ -2337,6 +2357,9 @@ class PlayerController(
     // Combat damage assignment
     // ═══════════════════════════════════════════════════════════════════
 
+    /** Cards whose player chose to divide their combat damage as they choose; Forge asks for that division next. */
+    private val dividingAsChosen = mutableSetOf<Int>()
+
     override fun assignCombatDamage(
         attacker: Card,
         blockers: CardCollectionView,
@@ -2345,20 +2368,22 @@ class PlayerController(
         defender: GameEntity?,
         overrideOrder: Boolean,
     ): MutableMap<Card?, Int>? {
+        val dividesAsChosen = dividingAsChosen.remove(attacker.id)
         // Single blocker, no trample → auto-assign, no UI needed.
         val needsManualAssign =
-            blockers.size > 1 ||
+            dividesAsChosen ||
+                blockers.size > 1 ||
                 (attacker.hasKeyword(Keyword.TRAMPLE) && defender != null)
         val fallback: () -> MutableMap<Card?, Int>? = {
             super.assignCombatDamage(attacker, blockers, remaining, damageDealt, defender, overrideOrder)
         }
         val coord = priorityLoopCoordinator
         // An earlier answer (another attacker's, or declining to assign as though unblocked) already divided it.
-        coord?.takeCachedCombatDamage(attacker, blockers)?.let { return it }
+        if (!dividesAsChosen) coord?.takeCachedCombatDamage(attacker, blockers)?.let { return it }
         if (!needsManualAssign) return fallback()
-        forcedSingleBlockerDivision(attacker, blockers, damageDealt)?.let { return it }
+        if (!dividesAsChosen) forcedSingleBlockerDivision(attacker, blockers, damageDealt)?.let { return it }
         if (coord == null) return fallback()
-        return coord.promptForCombatDamage(attacker, blockers, damageDealt, defender, fallback)
+        return coord.promptForCombatDamage(attacker, blockers, damageDealt, defender, dividesAsChosen, fallback)
     }
 
     /**

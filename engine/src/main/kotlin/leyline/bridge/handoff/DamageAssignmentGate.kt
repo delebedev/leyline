@@ -68,18 +68,20 @@ class DamageAssignmentGate(
         blockers: CardCollectionView,
         damageDealt: Int,
         defender: GameEntity?,
+        dividesAsChosen: Boolean = false,
         fallback: () -> MutableMap<Card?, Int>?,
     ): MutableMap<Card?, Int>? {
         log.info(
-            "assignCombatDamage: prompting for {} (id={}, damage={}, blockers={})",
+            "assignCombatDamage: prompting for {} (id={}, damage={}, blockers={}, dividesAsChosen={})",
             attacker.name,
             attacker.id,
             damageDealt,
             blockers.size,
+            dividesAsChosen,
         )
 
         return interactionRuntime.awaitDamage(
-            damageInteraction(attacker, blockers, damageDealt, defender, canIgnoreBlockers = false),
+            damageInteraction(attacker, blockers, damageDealt, defender, canIgnoreBlockers = false, dividesAsChosen = dividesAsChosen),
             attacker = attacker,
             blockers = blockers,
             defender = defender,
@@ -97,6 +99,7 @@ class DamageAssignmentGate(
         damageDealt: Int,
         defender: GameEntity?,
         canIgnoreBlockers: Boolean,
+        dividesAsChosen: Boolean = false,
     ) = BlockingInteraction.Damage.of(
         attackerId = ForgeCardId(attacker.id),
         blockerIds = blockers.map { ForgeCardId(it.id) },
@@ -106,5 +109,7 @@ class DamageAssignmentGate(
         hasDefender = defender != null,
         canIgnoreBlockers = canIgnoreBlockers,
         defenderCardId = (defender as? Card)?.let { ForgeCardId(it.id) },
+        dividesAsChosen = dividesAsChosen,
+        defenderIsAsker = dividesAsChosen && defender == attacker.controller,
     )
 }
