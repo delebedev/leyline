@@ -227,7 +227,9 @@ internal object ForgeMessages {
             api == ApiType.Sacrifice -> matches(message, "lblDoYouWantSacrificeThis")
             api == ApiType.CopySpellAbility -> matches(message, "lblDoyouWantCopyTheSpell")
             api == ApiType.ChangeZone ->
-                startsLike(message, "lblSearchPlayerZoneConfirm") || startsLike(message, "lblDoYouWantMoveTargetFromOriToDest")
+                startsLike(message, "lblSearchPlayerZoneConfirm") ||
+                    startsLike(message, "lblDoYouWantMoveTargetFromOriToDest") ||
+                    startsLike(message, "lblPutThatCardFromPlayerOriginToDestination")
             else -> false
         }
 

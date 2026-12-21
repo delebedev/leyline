@@ -35,15 +35,10 @@ object OptionalActionPrompts {
             ApiType.Sacrifice ->
                 sacrifice(sa.hostCard).takeIf { sa.getParamOrDefault("SacValid", "Self") == "Self" && !sa.hasParam("Defined") }
             ApiType.CopySpellAbility -> copy(sa)
+            ApiType.SetState -> transformItself(sa)
             ApiType.Dig -> prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD).takeIf { isExileTopCard(sa) }
             ApiType.DigUntil -> prompt(PromptIds.OPTIONAL_REVEAL_FROM_TOP).takeIf { asksYou(sa) && !sa.hasParam("NoReveal") }
-            ApiType.Tap -> oneTarget(sa)?.let { OptionalActionPrompt(PromptIds.OPTIONAL_TAP_IT, card = it) }
-            ApiType.Untap -> oneTarget(sa)?.let { OptionalActionPrompt(PromptIds.OPTIONAL_UNTAP_IT, card = it) }
-            // "Tap or untap": the question is the one that changes the target.
-            ApiType.TapOrUntap ->
-                oneTarget(sa)?.let {
-                    OptionalActionPrompt(if (it.isTapped) PromptIds.OPTIONAL_UNTAP_IT else PromptIds.OPTIONAL_TAP_IT, card = it)
-                }
+            ApiType.Tap, ApiType.Untap, ApiType.TapOrUntap -> tapOrUntap(sa)
             else -> null
         }
 
@@ -108,6 +103,27 @@ object OptionalActionPrompts {
                 !sa.hasParam("DefinedPlayer") &&
                 !sa.usesTargeting() -> search(sa)
             origin == "Graveyard" && destination == "Hand" && sa.usesTargeting() && sa.maxTargets == 1 -> returnToHand(sa)
+            sa.hasParam("Defined") && !sa.usesTargeting() -> moveDefined(sa, origin, destination)
+            else -> null
+        }
+    }
+
+    /** "Exile it?", "Put it into your graveyard?", "Return it to its owner's hand?": the move of the one card [sa] names. */
+    private fun moveDefined(
+        sa: SpellAbility,
+        origin: String?,
+        destination: String?,
+    ): OptionalActionPrompt? {
+        val card = AbilityUtils.getDefinedCards(sa.hostCard, sa.getParam("Defined"), sa).singleOrNull() ?: return null
+        return when {
+            destination == "Exile" && origin != "Library" -> OptionalActionPrompt(PromptIds.OPTIONAL_EXILE_IT, card = card)
+            destination == "Graveyard" && card.owner == sa.activatingPlayer ->
+                OptionalActionPrompt(PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD, card = card)
+            origin == "Battlefield" && destination == "Hand" ->
+                OptionalActionPrompt(
+                    if (card == sa.hostCard) PromptIds.OPTIONAL_RETURN_ITSELF_TO_HAND else PromptIds.OPTIONAL_RETURN_IT_TO_HAND,
+                    card = card,
+                )
             else -> null
         }
     }
@@ -129,6 +145,22 @@ object OptionalActionPrompts {
                 .toSet()
         return RETURN_TO_HAND[kinds.singleOrNull()]?.let(::prompt)
     }
+
+    private fun tapOrUntap(sa: SpellAbility): OptionalActionPrompt? {
+        val target = oneTarget(sa) ?: return null
+        val untaps =
+            when (sa.api) {
+                ApiType.Untap -> true
+                // "Tap or untap": the question is the one that changes the target.
+                ApiType.TapOrUntap -> target.isTapped
+                else -> false
+            }
+        return OptionalActionPrompt(if (untaps) PromptIds.OPTIONAL_UNTAP_IT else PromptIds.OPTIONAL_TAP_IT, card = target)
+    }
+
+    private fun transformItself(sa: SpellAbility): OptionalActionPrompt? =
+        OptionalActionPrompt(PromptIds.OPTIONAL_TRANSFORM_IT, card = sa.hostCard)
+            .takeIf { sa.getParam("Mode") == "Transform" && sa.getParam("Defined") == "Self" }
 
     private fun plusOneCountersOnSelf(sa: SpellAbility): OptionalActionPrompt? {
         if (sa.getParam("Defined") != "Self" || sa.getParam("CounterType") != "P1P1") return null

@@ -1244,6 +1244,12 @@ that is not free. An unanswered request declines every optional cost.
       your hand: `1063`, `1860` *unconfirmed*, `1355` *unconfirmed*.
     - Tap or untap one target: `13947` or `11874` with the target; for "tap or
       untap", the one that changes the target.
+    - Move the one card an effect names, without targeting: exile it (not
+      from a library), `2217`; put it into its owner's graveyard when that is
+      the deciding player, `1759`; return it from the battlefield to its
+      owner's hand, `3641` for itself or `7018` for another card; each with
+      that card.
+    - Transform itself: `12344` with the card.
   - Leyline: every other optional effect is sent without a prompt, as
     [no-prompt](prompts/OptionalActionMessage.md#OptionalActionMessage.no-prompt)
     allows, among them Fabricate, the copy-as-it-enters choice, other optional
