@@ -21,7 +21,7 @@ action is not a cast and creates no stack object of its own.
 |---|---|
 | `actionType` | `SpecialTurnFaceUp`. |
 | `instanceId` | The face-down Battlefield permanent. |
-| `alternativeGrpId` | The per-card turn-face-up ability and its cost. |
+| `alternativeGrpId` | The turn-face-up ability and its cost: the card's own disguise or morph ability, or, for a card turned up for its mana cost, the ability that turned it face down. |
 | `manaCost` | The face-up cost, keyed to that ability. |
 | `alternativeSourceZcid` | A source-object hint; it may equal `instanceId`. |
 | `abilityGrpId` | A branch field that may repeat the face-up ability. |
@@ -65,6 +65,12 @@ The action itself identifies no target selection and no zone transfer.
 - <a id="Special_TurnFaceUp.offer"></a>**Special_TurnFaceUp.offer.** The offer
   `MUST` carry `instanceId` naming the face-down permanent, a nonzero
   `alternativeGrpId` naming its turn-face-up ability, and `manaCost`.
+- <a id="Special_TurnFaceUp.mana-cost-ability"></a>**Special_TurnFaceUp.mana-cost-ability.**
+  *(provisional)* Grounded for manifest dread and cloak: an offer to turn a
+  face-down creature card up for its mana cost `MUST` carry, as
+  `alternativeGrpId` and as each `manaCost` entry's `abilityGrpId`, the
+  `abilityGrpId` of the card's [FaceDown](../annotations/FaceDown.md) row:
+  `351` for manifest dread, `314` for cloak.
 - <a id="Special_TurnFaceUp.no-cast-fields"></a>**Special_TurnFaceUp.no-cast-fields.**
   The offer on the GSM rail `MUST NOT` carry `grpId` or `facetId`.
 - <a id="Special_TurnFaceUp.request-identity"></a>**Special_TurnFaceUp.request-identity.**
@@ -87,3 +93,10 @@ The action itself identifies no target selection and no zone transfer.
   differs from `instanceId`?
 - What does top-level `abilityGrpId` identify on the offers that carry it, and
   why does it appear only on some branches?
+- Which ability does an offer to turn an ordinarily manifested creature card
+  up for its mana cost name? By
+  [Special_TurnFaceUp.mana-cost-ability](#Special_TurnFaceUp.mana-cost-ability)
+  it would be the ordinary manifest path's `FaceDown` ability, which is
+  itself unknown.
+- Does a manifested or cloaked card with disguise or morph get two offers,
+  one for each cost, and what does each name?

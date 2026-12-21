@@ -22,6 +22,7 @@ Persistent only, never combined with another type. `REASON` and
 |---|---|---|---|
 | Foretell | `5` | `208` | Exile |
 | Disguise | `6` | `307` | Stack, then battlefield |
+| Cloak | `7` | `314` | Battlefield |
 | Manifest dread | `8` | `351` | Battlefield |
 
 ## Fields
@@ -75,6 +76,10 @@ live under the same `id` and names the same instance.
 - <a id="FaceDown.reason-ability"></a>**FaceDown.reason-ability.**
   A row with `REASON` `5`, `6` or `8` `MUST` carry `abilityGrpId` `208`,
   `307` or `351` respectively.
+- <a id="FaceDown.cloak-reason"></a>**FaceDown.cloak-reason.**
+  *(provisional)* Grounded for a card cloaked by a triggered ability: a
+  cloaked permanent's row `MUST` carry `REASON` `7` and `abilityGrpId`
+  `314`.
 - <a id="FaceDown.disguise-on-stack"></a>**FaceDown.disguise-on-stack.**
   *(provisional)* A spell cast face down for disguise `MUST` carry a `FaceDown`
   row while it is on the stack.
@@ -85,5 +90,5 @@ live under the same `id` and names the same instance.
 
 ## Open points
 
-- Which `REASON` and `abilityGrpId` do morph, manifest and cloak use, and
+- Which `REASON` and `abilityGrpId` do morph and ordinary manifest use, and
   effects that turn an existing permanent face down?

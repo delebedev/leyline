@@ -35,6 +35,17 @@ A surveil that keeps every card on top adds no result row at all.
 
 ## Contract
 
+- <a id="Scry.surveil-rows"></a>**Scry.surveil-rows.** A surveil's
+  result `MUST` be carried only by a `ZoneTransfer` of category `Surveil`
+  for each card put into the graveyard and by `MultistepEffectComplete`
+  with SubCategory 11. A surveil that keeps every card on top `MUST` add no
+  row for the surveil besides `MultistepEffectComplete`; rows from the
+  resolving ability's other effects still appear.
 - <a id="Scry.scry-only"></a>**Scry.scry-only.** A `Scry` annotation `MUST`
   report only a scry. A surveil `MUST NOT` produce a `Scry` row, whichever
   destinations the player chose.
+
+## Open points
+
+- Does the Arena client show a surveil in its game log, and from which row?
+  The stream carries nothing more than the rows above.
