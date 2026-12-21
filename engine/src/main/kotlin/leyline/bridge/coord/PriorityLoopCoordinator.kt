@@ -319,6 +319,7 @@ class PriorityLoopCoordinator(
         blockers: CardCollectionView,
         damageDealt: Int,
         defender: GameEntity?,
+        dividesAsChosen: Boolean = false,
         fallback: () -> MutableMap<Card?, Int>?,
     ): MutableMap<Card?, Int>? =
         damageAssignmentGate.await(
@@ -326,6 +327,7 @@ class PriorityLoopCoordinator(
             blockers = blockers,
             damageDealt = damageDealt,
             defender = defender,
+            dividesAsChosen = dividesAsChosen,
             fallback = fallback,
         )
 }

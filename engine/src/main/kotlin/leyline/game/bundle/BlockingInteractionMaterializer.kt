@@ -477,47 +477,13 @@ internal class BlockingInteractionMaterializer(
     ): Prepared =
         editProjection(prior) { editor ->
             val attackerId = editor.identities.getOrAlloc(interaction.attackerId).value
-            val assignments = mutableListOf<DamageAssignment>()
-            var remaining = interaction.damageDealt.coerceAtLeast(0)
-            for (blockerId in interaction.blockerIds) {
-                val lethal = maxOf(0, blockerLethal[blockerId] ?: 0)
-                val assigned = lethal.coerceAtMost(remaining)
-                remaining -= assigned
-                assignments +=
-                    DamageAssignment
-                        .newBuilder()
-                        .setInstanceId(editor.identities.getOrAlloc(blockerId).value)
-                        .setMinDamage(lethal)
-                        .setAssignedDamage(assigned)
-                        .build()
-            }
-            // Damage beyond lethal goes to the defending player with trample, otherwise to the last blocker.
-            if (remaining > 0 && !(interaction.hasTrample && interaction.hasDefender) && assignments.isNotEmpty()) {
-                val last = assignments.removeAt(assignments.lastIndex)
-                assignments += last.toBuilder().setAssignedDamage(last.assignedDamage + remaining).build()
-                remaining = 0
-            }
-            val defenderInstanceId =
-                interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: SeatId(seatId).opponent.value
-            // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample
-            // excess. With no blockers left and no trample, the proposal (declining) assigns no damage.
-            if (interaction.canIgnoreBlockers) {
-                assignments +=
-                    DamageAssignment
-                        .newBuilder()
-                        .setInstanceId(defenderInstanceId)
-                        .setMaxDamage(interaction.damageDealt)
-                        .setAssignedDamage(if (interaction.hasTrample) remaining else 0)
-                        .build()
-            } else if (interaction.hasTrample && interaction.hasDefender && remaining > 0) {
-                assignments +=
-                    DamageAssignment
-                        .newBuilder()
-                        .setInstanceId(SeatId(seatId).opponent.value)
-                        .setMaxDamage(remaining)
-                        .setAssignedDamage(remaining)
-                        .build()
-            }
+            val seat = SeatId(seatId)
+            val assignments =
+                if (interaction.dividesAsChosen) {
+                    dividedAsChosen(editor, interaction, blockerLethal, seat)
+                } else {
+                    blockerDivision(editor, interaction, blockerLethal, seat)
+                }
             val promptId = if (interaction.canIgnoreBlockers) PromptIds.ASSIGN_DAMAGE_IGNORE_BLOCKERS else PromptIds.ASSIGN_DAMAGE
             val assigner =
                 DamageAssigner
@@ -656,6 +622,92 @@ internal class BlockingInteractionMaterializer(
             .setGameStateId(gsId)
             .addSystemSeatIds(seatId)
             .also(configure)
+            .build()
+}
+
+/** The ordinary division: lethal damage to each blocker in order, the rest to the last one or, with trample, the defender. */
+private fun blockerDivision(
+    editor: ProjectionState.Editor,
+    interaction: BlockingInteraction.Damage,
+    blockerLethal: Map<ForgeCardId, Int>,
+    seat: SeatId,
+): List<DamageAssignment> {
+    val assignments = mutableListOf<DamageAssignment>()
+    var remaining = interaction.damageDealt.coerceAtLeast(0)
+    for (blockerId in interaction.blockerIds) {
+        val lethal = maxOf(0, blockerLethal[blockerId] ?: 0)
+        val assigned = lethal.coerceAtMost(remaining)
+        remaining -= assigned
+        assignments +=
+            DamageAssignment
+                .newBuilder()
+                .setInstanceId(editor.identities.getOrAlloc(blockerId).value)
+                .setMinDamage(lethal)
+                .setAssignedDamage(assigned)
+                .build()
+    }
+    // Damage beyond lethal goes to the defending player with trample, otherwise to the last blocker.
+    if (remaining > 0 && !(interaction.hasTrample && interaction.hasDefender) && assignments.isNotEmpty()) {
+        val last = assignments.removeAt(assignments.lastIndex)
+        assignments += last.toBuilder().setAssignedDamage(last.assignedDamage + remaining).build()
+        remaining = 0
+    }
+    val defenderInstanceId =
+        interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: seat.opponent.value
+    // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample
+    // excess. With no blockers left and no trample, the proposal (declining) assigns no damage.
+    if (interaction.canIgnoreBlockers) {
+        assignments +=
+            DamageAssignment
+                .newBuilder()
+                .setInstanceId(defenderInstanceId)
+                .setMaxDamage(interaction.damageDealt)
+                .setAssignedDamage(if (interaction.hasTrample) remaining else 0)
+                .build()
+    } else if (interaction.hasTrample && interaction.hasDefender && remaining > 0) {
+        assignments +=
+            DamageAssignment
+                .newBuilder()
+                .setInstanceId(seat.opponent.value)
+                .setMaxDamage(remaining)
+                .setAssignedDamage(remaining)
+                .build()
+    }
+    return assignments
+}
+
+/**
+ * A division as the player chooses: every creature slot takes any amount (no lethal order), and the
+ * defending player's slot, which needs no trample, takes up to all of it. The proposal puts it all on
+ * the defending player, except when that is the asker's own seat (a blocker): then it goes to the
+ * creatures, lethal damage to each in order and the rest to the last.
+ */
+private fun dividedAsChosen(
+    editor: ProjectionState.Editor,
+    interaction: BlockingInteraction.Damage,
+    blockerLethal: Map<ForgeCardId, Int>,
+    seat: SeatId,
+): List<DamageAssignment> {
+    // protocol: AssignDamageReq.divide-as-chosen
+    var remaining = if (interaction.defenderIsAsker) interaction.damageDealt else 0
+    val creatures =
+        interaction.blockerIds.mapIndexed { index, id ->
+            val last = index == interaction.blockerIds.lastIndex
+            val assigned = if (last) remaining else minOf(remaining, blockerLethal[id] ?: 0)
+            remaining -= assigned
+            DamageAssignment
+                .newBuilder()
+                .setInstanceId(editor.identities.getOrAlloc(id).value)
+                .setAssignedDamage(assigned)
+                .build()
+        }
+    val player = if (interaction.defenderIsAsker) seat else seat.opponent
+    return creatures +
+        DamageAssignment
+            .newBuilder()
+            .setInstanceId(player.value)
+            .setMaxDamage(interaction.damageDealt)
+            .setAssignedDamage(if (interaction.defenderIsAsker) remaining else interaction.damageDealt)
             .build()
 }
 

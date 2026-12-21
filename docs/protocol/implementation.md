@@ -923,8 +923,9 @@ non-mana actions.
   - Contract: open; when the server makes the division itself rather than
     asking is unknown.
   - Leyline: asks only when there are several blockers, a trampler's damage
-    exceeds its lone blocker's lethal damage, or the attacker may assign as
-    though it weren't blocked; otherwise it assigns all the damage to the
+    exceeds its lone blocker's lethal damage, the attacker may assign as
+    though it weren't blocked, or its player chose to divide its damage as
+    they choose; otherwise it assigns all the damage to the
     lone blocker without a request.
   - Owner: `PlayerController.assignCombatDamage`
 - **`compat`** — [Open points](prompts/AssignDamageReq.md#open-points), assigning combat damage as though the attacker weren't blocked, in the cases not yet seen
@@ -941,6 +942,16 @@ non-mana actions.
     left) deals all of the damage to the planeswalker's controller, because
     Forge moves the defender to that player first.
   - Owner: `DamageAssignmentGate.awaitIgnoreBlockers`, `MatchBlockingInteractionRuntime.cacheDamage`
+- **`compat`** — [AssignDamageReq.divide-as-chosen](prompts/AssignDamageReq.md#AssignDamageReq.divide-as-chosen), dividing combat damage as you choose or assigning it to a creature
+  - Contract: the Web head's flow. Butcher Orgg and Cunning Giant, the only
+    cards with these abilities, are not in the Arena client's card data, so
+    the Arena head never asks either question: an accepted client limit.
+  - Leyline: asks each question as an optional action without a prompt.
+    Automated answers, probes and timeouts decline. Where a blocked attacker
+    was just asked to assign as though it weren't blocked, the divide
+    question declines without asking, because that request already carried
+    the division.
+  - Owner: `PlayerController.confirmStaticApplication`, `PlayerController.assignCombatDamage`, `BlockingInteractionMaterializer.damage`, `ForgeAiPolicy.declinesOptionalAction`
 
 #### CastingTimeOptionsReq
 
@@ -1493,7 +1504,6 @@ prompt timeout or a non-interactive probe are not listed.
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
 | Companion: which eligible companion, and whether to reveal it | first eligible, revealed | 10 | none before the opening hand | `PlayerController.chooseSingleEntityForEffect` | pre-game, with #1045 |
 | Commander colour chosen before the game | the deck's most prominent offered colour | 3 | none before the opening hand | `PlayerController.chooseColor` | pre-game, #1045 |
-| Dividing an attacker's combat damage among the defending player and their creatures, or an unblocked attacker assigning it to a creature | declined | 2 keyword variants (Butcher Orgg, Cunning Giant) | unconfirmed | `PlayerController.confirmStaticApplication` | open |
 
 Announcements of a decision's result reach the player through no prompt
 either: Forge announces the result of another player's choice or a random

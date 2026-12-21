@@ -39,6 +39,7 @@ import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.handoff.OneShotPayCostsWindowKind
 import leyline.bridge.handoff.PayCostsRouteKind
+import leyline.bridge.interaction.ForgeMessages
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
@@ -511,6 +512,18 @@ class ForgeAiPolicy(
         val chosenIds = chosen.map { instanceIdForCard(it) }.filter { it != 0 }
         return chosenIds.takeIf { it.size >= count }?.take(count)
     }
+
+    /**
+     * An optional action an automated answer declines: a combat damage question without a prompt whose source
+     * may divide its damage as it chooses or assign it to a creature. Yes would put the damage somewhere other
+     * than where Forge's AI or the ordinary division puts it.
+     */
+    fun declinesOptionalAction(msg: GREToClientMessage): Boolean =
+        !msg.optionalActionMessage.hasPrompt() &&
+            runCatching {
+                game().phaseHandler.phase in setOf(PhaseType.COMBAT_DAMAGE, PhaseType.COMBAT_FIRST_STRIKE_DAMAGE) &&
+                    cardForInstance(msg.optionalActionMessage.sourceId)?.let(ForgeMessages::hasAlternativeCombatDamage) == true
+            }.getOrDefault(false)
 
     fun chooseNumericInput(msg: GREToClientMessage): Int? {
         if (!msg.hasNumericInputReq()) return null

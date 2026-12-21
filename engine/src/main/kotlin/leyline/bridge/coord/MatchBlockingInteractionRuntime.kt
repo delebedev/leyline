@@ -541,7 +541,8 @@ internal class MatchBlockingInteractionRuntime(
                                         slot.instanceId,
                                         slot.minDamage,
                                         slot.maxDamage,
-                                        if (slot.instanceId == runtimeSeat.opponent.value) {
+                                        // A player slot; the asker's own seat when a blocker divides as it chooses.
+                                        if (slot.instanceId in setOf(runtimeSeat.value, runtimeSeat.opponent.value)) {
                                             null
                                         } else {
                                             checkNotNull(
