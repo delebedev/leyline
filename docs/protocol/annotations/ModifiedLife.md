@@ -81,3 +81,9 @@ unless an effect says otherwise; `LossOfGame` reports that loss when the game en
   replacement effect rather than an object?
 - Does combat damage from several sources to one player produce one row or
   one row per source?
+- Which object names life paid for an activation whose other cost part
+  prompts first, such as Warren Soultrader (`Pay 1 life, Sacrifice another
+  creature`)? When the life is paid while the sacrifice is still being asked,
+  the ability instance does not exist yet: the row could name the source
+  permanent or wait for the instance. Settling it needs an activation with a
+  life cost and a second, prompting cost part.

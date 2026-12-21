@@ -1854,7 +1854,10 @@ Accepted, not decisions Leyline makes for the player:
     activated earlier in it, and a combat row names the first source that
     damaged any player, for every damaged seat. Life paid as a cost before a
     later cost part prompts names the paying permanent, not the ability: no
-    ability object is sent before that prompt.
+    ability object is sent before that prompt. The same activation names
+    the ability when the life is paid after the instance exists, so the
+    affector depends on payment timing; see
+    [Open points](annotations/ModifiedLife.md#open-points).
   - Owner: `AnnotationPipeline`, `CombatAnnotations`
 - **`diverges`** — [AnnotationOrdering.resolution-bracket](stream/annotation-ordering.md#AnnotationOrdering.resolution-bracket), `ModifiedLife` rows without an affector
   - Contract: an effect's rows sit between its `ResolutionStart` and
