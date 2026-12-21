@@ -30,13 +30,14 @@ carries that choice; see [As though unblocked](#as-though-unblocked).
 
 | Slot field | Role |
 |---|---|
-| `instanceId` | A blocking creature, the seat ID of the defending player, or, with `canIgnoreBlockers`, the permanent the attacker attacks. |
+| `instanceId` | A blocking creature, the seat ID of the defending player, or, with `canIgnoreBlockers`, the permanent the attacker attacks. In a [division as you choose](#divided-as-you-choose), any creature the defending player controls. |
 | `minDamage` | On a blocker: the damage that counts as lethal for it, even when that exceeds `totalDamage`. |
 | `maxDamage` | On the player: the most damage it can receive, which is `totalDamage` minus the blockers' `minDamage` when that is positive. |
 | `assignedDamage` | The proposed damage for this recipient. Absent means `0`. |
 
 One request carries one assigner. Without `canIgnoreBlockers`, a player slot
-follows the blocker slots when the attacker has trample. The proposal assigns lethal damage to the
+follows the blocker slots when the attacker has trample or
+[divides its damage as you choose](#divided-as-you-choose). The proposal assigns lethal damage to the
 blocker slots in order until the damage runs out, and any damage left over to
 the last slot: the player with trample, otherwise the last blocker. A blocker
 whose lethal damage exceeds what is left keeps its full `minDamage` and is
@@ -46,7 +47,7 @@ proposed only what is left: a 7-power attacker blocked by a 12/12 proposes
 ## As though unblocked
 
 A blocked attacker that may assign its combat damage as though it weren't
-blocked (Thorn Elemental, or any attacker under Siege Behemoth) is asked
+blocked (such as Thorn Elemental) is asked
 through its damage request; no separate yes-or-no request comes first. The
 assigner sets `canIgnoreBlockers`, its `decisionPrompt` is `promptId=127`
 with the attacker's `CardId`, and after the blocker slots it carries one slot
@@ -88,10 +89,33 @@ in seat 2:
 With a lone blocker and no trample, the division the client sends after No
 puts damage only on the blocker.
 
+## Divided as you choose
+
+This is the Web head's flow. No card with these abilities is in the Arena
+client's card data, so the Arena head never sends it.
+
+An attacker that may divide its combat damage as its controller chooses
+among the defending player and any number of creatures that player controls
+(Butcher Orgg) is first asked with an
+[`OptionalActionMessage`](OptionalActionMessage.md) without a prompt. On yes,
+its request carries `promptId=8`, one slot for each creature the defending
+player controls (its blockers first), each with `minDamage` `0`, and then a
+slot for the defending player by seat ID. That slot's `maxDamage` is
+`totalDamage`, and it is proposed all of it. The player slot needs no
+trample, and no lethal damage order applies: any division that adds up to
+`totalDamage` stands. On no, the ordinary division follows. When such a
+creature blocks, its own controller is the defending player, so the player
+slot names the deciding seat.
+
+An unblocked attacker that may assign its combat damage to a creature the
+defending player controls (Cunning Giant) is asked the same way. On yes, the
+creature is a card choice and no damage request follows.
+
 ## Candidate identity
 
 Blocker slots name creatures by instance ID. A player slot names the defending
-player by seat ID, never the deciding seat.
+player by seat ID, and is never the deciding seat except in a blocker's
+[division as you choose](#divided-as-you-choose).
 
 ## Response
 
@@ -119,7 +143,7 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   set, with a `CardId` parameter equal to the row's `instanceId`.
 - <a id="AssignDamageReq.blocker-slots"></a>**AssignDamageReq.blocker-slots.**
   Every blocking creature of the attacker `MUST` have one slot carrying its
-  lethal damage in `minDamage`.
+  lethal damage in `minDamage`, except in a division as you choose.
 - <a id="AssignDamageReq.trample-slot"></a>**AssignDamageReq.trample-slot.**
   When `canIgnoreBlockers` is not set, the attacker has trample and its `totalDamage` exceeds the sum of the
   blockers' `minDamage`, the request `MUST` include a slot for the defending
@@ -137,6 +161,12 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
   defending player by seat ID. *(provisional)* When the attacker attacks a
   planeswalker or battle, the slot is the attacked permanent by instance ID;
   when the attacker has trample, the slot is the same.
+- <a id="AssignDamageReq.divide-as-chosen"></a>**AssignDamageReq.divide-as-chosen.**
+  *(Web head)* A division as you choose `MUST` carry one slot for each
+  creature the defending player controls, each with `minDamage` `0`, then
+  one slot for the defending player by seat ID with `maxDamage` equal to
+  `totalDamage`. A response whose amounts add up to `totalDamage` `MUST`
+  apply as given.
 - <a id="AssignDamageReq.proposal-total"></a>**AssignDamageReq.proposal-total.**
   While the attacker has a blocker left, the proposed `assignedDamage` values
   of an assigner `MUST` add up to its `totalDamage`. *(provisional)* When

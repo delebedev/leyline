@@ -676,6 +676,7 @@ private fun blockerDivision(
     return assignments
 }
 
+// protocol: AssignDamageReq.divide-as-chosen
 /**
  * A division as the player chooses: every creature slot takes any amount (no lethal order), and the
  * defending player's slot, which needs no trample, takes up to all of it and is proposed all of it.
