@@ -676,7 +676,6 @@ private fun blockerDivision(
     return assignments
 }
 
-// protocol: AssignDamageReq.divide-as-chosen
 /**
  * A division as the player chooses: every creature slot takes any amount (no lethal order), and the
  * defending player's slot, which needs no trample, takes up to all of it and is proposed all of it.
@@ -686,6 +685,7 @@ private fun dividedAsChosen(
     interaction: BlockingInteraction.Damage,
     seat: SeatId,
 ): List<DamageAssignment> {
+    // protocol: AssignDamageReq.divide-as-chosen
     val player = if (interaction.defenderIsAsker) seat else seat.opponent
     return interaction.blockerIds.map { id ->
         DamageAssignment.newBuilder().setInstanceId(editor.identities.getOrAlloc(id).value).build()
