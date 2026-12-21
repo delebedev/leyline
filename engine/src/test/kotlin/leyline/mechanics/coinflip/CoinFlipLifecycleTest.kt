@@ -1,5 +1,6 @@
 package leyline.mechanics.coinflip
 
+import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
@@ -15,6 +16,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.ReferenceType
+import java.util.Random
 
 class CoinFlipLifecycleTest :
     SessionTest({
@@ -83,6 +85,40 @@ class CoinFlipLifecycleTest :
                 prompt.getParameters(0).reference.id shouldBe 1
                 prompt.getParameters(1).parameterName shouldBe "CoinFlipResult"
                 prompt.getParameters(1).reference.type shouldBe ReferenceType.LocalizationId
+            }
+        }
+
+        // protocol: CoinFlip.result-code
+        session(
+            "a lost Tavern Swindler flip emits CoinFlipResult 2 and gains no life",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Tavern Swindler
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            // Reseed the match's random stream so its next draws all come up tails: the flip is lost.
+            val tails = generateSequence(0L) { it + 1 }.first { seed -> Random(seed).let { r -> (1..16).all { r.nextInt() >= 0 } } }
+            checkNotNull(MyRandom.lastSet()).setSeed(tails)
+            val before = messageSnapshot()
+            activateAbility("Tavern Swindler").shouldBe(true)
+            passUntil(maxPasses = 10) {
+                messagesSince(before).any { it.type == GREMessageType.PromptReq && it.prompt.promptId == PromptIds.COIN_FLIP }
+            }.shouldBe(true)
+
+            val annotations =
+                messagesSince(before)
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+            val coinFlip = annotations.single { AnnotationType.CoinFlip in it.typeList }
+            assertSoftly {
+                coinFlip.detailInt(DetailKeys.COIN_FLIP_RESULT) shouldBe 2
+                annotations.filter { AnnotationType.ModifiedLife in it.typeList }.map { it.detailInt(DetailKeys.LIFE) } shouldBe listOf(-3)
             }
         }
     })
