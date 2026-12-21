@@ -1615,10 +1615,10 @@ Accepted, not decisions Leyline makes for the player:
     colour or protection colour that another player or a random result chose,
     and for a number chosen for a `ChooseNumber` effect, by a player or at
     random, except a secretly chosen number and a guess at it (The
-    Toymaker's Trap), which publish nothing. Chosen players, modes or actions
-    picked as an effect resolves (only an object picked gets a row), dungeon
-    rooms, and X costs and other amounts to pay (Errant Minion) correctly get
-    no row.
+    Toymaker's Trap) and any `ChooseAnyNumber` amount (Errant Minion's mana,
+    and Volcano Hellion's damage, unconfirmed), which publish nothing. Chosen
+    players, modes or actions picked as an effect resolves (only an object
+    picked gets a row), dungeon rooms, and X costs correctly get no row.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
     `recordChosenPile`, `recordAnnouncedChoice`, `recordChosenNumber`
 
