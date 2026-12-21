@@ -13,6 +13,7 @@ import forge.game.GameEntity
 import forge.game.GameObject
 import forge.game.GameStage
 import forge.game.ability.AbilityKey
+import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardCollection
@@ -680,6 +681,7 @@ class PlayerController(
     override fun confirmTrigger(wrapper: WrappedAbility): Boolean {
         if (wrapper.isMandatory) return true
         if (isParadigmDelayedTrigger(wrapper)) return true
+        if (asksByItsOwnCost(wrapper.wrappedAbility)) return true
         val prompt = OptionalActionPrompts.forTrigger(wrapper.wrappedAbility, player)
         return optionalActionGate.await(
             hostCard = wrapper.hostCard,
@@ -792,6 +794,17 @@ class PlayerController(
     private fun isParadigmDelayedTrigger(wrapper: WrappedAbility): Boolean =
         wrapper.trigger?.getParam("Execute") == "ParadigmCopy" &&
             wrapper.hostCard?.effectSource?.hasKeyword("Paradigm") == true
+
+    /**
+     * "You may pay X. If you do, Y": an optional trigger whose effect happens only if its decider pays
+     * the effect's switched unless cost. Forge asks that payment at resolution, and declining it leaves
+     * the effect undone, so the payment is the trigger's one question and the confirm is not asked.
+     */
+    private fun asksByItsOwnCost(sa: SpellAbility): Boolean {
+        if (!sa.hasParam("UnlessCost") || !sa.hasParam("UnlessSwitched")) return false
+        val payers = AbilityUtils.getDefinedPlayers(sa.hostCard, sa.getParamOrDefault("UnlessPayer", "TargetedController"), sa)
+        return payers.singleOrNull() == player
+    }
 
     /**
      * Replaces PCHuman's desktop-only InputConfirm on the engine thread.

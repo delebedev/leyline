@@ -1226,7 +1226,9 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: chooses the prompt from the Forge effect or cost shape, never by
     card, and only where the prompt's text is true for every card with that
     shape (`PromptIds.OPTIONAL_*`). An optional trigger with a cost is asked
-    by that cost. IDs marked *unconfirmed* are not yet confirmed for that
+    by that cost. A trigger whose effect happens only if its decider pays
+    ("you may pay 1 life. If you do, ...") is asked once, at that payment,
+    with no confirm before it. IDs marked *unconfirmed* are not yet confirmed for that
     effect. A count or a second card the prompt names is its second `CardId`
     parameter.
     - Search your library for a basic land card, basic land cards, a creature
