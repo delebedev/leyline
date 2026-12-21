@@ -15,6 +15,7 @@ import leyline.testkit.graveyard
 import leyline.testkit.library
 import leyline.tooling.headless.HeadlessResponseMode
 import leyline.tooling.headless.TestCardRegistry
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
@@ -358,10 +359,15 @@ class ForgeCatalogModalProbeTest :
                         allMessages.last { it.hasSelectNReq() }.selectNReq.minSel shouldBe 0
                         respondToSelectN(emptyList())
                     } else {
-                        val play = allMessages.last { it.hasOptionalActionMessage() }
-                        play.msgId shouldBeGreaterThan firstRepeat.msgId
-                        play.optionalActionMessage.sourceId shouldBe human.exile.iid("Ornithopter")
-                        respondToOptionalAction(accept = castExiled)
+                        // One exiled card is offered as a free cast and a pass (#1503).
+                        val play = allMessages.last { it.hasActionsAvailableReq() }
+                        val actions = play.actionsAvailableReq.actionsList
+                        assertSoftly {
+                            play.msgId shouldBeGreaterThan firstRepeat.msgId
+                            actions.map { it.actionType } shouldBe listOf(ActionType.Cast, ActionType.Pass)
+                            actions.first().instanceId shouldBe human.exile.iid("Ornithopter")
+                        }
+                        submitAction(actions.first { it.actionType == if (castExiled) ActionType.Cast else ActionType.Pass })
                     }
                     passUntilResolved(maxPasses = 8)
                     assertSoftly {
