@@ -9,8 +9,6 @@ import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.InstanceId
-import leyline.game.bundle.InvariantCheck
-import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
@@ -35,11 +33,6 @@ class OmenLifecycleTest :
         session(
             "Riling Dawnbreaker Omen face follows hand stack library lifecycle",
             puzzleFile = "data/puzzles/omen-riling-dawnbreaker.pzl",
-            validation =
-                InvariantSelection.protocolFactsExcept(
-                    "#1508: the shuffled-in Omen card keeps its identity at its library position",
-                    InvariantCheck.OwnLibraryKnowledge,
-                ),
         ) {
             val handParentIid = human.hand.iid("Riling Dawnbreaker")
             val handCompanion =
@@ -132,12 +125,8 @@ class OmenLifecycleTest :
                         it.isType(AnnotationType.ObjectIdChanged)
                     }.map { it.detailsList.associate { detail -> detail.key to detail.valueInt32List } }}",
                 )
-            val libraryZone =
-                lifecycleMessages
-                    .gameStateMessages()
-                    .flatMap { it.zonesList }
-                    .firstOrNull { it.zoneId == ZoneIds.P1_LIBRARY && libraryParent.instanceId in it.objectInstanceIdsList }
-                    ?: error("No library zone carrying ${libraryParent.instanceId}")
+            val shuffleMessage = lifecycleMessages.gameStateMessages().single { gsm -> shuffle in gsm.annotationsList }
+            val libraryZone = shuffleMessage.zonesList.single { it.zoneId == ZoneIds.P1_LIBRARY }
             val deletedIds = lifecycleMessages.gameStateMessages().flatMap { it.diffDeletedInstanceIdsList }
             val parentTransfers =
                 annotations.filter {
@@ -168,16 +157,15 @@ class OmenLifecycleTest :
                 shuffle.detailIntList("OldIds").size shouldBe 5
                 shuffle.detailIntList("NewIds") shouldBe libraryZone.objectInstanceIdsList
                 shuffle.detailIntList("OldIds").toSet().intersect(shuffle.detailIntList("NewIds").toSet()) shouldBe emptySet()
-                annotations.indexOf(shuffle) shouldBeLessThan annotations.indexOf(resolutionComplete)
-                libraryZone.objectInstanceIdsList.count { it == libraryParent.instanceId } shouldBe 1
-            }
-
-            // #1508: the own-library check this session waives sees the Omen card as hidden where it is shown.
-            val shownIn =
-                lifecycleMessages.first { message ->
-                    message.gameStateMessage.gameObjectsList.any { it.instanceId == libraryParent.instanceId }
+                // protocol: Shuffle.arrival-retired
+                shuffle.detailIntList("OldIds") shouldContain libraryParent.instanceId
+                libraryZone.objectInstanceIdsList shouldNotContain libraryParent.instanceId
+                shuffleMessage.gameObjectsList.filter { it.zoneId == ZoneIds.P1_LIBRARY }.map { it.instanceId }.forEach {
+                    shuffle.detailIntList("NewIds") shouldNotContain it
                 }
-            checkNotNull(validatingSink?.ownLibraryKnowledge?.hiddenFor(shownIn)) shouldContain libraryParent.instanceId
+                annotations.indexOf(resolutionComplete) shouldBeLessThan annotations.indexOf(shuffle)
+                annotations.indexOf(parentTransfers.single()) shouldBeLessThan annotations.indexOf(shuffle)
+            }
         }
 
         session(

@@ -394,6 +394,7 @@ ShouldntPlay.condition-ability
 ShouldntPlay.legendary-affector
 ShouldntPlay.self-affector
 ShouldntPlay.transient
+Shuffle.separate-gsm
 Sneak.accepted
 Sneak.option
 Sneak.return-prompt

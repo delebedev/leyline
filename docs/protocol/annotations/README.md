@@ -56,7 +56,7 @@ the type's page. Types without a page are described only by their row.
 | [EnteredZoneThisTurn](EnteredZoneThisTurn.md) | persistent | none | The objects that entered a zone during the current turn, keyed by that zone. |
 | `TokenCreated` | transient | none | Tokens were created; `affectedIds` are the new token instance IDs. |
 | `TokenDeleted` | transient | none | A token left the battlefield; `affectedIds` are the removed token instance IDs. |
-| `Shuffle` | transient | `OldIds`, `NewIds` | A library was shuffled; maps the instance IDs before the shuffle to the IDs after it. |
+| [Shuffle](Shuffle.md) | transient | `OldIds`, `NewIds` | A library was shuffled; maps the instance IDs before the shuffle to the IDs after it. |
 | `ControllerChanged` | both | none | A control-changing effect: a transient row for the change and a persistent row for the ongoing effect, which carries effect identity such as `effect_id`. |
 | [DisplayCardUnderCard](DisplayCardUnderCard.md) | persistent | `Disable`, `TemporaryZoneTransfer` (returning exile) | Relates a card displayed under a host card (`affectorId`) to that host, such as a card exiled by a permanent. `TemporaryZoneTransfer` marks a card that will return. |
 | [PhasedIn](PhasedIn.md) | not established | not established | An object phased in. |

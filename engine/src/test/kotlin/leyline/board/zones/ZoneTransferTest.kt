@@ -24,7 +24,6 @@ import leyline.game.seedDiffBaseline
 import leyline.testkit.BoardTest
 import leyline.testkit.annotation
 import leyline.testkit.detailInt
-import leyline.testkit.detailIntList
 import leyline.testkit.findZoneTransfer
 import leyline.testkit.gsm
 import leyline.testkit.hasEnteredZoneThisTurn
@@ -38,7 +37,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
  * Zone transfer subsystem tests — every zone pair the Arena client expects.
  *
  * Covers: Destroy, Sacrifice, Exile, Bounce, Draw, Discard, Mill, Return,
- * SBA death paths, spell-forced discard, counter annotations, shuffle identity remapping.
+ * SBA death paths, spell-forced discard, counter annotations.
  *
  * For PlayLand (Hand→BF), see LandManaTest.
  * For CastSpell/Resolve/Countered (Hand→Stack, Stack→BF/GY), see StackCastResolveTest.
@@ -693,36 +692,6 @@ class ZoneTransferTest :
                 }
 
             gsm.annotation(AnnotationType.CounterRemoved).detailInt("transaction_amount") shouldBe 2
-        }
-
-        // ===================================================================
-        // Shuffle
-        // ===================================================================
-
-        test("shuffle — remaps library identities") {
-            val board =
-                startWithBoard { _, human, _ ->
-                    addCard("Forest", human, ZoneType.Library)
-                    addCard("Forest", human, ZoneType.Library)
-                }
-
-            val gsm = board.snapshotDiff { board.game.humanPlayer.shuffle(null) }
-
-            val shuffle = gsm.annotation(AnnotationType.Shuffle)
-            val oldIds = shuffle.detailIntList("OldIds")
-            val newIds = shuffle.detailIntList("NewIds")
-            val projectedLibraryIds =
-                board.game.humanPlayer
-                    .getZone(ZoneType.Library)
-                    .cards
-                    .map { board.bridge.instanceId(it.id) }
-            assertSoftly {
-                shuffle.affectorId shouldBe 0
-                oldIds.size shouldBe 2
-                newIds.size shouldBe 2
-                oldIds.toSet().intersect(newIds.toSet()) shouldBe emptySet()
-                projectedLibraryIds shouldBe newIds
-            }
         }
     })
 

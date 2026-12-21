@@ -996,7 +996,9 @@ object AnnotationPipeline {
         annotations.addAll(earthbend.created)
         // Identity-changing mechanic entries belong inside the resolution bracket.
         // The client needs token and shuffle remaps before ResolutionComplete and
-        // before any DamageDealt entry that can reference the new identities.
+        // before any DamageDealt entry that can reference the new identities. A Shuffle
+        // that retires a card's arrival in this frame follows that arrival instead
+        // (ShuffleFollowsArrivalRule), which can put it after ResolutionComplete.
         val (identityMechanicAnns, otherMechanic) =
             mechanicResult.transient.partition { ann ->
                 AnnotationType.TokenCreated in ann.typeList || AnnotationType.Shuffle in ann.typeList

@@ -95,6 +95,7 @@ object AnnotationOrderEnforcer {
                     AbilityCreationFirstRule,
                     ResolveTransferOrderingRule,
                     SubmittedTargetsLeadsFrameRule,
+                    ShuffleFollowsArrivalRule,
                     -> rule.edges(annotations)
                 }
             edges.filter { (from, to) -> from != to }.map { (from, to) -> RuleEdge(rule, from, to) }
