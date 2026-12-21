@@ -1352,21 +1352,21 @@ class GameEventCollector(
         val card = sa.hostCard ?: return
         val abilityContext = pendingStackAbilities.contextFor(sa.id)
         val abilityForgeId = sa.id.takeIf { abilityContext != null } ?: 0
-        frame.add(
+        val event =
             GameEvent.CoinFlipped(
                 flipperSeatId = flipper,
                 sourceCardId = ForgeCardId(card.id),
                 abilityForgeId = abilityForgeId,
                 abilityGrpId = abilityContext?.abilityGrpId ?: 0,
-                result = if (won) 1 else 0,
-            ),
-        )
+                result = if (won) GameEvent.CoinFlipped.WON else GameEvent.CoinFlipped.LOST,
+            )
+        frame.add(event)
         log.debug(
             "event: CoinFlipped card={} flipper={} abilityForgeId={} result={}",
             card.name,
             flipper,
             abilityForgeId,
-            if (won) 1 else 0,
+            event.result,
         )
     }
 
