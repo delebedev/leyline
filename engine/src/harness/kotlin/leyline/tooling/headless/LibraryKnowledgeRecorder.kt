@@ -35,7 +35,12 @@ class LibraryKnowledgeRecorder(
         bridge.revealObserver = { record ->
             if (record.viewerSeatId == seat) revealed += record.forgeCardIds
         }
-        bridge.promptBridge(seat).choiceOfferObserver = { choiceOffer = it }
+        // Forge passes a one-at-a-time search's delayed reveal to its first pick only, so the
+        // revealed library stays known like any reveal, until a shuffle reallocates it.
+        bridge.promptBridge(seat).choiceOfferObserver = { options, shown ->
+            revealed += shown
+            choiceOffer = options
+        }
         bridge.cutCoordinator.setCommittedStateObserver(seat, ::record)
     }
 

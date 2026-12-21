@@ -607,13 +607,13 @@ class PlayerController(
     ): R {
         val observer = bridge.choiceOfferObserver ?: return choose()
         observer(
-            optionList.filterIsInstance<Card>().mapTo(mutableSetOf()) { ForgeCardId(it.id) } +
-                delayedReveal?.cards.orEmpty().map { ForgeCardId(it.id) },
+            optionList.filterIsInstance<Card>().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
+            delayedReveal?.cards.orEmpty().mapTo(mutableSetOf()) { ForgeCardId(it.id) },
         )
         try {
             return choose()
         } finally {
-            observer(null)
+            observer(null, emptySet())
         }
     }
 

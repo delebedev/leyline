@@ -197,11 +197,13 @@ class ViewerIdentityCheckTest :
             val offered = opponentLibraryCard.toBuilder().setInstanceId(401).build()
             val unoffered = opponentLibraryCard.toBuilder().setInstanceId(402).build()
 
-            fun choiceViolations(batch: List<GREToClientMessage>) =
-                InvariantChecker(InvariantSelection.only("library", InvariantCheck.LibraryKnowledge))
-                    .apply { checkLibraryKnowledge(batch, seat = 1) { LibraryKnowledge(setOf(402), choiceOffered = true) } }
-                    .violations
-                    .map { it.message }
+            fun choiceViolations(
+                batch: List<GREToClientMessage>,
+                hidden: Set<Int> = setOf(402),
+            ) = InvariantChecker(InvariantSelection.only("library", InvariantCheck.LibraryKnowledge))
+                .apply { checkLibraryKnowledge(batch, seat = 1) { LibraryKnowledge(hidden, choiceOffered = true) } }
+                .violations
+                .map { it.message }
 
             assertSoftly {
                 choiceViolations(listOf(gsm(1, listOf(offered)), searchReq(401, zoneId = ZoneIds.P2_LIBRARY))).shouldBeEmpty()
@@ -209,6 +211,19 @@ class ViewerIdentityCheckTest :
                     listOf(
                         "seat 1 received grpId ${unoffered.grpId} for hidden library object 402",
                         "seat 1 received hidden library candidate 402 in ${GREMessageType.SearchReq_695e}",
+                    )
+                // A search of the seat's own library does not let it see more than Forge offered.
+                val own =
+                    offered
+                        .toBuilder()
+                        .setInstanceId(403)
+                        .setZoneId(ZoneIds.P1_LIBRARY)
+                        .setOwnerSeatId(1)
+                        .build()
+                choiceViolations(listOf(gsm(1, listOf(own)), searchReq(403, zoneId = ZoneIds.P1_LIBRARY)), hidden = setOf(403)) shouldBe
+                    listOf(
+                        "seat 1 received grpId ${own.grpId} for hidden library object 403",
+                        "seat 1 received hidden library candidate 403 in ${GREMessageType.SearchReq_695e}",
                     )
             }
         }
