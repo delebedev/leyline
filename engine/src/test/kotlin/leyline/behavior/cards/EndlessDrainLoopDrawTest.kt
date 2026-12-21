@@ -27,8 +27,9 @@ class EndlessDrainLoopDrawTest :
                 """.trimIndent(),
         ) {
             castSpellByName("Night's Whisper") shouldBe true
-            passUntil(maxPasses = 40) { game().isGameOver } shouldBe true
+            val over = passUntil(maxPasses = 40) { game().isGameOver }
             assertSoftly {
+                over shouldBe true
                 game().outcome.winCondition shouldBe GameEndReason.Draw
                 game().outcome.isDraw shouldBe true
             }
