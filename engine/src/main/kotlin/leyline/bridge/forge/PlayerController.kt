@@ -752,6 +752,8 @@ class PlayerController(
         val picked = optionallyPickedToPlay
         optionallyPickedToPlay = null
         if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) {
+            // protocol: Paradigm.copy-created
+            tgtSA.hostCard?.let { interactionRuntime.publishCardCopyCreated(viewerSeatId, it) }
             return withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }
         }
 

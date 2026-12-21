@@ -132,6 +132,20 @@ class ParadigmLifecycleTest :
                 val copyExileIid = allAnnotations.filter { it.isStackToExileParadigmTransfer() }[1].affectedIdsList.single()
                 allAnnotations.first { it.isObjectIdChangedTo(copyExileIid) }.detailInt("orig_id") shouldBe copyStackIid
                 allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
+
+                // protocol: Paradigm.copy-created
+                // The copy shows in exile, as a child of the resolving trigger, in a state before the cast.
+                val copyExileId = allAnnotations.first { it.isObjectIdChangedTo(copyStackIid) }.detailInt("orig_id")
+                val castGsm = allGsms.first { gsm -> gsm.annotationsList.any { it.isObjectIdChangedTo(copyStackIid) } }
+                val shownCopy =
+                    allGsms
+                        .filter { it.gameStateId < castGsm.gameStateId }
+                        .flatMap { it.gameObjectsList }
+                        .lastOrNull { it.instanceId == copyExileId }
+                shownCopy?.zoneId shouldBe ZoneIds.EXILE
+                shownCopy?.parentId shouldBe triggerIid
+                shownCopy?.isCopy shouldBe true
+                castGsm.gameObjectsList.first { it.instanceId == copyStackIid }.parentId shouldBe 0
             }
         }
 
@@ -182,6 +196,19 @@ class ParadigmLifecycleTest :
                     .flatMap { it.annotationsList }
                     .first { it.isExileToStackParadigmCastTransfer(copyTargetReq.sourceId) }
                     .affectorId shouldBe triggerIid
+                // protocol: Paradigm.copy-created
+                val castAnnotations = gsms().first { it.gameStateId == copyTargetMessage.gameStateId }.annotationsList
+                castAnnotations.count {
+                    it.typeList.contains(AnnotationType.ZoneTransfer_af5a) &&
+                        copyTargetReq.sourceId in it.affectedIdsList
+                } shouldBe
+                    1
+                val copyExileId = castAnnotations.first { it.isObjectIdChangedTo(copyTargetReq.sourceId) }.detailInt("orig_id")
+                gsms()
+                    .filter { it.gameStateId < copyTargetMessage.gameStateId }
+                    .flatMap { it.gameObjectsList }
+                    .any { it.instanceId == copyExileId && it.zoneId == ZoneIds.EXILE }
+                    .shouldBeTrue()
                 val copySourceObjects =
                     gsms()
                         .flatMap { it.gameObjectsList }

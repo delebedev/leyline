@@ -521,8 +521,23 @@ object ZoneTransferDetector {
         }
 
         detectEventOnlyParadigmCopyCasts(patchedObjects, previousZones, events, forgeIdLookup, idLookup).forEach { transfer ->
-            transfers.add(transfer)
-            projection.recordZone(transfer.newId to transfer.destZoneId)
+            // A copy published in exile before its cast already moved through the ordinary handoff.
+            val handoffIndex =
+                transfers.indexOfFirst {
+                    it.forgeCardId == transfer.forgeCardId && it.srcZoneId == ZoneIds.EXILE && it.destZoneId == ZoneIds.STACK
+                }
+            if (handoffIndex >= 0) {
+                transfers[handoffIndex] =
+                    transfers[handoffIndex].copy(
+                        category = TransferCategory.CastSpell,
+                        affectorId = transfer.affectorId,
+                        altCostAbilityGrpId = transfer.altCostAbilityGrpId,
+                        castAbilityGrpId = transfer.castAbilityGrpId,
+                    )
+            } else {
+                transfers.add(transfer)
+                projection.recordZone(transfer.newId to transfer.destZoneId)
+            }
         }
         detectCollapsedParadigmCopyTransfers(
             projection = projection,

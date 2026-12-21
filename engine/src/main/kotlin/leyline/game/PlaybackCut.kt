@@ -18,6 +18,7 @@ internal enum class PlaybackCutReason {
     AttackersDeclared,
     BlockersDeclared,
     CombatEnded,
+    CardCopyCreated,
 }
 
 internal enum class PlaybackCutBoundary {
@@ -25,6 +26,7 @@ internal enum class PlaybackCutBoundary {
     AttackersDeclared,
     BlockersDeclared,
     CombatEnded,
+    CardCopyCreated,
 }
 
 internal data class PlaybackCutRequest(

@@ -581,11 +581,7 @@ object ObjectMapper {
             setIsCopy(true)
         }
 
-        when (parentLinkage) {
-            is ParentLinkage.PreparedCopy -> setParentId(parentLinkage.parentInstanceId)
-            is ParentLinkage.AttachedTo -> setParentId(parentLinkage.parentInstanceId)
-            null -> {}
-        }
+        parentLinkage?.let { setParentId(it.parentInstanceId) }
 
         // Combat state
         if (cardSnap.combatRole != null) {

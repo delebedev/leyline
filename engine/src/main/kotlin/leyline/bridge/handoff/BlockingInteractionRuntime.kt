@@ -3,6 +3,7 @@ package leyline.bridge.handoff
 import forge.game.GameEntity
 import forge.game.card.Card
 import forge.game.card.CardCollectionView
+import leyline.bridge.types.SeatId
 
 /** Shell runtime; live handles remain engine-side and never cross the session boundary. */
 interface BlockingInteractionRuntime {
@@ -59,6 +60,16 @@ interface BlockingInteractionRuntime {
      * when Forge later lists it among the recipients (trample over planeswalkers), and to Forge's
      * defender otherwise.
      */
+
+    /**
+     * Publishes the state so far, mid-resolution: a card copy Forge just made exists before it is
+     * cast, so the cast's rename starts from an object the viewers have seen.
+     */
+    fun publishCardCopyCreated(
+        seatId: SeatId,
+        copy: Card,
+    ) {}
+
     fun cacheDamage(
         attacker: Card,
         division: Map<Card?, Int>,

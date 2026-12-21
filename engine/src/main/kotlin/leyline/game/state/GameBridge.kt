@@ -501,6 +501,13 @@ class GameBridge(
 
     /** Test observer: each reveal record as a frame drains it. Null in a real match. */
     @VisibleForTesting
+    /**
+     * A card copy a play effect made in exile and is about to cast, while its state publishes. Forge
+     * keeps a token off every zone's card list but the battlefield's, so the snapshot adds it here.
+     */
+    @Volatile
+    internal var copyAwaitingCast: Card? = null
+
     @Volatile
     internal var revealObserver: ((InteractivePromptBridge.RevealRecord) -> Unit)? = null
 

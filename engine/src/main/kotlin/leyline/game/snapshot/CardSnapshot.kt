@@ -113,6 +113,8 @@ data class CardSnapshot(
      * exile parent linkage without bridge access.
      */
     val preparedCopySourceInstanceId: Int? = null,
+    /** For a card copy waiting in exile to be cast, the instanceId of the resolving ability that made it. */
+    val awaitingCastParentInstanceId: Int? = null,
     /**
      * Live core card types from Forge (continuous effects can add/remove types).
      * Stored as proto [CardType] ordinal integers for easy comparison.

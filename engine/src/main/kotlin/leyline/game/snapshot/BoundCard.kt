@@ -298,4 +298,9 @@ sealed interface ParentLinkage {
     data class PreparedCopy(
         override val parentInstanceId: Int,
     ) : ParentLinkage
+
+    /** Card copy waiting in exile to be cast, a child of the resolving ability at [parentInstanceId]. */
+    data class AwaitingCast(
+        override val parentInstanceId: Int,
+    ) : ParentLinkage
 }
