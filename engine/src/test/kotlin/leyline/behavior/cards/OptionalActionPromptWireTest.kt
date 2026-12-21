@@ -91,6 +91,27 @@ class OptionalActionPromptWireTest :
         }
 
         session(
+            "Ad Nauseam's optional repeat asks Repeat this process?",
+            puzzle = board("Swamp;Swamp;Swamp;Swamp;Swamp", hand = "Ad Nauseam", library = "Swamp;Grizzly Bears;Island;Island;Island"),
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Ad Nauseam").shouldBeTrue()
+            firstOptionalPrompt().promptId shouldBe PromptIds.OPTIONAL_REPEAT_PROCESS
+        }
+
+        session(
+            "Retriever Phoenix's return instead of learning asks its own question",
+            puzzle =
+                board("Mountain;Mountain;Mountain", hand = "Igneous Inspiration")
+                    .replace("humanhand=", "humangraveyard=Retriever Phoenix\nhumanhand="),
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Igneous Inspiration").shouldBeTrue()
+            selectTargets(listOf(2))
+            firstOptionalPrompt().promptId shouldBe PromptIds.OPTIONAL_RETURN_INSTEAD_OF_LEARNING
+        }
+
+        session(
             "Vincent Valentine's optional transform asks Transform it?, naming itself",
             turns = 2,
             puzzle = board("Vincent Valentine"),

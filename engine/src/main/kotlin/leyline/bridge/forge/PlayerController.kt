@@ -899,6 +899,7 @@ class PlayerController(
             forceSnapshotBeforePrompt = true,
             defaultOnTimeout = false,
             logContext = "confirmReplacementEffect",
+            prompt = OptionalActionPrompts.forReplacement(replacementEffect),
         )
     }
 

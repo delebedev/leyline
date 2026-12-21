@@ -1250,6 +1250,10 @@ that is not free. An unanswered request declines every optional cost.
       owner's hand, `3641` for itself or `7018` for another card; each with
       that card.
     - Transform itself: `12344` with the card.
+    - Repeat the process an effect may repeat: `9773` *unconfirmed*.
+    - Return this card from the graveyard to the battlefield instead of
+      learning: `8328` *unconfirmed*; its text names the one card with
+      that replacement.
   - Leyline: every other optional effect is sent without a prompt, as
     [no-prompt](prompts/OptionalActionMessage.md#OptionalActionMessage.no-prompt)
     allows, among them Fabricate, the copy-as-it-enters choice, other optional

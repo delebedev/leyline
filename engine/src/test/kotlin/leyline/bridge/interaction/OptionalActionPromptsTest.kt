@@ -155,6 +155,15 @@ class OptionalActionPromptsTest :
             }
         }
 
+        test("only a return of itself instead of learning asks Retriever Phoenix's question") {
+            val learn = card("Retriever Phoenix").replacementEffects.single()
+            assertSoftly {
+                OptionalActionPrompts.forReplacement(learn) shouldBe prompt(PromptIds.OPTIONAL_RETURN_INSTEAD_OF_LEARNING)
+                learn.overridingAbility.putParam("Destination", "Hand")
+                OptionalActionPrompts.forReplacement(learn) shouldBe null
+            }
+        }
+
         test("a count without a prompt of its own fills the plural prompt") {
             val mill = triggered("Deathcap Marionette", ApiType.Mill).also { it.putParam("NumCards", "5") }
             OptionalActionPrompts.forEffect(mill) shouldBe prompt(PromptIds.OPTIONAL_MILL_N, 5)

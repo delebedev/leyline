@@ -193,6 +193,12 @@ object PromptIds {
     /** "Transform {2, CardId}?" */
     const val OPTIONAL_TRANSFORM_IT = 12344
 
+    /** "Repeat this process?" */
+    const val OPTIONAL_REPEAT_PROCESS = 9773
+
+    /** "Return Retriever Phoenix to the battlefield instead of learning?" */
+    const val OPTIONAL_RETURN_INSTEAD_OF_LEARNING = 8328
+
     /** "Discard your hand?" */
     const val OPTIONAL_DISCARD_HAND = 8606
 
