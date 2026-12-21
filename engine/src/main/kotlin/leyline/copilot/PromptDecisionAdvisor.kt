@@ -201,7 +201,8 @@ internal class PromptDecisionAdvisor(
                 forgeAi.chooseBlockers(prompt)?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
                     ?: defaulted(SimDecision.DeclareNoBlockers, forgeAiAttempted = true)
 
-            GREMessageType.OptionalActionMessage_695e -> defaulted(DefaultDecisions.optionalAction(accept = true))
+            GREMessageType.OptionalActionMessage_695e ->
+                defaulted(DefaultDecisions.optionalAction(accept = !forgeAi.declinesOptionalAction(prompt)))
 
             else -> unavailable(PromptUnavailableReason.UnsupportedPrompt, "no advisor route for ${prompt.type}")
         }

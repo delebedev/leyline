@@ -198,6 +198,19 @@ internal object ForgeMessages {
         card: Card,
     ): Boolean = message != null && message == Localizer.getInstance().getMessage("lblAssignCombatDamageToCreature", card.translatedName)
 
+    /**
+     * Dividing combat damage as you choose (Butcher Orgg) or an unblocked attacker assigning it to a creature
+     * (Cunning Giant): optional combat damage questions an automated answer declines.
+     */
+    fun hasAlternativeCombatDamage(card: Card): Boolean = ALTERNATIVE_COMBAT_DAMAGE.any(card::hasKeyword)
+
+    private val ALTERNATIVE_COMBAT_DAMAGE =
+        listOf(
+            "You may assign CARDNAME's combat damage divided as you choose among " +
+                "defending player and/or any number of creatures they control.",
+            "If CARDNAME is unblocked, you may have it assign its combat damage to a creature defending player controls.",
+        )
+
     /** The optional reveal of a card the player looked at. */
     fun isRevealToOthers(message: String?): Boolean =
         message != null && message == Localizer.getInstance().getMessage("lblRevealCardToOtherPlayers")

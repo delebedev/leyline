@@ -480,7 +480,7 @@ internal class BlockingInteractionMaterializer(
             val seat = SeatId(seatId)
             val assignments =
                 if (interaction.dividesAsChosen) {
-                    dividedAsChosen(editor, interaction, seat)
+                    dividedAsChosen(editor, interaction, blockerLethal, seat)
                 } else {
                     blockerDivision(editor, interaction, blockerLethal, seat)
                 }
@@ -678,23 +678,36 @@ private fun blockerDivision(
 
 /**
  * A division as the player chooses: every creature slot takes any amount (no lethal order), and the
- * defending player's slot, which needs no trample, takes up to all of it and is proposed all of it.
+ * defending player's slot, which needs no trample, takes up to all of it. The proposal puts it all on
+ * the defending player, except when that is the asker's own seat (a blocker): then it goes to the
+ * creatures, lethal damage to each in order and the rest to the last.
  */
 private fun dividedAsChosen(
     editor: ProjectionState.Editor,
     interaction: BlockingInteraction.Damage,
+    blockerLethal: Map<ForgeCardId, Int>,
     seat: SeatId,
 ): List<DamageAssignment> {
     // protocol: AssignDamageReq.divide-as-chosen
+    var remaining = if (interaction.defenderIsAsker) interaction.damageDealt else 0
+    val creatures =
+        interaction.blockerIds.mapIndexed { index, id ->
+            val last = index == interaction.blockerIds.lastIndex
+            val assigned = if (last) remaining else minOf(remaining, blockerLethal[id] ?: 0)
+            remaining -= assigned
+            DamageAssignment
+                .newBuilder()
+                .setInstanceId(editor.identities.getOrAlloc(id).value)
+                .setAssignedDamage(assigned)
+                .build()
+        }
     val player = if (interaction.defenderIsAsker) seat else seat.opponent
-    return interaction.blockerIds.map { id ->
-        DamageAssignment.newBuilder().setInstanceId(editor.identities.getOrAlloc(id).value).build()
-    } +
+    return creatures +
         DamageAssignment
             .newBuilder()
             .setInstanceId(player.value)
             .setMaxDamage(interaction.damageDealt)
-            .setAssignedDamage(interaction.damageDealt)
+            .setAssignedDamage(if (interaction.defenderIsAsker) remaining else interaction.damageDealt)
             .build()
 }
 

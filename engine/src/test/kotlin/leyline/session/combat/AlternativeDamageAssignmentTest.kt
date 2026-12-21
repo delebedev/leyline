@@ -5,6 +5,11 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.SeatId
+import leyline.copilot.ForgeAiPolicy
+import leyline.copilot.PromptDecisionAdvisor
+import leyline.copilot.PromptDecisionResult
+import leyline.copilot.SimDecision
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
@@ -77,6 +82,14 @@ class AlternativeDamageAssignmentTest :
             question.optionalActionMessage.sourceId shouldBe attacker
             question.hasPrompt() shouldBe false
             respondToOptionalAction(accept)
+        }
+
+        /** Blocks Centaur Courser with Butcher Orgg and waits for Orgg's divide question. */
+        fun MatchFlowHarness.blockWithOrgg() {
+            passUntil(maxPasses = 8) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            holdNextOptionalAction()
+            declareBlockers(mapOf(human.battlefield.iid("Butcher Orgg") to ai.battlefield.iid("Centaur Courser")))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
         }
 
         fun MatchFlowHarness.lastDamageRequest(): DamageAssigner =
@@ -169,25 +182,61 @@ class AlternativeDamageAssignmentTest :
             puzzle = ORGG_BLOCKS_PUZZLE,
             aiScript = COURSER_ATTACKS,
         ) {
-            passUntil(maxPasses = 8) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
             val orgg = human.battlefield.iid("Butcher Orgg")
             val elves = human.battlefield.iid("Llanowar Elves")
             val ownSeat = 1
-            holdNextOptionalAction()
-            declareBlockers(mapOf(orgg to ai.battlefield.iid("Centaur Courser")))
-            passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            blockWithOrgg()
             respondToOptionalAction(true)
             passUntil(maxPasses = 6) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
             val assigner = lastDamageRequest()
             assertSoftly {
                 assigner.instanceId shouldBe orgg
                 assigner.assignmentsList.map { it.instanceId } shouldContainExactly listOf(orgg, elves, ownSeat)
+                // None proposed to the asker's own seat: lethal damage to each creature in order. Orgg's
+                // lethal counts the 3 Centaur Courser has already assigned to it.
+                assigner.assignmentsList.map { it.assignedDamage } shouldContainExactly listOf(3, 3, 0)
             }
             assignDamage(listOf(orgg to listOf(orgg to 0, elves to 0, ownSeat to 6)))
             passThroughCombat()
             assertSoftly {
                 human.life shouldBe 14
                 ai.battlefield.card("Centaur Courser").damage shouldBe 0
+            }
+        }
+
+        session(
+            "a blocking Butcher Orgg's division without damage to its own controller",
+            puzzle = ORGG_BLOCKS_PUZZLE,
+            aiScript = COURSER_ATTACKS,
+        ) {
+            val orgg = human.battlefield.iid("Butcher Orgg")
+            val elves = human.battlefield.iid("Llanowar Elves")
+            blockWithOrgg()
+            respondToOptionalAction(true)
+            passUntil(maxPasses = 6) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
+            assignDamage(listOf(orgg to listOf(orgg to 0, elves to 6, 1 to 0)))
+            passThroughCombat()
+            assertSoftly {
+                human.life shouldBe 20
+                human.graveyard.card("Llanowar Elves").shouldNotBeNull()
+                human.battlefield.card("Butcher Orgg").shouldNotBeNull()
+            }
+        }
+
+        session(
+            "an automated answer declines a blocking Butcher Orgg's divide question",
+            puzzle = ORGG_BLOCKS_PUZZLE,
+            aiScript = COURSER_ATTACKS,
+        ) {
+            blockWithOrgg()
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ bridge }, SeatId(1)))
+            val answer = advisor.decide(allMessages.last { it.hasOptionalActionMessage() })
+            (answer as PromptDecisionResult.Chosen).decision shouldBe SimDecision.OptionalAction(accept = false)
+            respondToOptionalAction(false)
+            passThroughCombat()
+            assertSoftly {
+                human.life shouldBe 20
+                ai.graveyard.card("Centaur Courser").shouldNotBeNull()
             }
         }
     })

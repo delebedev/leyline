@@ -15,14 +15,14 @@ carries that choice; see [As though unblocked](#as-though-unblocked).
 
 | Field | Role |
 |---|---|
-| `systemSeatIds` | The attacking player. |
+| `systemSeatIds` | The attacking player; for a blocker's [division as you choose](#divided-as-you-choose), the blocker's controller. |
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the division is made against. |
 | `prompt`, `allowCancel` | Absent. Each assigner carries its own prompt. |
 
 | `damageAssigners` row field | Role |
 |---|---|
-| `instanceId` | The attacking creature. |
+| `instanceId` | The attacking creature; for a blocker's [division as you choose](#divided-as-you-choose), the blocking creature. |
 | `totalDamage` | The combat damage it assigns. |
 | `assignments` | One slot per recipient; see below. |
 | `decisionPrompt` | `promptId=8` with one `CardId` parameter naming the attacker; `promptId=127` when `canIgnoreBlockers` is set. |
@@ -94,7 +94,7 @@ puts damage only on the blocker.
 This is the Web head's flow. No card with these abilities is in the Arena
 client's card data, so the Arena head never sends it.
 
-An attacker that may divide its combat damage as its controller chooses
+A creature that may divide its combat damage as its controller chooses
 among the defending player and any number of creatures that player controls
 (Butcher Orgg) is first asked with an
 [`OptionalActionMessage`](OptionalActionMessage.md) without a prompt. On yes,
@@ -103,9 +103,13 @@ player controls (its blockers first), each with `minDamage` `0`, and then a
 slot for the defending player by seat ID. That slot's `maxDamage` is
 `totalDamage`, and it is proposed all of it. The player slot needs no
 trample, and no lethal damage order applies: any division that adds up to
-`totalDamage` stands. On no, the ordinary division follows. When such a
-creature blocks, its own controller is the defending player, so the player
-slot names the deciding seat.
+`totalDamage` stands. On no, the ordinary division follows.
+
+When such a creature blocks, its own controller is the defending player. The
+request goes to that player, its assigner names the blocking creature, and
+its slots are that player's creatures, the blocker included, then that
+player's own seat. Nothing is proposed for that seat: the proposal assigns
+lethal damage to each creature in order and the rest to the last one.
 
 An unblocked attacker that may assign its combat damage to a creature the
 defending player controls (Cunning Giant) is asked the same way. On yes, the
@@ -131,7 +135,9 @@ The client answers with `ClientMessageType_AssignDamageResp`, correlated as in
 1. Blockers are committed and the combat damage step begins.
 2. `AssignDamageReq` follows a GSM, as in
    [the message stream](../stream/messages.md), for each attacker whose
-   division is a choice or that may assign as though it weren't blocked.
+   division is a choice or that may assign as though it weren't blocked, and
+   for each blocker whose controller chose to divide its damage as they
+   choose; that request goes to the blocker's controller.
 3. The client answers.
 4. The next GSMs deal combat damage or ask about the next attacker.
 

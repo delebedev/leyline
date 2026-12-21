@@ -2329,6 +2329,8 @@ class PlayerController(
                             !StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(hostCard)
                     else -> ForgeMessages.isAssignToCreature(message, hostCard)
                 }
+            // Each divide question replaces any earlier answer for the card.
+            if (divides) dividingAsChosen -= hostCard.id
             if (!asks || coord == null) {
                 log.info("confirmStaticApplication: declining AlternativeDamageAssignment for {}", hostCard.name)
                 return false
@@ -2383,7 +2385,10 @@ class PlayerController(
         if (!needsManualAssign) return fallback()
         if (!dividesAsChosen) forcedSingleBlockerDivision(attacker, blockers, damageDealt)?.let { return it }
         if (coord == null) return fallback()
-        return coord.promptForCombatDamage(attacker, blockers, damageDealt, defender, dividesAsChosen, fallback)
+        val division = coord.promptForCombatDamage(attacker, blockers, damageDealt, defender, dividesAsChosen, fallback)
+        // Forge's blocker loop cannot take a player entry of zero; it assigns nothing anyway.
+        if (dividesAsChosen && division?.get(null) == 0) division.remove(null)
+        return division
     }
 
     /**
