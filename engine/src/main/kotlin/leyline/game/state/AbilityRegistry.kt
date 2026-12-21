@@ -394,7 +394,8 @@ class AbilityRegistry private constructor(
                 } else {
                     mapKeywords(card, cardData, rowKeywords, saMap, staticMap, triggerMap, keywordFamilies, keywordSlotIndices)
                 }
-            triggerMap.putAll(TriggerRows.chapters(card.triggers.orEmpty(), cardData, rowBaseId))
+            val chapterRows = TriggerRows.chapters(card.triggers.orEmpty(), cardData, rowBaseId)
+            triggerMap.putAll(chapterRows)
             repeat(keywordRows.unbound.size) {
                 ledger?.record(AbilityIdentityLedger.Site.KeywordSlot, AbilityLookup.Missing(AbilityLookupMiss.NoRow))
             }
@@ -422,7 +423,7 @@ class AbilityRegistry private constructor(
             mapReconfigureUnattachAbilities(card, saMap)
             mapStationThresholdStatics(card, abilityIds, staticMap)
             mapManaAbilities(card, abilityIds, manaSlotIndices, fallbackGrpId, saMap)
-            mapUnclaimedIntrinsicTriggers(card, cardData, abilityIds, keywordRows, triggerMap)
+            mapUnclaimedIntrinsicTriggers(card, cardData, abilityIds, keywordRows, chapterRows.values.toSet(), triggerMap)
             mapUnclaimedIntrinsicStatics(card, cardData, abilityIds, keywordRows, staticMap)
             mapUnclaimedLegacyStatics(card, cardData, abilityIds, keywordRows, staticMap)
             // A trigger no layout claimed takes no activated row: it is left unmapped rather than shown as that ability.
@@ -687,6 +688,7 @@ class AbilityRegistry private constructor(
             cardData: CardData,
             abilityIds: List<Pair<Int, Int>>,
             keywordRows: KeywordRows,
+            chapterRows: Set<Int>,
             triggerMap: MutableMap<Int, Int>,
         ) {
             if (cardData.abilityKinds.size != abilityIds.size) return
@@ -699,6 +701,7 @@ class AbilityRegistry private constructor(
             val intrinsicSlots =
                 abilityIds.indices.filter { idx ->
                     idx !in keywordSlots &&
+                        abilityIds[idx].first !in chapterRows &&
                         if (cardData.abilityCategories.size == abilityIds.size) {
                             cardData.abilityCategories[idx] == TRIGGER_CATEGORY
                         } else {

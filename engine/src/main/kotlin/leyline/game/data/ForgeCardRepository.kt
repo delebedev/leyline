@@ -5,6 +5,7 @@ import forge.card.CardRules
 import forge.card.ICardFace
 import forge.game.keyword.Keyword
 import forge.localinstance.properties.ForgeConstants
+import forge.util.TextUtil
 import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.manaTokensToPairs
@@ -103,6 +104,48 @@ class ForgeCardRepository private constructor(
         /** Forge's opening-hand action keyword; its row carries the client's opening-hand category. */
         private const val OPENING_HAND_KEYWORD = "MayEffectFromOpeningHand"
         private const val KEYWORD_CATEGORY = 8
+
+        /** Catalog base of a Saga chapter's trigger row, as in the client's card data. */
+        internal const val CHAPTER_BASE_ID = 166
+
+        /** Chapter numbers a `Chapter:<count>:<variables>` keyword declares; none for any other row. */
+        private fun chapterNumbers(raw: String): IntRange =
+            raw
+                .takeIf { it.startsWith("Chapter:") }
+                ?.split(':')
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+                ?.let { 1..it } ?: IntRange.EMPTY
+
+        private fun chapterVariable(
+            keyword: String,
+            chapter: Int,
+        ): String? =
+            keyword
+                .split(':')
+                .getOrNull(2)
+                ?.split(',')
+                ?.getOrNull(chapter - 1)
+                ?.trim()
+
+        /**
+         * The printed paragraph for [chapter]: the one whose numerals ("I, II, III —") include it, with
+         * the mode lines that follow it.
+         */
+        private fun chapterText(
+            printedText: String,
+            chapter: Int,
+        ): String? {
+            val lines = printedText.split("\\n", "\n").map(String::trim)
+            val start =
+                lines.indexOfFirst { line ->
+                    val numerals = line.substringBefore(" — ", "")
+                    numerals.isNotEmpty() && TextUtil.toRoman(chapter) in numerals.split(',').map(String::trim)
+                }
+            if (start < 0) return null
+            val modes = lines.drop(start + 1).takeWhile { it.startsWith("•") }
+            return (listOf(lines[start]) + modes).joinToString("\n")
+        }
 
         /** An opening-hand keyword reads as its effect's description, never as its script declaration. */
         private fun openingHandText(
@@ -286,6 +329,7 @@ class ForgeCardRepository private constructor(
             fun addRows(rows: Iterable<String>) {
                 rows.forEach { raw ->
                     add("$prefix:ability:${slot++}:$raw")
+                    chapterNumbers(raw).forEach { add("$prefix:chapter:$it") }
                     val variables = face.variables.associate { it.key to it.value }
                     val effect = modalEffect(raw, variables)
                     effect["Choices"]?.split(',')?.forEachIndexed { index, variable ->
@@ -689,8 +733,29 @@ class ForgeCardRepository private constructor(
         )
     }
 
+    private fun keywordBase(keyword: String): Int = keywordBases[normalize(keyword.substringBefore(':'))] ?: 0
+
     /** Suspend's parameters are `count:cost`; other keyword costs lead. */
     private fun keywordCost(parts: List<String>): String = parts.getOrElse(if (parts.first() == "Suspend") 2 else 1) { "" }
+
+    /** Registers [chapter]'s trigger row, reading as its printed chapter paragraph, else the chapter effect's description. */
+    private fun registerChapterRow(
+        face: ICardFace,
+        keyword: String,
+        chapter: Int,
+        identityPrefix: String,
+    ): Int {
+        val id = identityId("$identityPrefix:chapter:$chapter")
+        val text =
+            chapterText(face.oracleText.orEmpty(), chapter)
+                ?: chapterVariable(keyword, chapter)
+                    ?.let { name -> face.variables.firstOrNull { it.key == name }?.value }
+                    ?.let(::parseParams)
+                    ?.get("SpellDescription")
+        rows.registerAbilityInfo(id, AbilityInfo(CHAPTER_BASE_ID, emptyList(), 2, 0))
+        rows.registerAbilityLocalization(id, AbilityLocalization(text ?: keyword))
+        return id
+    }
 
     private fun registerFace(
         face: ICardFace,
@@ -742,13 +807,25 @@ class ForgeCardRepository private constructor(
             return id
         }
 
+        /**
+         * One trigger row per chapter a `Chapter` keyword declares, in chapter order. The keyword row stays for
+         * binding; the chapter triggers then move to these rows ([leyline.game.state.TriggerRows.chapters]).
+         * A face declares at most one `Chapter` keyword.
+         */
+        fun addChapterRows(keyword: String) {
+            val ids = chapterNumbers(keyword).map { chapter -> registerChapterRow(face, keyword, chapter, identityPrefix) }
+            abilities += ids.map { it to it }
+            kinds += ids.map { SlotKind.Intrinsic }
+            categories += ids.map { 2 }
+        }
+
         definitionKeywords(face).forEach { keyword ->
             if (face.type.isDungeon) {
                 addRow(keyword, 2, SlotKind.Intrinsic)
                 return@forEach
             }
-            val parts = keyword.split(":")
-            addRow(keyword, categoryOf(keyword), SlotKind.Keyword, keywordBases[normalize(parts.first())] ?: 0, keywordCost(parts))
+            addRow(keyword, categoryOf(keyword), SlotKind.Keyword, keywordBase(keyword), keywordCost(keyword.split(":")))
+            addChapterRows(keyword)
         }
         face.abilities.forEach { raw ->
             val parsed = parseParams(raw)
@@ -949,7 +1026,7 @@ class ForgeCardRepository private constructor(
     ): Int? {
         val id = catalogIdentityIds["granted-keyword:$keyword"] ?: return null
         val localization = localizeGrantedKeyword(keyword) ?: return null
-        val base = keywordBases[normalize(keyword.substringBefore(':'))] ?: 0
+        val base = keywordBase(keyword)
         rows.registerAbilityInfo(id, AbilityInfo(base, localization.manaCost, if (base == 0) 0 else 8, 0))
         rows.registerAbilityLocalization(id, localization)
         return id

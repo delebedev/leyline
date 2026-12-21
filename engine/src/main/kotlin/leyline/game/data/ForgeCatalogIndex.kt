@@ -40,7 +40,7 @@ internal data class FaceAlias(
 )
 
 internal object ForgeCatalogIndex {
-    const val IDENTITY_SCHEME = "forge-card-catalog-v17-flavor-names"
+    const val IDENTITY_SCHEME = "forge-card-catalog-v18-saga-chapters"
 
     @Serializable
     private data class ArchiveIndex(
