@@ -1,13 +1,21 @@
 package leyline.bridge
 
 import forge.card.CardStateName
+import forge.game.card.Card
+import forge.game.cost.Cost
+import forge.game.player.Player
+import forge.game.spellability.AbilityActivated
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import leyline.FaultContainment
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
 import leyline.game.mapping.ActionMapper
@@ -71,6 +79,32 @@ class PriorityActionCandidatesTest :
                     exiled.isFaceDown.shouldBeTrue()
                 }
             }
+        }
+        test("a card whose listing throws is left out of the window in a match and fails a test run") {
+            lateinit var broken: Card
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Grizzly Bears", human, ZoneType.Hand)
+                    repeat(2) { addCard("Forest", human, ZoneType.Battlefield) }
+                    broken = addCard("Centaur Courser", human, ZoneType.Battlefield)
+                }
+            val fault = ListingFault(broken)
+            broken.addSpellAbility(fault)
+            val snapshot = SnapshotCapture.run(board.game, board.bridge, "test", 0)
+            fault.armed = true
+            FaultContainment.withPolicy(rethrow = false) {
+                val candidates = PriorityActionCandidates.query(board.game, board.human)
+                val projection = ActionMapper.buildProjectionFromSnapshot(1, snapshot, board.bridge, candidates)
+                assertSoftly {
+                    candidates.all.map { it.card } shouldNotContain broken
+                    candidates.forCard(broken).activations.shouldBeEmpty()
+                    projection.actions.ofType(ActionType.Cast).shouldHaveSize(1)
+                    candidates.hasLegalNonManaAction(board.human).shouldBeTrue()
+                    PriorityActionCandidates.hasLegalNonManaAction(board.game, board.human).shouldBeTrue()
+                }
+            }
+            FaultContainment.rethrows.shouldBeTrue()
+            shouldThrow<IllegalStateException> { PriorityActionCandidates.query(board.game, board.human) }
         }
         test("legal but unaffordable cast stays inactive without holding priority") {
             val board =
@@ -590,3 +624,17 @@ class PriorityActionCandidatesTest :
             }
         }
     })
+
+/** An ability whose listing throws once armed, standing in for a Forge fault on one card. */
+private class ListingFault(
+    card: Card,
+) : AbilityActivated(card, Cost("0", true), null) {
+    var armed = false
+
+    override fun setActivatingPlayer(player: Player?) {
+        check(!armed) { "listing fault" }
+        super.setActivatingPlayer(player)
+    }
+
+    override fun resolve() = Unit
+}

@@ -6,10 +6,14 @@ import forge.game.player.Player
 import forge.game.spellability.LandAbility
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
+import leyline.FaultContainment
 
 /**
  * One Forge-owned traversal of candidates available during a priority window.
  * Tests construct it directly to fix an order Forge leaves unspecified.
+ *
+ * A card whose listing throws is left out of the window, so the player is offered every other
+ * card's actions and the game goes on ([FaultContainment]).
  */
 class PriorityActionCandidates internal constructor(
     private val byCardId: Map<Int, CardCandidates>,
@@ -36,10 +40,7 @@ class PriorityActionCandidates internal constructor(
     ): Boolean =
         ActionAvailability.stableTapChecks(player.game) {
             byCardId.values.any { candidate ->
-                candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
-                    candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
-                    (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(candidate.card, false, it) } == true) ||
-                    (isOwnTurn && candidate.mdfcLandAbility?.canPlay() == true)
+                listing(candidate.card, { false }) { candidate.hasLegalNonManaAction(player, isOwnTurn) }
             }
         }
 
@@ -51,8 +52,10 @@ class PriorityActionCandidates internal constructor(
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
             return PriorityActionCandidates(
                 ActionAvailability.stableTapChecks(game) {
-                    candidateCards(game, player).associate { card ->
-                        card.id to buildCandidate(card, player, handIds)
+                    buildMap {
+                        for (card in candidateCards(game, player)) {
+                            listing(card, { null }) { buildCandidate(card, player, handIds) }?.let { put(card.id, it) }
+                        }
                     }
                 },
             )
@@ -66,14 +69,27 @@ class PriorityActionCandidates internal constructor(
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
             return ActionAvailability.stableTapChecks(game) {
                 candidateCards(game, player).any { card ->
-                    val candidate = buildCandidate(card, player, handIds, includeMana = false)
-                    candidate.casts.any { ActionAvailability.canExecute(it, player) } ||
-                        candidate.activations.any { ActionAvailability.canExecute(it, player) } ||
-                        (isOwnTurn && candidate.landAbility?.let { player.canPlayLand(card, false, it) } == true) ||
-                        (isOwnTurn && candidate.mdfcLandAbility?.canPlay() == true)
+                    listing(card, { false }) {
+                        buildCandidate(card, player, handIds, includeMana = false).hasLegalNonManaAction(player, isOwnTurn)
+                    }
                 }
             }
         }
+
+        private fun CardCandidates.hasLegalNonManaAction(
+            player: Player,
+            isOwnTurn: Boolean,
+        ): Boolean =
+            casts.any { ActionAvailability.canExecute(it, player) } ||
+                activations.any { ActionAvailability.canExecute(it, player) } ||
+                (isOwnTurn && landAbility?.let { player.canPlayLand(card, false, it) } == true) ||
+                (isOwnTurn && mdfcLandAbility?.canPlay() == true)
+
+        private inline fun <T> listing(
+            card: Card,
+            fallback: () -> T,
+            block: () -> T,
+        ): T = FaultContainment.contain({ "the priority actions of $card" }, fallback, block)
 
         private fun candidateCards(
             game: Game,

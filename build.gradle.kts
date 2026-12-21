@@ -78,11 +78,14 @@ allprojects {
             extensions.getByType<JavaToolchainService>().launcherFor {
                 languageVersion.set(JavaLanguageVersion.of(runtimeJavaVersion))
             }
+        // Tests and harness runs rethrow faults a running match contains (leyline.FaultContainment).
         tasks.withType<Test>().configureEach {
             javaLauncher.set(runtimeLauncher)
+            systemProperty("leyline.faults", "throw")
         }
         tasks.withType<JavaExec>().configureEach {
             javaLauncher.set(runtimeLauncher)
+            systemProperty("leyline.faults", "throw")
         }
     }
 }

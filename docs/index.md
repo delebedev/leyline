@@ -93,3 +93,5 @@ All ADRs remain part of the decision history, including superseded decisions.
   state-based transfers within one projection
 - [`0022`](decisions/0022-two-human-runtime-seats.md) - two human seats in one
   embedded match runtime
+- [`0023`](decisions/0023-contain-one-card-priority-listing-faults.md) - one card's
+  priority listing fault drops that card in a match and fails tests
