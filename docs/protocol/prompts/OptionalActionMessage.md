@@ -45,7 +45,11 @@ Every prompt parameter is `parameterName=CardId` of `type=Number`. The first
 names the source card: the card itself when `sourceId` is a card, or the
 card the ability came from (its `parentId`) when `sourceId` is an ability.
 Further parameters, when present, name other objects the instruction
-mentions, usually members of `recipientIds`. *(provisional)* A prompt whose
+mentions. Without mechanic hints, a second parameter that names an object,
+such as the creature an "exile it" question is about, is also the request's
+one recipient; a count names none. A request with hints sets its recipients
+by its mechanic: a mutate request names both creatures, and a request can
+name a recipient that no parameter names. *(provisional)* A prompt whose
 instruction names a count carries that count as the `numberValue` of its
 second `CardId` parameter.
 
@@ -94,6 +98,12 @@ The response does not repeat the source or the hints.
   The first `CardId` parameter `MUST` equal `sourceId` when `sourceId` names a
   card, and `MUST` equal the ability's `parentId` when `sourceId` names an
   ability.
+- <a id="OptionalActionMessage.recipient"></a>**OptionalActionMessage.recipient.**
+  On a request without `optionalActionTypes` whose second `CardId` parameter
+  names an object, `recipientIds` `MUST` be exactly that object's instance ID.
+- <a id="OptionalActionMessage.count-no-recipient"></a>**OptionalActionMessage.count-no-recipient.**
+  On a request without `optionalActionTypes` whose second `CardId` parameter
+  carries a count, `recipientIds` `MUST` be empty.
 - <a id="OptionalActionMessage.ability-source"></a>**OptionalActionMessage.ability-source.**
   When the optional effect belongs to a resolving triggered or activated
   ability, `sourceId` `MUST` be the instance ID of that ability on the stack.

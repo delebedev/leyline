@@ -60,6 +60,22 @@ internal class BlockingInteractionMaterializer(
             }.build()
     }
 
+    // protocol: OptionalActionMessage.recipient. The card the prompt names as its second parameter is the
+    // request's recipient; a count in that place names none.
+    private fun optionalMessage(
+        interaction: BlockingInteraction.Optional,
+        sourceId: Int,
+        promptCardId: Int?,
+    ): OptionalActionMessage =
+        OptionalActionMessage
+            .newBuilder()
+            .setSourceId(sourceId)
+            .apply {
+                promptCardId
+                    ?.takeIf { interaction.customPromptId != null && interaction.promptNumber == null }
+                    ?.let { addRecipientIds(it) }
+            }.build()
+
     fun generalOptional(
         prior: ProjectionState,
         counter: LogicalSequencePlanner,
@@ -74,9 +90,9 @@ internal class BlockingInteractionMaterializer(
                 interaction.sourceAbilityForgeId?.let {
                     editor.identities.peek(StackAbilityKey.FromAbility(it))?.value
                 }
-            val optional = OptionalActionMessage.newBuilder().setSourceId(abilityId ?: sourceId).build()
-            val prompt =
-                optionalPrompt(interaction, sourceId, interaction.promptCardId?.let { editor.identities.getOrAlloc(it).value })
+            val promptCardId = interaction.promptCardId?.let { editor.identities.getOrAlloc(it).value }
+            val optional = optionalMessage(interaction, abilityId ?: sourceId, promptCardId)
+            val prompt = optionalPrompt(interaction, sourceId, promptCardId)
             val link = counter.nextGameStateLink()
             val pending = pendingRequestState(link)
             BundleBuilder.BundleResult(
@@ -254,18 +270,15 @@ internal class BlockingInteractionMaterializer(
                 transition.nextState.identities.keyToInstanceId[StackAbilityKey.FromAbility(it)]
                     ?.value
             }
-        val optional = OptionalActionMessage.newBuilder().setSourceId(abilityId ?: sourceId).build()
-        val prompt =
-            optionalPrompt(
-                interaction,
-                sourceId,
-                // The named card is the source or a target, so the projection carries it like the source.
-                interaction.promptCardId?.let {
-                    transition.nextState.identities.keyToInstanceId[it]
-                        ?.value
-                        ?: error("Optional prompt card has no projected identity")
-                },
-            )
+        // The named card is the source or a target, so the projection carries it like the source.
+        val promptCardId =
+            interaction.promptCardId?.let {
+                transition.nextState.identities.keyToInstanceId[it]
+                    ?.value
+                    ?: error("Optional prompt card has no projected identity")
+            }
+        val optional = optionalMessage(interaction, abilityId ?: sourceId, promptCardId)
+        val prompt = optionalPrompt(interaction, sourceId, promptCardId)
         return Prepared(
             BundleBuilder.BundleResult(
                 stateMessages +
