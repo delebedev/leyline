@@ -577,17 +577,21 @@ object AnnotationPipeline {
         events: List<GameEvent>,
         index: Int,
         event: GameEvent.LifeChanged,
-    ): Int =
-        event.paidFor?.let { lifeCostAffector(ctx, events, index, it) }
+    ): Int {
+        val payer = event.paidFor
+        return payer?.let { lifeCostAffector(ctx, events, index, it) }
             ?: nextResolvedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
             ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: 0
+    }
 
     /**
      * Life paid as a cost names what it paid for: a mana ability's instance, or the stack object
      * of the spell or ability being cast, which Forge records after its costs are paid. When a
      * later cost part prompts first, the activation is recorded in a later frame under a stack ID
-     * Forge has not assigned yet; the row then names the paying card, an object the client holds.
+     * Forge has not assigned yet. Without a cast, a resolving ability that asked for the payment
+     * is named, else the paying card, an object the client holds.
      * protocol: ModifiedLife.affector
      */
     private fun lifeCostAffector(
@@ -603,7 +607,7 @@ object AnnotationPipeline {
                 .drop(afterIndex + 1)
                 .filterIsInstance<GameEvent.SpellCast>()
                 .firstOrNull { it.cardId == payer.cardId && !it.isTrigger }
-        return (cast?.let(ctx::castStackIid) ?: ctx.frameIds.cardIid(payer.cardId)).value
+        return cast?.let(ctx::castStackIid)?.value
     }
 
     private fun previousActivatedAbility(

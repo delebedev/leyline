@@ -1977,7 +1977,7 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: sends both in one GSM. The `Shuffle` follows the arrival's
     `ZoneTransfer` and retires its arrival ID, the library zone lists only
     `NewIds`, and the arrival's object is deleted in the next GSM. The client
-    accepts this shape (see [Open points](annotations/Shuffle.md#open-points)).
+    accepts this shape (see [Lifecycle](annotations/Shuffle.md#lifecycle)).
     Tracked in #1511.
   - Owner: `StateMapper.applyShuffleIdentityPlans`
 

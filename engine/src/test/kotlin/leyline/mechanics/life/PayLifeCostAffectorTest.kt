@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.acceptance.AcceptancePaths
 import leyline.game.codes.DetailKeys
 import leyline.testkit.ProtocolContract
@@ -204,6 +205,38 @@ class PayLifeCostAffectorTest :
                 assertSoftly {
                     life.detailInt(DetailKeys.LIFE) shouldBe -1
                     life.affectorId shouldBe human.battlefield.iid("Warren Soultrader")
+                }
+            }
+        }
+
+        // protocol: ModifiedLife.affector
+        session(
+            "life gained from a mana ability while a spell is paid is not a paid loss",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Signal Pest
+                humanbattlefield=Pristine Talisman
+                humanlibrary=Swamp;Swamp
+                ailibrary=Forest;Forest
+                """,
+        ) {
+            val before = messageSnapshot()
+            castSpellByName("Signal Pest") shouldBe true
+
+            val annotations =
+                messagesSince(before)
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.annotationsList }
+            val gain = annotations.single { AnnotationType.ModifiedLife in it.typeList }
+            withClue("annotations=$annotations") {
+                assertSoftly {
+                    gain.detailInt(DetailKeys.LIFE) shouldBe 1
+                    gain.affectorId shouldNotBe annotations.castSpell().affectedIdsList.single()
+                    annotations.none { AnnotationType.SyntheticEvent in it.typeList } shouldBe true
                 }
             }
         }
