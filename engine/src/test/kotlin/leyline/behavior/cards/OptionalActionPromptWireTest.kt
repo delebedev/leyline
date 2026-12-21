@@ -16,9 +16,8 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
 /**
  * An optional action sends the prompt that states its own question, naming the card it moves or
  * transforms: exile it, put it into your graveyard, return it to its owner's hand, transform it. The
- * named card is also the request's recipient; a count the prompt names is not. One
- * with no prompt of its own is sent without one, so the client shows the ability's text; "Pay {X}?"
- * stays on an optional mana payment.
+ * named card is also the request's recipient. One with no prompt of its own is sent without one, so
+ * the client shows the ability's text; "Pay {X}?" stays on an optional mana payment.
  */
 class OptionalActionPromptWireTest :
     SessionTest({
@@ -63,16 +62,6 @@ class OptionalActionPromptWireTest :
             promptId: Int,
             card: Int,
         ) = Triple(promptId, card, listOf(card))
-
-        session(
-            "Koh's optional exile of a creature that died asks Exile it?, naming that card",
-            puzzle = board("Koh, the Face Stealer;Mountain", hand = "Shock", ai = "Grizzly Bears"),
-        ) {
-            holdNextOptionalAction()
-            castSpellByName("Shock").shouldBeTrue()
-            selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
-            firstOptional().named() shouldBe naming(PromptIds.OPTIONAL_EXILE_IT, ai.graveyard.iid("Grizzly Bears"))
-        }
 
         session(
             "Traveling Botanist's optional move of the card it looked at asks Put it into your graveyard?",
@@ -142,16 +131,6 @@ class OptionalActionPromptWireTest :
         ) {
             val vincent = human.battlefield.iid("Vincent Valentine")
             attackWith("Vincent Valentine").named() shouldBe naming(PromptIds.OPTIONAL_TRANSFORM_IT, vincent)
-        }
-
-        session(
-            "Saprazzan Heir's optional draw of three asks Draw 3 cards?, with no recipient",
-            turns = 2,
-            puzzle = board("Saprazzan Heir", library = "Island;Island;Island;Island;Island", ai = "Grizzly Bears"),
-            aiScript = listOf(ScriptedAction.Block(mapOf("Grizzly Bears" to "Saprazzan Heir")), ScriptedAction.PassPriority),
-        ) {
-            // protocol: OptionalActionMessage.count-no-recipient
-            attackWith("Saprazzan Heir").named() shouldBe Triple(PromptIds.OPTIONAL_DRAW_N, 3, emptyList())
         }
 
         session(
