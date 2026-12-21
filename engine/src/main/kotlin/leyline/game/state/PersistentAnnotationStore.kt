@@ -669,20 +669,16 @@ private class CounterRows(
     }
 
     /**
-     * The grant [standing] carries on: none once revoked, and the slot already published while the
-     * counter keeps granting the same keyword.
+     * The grant [standing] carries on: this frame's grant when the effect lifecycle produced one (a
+     * restarted counter effect keeps its slot in the tracker), none once revoked, else the published one.
      */
     private fun grantFor(
         key: Any,
         standing: AnnotationInfo?,
     ): AnnotationInfo? {
-        val published = standing?.takeIf(::isGrant)
-        val held = grants.remove(key) ?: return published
-        if (!isGrant(held)) return null
-        return if (published != null && grpIdOf(published) == grpIdOf(held)) published else held
+        val held = grants.remove(key) ?: return standing?.takeIf(::isGrant)
+        return held.takeIf(::isGrant)
     }
-
-    private fun grpIdOf(ann: AnnotationInfo) = ann.detailsList.firstOrNull { it.key == DetailKeys.GRPID }?.valueInt32List
 
     private fun isGrant(ann: AnnotationInfo) = AnnotationType.AddAbility_af5a in ann.typeList
 
