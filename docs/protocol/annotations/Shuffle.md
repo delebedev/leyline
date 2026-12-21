@@ -72,5 +72,8 @@ to Limbo; `Shuffle` renames a whole library and leaves no Limbo entry.
 
 ## Open points
 
-- Does the client accept an arrival and the `Shuffle` that retires its ID in
-  one GSM?
+- Settled: the client accepts an arrival and the `Shuffle` that retires its
+  ID in one GSM, with the arrival ID in `OldIds`. Across shuffle-in, library
+  return and search shuffles it keeps the same library count, shows no stuck
+  or phantom card and raises no error, as it does for consecutive GSMs.
+  [Shuffle.separate-gsm](#Shuffle.separate-gsm) stays the reference shape.

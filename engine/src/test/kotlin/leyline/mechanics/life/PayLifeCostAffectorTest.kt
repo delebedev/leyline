@@ -2,7 +2,9 @@ package leyline.mechanics.life
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.acceptance.AcceptancePaths
 import leyline.game.codes.DetailKeys
@@ -35,9 +37,9 @@ class PayLifeCostAffectorTest :
                 assertSoftly {
                     rows[paid].detailInt(DetailKeys.LIFE) shouldBe life
                     rows[paid].affectorId shouldBe cast.affectedIdsList.single()
-                    (AnnotationType.SyntheticEvent in rows[paid - 1].typeList) shouldBe true
+                    rows[paid - 1].typeList shouldContain AnnotationType.SyntheticEvent
                     rows[paid - 1].affectorId shouldBe rows[paid].affectorId
-                    (castIn <= paidIn) shouldBe true
+                    castIn shouldBeLessThanOrEqual paidIn
                 }
             }
         }
