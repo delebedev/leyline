@@ -19,6 +19,9 @@ import java.util.concurrent.atomic.AtomicReference
  * - `currentReveal` — ambient singleton: at most one reveal-choose is active
  *   at a time. [record] of [PromptSideEffect.RevealStarted] replaces the slot;
  *   [clearActiveReveal] compare-clears the exact version after completion.
+ * - `latestRevealedCards` — the cards of the latest reveal this seat saw. A
+ *   choice per card category among them shows them all; cleared once that
+ *   choice is done and on [resetForPuzzle].
  * - `currentStash` — ambient singleton: last-writer-wins for the
  *   [PromptSideEffect.OptionalCostStash] decision. [consumeOptionalCostStash]
  *   drains.
@@ -194,6 +197,18 @@ class PromptJournal {
         currentReveal.compareAndSet(entry, null)
     }
 
+    @Volatile private var latestRevealedCards: List<ForgeCardId> = emptyList()
+
+    fun recordRevealedCards(cardIds: List<ForgeCardId>) {
+        latestRevealedCards = cardIds.toList()
+    }
+
+    fun latestRevealedCards(): List<ForgeCardId> = latestRevealedCards
+
+    fun clearRevealedCards() {
+        latestRevealedCards = emptyList()
+    }
+
     /** Consume the stashed optional cost indices, or null. */
     fun consumeOptionalCostStash(): List<Int>? {
         val out = currentStash
@@ -270,6 +285,7 @@ class PromptJournal {
     fun resetForPuzzle() {
         drains.clear()
         currentReveal.set(null)
+        latestRevealedCards = emptyList()
         currentStash = null
         currentKeywordStash = null
         currentHybridManaStash = null

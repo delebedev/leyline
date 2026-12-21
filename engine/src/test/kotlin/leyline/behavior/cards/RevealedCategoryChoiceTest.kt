@@ -77,7 +77,13 @@ class RevealedCategoryChoiceTest :
                 passUntil(maxPasses = 10) { messagesSince(start).count { it.hasSelectNReq() } > index } shouldBe true
                 val req = messagesSince(start).last { it.hasSelectNReq() }.selectNReq
                 categories += req.idsList.map { checkNotNull(cardByIid(it)).name }
-                req.minSel shouldBe 0
+                // protocol: SelectNReq.filtered-reveal
+                assertSoftly {
+                    req.minSel shouldBe 0
+                    req.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Forest", "Lightning Bolt", "Shock", "Island", "Mountain")
+                    messagesSince(start).last { it.hasSelectNReq() }.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
+                }
                 respondToSelectN(req.idsList.take(1))
             }
             passUntil(maxPasses = 10) { game().stack.isEmpty } shouldBe true
@@ -108,6 +114,12 @@ class RevealedCategoryChoiceTest :
             var req = castSpellUntilSelectNReq("Green Sun's Twilight")
             repeat(2) {
                 chosen += req.idsList.map { checkNotNull(cardByIid(it)).name }
+                // protocol: SelectNReq.filtered-reveal
+                assertSoftly {
+                    req.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder
+                        listOf("Grizzly Bears", "Mountain")
+                    allMessages.last { it.hasSelectNReq() }.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
+                }
                 respondToSelectN(req.idsList)
                 req = lastSelectNReq()
             }

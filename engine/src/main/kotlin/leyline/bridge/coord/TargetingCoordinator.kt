@@ -398,9 +398,6 @@ class TargetingCoordinator(
         )
     }
 
-    /** Cards of the latest reveal this seat saw; the category choices that follow show them all. */
-    @Volatile private var lastRevealed: List<Card> = emptyList()
-
     /**
      * Asks once per category, as Forge does, over the revealed cards: each request shows every
      * revealed card and offers only that category's.
@@ -411,12 +408,23 @@ class TargetingCoordinator(
         title: String?,
         isOptional: Boolean,
     ): CardCollection {
-        val shown = lastRevealed.takeIf { revealed -> validMap.values.all { revealed.containsAll(it) } }
-        val result = CardCollection()
-        for ((category, cards) in validMap) {
-            result.addAll(chooseCardsForEffect(cards, sa, "$title ($category)", 0, 1, isOptional, shown))
+        val offered = validMap.values.flatten()
+        val revealed = bridge.journal.latestRevealedCards()
+        val shown =
+            offered.firstOrNull()?.game?.let { game ->
+                revealed.mapNotNull { game.findById(it.value) }.takeIf { cards ->
+                    cards.size == revealed.size && cards.containsAll(offered)
+                }
+            }
+        try {
+            val result = CardCollection()
+            for ((category, cards) in validMap) {
+                result.addAll(chooseCardsForEffect(cards, sa, "$title ($category)", 0, 1, isOptional, shown))
+            }
+            return result
+        } finally {
+            bridge.journal.clearRevealedCards()
         }
-        return result
     }
 
     fun chooseCardsForEffect(
@@ -629,7 +637,8 @@ class TargetingCoordinator(
     // -- Reveal ------------------------------------------------------------
 
     /**
-     * Record revealed card IDs for the annotation pipeline. Whole-hand reveals
+     * Record revealed card IDs for the annotation pipeline and for a choice per
+     * card category among them ([chooseCardsForEffectMultiple]). Whole-hand reveals
      * also arm reveal-choose state so follow-up prompts can emit the full
      * `unfilteredIds` list. The caller is responsible for the super.reveal
      * delegation (GUI display).
@@ -641,8 +650,8 @@ class TargetingCoordinator(
         lookOnly: Boolean = false,
     ) {
         if (cards.isEmpty()) return
-        lastRevealed = cards.toList()
         val cardIds = cards.map { ForgeCardId(it.id) }
+        bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = owner.ownerSeat()
         bridge.recordReveal(
             cardIds,
@@ -667,6 +676,7 @@ class TargetingCoordinator(
         if (cards.isEmpty()) return
         val ownerPlayer = players.firstOrNull { owner.id == it.id } ?: return
         val cardIds = cards.map { ForgeCardId(it.id) }
+        bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = ownerPlayer.ownerSeat()
         bridge.recordReveal(
             cardIds,
