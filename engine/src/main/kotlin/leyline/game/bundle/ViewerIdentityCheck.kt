@@ -18,6 +18,15 @@ import wotc.mtgo.gre.external.messaging.Messages.SearchReq
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 /**
+ * What a seat may know of the libraries at one cut: the instances it may not know, and whether a
+ * choice Forge was offering the seat set them ([ViewerIdentityCheck.checkLibraryKnowledge]).
+ */
+data class LibraryKnowledge(
+    val hidden: Set<Int>,
+    val choiceOffered: Boolean,
+)
+
+/**
  * Checks the messages each seat receives for card identities that seat may not know.
  *
  * - A private object lists the receiving seat among its viewers.
@@ -119,26 +128,37 @@ internal class ViewerIdentityCheck(
     }
 
     /**
-     * Checks one delivered batch against what [seat] may know of its own library at each cut.
-     * [hiddenFor] gives, for a state message, the library instances the seat may not know there,
-     * or null when no knowledge was recorded for it. A card a request in the same batch offers the
-     * seat is known to it through that request, and a search of the seat's own library lets it see
-     * the whole library (CR 701.23a), so a batch carrying one is not checked.
+     * Checks one delivered batch against what [seat] may know of the libraries at each cut.
+     * [knowledgeFor] gives it per message, or null when none was recorded.
+     *
+     * While Forge offers the seat a choice, what Forge lets it see for that choice (the options and
+     * any delayed reveal, which for a library search is the searchable library) is all the batch
+     * may show of any library, in states and in request candidates alike.
+     *
+     * Otherwise only the seat's own library is checked, in states: a card a request in the batch
+     * offers is known through that request, and a search of the seat's own library lets it see the
+     * whole library (CR 701.23a), so a batch carrying one is not checked.
      */
-    fun checkOwnLibraryKnowledge(
+    fun checkLibraryKnowledge(
         messages: List<GREToClientMessage>,
         seat: Int,
-        hiddenFor: (GREToClientMessage) -> Set<Int>?,
+        knowledgeFor: (GREToClientMessage) -> LibraryKnowledge?,
         report: (Int, String) -> Unit,
     ) {
         val ownLibrary = ZoneIds.libraryOf(seat)
-        if (messages.any { ownLibrary in it.searchReq.zonesToSearchList || ownLibrary in it.searchFromGroupsReq.zonesToSearchList }) return
+        val ownSearch =
+            messages.any {
+                ownLibrary in it.searchReq.zonesToSearchList ||
+                    ownLibrary in it.searchFromGroupsReq.zonesToSearchList
+            }
         val offered = mutableSetOf<Int>()
         messages.filter { it.type in PROMPT_GRE_TYPES }.forEach { collectCandidateIds(it, offered) }
         for (msg in messages) {
-            if (!msg.hasGameStateMessage()) continue
-            val hidden = hiddenFor(msg) ?: continue
-            checkLibraryDisclosure(msg, seat, hidden - offered, report)
+            val knowledge = knowledgeFor(msg) ?: continue
+            when {
+                knowledge.choiceOffered -> checkLibraryDisclosure(msg, seat, knowledge.hidden, report)
+                !ownSearch && msg.hasGameStateMessage() -> checkLibraryDisclosure(msg, seat, knowledge.hidden - offered, report)
+            }
         }
     }
 

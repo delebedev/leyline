@@ -176,8 +176,8 @@ class ViewerIdentityCheckTest :
             fun ownLibraryViolations(
                 batch: List<GREToClientMessage>,
                 hidden: Set<Int>? = setOf(card.instanceId),
-            ) = InvariantChecker(InvariantSelection.only("own library", InvariantCheck.OwnLibraryKnowledge))
-                .apply { checkOwnLibraryKnowledge(batch, seat = 1) { hidden } }
+            ) = InvariantChecker(InvariantSelection.only("library", InvariantCheck.LibraryKnowledge))
+                .apply { checkLibraryKnowledge(batch, seat = 1) { hidden?.let { LibraryKnowledge(it, choiceOffered = false) } } }
                 .violations
                 .map { it.message }
 
@@ -189,6 +189,27 @@ class ViewerIdentityCheckTest :
                 ownLibraryViolations(listOf(shown, searchReq(999, zoneId = ZoneIds.P2_LIBRARY))).size shouldBe 1
                 ownLibraryViolations(listOf(shown), hidden = null).shouldBeEmpty()
                 violations(listOf(shown)).shouldBeEmpty()
+            }
+        }
+
+        test("while Forge offers a choice, only what it lets the seat see may reach it from any library") {
+            // A misclassified search names the whole library, so it looks like a real search.
+            val offered = opponentLibraryCard.toBuilder().setInstanceId(401).build()
+            val unoffered = opponentLibraryCard.toBuilder().setInstanceId(402).build()
+
+            fun choiceViolations(batch: List<GREToClientMessage>) =
+                InvariantChecker(InvariantSelection.only("library", InvariantCheck.LibraryKnowledge))
+                    .apply { checkLibraryKnowledge(batch, seat = 1) { LibraryKnowledge(setOf(402), choiceOffered = true) } }
+                    .violations
+                    .map { it.message }
+
+            assertSoftly {
+                choiceViolations(listOf(gsm(1, listOf(offered)), searchReq(401, zoneId = ZoneIds.P2_LIBRARY))).shouldBeEmpty()
+                choiceViolations(listOf(gsm(1, listOf(offered, unoffered)), searchReq(401, 402, zoneId = ZoneIds.P2_LIBRARY))) shouldBe
+                    listOf(
+                        "seat 1 received grpId ${unoffered.grpId} for hidden library object 402",
+                        "seat 1 received hidden library candidate 402 in ${GREMessageType.SearchReq_695e}",
+                    )
             }
         }
 

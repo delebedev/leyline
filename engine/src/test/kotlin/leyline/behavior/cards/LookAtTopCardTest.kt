@@ -60,7 +60,7 @@ class LookAtTopCardTest :
                             topIid
                     }
                 }
-            val hidden = checkNotNull(validatingSink?.ownLibraryKnowledge?.hiddenFor(shownIn))
+            val hidden = checkNotNull(validatingSink?.libraryKnowledge?.hiddenFor(shownIn))
             assertSoftly {
                 hidden shouldNotContain topIid
                 hidden.shouldNotBeEmpty()
