@@ -16,18 +16,9 @@ import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 private fun clonePuzzle(
-    name: String,
     battlefield: String,
     hand: String,
 ) = """
-    [metadata]
-    Name:$name
-    Goal:Win
-    Turns:3
-    Difficulty:Easy
-    Description:$name
-
-    [state]
     ActivePlayer=Human
     ActivePhase=Main1
     HumanLife=20
@@ -56,7 +47,6 @@ class DoubleFacedCloneCopiesTest :
             "a double-faced clone of a prepared creature enters prepared and casts its own prepared spell",
             puzzle =
                 clonePuzzle(
-                    "Glasspool Mimic Copies Emeritus of Ideation",
                     "Emeritus of Ideation;Island;Island;Island;Island",
                     "Glasspool Mimic",
                 ),
@@ -90,10 +80,52 @@ class DoubleFacedCloneCopiesTest :
         }
 
         session(
+            "a token copy of a double-faced clone of a prepared creature enters prepared and casts its own prepared spell",
+            puzzle =
+                clonePuzzle(
+                    "Emeritus of Ideation;Island;Island;Island;Island;Island;Island;Island",
+                    "Glasspool Mimic;Quasiduplicate",
+                ),
+            fullControl = true,
+        ) {
+            castSpellByName("Glasspool Mimic")
+            passUntilResolved()
+            respondToOptionalAction(accept = true)
+            passUntilResolved()
+            val mimic = human.battlefield.named("Emeritus of Ideation").single { it.paperCard.name == "Glasspool Mimic" }
+
+            castSpellUntilSelectTargetsReq("Quasiduplicate")
+            selectTargets(listOf(bridge.instanceId(mimic)))
+            passUntilResolved()
+            human.battlefield.named("Emeritus of Ideation") shouldHaveSize 3
+            val tokenSpell =
+                human.battlefield
+                    .named("Emeritus of Ideation")
+                    .single { it.isToken }
+                    .preparedSpell
+                    .shouldNotBeNull()
+            human.exile.named("Ancestral Recall") shouldHaveSize 3
+            val casts =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.actionType == ActionType.Cast }
+            casts.map { it.instanceId } shouldContainExactlyInAnyOrder human.exile.named("Ancestral Recall").map { bridge.instanceId(it) }
+
+            submitAction(casts.single { it.instanceId == bridge.instanceId(tokenSpell) })
+            selectTargets(listOf(SeatId(1).value))
+            passUntil(maxPasses = 2) { game().stack.isEmpty } shouldBe true
+            assertSoftly {
+                isGameOver() shouldBe false
+                human.getZone(ZoneType.Hand).size() shouldBe 3
+                human.exile.named("Ancestral Recall") shouldHaveSize 2
+            }
+        }
+
+        session(
             "a transforming clone of a prepared creature offers its own prepared spell",
             puzzle =
                 clonePuzzle(
-                    "Mirrorhall Mimic Copies Honorbound Page",
                     "Honorbound Page;Island;Island;Island;Island",
                     "Mirrorhall Mimic",
                 ),
@@ -124,7 +156,6 @@ class DoubleFacedCloneCopiesTest :
             "a token copy of a double-faced clone of an adventure creature keeps the adventure and dies as a copy",
             puzzle =
                 clonePuzzle(
-                    "Token Copy Of Glasspool Mimic As Bonecrusher Giant",
                     "Bonecrusher Giant;Island;Island;Island;Island;Island;Island;Swamp;Swamp;Swamp",
                     "Glasspool Mimic;Quasiduplicate;Murder",
                 ),
@@ -161,7 +192,6 @@ class DoubleFacedCloneCopiesTest :
             "a token copy of a transformed permanent keeps both faces with its back face up",
             puzzle =
                 clonePuzzle(
-                    "Token Copy Of A Transformed Permanent",
                     "Delver of Secrets|Transformed;Island;Island;Island",
                     "Quasiduplicate",
                 ),
