@@ -98,6 +98,8 @@ internal class CardSelectWindowMaterializer {
                         }
                         setSelectNInnerPrompt(PromptIds.SELECT_N_INNER_PARAMETER)
                     }
+                    // protocol: SelectNReq.library-split
+                    CardSelectKind.LibrarySplit -> Unit
                     CardSelectKind.Learn -> setSelectNInnerPrompt(PromptIds.SELECT_N_LEARN_INNER_PARAMETER)
                     CardSelectKind.CleanupDiscard -> Unit
                     CardSelectKind.Discard -> prompt = Prompt.newBuilder().setPromptId(PromptIds.DISCARD_COST).build()
@@ -129,6 +131,7 @@ internal class CardSelectWindowMaterializer {
             CardSelectKind.ManifestDread -> SelectNEnvelope.manifestDread(request)
             CardSelectKind.Resolution -> SelectNEnvelope.resolution(request)
             CardSelectKind.LibraryChoice -> SelectNEnvelope.libraryChoice(request)
+            CardSelectKind.LibrarySplit -> SelectNEnvelope.librarySplit(request, hostId)
             CardSelectKind.ResolutionMapped -> SelectNEnvelope.mappedResolution(request)
             CardSelectKind.Learn ->
                 SelectNEnvelope.learnLesson(

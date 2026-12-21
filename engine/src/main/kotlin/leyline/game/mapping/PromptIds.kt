@@ -256,6 +256,9 @@ object PromptIds {
     /** Neutral single-card selection instruction. */
     const val CHOOSE_CARD = 2428
 
+    /** "Put a card onto the battlefield. The other will go into your hand." */
+    const val LIBRARY_SPLIT_TO_HAND = 1965
+
     const val SELECT_N = 1243
 
     /** "Select zones to search." — the zone choice of a search over several of the searcher's zones. */

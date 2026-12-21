@@ -92,6 +92,7 @@ object ChooseCardsForEffectPlanner {
      */
     private fun lookAndPickShape(sa: SpellAbility?): ResolutionAbilityShape =
         when {
+            SpellAbilityShapes.isLibrarySplitToHand(sa) -> ResolutionAbilityShape.LibrarySplit
             sa?.api == ApiType.DigMultiple ||
                 sa?.api == ApiType.ChooseCard ||
                 SpellAbilityShapes.isLibraryChoiceWithoutSearch(sa) -> ResolutionAbilityShape.LibraryChoice

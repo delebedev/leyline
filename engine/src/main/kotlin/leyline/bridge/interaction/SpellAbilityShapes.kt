@@ -80,6 +80,19 @@ object SpellAbilityShapes {
             sa.originsAreOnlyLibrary() &&
             sa.movesCardsItIdentified()
 
+    /**
+     * The chooser's own split of revealed library cards: one onto the battlefield, the rest
+     * into hand (Cultivate, Kodama's Reach, Troop of Ponies). An opponent's split (Elemental
+     * Teachings) is an ordinary [isLibraryChoiceWithoutSearch].
+     */
+    fun isLibrarySplitToHand(sa: SpellAbility?): Boolean =
+        sa != null &&
+            isLibraryChoiceWithoutSearch(sa) &&
+            sa.hasParamValue("Destination", "Battlefield") &&
+            (sa.getParamOrDefault("ChangeNum", "1") == "1") &&
+            !sa.hasParam("Chooser") &&
+            sa.subAbility?.let { next -> next.api == ApiType.ChangeZone && next.hasParamValue("Destination", "Hand") } == true
+
     private fun SpellAbility.originsAreOnlyLibrary(): Boolean {
         val origins = paramTokens("Origin") + paramTokens("OriginAlternative")
         return origins.isNotEmpty() && origins.all { it.equals("Library", ignoreCase = true) }

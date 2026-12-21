@@ -94,6 +94,21 @@ data class SelectNEnvelope(
         fun libraryChoice(req: SelectNReq): SelectNEnvelope =
             mappedResolution(req).copy(prompt = Prompt.newBuilder().setPromptId(PromptIds.CHOOSE_CARD).build())
 
+        /** One revealed library card onto the battlefield, the rest into hand, named by its source. */
+        fun librarySplit(
+            req: SelectNReq,
+            hostId: Int,
+        ): SelectNEnvelope =
+            mappedResolution(req).copy(
+                prompt =
+                    Prompt
+                        .newBuilder()
+                        .setPromptId(
+                            PromptIds.LIBRARY_SPLIT_TO_HAND,
+                        ).addParameters(cardIdPromptParameter(hostId))
+                        .build(),
+            )
+
         fun manifestDread(req: SelectNReq): SelectNEnvelope =
             SelectNEnvelope(
                 req = req,

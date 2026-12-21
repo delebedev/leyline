@@ -37,6 +37,7 @@ object ChooseEntitiesPlanner {
                 context.optionCount,
                 when {
                     context.sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
+                    SpellAbilityShapes.isLibrarySplitToHand(context.sa) -> ResolutionAbilityShape.LibrarySplit
                     SpellAbilityShapes.isLibraryChoiceWithoutSearch(context.sa) -> ResolutionAbilityShape.LibraryChoice
                     else -> ResolutionAbilityShape.Other
                 },
