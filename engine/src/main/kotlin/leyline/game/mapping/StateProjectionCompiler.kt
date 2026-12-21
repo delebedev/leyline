@@ -101,6 +101,7 @@ object StateProjectionCompiler {
             viewers.firstOrNull { viewer ->
                 viewer.intent.supplements.any { it is ProjectionSupplement.SubmitPendingTargets }
             } ?: viewers.first()
+        releaseEndedPromptOnlyCards(prior, viewers, canonical.input.snapshot.zones, editor)
         val stagedCanonical = stagePreStackAbilities(canonical.input, canonical.intent.supplements)
         aliasAdmittedStackAbilities(stagedCanonical, editor)
         val planned = StateMapper.planSharedDraft(stagedCanonical, environment, editor)
@@ -180,6 +181,16 @@ object StateProjectionCompiler {
         editor.identities.release(
             (editor.limboInstanceIds.map(::InstanceId) + shared.output.diffDeletedInstanceIds).toSet(),
         ) { it is StackAbilityKey && it !in liveStackKeys }
+        editor.promptOnlyCards =
+            (
+                editor.promptOnlyCards +
+                    canonical.intent.supplements
+                        .filterIsInstance<ProjectionSupplement.PreStackSpell>()
+                        .map { it.card.snapshot.forgeCardId }
+            ).filterTo(mutableSetOf()) {
+                canonical.input.snapshot.zones
+                    .stagesOnStack(it)
+            }
         val next = editor.freeze()
         val acknowledgements = mergeAcknowledgements(projected.map { it.second })
         val transition = ProjectionTransition(prior.revision, next, acknowledgements)
@@ -703,6 +714,38 @@ object StateProjectionCompiler {
         val idReallocations: List<InstanceIdRegistry.IdReallocation> = emptyList(),
     )
 
+    /**
+     * A card shown on the stack only for a prompt (a token choosing what to copy as it enters)
+     * that every viewer's state has since deleted ends there. When Forge then puts it in a zone
+     * other than the stack, it enters as a new instance, never renamed from the deleted one.
+     * A copied spell Forge puts on the stack is listed again under the id its prompts used.
+     */
+    private fun releaseEndedPromptOnlyCards(
+        prior: ProjectionState,
+        viewers: List<ViewerInput>,
+        zones: Map<Int, ZoneSnapshot>,
+        editor: ProjectionState.Editor,
+    ) {
+        val ended =
+            editor.promptOnlyCards.filterTo(mutableSetOf()) { card ->
+                val id = editor.identities.peek(card)?.value ?: return@filterTo false
+                !zones.stagesOnStack(card) &&
+                    zones[leyline.game.mapping.ZoneIds.STACK]?.contents?.contains(card) != true &&
+                    viewers.all { viewer ->
+                        prior.viewerCursors[SeatId(viewer.input.viewingSeatId)]
+                            ?.fullState
+                            ?.gameObjectsList
+                            ?.none { it.instanceId == id } == true
+                    }
+            }
+        if (ended.isEmpty()) return
+        editor.identities.release(ended.mapNotNullTo(mutableSetOf()) { editor.identities.peek(it) }) { it in ended }
+    }
+
+    /** A pre-stack spell is staged on the client stack only while Forge holds it in no zone but Limbo. */
+    private fun Map<Int, ZoneSnapshot>.stagesOnStack(card: ForgeCardId): Boolean =
+        values.none { card in it.contents && it.id != leyline.game.mapping.ZoneIds.LIMBO }
+
     private fun stagePreStackAbilities(
         input: StateFrameInput,
         supplements: List<ProjectionSupplement>,
@@ -718,8 +761,7 @@ object StateProjectionCompiler {
         for (spell in spells) {
             val bound = spell.card
             val card = bound.snapshot
-            val currentZone = zones.values.firstOrNull { card.forgeCardId in it.contents }
-            if (currentZone != null && currentZone.id != leyline.game.mapping.ZoneIds.LIMBO) continue
+            if (!zones.stagesOnStack(card.forgeCardId)) continue
             if (stack.entries.none { it.forgeCardId == card.forgeCardId && it.isSpell }) {
                 stack =
                     stack.withTop(
