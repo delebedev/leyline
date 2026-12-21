@@ -81,6 +81,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
+| [Activate](actions/Activate.md) | `ActivatedActionEmitter`, `ActionMapper` | `implemented` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer` | `partial` |
 | [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |

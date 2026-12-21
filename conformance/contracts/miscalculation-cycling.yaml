@@ -1,4 +1,4 @@
-# protocol: ResolutionStart.grpid, UserActionTaken.activate
+# protocol: ResolutionStart.grpid, UserActionTaken.activate, Activate.source-identity
 name: Miscalculation cycling activation
 scenario: {suite: mechanics-warmup, id: cycling-activate}
 frames:
@@ -15,8 +15,8 @@ frames:
         lane: action
         op: offer
         where: {fields: {raw.actionType: Activate}, equals: {raw.instanceId: source.affectorId}}
-        fields: {raw.actionType: Activate}
-        equals: {raw.instanceId: source.affectorId}
+        fields: {raw.actionType: Activate, raw.shouldStop: true}
+        equals: {raw.instanceId: source.affectorId, raw.grpId: source.raw.grpId, raw.facetId: source.affectorId}
   - id: ability
     events:
       - id: ability

@@ -35,7 +35,7 @@ cast both record `1`.
 | Type | Role |
 |---|---|
 | [Cast](Cast.md) | Cast a spell, including alternative-cost casts. |
-| `Activate` | Activate a non-mana ability. |
+| [Activate](Activate.md) | Activate a non-mana ability. |
 | `Play` | Play a land. |
 | [Activate_Mana](Activate_Mana.md) | Activate a mana ability. |
 | `Pass` | Pass priority. Request rail only. |

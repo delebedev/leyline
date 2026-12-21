@@ -36,22 +36,13 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectionValidationType
 /**
  * Emits activated-action families after [ActionMapper] selects eligible sources.
  *
- * The envelope is part of the action shape contract: battlefield activations
- * include source identity and may stop priority, while hand/graveyard-style
- * ability-only activations omit source identity fields. Mana abilities keep
- * their predictive mana options and unique ability ids in this seam.
+ * Every `Activate` offer names its source (`grpId`, and `facetId` the source's
+ * instance), whatever zone the source is in, and an affordable one carries
+ * `shouldStop` (protocol: Activate.source-identity). Mana abilities keep their
+ * predictive mana options and unique ability ids in this seam.
  */
 internal object ActivatedActionEmitter {
     private const val INITIAL_MANA_ID = 10
-
-    enum class Envelope(
-        val includesSourceIdentity: Boolean,
-        val activeShouldStop: Boolean,
-        val activeManaCost: Boolean,
-    ) {
-        PERMANENT_SOURCE(includesSourceIdentity = true, activeShouldStop = true, activeManaCost = true),
-        ABILITY_ONLY(includesSourceIdentity = false, activeShouldStop = false, activeManaCost = true),
-    }
 
     data class ManaAction(
         val action: Action,
@@ -67,7 +58,6 @@ internal object ActivatedActionEmitter {
         instanceId: () -> Int,
         grpId: (Card) -> Int,
         cardData: (Int) -> CardData?,
-        envelope: Envelope,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
         autoTapSolution: (SpellAbility, ManaCost) -> AutoTapSolution? = { _, _ -> null },
         skipSpecialTurnFaceUp: Boolean = false,
@@ -118,7 +108,6 @@ internal object ActivatedActionEmitter {
                     abilityCost = abilityCost,
                     autoTapSolution = autoTap,
                     canPay = canPay,
-                    envelope = envelope,
                 )
             if (canPay) {
                 onActive(action, abilityIndex, ability, abilityGrpId)
@@ -139,25 +128,22 @@ internal object ActivatedActionEmitter {
         maxActivations: Int? = null,
         autoTapSolution: AutoTapSolution? = null,
         canPay: Boolean,
-        envelope: Envelope,
     ): Action {
         val actionBuilder =
             Action
                 .newBuilder()
                 .setActionType(ActionType.Activate_add3)
                 .setInstanceId(instanceId)
-        if (envelope.includesSourceIdentity) {
-            actionBuilder
-                .setGrpId(grpId)
-                .setFacetId(instanceId)
-        }
+        actionBuilder
+            .setGrpId(grpId)
+            .setFacetId(instanceId)
         if (abilityGrpId > 0) actionBuilder.setAbilityGrpId(abilityGrpId)
         uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
         maxActivations?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
-        if (canPay && envelope.activeShouldStop) {
+        if (canPay) {
             actionBuilder.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Activate_add3))
         }
-        if ((!canPay || envelope.activeManaCost) && abilityCost != null && !abilityCost.isNoCost) {
+        if (abilityCost != null && !abilityCost.isNoCost) {
             ActionManaCosts.addManaCostFromForge(abilityCost, actionBuilder, abilityGrpId)
         }
         autoTapSolution?.let(actionBuilder::setAutoTapSolution)

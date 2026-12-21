@@ -393,7 +393,6 @@ object ActionMapper {
                     instanceId = { instanceId },
                     grpId = { c -> if (c === forgeCard) grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
                     cardData = { id -> bridge.cardRepository.findByGrpId(id) },
-                    envelope = ActivatedActionEmitter.Envelope.PERMANENT_SOURCE,
                     abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
                     autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                     skipSpecialTurnFaceUp = true,
@@ -733,7 +732,6 @@ object ActionMapper {
                 instanceId = { bridge.getOrAllocInstanceId(fid).value },
                 grpId = { c -> if (c === forgeCard) cardSnap.grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
                 cardData = { id -> bridge.cardRepository.findByGrpId(id) },
-                envelope = ActivatedActionEmitter.Envelope.ABILITY_ONLY,
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
                 autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
@@ -1314,13 +1312,10 @@ object ActionMapper {
      *
      * Runs the same emitter as hand activations: each candidate whose `canPlay()` passes
      * (Forge enforces `ActivationZone$`, `SorcerySpeed$` and `IsPresent$` checks) becomes an
-     * `Activate_add3` with `instanceId`, `abilityGrpId`, `uniqueAbilityId` and `manaCost`, plus an
-     * `autoTapSolution` when the cost is payable. An unpayable activation stays inactive. The
-     * companion's command-zone action has its own emitter, so its card is skipped here.
-     *
-     * The offer omits `grpId`, `facetId` and `shouldStop`. Arena's hand and graveyard
-     * `Activate` offers carry all three; the omission and the same shape for exile, command
-     * and library sources are tracked in #1030.
+     * `Activate_add3` carrying the source's identity like a battlefield offer
+     * (protocol: Activate.source-identity), plus `shouldStop` and an `autoTapSolution` when
+     * the cost is payable. An unpayable activation stays inactive. The companion's
+     * command-zone action has its own emitter, so its card is skipped here.
      */
     private fun addZoneActivatedActionsFromSnap(
         seatId: Int,
@@ -1347,7 +1342,6 @@ object ActionMapper {
                 instanceId = { bridge.getOrAllocInstanceId(fid).value },
                 grpId = { c -> if (c === forgeCard) cardSnap.grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
                 cardData = { id -> bridge.cardRepository.findByGrpId(id) },
-                envelope = ActivatedActionEmitter.Envelope.ABILITY_ONLY,
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
                 autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                 abilities = activations,
