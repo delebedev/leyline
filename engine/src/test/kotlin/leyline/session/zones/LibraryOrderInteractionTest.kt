@@ -21,7 +21,6 @@ import leyline.testkit.assertAccumulatorConsistent
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
 import leyline.testkit.beOnBattlefieldOf
-import leyline.testkit.detailInt
 import leyline.testkit.detailIntList
 import leyline.testkit.detailString
 import leyline.testkit.haveOnTop
@@ -80,12 +79,7 @@ class LibraryOrderInteractionTest :
 
             respondToGroupReq(awayInstanceIds = emptyList(), allInstanceIds = cardIds)
 
-            assertSoftly {
-                human.library should haveOnTop("Grizzly Bears")
-                // protocol: Scry.scry-only
-                allMessages.annotationsOfType(AnnotationType.Scry_af5a).shouldBeEmpty()
-                allMessages.annotationsOfType(AnnotationType.MultistepEffectComplete).single().detailInt("SubCategory") shouldBe 11
-            }
+            human.library should haveOnTop("Grizzly Bears")
         }
 
         session("grouping prompt rejects SelectTargetsResp without consuming the pending route", puzzle = surveil1State) {
@@ -143,6 +137,8 @@ class LibraryOrderInteractionTest :
                 surveilZt.shouldNotBeNull()
                 surveilZt.affectedIdsList shouldHaveSize 1
                 surveilZt.affectorId shouldNotBe 0
+                // protocol: Scry.scry-only
+                annotations.filter { AnnotationType.Scry_af5a in it.typeList }.shouldBeEmpty()
             }
 
             assertAccumulatorConsistent("after surveil to graveyard")

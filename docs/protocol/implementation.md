@@ -1982,6 +1982,12 @@ Accepted, not decisions Leyline makes for the player:
   - Contract: the row names the resolving object that scried.
   - Leyline: sends the row without `affectorId`.
   - Owner: `AnnotationBuilder.scry`, `MechanicAnnotations`
+- **`diverges`** — [Fields](annotations/Scry.md#fields), a scry with no recorded arrangement
+  - Contract: `affectedIds` lists the looked-at cards, and `topIds` and
+    `bottomIds` say where each went.
+  - Leyline: for a scry that no chooser arranged, such as an AI seat's, sends
+    `affectedIds` with the seat and empty `topIds` and `bottomIds`.
+  - Owner: `AnnotationBuilder.scry`, `GameEventCollector`
 
 #### ShouldntPlay
 

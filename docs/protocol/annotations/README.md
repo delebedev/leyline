@@ -102,7 +102,6 @@ the type's page. Types without a page are described only by their row.
 | [ObjectsSelected](ObjectsSelected.md) | persistent | `playerId` | A seat's selection for a resolving effect took effect, such as a library search; `affectedIds` holds `0` per card from a hidden zone, or a chosen card's earlier instance ID. |
 | `GroupedIds` | persistent | `group_id` | One row per group, such as a pile in a pile split; `affectedIds` are the group's members. |
 | `SelectNdecoration` | not established | not established | The object set a selection applies to. |
-| `Scry` | transient | `topIds`, `bottomIds` | A scry result: the instance IDs kept on top and those put on the bottom. |
 | `ObjectsToDistinguish` | persistent | none | A source-defined set of objects; the row keeps its `id` while `affectedIds` changes. |
 | [LinkInfo](LinkInfo.md) | persistent | `LinkType` | Links a permanent to a choice or associated object, such as a chosen color or a linked card; `LinkType` selects the kind. |
 | [CoinFlip](CoinFlip.md) | transient | `CoinFlipResult` | The result of a coin flip. |
