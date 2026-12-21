@@ -70,3 +70,6 @@ publishes one row with `tapped` `1` for each attacker that taps.
 
 - What selects between no affector and the permanent itself for untap-step and
   attack taps?
+- Where does a tap paid as an activation cost sit relative to
+  `SyntheticEvent` and `ModifiedLife` when life is paid in the same
+  activation, and does the client depend on that order?

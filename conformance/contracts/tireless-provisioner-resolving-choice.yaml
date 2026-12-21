@@ -1,0 +1,32 @@
+# protocol: CastingTimeOptionsReq.resolving-object
+name: Tireless Provisioner's landfall trigger keeps one stack object through its resolution-time choice
+scenario: {suite: mechanics-protocol, id: tireless-provisioner-landfall}
+frames:
+  - id: triggered
+    events:
+      - id: trigger
+        type: Ability
+        lane: object
+        op: create
+        fields: {raw.zoneId: 27, raw.controllerSeatId: 1}
+  - id: choice-request
+    events:
+      - id: request
+        type: CastingTimeOptionsReq
+        lane: prompt
+        equals:
+          'raw.castingTimeOptionsReq.castingTimeOptionReq[0].affectedId': trigger.raw.instanceId
+  - id: resolution
+    events:
+      - id: resolved
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: trigger.raw.instanceId}
+windows:
+  - id: no-second-instance
+    after: trigger
+    before: resolved
+    absent: {type: Ability, lane: object, op: create}
+accepts:
+  - mutation: "drop trigger"
+    reason: the trigger's object is published again in later states; without the first publication the next one creates the same instance

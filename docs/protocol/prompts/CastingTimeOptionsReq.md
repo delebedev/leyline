@@ -95,6 +95,11 @@ abandon the cast or activation, or `UndoReq`.
   On every row except `Done`, `affectedId` and `affectorId` `MUST` both be the
   instance ID of the spell or ability being put on the stack, an object
   published on the stack before the request.
+- <a id="CastingTimeOptionsReq.resolving-object"></a>**CastingTimeOptionsReq.resolving-object.**
+  *(provisional: a triggered ability's choice made while it resolves)* A
+  choice a triggered ability makes while it resolves, such as Tireless
+  Provisioner's Food or Treasure, `MUST` name that ability's existing stack
+  object, and the stack `MUST NOT` gain a second object for it.
 - <a id="CastingTimeOptionsReq.prompt"></a>**CastingTimeOptionsReq.prompt.**
   The outer prompt `MUST` be `promptId=51` when the request carries a
   `ChooseX` row and `promptId=23` otherwise, with no parameters.

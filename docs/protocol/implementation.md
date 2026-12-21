@@ -111,7 +111,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
-| [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
+| [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `MulliganHandler` | `partial` |
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq`, `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler` | `partial` |
 | [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
@@ -179,7 +179,7 @@ activation and the emblem's own abilities.
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
 | [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
-| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `implemented` |
+| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit`, `ZoneTransferDetector` (source zone) | `partial` |
@@ -1854,7 +1854,10 @@ Accepted, not decisions Leyline makes for the player:
     activated earlier in it, and a combat row names the first source that
     damaged any player, for every damaged seat. Life paid as a cost before a
     later cost part prompts names the paying permanent, not the ability: no
-    ability object is sent before that prompt.
+    ability object is sent before that prompt. The same activation names
+    the ability when the life is paid after the instance exists, so the
+    affector depends on payment timing; see
+    [Open points](annotations/ModifiedLife.md#open-points).
   - Owner: `AnnotationPipeline`, `CombatAnnotations`
 - **`diverges`** — [AnnotationOrdering.resolution-bracket](stream/annotation-ordering.md#AnnotationOrdering.resolution-bracket), `ModifiedLife` rows without an affector
   - Contract: an effect's rows sit between its `ResolutionStart` and
@@ -2009,6 +2012,15 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: sends one for combat damage, for life paid as a cost and for life
     paid as a land enters, not for life lost to a resolving effect.
   - Owner: `AnnotationPipeline`
+
+#### TappedUntappedPermanent
+
+- **`compat`** — [Open points](annotations/TappedUntappedPermanent.md#open-points), a cost tap beside paid life
+  - Contract: open. For a `{T}, Pay 3 life` activation such as Tavern
+    Swindler, the protocol lists `TappedUntappedPermanent` before
+    `SyntheticEvent` and `ModifiedLife`.
+  - Leyline: lists the tap after `SyntheticEvent` and `ModifiedLife`.
+  - Owner: `AnnotationPipeline`, `MechanicAnnotations`
 
 #### TriggeringObject
 
