@@ -80,7 +80,9 @@ class PriorityActionCandidates internal constructor(
             player: Player,
         ): List<Card> =
             (
-                player.getZone(ZoneType.Hand).cards +
+                // Forge filters each hand: the player's own in full, another player's to cards
+                // it lets this player play (Sen Triplets).
+                game.players.flatMap { it.getZone(ZoneType.Hand).getCardsPlayerCanActivate(player) } +
                     player.getZone(ZoneType.Battlefield).cards +
                     game.getCardsIn(
                         listOf(
