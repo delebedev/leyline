@@ -245,6 +245,8 @@ object AnnotationPipeline {
                     (transfer.category == TransferCategory.Destroy && transfer.forgeCardId in lethalDamageVictims)
             }
 
+        val manaCostSacrifices = ctx?.manaCostSacrifices?.values.orEmpty()
+
         fun emitTransfer(transfer: AppliedTransfer) {
             if (ctx != null) {
                 events
@@ -269,7 +271,8 @@ object AnnotationPipeline {
                     },
                     sacrificeMana = ctx?.sacrificeManaBracket(transfer),
                 )
-            annotations.addAll(transient)
+            // A mana ability's cost sacrifice is reported inside that activation's bracket.
+            if (manaCostSacrifices.none { transfer in it }) annotations.addAll(transient)
             if (transfer.newId !in transferResult.transientTransferObjectIds) transferPersistent.addAll(persistent)
         }
 
@@ -1033,6 +1036,7 @@ object AnnotationPipeline {
                 },
                 stackInstanceResolver = ctx::stackInstanceForCast,
                 sacrificePaymentUnitsByCastEvent = sacrificePaymentUnitsByCastEvent,
+                manaCostSacrifices = ctx.manaCostSacrifices,
                 castSpellTransferCardIds = castSpellTransferCardIds,
                 convokePaymentsBySource = convokePaymentsBySource,
                 delayedTriggerHolderResolver = { affected ->

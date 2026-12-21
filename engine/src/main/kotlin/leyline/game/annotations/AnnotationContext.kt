@@ -79,6 +79,34 @@ class AnnotationContext(
     internal fun castStackIid(cast: GameEvent.SpellCast): InstanceId =
         stackInstanceForCast(cast) ?: cast.stackInstanceId.takeIf { it != 0 }?.let(::InstanceId) ?: frameIds.cardIid(cast.cardId)
 
+    /**
+     * Permanents a mana ability sacrificed as its cost (Phyrexian Tower), by that ability's
+     * source, for the activations whose bracket reports them: floated mana and a cast's or
+     * activation's own payments. Forge names the source and marks the cost on the sacrifice.
+     * A source that sacrifices itself (Treasure) is [sacrificeManaBracket]'s instead; a
+     * sacrifice with no reporting bracket here keeps its transfer rows.
+     */
+    internal val manaCostSacrifices: Map<ForgeCardId, List<AppliedTransfer>> by lazy(LazyThreadSafetyMode.NONE) {
+        // A cast's payment units a source's own sacrifice claimed get no cast bracket.
+        val bracketSources =
+            events
+                .withIndex()
+                .flatMap { (index, ev) ->
+                    if (ev !is GameEvent.SpellCast || ev.isTrigger) return@flatMap emptyList()
+                    val claimed = sacrificeManaPlan.claimedUnitsByCastEvent[index].orEmpty()
+                    ev.manaPayments
+                        .withIndex()
+                        .filter { !it.value.fromPool && it.index !in claimed }
+                        .map { it.value.sourceCardId }
+                }.toSet() + events.filterIsInstance<GameEvent.ManaAbilityActivated>().filter { it.floated }.map { it.cardId }
+        val transfers = transferResult?.transfers.orEmpty().filter { it.category == TransferCategory.Sacrifice }
+        events
+            .filterIsInstance<GameEvent.CardSacrificed>()
+            .filter { it.costPayment && it.sourceCardId != null && it.sourceCardId != it.cardId && it.sourceCardId in bracketSources }
+            .mapNotNull { sac -> transfers.firstOrNull { it.forgeCardId == sac.cardId }?.let { sac.sourceCardId!! to it } }
+            .groupBy({ it.first }, { it.second })
+    }
+
     internal fun sacrificeManaBracket(transfer: AppliedTransfer): TransferAnnotations.SacrificeManaBracket? {
         val claim = sacrificeManaPlan.byOriginalInstanceId[transfer.origId]
         if (claim == null) {

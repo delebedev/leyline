@@ -199,10 +199,31 @@ class ManaPoolSessionTest :
             respondToEffectCost(listOf(creatureIid))
 
             val mana = allMessages.latestHumanManaPool().single { it.srcInstanceId == altarIid }
+            // protocol: Activate_Mana.cost-sacrifice
+            val bracket =
+                allMessages
+                    .gameStateMessages()
+                    .last { gsm ->
+                        gsm.annotationsList.any {
+                            AnnotationType.AbilityInstanceCreated in it.typeList &&
+                                it.affectorId == altarIid
+                        }
+                    }.annotationsList
+                    .dropWhile { AnnotationType.AbilityInstanceCreated !in it.typeList || it.affectorId != altarIid }
+            val ability = bracket.first().affectedIdsList.single()
             assertSoftly {
                 human.graveyard.card("Grizzly Bears")
                 mana.color shouldBe ManaColor.Colorless_afc9
                 mana.count shouldBe 2
+                bracket.map { it.typeList.first() }.take(5) shouldBe
+                    listOf(
+                        AnnotationType.AbilityInstanceCreated,
+                        AnnotationType.ObjectIdChanged,
+                        AnnotationType.ZoneTransfer_af5a,
+                        AnnotationType.UserActionTaken,
+                        AnnotationType.AbilityInstanceDeleted,
+                    )
+                bracket.subList(1, 3).map { it.affectorId } shouldBe listOf(ability, ability)
             }
         }
 

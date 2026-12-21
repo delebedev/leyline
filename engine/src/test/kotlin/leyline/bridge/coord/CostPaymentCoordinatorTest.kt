@@ -8,6 +8,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.game.annotations.AnnotationOrderEnforcer
@@ -47,30 +48,37 @@ class CostPaymentCoordinatorTest :
             } finally {
                 orderLog.detachAppender(orderWarnings)
             }
-            val bracket =
+            val bracketRows =
                 allMessages
                     .filter { it.hasGameStateMessage() }
                     .map { it.gameStateMessage }
                     .last { gsm -> gsm.annotationsList.any { AnnotationType.ManaPaid in it.typeList } }
                     .annotationsList
                     .dropWhile { AnnotationType.AbilityInstanceCreated !in it.typeList }
-                    .map { it.typeList.first() }
+            val manaAbility = bracketRows.first().affectedIdsList.single()
+            val bracket = bracketRows.map { it.typeList.first() }
             assertSoftly {
                 // The Tower's one activation makes {B}{B}: one bracket with two ManaPaid, and the frame orders without a cycle.
                 orderWarnings.list
                     .filter { it.level == Level.WARN }
                     .map { it.formattedMessage }
                     .shouldBeEmpty()
+                // protocol: Activate_Mana.bracket, Activate_Mana.cost-sacrifice
                 bracket shouldBe
                     listOf(
                         AnnotationType.AbilityInstanceCreated,
                         AnnotationType.TappedUntappedPermanent,
+                        AnnotationType.ObjectIdChanged,
+                        AnnotationType.ZoneTransfer_af5a,
                         AnnotationType.UserActionTaken,
                         AnnotationType.ManaPaid,
                         AnnotationType.ManaPaid,
                         AnnotationType.AbilityInstanceDeleted,
                         AnnotationType.UserActionTaken,
                     )
+                bracketRows
+                    .filter { AnnotationType.ObjectIdChanged in it.typeList || AnnotationType.ZoneTransfer_af5a in it.typeList }
+                    .map { it.affectorId } shouldBe listOf(manaAbility, manaAbility)
                 human.controller shouldBe bridgedController
                 resolved.shouldBeTrue()
                 human.graveyard.card("Grizzly Bears").name shouldBe "Grizzly Bears"
@@ -101,6 +109,33 @@ class CostPaymentCoordinatorTest :
             assertSoftly {
                 human.battlefield.card("Bad Moon").name shouldBe "Bad Moon"
                 human.battlefield.card("Craterhoof Behemoth").name shouldBe "Craterhoof Behemoth"
+            }
+        }
+
+        // protocol: Activate_Mana.cost-sacrifice
+        session(
+            "a source that also sacrifices itself keeps the other sacrifice's transfer rows",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Juggernaut
+                humanbattlefield=Krark-Clan Ironworks;Ornithopter
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            castSpellByName("Juggernaut").shouldBeTrue()
+            passUntil(maxPasses = 8) { runCatching { human.battlefield.card("Juggernaut") }.isSuccess }
+            val ornithopter = human.graveyard.iid("Ornithopter")
+            // Ironworks pays with Ornithopter, then with itself: its own sacrifice claims the cast bracket.
+            val rows = allMessages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.annotationsList }
+            assertSoftly {
+                human.graveyard.card("Krark-Clan Ironworks").name shouldBe "Krark-Clan Ironworks"
+                rows.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }.map { it.affectedIdsList } shouldContain listOf(ornithopter)
             }
         }
 
