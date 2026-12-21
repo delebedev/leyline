@@ -59,7 +59,7 @@ a row with the exploit creature as `affectorId`, the controller's seat in
 
 ## Sibling shapes
 
-`ObjectsSelected` is a persistent marker that a selection was committed; it
+[ObjectsSelected](ObjectsSelected.md) is a persistent marker that a selection was committed; it
 does not carry the value. A prompt response carries the submitted values
 before the result GSM but is not part of the state stream.
 
