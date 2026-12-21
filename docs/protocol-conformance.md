@@ -63,6 +63,8 @@ Current contracts cover:
 | `resolution-choice/alter-reality-color-words` | Complete color list for the replaced word, then a restricted card-color list holding exactly the four other colors for the replacement, from the same source. |
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |
 | `optional-interactions/optional-action-recipients` | An optional action whose prompt names a card lists that card as its one recipient; one whose prompt names a count lists none. |
+| `resolution-choice/swampcycling-search-prompt` | A swampcycling search carries the prompt of a search for a Swamp card (`3926`). |
+| `resolution-choice/sylvan-ranger-search-prompt` | A tutor to hand for a basic land card carries the basic land search prompt (`1065`). |
 | `mechanics-protocol/ordered-modal-trigger` | A modal trigger the game ordered with another is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `modal-warmup/goblin-cratermaker-cancel` | A modal activated ability is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `mechanics-protocol/tireless-provisioner-landfall` | A trigger that chooses while it resolves keeps one stack object: its choice request names it and no second Ability object is created before it resolves. |
@@ -222,7 +224,7 @@ windows:
 ```
 
 The prompt lane supports `DeclareAttackersReq`, `DeclareBlockersReq`, `SelectTargetsReq`, `OptionalActionMessage`, `SelectNReq`,
-`OrderReq`, `ActionsAvailableReq`, `IntermissionReq`, `MulliganReq`, `GroupReq`, and `CastingTimeOptionsReq`. Their full protobuf payload remains
+`OrderReq`, `ActionsAvailableReq`, `IntermissionReq`, `MulliganReq`, `GroupReq`, `CastingTimeOptionsReq`, and `SearchReq`. Their full protobuf payload remains
 available through `raw` selectors. The `state` selector exposes the GSM payload
 only on events from that message. It is absent from prompt events; `gameStateId`
 binds their reference to the corresponding state publication. The `Action` type uses `lane: action` and

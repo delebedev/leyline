@@ -147,9 +147,11 @@ object OptionalActionPrompts {
 
     private fun search(sa: SpellAbility): OptionalActionPrompt? {
         val one = amount(sa, "ChangeNum") == 1
-        return when (SearchShape.promptId(sa.getParam("ChangeType"))) {
-            PromptIds.SEARCH_BASIC_LAND -> prompt(if (one) PromptIds.OPTIONAL_SEARCH_BASIC_LAND else PromptIds.OPTIONAL_SEARCH_BASIC_LANDS)
-            PromptIds.SEARCH_CREATURE -> prompt(PromptIds.OPTIONAL_SEARCH_CREATURE).takeIf { one }
+        val changeType = sa.getParam("ChangeType")
+        return when {
+            SearchShape.isBasicLandSearch(changeType) ->
+                prompt(if (one) PromptIds.OPTIONAL_SEARCH_BASIC_LAND else PromptIds.OPTIONAL_SEARCH_BASIC_LANDS)
+            SearchShape.promptId(changeType) == PromptIds.SEARCH_CREATURE -> prompt(PromptIds.OPTIONAL_SEARCH_CREATURE).takeIf { one }
             else -> prompt(PromptIds.OPTIONAL_SEARCH_CARD).takeIf { one }
         }
     }

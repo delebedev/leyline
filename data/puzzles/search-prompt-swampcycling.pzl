@@ -1,0 +1,32 @@
+# Design Narrative
+# Mechanic: a swampcycling search is titled as a search for a Swamp card.
+# Forcing: Troll of Khazad-dûm is the only hand card and its swampcycling is the only affordable ability; the library holds one Swamp.
+# AI behavior: Opponent has no hand or mana; the scripted player cycles the Troll and takes the Swamp.
+# Failure modes:
+#   WIN = not a goal here: the scenario reads the board after the search resolves, so the game keeps running.
+#   LOSE = swampcycling could not be activated or did not resolve within the turn budget.
+#   TIMEOUT = no SearchReq appeared for the Swamp.
+# Card roles:
+#   Troll of Khazad-dûm - swampcycling {1}.
+#   Swamp (library) - the only card the search can find.
+#   Island, Grizzly Bears (library) - cards the search cannot find.
+#   Swamp (battlefield) - pays {1}.
+# Protocol path: Activate -> SearchReq -> resolution.
+
+[metadata]
+Name:Swampcycling Search Prompt
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Swampcycle Troll of Khazad-dûm and find the Swamp.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Swamp
+humanhand=Troll of Khazad-dûm
+humanlibrary=Island;Swamp;Grizzly Bears
+ailibrary=Forest;Forest;Forest

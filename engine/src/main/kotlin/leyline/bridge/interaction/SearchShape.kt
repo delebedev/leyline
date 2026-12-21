@@ -22,10 +22,16 @@ object SearchShape {
                 ?.let { (if ("Basic" in parts) BASIC_LAND_TYPE_PROMPTS else LAND_TYPE_PROMPTS)[it] }
         return when {
             typePrompt != null -> typePrompt
-            alternatives.isNotEmpty() && alternatives.all(::isBasicLand) -> PromptIds.SEARCH_BASIC_LAND
+            isBasicLandSearch(changeType) -> PromptIds.SEARCH_BASIC_LAND
             type == "Creature" || type.startsWith("Creature.") -> PromptIds.SEARCH_CREATURE
             else -> PromptIds.SEARCH_CARD
         }
+    }
+
+    /** True when every alternative the search accepts is a basic land, of any or of one land type. */
+    fun isBasicLandSearch(changeType: String?): Boolean {
+        val alternatives = changeType?.split(',')?.map(String::trim).orEmpty()
+        return alternatives.isNotEmpty() && alternatives.all(::isBasicLand)
     }
 
     private fun isBasicLand(alternative: String): Boolean {

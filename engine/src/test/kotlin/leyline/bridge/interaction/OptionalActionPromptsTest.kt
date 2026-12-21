@@ -43,6 +43,8 @@ class OptionalActionPromptsTest :
                 listOf(
                     // "When this creature enters, you may search your library for a basic land card..."
                     Triple("Environmental Scientist", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_BASIC_LAND)),
+                    // "...you may search your library for a basic Plains card...": still a basic land card.
+                    Triple("Ambitious Farmhand", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_BASIC_LAND)),
                     // "...a basic land card or a Desert card": the broadest true text.
                     Triple("Silver Deputy", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_CARD)),
                     Triple("Graveshifter", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_RETURN_CREATURE_TO_HAND)),

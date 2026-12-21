@@ -1,0 +1,14 @@
+# protocol: SearchReq.typecycling-prompt
+name: Swampcycling asks a search for a Swamp card
+scenario: {suite: resolution-choice, id: swampcycling-search-prompt}
+frames:
+  - id: search
+    events:
+      - id: search
+        type: SearchReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 3926
+counts:
+  - match: {type: SearchReq, lane: prompt}
+    exactly: 1
