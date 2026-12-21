@@ -2425,7 +2425,7 @@ class PlayerController(
     private fun damageStep(card: Card) = card.game.phaseHandler.let { it.turn to it.phase }
 
     /** Whether [card]'s next damage request in this step is the division its player chose. */
-    internal fun isDividingAsChosen(card: Card) = dividingAsChosen[card.id] == damageStep(card)
+    private fun isDividingAsChosen(card: Card) = dividingAsChosen[card.id] == damageStep(card)
 
     override fun assignCombatDamage(
         attacker: Card,

@@ -56,15 +56,25 @@ private val ORGG_BLOCKS_PUZZLE =
     """.trimIndent()
 
 // Benalish Hero has banding, so Butcher Orgg and Hero form a band: the attacking player assigns Orgg's damage.
+// On the next turn Turn to Frog takes Orgg's ability, so no divide question precedes its damage
+// into Grizzly Bears and Llanowar Elves.
 private val ORGG_BLOCKS_WITH_BAND_PUZZLE =
     """
+    [metadata]
+    Name:Orgg blocks beside a band
+    Goal:Survive
+    Turns:4
+    Difficulty:Tutorial
+    Description:Butcher Orgg blocks beside Benalish Hero, then attacks.
+    [state]
     ActivePlayer=AI
     ActivePhase=Main1
     HumanLife=20
     AILife=20
-    humanbattlefield=Butcher Orgg;Benalish Hero
+    humanbattlefield=Butcher Orgg;Benalish Hero;Island;Island
+    humanhand=Turn to Frog
     humanlibrary=Mountain;Mountain;Mountain
-    aibattlefield=Centaur Courser
+    aibattlefield=Centaur Courser;Grizzly Bears;Llanowar Elves
     ailibrary=Forest;Forest;Forest
     """.trimIndent()
 
@@ -239,9 +249,11 @@ class AlternativeDamageAssignmentTest :
         session(
             "a blocking Butcher Orgg's division among a band is assigned by the attacking player",
             puzzle = ORGG_BLOCKS_WITH_BAND_PUZZLE,
-            aiScript = COURSER_ATTACKS,
+            aiScript =
+                COURSER_ATTACKS +
+                    ScriptedAction.Block(mapOf("Grizzly Bears" to "Butcher Orgg", "Llanowar Elves" to "Butcher Orgg")),
         ) {
-            val orgg = game().cardsInGame.first { it.name == "Butcher Orgg" }
+            val orgg = human.battlefield.iid("Butcher Orgg")
             blockWithOrgg()
             respondToOptionalAction(true)
             passThroughCombat()
@@ -251,7 +263,21 @@ class AlternativeDamageAssignmentTest :
                 human.graveyard.card("Benalish Hero").shouldNotBeNull()
                 allMessages.none { it.hasAssignDamageReq() }.shouldBeTrue()
                 ai.battlefield.card("Centaur Courser").damage shouldBe 0
-                bridge.humanController.shouldNotBeNull().isDividingAsChosen(orgg) shouldBe false
+            }
+            // On the next turn Orgg loses its ability and attacks into two blockers: with no new question,
+            // the earlier yes must not turn this request into a division with a player slot.
+            passUntil { !isAiTurn() && phase() == "MAIN1" }.shouldBeTrue()
+            castSpellUntilSelectTargetsReq("Turn to Frog")
+            selectTargets(listOf(orgg))
+            passUntilResolved()
+            val attack = messageSnapshot()
+            passUntil { messagesSince(attack).any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            declareAttackers(listOf(orgg))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasAssignDamageReq() } }.shouldBeTrue()
+            assertSoftly {
+                allMessages.count { it.hasOptionalActionMessage() } shouldBe 1
+                lastDamageRequest().assignmentsList.map { it.instanceId } shouldContainExactly
+                    listOf(ai.battlefield.iid("Grizzly Bears"), ai.battlefield.iid("Llanowar Elves"))
             }
         }
 
