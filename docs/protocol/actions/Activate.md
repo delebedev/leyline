@@ -51,10 +51,21 @@ manaCost         = [{ color = [White], count = 1, abilityGrpId = <Cycling abilit
   graveyard `MUST` carry the source's `grpId`, and `facetId` equal to its
   `instanceId`.
 
+- <a id="Activate.should-stop-default"></a>**Activate.should-stop-default.**
+  *(provisional)* Grounded for offers on the battlefield and in a hand
+  across the main phases, the upkeep, the end step and the combat steps:
+  an `Activate` offer in the active list `MUST` carry `shouldStop=true`,
+  except in the active player's beginning of combat step and in the
+  priority window after the active player declares attackers.
+
 ## Open points
 
-- What decides an absent `shouldStop`? It is absent on `Activate` offers from
-  a hand, and on casts and battlefield activations alike, in the active
-  player's beginning of combat step, and present in other steps.
+- What decides an absent `shouldStop` in the active player's beginning of
+  combat step? There it is present on some offers and absent on others,
+  casts and activations alike, and a given ability gets the same answer
+  every time in a game. Crew, an ability that makes a land a creature, and
+  a flash creature carried it; a pump, a mill and a "can't block" ability
+  did not. The rule behind this is unknown. The few offers without it in
+  the window after attackers are declared are unexplained too.
 - Do sources in exile, the command zone or a library carry the same fields?
   Only hand and graveyard sources have been seen.

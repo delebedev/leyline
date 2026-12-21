@@ -571,9 +571,11 @@ grouped by family, then by entity.
 #### Activate
 
 - **`compat`** — [Open points](actions/Activate.md#open-points), `shouldStop` and sources outside the observed zones
-  - Contract: open. `shouldStop` is absent on some offers in the active
-    player's beginning of combat step; sources in exile, the command zone or
-    a library have not been seen.
+  - Contract: open. [Activate.should-stop-default](actions/Activate.md#Activate.should-stop-default)
+    sets `shouldStop` on offers outside the active player's beginning of
+    combat and the window after attackers are declared. In those two, some
+    offers lack it, for reasons not known. Sources in exile, the command
+    zone or a library have not been seen.
   - Leyline: sets `shouldStop` on every affordable offer, in every step, and
     gives sources in exile, the command zone or a library the same fields as
     hand and graveyard sources.
@@ -833,6 +835,11 @@ grouped by family, then by entity.
   - Leyline: sets `alternativeSourceZcid` to the permanent's own instance ID on
     every offer.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
+- **`diverges`** — [Special_TurnFaceUp.mana-cost-ability](actions/Special_TurnFaceUp.md#Special_TurnFaceUp.mana-cost-ability) *(provisional statement)*, cloak
+  - Contract: a cloaked card's mana-cost turn-up offer names the cloak
+    `FaceDown` ability, `314`.
+  - Leyline: names the Ward {2} ability (`141939`) on that offer.
+  - Owner: `ActionMapper.turnFaceUpFallbackGrpId`
 - **`compat`** — [Special_TurnFaceUp.offer](actions/Special_TurnFaceUp.md#Special_TurnFaceUp.offer), ordinary manifest
   - Contract: `alternativeGrpId` names the per-card turn-face-up ability; the
     ability that turns an ordinarily manifested creature card face up for its
@@ -1851,11 +1858,11 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: creates the disguise row only once the face-down permanent is on
     the battlefield.
   - Owner: `PersistentFeedBuilder`
-- **`compat`** — [Open points](annotations/FaceDown.md#open-points), cloak
-  - Contract: the cloak path's `REASON` and `abilityGrpId` are unknown.
-  - Leyline: publishes a cloaked permanent with `REASON` `7` and the cloak
-    ability's definition as `abilityGrpId`.
-  - Owner: `PersistentFeedBuilder`, `AnnotationConstants`
+- **`diverges`** — [FaceDown.cloak-reason](annotations/FaceDown.md#FaceDown.cloak-reason) *(provisional statement)*
+  - Contract: a cloaked permanent's row carries `REASON` `7` and
+    `abilityGrpId` `314`.
+  - Leyline: carries `REASON` `7` with `abilityGrpId` `349`.
+  - Owner: `PersistentFeedBuilder`, `KeywordAbilityIds`
 - **`compat`** — [Open points](annotations/FaceDown.md#open-points), morph
   - Contract: the morph path's `REASON` and `abilityGrpId` are unknown.
   - Leyline: publishes no row for a face-down permanent with morph or
