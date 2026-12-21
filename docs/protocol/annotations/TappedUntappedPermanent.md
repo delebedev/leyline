@@ -70,8 +70,6 @@ publishes one row with `tapped` `1` for each attacker that taps.
 
 - What selects between no affector and the permanent itself for untap-step and
   attack taps?
-- Where does a tap paid as an activation cost sit when life is paid in the
-  same activation? For Tavern Swindler (`{T}, Pay 3 life`) the protocol lists
-  `TappedUntappedPermanent` before `SyntheticEvent` and `ModifiedLife`;
-  Leyline lists it after them. Nothing yet shows that the
-  client depends on the order.
+- Where does a tap paid as an activation cost sit relative to
+  `SyntheticEvent` and `ModifiedLife` when life is paid in the same
+  activation, and does the client depend on that order?

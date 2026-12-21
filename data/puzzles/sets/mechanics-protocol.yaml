@@ -1154,6 +1154,20 @@ scenarios:
             - zone_contains: { side: opponent, zone: graveyard, card: Centaur Courser }
             - zone_contains: { side: ours, zone: battlefield, card: Zombie Token }
             - stack_empty: true
+  - id: tireless-provisioner-landfall
+    puzzle: tireless-provisioner-landfall
+    headless: { full_control: true }
+    run: play a Forest under Tireless Provisioner and choose Treasure while its landfall trigger resolves
+    expect: one trigger object on the stack, named by the choice request; a Treasure enters and the stack empties
+    steps:
+      - play_land: Forest
+      - pass_until: { prompt: CastingTimeOptionsReq, max_passes: 4 }
+      - modal_choice: { index: 1 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Treasure Token }
+            - stack_empty: true
   - id: three-trigger-order
     puzzle: three-trigger-order
     headless: { full_control: true }

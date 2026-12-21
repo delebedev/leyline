@@ -1,0 +1,17 @@
+[metadata]
+Name:Tireless Provisioner Landfall Choice
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Play a Forest. Tireless Provisioner's landfall trigger asks for Food or Treasure while it resolves.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Forest
+humanbattlefield=Tireless Provisioner;Forest
+humanlibrary=Forest;Forest;Forest
+ailibrary=Island;Island;Island

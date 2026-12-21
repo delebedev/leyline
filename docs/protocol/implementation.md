@@ -2010,6 +2010,15 @@ Accepted, not decisions Leyline makes for the player:
     paid as a land enters, not for life lost to a resolving effect.
   - Owner: `AnnotationPipeline`
 
+#### TappedUntappedPermanent
+
+- **`compat`** — [Open points](annotations/TappedUntappedPermanent.md#open-points), a cost tap beside paid life
+  - Contract: open. For a `{T}, Pay 3 life` activation such as Tavern
+    Swindler, the protocol lists `TappedUntappedPermanent` before
+    `SyntheticEvent` and `ModifiedLife`.
+  - Leyline: lists the tap after `SyntheticEvent` and `ModifiedLife`.
+  - Owner: `AnnotationPipeline`, `MechanicAnnotations`
+
 #### TriggeringObject
 
 - **`diverges`** — [TriggeringObject.born-with-instance](annotations/TriggeringObject.md#TriggeringObject.born-with-instance)
