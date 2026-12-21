@@ -167,15 +167,21 @@ object StateMapper {
                     zone
                         .toBuilder()
                         .clearObjectInstanceIds()
-                        .addAllObjectInstanceIds(zone.objectInstanceIdsList.map { arrivals[it] ?: it })
+                        .addAllObjectInstanceIds(zone.objectInstanceIdsList.map { finalId(it, arrivals) })
                         .build()
                 }
             }
         return transferResult.copy(
             patchedZones = zones,
-            transientTransferObjectIds = transferResult.transientTransferObjectIds + arrivals.keys,
+            transientTransferObjectIds = transferResult.transientTransferObjectIds + (arrivals.keys - arrivals.values.toSet()),
         )
     }
+
+    /** A library shuffled twice in one frame renames an arrival twice; the zone lists the last id. */
+    private fun finalId(
+        id: Int,
+        renames: Map<Int, Int>,
+    ): Int = renames[id]?.let { finalId(it, renames) } ?: id
 
     /** Keep the published permanent instance as the target for the rest of this combat. */
     private fun retainCombatDefenders(

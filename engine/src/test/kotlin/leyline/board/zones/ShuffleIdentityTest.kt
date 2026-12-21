@@ -82,5 +82,40 @@ class ShuffleIdentityTest :
                 newIds shouldBe library
                 identifiedInLibrary.intersect(newIds.toSet()) shouldBe emptySet()
             }
+
+            val next = board.stateOnlyDiff()
+            assertSoftly {
+                arrivalIds.forEach { next.diffDeletedInstanceIdsList shouldContain it }
+                next.gameObjectsList.map { it.instanceId }.intersect(arrivalIds.toSet()) shouldBe emptySet()
+            }
+        }
+
+        // protocol: Shuffle.rename
+        test("shuffle — a library shuffled twice in one diff lists the last shuffle's ids") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Library)
+                    addCard("Forest", human, ZoneType.Library)
+                    addCard("Grizzly Bears", human, ZoneType.Graveyard)
+                }
+            val human = board.game.humanPlayer
+            val bears = human.allCards.single { it.name == "Grizzly Bears" }
+
+            val gsm =
+                board.snapshotDiff {
+                    human.shuffle(null)
+                    board.game.action.moveToLibrary(bears, 0, null, null)
+                    human.shuffle(null)
+                }
+
+            val shuffles = gsm.annotationsList.filter { AnnotationType.Shuffle in it.typeList }
+            val library = gsm.zonesList.single { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
+            val next = board.stateOnlyDiff()
+            assertSoftly {
+                shuffles.size shouldBe 2
+                library shouldBe shuffles.last().detailIntList("NewIds")
+                library shouldContain board.instanceId(bears.id)
+                next.diffDeletedInstanceIdsList.intersect(library.toSet()) shouldBe emptySet()
+            }
         }
     })
