@@ -23,7 +23,7 @@ class SqliteCardRepositoryAbilityLocalizationTest :
                         CREATE TABLE Abilities(
                           Id INT PRIMARY KEY, BaseId INT DEFAULT 0, TextId INT DEFAULT 0,
                           OldSchoolManaText TEXT, ModalChildIds TEXT,
-                          Category INT DEFAULT 0, SubCategory INT DEFAULT 0
+                          Category INT DEFAULT 0, SubCategory INT DEFAULT 0, NumericAid INT DEFAULT 0
                         );
                         """.trimIndent(),
                     )
@@ -38,7 +38,7 @@ class SqliteCardRepositoryAbilityLocalizationTest :
                     connection.createStatement().use { statement ->
                         statement.executeUpdate("INSERT INTO Localizations_enUS VALUES (21, 0, 'Internal template');")
                         statement.executeUpdate("INSERT INTO Localizations_enUS VALUES (21, 1, 'Choose one');")
-                        statement.executeUpdate("INSERT INTO Abilities VALUES (7, 0, 21, 'o2oU', NULL, 8, 0);")
+                        statement.executeUpdate("INSERT INTO Abilities VALUES (7, 0, 21, 'o2oU', NULL, 8, 0, 1);")
                     }
                 }
 
@@ -47,6 +47,7 @@ class SqliteCardRepositoryAbilityLocalizationTest :
                         text = "Choose one",
                         manaCost = listOf(ManaColor.Generic to 2, ManaColor.Blue_afc9 to 1),
                     )
+                repository.findAbilityInfo(7)?.numericAid shouldBe 1
             }
         }
 
@@ -54,7 +55,7 @@ class SqliteCardRepositoryAbilityLocalizationTest :
             withRepository { repository, url ->
                 DriverManager.getConnection(url).use { connection ->
                     connection.createStatement().use { statement ->
-                        statement.executeUpdate("INSERT INTO Abilities VALUES (7, 0, 21, NULL, NULL, 8, 0);")
+                        statement.executeUpdate("INSERT INTO Abilities VALUES (7, 0, 21, NULL, NULL, 8, 0, 0);")
                     }
                 }
 
