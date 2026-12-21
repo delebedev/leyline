@@ -302,6 +302,24 @@ data object TargetSpecKind : PersistentAnnotationKind {
             (ann.affectorId !in frame.stackIids || ann.affectorId in frame.resolvingStackIids)
 }
 
+/** One prediction per stack object, fixed when published and retired when the object leaves the stack. */
+data object PredictedDirectDamageKind : PersistentAnnotationKind {
+    override val name = "PredictedDirectDamage"
+    override val pruneStale = false
+    override val collisionStrategy = CollisionStrategy.KEEP_EXISTING
+
+    override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.PredictedDirectDamage in ann.typeList
+
+    override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId
+
+    override fun shouldExpire(
+        ann: AnnotationInfo,
+        frame: FrameContext,
+    ): Boolean =
+        frame.phase != null &&
+            (ann.affectorId !in frame.stackIids || ann.affectorId in frame.resolvingStackIids)
+}
+
 data object MutateLayeredEffectKind : PersistentAnnotationKind {
     override val name = "MutateLayeredEffect"
     override val pruneStale = true
@@ -882,6 +900,7 @@ object PersistentAnnotationKinds {
             CardRevealedKind,
             InstanceRevealedToOpponentKind,
             TargetSpecKind,
+            PredictedDirectDamageKind,
             MutateLayeredEffectKind,
             ColorProductionKind,
             LinkInfoChoiceKind,

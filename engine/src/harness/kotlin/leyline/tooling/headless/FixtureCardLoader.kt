@@ -149,7 +149,7 @@ object FixtureCardLoader {
         identity: TestCardFixtures.Identity,
     ) {
         for (ab in identity.abilities + identity.hiddenAbilityRows) {
-            repo.registerAbilityInfo(ab.id, AbilityInfo(ab.baseId, ab.activationMana, ab.category, ab.subCategory))
+            repo.registerAbilityInfo(ab.id, AbilityInfo(ab.baseId, ab.activationMana, ab.category, ab.subCategory, ab.numericAid))
             if (ab.modalChildren.isNotEmpty()) {
                 repo.registerModalOptions(identity.grpId, ModalAbilityInfo(ab.id, ab.modalChildren))
             }

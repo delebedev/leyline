@@ -216,13 +216,20 @@ data class ModalAbilityInfo(
  *   Observed values: 1 = Activated, 2 = Triggered, 3 = Static/Replacement,
  *   4 = SpellEffect, 8 = AlternativeCost. Defaults to 0 (unknown) for
  *   synthetic test data and rows the production repo couldn't load.
+ * @param numericAid from the client card-DB `Abilities.NumericAid` column. [NUMERIC_AID_DAMAGE]
+ *   marks an ability whose stack object carries a `PredictedDirectDamage` row.
  */
 data class AbilityInfo(
     val baseId: Int,
     val manaCost: List<Pair<ManaColor, Int>>,
     val category: Int = 0,
     val subCategory: Int = 0,
-)
+    val numericAid: Int = 0,
+) {
+    companion object {
+        const val NUMERIC_AID_DAMAGE = 1
+    }
+}
 
 /**
  * @param declaration the Forge keyword declaration a keyword row comes from, such as `Ward:2`.

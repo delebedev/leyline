@@ -78,4 +78,6 @@ data class StackEntry(
     val effectSourceForgeCardId: ForgeCardId? = null,
     /** Published holder instance for an ability with an inherent trigger source. */
     val sourceTriggerHolderId: InstanceId? = null,
+    /** Damage Forge computes for this object's damage effect; null when the client predicts none. */
+    val predictedDamage: Int? = null,
 )

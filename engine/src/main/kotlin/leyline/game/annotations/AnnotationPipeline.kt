@@ -23,6 +23,7 @@ import leyline.game.state.FrameContext
 import leyline.game.state.InstanceRevealedToOpponentKind
 import leyline.game.state.ManaCreatureDesignationKind
 import leyline.game.state.ManaDetailsKind
+import leyline.game.state.PredictedDirectDamageKind
 import leyline.game.state.MechanicSourceFacts
 import leyline.game.state.ModifiedTypeForCrewKind
 import leyline.game.state.MutateLayeredEffectKind
@@ -93,6 +94,7 @@ object AnnotationPipeline {
             ConvokeContributor,
             RevealStateContributor,
             TargetSpecContributor,
+            PredictedDirectDamageContributor,
             ManaDetailsContributor,
             MutateMergeContributor,
             VehicleAttachContributor,
@@ -1070,6 +1072,7 @@ object AnnotationPipeline {
         val revealState = RevealStateContributor.contribute(ctx)
         annotations.addAll(revealState.transient)
         val targetSpec = TargetSpecContributor.contribute(ctx)
+        val predictedDamage = PredictedDirectDamageContributor.contribute(ctx)
         val manaDetails = ManaDetailsContributor.contribute(ctx)
         val mutateMerge = MutateMergeContributor.contribute(ctx)
         val abilityExhaustedPersistent = buildAbilityExhaustedAnnotations(ctx.abilityExhaustionFacts, frameIds)
@@ -1100,6 +1103,7 @@ object AnnotationPipeline {
                             revealState.persistent[InstanceRevealedToOpponentKind].orEmpty(),
                         )
                         put(TargetSpecKind, targetSpec.persistent[TargetSpecKind].orEmpty())
+                        put(PredictedDirectDamageKind, predictedDamage.persistent[PredictedDirectDamageKind].orEmpty())
                         put(MutateLayeredEffectKind, mutateMerge.persistent[MutateLayeredEffectKind].orEmpty())
                         put(ManaCreatureDesignationKind, earthbend.designations)
                         put(ManaDetailsKind, manaDetails.persistent[ManaDetailsKind].orEmpty())
