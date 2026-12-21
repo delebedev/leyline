@@ -20,7 +20,8 @@ shuffle.
 
 ## Variants
 
-Transient only. One row per shuffled library.
+Transient only. One row per shuffle; a library shuffled twice in one GSM
+carries two rows, in shuffle order.
 
 ## Fields
 
@@ -57,10 +58,14 @@ to Limbo; `Shuffle` renames a whole library and leaves no Limbo entry.
 
 - <a id="Shuffle.rename"></a>**Shuffle.rename.**
   `OldIds` and `NewIds` `MUST` have the same length and share no ID, and the
-  shuffled library zone in the same GSM `MUST` list exactly `NewIds`.
+  shuffled library zone in the same GSM `MUST` list exactly the `NewIds` of
+  that library's last `Shuffle` in the GSM. A later `Shuffle` of the same
+  library in the GSM `MUST` take the earlier one's `NewIds` as its `OldIds`
+  and follow it.
 - <a id="Shuffle.arrival-retired"></a>**Shuffle.arrival-retired.**
   A card that entered the library before the shuffle `MUST` have its arrival
-  ID in `OldIds`, and no ID in `NewIds` `MUST` carry that card's identity.
+  ID in the `OldIds` of the first `Shuffle` after its arrival, and no ID in
+  any `NewIds` `MUST` carry that card's identity.
 - <a id="Shuffle.separate-gsm"></a>**Shuffle.separate-gsm.**
   A card's arrival in a library and the `Shuffle` that retires its arrival ID
   `MUST` be carried in consecutive GSMs, the arrival first.

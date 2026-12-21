@@ -150,8 +150,9 @@ data object DamageLifetimeRule : OrderRule {
 }
 
 /**
- * A card that entered a library in this frame arrives before the shuffle that retires its arrival id.
- * protocol: Shuffle.arrival-retired
+ * A card that entered a library in this frame arrives before the shuffle that retires its arrival id,
+ * and a shuffle plays before the next shuffle that renames its new ids.
+ * protocol: Shuffle.rename, Shuffle.arrival-retired
  */
 data object ShuffleFollowsArrivalRule : OrderRule {
     override val name: String = "shuffle_follows_arrival"
@@ -163,15 +164,18 @@ data object ShuffleFollowsArrivalRule : OrderRule {
                 .filter { AnnotationType.ZoneTransfer_af5a in it.value.typeList }
                 .flatMap { (index, transfer) -> transfer.affectedIdsList.map { it to index } }
                 .toMap()
-        if (arrivals.isEmpty()) return emptyList()
-        return annotations.withIndex().flatMap { (index, shuffle) ->
-            if (AnnotationType.Shuffle !in shuffle.typeList) return@flatMap emptyList()
-            shuffle.detailsList
-                .filter { it.key == DetailKeys.OLD_IDS }
-                .flatMap { it.valueInt32List }
-                .mapNotNull { arrivals[it]?.to(index) }
-        }
+        val shuffles = annotations.withIndex().filter { AnnotationType.Shuffle in it.value.typeList }
+        val renamedBy =
+            shuffles
+                .flatMap { (index, shuffle) -> shuffle.ids(DetailKeys.NEW_IDS).map { it to index } }
+                .toMap()
+        return shuffles
+            .flatMap { (index, shuffle) ->
+                shuffle.ids(DetailKeys.OLD_IDS).mapNotNull { id -> (arrivals[id] ?: renamedBy[id])?.to(index) }
+            }.distinct()
     }
+
+    private fun AnnotationInfo.ids(key: String): List<Int> = detailsList.filter { it.key == key }.flatMap { it.valueInt32List }
 }
 
 /**

@@ -6,8 +6,13 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import leyline.game.annotations.AnnotationBuilder
+import leyline.game.annotations.AnnotationOrderEnforcer
 import leyline.game.codes.DetailKeys
+import leyline.game.grp
+import leyline.game.iid
 import leyline.game.mapping.ZoneIds
+import leyline.game.sid
 import leyline.testkit.BoardTest
 import leyline.testkit.annotation
 import leyline.testkit.detailInt
@@ -117,5 +122,18 @@ class ShuffleIdentityTest :
                 library shouldContain board.instanceId(bears.id)
                 next.diffDeletedInstanceIdsList.intersect(library.toSet()) shouldBe emptySet()
             }
+        }
+
+        // protocol: Shuffle.rename, Shuffle.arrival-retired
+        test("a resolving card shuffled in twice plays its arrival, then both shuffles in rename order") {
+            val start = AnnotationBuilder.resolutionStart(500.iid, 123.grp)
+            val first = AnnotationBuilder.shuffle(1.sid, listOf(600, 10), listOf(601, 11), 500.iid)
+            val second = AnnotationBuilder.shuffle(1.sid, listOf(601, 11), listOf(602, 12), 500.iid)
+            val complete = AnnotationBuilder.resolutionComplete(500.iid, 123.grp)
+            val changed = AnnotationBuilder.objectIdChanged(500.iid, 600.iid, 500.iid)
+            val arrival = AnnotationBuilder.zoneTransfer(600.iid, ZoneIds.STACK, ZoneIds.P1_LIBRARY, "Resolve", affectorId = 500.iid)
+
+            AnnotationOrderEnforcer.enforce(listOf(start, first, second, complete, changed, arrival)) shouldBe
+                listOf(start, complete, changed, arrival, first, second)
         }
     })
