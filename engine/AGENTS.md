@@ -4,6 +4,8 @@ Forge bridge and GRE match-session engine. Native TCP and external in-process ho
 
 - **Forge coupling is structural:** `PlayerController` extends `PlayerControllerHuman`; `ForgeGames` constructs Forge `Match`, `Game`, and `Deck`.
 - **Forge is the engine:** engine translates Forge's answers; new code adds no parallel math (payment plans, affordability, cost and rules checks). When Leyline and Forge disagree, read Forge's answer and fix Forge's bug in `forge/`. See `docs/forge-api-concepts.md` §1.
+- **Before changing `forge/`, find whose fault it is.** Use Forge the way its desktop client does. If that works on the same board, Leyline is breaking Forge's contract and the fix belongs here. `docs/forge-api-concepts.md` §1 has the steps, `forge/AGENTS.md` the fork's own rules.
+- **Third fix, stop and look.** When a mechanism needs a third fix for the same wrong assumption, ask first whether it can be deleted.
 - **Proto pervasive:** GRE protobuf is the output format, not an anti-corruption boundary.
 
 ## Packages

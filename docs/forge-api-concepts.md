@@ -22,6 +22,16 @@ There are three main integration surfaces:
 
 Do not duplicate game rules in Kotlin. Ask Forge what is legal or what happened, then translate that result. This covers every computation Forge already makes, not only rules checks: which sources pay a cost, whether a play is affordable, what a cost comes to. When Forge's answer is wrong, fix Forge in `forge/` with a Forge test; a Kotlin second opinion drifts from what Forge executes, and the player sees one thing while Forge does another.
 
+Forge's contract is what its desktop client relies on: which controller is installed, what is set on the `SpellAbility`, which thread asks, and what each return value means. When Forge gives a wrong answer or throws:
+
+1. Read how the desktop client reaches the same code (`forge-gui`, `forge-gui-desktop`) and compare the state it sets up with ours. A difference is our fault: fix it in `engine`.
+2. If the state is the same, reach the fault in a Forge test by legal play. The fix belongs in the Forge method that owns the decision, together with that test.
+3. If no legal play reaches it, do not call it a Forge bug. Add a fork guard only where a game would otherwise end, and list it as a guard in `forge/PATCHES.md`.
+
+Automatic payment is the example: asked under the player's own controller, Forge's planner forgot which cards it had committed. The desktop client installs an AI controller for the question and the payment, and `AutomaticPayer` now does the same (§6).
+
+Add a fork event, field or hook only together with the engine code that reads it, and remove it with its last reader.
+
 ## 2. PlayerController Callbacks
 
 Forge dispatches interactive work through virtual methods on the player controller. There is no registration table or composition hook that replaces this surface, so overrides live on `bridge/forge/PlayerController`.
@@ -259,7 +269,8 @@ For mana affordability, call:
 ActionManaCosts.canPayManaCost(sa, player)
 ```
 
-The bridge helper wraps Forge's mana planner and restores payment-probe state.
+The helper asks Forge's mana planner through `AutomaticPayer`, so the answer comes from
+the same controller as the payment, and restores payment-probe state.
 Some exotic costs can throw; an ordinary probe exception means "not currently
 payable", while strict prompt refusals still propagate.
 
