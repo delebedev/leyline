@@ -458,6 +458,15 @@ grouped by family, then by entity.
 
 #### Ability
 
+- **`diverges`** — [Ability.definition](object_types/Ability.md#Ability.definition), [Ability.parent](object_types/Ability.md#Ability.parent), the initiative's venture trigger
+  - Contract: an `Ability`'s `grpId` is its definition, and `parentId` names
+    its source instance.
+  - Leyline: the venture-into-Undercity trigger that Forge hosts on its
+    command-zone initiative effect is published with no `grpId` or
+    `objectSourceGrpId`, and its `parentId` names a command-zone object that
+    is never published. Only the speed trigger gets a fixed holder. What the
+    venture trigger should name is an open point on the Ability page.
+  - Owner: `SnapshotCapture.resolveStackSourceCardGrpId`, `ObjectMapper`
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
