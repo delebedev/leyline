@@ -610,3 +610,14 @@ internal fun GameEvent.combatDamageFact(): Boolean? =
     } else {
         null
     }
+
+/** The ability whose resolution contains the event at [index]: the next one to finish resolving. */
+internal fun List<GameEvent>.nextResolvedAbility(index: Int): GameEvent.SpellResolved? =
+    asSequence()
+        .drop(index + 1)
+        .filterIsInstance<GameEvent.SpellResolved>()
+        .firstOrNull { it.isTrigger || it.isAbility }
+
+/** The ability of the source card that caused the [GameEvent.LibraryShuffled] at [index], if an ability did. */
+internal fun List<GameEvent>.abilityShuffling(index: Int): GameEvent.SpellResolved? =
+    nextResolvedAbility(index)?.takeIf { it.cardId == (this[index] as? GameEvent.LibraryShuffled)?.affectorCardId }

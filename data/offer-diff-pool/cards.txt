@@ -438,3 +438,5 @@ Nesting Grounds
 # and the play-probe gate keeps AttachmentCreated ahead of its LayeredEffectCreated rows checked (#1178).
 Dissection Tools
 Killer's Mask
+# A permanent that shuffles itself into the library and then draws, possibly itself (#1179).
+Gandalf, Wandering Wizard

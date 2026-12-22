@@ -49,7 +49,7 @@ class ShuffleIdentityTest :
             }
         }
 
-        // protocol: Shuffle.rename, Shuffle.arrival-retired
+        // protocol: Shuffle.library-lists-remaining, Shuffle.arrival-retired
         test("shuffle — cards that entered the library in the same diff keep no identity there") {
             val board =
                 startWithBoard { _, human, _ ->
@@ -95,7 +95,7 @@ class ShuffleIdentityTest :
             }
         }
 
-        // protocol: Shuffle.rename
+        // protocol: Shuffle.library-lists-remaining
         test("shuffle — a library shuffled twice in one diff lists the last shuffle's ids") {
             val board =
                 startWithBoard { _, human, _ ->
@@ -124,7 +124,7 @@ class ShuffleIdentityTest :
             }
         }
 
-        // protocol: Shuffle.rename, Shuffle.arrival-retired
+        // protocol: Shuffle.library-lists-remaining, Shuffle.arrival-retired
         test("a resolving card shuffled in twice plays its arrival, then both shuffles in rename order") {
             val start = AnnotationBuilder.resolutionStart(500.iid, 123.grp)
             val first = AnnotationBuilder.shuffle(1.sid, listOf(600, 10), listOf(601, 11), 500.iid)

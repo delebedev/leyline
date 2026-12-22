@@ -154,6 +154,14 @@ class ZoneMoveLedgerTest :
                     api = "ChangeZone",
                     events = listOf(GameEvent.ZoneChanged(cardId, Zone.Library, Zone.Battlefield)),
                 ),
+                Case(
+                    "permanent into library",
+                    Zone.Battlefield,
+                    Zone.Library,
+                    TransferCategory.Put,
+                    events = listOf(GameEvent.CardBounced(cardId, seat)),
+                ),
+                Case("graveyard into library", Zone.Graveyard, Zone.Library, TransferCategory.Put, api = "ChangeZone"),
                 Case("dig pick", Zone.Library, Zone.Hand, TransferCategory.Put, api = "Dig"),
                 Case("dig until pick", Zone.Library, Zone.Hand, TransferCategory.Put, api = "DigUntil"),
                 Case(

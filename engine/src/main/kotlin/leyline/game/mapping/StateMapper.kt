@@ -10,6 +10,7 @@ import leyline.game.annotations.AnnotationContext
 import leyline.game.annotations.AnnotationPipeline
 import leyline.game.annotations.CombatAnnotationResult
 import leyline.game.annotations.ConvokeContributor
+import leyline.game.annotations.RedrawnArrival
 import leyline.game.annotations.TransferCategory
 import leyline.game.annotations.TransferResult
 import leyline.game.annotations.ZoneTransferAdapter
@@ -17,6 +18,8 @@ import leyline.game.bundle.GsmFrame
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
+import leyline.game.event.Zone
+import leyline.game.event.ZoneMove
 import leyline.game.snapshot.CombatRole
 import leyline.game.snapshot.EarthbendProjection
 import leyline.game.snapshot.GsmSnapshot
@@ -100,11 +103,19 @@ object StateMapper {
         val reallocations: Map<ForgeCardId, InstanceIdRegistry.IdReallocation>,
     )
 
+    /**
+     * A card drawn after the shuffle takes part in it too: its library ID is renamed first, so the draw
+     * starts from the shuffle's new ID. A card that also entered the library in this frame is added to
+     * [redrawnArrivals] under the ID its arrival used.
+     * protocol: Shuffle.library-lists-remaining, Shuffle.redraw
+     */
     private fun planShuffleIdentities(
         events: List<GameEvent>,
+        moves: List<ZoneMove>,
         snap: GsmSnapshot,
         prev: GsmSnapshot?,
         editor: ProjectionState.Editor,
+        redrawnArrivals: MutableMap<ForgeCardId, RedrawnArrival>,
     ): List<ShuffleIdentityPlan> =
         events.mapIndexedNotNull { index, event ->
             if (event !is GameEvent.LibraryShuffled) return@mapIndexedNotNull null
@@ -117,18 +128,64 @@ object StateMapper {
                     ?.contents
                     .orEmpty()
                     .toSet()
+            val leavingCards = cardsLeavingAfterShuffle(event, moves, priorCardIds, editor).filterKeys { it !in cardIds }
+            leavingCards.values.filterNotNull().sortedBy { it.order }.forEach { arrival ->
+                redrawnArrivals.getOrPut(arrival.cardId) { RedrawnArrival(arrival, editor.identities.realloc(arrival.cardId)) }
+            }
+            val leaving =
+                leavingCards.keys.map { cardId ->
+                    val renamed = editor.identities.realloc(cardId)
+                    editor.protoZones[renamed.new.value] = zoneId
+                    cardId to renamed
+                }
             ShuffleIdentityPlan(
                 eventIndex = index,
-                cardIds = cardIds,
-                reallocations = cardIds.filter { prev == null || it in priorCardIds }.associateWith(editor.identities::realloc),
+                cardIds = leaving.map { it.first } + cardIds,
+                reallocations =
+                    cardIds.filter { prev == null || it in priorCardIds }.associateWith(editor.identities::realloc) + leaving,
             )
         }
 
     /**
+     * The cards a shuffle covers that leave the library later in the frame, in the order they leave, each
+     * with its arrival in this frame, if any. A reorder inside the library is neither.
+     */
+    private fun cardsLeavingAfterShuffle(
+        shuffle: GameEvent.LibraryShuffled,
+        moves: List<ZoneMove>,
+        priorCardIds: Set<ForgeCardId>,
+        editor: ProjectionState.Editor,
+    ): Map<ForgeCardId, ZoneMove?> {
+        val shuffleOrder = shuffle.zoneMovesBefore ?: return emptyMap()
+        val result = linkedMapOf<ForgeCardId, ZoneMove?>()
+        val (movesBefore, movesAfter) =
+            moves
+                .filterNot { it.from == Zone.Library && it.to == Zone.Library }
+                .sortedBy { it.order }
+                .partition { it.order < shuffleOrder }
+        for (departure in movesAfter.distinctBy { it.cardId }) {
+            val cardId = departure.cardId
+            val before = movesBefore.filter { it.cardId == cardId }
+            if (departure.from != Zone.Library || departure.fromSeat != shuffle.seatId) continue
+            val arrival = before.singleOrNull()
+            if (arrival == null) {
+                if (before.isEmpty() && cardId in priorCardIds) result[cardId] = null
+                continue
+            }
+            // A spell that shuffles itself in keeps its resolution's own path.
+            val entersLibrary = arrival.to == Zone.Library && arrival.toSeat == shuffle.seatId && arrival.from != Zone.Stack
+            val published = editor.identities.peek(cardId)?.let { it.value in editor.protoZones } == true
+            if (entersLibrary && published) result[cardId] = arrival
+        }
+        return result
+    }
+
+    /**
      * Fills each shuffle's id pairs and renames every card that entered the shuffled library in this
      * frame too: the library lists a fresh id that carries no identity, and the arrival id, the only one
-     * the transfer showed, leaves with the next diff like any transient transfer object.
-     * protocol: Shuffle.rename, Shuffle.arrival-retired
+     * the transfer showed, leaves with the next diff like any transient transfer object. The old ids are
+     * sorted, so their positions do not tell which card got which new id.
+     * protocol: Shuffle.library-lists-remaining, Shuffle.arrival-retired, Shuffle.unpaired
      */
     private fun applyShuffleIdentityPlans(
         events: MutableList<GameEvent>,
@@ -152,7 +209,7 @@ object StateMapper {
             val event = events[plan.eventIndex] as GameEvent.LibraryShuffled
             val retiredIds = event.arrivalCardIds.mapNotNull { plan.reallocations[it]?.old?.value }
             events[plan.eventIndex] =
-                event.copy(oldIds = pairs.map { it.first }, newIds = pairs.map { it.second }, retiredIds = retiredIds)
+                event.copy(oldIds = pairs.map { it.first }.sorted(), newIds = pairs.map { it.second }, retiredIds = retiredIds)
         }
         if (arrivals.isEmpty()) return transferResult
         val libraries =
@@ -275,7 +332,8 @@ object StateMapper {
         // ═══ GATHER: snapshot mutable state (events arrive from caller) ═══
         // applyRevealProxies may append RevealProxiesDeleted on reveal end; keep local mutable copy.
         val eventsMutable = events.events.toMutableList()
-        val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, snap, prev, editor)
+        val redrawnArrivals = linkedMapOf<ForgeCardId, RedrawnArrival>()
+        val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, events.zoneMoves, snap, prev, editor, redrawnArrivals)
         val initEffectDiff = effectPlanner.effects.emitInitEffectsOnce()
         val boostSnapshot = boostEntries(effectFacts, editor.identities)
         val effectDiff = effectPlanner.effects.diffBoosts(boostSnapshot, effectFacts.ptStatics)
@@ -447,7 +505,7 @@ object StateMapper {
         )
 
         // RevealedCard view synthesis / cleanup (may append RevealProxiesDeleted to eventsMutable)
-        applyRevealProxies(activeReveal, snap, editor, environment, zones, gameObjects, eventsMutable)
+        applyRevealProxies(activeReveal, snap, editor, environment, zones, gameObjects, eventsMutable, redrawnArrivals.keys)
         addSpeedTriggerHolders(snap, zones, gameObjects)
 
         log.trace(
@@ -470,6 +528,7 @@ object StateMapper {
                 prev,
                 mechanicSourceFacts,
                 zoneMoves = events.zoneMoves,
+                redrawnArrivals = redrawnArrivals.values.toList(),
             )
         transferResult = applyShuffleIdentityPlans(eventsMutable, shuffleIdentityPlans, transferResult, editor)
         recordParadigmSourceStackIids(transferResult, snap, annotationJournal)
@@ -1966,6 +2025,7 @@ object StateMapper {
         zones: MutableList<ZoneInfo>,
         gameObjects: MutableList<GameObjectInfo>,
         events: MutableList<GameEvent>,
+        redrawnCardIds: Set<ForgeCardId>,
     ) {
         val eventReveals =
             events.filterIsInstance<GameEvent.CardsRevealed>().filter { it.viewerSeatId != it.ownerSeatId }
@@ -1993,7 +2053,7 @@ object StateMapper {
                         )
                     }
                 }
-                events.filterIsInstance<GameEvent.CardBounced>().forEach { returned ->
+                events.filterIsInstance<GameEvent.CardBounced>().filterNot { it.cardId in redrawnCardIds }.forEach { returned ->
                     val card = snap.boundCards[returned.cardId]?.snapshot ?: return@forEach
                     val handZone = ZoneIds.handOf(card.owner)
                     if (returned.cardId in

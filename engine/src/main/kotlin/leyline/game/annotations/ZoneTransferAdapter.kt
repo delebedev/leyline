@@ -29,6 +29,7 @@ object ZoneTransferAdapter {
         previousSnapshot: GsmSnapshot? = null,
         mechanicSourceFacts: MechanicSourceFacts = MechanicSourceFacts(),
         zoneMoves: List<ZoneMove> = emptyList(),
+        redrawnArrivals: List<RedrawnArrival> = emptyList(),
     ): TransferResult {
         val annotationJournal = editor.annotations
         val plannedReallocs = mutableListOf<InstanceIdRegistry.IdReallocation>()
@@ -112,6 +113,7 @@ object ZoneTransferAdapter {
                                     move
                                 }
                             },
+                        redrawnArrivals = redrawnArrivals,
                     ),
             )
         result.transfers
@@ -122,6 +124,6 @@ object ZoneTransferAdapter {
             .filter { it.category == TransferCategory.Resolve || it.category == TransferCategory.Countered }
             .mapNotNull { it.forgeCardId }
             .forEach(annotationJournal::consumeSpellResolution)
-        return result.copy(idReallocations = plannedReallocs.toList())
+        return result.copy(idReallocations = redrawnArrivals.map { it.realloc } + plannedReallocs)
     }
 }

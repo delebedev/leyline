@@ -57,21 +57,22 @@ object TransferCategoryResolver {
     ): TransferCategory =
         when {
             to == Zone.Exile -> TransferCategory.Exile
+            // protocol: ZoneTransfer.library-put
+            to == Zone.Library -> TransferCategory.Put
             from == Zone.Hand && to == Zone.Battlefield -> TransferCategory.PlayLand
             from == Zone.Hand && to == Zone.Stack -> TransferCategory.CastSpell
             from == Zone.Hand && to == Zone.Graveyard -> TransferCategory.Discard
-            from == Zone.Hand && to == Zone.Library -> TransferCategory.Put
             from == Zone.Stack && to == Zone.Battlefield -> TransferCategory.Resolve
             from == Zone.Stack && to == Zone.Graveyard -> TransferCategory.Countered
             from == Zone.Battlefield && to == Zone.Graveyard -> TransferCategory.Destroy
-            from == Zone.Battlefield && to in setOf(Zone.Hand, Zone.Library) -> TransferCategory.Bounce
+            from == Zone.Battlefield && to == Zone.Hand -> TransferCategory.Bounce
             from == Zone.Library && to == Zone.Hand -> TransferCategory.Draw
             from == Zone.Library && to == Zone.Battlefield -> TransferCategory.Search
             from == Zone.Library && to == Zone.Graveyard -> TransferCategory.Mill
             from == Zone.Sideboard && to == Zone.Hand -> TransferCategory.Put
             from in setOf(Zone.Graveyard, Zone.Exile) && to in setOf(Zone.Hand, Zone.Battlefield) ->
                 TransferCategory.Return
-            from == Zone.Exile && to in setOf(Zone.Graveyard, Zone.Library) -> TransferCategory.Put
+            from == Zone.Exile && to == Zone.Graveyard -> TransferCategory.Put
             else -> TransferCategory.ZoneTransfer
         }
 

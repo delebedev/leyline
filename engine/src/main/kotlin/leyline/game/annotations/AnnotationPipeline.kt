@@ -9,6 +9,8 @@ import leyline.game.codes.CounterTypes
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
+import leyline.game.event.abilityShuffling
+import leyline.game.event.nextResolvedAbility
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PersistentFeedSet
 import leyline.game.mapping.StateZoneProjection
@@ -555,16 +557,6 @@ object AnnotationPipeline {
         return row to transfer
     }
 
-    private fun nextResolvedAbility(
-        events: List<GameEvent>,
-        afterIndex: Int,
-    ): GameEvent.SpellResolved? =
-        events
-            .asSequence()
-            .drop(afterIndex + 1)
-            .filterIsInstance<GameEvent.SpellResolved>()
-            .firstOrNull { it.isTrigger || it.isAbility }
-
     /** Life paid as a cost is cued like any other loss. protocol: SyntheticEvent.precedes-life-loss */
     private fun lifeCostCue(
         event: GameEvent.LifeChanged,
@@ -583,18 +575,27 @@ object AnnotationPipeline {
     ): Int {
         val payer = event.paidFor
         return payer?.let { costPaidAffector(ctx, events, index, it) }
-            ?: nextResolvedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: events.nextResolvedAbility(index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
             ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: 0
     }
 
-    /** The resolving stack object, or the affector fixed before a split cut, else the source card. */
+    /** The resolving spell or ability, or the affector fixed before a split cut, else the source card. */
     private fun shuffleAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        index: Int,
         ev: GameEvent.LibraryShuffled,
         resolvingStackIidsByCard: Map<ForgeCardId, InstanceId>,
-        frameIds: FrameIdResolver,
-    ): InstanceId? = ev.affectorInstanceId ?: ev.affectorCardId?.let { resolvingStackIidsByCard[it] ?: frameIds.cardIid(it) }
+    ): InstanceId? =
+        ev.affectorInstanceId
+            ?: ev.affectorCardId?.let { cardId ->
+                val ability = events.abilityShuffling(index)
+                resolvingStackIidsByCard[cardId]
+                    ?: ability?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, cardId)) }
+                    ?: ctx.frameIds.cardIid(cardId)
+            }
 
     /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
     private fun tapAffector(
@@ -1027,7 +1028,7 @@ object AnnotationPipeline {
                 tapAffectorResolver = { eventIndex, ev ->
                     tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },
-                shuffleAffectorResolver = { _, ev -> shuffleAffector(ev, resolvingStackIidsByCard, frameIds) },
+                shuffleAffectorResolver = { index, ev -> shuffleAffector(ctx, events, index, ev, resolvingStackIidsByCard) },
                 tokenAffectorResolver = { ev ->
                     tokenCreatedAffectorId(
                         ev,

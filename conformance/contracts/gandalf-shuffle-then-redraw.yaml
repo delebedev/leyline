@@ -1,0 +1,40 @@
+# protocol: Shuffle.redraw, ZoneTransfer.library-put
+name: Gandalf, Wandering Wizard enters the library, is shuffled and is then drawn
+scenario: {suite: mechanics-warmup, id: shuffle-self-and-redraw}
+frames:
+- id: shuffle-then-draw
+  events:
+  - id: resolving
+    type: ResolutionStart
+    lane: transient
+    keys: [grpid]
+  - id: arrival-id
+    type: ObjectIdChanged
+    lane: transient
+    keys: [orig_id, new_id]
+  - id: arrival
+    type: ZoneTransfer
+    lane: transient
+    keys: [zone_src, zone_dest, category]
+    fields: {details.category: [Put], details.zone_src: [28], details.zone_dest: [32]}
+    equals: {'affectedIds[0]': 'arrival-id.details.new_id[0]'}
+  - id: shuffled
+    type: Shuffle
+    lane: transient
+    keys: [OldIds, NewIds]
+    contains: {details.OldIds: "arrival.affectedIds[0]"}
+  - id: draw-id
+    type: ObjectIdChanged
+    lane: transient
+    keys: [orig_id, new_id]
+    equals: {'details.orig_id[0]': 'shuffled.details.NewIds[0]'}
+  - id: draw
+    type: ZoneTransfer
+    lane: transient
+    keys: [zone_src, zone_dest, category]
+    fields: {details.category: [Draw], details.zone_src: [32], details.zone_dest: [31]}
+    equals: {'affectedIds[0]': 'draw-id.details.new_id[0]'}
+  - id: resolved
+    type: ResolutionComplete
+    lane: transient
+    keys: [grpid]
