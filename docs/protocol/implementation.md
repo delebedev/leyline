@@ -458,6 +458,18 @@ grouped by family, then by entity.
 
 #### Ability
 
+- **`diverges`** — [Ability.definition](object_types/Ability.md#Ability.definition), [Ability.parent](object_types/Ability.md#Ability.parent), the initiative's venture trigger
+  - Contract: an `Ability`'s `grpId` is its definition, and `parentId` names
+    its source instance.
+  - Leyline: the venture-into-Undercity trigger that Forge hosts on its
+    command-zone initiative effect is published with no `grpId` or
+    `objectSourceGrpId`, and its `parentId` names a command-zone object that
+    is never published. Only the speed trigger gets a fixed holder. What the
+    venture trigger should name is an open point on the Ability page.
+  - Owner: `SnapshotCapture.captureStack`, `SnapshotCapture.capturePending`,
+    `SnapshotCapture.resolveStackSourceCardGrpId`,
+    `ZoneMapper.addStackAbilitiesFromSnapshot`, `StackAbilityGrpIdResolver`,
+    `ObjectMapper`
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
@@ -869,17 +881,6 @@ grouped by family, then by entity.
   - Leyline: sends the outgoing state's `LoseDesignation` beside the incoming
     `GainDesignation`.
   - Owner: `AnnotationBuilder.loseDesignationOnGame`
-
-#### PlayerSpeed
-
-- **`diverges`** — [PlayerSpeed.stack-source](designations/PlayerSpeed.md#PlayerSpeed.stack-source)
-  - Contract: a speed trigger's stack ability carries `grpId` `355` and names
-    the designation's `TriggerHolder` in `parentId`.
-  - Leyline: publishes the speed trigger with no `grpId` or
-    `objectSourceGrpId`, and its `parentId` names a command-zone object that
-    is never published; the `TriggerHolder` stays in the designation row.
-    The initiative's venture trigger has the same shape.
-  - Owner: `ObjectMapper`
 
 #### Plotted
 
