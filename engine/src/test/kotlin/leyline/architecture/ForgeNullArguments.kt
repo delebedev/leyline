@@ -123,18 +123,13 @@ internal object ForgeNullArguments {
     private fun supertypes(type: Class<*>): Set<Class<*>> =
         (listOfNotNull(type.superclass) + type.interfaces).flatMap { supertypes(it) + it }.toSet()
 
-    /** The method [type] itself declares for [forge], looking through the bridge a generic supertype needs. */
+    /** The method [type] itself declares for [forge]. A bridge alone, for a generic parameter, fails the check. */
     private fun implementation(
         type: Class<*>,
         forge: Method,
     ): Method? {
-        val sameName = type.declaredMethods.filter { it.name == forge.name && it.parameterCount == forge.parameterCount }
-        val declared = sameName.filter { it.parameterTypes.contentEquals(forge.parameterTypes) }
-        if (declared.isEmpty()) return null
-        return declared.firstOrNull { !it.isBridge }
-            ?: sameName.single { method ->
-                !method.isBridge && forge.parameterTypes.zip(method.parameterTypes).all { (general, own) -> general.isAssignableFrom(own) }
-            }
+        val declared = type.declaredMethods.filter { it.name == forge.name && it.parameterTypes.contentEquals(forge.parameterTypes) }
+        return if (declared.isEmpty()) null else declared.single { !it.isBridge }
     }
 
     private fun nonNullParameters(method: Method): Map<Int, String> {
@@ -183,11 +178,7 @@ internal object ForgeNullArguments {
             check(Class.forName(ownerName, false, javaClass.classLoader).declaredMethods.any { it.key() == key }) {
                 "No compiled method for $key, called at $location"
             }
-            // Extra variable arguments are elements of the last parameter, not the parameter itself.
-            val last = method.parameters.lastIndex
-            val spread = method.isVarArgs && node.arguments.size > method.parameters.size
-            val positions = nulls.filterTo(mutableSetOf()) { it < last || (it == last && !spread) }
-            if (positions.isNotEmpty()) calls += NullCall(key, positions, location)
+            calls += NullCall(key, nulls, location)
         }
 
         private fun location(
