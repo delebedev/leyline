@@ -20,10 +20,8 @@ import leyline.domain.service.MatchCoordinator
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.PromptIds
-import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
-import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
-import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AuthenticateRequest
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -32,6 +30,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessage
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.MatchServiceToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
+import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
 import java.util.concurrent.CopyOnWriteArrayList
@@ -100,23 +100,34 @@ class InProcessMatchRuntimeTest :
                 assertSoftly {
                     beforeKeep.any { it.prompt.promptId == PromptIds.STARTING_PLAYER } shouldBe false
                     beforeKeep.any { it.gameStateMessage.turnInfo.activePlayer != 0 } shouldBe false
-                    beforeKeep.flatMap { it.gameStateMessage.annotationsList }
+                    beforeKeep
+                        .flatMap { it.gameStateMessage.annotationsList }
                         .any { AnnotationType.NewTurnStarted in it.typeList } shouldBe false
                 }
-                val keep = ClientToGREMessage.newBuilder()
-                    .setType(ClientMessageType.MulliganResp_097b)
-                    .setSystemSeatId(1)
-                    .setGameStateId(prompt.gameStateId)
-                    .setRespId(prompt.msgId)
-                    .setMulliganResp(MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand))
-                    .build()
-                handle.receive(ClientToMatchServiceMessage.newBuilder()
-                    .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToGremessage)
-                    .setPayload(keep.toByteString()).build().toByteArray())
+                val keep =
+                    ClientToGREMessage
+                        .newBuilder()
+                        .setType(ClientMessageType.MulliganResp_097b)
+                        .setSystemSeatId(1)
+                        .setGameStateId(prompt.gameStateId)
+                        .setRespId(prompt.msgId)
+                        .setMulliganResp(MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand))
+                        .build()
+                handle.receive(
+                    ClientToMatchServiceMessage
+                        .newBuilder()
+                        .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToGremessage)
+                        .setPayload(keep.toByteString())
+                        .build()
+                        .toByteArray(),
+                )
                 eventually(10.seconds) {
-                    val firstTurn = frames.greMessages().map { it.gameStateMessage.turnInfo }
-                        .first { it.turnNumber == 1 && it.activePlayer > 0 }
-                    (firstTurn.activePlayer in 2..4) shouldBe true
+                    val firstTurn =
+                        frames
+                            .greMessages()
+                            .map { it.gameStateMessage.turnInfo }
+                            .firstOrNull { it.turnNumber == 1 && it.activePlayer > 0 }
+                    listOf(2, 3, 4) shouldContain (firstTurn?.activePlayer ?: 0)
                 }
             } finally {
                 handle.close()

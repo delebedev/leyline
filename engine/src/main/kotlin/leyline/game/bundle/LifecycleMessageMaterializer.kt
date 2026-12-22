@@ -591,32 +591,35 @@ object LifecycleMessageMaterializer {
                 .build()
 
         // 2) PromptReq: "who's going first" notification
-        val grePrompt = if (bridge.seatIds.size == 2) {
-            GREToClientMessage
-                .newBuilder()
-                .setType(GREMessageType.PromptReq)
-                .addSystemSeatIds(2)
-                .addSystemSeatIds(1)
-                .setMsgId(msgId++)
-                .setGameStateId(gameStateId)
-                .setPrompt(
-                    Prompt
-                        .newBuilder()
-                        .setPromptId(PromptIds.STARTING_PLAYER)
-                        .addParameters(
-                            PromptParameter
-                                .newBuilder()
-                                .setParameterName("PlayerId")
-                                .setType(ParameterType.Reference_a14a)
-                                .setReference(
-                                    Reference
-                                        .newBuilder()
-                                        .setType(ReferenceType.PlayerSeatId)
-                                        .setId(gsm.turnInfo.activePlayer),
-                                ),
-                        ),
-                ).build()
-        } else null
+        val grePrompt =
+            if (bridge.seatIds.size == 2) {
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.PromptReq)
+                    .addSystemSeatIds(2)
+                    .addSystemSeatIds(1)
+                    .setMsgId(msgId++)
+                    .setGameStateId(gameStateId)
+                    .setPrompt(
+                        Prompt
+                            .newBuilder()
+                            .setPromptId(PromptIds.STARTING_PLAYER)
+                            .addParameters(
+                                PromptParameter
+                                    .newBuilder()
+                                    .setParameterName("PlayerId")
+                                    .setType(ParameterType.Reference_a14a)
+                                    .setReference(
+                                        Reference
+                                            .newBuilder()
+                                            .setType(ReferenceType.PlayerSeatId)
+                                            .setId(gsm.turnInfo.activePlayer),
+                                    ),
+                            ),
+                    ).build()
+            } else {
+                null
+            }
 
         // 3) MulliganReq for seat 1
         val greMull = GsmBuilder.buildMulliganReq(bridge, msgId++, gameStateId, 1, numCards = numCards, mulliganCount = mulliganCount)

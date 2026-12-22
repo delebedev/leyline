@@ -157,7 +157,11 @@ object GsmBuilder {
                 .apply {
                     if (duel) {
                         addAnnotations(
-                            AnnotationInfo.newBuilder().setId(49).setAffectorId(2).addAffectedIds(2)
+                            AnnotationInfo
+                                .newBuilder()
+                                .setId(49)
+                                .setAffectorId(2)
+                                .addAffectedIds(2)
                                 .addType(AnnotationType.NewTurnStarted),
                         )
                     }
