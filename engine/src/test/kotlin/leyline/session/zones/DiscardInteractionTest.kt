@@ -172,7 +172,8 @@ class DiscardInteractionTest :
 
         session(
             "Duress reveals the whole hand publicly throughout a four-seat choice",
-            puzzle = """
+            puzzle =
+                """
                 [metadata]
                 Name:Choose from an opponent's hand
                 Players:4
@@ -195,6 +196,7 @@ class DiscardInteractionTest :
             castSpellUntilSelectTargetsReq("Duress")
             selectTargets(listOf(2))
             passUntil(maxPasses = 10) { allMessages.any { it.hasSelectNReq() } } shouldBe true
+
             fun verifyPublicHand() {
                 val proxies = accumulator.objects.values.filter { it.type == GameObjectType.RevealedCard }
                 assertSoftly {
