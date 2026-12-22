@@ -86,13 +86,14 @@ class AbilityRegistry private constructor(
         forSpellAbility(ability.definitionId)?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.Registry) }
         // The card's own spell, under whichever definition id Forge gave it in its current or an earlier zone.
         // A spell of another face, such as an Adventure or a split half, takes that face's row.
-        // A sub-ability of the spell, such as the damage of an Adventure, takes the spell's row.
-        // An Aura spell targets what its Enchant keyword names, and takes that keyword's row.
-        val spell = ability.rootAbility.takeIf { it.isSpell && it.keyword == null } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+        // A sub-ability of the spell, such as the damage of an Adventure, takes the spell's row, and so does
+        // the spell cast through a keyword such as Flashback.
+        // An Aura spell cast without a keyword targets what its Enchant keyword names, and takes that keyword's row.
+        val spell = ability.rootAbility.takeIf { it.isSpell } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
         val face = spell.cardState?.name
         val faceRow = if (face != null && face in faceSpellEffectRows) faceSpellEffectRows[face] else spellEffectRow
         return faceRow?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
-            ?: enchantRow?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
+            ?: enchantRow?.takeIf { spell.keyword == null }?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
             ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
     }
 
