@@ -1,0 +1,28 @@
+# Design Narrative
+# Mechanic: Inferno Titan's enter trigger divides three damage among one, two or three targets.
+# Forcing: The opponent has one creature, so one target takes all three.
+# AI behavior: The human acts in Main1 and the opponent has no decisions before resolution.
+# Failure modes:
+#   WIN = not offered; the turn limit ends the game after the check.
+#   TIMEOUT = the single-target division was not asked or did not resume Forge.
+# Card roles:
+#   Inferno Titan — its trigger produces a one-target DistributionReq.
+#   Centaur Courser — the only target; three damage kills it.
+# Protocol path: SelectTargetsReq -> DistributionReq (one target, all three) -> resolution.
+[metadata]
+Name:Distribution Inferno Titan One Target
+Goal:Win
+Turns:1
+Difficulty:Tutorial
+Description:Cast Inferno Titan and aim its trigger at the only opposing creature.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Inferno Titan
+humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humanlibrary=Mountain
+aibattlefield=Centaur Courser
+ailibrary=Mountain
