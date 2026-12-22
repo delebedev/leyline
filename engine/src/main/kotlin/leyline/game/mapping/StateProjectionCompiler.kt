@@ -379,7 +379,10 @@ object StateProjectionCompiler {
         val priorCursor = editor.viewerCursors[viewerSeatId] ?: ViewerProjectionCursor()
         val draft =
             rendered.copy(
-                gsm = retirePrivateZoneObjects(finalizedOrderOverlay.gsm, fullState, priorCursor.fullState, shared.gsm),
+                gsm =
+                    retirePrivateZoneObjects(finalizedOrderOverlay.gsm, fullState, priorCursor.fullState, shared.gsm) {
+                        inspectedLibraryTops(shared.projectionSnapshot, editor)
+                    },
                 projectionSnapshot = finalizedOrderOverlay.snapshot,
                 output =
                     rendered.output.copy(
@@ -411,7 +414,8 @@ object StateProjectionCompiler {
     }
 
     /**
-     * Publish hand visibility changes, hide a library card this viewer may no longer look at,
+     * Publish hand visibility changes, hide a library card this viewer may no longer look at
+     * while another seat still may,
      * and retire inaccessible companions for this viewer.
      */
     private fun retirePrivateZoneObjects(
@@ -419,15 +423,12 @@ object StateProjectionCompiler {
         fullState: GameStateMessage,
         priorFullState: GameStateMessage?,
         neutralState: GameStateMessage,
+        inspectedLibraryIds: () -> Set<Int>,
     ): GameStateMessage {
         if (gsm.type != GameStateType.Diff || priorFullState == null) return gsm
         val currentIds = fullState.gameObjectsList.mapTo(mutableSetOf()) { it.instanceId }
         val handZones = setOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
         val libraryZones = setOf(ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY)
-        val currentLibraryIds =
-            neutralState.zonesList
-                .filter { it.zoneId in libraryZones }
-                .flatMapTo(mutableSetOf()) { it.objectInstanceIdsList }
         val currentHandIds =
             neutralState.zonesList
                 .filter { it.zoneId in handZones }
@@ -455,13 +456,14 @@ object StateProjectionCompiler {
                         it.instanceId !in currentIds
                 }.map { ZoneMapper.hiddenCardObject(it.instanceId, it.zoneId, SeatId(it.ownerSeatId)) }
         // protocol: IdentityAndZones.look-withdrawn
+        val inspectedTops by lazy(inspectedLibraryIds)
         val withdrawnLibraryLooks =
             priorFullState.gameObjectsList
                 .filter {
                     it.visibility == Visibility.Private &&
                         it.parentId == 0 &&
                         it.zoneId in libraryZones &&
-                        it.instanceId in currentLibraryIds &&
+                        it.instanceId in inspectedTops &&
                         it.instanceId !in currentIds
                 }.map { ZoneMapper.hiddenCardObject(it.instanceId, it.zoneId, SeatId(it.ownerSeatId)) }
         val retired =
@@ -493,6 +495,23 @@ object StateProjectionCompiler {
             .addAllDiffDeletedInstanceIds((gsm.diffDeletedInstanceIdsList + retired).distinct())
             .build()
     }
+
+    /**
+     * Library top cards some seat may still look at. A top card nobody may look at any more is
+     * withdrawn for every seat by ZoneMapper; this covers one seat losing a look another keeps.
+     */
+    private fun inspectedLibraryTops(
+        snapshot: GsmSnapshot,
+        editor: ProjectionState.Editor,
+    ): Set<Int> =
+        listOf(ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY)
+            .mapNotNull { snapshot.zones[it]?.contents?.firstOrNull() }
+            .filter {
+                snapshot.objects[it]
+                    ?.mayLookSeatIds
+                    .orEmpty()
+                    .isNotEmpty()
+            }.mapNotNullTo(mutableSetOf()) { editor.identities.peek(it)?.value }
 
     private fun leyline.game.state.PromptFactConsumption.merge(
         next: leyline.game.state.PromptFactConsumption,

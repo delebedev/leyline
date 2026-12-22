@@ -115,31 +115,21 @@ class EmrakulTurnControlTest :
         }
 
         session(
-            "the controlling player sees the top library card the controlled player may look at",
+            "the controlling player sees the top library card the controlled player may look at until control ends",
             puzzle = LOOK_AT_TOP_PUZZLE,
         ) {
-            fun topCardSeen(messages: List<GREToClientMessage>): Boolean {
-                val top = ai.getZone(ForgeZoneType.Library).cards.first()
-                return (ClientAccumulator().apply { processAll(messages) }.objects[bridge.instanceId(top)]?.grpId ?: 0) != 0
+            fun topGrpId(messages: List<GREToClientMessage>): Int {
+                val top = bridge.instanceId(ai.getZone(ForgeZoneType.Library).cards.first())
+                return ClientAccumulator().apply { processAll(messages) }.objects[top]?.grpId ?: 0
             }
-            topCardSeen(allMessages) shouldBe false
+            topGrpId(allMessages) shouldBe 0
             castSpellByName("Emrakul, the Promised End").shouldBeTrue()
             if (allMessages.lastOrNull()?.hasSelectTargetsReq() == true) selectTargets(listOf(OPPONENT_SEAT))
 
             passUntil(maxPasses = 40) { turn() == 2 && phase() == "MAIN1" && allMessages.last().hasActionsAvailableReq() }.shouldBeTrue()
-            topCardSeen(allMessages) shouldBe true
-        }
+            topGrpId(allMessages) shouldNotBe 0
 
-        session(
-            "the controlling player stops seeing that top card once control ends",
-            // Keep a response available so that the client gets priority on the extra turn.
-            puzzle = LOOK_AT_TOP_PUZZLE.replace("humanhand=Emrakul, the Promised End", "humanhand=Emrakul, the Promised End;Gut Shot"),
-        ) {
-            castSpellByName("Emrakul, the Promised End").shouldBeTrue()
-            if (allMessages.lastOrNull()?.hasSelectTargetsReq() == true) selectTargets(listOf(OPPONENT_SEAT))
-            passUntil(maxPasses = 40) { turn() == 2 && phase() == "MAIN1" && allMessages.last().hasActionsAvailableReq() }.shouldBeTrue()
-            val topIid = bridge.instanceId(ai.getZone(ForgeZoneType.Library).cards.first())
-            val controlledTurnEnd = allMessages.size
+            val seenTop = bridge.instanceId(ai.getZone(ForgeZoneType.Library).cards.first())
             passUntil(maxPasses = 40) { turn() == 3 }.shouldBeTrue()
             // The controlled player draws the top card in turn 3's draw step; check the states before it.
             val beforeDraw =
@@ -148,10 +138,9 @@ class EmrakulTurnControlTest :
                     !(info.turnNumber == 3 && info.step == Step.Draw_a2cb)
                 }
             assertSoftly {
-                ClientAccumulator().apply { processAll(allMessages.take(controlledTurnEnd)) }.objects[topIid]?.grpId shouldNotBe 0
                 beforeDraw.size shouldNotBe allMessages.size
                 // protocol: IdentityAndZones.look-withdrawn
-                ClientAccumulator().apply { processAll(beforeDraw) }.objects[topIid]?.grpId shouldBe 0
+                ClientAccumulator().apply { processAll(beforeDraw) }.objects[seenTop]?.grpId shouldBe 0
             }
         }
     }) {
