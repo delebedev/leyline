@@ -1970,7 +1970,7 @@ object StateMapper {
      */
     private fun recipientScopedReveals(events: List<GameEvent>, snap: GsmSnapshot): List<GameEvent> {
         if (snap.seats.size <= 2 || events.none { it is GameEvent.CardsRevealed }) return events
-        val participants = snap.seats.map { it.seatId }.toSet()
+        val participants = snap.seats.filterNot { it.eliminated }.map { it.seatId }.toSet()
         val callbacks = events.filterIsInstance<GameEvent.CardsRevealed>()
         return events.flatMap { event ->
             if (event !is GameEvent.CardsRevealed || event.lookOnly) return@flatMap listOf(event)
@@ -1979,7 +1979,8 @@ object StateMapper {
                     !other.lookOnly && other.ownerSeatId == event.ownerSeatId && other.sourceZone == event.sourceZone &&
                         other.sourceCardId == event.sourceCardId && card in other.cardIds
                 }.mapTo(mutableSetOf()) { it.viewerSeatId }
-                // Forge can omit the owner from a hand reveal because they can already see it.
+                // A hand is already known to its owner. An omitted library owner may
+                // still have an unknown top card; keep that disclosure to the actual recipients.
                 if (event.sourceZone == RevealZone.HAND) recipients.add(event.ownerSeatId)
                 recipients.containsAll(participants)
             }
@@ -2092,7 +2093,7 @@ object StateMapper {
                                 eventReveals.filter { it.lookOnly && forgeCardId in it.cardIds }
                                     .map { it.viewerSeatId.value } + listOfNotNull(revealChooser.takeIf { activeReveal?.allHandCardIds?.contains(forgeCardId) == true })
                             } else {
-                                snap.seats.map { it.seatId.value }.filter { it != ownerSeat }
+                                snap.seats.filterNot { it.eliminated || it.seatId.value == ownerSeat }.map { it.seatId.value }
                             },
                             environment.cardProto,
                             parentLinkage = snap.boundCards[forgeCardId]?.parentLinkage,

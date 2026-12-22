@@ -89,16 +89,18 @@ class StateMapperValueBoundaryTest :
             val owner = SeatId(4)
             val card = CardSnapshot(ForgeCardId(404), "Library top", 9404, owner, owner)
             val library = ZoneIds.libraryOf(owner)
-            val snap = GsmSnapshot.forTest(
-                gameStateId = 1, seats = seats, objects = mapOf(card.forgeCardId to card),
+            fun snapshot(eliminated: Set<Int>) = GsmSnapshot.forTest(
+                gameStateId = 1,
+                seats = seats.map { it.copy(eliminated = it.seatId.value in eliminated) },
+                objects = mapOf(card.forgeCardId to card),
                 zones = mapOf(library to ZoneSnapshot(library, ZoneType.Library, owner, Visibility.Hidden, listOf(card.forgeCardId))),
             )
 
             // Forge calls one controller for an Orcish Spy peek and loops over controllers for a broadcast.
             // The callback itself has no public/private flag for library looks.
-            fun render(recipients: List<Int>, viewer: Int) = StateProjectionCompiler.compileOneViewer(
+            fun render(recipients: List<Int>, viewer: Int, eliminated: Set<Int> = emptySet()) = StateProjectionCompiler.compileOneViewer(
                 environment,
-                valueFrame(snap, null, AbilityExhaustionFacts()).copy(
+                valueFrame(snapshot(eliminated), null, AbilityExhaustionFacts()).copy(
                     viewingSeatId = viewer,
                     events = FrameEventLog(recipients.map {
                         GameEvent.CardsRevealed(listOf(card.forgeCardId), owner, SeatId(it), RevealZone.LIBRARY)
@@ -116,6 +118,26 @@ class StateMapperValueBoundaryTest :
             val broadcast = render(listOf(1, 2, 3, 4), 1)
             broadcast.gameObjectsList.any { it.grpId == card.grpId } shouldBe true
             broadcast.annotationsList.any { AnnotationType.RevealedCardCreated in it.typeList } shouldBe true
+
+            // Forge's public dispatch loop visits only players remaining in the game.
+            val survivors = listOf(1, 2, 4)
+            val survivorBroadcast = render(survivors, 1, eliminated = setOf(3))
+            val shown = survivorBroadcast.gameObjectsList.single { it.type == GameObjectType.RevealedCard }
+            shown.visibility shouldBe Visibility.Public
+            shown.viewersList shouldContainExactly listOf(1, 2)
+            survivorBroadcast.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
+
+            // A broadcast can omit the library owner. Each notified survivor sees the card.
+            // The same callbacks can also arise from a restricted revealTo; retain that audience.
+            val nonOwners = listOf(1, 2)
+            for (viewer in survivors) {
+                val view = render(nonOwners, viewer, eliminated = setOf(3))
+                view.gameObjectsList.any { it.grpId == card.grpId } shouldBe (viewer in nonOwners)
+                view.annotationsList.any { AnnotationType.RevealedCardCreated in it.typeList } shouldBe (viewer in nonOwners)
+            }
+            val unaddressed = render(listOf(2), 1, eliminated = setOf(3))
+            unaddressed.gameObjectsList.none { it.grpId == card.grpId } shouldBe true
+
         }
 
         test("explicit values replay two frames without mutating discarded prior state") {
