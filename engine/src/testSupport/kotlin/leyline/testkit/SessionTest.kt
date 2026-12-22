@@ -5,6 +5,7 @@ import io.kotest.core.test.TestScope
 import leyline.IntegrationTag
 import leyline.config.CostChoicePresentation
 import leyline.game.bundle.InvariantSelection
+import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.tooling.headless.HeadlessResponseMode
 import leyline.tooling.headless.ScriptedAction
@@ -89,6 +90,7 @@ abstract class SessionTest(
      * [forgeCatalog] resolves card identities from the Forge-backed catalog
      *   rather than the retained per-card fixtures. On by default; a
      *   [FixturePinned] spec turns it off for every session it declares.
+     * [cardRepository] opens another catalog instead, such as one with rows left out.
      * [allowPromptOptionGaps] accepts prompts that hide or misfit Forge options; a session
      *   that sets it asserts the gap itself. Otherwise any gap fails the session, and is
      *   reported before the failure it may have caused.
@@ -114,6 +116,7 @@ abstract class SessionTest(
         fullControl: Boolean = false,
         responseMode: HeadlessResponseMode = HeadlessResponseMode.AutoForTests,
         forgeCatalog: Boolean = javaClass.getAnnotation(FixturePinned::class.java) == null,
+        cardRepository: (() -> CardRepository)? = null,
         timeout: Duration? = null,
         costChoicePresentation: CostChoicePresentation = CostChoicePresentation.Native,
         offerDiff: Boolean = false,
@@ -141,7 +144,7 @@ abstract class SessionTest(
                     validation = validation,
                     fullControl = fullControl,
                     responseMode = responseMode,
-                    cardRepositoryOverride = if (forgeCatalog) ForgeCardRepository.open() else null,
+                    cardRepositoryOverride = cardRepository?.invoke() ?: if (forgeCatalog) ForgeCardRepository.open() else null,
                     engineSettings =
                         MatchFlowHarness.headlessEngineSettings().let { it.copy(dev = it.dev.copy(offerDiff = offerDiff)) },
                 )

@@ -18,6 +18,12 @@ enum class PromptOptionGap(
      * choice over every option instead.
      */
     FamilyMisfit("the prompt family could not fit the options; a plain choice over every option was asked"),
+
+    /**
+     * The card catalog has no row for the ability or card the prompt names. The player is still asked:
+     * by name where the options would be rows, and otherwise with the row left out.
+     */
+    MissingLabel("the card catalog has no row for the ability or card this prompt names"),
 }
 
 /** One [PromptOptionGap] at one prompt call. [optionIndices] are Forge option indices the gap affects. */

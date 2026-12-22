@@ -66,7 +66,7 @@ class InteractivePromptBridge(
     var cardGrpIdResolver: ((Card) -> Int)? = null
 
     @Volatile
-    var cardNameGrpIdResolver: ((String) -> Int)? = null
+    var cardNameGrpIdResolver: ((String) -> Int?)? = null
 
     @Volatile
     var triggerStackAbilityInstanceIdResolver: ((Int) -> Int?)? = null
@@ -809,7 +809,7 @@ class InteractivePromptBridge(
 
     fun resolveCardGrpId(card: Card): Int = cardGrpIdResolver?.invoke(card) ?: 0
 
-    fun resolveCardNameGrpId(name: String): Int = checkNotNull(cardNameGrpIdResolver) { "Catalog name resolver unavailable" }.invoke(name)
+    fun resolveCardNameGrpId(name: String): Int? = checkNotNull(cardNameGrpIdResolver) { "Catalog name resolver unavailable" }.invoke(name)
 
     fun resolveTriggerStackAbilityInstanceId(abilityId: Int): Int? = triggerStackAbilityInstanceIdResolver?.invoke(abilityId)
 }

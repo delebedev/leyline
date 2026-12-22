@@ -823,9 +823,10 @@ object StateProjectionCompiler {
         for (ability in abilities) {
             val existing = stack.entries.firstOrNull { it.forgeAbilityId == ability.forgeAbilityId }
             if (existing != null) {
+                // A staged ability without a catalog row (0) makes no claim about the entry's row.
                 check(
                     existing.forgeCardId == ability.sourceForgeCardId &&
-                        existing.grpId == ability.abilityGrpId &&
+                        (ability.abilityGrpId == 0 || existing.grpId == ability.abilityGrpId) &&
                         existing.sourceCardGrpId == ability.sourceCardGrpId &&
                         existing.owner == ability.ownerSeatId &&
                         existing.controller == ability.controllerSeatId &&

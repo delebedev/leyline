@@ -84,7 +84,7 @@ internal class MatchOneShotPayCostsRuntime(
             admitLocked = ::admitGatherLocked,
             cancelCapable = true,
         )
-    private val capture = OneShotPayCostsWindowCapture(owner)
+    private val capture = OneShotPayCostsWindowCapture(owner, runtimeSeat)
     private val gatherCapture = GatherCountersWindowCapture(capture)
 
     override fun awaitPayment(

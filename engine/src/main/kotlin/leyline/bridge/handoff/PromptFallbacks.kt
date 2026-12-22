@@ -82,7 +82,7 @@ internal fun GatherCountersWindowInput.recordedFallback(
         record(fallbackRequest(), status, result.payments.map { candidateHandles.indexOf(it.handle) })
     }
 
-/** The request a GatherCounters payment answered without a player stands for in the prompt history. */
+/** The request a GatherCounters payment stands for in the prompt history: answered without a player, or asked with a gap. */
 internal fun GatherCountersWindowInput.fallbackRequest(): PromptRequest =
     PromptRequest(
         promptType = "gatherCounters",

@@ -5,10 +5,11 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 
 /** Exact callback source that capture must freeze before a PayCosts prompt is materialized. */
 sealed interface PayCostsPromptSourceInput {
+    /** [abilityIdentity] is null when the card catalog has no row for the ability. */
     data class StackAbility(
         val forgeAbilityId: Int,
         val sourceForgeCardId: ForgeCardId,
-        val abilityIdentity: ResolvedAbilityIdentity,
+        val abilityIdentity: ResolvedAbilityIdentity?,
         val targetForgeCardIds: List<ForgeCardId>,
     ) : PayCostsPromptSourceInput
 
@@ -19,6 +20,7 @@ sealed interface PayCostsPromptSourceInput {
 
 /** Value-only stack identity frozen for a PayCosts prompt. */
 sealed interface PayCostsPromptSourceValue {
+    /** [abilityGrpId] and [sourceCardGrpId] are 0 when the card catalog has no row. */
     data class StackAbility(
         val forgeAbilityId: Int,
         val sourceForgeCardId: ForgeCardId,

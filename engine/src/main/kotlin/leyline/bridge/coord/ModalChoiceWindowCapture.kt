@@ -8,9 +8,11 @@ import leyline.bridge.handoff.ModalChoiceAiContext
 import leyline.bridge.handoff.ModalChoiceOptionValue
 import leyline.bridge.handoff.ModalChoiceWindowValue
 import leyline.bridge.handoff.ModeBudget
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.copyChain
@@ -95,9 +97,11 @@ internal class ModalChoiceWindowCapture(
         check(request.defaultIndex in possible.indices) { "Invalid ModalChoice default option" }
 
         val sourceForgeCardId = ForgeCardId(sourceCard.id)
-        val sourceCardGrpId =
-            owner.bridge.cardGrpId(sourceCard)
-                ?: error("ModalChoice source card '${sourceCard.name}' has no grpId")
+        // A copy without a row of its own still shows the modes of the card it copies.
+        val sourceCardGrpId = owner.bridge.cardGrpId(sourceCard) ?: 0
+        if (sourceCardGrpId == 0) {
+            owner.bridge.promptBridge(seatId).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
+        }
         val modalInfo =
             modalOptions(sourceCard)
                 ?: error("ModalChoice source card grpId=$sourceCardGrpId has no modal options")

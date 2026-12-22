@@ -470,6 +470,29 @@ grouped by family, then by entity.
     `SnapshotCapture.resolveStackSourceCardGrpId`,
     `ZoneMapper.addStackAbilitiesFromSnapshot`, `StackAbilityGrpIdResolver`,
     `ObjectMapper`
+- **`diverges`** — [Ability.definition](object_types/Ability.md#Ability.definition), an ability the card catalog has no row for
+  - Contract: an `Ability`'s `grpId` is its definition.
+  - Leyline: an ability first published for its tap or counter payment, such
+    as a crew activation, has no `grpId`. One already on the stack, such as a
+    trigger that asks for the payment as it resolves or a crew ability once
+    paid for, carries its source card's `grpId`. The payment prompt records a
+    `MissingLabel` prompt option gap. No current card is known to reach this.
+  - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`, `StateProjectionCompiler`,
+    `StackAbilityGrpIdResolver`, `SnapshotCapture.captureStack`
+- **`diverges`** — [Ability.definition](object_types/Ability.md#Ability.definition), a modal choice of a copy the card catalog has no row for
+  - Contract: an `Ability`'s `objectSourceGrpId` is its source card's
+    definition.
+  - Leyline: a copy that keeps its own name can lack a row. It is offered the
+    copied card's modes. A trigger published for that request has no
+    `objectSourceGrpId`, the `Modal` row of a choice that is not a trigger has
+    no `grpId`, and a `MissingLabel` prompt option gap is recorded. Once the
+    mode is chosen the trigger loses its own `grpId` too, against
+    [CastingTimeOptionsReq.trigger-keeps-grpid](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.trigger-keeps-grpid)
+    (provisional). An activated ability repeats its own `grpId` as
+    `objectSourceGrpId`. No current card is known to reach this.
+  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`,
+    `SnapshotCapture.captureStack`, `StackAbilityGrpIdResolver`,
+    `ZoneMapper.addStackAbilitiesFromSnapshot`
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
@@ -1234,6 +1257,11 @@ that is not free. An unanswered request declines every optional cost.
 
 #### OptionalActionMessage
 
+- **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), an entering land the card catalog has no row for
+  - Leyline: asks the same pay-life prompt without the `ReplacementEffect`
+    row and the preview of the entering land, and records a `MissingLabel`
+    prompt option gap. No current card is known to reach this.
+  - Owner: `BundleBuilder.optionalInteractionBundle`
 - **`diverges`** — [OptionalActionMessage.ability-source](prompts/OptionalActionMessage.md#OptionalActionMessage.ability-source)
   - Contract: when the optional effect belongs to a resolving ability,
     `sourceId` is that ability on the stack and the first `CardId`
@@ -1480,6 +1508,11 @@ that is not free. An unanswered request declines every optional cost.
 
 #### SelectNReq
 
+- **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a dungeon or room the card catalog has no row for
+  - Leyline: asks for the dungeon or room by name, with
+    `idType=PromptParameterIndex`, when any option lacks a row, and records a
+    `MissingLabel` prompt option gap. No current card is known to reach this.
+  - Owner: `StaticChoiceCoordinator.catalogChoice`
 - **`compat`** — [The Ring Tempts You](mechanics/TheRingTemptsYou.md#lifecycle), bearer selection
   - Leyline: uses the general creature resolution choice when several bearers are eligible.
   - Owner: `ChooseSingleEntityPlanner`
@@ -1826,7 +1859,8 @@ Accepted, not decisions Leyline makes for the player:
     seat as `affectorId` and `affectedIds`. Each of `CurrentDungeon`,
     `CurrentDungeonZCID` and `CurrentRoom` is an Int32 when its value is
     present and the typed string `"nil"` when it is absent, field by field,
-    so `CurrentRoom` can be `"nil"` while a dungeon is active.
+    so `CurrentRoom` can be `"nil"` while a dungeon is active. A dungeon or
+    room the card catalog has no row for counts as absent.
     `AllDungeonsCompleted` lists completed dungeon grpIds and is key-only when
     empty. A player without dungeon state has no row. The contract for these
     fields is not established.

@@ -6,14 +6,18 @@ import leyline.bridge.handoff.OneShotPayCostsWindowValue
 import leyline.bridge.handoff.PayCostsPromptSourceInput
 import leyline.bridge.handoff.PayCostsPromptSourceValue
 import leyline.bridge.handoff.PayCostsRouteKind
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TapPaymentKind
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 
 /** Engine-thread freezing for the non-iterative PayCosts routes. */
 internal class OneShotPayCostsWindowCapture(
     private val owner: MatchCutCoordinator,
+    private val seatId: SeatId,
 ) {
     data class Initial(
         val value: OneShotPayCostsWindowValue,
@@ -53,7 +57,7 @@ internal class OneShotPayCostsWindowCapture(
                 "Total-power threshold must match the route descriptor"
             }
         }
-        val promptSource = freezePromptSource(request.payCostsPromptSource, sourceForgeCardId)
+        val promptSource = freezePromptSource(request, request.payCostsPromptSource, sourceForgeCardId)
         if (tapPayment != null) require(promptSource != null) { "Tap payment requires an exact stack source" }
         return Initial(
             value =
@@ -142,19 +146,25 @@ internal class OneShotPayCostsWindowCapture(
             "Tap payment requires a route descriptor"
         }
 
+    /** Freezes [input], and counts a gap on [request] when the catalog has no row for it. */
     internal fun freezePromptSource(
+        request: PromptRequest,
         input: PayCostsPromptSourceInput?,
         fallbackCardId: ForgeCardId?,
     ): PayCostsPromptSourceValue? =
         when (input) {
             is PayCostsPromptSourceInput.StackAbility -> {
                 val source = owner.bridge.findCard(input.sourceForgeCardId) ?: error("PayCosts ability source is unavailable")
+                val abilityGrpId = input.abilityIdentity?.abilityGrpId ?: 0
+                val sourceCardGrpId = owner.bridge.cardGrpId(source) ?: 0
+                if (abilityGrpId == 0 || sourceCardGrpId == 0) {
+                    owner.bridge.promptBridge(seatId).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
+                }
                 PayCostsPromptSourceValue.StackAbility(
                     forgeAbilityId = input.forgeAbilityId,
                     sourceForgeCardId = input.sourceForgeCardId,
-                    abilityGrpId = input.abilityIdentity.abilityGrpId,
-                    sourceCardGrpId =
-                        owner.bridge.cardGrpId(input.sourceForgeCardId) ?: error("PayCosts source card identity is unavailable"),
+                    abilityGrpId = abilityGrpId,
+                    sourceCardGrpId = sourceCardGrpId,
                     ownerSeatId = owner.bridge.seatOf(source.owner)?.value ?: error("PayCosts source owner is unavailable"),
                     controllerSeatId = owner.bridge.seatOf(source.controller)?.value ?: error("PayCosts source controller is unavailable"),
                     targetForgeCardIds = input.targetForgeCardIds,

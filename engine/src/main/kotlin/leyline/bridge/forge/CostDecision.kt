@@ -90,10 +90,7 @@ class CostDecision(
                     PayCostsPromptSourceInput.StackAbility(
                         forgeAbilityId = ability.id,
                         sourceForgeCardId = ForgeCardId(root.hostCard.id),
-                        abilityIdentity =
-                            checkNotNull(
-                                bridge.resolveAbilityIdentity(root),
-                            ) { "GatherCounters ability identity is unavailable" },
+                        abilityIdentity = bridge.resolveAbilityIdentity(root),
                         targetForgeCardIds =
                             root.targets
                                 ?.targetCards
