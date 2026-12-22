@@ -586,13 +586,9 @@ internal object PromptDecisionValidator {
                     decision.attackerInstanceIds.distinct().size == decision.attackerInstanceIds.size &&
                     decision.attackerInstanceIds.containsAll(decision.recipients.keys) &&
                     decision.attackerInstanceIds.all { id ->
-                        (prompt.declareAttackersReq.attackersList + prompt.declareAttackersReq.qualifiedAttackersList)
-                            .any { row ->
-                                row.attackerInstanceId == id &&
-                                    row.legalDamageRecipientsList.any { offered ->
-                                        decision.recipients[id]?.let { it == offered } ?: (offered.type == DamageRecType.Player_a0e5)
-                                    }
-                            }
+                        prompt.declareAttackersReq.offeredRecipients(id).any { offered ->
+                            decision.recipients[id]?.let { it == offered } ?: (offered.type == DamageRecType.Player_a0e5)
+                        }
                     }
             SimDecision.SubmitAttackers ->
                 prompt.hasDeclareAttackersReq() &&

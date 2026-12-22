@@ -270,11 +270,7 @@ class CopilotProposalService(
             )
         if (step is SimDecision.DeclareAttackers) {
             val attackerId = step.attackerInstanceIds.single()
-            val offered =
-                (req.attackersList + req.qualifiedAttackersList)
-                    .filter { it.attackerInstanceId == attackerId }
-                    .flatMap { it.legalDamageRecipientsList }
-                    .distinct()
+            val offered = req.offeredRecipients(attackerId)
             // A duel may send only qualified attacker IDs; its sole opposing player is implicit.
             if (offered.isEmpty() && decision.recipients[attackerId] == null && bridge.seatIds.size == 2) {
                 return proposalFor(step, prompt)

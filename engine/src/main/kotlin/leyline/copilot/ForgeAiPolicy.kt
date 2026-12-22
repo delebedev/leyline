@@ -415,18 +415,12 @@ class ForgeAiPolicy(
     internal fun chooseAttackers(request: DeclareAttackersReq): SimDecision.DeclareAttackers? {
         val probeCombat = Combat(seatPlayer)
         askAi("declareAttackers") { aiController.declareAttackers(seatPlayer, probeCombat) } ?: return null
-        val offered = request.qualifiedAttackersList + request.attackersList
         val recipients =
             probeCombat.attackers.associate { attacker ->
                 val attackerId = bridge.instanceId(attacker)
                 val defender = probeCombat.getDefenderByAttacker(attacker) ?: return null
                 val target = targetInstanceId(defender) ?: return null
-                val recipient =
-                    offered
-                        .asSequence()
-                        .filter { it.attackerInstanceId == attackerId }
-                        .flatMap { it.legalDamageRecipientsList }
-                        .firstOrNull { it.recipientId == target } ?: return null
+                val recipient = request.offeredRecipients(attackerId).firstOrNull { it.recipientId == target } ?: return null
                 attackerId to recipient
             }
         return SimDecision.DeclareAttackers(recipients.keys.toList(), recipients)

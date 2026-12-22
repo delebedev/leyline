@@ -14,6 +14,13 @@ internal val DamageRecipient.recipientId: Int?
             else -> null
         }
 
+/** Both declaration lists can contain the same offer. Keep the engine's complete recipient. */
+internal fun DeclareAttackersReq.offeredRecipients(attackerId: Int): List<DamageRecipient> =
+    (attackersList + qualifiedAttackersList)
+        .filter { it.attackerInstanceId == attackerId }
+        .flatMap { it.legalDamageRecipientsList }
+        .distinct()
+
 /**
  * One step of iterative combat declaration: compare the committed set the
  * prompt reflects against the AI's desired set and emit the next client
