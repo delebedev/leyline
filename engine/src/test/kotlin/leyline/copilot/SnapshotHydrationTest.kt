@@ -4,6 +4,7 @@ import forge.ai.simulation.GameStateEvaluator
 import forge.card.CardStateName
 import forge.game.ability.ApiType
 import forge.game.card.CounterEnumType
+import forge.game.phase.PhaseType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -1346,6 +1347,84 @@ class SnapshotHydrationTest :
             }
         }
 
+        for ((step, phase) in hydratedSteps) {
+            test("the opponent's ${step.name.substringBefore('_')} step hydrates as $phase on the opponent's turn") {
+                val hydrated = SnapshotHydration.hydrateWithReport(stepGsm(step).build(), 1, TestCardRegistry.repo)
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    assertSoftly {
+                        game.phaseHandler.phase.name shouldBe phase
+                        game.phaseHandler.playerTurn shouldBe game.players[1]
+                        game.phaseHandler.priorityPlayer shouldBe game.players[0]
+                        game.phaseHandler.turn shouldBe 9
+                        hydrated.fidelity.features
+                            .single { it.feature == "phase" }
+                            .status shouldBe "carried"
+                    }
+                    GameStateEvaluator().getScoreForGameState(game, game.players[0]).shouldNotBeNull()
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        test("steps after blocks keep the combat, and a later step drops a stale attack") {
+            val creatureGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
+            val expectedAttackers =
+                mapOf(
+                    Step.FirstStrikeDamage_a2cb to 1,
+                    Step.CombatDamage_a2cb to 1,
+                    Step.EndCombat_a2cb to 1,
+                    Step.End_a2cb to 0,
+                )
+            for ((step, attackers) in expectedAttackers) {
+                val gsm =
+                    stepGsm(step)
+                        .addGameObjects(
+                            creatureObject(201, creatureGrpId, 2)
+                                .setAttackState(AttackState.Attacking)
+                                .setAttackInfo(AttackInfo.newBuilder().setTargetId(1)),
+                        ).addGameObjects(
+                            creatureObject(101, creatureGrpId, 1)
+                                .setBlockState(BlockState.Blocking)
+                                .setBlockInfo(BlockInfo.newBuilder().addAttackerIds(201)),
+                        ).build()
+                val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    assertSoftly {
+                        game.combat
+                            ?.attackers
+                            .orEmpty()
+                            .size shouldBe attackers
+                        game.combat
+                            ?.allBlockers
+                            .orEmpty()
+                            .size shouldBe attackers
+                    }
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        test("a declare-attackers step without attackers is asked as a main-phase question") {
+            val gsm = stepGsm(Step.DeclareAttack_a2cb, activeSeat = 1).build()
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                assertSoftly {
+                    game.phaseHandler.phase shouldBe PhaseType.MAIN1
+                    game.phaseHandler.playerTurn shouldBe game.players[0]
+                    hydrated.fidelity.features
+                        .single { it.feature == "phase" }
+                        .status shouldBe "approximated"
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("combat without an active player in the turn info keeps the attacking seat's attackers") {
             val creatureGrpId = TestCardRegistry.ensureCardRegistered("Grizzly Bears")
             // The defender decides blocks; its own creature still shows an attack from its last turn.
@@ -2131,3 +2210,37 @@ private fun GameObjectInfo.Builder.power(
 ): GameObjectInfo.Builder =
     setPower(Int32Value.newBuilder().setValue(power))
         .setToughness(Int32Value.newBuilder().setValue(toughness))
+
+private val hydratedSteps =
+    mapOf(
+        Step.Upkeep_a2cb to "UPKEEP",
+        Step.Draw_a2cb to "DRAW",
+        Step.BeginCombat_a2cb to "COMBAT_BEGIN",
+        Step.FirstStrikeDamage_a2cb to "COMBAT_FIRST_STRIKE_DAMAGE",
+        Step.CombatDamage_a2cb to "COMBAT_DAMAGE",
+        Step.EndCombat_a2cb to "COMBAT_END",
+        Step.End_a2cb to "END_OF_TURN",
+        Step.Cleanup_a2cb to "CLEANUP",
+    )
+
+/** An empty board in [step] of the active seat's turn, with priority for seat 1. */
+private fun stepGsm(
+    step: Step,
+    activeSeat: Int = 2,
+): GameStateMessage.Builder =
+    battlefieldGsm()
+        .setTurnInfo(
+            TurnInfo
+                .newBuilder()
+                .setPhase(
+                    when {
+                        step in setOf(Step.Upkeep_a2cb, Step.Draw_a2cb) -> Phase.Beginning_a549
+                        step in setOf(Step.End_a2cb, Step.Cleanup_a2cb) -> Phase.Ending_a549
+                        else -> Phase.Combat_a549
+                    },
+                ).setStep(step)
+                .setTurnNumber(9)
+                .setActivePlayer(activeSeat)
+                .setPriorityPlayer(1)
+                .setDecisionPlayer(1),
+        )
