@@ -485,9 +485,14 @@ grouped by family, then by entity.
   - Leyline: a copy that keeps its own name can lack a row. It is offered the
     copied card's modes. A trigger published for that request has no
     `objectSourceGrpId`, the `Modal` row of a choice that is not a trigger has
-    no `grpId`, and a `MissingLabel` prompt option gap is recorded. No current
-    card is known to reach this.
-  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`
+    no `grpId`, and a `MissingLabel` prompt option gap is recorded. Once the
+    mode is chosen the trigger loses its own `grpId` too, against
+    [CastingTimeOptionsReq.trigger-keeps-grpid](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.trigger-keeps-grpid)
+    (provisional). An activated ability repeats its own `grpId` as
+    `objectSourceGrpId`. No current card is known to reach this.
+  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`,
+    `SnapshotCapture.captureStack`, `StackAbilityGrpIdResolver`,
+    `ZoneMapper.addStackAbilitiesFromSnapshot`
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.

@@ -248,7 +248,12 @@ class MissingAbilityLabelTest :
                     .distinct() shouldBe listOf(0)
                 recordedGaps() shouldBe listOf("MissingLabel")
             }
-            respondModalChoice(listOf(modes[2].grpId))
+            val answered = after { respondModalChoice(listOf(modes[2].grpId)) }
+            answered.messages
+                .allGameObjects()
+                .filter { it.type == GameObjectType.Ability }
+                .map { it.grpId to it.objectSourceGrpId }
+                .distinct() shouldBe listOf(0 to 0)
             passUntil(maxPasses = 10) { human.getZone(ZoneType.Battlefield).cards.any { it.name == "Food Token" } }.shouldBeTrue()
         }
 
