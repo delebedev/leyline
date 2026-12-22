@@ -7,6 +7,9 @@ import org.slf4j.LoggerFactory
  * (ADR 0023). A contained fault drops that object's share for the pass and is logged at ERROR,
  * which the server writes to its log and the browser engine to the console.
  *
+ * A host that wants to count contained faults sets [reporter]; it hears each one after it is
+ * logged. The server leaves it unset.
+ *
  * Tests and harness runs set the JVM property [PROPERTY] to `throw` (the build does it for every
  * test and harness task), and server strict mode ([DevCheck.strict]) does the same: there a
  * contained fault is rethrown, so containment never hides a regression.
@@ -24,25 +27,40 @@ object FaultContainment {
     val rethrows: Boolean
         get() = override.get() ?: (DevCheck.strict || System.getProperty(PROPERTY) == "throw")
 
-    /** [block], or [fallback] after reporting a [RuntimeException] it threw while working on [subject]. */
+    /** Hears every contained fault after it is logged; null (the default) reports nothing more. */
+    @Volatile
+    var reporter: ((ContainedFault) -> Unit)? = null
+
+    /**
+     * [block], or [fallback] after reporting a [RuntimeException] it threw while listing the
+     * [listing] of the card named [card].
+     */
     inline fun <T> contain(
-        subject: () -> String,
+        listing: String,
+        card: () -> String,
         fallback: () -> T,
         block: () -> T,
     ): T =
         try {
             block()
         } catch (error: RuntimeException) {
-            report(subject(), error)
+            report(listing, card(), error)
             fallback()
         }
 
     fun report(
-        subject: String,
+        listing: String,
+        card: String,
         error: RuntimeException,
     ) {
         if (rethrows) throw error
-        log.error("Contained a fault in {}; it is left out of this pass", subject, error)
+        log.error("Contained a fault in the {} of {}; it is left out of this pass", listing, card, error)
+        val fault = ContainedFault(card, listing, error.javaClass.name, error.message)
+        try {
+            reporter?.invoke(fault)
+        } catch (failure: RuntimeException) {
+            log.warn("Contained fault reporter failed for {}", card, failure)
+        }
     }
 
     /** Runs [block] on this thread with [rethrow] in place of the configured policy. */
@@ -59,3 +77,14 @@ object FaultContainment {
         }
     }
 }
+
+/**
+ * One contained fault as a host may report it: the card's name, what was being listed, and the
+ * exception's class and message. It carries no player or game data.
+ */
+data class ContainedFault(
+    val card: String,
+    val listing: String,
+    val exceptionClass: String,
+    val message: String?,
+)

@@ -33,6 +33,14 @@ trace. The heads
 already surface that level: the server writes it to its log, the browser
 engine to the console, which the Web end-to-end suite treats as a failure.
 
+A host that needs to count these faults in production sets
+`FaultContainment.reporter`. After the ERROR line it receives a
+`ContainedFault`: the card's name, which listing failed, and the exception's
+class and message, with no player or game data. The browser engine sets it,
+because a production page's console reaches no one. The server leaves it
+unset, since its log already reaches operations. A reporter that throws is
+logged and ignored.
+
 The build sets the JVM property `leyline.faults=throw` on every Gradle test and
 `JavaExec` task, and server strict mode (`DevCheck.strict`) has the same
 effect: there the exception is rethrown, so a contained fault still fails the
@@ -60,12 +68,16 @@ projection are left to fail:
 - **Contain in every per-object seam.** Hides desyncs in annotations and
   mapping, and makes a regression visible only as a log line.
 - **A new error event to the heads.** Needs coupled head changes; the ERROR
-  log already reaches each head's existing error path.
+  log already reaches the server's error path.
+- **Let the Web recognise the ERROR line.** That ties a head to the wording of
+  a log message. The fault is Leyline's to announce, so the reporter carries it
+  as data.
 
 ## Consequences
 
 - A Forge fault on one card no longer ends a match; the player loses that
-  card's actions until the fault is fixed, and the log names the card.
+  card's actions until the fault is fixed, and the log names the card. A host
+  with a reporter can count the faults per card.
 - Tests and harness runs behave as before: the fault throws.
 - A process started without Gradle and without strict mode contains. Local
   servers that should fail loudly set `-Dleyline.faults=throw` or strict mode.

@@ -76,7 +76,7 @@ fun getAllCastableAbilities(
     player: Player,
     checkTiming: Boolean = true,
 ): List<SpellAbility> =
-    FaultContainment.contain({ "the castable abilities of $card" }, { emptyList() }) {
+    FaultContainment.contain("castable abilities", { card.name }, { emptyList() }) {
         castableAbilities(card, player, checkTiming)
     }
 
@@ -336,7 +336,7 @@ fun getNonManaActivatedAbilities(
     card: Card,
     player: Player,
 ): List<SpellAbility> =
-    FaultContainment.contain({ "the activated abilities of $card" }, { emptyList() }) {
+    FaultContainment.contain("activated abilities", { card.name }, { emptyList() }) {
         nonManaActivatedAbilities(card, player)
     }
 
