@@ -1,5 +1,6 @@
 package leyline.game.state
 
+import forge.game.keyword.Keyword
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.game.data.CardRepository
@@ -9,7 +10,8 @@ import leyline.game.data.normalizedKeyword
 /**
  * Checks that a resolved catalog row describes the Forge ability it was resolved for.
  *
- * An intrinsic keyword ability must resolve to a row the catalog names for the same keyword. A trigger must not
+ * An intrinsic keyword ability must resolve to a row the catalog names for the same keyword. An Aura spell that took
+ * its Enchant row must have a row named Enchant, whatever keyword it was cast with. A trigger must not
  * resolve to an activated row, and an activated ability must not resolve to a triggered row. A delayed trigger takes
  * the row of the ability that created it, such as Earthbend's return trigger taking the Earthbend activation's row.
  * Its kind is not checked when [SPAWNED_ROW_SOURCES] answered: the spawning ability itself, or the row recorded
@@ -30,7 +32,7 @@ class RowAgreement(
         if (keyword != null) {
             if (!keyword.isIntrinsic) return null
             val named = repository.catalogKeywords(row)
-            val expected = keyword.keyword.toString()
+            val expected = (if (via == AbilityIdentitySource.EnchantRow) Keyword.ENCHANT else keyword.keyword).toString()
             return if (named.isEmpty() || normalizedKeyword(expected) in named) null else "$expected keyword on row $row"
         }
         val expected =
