@@ -215,7 +215,7 @@ the table above when its page is written.
 | `ModifiedName` | — | `absent` |
 | `MultistepEffectComplete` | `AnnotationPipeline` | `partial` |
 | [MultistepEffectStarted](annotations/MultistepEffectStarted.md) | `BundleBuilder.prepareGroupingWindow`, `StateProjectionCompiler` | `partial` |
-| `NewTurnStarted` | `AnnotationBuilder.newTurnStarted` | emitted |
+| `NewTurnStarted` | `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline` | emitted |
 | `ObjectsToDistinguish` | — | `absent` |
 | `PermanentRegenerated` | — | `absent` |
 | `PlayerSelectingTargets` | `AnnotationBuilder.playerSelectingTargets` | emitted |

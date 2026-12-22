@@ -2,7 +2,6 @@ package leyline.bridge.coord
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import leyline.game.PlaybackCutRequest
 import leyline.game.bundle.BundleBuilder
 import leyline.game.event.DamageSourceKind
 import leyline.game.event.FrameEventLog
@@ -15,7 +14,6 @@ import wotc.mtgo.gre.external.messaging.Messages.Step
 /** Pure frame planning for the established first-strike/combat-damage wire split. */
 internal object CombatPlaybackFramePlanner {
     fun plan(
-        request: PlaybackCutRequest,
         events: FrameEventLog,
         defaultSeat: SeatId,
         currentTurnSeat: Int?,
@@ -23,7 +21,7 @@ internal object CombatPlaybackFramePlanner {
         sourceControllerSeats: Map<ForgeCardId, Int>,
     ): List<BundleBuilder.PlaybackFrameSpec> {
         if (!events.events.shouldSplitCombatDamageWindow()) {
-            return listOf(BundleBuilder.PlaybackFrameSpec(events, turnStarted = request.turnStarted))
+            return listOf(BundleBuilder.PlaybackFrameSpec(events))
         }
         val damageFrames =
             events.events.combatDamageFrames(defaultSeat, currentTurnSeat, matchSeats, sourceControllerSeats)

@@ -28,7 +28,7 @@ class ShapeIntegrationTest :
                 }
 
             val builder = bundleBuilder(b)
-            val cut = builder.materializePlaybackCut(game, counter, turnStarted = false, events = FrameEventLog.EMPTY)
+            val cut = builder.materializePlaybackCut(game, counter, events = FrameEventLog.EMPTY)
             val prepared = builder.compilePlaybackCut(cut)
             b.commitProjection(prepared.transition)
             val messages = prepared.batches.first()

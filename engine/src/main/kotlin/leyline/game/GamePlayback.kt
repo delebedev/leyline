@@ -136,7 +136,7 @@ class GamePlayback(
             }
         lastCapturedTurn = game.phaseHandler.turn
         lastCapturedPhase = game.phaseHandler.phase
-        requestCut(PlaybackCutReason.TurnBegan, PHASE_DELAY, turnStarted = true)
+        requestCut(PlaybackCutReason.TurnBegan, PHASE_DELAY)
     }
 
     override fun visit(ev: GameEventTurnPhase) {
@@ -262,12 +262,11 @@ class GamePlayback(
     private fun requestCut(
         reason: PlaybackCutReason,
         delayMs: Int,
-        turnStarted: Boolean = false,
         boundary: PlaybackCutBoundary = PlaybackCutBoundary.MainLoopStep,
     ) {
         bridge.cutCoordinator.requestPlaybackCut(
             SeatId(seatId),
-            PlaybackCutRequest(reason, delayMs, turnStarted, boundary),
+            PlaybackCutRequest(reason, delayMs, boundary),
         )
     }
 

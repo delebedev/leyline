@@ -602,8 +602,9 @@ class AnnotationOrderEnforcerTest :
             val inside = AnnotationBuilder.phasedPermanent(500.iid, false)
             val upkeep = AnnotationBuilder.phaseOrStepModified(1.sid, phase = 1, step = 2)
             val submitted = AnnotationBuilder.playerSubmittedTargets(900.iid, 1.sid)
-            AnnotationOrderEnforcer.enforce(listOf(untap, inside, upkeep, submitted)) shouldBe
-                listOf(untap, submitted, inside, upkeep)
+            val turn = AnnotationBuilder.newTurnStarted(1.sid)
+            AnnotationOrderEnforcer.enforce(listOf(turn, untap, inside, upkeep, submitted)) shouldBe
+                listOf(turn, untap, submitted, inside, upkeep)
         }
 
         test("Rule 4: no-op when PhaseOrStepModified absent") {

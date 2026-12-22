@@ -1174,11 +1174,11 @@ class BundleBuilderTest :
             }
         }
 
-        test("new-turn rider is numbered with the playback frame") {
+        test("new-turn row is numbered with the playback frame") {
             val (b, game, counter) = startWithBoard { _, _, _ -> }
             val builder = bundleBuilder(b)
 
-            val cut = builder.materializePlaybackCut(game, counter, turnStarted = true, events = FrameEventLog.EMPTY)
+            val cut = builder.materializePlaybackCut(game, counter, events = FrameEventLog(listOf(GameEvent.TurnStarted(1.sid))))
             val prepared = builder.compilePlaybackCut(cut)
             b.commitProjection(prepared.transition)
             val gsm =
@@ -1190,7 +1190,7 @@ class BundleBuilderTest :
 
             assertSoftly {
                 rider.affectedIdsList shouldBe listOf(1)
-                rider.affectorId shouldBeGreaterThan 0
+                rider.affectorId shouldBe 1
                 gsm.annotationsList.map { it.id } shouldBe gsm.annotationsList.indices.map { gsm.annotationsList.first().id + it }
                 b.projectionStateSnapshot().persistentAnnotations.nextAnnotationId shouldBe gsm.annotationsList.last().id + 1
             }
@@ -1202,7 +1202,7 @@ class BundleBuilderTest :
                     addCard("Plains", human, ZoneType.Battlefield)
                 }
             val builder = bundleBuilder(b)
-            val cut = builder.materializePlaybackCut(game, counter, turnStarted = false, events = FrameEventLog.EMPTY)
+            val cut = builder.materializePlaybackCut(game, counter, events = FrameEventLog.EMPTY)
             val playback = builder.compilePlaybackCut(cut)
             b.commitProjection(playback.transition)
 
@@ -1237,7 +1237,7 @@ class BundleBuilderTest :
                         GameEvent.CoinFlipped(1.sid, ForgeCardId(100), 200, 19490, 0),
                     ),
                 )
-            val cut = builder.materializePlaybackCut(game, counter, turnStarted = true, events)
+            val cut = builder.materializePlaybackCut(game, counter, events)
             val afterMaterialize = b.projectionStateSnapshot()
             val counterAfterMaterialize = counter.snapshot()
 
@@ -1287,7 +1287,7 @@ class BundleBuilderTest :
                     ),
                 )
 
-            val cut = bundleBuilder(b).materializePlaybackCut(game, counter, turnStarted = false, events)
+            val cut = bundleBuilder(b).materializePlaybackCut(game, counter, events)
 
             val frame = cut.frames.single().frame
             val occurrences =
@@ -1533,7 +1533,7 @@ class BundleBuilderTest :
                     ),
                 )
             val builder = bundleBuilder(b)
-            val cut = builder.materializePlaybackCut(game, counter, turnStarted = false, events)
+            val cut = builder.materializePlaybackCut(game, counter, events)
             val prepared = builder.compilePlaybackCut(cut)
             b.commitProjection(prepared.transition)
 

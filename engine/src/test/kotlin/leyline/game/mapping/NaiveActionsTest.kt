@@ -80,7 +80,7 @@ class NaiveActionsTest :
             // Playback cuts are the opponent-turn frame vehicle: every frame's
             // content GSM embeds the naive action list.
             val builder = bundleBuilder(bridge)
-            val cut = builder.materializePlaybackCut(game, counter, turnStarted = false, events = FrameEventLog.EMPTY)
+            val cut = builder.materializePlaybackCut(game, counter, events = FrameEventLog.EMPTY)
             val embeddedGsmAction =
                 builder
                     .compilePlaybackCut(cut)

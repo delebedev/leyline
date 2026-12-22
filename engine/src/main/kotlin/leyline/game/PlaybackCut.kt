@@ -32,13 +32,11 @@ internal enum class PlaybackCutBoundary {
 internal data class PlaybackCutRequest(
     val reason: PlaybackCutReason,
     val delayMs: Int,
-    val turnStarted: Boolean,
     val boundary: PlaybackCutBoundary = PlaybackCutBoundary.MainLoopStep,
 ) {
     fun aggregate(next: PlaybackCutRequest): PlaybackCutRequest =
         copy(
             delayMs = maxOf(delayMs, next.delayMs),
-            turnStarted = turnStarted || next.turnStarted,
             boundary = if (next.boundary == PlaybackCutBoundary.MainLoopStep) boundary else next.boundary,
         )
 }

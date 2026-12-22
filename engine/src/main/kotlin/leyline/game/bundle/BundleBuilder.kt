@@ -213,7 +213,6 @@ class BundleBuilder(
 
     internal data class PlaybackFrameSpec(
         val events: FrameEventLog,
-        val turnStarted: Boolean = false,
         val lifeTotals: Map<Int, Int> = emptyMap(),
         /** False when the next frame follows this one directly, with no empty diff between them. */
         val echo: Boolean = true,
@@ -714,9 +713,8 @@ class BundleBuilder(
     internal fun materializePlaybackCut(
         game: Game,
         counter: LogicalSequencePlanner,
-        turnStarted: Boolean,
         events: FrameEventLog,
-    ): PlaybackCut = materializePlaybackCut(game, counter, listOf(PlaybackFrameSpec(events, turnStarted)))
+    ): PlaybackCut = materializePlaybackCut(game, counter, listOf(PlaybackFrameSpec(events)))
 
     /** Materializes every frame for one closed journal before projection starts. */
     internal fun materializePlaybackCut(
@@ -756,7 +754,6 @@ class BundleBuilder(
                 val pending = captureProjection.viewerCursors[SeatId(seatId)]?.pendingSubmittedTargets.takeIf { index == 0 }
                 val supplements =
                     listOfNotNull(
-                        ProjectionSupplement.NewTurnStarted.takeIf { spec.turnStarted },
                         pending?.let {
                             ProjectionSupplement.SubmitPendingTargets(it.spellInstanceId, it.casterSeatId, it.version)
                         },
