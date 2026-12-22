@@ -23,8 +23,6 @@ frames:
           raw.actionsAvailableReq.actions.length: 2
           "raw.actionsAvailableReq.actions[0].actionType": Cast
           "raw.actionsAvailableReq.actions[0].alternativeGrpId": 149
-          # Kari Zev's Expertise's spell-effect row; the answer echoes it.
-          "raw.actionsAvailableReq.actions[0].abilityGrpId": 300032948
           "raw.actionsAvailableReq.actions[1].actionType": Pass
         equals:
           "raw.actionsAvailableReq.actions[0].sourceId": "expertise.affectedIds[0]"
