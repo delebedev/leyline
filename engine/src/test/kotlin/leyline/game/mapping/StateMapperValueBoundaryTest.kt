@@ -10,6 +10,8 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardProtoBuilder
+import leyline.game.event.GameEvent
+import leyline.bridge.types.RevealZone
 import leyline.game.event.FrameEventLog
 import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.SeatSnapshot
@@ -23,6 +25,8 @@ import leyline.game.state.ProjectionState
 import leyline.game.state.PromptProjectionFacts
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
+import wotc.mtgo.gre.external.messaging.Messages.GameType
+import wotc.mtgo.gre.external.messaging.Messages.GameVariant
 import wotc.mtgo.gre.external.messaging.Messages.PlayerStatus
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
@@ -56,12 +60,25 @@ class StateMapperValueBoundaryTest :
             val message = StateProjectionCompiler.compileOneViewer(
                 environment, valueFrame(snap, null, AbilityExhaustionFacts()), ProjectionState.initial(),
             ).gsm
+            message.gameInfo.type shouldBe GameType.MultiPlayer
+            message.gameInfo.variant shouldBe GameVariant.Commander
             message.playersList.map { it.systemSeatNumber } shouldBe listOf(1, 2, 3, 4)
             message.playersList.single { it.systemSeatNumber == 3 }.status shouldBe PlayerStatus.Removed_a1c6
             val hands = message.zonesList.filter { it.type == ZoneType.Hand }
             hands.map { it.zoneId } shouldBe listOf(31, 35, 39, 43)
             hands.map { it.objectInstanceIdsList.single() }.distinct().size shouldBe 4
             message.gameObjectsList.filter { it.grpId in 9201..9204 }.map { it.grpId } shouldBe listOf(9201)
+
+            val seenCard = cards.single { it.owner == SeatId(4) }
+            val privateLook = GameEvent.CardsRevealed(
+                listOf(seenCard.forgeCardId), seenCard.owner, SeatId(2), RevealZone.HAND, lookOnly = true,
+            )
+            val input = valueFrame(snap, null, AbilityExhaustionFacts()).copy(events = FrameEventLog(listOf(privateLook)))
+            fun visibleTo(viewer: Int) = StateProjectionCompiler.compileOneViewer(
+                environment, input.copy(viewingSeatId = viewer), ProjectionState.initial(),
+            ).gsm.gameObjectsList.any { it.grpId == seenCard.grpId }
+            visibleTo(1) shouldBe false
+            visibleTo(2) shouldBe true
         }
 
         test("explicit values replay two frames without mutating discarded prior state") {

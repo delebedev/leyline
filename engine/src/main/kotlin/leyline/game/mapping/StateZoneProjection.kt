@@ -43,6 +43,7 @@ object StateZoneProjection {
     fun buildGameInfo(
         matchId: String,
         config: MatchProjectionConfig,
+        seatCount: Int = 2,
     ): GameInfo {
         val isBrawl = config.isBrawlOrCommander
         val builder =
@@ -68,7 +69,20 @@ object StateZoneProjection {
                     .setMaxCommanderSize(1),
             )
         }
+        if (isBrawl && seatCount > 2) configureCommanderPod(builder)
         return builder.build()
+    }
+
+    fun configureCommanderPod(info: GameInfo.Builder) {
+        info.type = GameType.MultiPlayer
+        info.variant = GameVariant.Commander
+        info.deckConstraintInfo = DeckConstraintInfo.newBuilder()
+            .setMinDeckSize(98)
+            .setMaxDeckSize(99)
+            .setMaxSideboardSize(1)
+            .setMinCommanderSize(1)
+            .setMaxCommanderSize(2)
+            .build()
     }
 
     fun hasSeat(

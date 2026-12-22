@@ -27,6 +27,7 @@ import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
+import leyline.game.mapping.StateZoneProjection
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.annotations.AnnotationBuilder
@@ -2528,7 +2529,9 @@ class BundleBuilder(
                         .setMinDeckSize(60)
                         .setMaxDeckSize(250)
                         .setMaxSideboardSize(15),
-                )
+                ).also { info ->
+                    if (bridge.seatIds.size > 2 && bridge.isBrawlOrCommander) StateZoneProjection.configureCommanderPod(info)
+                }
 
         val gameResult =
             ResultSpec

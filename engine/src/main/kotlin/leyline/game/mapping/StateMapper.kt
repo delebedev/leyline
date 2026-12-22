@@ -344,7 +344,7 @@ object StateMapper {
         val startAnnotationId = persistentState.nextAnnotationId
 
         // ═══ MAP: engine state → proto objects ═══
-        val gameInfo = StateZoneProjection.buildGameInfo(matchId, environment.matchConfig)
+        val gameInfo = StateZoneProjection.buildGameInfo(matchId, environment.matchConfig, snap.seats.size)
 
         val players = snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) }
         val teams = snap.seats.map(PlayerMapper::buildTeam)

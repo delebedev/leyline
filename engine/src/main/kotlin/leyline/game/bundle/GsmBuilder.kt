@@ -1,5 +1,6 @@
 package leyline.game.bundle
 
+import leyline.game.mapping.StateZoneProjection
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.mapping.ActionMapper
@@ -317,6 +318,8 @@ object GsmBuilder {
                 .setMulliganType(MulliganType.London)
                 .setFreeMulliganCount(freeMulliganCount)
                 .setDeckConstraintInfo(deckConstraints)
+
+        if (isBrawl && snap.seats.size > 2) StateZoneProjection.configureCommanderPod(gameInfo)
 
         // protocol: ChooseStartingPlayerReq.pending-type: only the deciding player has a pending
         // ChooseStartingPlayerResp during the two-seat handshake.
