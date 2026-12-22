@@ -30,6 +30,25 @@ class ActionManaCostsBoardTest :
             }
         }
 
+        for ((helpers, payable) in listOf(2 to false, 3 to true)) {
+            test("a waterbend {3} ability that taps its source is payable with $helpers other creatures: $payable") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("North Pole Patrol", player, ZoneType.Battlefield).setSickness(false)
+                        repeat(helpers) { addCard("Memnite", player, ZoneType.Battlefield) }
+                    }
+                val waterbend =
+                    board.human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .first { it.name == "North Pole Patrol" }
+                        .spellAbilities
+                        .first { it.payCosts?.maxWaterbend != null }
+                waterbend.activatingPlayer = board.human
+                ActionManaCosts.canPayManaCost(waterbend, board.human) shouldBe payable
+            }
+        }
+
         test("mixed Phyrexian colors can spend life on the color without a source") {
             val board =
                 startWithBoard { _, player, _ ->

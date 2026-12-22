@@ -65,12 +65,11 @@ internal object ActionManaCosts {
         remaining: ManaCostBeingPaid,
         sa: SpellAbility,
         player: Player,
-        effect: Boolean = false,
     ): Boolean =
         AutomaticPayer.ask(sa, player) {
             val manaOnly = ManaCostBeingPaid(remaining).apply { isPayWithManaOnly = true }
             affordabilityProbe(
-                probe = { ComputerUtilMana.canPayManaCost(manaOnly, sa, player, effect) },
+                probe = { ComputerUtilMana.canPayManaCost(manaOnly, sa, player, false) },
                 fallback = { false },
             )
         }

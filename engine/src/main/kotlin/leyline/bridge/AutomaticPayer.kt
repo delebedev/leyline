@@ -104,7 +104,16 @@ internal object AutomaticPayer {
             artifacts: Boolean,
             creatures: Boolean,
             maxReduction: Int?,
-        ): Map<Card, ManaCostShard> = own.chooseCardsForConvokeOrImprovise(sa, manaCost, untappedCards, artifacts, creatures, maxReduction)
+        ): Map<Card, ManaCostShard> {
+            // A {T} in the cost taps the source before its mana is paid, so the source can't also waterbend.
+            val available =
+                if (sa.payCosts?.hasTapCost() == true) {
+                    CardCollection(untappedCards).apply { remove(sa.hostCard) }
+                } else {
+                    untappedCards
+                }
+            return own.chooseCardsForConvokeOrImprovise(sa, manaCost, available, artifacts, creatures, maxReduction)
+        }
 
         override fun chooseCardsToDelve(
             genericAmount: Int,
