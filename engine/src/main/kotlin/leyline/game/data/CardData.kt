@@ -55,3 +55,15 @@ data class CardData(
 ) {
     val isMultiFace: Boolean get() = linkedFaceGrpIds.isNotEmpty()
 }
+
+/** The catalog category of a spell's effect row. */
+const val SPELL_EFFECT_ABILITY_CATEGORY = 4
+
+/** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
+fun CardData.soleSpellEffectRow(): Int? =
+    abilityIds
+        .takeIf { it.size == abilityCategories.size }
+        ?.zip(abilityCategories)
+        ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_ABILITY_CATEGORY }
+        ?.first
+        ?.first

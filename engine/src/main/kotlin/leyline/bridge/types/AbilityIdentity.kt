@@ -113,6 +113,9 @@ enum class AbilityIdentitySource(
     /** The first printed slot carrying the resolved row. */
     PrintedSlot("printed-slot"),
 
+    /** A card's own spell, matched to the face's only spell-effect row. */
+    SpellEffectRow("spell-effect-row"),
+
     /** The card of a spell on the stack: a spell is identified by its card, not by an ability row. */
     SpellCard("spell-card"),
 

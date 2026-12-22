@@ -69,6 +69,32 @@ class AbilityIdentitiesTest :
             }
         }
 
+        test("a spell's own ability resolves to its card's spell-effect row, and so does a delayed trigger it makes") {
+            lateinit var spell: forge.game.card.Card
+            val (bridge, game, _) =
+                startWithBoard { _, human, _ ->
+                    spell = addCard("A Good Day to Die", human, ZoneType.Hand)
+                    val bears = addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    val ability = spell.firstSpellAbility
+                    ability.activatingPlayer = human
+                    ability.targets.add(bears)
+                    AbilityUtils.resolve(ability)
+                }
+            val identities = bridge.abilityIdentities
+            val data = bridge.cardRepository.findByGrpId(bridge.cardRepository.findGrpIdByName("A Good Day to Die")!!)!!
+            val spellRow =
+                data.abilityIds
+                    .zip(data.abilityCategories)
+                    .single { (_, category) -> category == 4 }
+                    .first.first
+            val trigger = game.triggerHandler.delayedTriggersSnapshot.single { it.spawningAbility?.hostCard == spell }
+
+            assertSoftly {
+                identities.lookup(spell, spell.firstSpellAbility).valueOrNull()?.abilityGrpId shouldBe spellRow
+                identities.spawningTriggerAbilityGrpId(trigger) shouldBe spellRow
+            }
+        }
+
         test("a definition the source card does not carry is a counted miss") {
             val (bridge, _, _) = startWithBoard { _, _, _ -> }
             val pacifism = TestCardInjector.inject(bridge, 1, "Pacifism", ZoneType.Battlefield).card
@@ -162,7 +188,7 @@ class AbilityIdentitiesTest :
             }
         }
 
-        test("a spell whose card has no spell-effect row is an expected absence; an instant's missing row stays a miss") {
+        test("a spell whose card has no spell-effect row is an expected absence; an instant resolves to its row") {
             val (bridge, _, _) = startWithBoard { _, _, _ -> }
             val bears = TestCardInjector.inject(bridge, 1, "Grizzly Bears", ZoneType.Hand).card
             val angel = TestCardInjector.inject(bridge, 1, "Serra Angel", ZoneType.Hand).card
@@ -176,10 +202,10 @@ class AbilityIdentitiesTest :
             assertSoftly {
                 creatureSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
                 keywordCreatureSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
-                instantSpell shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+                (instantSpell as AbilityLookup.Resolved).via shouldBe AbilityIdentitySource.SpellEffectRow
                 identities.ledger.absentByReason() shouldBe
                     mapOf("prompt/no-spell-effect-row" to 2, "spell-ability/no-spell-effect-row" to 2)
-                identities.ledger.missedByReason() shouldBe mapOf("prompt/no-row" to 1, "spell-ability/no-row" to 1)
+                identities.ledger.missedByReason() shouldBe emptyMap()
             }
         }
     }) {
