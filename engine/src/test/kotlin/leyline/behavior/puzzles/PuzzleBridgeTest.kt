@@ -131,7 +131,6 @@ class PuzzleBridgeTest :
 
         test("puzzle cards registered in InstanceIdRegistry") {
             val b = startPuzzle("test-puzzles/simple-attack.pzl")
-            val game = b.getGame()!!
             val human = b.getPlayer(SeatId(1))!!
             val bears = human.battlefield.card("Grizzly Bears")
             val instanceId = b.instance(bears)

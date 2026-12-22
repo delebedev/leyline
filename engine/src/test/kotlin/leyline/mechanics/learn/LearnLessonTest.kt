@@ -128,7 +128,7 @@ class LearnLessonTest :
             "selecting sideboard Lesson reveals and moves it to hand",
             puzzleFile = learnPuzzle,
         ) {
-            val req = castSpellUntilSelectNReq("Cram Session")
+            castSpellUntilSelectNReq("Cram Session")
             val lessonId = instanceIdOf("Environmental Sciences", human, ZoneType.Sideboard)
             val resolution =
                 after {

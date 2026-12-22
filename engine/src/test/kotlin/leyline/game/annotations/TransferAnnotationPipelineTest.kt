@@ -44,7 +44,7 @@ class TransferAnnotationPipelineTest :
                     grpId = 12345,
                     ownerSeatId = 1,
                 )
-            val (annotations, persistent) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
+            val (annotations, _) = TransferAnnotations.annotationsForTransfer(transfer, actingSeat = 1.sid)
 
             assertSoftly {
                 annotations.size shouldBe 3

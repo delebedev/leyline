@@ -309,7 +309,7 @@ class AbilityRegistryTest :
 
         test("planeswalker loyalty abilities map to distinct abilityGrpId slots") {
             val cardName = "Chandra, Torch of Defiance"
-            val (b, game, _) = startWithBoard { _, _, _ -> }
+            val (b, _, _) = startWithBoard { _, _, _ -> }
 
             // Inject planeswalker onto battlefield
             val injected =
