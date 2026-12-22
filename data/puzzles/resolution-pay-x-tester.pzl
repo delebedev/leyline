@@ -1,0 +1,27 @@
+# Design Narrative
+# Mechanic: a cost paid during resolution. Tester of the Tangential's combat trigger asks
+#   whether to pay {X}, then asks X; the reflexive trigger moves X counters.
+# Forcing: the trigger is the only thing that happens at the beginning of combat.
+# AI behavior: none; the opponent has no permanents.
+# Card roles:
+#   Tester of the Tangential - the trigger; two +1/+1 counters to move.
+#   Grizzly Bears - the only other creature, the reflexive trigger's target.
+#   Islands - pay {X}.
+
+[metadata]
+Name:Tester of the Tangential Pay X
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Go to combat, pay {1} for Tester of the Tangential's trigger, and move one counter to Grizzly Bears.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+removesummoningsickness=true
+
+humanbattlefield=Tester of the Tangential|Counters:P1P1=2;Grizzly Bears;Island;Island
+humanlibrary=Island;Island;Island
+ailibrary=Island;Island;Island

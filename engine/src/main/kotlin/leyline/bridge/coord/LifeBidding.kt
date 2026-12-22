@@ -35,7 +35,7 @@ class LifeBidding(
     ): Int {
         val high = toppedBid.also { toppedBid = null }
         return numericInputGate.await(
-            source = sa,
+            sourceCard = sa.hostCard,
             min = min,
             max = max,
             defaultOnTimeout = if (high != null) 0 else min,

@@ -1,0 +1,25 @@
+# protocol: NumericInputReq.cost-x, NumericInputReq.source-card
+name: Tester of the Tangential asks the X it pays during resolution with its trigger as the source
+scenario: {suite: resolution-choice, id: tester-pay-x}
+frames:
+  - id: trigger
+    events:
+      - id: ability
+        type: Ability
+        lane: object
+        op: create
+        fields:
+          raw.zoneId: 27
+  - id: count
+    events:
+      - id: prompt
+        type: NumericInputReq
+        lane: prompt
+        fields:
+          raw.numericInputReq.numericInputType: ChooseX
+          raw.prompt.promptId: 51
+          raw.prompt.parameters.length: 1
+          raw.prompt.parameters[0].parameterName: CardId
+        equals:
+          raw.numericInputReq.sourceId: ability.affectorId
+          raw.prompt.parameters[0].numberValue: ability.raw.parentId

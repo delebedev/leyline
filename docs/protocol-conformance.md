@@ -226,7 +226,7 @@ windows:
 ```
 
 The prompt lane supports `DeclareAttackersReq`, `DeclareBlockersReq`, `SelectTargetsReq`, `OptionalActionMessage`, `SelectNReq`,
-`OrderReq`, `ActionsAvailableReq`, `IntermissionReq`, `MulliganReq`, `GroupReq`, `CastingTimeOptionsReq`, and `SearchReq`. Their full protobuf payload remains
+`OrderReq`, `ActionsAvailableReq`, `IntermissionReq`, `MulliganReq`, `GroupReq`, `CastingTimeOptionsReq`, `SearchReq`, and `NumericInputReq`. Their full protobuf payload remains
 available through `raw` selectors. The `state` selector exposes the GSM payload
 only on events from that message. It is absent from prompt events; `gameStateId`
 binds their reference to the corresponding state publication. The `Action` type uses `lane: action` and
