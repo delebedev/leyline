@@ -326,7 +326,7 @@ class ClientGuiGame(
         min: Int,
         max: Int,
         sourceChoices: List<T>,
-        destChoices: List<T>,
+        destChoices: List<T>?,
         c: CardView?,
     ): List<T> = getChoices(title, min, max, sourceChoices)
 
@@ -922,12 +922,12 @@ class ClientGuiGame(
 
     override fun setGameController(
         player: PlayerView,
-        gameController: IGameController,
+        gameController: IGameController?,
     ) {}
 
     override fun setSpectator(spectator: IGameController) {}
 
-    override fun openView(myPlayers: TrackableCollection<PlayerView>) {}
+    override fun openView(myPlayers: TrackableCollection<PlayerView>?) {}
 
     override fun afterGameEnd() {}
 
@@ -952,7 +952,7 @@ class ClientGuiGame(
     ) {}
 
     override fun updateButtons(
-        owner: PlayerView,
+        owner: PlayerView?,
         label1: String,
         label2: String,
         enable1: Boolean,

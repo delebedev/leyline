@@ -105,7 +105,7 @@ class HeadlessGuiBase(
     }
 
     override fun showImageDialog(
-        image: ISkinImage,
+        image: ISkinImage?,
         message: String,
         title: String,
     ): Unit =
