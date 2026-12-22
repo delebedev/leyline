@@ -132,12 +132,9 @@ object GsmBuilder {
                 }
             }
 
-        val openingSeat = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2
-        val turnInfo =
-            TurnInfo
-                .newBuilder()
-                .setActivePlayer(openingSeat)
-                .setDecisionPlayer(openingSeat)
+        val duel = snap.seats.size == 2
+        val turnInfo = TurnInfo.newBuilder().setDecisionPlayer(if (duel) 2 else seatId)
+        if (duel) turnInfo.activePlayer = 2
 
         // Build actions for the viewing seat's opening hand (Cast/Play from hand)
         val actions =
@@ -157,14 +154,14 @@ object GsmBuilder {
                 .addAllZones(zones.sortedBy { it.zoneId })
                 .addAllGameObjects(gameObjects)
                 .addAllDiffDeletedInstanceIds(diffDeletedInstanceIds)
-                .addAnnotations(
-                    AnnotationInfo
-                        .newBuilder()
-                        .setId(49)
-                        .setAffectorId(openingSeat)
-                        .addAffectedIds(openingSeat)
-                        .addType(AnnotationType.NewTurnStarted),
-                ).setPrevGameStateId(gameStateId - 1)
+                .apply {
+                    if (duel) {
+                        addAnnotations(
+                            AnnotationInfo.newBuilder().setId(49).setAffectorId(2).addAffectedIds(2)
+                                .addType(AnnotationType.NewTurnStarted),
+                        )
+                    }
+                }.setPrevGameStateId(gameStateId - 1)
                 .setUpdate(GameStateUpdate.SendAndRecord)
 
         // Embed stripped actions matching expected deal-hand shape

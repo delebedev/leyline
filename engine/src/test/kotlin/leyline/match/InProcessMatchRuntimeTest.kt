@@ -1,6 +1,7 @@
 package leyline.match
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
@@ -19,6 +20,9 @@ import leyline.domain.service.MatchCoordinator
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.PromptIds
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
+import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AuthenticateRequest
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
@@ -34,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
 
 class InProcessMatchRuntimeTest :
     FunSpec({
@@ -42,14 +47,7 @@ class InProcessMatchRuntimeTest :
         beforeSpec { GameBootstrap.initializeCardDatabase(quiet = true) }
 
         test("a solo Commander table deals four registered decks and requests one human mulligan") {
-            val decks =
-                listOf(
-                    "Isamaru, Hound of Konda" to "Plains",
-                    "Talrand, Sky Summoner" to "Island",
-                    "Krenko, Mob Boss" to "Mountain",
-                    "Ghalta, Primal Hunger" to "Forest",
-                ).map { (commander, land) -> DeckSource.ForgeText("[Commander]\n1 $commander\n[Deck]\n99 $land") }
-            val config = RuntimeMatchConfig("pod", decks[0], decks[1], "commander", additionalAiDecks = decks.drop(2))
+            val config = commanderPod("pod")
             val frames = CopyOnWriteArrayList<ByteArray>()
             val handle = catalogRuntime().launch(MatchRuntimeLaunch(config, frames::add))
             try {
@@ -85,6 +83,40 @@ class InProcessMatchRuntimeTest :
                         .greMessages()
                         .last { it.hasIntermissionReq() }
                         .intermissionReq.result.winningTeamId shouldBe 0
+                }
+            } finally {
+                handle.close()
+            }
+        }
+
+        test("an AI-first pod announces the active player only after the opening hand") {
+            val frames = CopyOnWriteArrayList<ByteArray>()
+            val handle = catalogRuntime().launch(MatchRuntimeLaunch(commanderPod("pod-turn"), frames::add))
+            try {
+                handle.receive(auth("pod-player"))
+                handle.receive(connect("pod-turn"))
+                val beforeKeep = frames.greMessages()
+                val prompt = beforeKeep.single { it.hasMulliganReq() }
+                assertSoftly {
+                    beforeKeep.any { it.prompt.promptId == PromptIds.STARTING_PLAYER } shouldBe false
+                    beforeKeep.any { it.gameStateMessage.turnInfo.activePlayer != 0 } shouldBe false
+                    beforeKeep.flatMap { it.gameStateMessage.annotationsList }
+                        .any { AnnotationType.NewTurnStarted in it.typeList } shouldBe false
+                }
+                val keep = ClientToGREMessage.newBuilder()
+                    .setType(ClientMessageType.MulliganResp_097b)
+                    .setSystemSeatId(1)
+                    .setGameStateId(prompt.gameStateId)
+                    .setRespId(prompt.msgId)
+                    .setMulliganResp(MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand))
+                    .build()
+                handle.receive(ClientToMatchServiceMessage.newBuilder()
+                    .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToGremessage)
+                    .setPayload(keep.toByteString()).build().toByteArray())
+                eventually(10.seconds) {
+                    val firstTurn = frames.greMessages().map { it.gameStateMessage.turnInfo }
+                        .first { it.turnNumber == 1 && it.activePlayer > 0 }
+                    (firstTurn.activePlayer in 2..4) shouldBe true
                 }
             } finally {
                 handle.close()
@@ -453,6 +485,17 @@ private fun runtime() =
         InMemoryCardRepository(),
         java.io.File("data/puzzles"),
     )
+
+private fun commanderPod(matchId: String): RuntimeMatchConfig {
+    val decks =
+        listOf(
+            "Isamaru, Hound of Konda" to "Plains",
+            "Talrand, Sky Summoner" to "Island",
+            "Krenko, Mob Boss" to "Mountain",
+            "Ghalta, Primal Hunger" to "Forest",
+        ).map { (commander, land) -> DeckSource.ForgeText("[Commander]\n1 $commander\n[Deck]\n99 $land") }
+    return RuntimeMatchConfig(matchId, decks[0], decks[1], "commander", additionalAiDecks = decks.drop(2))
+}
 
 private fun catalogRuntime(presentation: CostChoicePresentation = CostChoicePresentation.Native) =
     InProcessMatchRuntime(

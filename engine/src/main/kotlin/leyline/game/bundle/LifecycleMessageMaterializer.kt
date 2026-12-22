@@ -558,15 +558,13 @@ object LifecycleMessageMaterializer {
             .setType(GameStateType.Diff)
             .setGameStateId(gameStateId)
             .apply {
-                if (snapshot.seats.size == 2) addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
-                val openingSeat = if (snapshot.seats.size > 2) snapshot.phase.activePlayer.value else 2
-                turnInfo =
-                    TurnInfo
-                        .newBuilder()
-                        .setActivePlayer(openingSeat)
-                        .setDecisionPlayer(1)
-                        .build()
-            }.setPendingMessageCount(2)
+                val turn = TurnInfo.newBuilder().setDecisionPlayer(1)
+                if (snapshot.seats.size == 2) {
+                    addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
+                    turn.activePlayer = 2
+                }
+                setTurnInfo(turn)
+            }.setPendingMessageCount(if (snapshot.seats.size == 2) 2 else 1)
             .setPrevGameStateId(gameStateId - 1)
             .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
             .setUpdate(GameStateUpdate.SendAndRecord)
@@ -593,11 +591,11 @@ object LifecycleMessageMaterializer {
                 .build()
 
         // 2) PromptReq: "who's going first" notification
-        val grePrompt =
+        val grePrompt = if (bridge.seatIds.size == 2) {
             GREToClientMessage
                 .newBuilder()
                 .setType(GREMessageType.PromptReq)
-                .apply { if (bridge.seatIds.size == 2) addSystemSeatIds(2) }
+                .addSystemSeatIds(2)
                 .addSystemSeatIds(1)
                 .setMsgId(msgId++)
                 .setGameStateId(gameStateId)
@@ -618,11 +616,12 @@ object LifecycleMessageMaterializer {
                                 ),
                         ),
                 ).build()
+        } else null
 
         // 3) MulliganReq for seat 1
         val greMull = GsmBuilder.buildMulliganReq(bridge, msgId++, gameStateId, 1, numCards = numCards, mulliganCount = mulliganCount)
 
-        return LifecycleMessages(listOf(greGsm, grePrompt, greMull), msgId, transition)
+        return LifecycleMessages(listOfNotNull(greGsm, grePrompt, greMull), msgId, transition)
     }
 
     /**
