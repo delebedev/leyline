@@ -1,8 +1,8 @@
 package leyline.session.formats
 
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.should
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
