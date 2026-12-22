@@ -20,6 +20,11 @@ frames:
         lane: transient
         where: {fields: {affectedIds: [2]}}
         fields: {affectorId: 2, affectedIds: [2]}
+      - id: opponent-untap
+        type: PhaseOrStepModified
+        lane: transient
+        where: {fields: {details.phase: [1], details.step: [1], affectedIds: [2]}}
+        fields: {details.phase: [1], details.step: [1], affectedIds: [2]}
   - id: natural-return
     events:
       - id: local-beginning
