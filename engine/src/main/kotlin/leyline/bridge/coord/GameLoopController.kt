@@ -34,6 +34,9 @@ class GameLoopController(
     private val mulliganBridges: Collection<MulliganBridge> = emptyList(),
     private val prioritySignal: PrioritySignal? = null,
 ) {
+    /** Exits Forge at a completed engine step after the solo viewer has received their loss. */
+    internal class SoloViewerEliminated : RuntimeException()
+
     companion object {
         private val log = LoggerFactory.getLogger(GameLoopController::class.java)
     }
@@ -104,6 +107,8 @@ class GameLoopController(
                 try {
                     block()
                     log.info("Game loop ended for game ${game.id}, gameOver=${game.isGameOver}")
+                } catch (_: SoloViewerEliminated) {
+                    log.info("Solo game loop ended after the viewer lost")
                 } catch (ex: Throwable) {
                     // Throwable, not Exception: a StackOverflowError here used to
                     // kill this thread with nothing logged and no pending work

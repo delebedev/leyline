@@ -48,17 +48,24 @@ class CommanderPodSessionTest :
                 humanhand=Shock
                 humanbattlefield=Mountain
                 humanlibrary=Mountain
-                ailibrary=Island
-                p2library=Forest
-                p3library=Plains
+                ailibrary=${List(40) { "Island" }.joinToString(";")}
+                p2library=${List(40) { "Forest" }.joinToString(";")}
+                p3library=${List(40) { "Plains" }.joinToString(";")}
             """.trimIndent(),
             fullControl = true,
         ) {
+            val loop = checkNotNull(bridge.gameLoopControllerForTest())
+            val game = game()
+            val turnAtLoss = game.phaseHandler.turn
             castSpellByName("Shock") shouldBe true
             selectTargets(listOf(1))
             passUntilResolved()
             val result = allMessages.last { it.hasIntermissionReq() }.intermissionReq.result
             result.result shouldBe wotc.mtgo.gre.external.messaging.Messages.ResultType.WinLoss
             result.winningTeamId shouldBe 0
+            loop.getEngineThread()?.join(2_000)
+            loop.isRunning shouldBe false
+            game.phaseHandler.turn shouldBe turnAtLoss
+            allMessages.dropWhile { !it.hasIntermissionReq() }.drop(1).any { it.hasGameStateMessage() } shouldBe false
         }
     })

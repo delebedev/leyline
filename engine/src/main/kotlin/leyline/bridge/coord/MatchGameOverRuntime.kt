@@ -172,6 +172,7 @@ internal class MatchGameOverRuntime(
                 hooks = CutInstallHooks(beforeInstall = beforeInstall),
                 onInstalled = {
                     committedOutcome = outcome
+                    owner.bridge.prioritySignal.signal()
                     if (owner.bridge.humanVsHuman) {
                         terminalReconnect =
                             terminal.viewers.associate { viewer ->

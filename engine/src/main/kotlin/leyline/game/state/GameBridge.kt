@@ -1553,7 +1553,7 @@ class GameBridge(
             loopController?.throwIfFailed()
             if (actionBridge.getPending() != null) return true
             val g = game
-            if (g == null || g.isGameOver) return false
+            if (g == null || g.isGameOver || cutCoordinator.committedGameOverOutcome() != null) return false
             val remaining = deadline - System.currentTimeMillis()
             if (remaining <= 0) return false
             prioritySignal.awaitSignal(remaining)
@@ -1572,7 +1572,7 @@ class GameBridge(
             loopController?.throwIfFailed()
             if (stopped) return false
             val g = game
-            if (g != null && g.isGameOver) return false
+            if (g?.isGameOver == true || cutCoordinator.committedGameOverOutcome() != null) return false
             val pending = actionBridge.getPending()
             if (humanVsHuman && cutCoordinator.hasCommittedBatches(seatId)) return true
             if ((pending != null && pending.actionId != ignoredActionId) || hasPendingNonActionInteraction()) return true
@@ -1612,7 +1612,7 @@ class GameBridge(
             }
             // Check conditions first (handles already-pending case)
             val g = game
-            if (g != null && g.isGameOver) {
+            if (g?.isGameOver == true || cutCoordinator.committedGameOverOutcome() != null) {
                 log.info("GameBridge: game over detected while waiting for priority")
                 return false
             }

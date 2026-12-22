@@ -5,6 +5,7 @@ import forge.game.card.CounterEnumType
 import forge.game.event.*
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
+import leyline.bridge.coord.GameLoopController
 import leyline.bridge.types.SeatId
 import leyline.game.event.combatDamageFact
 import leyline.game.state.GameBridge
@@ -207,6 +208,8 @@ class GamePlayback(
             }
         } else if (bridge.seating.playerSeats.size > 2 && bridge.getPlayer(viewerSeat)?.hasLost() == true) {
             bridge.cutCoordinator.gameOver.publishViewerLoss(viewerSeat)
+            // End on the engine thread at the Forge step boundary. Teardown can now join from the viewer thread.
+            throw GameLoopController.SoloViewerEliminated()
         } else if (!awaitStateEffects && game?.stack?.hasSimultaneousStackEntries() != true) {
             // Pending triggers settle before priority. Their next prompt or priority
             // publication includes the mutation that created them in the same frame.
