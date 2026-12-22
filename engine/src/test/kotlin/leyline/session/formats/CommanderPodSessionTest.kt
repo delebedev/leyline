@@ -1,12 +1,154 @@
 package leyline.session.formats
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
+import leyline.testkit.beInGraveyardOf
+import leyline.testkit.beOnBattlefieldOf
+import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
+
+private fun podCombatBoard(state: String) =
+    """
+    [metadata]
+    Name:Pod combat
+    Players:4
+    Goal:Win
+    Turns:3
+    HideGoal:true
+
+    [state]
+    HumanLife=20
+    AILife=20
+    p2life=20
+    p3life=20
+    humanlibrary=Forest;Forest;Forest
+    ailibrary=Forest;Forest;Forest
+    p2library=Forest;Forest;Forest
+    p3library=Forest;Forest;Forest
+    """.trimIndent() + "\n" + state.trimIndent()
 
 class CommanderPodSessionTest :
     SessionTest({
+        session(
+            "split attacks preserve both defenders and continue after one leaves",
+            puzzleFile = "data/puzzles/commander-pod-combat.pzl",
+            fullControl = true,
+        ) {
+            advanceToCombat()
+            val commits =
+                allMessages
+                    .map { it.gameStateMessage }
+                    .filter { it.update == GameStateUpdate.SendAndRecord && it.timersCount > 0 }
+            commits.isNotEmpty() shouldBe true
+            commits.forEach { state -> state.timersList.map { it.timerId } shouldBe listOf(1, 2, 3, 4) }
+            val request = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            val targets = mapOf(human.battlefield.iid("Savannah Lions") to 3, human.battlefield.iid("Elite Vanguard") to 2)
+            val recipients =
+                targets.mapValues { (id, seat) ->
+                    request.attackersList
+                        .first { it.attackerInstanceId == id }
+                        .legalDamageRecipientsList
+                        .single { it.playerSystemSeatId == seat }
+                }
+            val echo =
+                toggleAttackers(recipients.keys.toList(), damageRecipients = recipients)
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+            echo.attackersList
+                .filter { it.hasSelectedDamageRecipient() }
+                .associate { it.attackerInstanceId to it.selectedDamageRecipient.playerSystemSeatId } shouldBe targets
+            submitAttackers()
+            val third = checkNotNull(bridge.getPlayer(SeatId(3)))
+            passUntil(maxPasses = 30) { third.hasLost() } shouldBe true
+            assertSoftly {
+                bridge.getPlayer(SeatId(2))?.life shouldBe 2
+                bridge.getPlayer(SeatId(4))?.life shouldBe 3
+                game().isGameOver shouldBe false
+            }
+        }
+        session(
+            "a human blocker is offered only the attacker coming at their planeswalker",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=p2
+                    ActivePhase=COMBAT_DECLARE_ATTACKERS
+                    humanbattlefield=Jace Beleren|Id:501|Counters:LOYALTY=3;Wall of Wood
+                    aibattlefield=Liliana of the Veil|Id:502|Counters:LOYALTY=3
+                    p2battlefield=Craw Wurm|Attacking:501|Tapped;Colossal Dreadmaw|Attacking:502|Tapped
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            val third = checkNotNull(bridge.getPlayer(SeatId(3)))
+            val wurm = third.battlefield.iid("Craw Wurm")
+            val wall = human.battlefield.iid("Wall of Wood")
+            passUntil { allMessages.any { it.hasDeclareBlockersReq() } } shouldBe true
+            val blocker =
+                allMessages
+                    .last { it.hasDeclareBlockersReq() }
+                    .declareBlockersReq.blockersList
+                    .single()
+            blocker.blockerInstanceId shouldBe wall
+            blocker.attackerInstanceIdsList shouldBe listOf(wurm)
+            declareBlockers(mapOf(wall to wurm))
+            passThroughCombat()
+            assertSoftly {
+                "Wall of Wood" should beInGraveyardOf(human)
+                "Jace Beleren" should beOnBattlefieldOf(human)
+                "Liliana of the Veil" should beInGraveyardOf(ai)
+            }
+        }
+
+        for (attackPlaneswalker in listOf(false, true)) {
+            val target = if (attackPlaneswalker) "their planeswalker" else "the player"
+            session(
+                "trample addressed through seat three deals excess damage to $target",
+                puzzle =
+                    podCombatBoard(
+                        """
+                        ActivePlayer=Human
+                        ActivePhase=Main1
+                        humanbattlefield=Charging Monstrosaur|Id:501;Lure|AttachedTo:501
+                        p2battlefield=Grizzly Bears;Liliana of the Veil|Counters:LOYALTY=3
+                        """,
+                    ),
+                fullControl = true,
+            ) {
+                val third = checkNotNull(bridge.getPlayer(SeatId(3)))
+                val trampler = human.battlefield.iid("Charging Monstrosaur")
+                val bears = third.battlefield.iid("Grizzly Bears")
+                val liliana = third.battlefield.iid("Liliana of the Veil")
+                advanceToCombat()
+                val request = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+                val offered = request.attackersList.single().legalDamageRecipientsList
+                val recipient =
+                    if (attackPlaneswalker) {
+                        offered.single { it.planeswalkerInstanceId == liliana }
+                    } else {
+                        offered.single { it.playerSystemSeatId == 3 }
+                    }
+                declareAttackers(listOf(trampler), mapOf(trampler to recipient))
+                passUntil { allMessages.any { it.hasAssignDamageReq() } } shouldBe true
+                val assigner =
+                    allMessages
+                        .last { it.hasAssignDamageReq() }
+                        .assignDamageReq.damageAssignersList
+                        .single()
+                val assignment = assigner.assignmentsList.map { it.instanceId to it.assignedDamage }
+                assignment shouldBe listOf(bears to 2, 3 to 3)
+                assignDamage(listOf(trampler to assignment))
+                passThroughCombat()
+                assertSoftly {
+                    "Grizzly Bears" should beInGraveyardOf(third)
+                    "Liliana of the Veil" should if (attackPlaneswalker) beInGraveyardOf(third) else beOnBattlefieldOf(third)
+                    third.life shouldBe if (attackPlaneswalker) 20 else 17
+                    ai.life shouldBe 20
+                }
+            }
+        }
         session(
             "eliminating a middle seat leaves the surviving seats available as targets",
             puzzleFile = "data/puzzles/commander-pod-combat.pzl",
