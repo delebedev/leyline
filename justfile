@@ -458,15 +458,6 @@ serve: build check-java
       {{_java}} leyline.LeylineMainKt
     fi
 
-# --- Packaging ---
-
-# build self-contained archive (jlink JRE + JARs + card resources, no system Java needed)
-[group('deploy')]
-bundle:
-    ./gradlew bundleArchive --no-daemon
-    chmod -R u+rw build/bundle/ 2>/dev/null || true
-    @ls build/dist/leyline-*.tgz build/dist/leyline-*.zip 2>/dev/null | head -1 | xargs -I{} echo "Archive: {}"
-
 # --- Private helpers ---
 
 [private]
