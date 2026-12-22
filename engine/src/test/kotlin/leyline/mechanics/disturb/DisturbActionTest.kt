@@ -21,6 +21,7 @@ import leyline.testkit.BoardTest
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.humanPlayer
 import leyline.testkit.offerAltCost
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import leyline.testkit.StateMapperShell as StateMapper
 
@@ -36,8 +37,9 @@ import leyline.testkit.StateMapperShell as StateMapper
  *
  * The Forge-surfaces and ActionMapper-offers-Cast happy-path tests for
  * Disturb live in `leyline.mechanics.AltCostOfferTest` alongside the other
- * alt-cost keywords. This file keeps the zone guard and the DisturbBack
- * synthetic-object lifecycle tests, which don't fit that shared shape.
+ * alt-cost keywords. This file keeps the zone guard, the offers of cards whose
+ * back face is an Aura, and the DisturbBack synthetic-object lifecycle tests,
+ * which don't fit that shared shape.
  *
  * Card: Galedrifter (front, Creature 3/2 Flying, ManaCost {3}{U}, K:Disturb:4 U).
  * Back face: Waildrifter (Creature 2/2 Flying Spirit, exile-instead-of-graveyard).
@@ -74,6 +76,33 @@ class DisturbActionTest :
             val snap = SnapshotCapture.run(game, b, "test", 0)
             val fromSnap = ActionMapper.buildFromSnapshot(1, snap, b)
             fromSnap shouldNot offerAltCost(disturbAbilityGrpId)
+        }
+
+        for (
+        row in
+        listOf(
+            AuraOfferCase("Dorothea, Vengeful Victim", listOf("Plains", "Island", "Plains")),
+            AuraOfferCase("Lantern Bearer", List(3) { "Island" }),
+            AuraOfferCase("Drogskol Infantry", List(4) { "Plains" }),
+            AuraOfferCase("Twinblade Geist", List(3) { "Plains" }),
+            AuraOfferCase("Mischievous Catgeist", List(3) { "Island" }),
+            AuraOfferCase("Faithbound Judge", List(7) { "Plains" }, offeredWithoutCreature = true),
+        )
+        ) {
+            for (creature in listOf(true, false)) {
+                val offered = creature || row.offeredWithoutCreature
+                test("${row.card} disturbed as an Aura with a creature in play: $creature is active: $offered") {
+                    val board =
+                        startWithBoard { _, human, _ ->
+                            row.lands.forEach { addCard(it, human, ZoneType.Battlefield) }
+                            if (creature) addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                            addCard(row.card, human, ZoneType.Graveyard)
+                        }
+                    val iid = board.human.graveyard.iid(row.card)
+                    board.actions().actionsList.count { it.actionType == ActionType.Cast && it.instanceId == iid } shouldBe
+                        if (offered) 1 else 0
+                }
+            }
         }
 
         test("StateMapper emits DisturbBack face object for graveyard disturb card") {
@@ -203,3 +232,10 @@ class DisturbActionTest :
             othersideGrpId shouldBe luminousPhantomGrpId
         }
     })
+
+private data class AuraOfferCase(
+    val card: String,
+    val lands: List<String>,
+    /** The back face enchants a player, so the cast is legal on any board. */
+    val offeredWithoutCreature: Boolean = false,
+)

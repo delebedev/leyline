@@ -4,7 +4,6 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.bridge.ActionAvailability
 import leyline.bridge.getAllCastableAbilities
@@ -15,30 +14,23 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /**
- * Disturb cards whose back face is an Aura: the graveyard cast needs a legal object for the back
- * face's Enchant ability, which the front face shown in the graveyard does not have.
+ * The graveyard cast of a disturb card whose back face is an Aura, from its offer to the attached
+ * permanent. Which boards offer such a cast is covered by `DisturbActionTest`.
  */
 class DisturbAuraCastTest :
     SessionTest({
-        // The land in hand keeps the priority window open when the graveyard cast is not offered.
-        fun board(
-            graveyard: String,
-            lands: String,
-            creatures: String = "",
-        ) = """
+        val puzzle =
+            """
             ActivePlayer=Human
             ActivePhase=Main1
             HumanLife=20
             AILife=20
 
-            humanhand=Forest
-            humangraveyard=$graveyard
-            humanbattlefield=$lands$creatures
+            humangraveyard=Dorothea, Vengeful Victim
+            humanbattlefield=Plains;Island;Plains;Grizzly Bears;Centaur Courser
             humanlibrary=Plains
             ailibrary=Plains
             """.trimIndent()
-
-        val dorotheaLands = "Plains;Island;Plains"
 
         fun MatchFlowHarness.graveyardCasts(card: String): List<Action> {
             val iid = human.graveyard.iid(card)
@@ -50,39 +42,9 @@ class DisturbAuraCastTest :
                 .filter { it.actionType == ActionType.Cast && it.instanceId == iid }
         }
 
-        for (
-        (card, land) in
-        listOf(
-            "Lantern Bearer" to "Island",
-            "Drogskol Infantry" to "Plains",
-            "Twinblade Geist" to "Plains",
-            "Mischievous Catgeist" to "Island",
-        )
-        ) {
-            val lands = List(4) { land }.joinToString(";")
-            session("$card is an active graveyard cast with a creature to enchant", puzzle = board(card, lands, ";Grizzly Bears")) {
-                graveyardCasts(card) shouldHaveSize 1
-            }
-
-            session("$card is not an active graveyard cast without a creature", puzzle = board(card, lands)) {
-                graveyardCasts(card).shouldBeEmpty()
-            }
-        }
-
-        session(
-            "an Aura that enchants a player needs no creature",
-            puzzle = board("Faithbound Judge", List(7) { "Plains" }.joinToString(";")),
-        ) {
-            graveyardCasts("Faithbound Judge") shouldHaveSize 1
-        }
-
-        session("Dorothea is not an active graveyard cast without a creature", puzzle = board("Dorothea, Vengeful Victim", dorotheaLands)) {
-            graveyardCasts("Dorothea, Vengeful Victim").shouldBeEmpty()
-        }
-
         session(
             "Dorothea asks for a creature and resolves attached to it as Dorothea's Retribution",
-            puzzle = board("Dorothea, Vengeful Victim", dorotheaLands, ";Grizzly Bears;Centaur Courser"),
+            puzzle = puzzle,
         ) {
             val dorothea = human.graveyard.card("Dorothea, Vengeful Victim")
             val offered = getAllCastableAbilities(dorothea, human).single()

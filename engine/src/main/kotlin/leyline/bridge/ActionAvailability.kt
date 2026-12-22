@@ -103,18 +103,19 @@ internal object ActionAvailability {
         sa: SpellAbility,
         probe: SpellAbility?,
     ): Boolean {
-        val castFace = onCastFace(sa) ?: return legalTargetsAndModes(sa, probe)
-        return legalTargetsAndModes(castFace, castFace)
+        val aura = onAuraFace(sa) ?: return legalTargetsAndModes(sa, probe)
+        return legalTargetsAndModes(aura, aura)
     }
 
     /**
-     * An untracked copy of [sa] on its host as the face being cast, or null when the host already shows
-     * it. Forge's own cast check does the same: legal targets can depend on the host, as an Aura's do on
-     * its Enchant ability, which a disturb card in the graveyard has only on its back face.
+     * An untracked copy of an Aura spell on its host as the face being cast, or null when [sa] is no Aura
+     * spell or its host already shows that face. What an Aura may target is its host's Enchant ability,
+     * which a disturb card in the graveyard has only on its back face. Every other spell keeps its real
+     * host: Forge compares that card with each candidate and reads its zone, and a copy fails both.
      */
-    private fun onCastFace(sa: SpellAbility): SpellAbility? {
-        if (!sa.isSpell || (sa.api != ApiType.Charm && generateSequence(sa) { it.subAbility }.none { it.usesTargeting() })) return null
-        val host = sa.getAlternateHost(sa.hostCard)?.takeIf { it !== sa.hostCard } ?: return null
+    private fun onAuraFace(sa: SpellAbility): SpellAbility? {
+        if (!sa.isSpell || sa.api != ApiType.Attach) return null
+        val host = sa.getAlternateHost(sa.hostCard)?.takeIf { it !== sa.hostCard && it.isAura } ?: return null
         return sa.copy(host, sa.activatingPlayer, true)
     }
 
