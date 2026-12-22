@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.game.codes.DetailKeys
@@ -170,17 +171,6 @@ class CombatQualificationSessionTest :
                     passUntilResolved()
                 }
             val gsms = left.messages.gameStateMessages()
-            val deleted = gsms.flatMap { it.diffDeletedPersistentAnnotationIdsList }
-            // the client's persistent rows once the window's diffs are applied: none restricts Memnite any more
-            val restrictionsAfter =
-                gsms
-                    .fold(mapOf<Int, AnnotationInfo>()) { rows, gsm ->
-                        rows - gsm.diffDeletedPersistentAnnotationIdsList.toSet() + gsm.persistentAnnotationsList.associateBy { it.id }
-                    }.values
-                    .toList()
-                    .qualificationsFor(human.battlefield.iid("Memnite"))
-                    .filter { it.detailInt(DetailKeys.QUALIFICATION_TYPE) == QualificationType.CantBeBlocked.wireValue }
-
             val belerenLeftIid = human.graveyard.iid("Space Beleren")
             val memniteRestrictions =
                 gsms
@@ -190,15 +180,15 @@ class CombatQualificationSessionTest :
 
             assertSoftly {
                 // the resolution's GSM deletes the row and no GSM re-creates it, under Beleren's new ID or any other
-                gsms.filter { restriction.id in it.diffDeletedPersistentAnnotationIdsList } shouldHaveSize 1
+                val deleting = gsms.filter { restriction.id in it.diffDeletedPersistentAnnotationIdsList }
+                deleting shouldHaveSize 1
+                deleting.single().findZoneTransfer(belerenLeftIid).shouldNotBeNull()
                 memniteRestrictions.shouldBeEmpty()
                 gsms.flatMap { it.persistentAnnotationsList }.filter { it.affectorId == belerenLeftIid }.shouldBeEmpty()
                 human.battlefield.card("Memnite").sector shouldBe null
                 ai.battlefield.card("Runeclaw Bear").sector shouldBe null
                 StaticAbilityCantAttackBlock.cantBlockBy(human.battlefield.card("Memnite"), ai.battlefield.card("Runeclaw Bear")) shouldBe
                     false
-                deleted shouldContain restriction.id
-                restrictionsAfter.shouldBeEmpty()
                 isGameOver() shouldBe false
             }
         }
