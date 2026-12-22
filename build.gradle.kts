@@ -1,6 +1,7 @@
 import com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask
 import dev.detekt.gradle.Detekt
 import leyline.build.CheckUpstreamTask
+import leyline.build.GitOutput
 import leyline.build.WriteClasspathTask
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.tasks.JavaExec
@@ -134,14 +135,17 @@ sourceSets {
 }
 
 val buildIdentityDir = layout.buildDirectory.dir("generated/build-identity")
-val buildRevision = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText
-val buildForgeRevision = providers.exec { commandLine("git", "-C", "forge", "rev-parse", "HEAD") }.standardOutput.asText
-val buildDiff =
-    providers
-        .exec {
-            commandLine("git", "diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
-        }.standardOutput.asText
-val buildUntracked = providers.exec { commandLine("git", "ls-files", "--others", "--exclude-standard") }.standardOutput.asText
+
+fun gitOutput(vararg arguments: String) =
+    providers.of(GitOutput::class) {
+        parameters.directory.set(layout.projectDirectory)
+        parameters.arguments.set(arguments.toList())
+    }
+
+val buildRevision = gitOutput("rev-parse", "HEAD")
+val buildForgeRevision = gitOutput("-C", "forge", "rev-parse", "HEAD")
+val buildDiff = gitOutput("diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
+val buildUntracked = gitOutput("ls-files", "--others", "--exclude-standard")
 val writeBuildIdentity =
     tasks.register("writeBuildIdentity") {
         val identityRevision = buildRevision

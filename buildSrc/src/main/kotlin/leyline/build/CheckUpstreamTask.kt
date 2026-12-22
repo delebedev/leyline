@@ -24,12 +24,7 @@ abstract class CheckUpstreamTask : DefaultTask() {
         val root = rootDir.get()
         val proc = ProcessBuilder("$root/gradle/scripts/forge-jars.sh", root, "check")
             .redirectErrorStream(true)
-            .also {
-                // A Gradle daemon inherits env from whichever shell started it;
-                // if GIT_DIR / GIT_WORK_TREE are set (common in worktree shells)
-                // they override `-C` and make git look at the wrong repo.
-                it.environment().keys.removeIf { k -> k.startsWith("GIT_") }
-            }
+            .also { it.environment().removeGitVariables() }
             .start()
         val output = proc.inputStream.bufferedReader().readText().trim()
         if (proc.waitFor() != 0) {
