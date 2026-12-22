@@ -391,7 +391,9 @@ class AbilityRegistry private constructor(
                     .mapNotNull { ability ->
                         grantedKeywordAbilityGrpId(ability)?.let { ability.definitionId to it }
                     }.toMap()
-            if (abilityIds.isEmpty()) {
+            // Rooms match rows by position, so with a row missing none of them can be named.
+            val roomsUnmatched = card.type.isDungeon && card.triggers.size != abilityIds.size
+            if (abilityIds.isEmpty() || roomsUnmatched) {
                 return AbilityRegistry(
                     grantedKeywordIds,
                     emptyMap(),
@@ -414,7 +416,6 @@ class AbilityRegistry private constructor(
 
             val keywordRows =
                 if (card.type.isDungeon) {
-                    check(card.triggers.size == abilityIds.size) { "Dungeon room definitions must match catalog rows" }
                     card.triggers.zip(abilityIds).forEach { (trigger, row) -> triggerMap[trigger.definitionId] = row.first }
                     KeywordRows(0, emptySet())
                 } else {

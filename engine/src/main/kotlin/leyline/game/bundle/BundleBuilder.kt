@@ -14,6 +14,8 @@ import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.GroupingWindowValue
 import leyline.bridge.handoff.OrderWindowValue
 import leyline.bridge.handoff.PendingActionKind
+import leyline.bridge.handoff.PromptOptionGap
+import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ReplacementWindowValue
 import leyline.bridge.handoff.RevealChoiceWindowValue
 import leyline.bridge.handoff.SearchWindowValue
@@ -21,7 +23,7 @@ import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.TargetingInteractionKind
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.handoff.hasPrivateCandidates
-import leyline.bridge.handoff.recordMissingSourceLabel
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
@@ -968,7 +970,8 @@ class BundleBuilder(
             val data = stateProjectionEnvironment.cardReferences.cardDataByName(card.name)
             val abilityGrpId = stateProjectionEnvironment.cardReferences.firstStaticAbilityGrpId(data)
             if (data == null || abilityGrpId == null) {
-                bridge.promptBridge(SeatId(seatId)).recordMissingSourceLabel("etb_pay_life", card.name)
+                val request = PromptRequest(promptType = "etb_pay_life", message = card.name, options = emptyList())
+                bridge.promptBridge(SeatId(seatId)).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
                 return null
             }
             val player =

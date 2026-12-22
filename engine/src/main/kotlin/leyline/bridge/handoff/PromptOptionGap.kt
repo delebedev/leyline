@@ -52,16 +52,6 @@ fun InteractivePromptBridge.recordOptionGap(
     detail: String? = null,
 ) = promptHistory.recordGap(request, gap, optionIndices, detail)
 
-/** Count a prompt asked without the catalog row of its source, from a caller that has no [PromptRequest]. */
-fun InteractivePromptBridge.recordMissingSourceLabel(
-    promptType: String,
-    sourceName: String,
-) = recordOptionGap(
-    PromptRequest(promptType = promptType, message = sourceName, options = emptyList()),
-    PromptOptionGap.MissingLabel,
-    emptyList(),
-)
-
 /**
  * Record [indices] chosen for [request] without publishing it, because [gap] left
  * nothing to ask over [gapIndices]. The answer is counted as a gap, not as an unnamed default.

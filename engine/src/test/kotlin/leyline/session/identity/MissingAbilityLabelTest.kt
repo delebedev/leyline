@@ -7,6 +7,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.types.SeatId
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
@@ -57,6 +58,8 @@ class MissingAbilityLabelTest :
                 payment.effectCostReq.costSelection.minSel shouldBe 1
                 asked.messages.abilityRows() shouldBe listOf(0)
                 recordedGaps() shouldBe listOf("MissingLabel")
+                bridge.promptOptionGaps().map { it.promptType to it.semantic } shouldBe
+                    listOf("choose_cards" to PromptSemantic.TapPaymentCost)
             }
             respondToEffectCost(listOf(courserIid))
             passUntil(maxPasses = 4) { suit.isCreature }.shouldBeTrue()
@@ -149,29 +152,34 @@ class MissingAbilityLabelTest :
             sources.sumOf { it.getCounters(CounterEnumType.P1P1) } shouldBe 0
         }
 
-        session(
-            "dungeon rooms without ability rows are offered by name",
-            puzzleFile = "data/puzzles/venture-lost-mine.pzl",
-            cardRepository = { CatalogWithout(rowless = setOf(LOST_MINE)) },
-            allowPromptOptionGaps = true,
-        ) {
-            castSpellUntilSelectNReq("Acererak the Archlich")
-            chooseDungeon(LOST_MINE)
-            finishRoom()
-            val room = castSpellUntilSelectNReq("Acererak the Archlich")
-            assertSoftly {
-                room.idType shouldBe IdType.PromptParameterIndex
-                lastNamedOptions() shouldBe listOf("Goblin Lair", "Mine Tunnels")
-                recordedGaps() shouldBe listOf("MissingLabel")
-            }
-            respondToSelectN(listOf(room.idsList[0]))
-            passUntilResolved()
-            assertSoftly {
-                human.battlefield.card("Goblin Token").name shouldBe "Goblin Token"
-                allMessages
-                    .persistentAnnotationsOfType(AnnotationType.DungeonStatus)
-                    .last()
-                    .detailString("CurrentRoom") shouldBe "nil"
+        for ((missing, catalog) in listOf(
+            "any" to CatalogWithout(rowless = setOf(LOST_MINE)),
+            "all their" to CatalogWithout(shortened = setOf(LOST_MINE)),
+        )) {
+            session(
+                "dungeon rooms without $missing ability rows are offered by name",
+                puzzleFile = "data/puzzles/venture-lost-mine.pzl",
+                cardRepository = { catalog },
+                allowPromptOptionGaps = true,
+            ) {
+                castSpellUntilSelectNReq("Acererak the Archlich")
+                chooseDungeon(LOST_MINE)
+                finishRoom()
+                val room = castSpellUntilSelectNReq("Acererak the Archlich")
+                assertSoftly {
+                    room.idType shouldBe IdType.PromptParameterIndex
+                    lastNamedOptions() shouldBe listOf("Goblin Lair", "Mine Tunnels")
+                    recordedGaps() shouldBe listOf("MissingLabel")
+                }
+                respondToSelectN(listOf(room.idsList[0]))
+                passUntilResolved()
+                assertSoftly {
+                    human.battlefield.card("Goblin Token").name shouldBe "Goblin Token"
+                    allMessages
+                        .persistentAnnotationsOfType(AnnotationType.DungeonStatus)
+                        .last()
+                        .detailString("CurrentRoom") shouldBe "nil"
+                }
             }
         }
 
@@ -223,7 +231,7 @@ class MissingAbilityLabelTest :
                 pendingPrompt()?.hasDeclareAttackersReq() == true
             }.shouldBeTrue()
             irma.netPower shouldBe 5
-            declareAttackers(listOf(human.battlefield.iid(irma)))
+            val asked = after { declareAttackers(listOf(human.battlefield.iid(irma))) }
             val modes =
                 allMessages
                     .last { it.hasCastingTimeOptionsReq() }
@@ -233,6 +241,11 @@ class MissingAbilityLabelTest :
             assertSoftly {
                 modes.size shouldBe 3
                 modes.none { it.grpId == 0 }.shouldBeTrue()
+                asked.messages
+                    .allGameObjects()
+                    .filter { it.type == GameObjectType.Ability }
+                    .map { it.objectSourceGrpId }
+                    .distinct() shouldBe listOf(0)
                 recordedGaps() shouldBe listOf("MissingLabel")
             }
             respondModalChoice(listOf(modes[2].grpId))
@@ -281,13 +294,29 @@ private const val LOST_MINE = "Lost Mine of Phandelver"
 private const val IRMA = "Irma, Part-Time Mutant"
 private const val HAMMER_PASS = "Shatterskull, the Hammer Pass"
 
-/** The Forge catalog without the card data of the [rowless] cards and without an identity for the [unnamed] ones. */
+/**
+ * The Forge catalog without the card data of the [rowless] cards, without the last ability row of
+ * the [shortened] ones, and without an identity for the [unnamed] ones.
+ */
 private class CatalogWithout(
     private val rowless: Set<String> = emptySet(),
+    private val shortened: Set<String> = emptySet(),
     private val unnamed: Set<String> = emptySet(),
     private val catalog: CardRepository = ForgeCardRepository.open(),
 ) : CardRepository by catalog {
-    override fun findByGrpId(grpId: Int): CardData? = catalog.findByGrpId(grpId)?.takeUnless { catalog.findNameByGrpId(grpId) in rowless }
+    override fun findByGrpId(grpId: Int): CardData? {
+        val data = catalog.findByGrpId(grpId) ?: return null
+        return when (catalog.findNameByGrpId(grpId)) {
+            in rowless -> null
+            in shortened ->
+                data.copy(
+                    abilityIds = data.abilityIds.dropLast(1),
+                    abilityKinds = data.abilityKinds.dropLast(1),
+                    abilityCategories = data.abilityCategories.dropLast(1),
+                )
+            else -> data
+        }
+    }
 
     override fun findGrpIdByName(name: String): Int? = if (name in unnamed) null else catalog.findGrpIdByName(name)
 

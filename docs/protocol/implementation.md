@@ -472,10 +472,22 @@ grouped by family, then by entity.
     `ObjectMapper`
 - **`diverges`** — [Ability.definition](object_types/Ability.md#Ability.definition), an ability the card catalog has no row for
   - Contract: an `Ability`'s `grpId` is its definition.
-  - Leyline: while a tap or counter payment is asked, publishes the ability
-    being paid for with no `grpId` and records a `MissingLabel` prompt option
-    gap. No other row is borrowed. No current card is known to reach this.
-  - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`, `StateProjectionCompiler`
+  - Leyline: an ability first published for its tap or counter payment, such
+    as a crew activation, has no `grpId`. One already on the stack, such as a
+    trigger that asks for the payment as it resolves or a crew ability once
+    paid for, carries its source card's `grpId`. The payment prompt records a
+    `MissingLabel` prompt option gap. No current card is known to reach this.
+  - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`, `StateProjectionCompiler`,
+    `StackAbilityGrpIdResolver`, `SnapshotCapture.captureStack`
+- **`diverges`** — [Ability.definition](object_types/Ability.md#Ability.definition), a modal choice of a copy the card catalog has no row for
+  - Contract: an `Ability`'s `objectSourceGrpId` is its source card's
+    definition.
+  - Leyline: a copy that keeps its own name can lack a row. It is offered the
+    copied card's modes. A trigger published for that request has no
+    `objectSourceGrpId`, the `Modal` row of a choice that is not a trigger has
+    no `grpId`, and a `MissingLabel` prompt option gap is recorded. No current
+    card is known to reach this.
+  - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.

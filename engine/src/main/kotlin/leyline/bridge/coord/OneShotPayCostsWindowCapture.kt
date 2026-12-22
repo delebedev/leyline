@@ -6,10 +6,11 @@ import leyline.bridge.handoff.OneShotPayCostsWindowValue
 import leyline.bridge.handoff.PayCostsPromptSourceInput
 import leyline.bridge.handoff.PayCostsPromptSourceValue
 import leyline.bridge.handoff.PayCostsRouteKind
+import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TapPaymentKind
-import leyline.bridge.handoff.recordMissingSourceLabel
+import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 
@@ -56,7 +57,7 @@ internal class OneShotPayCostsWindowCapture(
                 "Total-power threshold must match the route descriptor"
             }
         }
-        val promptSource = freezePromptSource(request.payCostsPromptSource, sourceForgeCardId)
+        val promptSource = freezePromptSource(request, request.payCostsPromptSource, sourceForgeCardId)
         if (tapPayment != null) require(promptSource != null) { "Tap payment requires an exact stack source" }
         return Initial(
             value =
@@ -145,7 +146,9 @@ internal class OneShotPayCostsWindowCapture(
             "Tap payment requires a route descriptor"
         }
 
+    /** Freezes [input], and counts a gap on [request] when the catalog has no row for it. */
     internal fun freezePromptSource(
+        request: PromptRequest,
         input: PayCostsPromptSourceInput?,
         fallbackCardId: ForgeCardId?,
     ): PayCostsPromptSourceValue? =
@@ -155,7 +158,7 @@ internal class OneShotPayCostsWindowCapture(
                 val abilityGrpId = input.abilityIdentity?.abilityGrpId ?: 0
                 val sourceCardGrpId = owner.bridge.cardGrpId(source) ?: 0
                 if (abilityGrpId == 0 || sourceCardGrpId == 0) {
-                    owner.bridge.promptBridge(seatId).recordMissingSourceLabel("pay_costs", source.name)
+                    owner.bridge.promptBridge(seatId).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
                 }
                 PayCostsPromptSourceValue.StackAbility(
                     forgeAbilityId = input.forgeAbilityId,
