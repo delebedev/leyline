@@ -14,6 +14,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
+import wotc.mtgo.gre.external.messaging.Messages.Step
 import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
@@ -127,6 +128,31 @@ class EmrakulTurnControlTest :
 
             passUntil(maxPasses = 40) { turn() == 2 && phase() == "MAIN1" && allMessages.last().hasActionsAvailableReq() }.shouldBeTrue()
             topCardSeen(allMessages) shouldBe true
+        }
+
+        session(
+            "the controlling player stops seeing that top card once control ends",
+            // Keep a response available so that the client gets priority on the extra turn.
+            puzzle = LOOK_AT_TOP_PUZZLE.replace("humanhand=Emrakul, the Promised End", "humanhand=Emrakul, the Promised End;Gut Shot"),
+        ) {
+            castSpellByName("Emrakul, the Promised End").shouldBeTrue()
+            if (allMessages.lastOrNull()?.hasSelectTargetsReq() == true) selectTargets(listOf(OPPONENT_SEAT))
+            passUntil(maxPasses = 40) { turn() == 2 && phase() == "MAIN1" && allMessages.last().hasActionsAvailableReq() }.shouldBeTrue()
+            val topIid = bridge.instanceId(ai.getZone(ForgeZoneType.Library).cards.first())
+            val controlledTurnEnd = allMessages.size
+            passUntil(maxPasses = 40) { turn() == 3 }.shouldBeTrue()
+            // The controlled player draws the top card in turn 3's draw step; check the states before it.
+            val beforeDraw =
+                allMessages.takeWhile {
+                    val info = it.gameStateMessage.turnInfo
+                    !(info.turnNumber == 3 && info.step == Step.Draw_a2cb)
+                }
+            assertSoftly {
+                ClientAccumulator().apply { processAll(allMessages.take(controlledTurnEnd)) }.objects[topIid]?.grpId shouldNotBe 0
+                beforeDraw.size shouldNotBe allMessages.size
+                // protocol: IdentityAndZones.look-withdrawn
+                ClientAccumulator().apply { processAll(beforeDraw) }.objects[topIid]?.grpId shouldBe 0
+            }
         }
     }) {
     private companion object {

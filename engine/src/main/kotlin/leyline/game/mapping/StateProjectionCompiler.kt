@@ -410,7 +410,10 @@ object StateProjectionCompiler {
             )
     }
 
-    /** Publish hand visibility changes and retire inaccessible companions for this viewer. */
+    /**
+     * Publish hand visibility changes, hide a library card this viewer may no longer look at,
+     * and retire inaccessible companions for this viewer.
+     */
     private fun retirePrivateZoneObjects(
         gsm: GameStateMessage,
         fullState: GameStateMessage,
@@ -420,6 +423,11 @@ object StateProjectionCompiler {
         if (gsm.type != GameStateType.Diff || priorFullState == null) return gsm
         val currentIds = fullState.gameObjectsList.mapTo(mutableSetOf()) { it.instanceId }
         val handZones = setOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
+        val libraryZones = setOf(ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY)
+        val currentLibraryIds =
+            neutralState.zonesList
+                .filter { it.zoneId in libraryZones }
+                .flatMapTo(mutableSetOf()) { it.objectInstanceIdsList }
         val currentHandIds =
             neutralState.zonesList
                 .filter { it.zoneId in handZones }
@@ -446,6 +454,16 @@ object StateProjectionCompiler {
                         it.instanceId in currentHandIds &&
                         it.instanceId !in currentIds
                 }.map { ZoneMapper.hiddenCardObject(it.instanceId, it.zoneId, SeatId(it.ownerSeatId)) }
+        // protocol: IdentityAndZones.look-withdrawn
+        val withdrawnLibraryLooks =
+            priorFullState.gameObjectsList
+                .filter {
+                    it.visibility == Visibility.Private &&
+                        it.parentId == 0 &&
+                        it.zoneId in libraryZones &&
+                        it.instanceId in currentLibraryIds &&
+                        it.instanceId !in currentIds
+                }.map { ZoneMapper.hiddenCardObject(it.instanceId, it.zoneId, SeatId(it.ownerSeatId)) }
         val retired =
             priorFullState.gameObjectsList
                 .filter {
@@ -470,7 +488,7 @@ object StateProjectionCompiler {
                 }.map { it.instanceId }
         return gsm
             .toBuilder()
-            .addAllGameObjects(changedHandVisibility + hiddenHandObjects)
+            .addAllGameObjects(changedHandVisibility + hiddenHandObjects + withdrawnLibraryLooks)
             .clearDiffDeletedInstanceIds()
             .addAllDiffDeletedInstanceIds((gsm.diffDeletedInstanceIdsList + retired).distinct())
             .build()
