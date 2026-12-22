@@ -116,6 +116,9 @@ enum class AbilityIdentitySource(
     /** A card's own spell, matched to the face's only spell-effect row. */
     SpellEffectRow("spell-effect-row"),
 
+    /** An Aura spell, matched to its Enchant keyword's row. */
+    EnchantRow("enchant-row"),
+
     /** The card of a spell on the stack: a spell is identified by its card, not by an ability row. */
     SpellCard("spell-card"),
 

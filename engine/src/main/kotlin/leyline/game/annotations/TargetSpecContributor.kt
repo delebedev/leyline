@@ -81,7 +81,7 @@ object TargetSpecContributor : AnnotationContributor {
         when {
             group.promptId == PromptIds.MUTATE_TARGET -> 0
             group.abilityGrpId != 0 -> group.abilityGrpId
-            entry.isSpell -> ctx.environment.cardReferences.targetSpecAbilityGrpId(entry.sourceCardGrpId)
+            entry.isSpell -> 0
             else -> entry.grpId
         }
 

@@ -6,6 +6,7 @@ import forge.game.keyword.Keyword
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -14,6 +15,7 @@ import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
+import leyline.game.data.soleSpellEffectRow
 import leyline.game.snapshot.PendingTriggerCapture
 import leyline.game.snapshot.StackAbilityGrpIdResolver
 import leyline.testkit.BoardTest
@@ -231,6 +233,73 @@ class AbilityIdentitiesTest :
                     AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
             } finally {
                 repo.registerData(forgeShape, "Ocelot Pride")
+            }
+        }
+
+        test("an Adventure spell and each split half resolve to their own face's spell-effect row") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val giant = TestCardInjector.inject(bridge, 1, "Bonecrusher Giant", ZoneType.Hand).card
+            val fireIce = TestCardInjector.inject(bridge, 1, "Fire // Ice", ZoneType.Hand).card
+            val repo = TestCardRegistry.repo
+            val faceRows =
+                listOf("Bonecrusher Giant", "Fire // Ice")
+                    .flatMap { repo.findLinkedFaces(repo.findGrpIdByName(it)!!) }
+                    .associate { face -> repo.findNameByGrpId(face) to repo.findByGrpId(face)!!.abilityIds.single().first }
+
+            fun faceRow(name: String) = faceRows.getValue(name)
+            fun spellRow(
+                card: forge.game.card.Card,
+                face: String,
+            ) = bridge.abilityIdentities
+                .lookupPrompt(card, card.allSpellAbilities.single { it.isSpell && it.cardState.name == face })
+
+            assertSoftly {
+                spellRow(giant, "Stomp").valueOrNull()?.abilityGrpId shouldBe faceRow("Stomp")
+                spellRow(fireIce, "Fire").valueOrNull()?.abilityGrpId shouldBe faceRow("Fire")
+                spellRow(fireIce, "Ice").valueOrNull()?.abilityGrpId shouldBe faceRow("Ice")
+                spellRow(giant, "Bonecrusher Giant") shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
+            }
+        }
+
+        test("an Aura spell resolves to its Enchant keyword's row, after Flash") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val repo = TestCardRegistry.repo
+            for (name in listOf("Pacifism", "Feather of Flight")) {
+                val aura = TestCardInjector.inject(bridge, 1, name, ZoneType.Hand).card
+                val enchantSlot = if (aura.hasKeyword(Keyword.FLASH)) 1 else 0
+                val enchantRow = repo.findByGrpId(bridge.resolveGrpId(aura))!!.abilityIds[enchantSlot].first
+                withClue(name) {
+                    bridge.abilityIdentities
+                        .lookupPrompt(aura, aura.firstSpellAbility)
+                        .valueOrNull()
+                        ?.abilityGrpId shouldBe enchantRow
+                }
+            }
+        }
+
+        test("an instant or sorcery with Ascend resolves to its effect row, not Ascend's") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val secrets = TestCardInjector.inject(bridge, 1, "Secrets of the Golden City", ZoneType.Hand).card
+            val repo = TestCardRegistry.repo
+            val grpId = repo.findGrpIdByName("Secrets of the Golden City")!!
+            val forgeShape = repo.findByGrpId(grpId)!!
+            val effectRow = forgeShape.soleSpellEffectRow()!!
+            // The catalog files Ascend's row under the spell-effect category, beside the effect's own row.
+            repo.registerData(
+                forgeShape.copy(
+                    abilityIds = listOf(ASCEND_ROW to 0) + forgeShape.abilityIds,
+                    abilityCategories = listOf(SPELL_EFFECT_ABILITY_CATEGORY) + forgeShape.abilityCategories,
+                    abilityKinds = forgeShape.abilityKinds.take(1) + forgeShape.abilityKinds,
+                ),
+                "Secrets of the Golden City",
+            )
+            try {
+                bridge.abilityIdentities
+                    .lookupPrompt(secrets, secrets.firstSpellAbility)
+                    .valueOrNull()
+                    ?.abilityGrpId shouldBe effectRow
+            } finally {
+                repo.registerData(forgeShape, "Secrets of the Golden City")
             }
         }
     }) {

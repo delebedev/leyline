@@ -15,6 +15,7 @@ import leyline.game.data.CardRepository
 import leyline.game.data.catalogKeywords
 import leyline.game.data.grantedKeywordAbilityGrpId
 import leyline.game.data.lookupGrantedKeywordAbility
+import leyline.game.data.soleSpellEffectRow
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -110,7 +111,16 @@ class AbilityIdentities(
             ledger,
             cardRepository::catalogKeywords,
             { row -> cardRepository.findAbilityInfo(row)?.baseId ?: 0 },
+            faceSpellEffectRows(data),
         )
+
+    /** The spell-effect row of each of the card's other faces by face name, null for a face that has none. */
+    private fun faceSpellEffectRows(data: CardData): Map<String, Int?> =
+        data.linkedFaceGrpIds
+            .mapNotNull { face ->
+                val name = cardRepository.findNameByGrpId(face) ?: return@mapNotNull null
+                cardRepository.findByGrpId(face)?.let { name to it.soleSpellEffectRow() }
+            }.toMap()
 
     // --- Lookups ---
 

@@ -28,19 +28,6 @@ class ProjectionCardReferences internal constructor(
         abilityGrpId: Int,
     ): Boolean = cards.findKeywordAbilityGrpId(sourceGrpId, KeywordAbilityIds.BACKUP) == abilityGrpId
 
-    fun targetSpecAbilityGrpId(cardName: String): Int = targetSpecAbilityGrpId(cards.findGrpIdByName(cardName) ?: 0)
-
-    /** Spell-effect ability of a card, used for a TargetSpec whose targeting ability is unresolved. */
-    fun targetSpecAbilityGrpId(cardGrpId: Int): Int {
-        if (cardGrpId == 0) return 0
-        val card = cards.findByGrpId(cardGrpId) ?: return cardGrpId
-        return card.abilityIds
-            .firstOrNull { (abilityGrpId, _) -> cards.findAbilityInfo(abilityGrpId)?.category == SPELL_EFFECT_CATEGORY }
-            ?.first
-            ?: card.abilityIds.firstOrNull()?.first
-            ?: cardGrpId
-    }
-
     /** A spell grant can name a catalog effect only if that source has exactly one such row. */
     fun soleSpellEffectAbilityGrpId(cardGrpId: Int): Int? = cards.findByGrpId(cardGrpId)?.soleSpellEffectRow()
 
@@ -71,6 +58,5 @@ class ProjectionCardReferences internal constructor(
         const val STATIC_ABILITY_CATEGORY = 3
         const val COLLECT_EVIDENCE_CATEGORY = 5
         const val COLLECT_EVIDENCE_SUBCATEGORY = 29
-        const val SPELL_EFFECT_CATEGORY = 4
     }
 }

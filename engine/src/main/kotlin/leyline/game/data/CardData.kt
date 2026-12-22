@@ -61,19 +61,24 @@ data class CardData(
 const val SPELL_EFFECT_ABILITY_CATEGORY = 4
 
 /**
- * The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several.
- * Only an instant or sorcery face has one: a permanent's spell has no spell-effect row, and a permanent's
- * category-4 row is a keyword such as Ascend.
+ * The face's spell-effect rows; null when the catalog does not list every row's kind. Only an instant or sorcery
+ * face has any: a permanent's spell has none. A keyword row the catalog files as a spell effect, such as Ascend's,
+ * is not one.
  */
-fun CardData.soleSpellEffectRow(): Int? =
+fun CardData.spellEffectRows(): List<Int>? =
     abilityIds
-        .takeIf { it.size == abilityCategories.size && isInstantOrSorcery }
+        .takeIf { it.size == abilityCategories.size }
         ?.zip(abilityCategories)
-        ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_ABILITY_CATEGORY }
-        ?.first
-        ?.first
+        ?.filter { (row, category) -> isInstantOrSorcery && category == SPELL_EFFECT_ABILITY_CATEGORY && row.first !in SPELL_KEYWORD_ROWS }
+        ?.map { (row, _) -> row.first }
+
+/** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
+fun CardData.soleSpellEffectRow(): Int? = spellEffectRows()?.singleOrNull()
 
 /** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
 val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }
 
 private val INSTANT_OR_SORCERY = setOf(CardType.Instant.number, CardType.Sorcery.number)
+
+/** Catalog rows of spell keywords filed under the spell-effect category: Cipher, Ascend, Awaken and Paradigm. */
+private val SPELL_KEYWORD_ROWS = setOf(100, 165, 359, 405)
