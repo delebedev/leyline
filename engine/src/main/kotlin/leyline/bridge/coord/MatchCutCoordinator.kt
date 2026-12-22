@@ -411,6 +411,8 @@ internal class MatchCutCoordinator(
         }
     }
 
+    override fun publishCardCopyCreated(copy: forge.game.card.Card) = bridge.publishCardCopyCreated(copy)
+
     fun requestPlaybackCut(
         seatId: SeatId,
         request: PlaybackCutRequest,

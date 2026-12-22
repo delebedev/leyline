@@ -499,6 +499,13 @@ class GameBridge(
             mulligan = mulliganBridge(seatId),
         )
 
+    /**
+     * A card copy a play effect made in exile and is about to cast, while its state publishes. Forge
+     * keeps a token off every zone's card list but the battlefield's, so the snapshot adds it here.
+     */
+    @Volatile
+    internal var copyAwaitingCast: Card? = null
+
     /** Test observer: each reveal record as a frame drains it. Null in a real match. */
     @VisibleForTesting
     @Volatile
@@ -560,6 +567,9 @@ class GameBridge(
     val playback: GamePlayback? get() = playbackFor(seating.humanSeat)
 
     override fun playbackFor(seatId: SeatId): GamePlayback? = playbackRegistry.get(seatId)
+
+    /** Publishes a card copy awaiting its cast through the match's playback. */
+    internal fun publishCardCopyCreated(copy: Card) = playbackRegistry.values().forEach { it.publishCardCopyCreated(copy) }
 
     fun throwIfGameLoopFailed() {
         loopController?.throwIfFailed()
@@ -1111,7 +1121,14 @@ class GameBridge(
         humanController = controller
         human.dangerouslySetController(controller)
         aiPlayer.dangerouslySetController(
-            RevealTrackingAiController(g, aiPlayer, promptBridge(seating.humanSeat), seating.familiarSeat, seating),
+            RevealTrackingAiController(
+                g,
+                aiPlayer,
+                promptBridge(seating.humanSeat),
+                seating.familiarSeat,
+                seating,
+                onCardCopyCreated = ::publishCardCopyCreated,
+            ),
         )
     }
 
@@ -1351,7 +1368,14 @@ class GameBridge(
 
         g.players.forEachIndexed { index, player ->
             player.dangerouslySetController(
-                RevealTrackingAiController(g, player, promptBridge(SeatId(1)), SeatId(index + 1), seating),
+                RevealTrackingAiController(
+                    g,
+                    player,
+                    promptBridge(SeatId(1)),
+                    SeatId(index + 1),
+                    seating,
+                    onCardCopyCreated = ::publishCardCopyCreated,
+                ),
             )
         }
 
@@ -1825,7 +1849,14 @@ class GameBridge(
             human.dangerouslySetController(controller)
             // The opponent's controller matches a constructed match, so its reveals and pile choices reach the player.
             aiPlayer.dangerouslySetController(
-                RevealTrackingAiController(g, aiPlayer, promptBridge(controlledSeat), seating.familiarSeat, seating),
+                RevealTrackingAiController(
+                    g,
+                    aiPlayer,
+                    promptBridge(controlledSeat),
+                    seating.familiarSeat,
+                    seating,
+                    onCardCopyCreated = ::publishCardCopyCreated,
+                ),
             )
         } else {
             human.dangerouslySetController(aiControllerFactory(g, human))

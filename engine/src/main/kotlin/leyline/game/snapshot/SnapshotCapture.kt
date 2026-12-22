@@ -177,10 +177,10 @@ object SnapshotCapture {
     }
 
     /**
-     * Collapse the pair of parent-link instanceIds on [snap] into a single
-     * [ParentLinkage] case. Returns null when the card has neither
-     * attachment nor prepared-copy linkage. Prepared-copy wins when both
-     * are populated — the protocol semantic for "prepared exile copy that's
+     * Collapse the parent-link instanceIds on [snap] into a single
+     * [ParentLinkage] case, in this order: prepared copy, attachment, copy
+     * awaiting cast. Returns null when the card has none. Prepared-copy wins
+     * over attachment — the protocol semantic for "prepared exile copy that's
      * also attached" is unspecified either way; preferring the prepared
      * linkage keeps the cast-from-exile shape intact for the client.
      */
@@ -189,6 +189,7 @@ object SnapshotCapture {
             snap.preparedCopySourceInstanceId?.let { return ParentLinkage.PreparedCopy(it) }
         }
         snap.attachedToInstanceId?.let { return ParentLinkage.AttachedTo(it) }
+        snap.awaitingCastParentInstanceId?.let { return ParentLinkage.AwaitingCast(it) }
         return null
     }
 
@@ -376,11 +377,11 @@ object SnapshotCapture {
             capturePlayerZone(player, seatNum, ForgeZoneType.Graveyard, result)
             capturePlayerZone(player, seatNum, ForgeZoneType.Sideboard, result)
         }
-        captureSharedZone(game, ForgeZoneType.Battlefield, result)
-        captureSharedZone(game, ForgeZoneType.Stack, result)
+        captureSharedZone(game, bridge, ForgeZoneType.Battlefield, result)
+        captureSharedZone(game, bridge, ForgeZoneType.Stack, result)
         result[ZoneIds.SUPPRESSED] = MutateSnapshotSupport.captureMergedZone(game, bridge)
-        captureSharedZone(game, ForgeZoneType.Exile, result)
-        captureSharedZone(game, ForgeZoneType.Command, result)
+        captureSharedZone(game, bridge, ForgeZoneType.Exile, result)
+        captureSharedZone(game, bridge, ForgeZoneType.Command, result)
         for (player in game.players) {
             val companion = CompanionAction.chosenCard(player) ?: continue
             val fid = ForgeCardId(companion.id)
@@ -414,6 +415,7 @@ object SnapshotCapture {
 
     private fun captureSharedZone(
         game: Game,
+        bridge: GameBridge,
         fz: ForgeZoneType,
         out: MutableMap<Int, ZoneSnapshot>,
     ) {
@@ -425,7 +427,7 @@ object SnapshotCapture {
                 type = arenaType,
                 owner = null,
                 visibility = Visibility.Public,
-                contents = sharedZoneCards(game, fz).filter(::isSnapshotVisibleCard).map { ForgeCardId(it.id) },
+                contents = sharedZoneCards(game, bridge, fz).filter(::isSnapshotVisibleCard).map { ForgeCardId(it.id) },
             )
     }
 
@@ -434,14 +436,20 @@ object SnapshotCapture {
      * [Game.getPlayers] before the game ends; in a two-player game their objects stay where they are
      * through the game-over states (CR 104.2a, 800.4a applies only to multiplayer). The battlefield and
      * exile, where a prepared permanent's copy waits, are read across every registered player; the
-     * command zone and the stack read the remaining players, as during play.
+     * command zone and the stack read the remaining players, as during play. Exile adds a card copy
+     * waiting to be cast, which Forge keeps off the zone's card list as a token.
      */
     private fun sharedZoneCards(
         game: Game,
+        bridge: GameBridge,
         fz: ForgeZoneType,
     ): List<Card> =
-        if (fz == ForgeZoneType.Battlefield || fz == ForgeZoneType.Exile) {
+        if (fz == ForgeZoneType.Battlefield) {
             game.registeredPlayers.flatMap { it.getCardsIn(fz, false) }
+        } else if (fz == ForgeZoneType.Exile) {
+            val listed = game.registeredPlayers.flatMap { it.getCardsIn(fz, false) }
+            val copy = bridge.copyAwaitingCast?.takeIf { it.isInZone(fz) && it !in listed }
+            if (copy == null) listed else listed + copy
         } else if (fz == ForgeZoneType.Stack) {
             stackZoneCards(game)
         } else {
@@ -527,7 +535,7 @@ object SnapshotCapture {
             )
         for (zoneType in sharedZoneTypes) {
             val zoneId = sharedZoneId(zoneType) ?: continue
-            sharedZoneCards(game, zoneType).forEach { cards[zoneId to ForgeCardId(it.id)] = it }
+            sharedZoneCards(game, bridge, zoneType).forEach { cards[zoneId to ForgeCardId(it.id)] = it }
         }
         return cards
     }
@@ -633,6 +641,10 @@ object SnapshotCapture {
         val preparedCopySourceInstanceId =
             (preparedRole as? PreparedRole.Copy)?.sourceForgeCardId?.let {
                 bridge.getOrAllocInstanceId(it).value
+            }
+        val awaitingCastParentInstanceId =
+            card.takeIf { it === bridge.copyAwaitingCast }?.game?.stack?.resolvingAbility?.takeIf { !it.isSpell }?.let {
+                bridge.getOrAllocInstanceId(StackAbilityKey.of(it.id, ForgeCardId(it.hostCard.id))).value
             }
 
         // DFC fields — pre-resolve the other face's grpId here, so the
@@ -768,6 +780,7 @@ object SnapshotCapture {
             tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
             attachedToInstanceId = attachedToInstanceId,
             preparedCopySourceInstanceId = preparedCopySourceInstanceId,
+            awaitingCastParentInstanceId = awaitingCastParentInstanceId,
             liveCardTypeNumbers = liveTypeNumbers,
             liveSubtypeNumbers =
                 if (card.isFaceDown) {

@@ -142,6 +142,8 @@ internal class MatchBlockingInteractionRuntime(
         }
     }
 
+    override fun publishCardCopyCreated(copy: forge.game.card.Card) = owner.publishCardCopyCreated(copy)
+
     /** Only an answer or match termination completes the window; reconnect re-serves it meanwhile. */
     override fun awaitCardName(interaction: BlockingInteraction.CardName): String {
         val pending = publish(interaction) { feed, _, planner -> feed.builder.cardNameInteractionBundle(planner, interaction) }

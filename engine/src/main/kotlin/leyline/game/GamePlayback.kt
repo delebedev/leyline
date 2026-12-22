@@ -216,6 +216,20 @@ class GamePlayback(
     fun onCombatEndedCompleted() = bridge.cutCoordinator.flushPlaybackCut(SeatId(seatId), PlaybackCutBoundary.CombatEnded)
 
     /**
+     * Publishes the state so far, mid-resolution: a card copy Forge just made exists before it is
+     * cast, so the cast's rename starts from an object the viewers have seen. The cut reaches every viewer.
+     */
+    fun publishCardCopyCreated(copy: forge.game.card.Card) {
+        bridge.copyAwaitingCast = copy
+        try {
+            requestCut(PlaybackCutReason.CardCopyCreated, 0, boundary = PlaybackCutBoundary.CardCopyCreated)
+            bridge.cutCoordinator.flushPlaybackCut(SeatId(seatId), PlaybackCutBoundary.CardCopyCreated)
+        } finally {
+            bridge.copyAwaitingCast = null
+        }
+    }
+
+    /**
      * Establishes the ownership boundary between setup/mulligan state and ordinary
      * playback before Forge enters its first main-loop step.
      */

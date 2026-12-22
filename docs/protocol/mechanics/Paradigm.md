@@ -87,6 +87,11 @@ than a delayed trigger.
 - <a id="Paradigm.trigger-ability"></a>**Paradigm.trigger-ability.** The
   delayed trigger `MUST` appear as a stack `Ability` with `grpId` `205572` and
   the card as `objectSourceGrpId`.
+- <a id="Paradigm.copy-created"></a>**Paradigm.copy-created.** The exile copy
+  `MUST` appear in Exile as a `Card` with `isCopy` `true` whose `parentId` is
+  the resolving delayed trigger, in a GSM before the one that casts it, so the cast's
+  `ObjectIdChanged` renames an object the viewer has seen. The stack copy
+  carries no `parentId`.
 - <a id="Paradigm.copy-transfer"></a>**Paradigm.copy-transfer.** The copy cast
   `MUST` move the exile copy Exile to Stack with `category` `CastSpell`, with
   the delayed trigger as `affectorId` of both the `ObjectIdChanged` and the

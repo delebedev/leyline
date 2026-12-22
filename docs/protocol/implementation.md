@@ -303,7 +303,7 @@ Leyline cannot play at all is `absent`.
 | [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `BlockingInteractionMaterializer.openingHandActions`, `MatchBlockingInteractionRuntime.submitOpeningHandActions`, `ForgeCardRepository`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
 | Opus | `OpusAbilityWordFeedBuilder`, `CastAbilityWordScanner` | `implemented` |
 | [Overload](mechanics/Overload.md) | `CastRails`, `GameEventCollector` | `partial` |
-| [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController` | `partial` |
+| [Paradigm](mechanics/Paradigm.md) | `SpellAbilityShapes`, `StateZoneProjection.paradigmSourceStackIid`, `PlayerController`, `MatchCutCoordinator.publishCardCopyCreated` | `partial` |
 | PlayerControl | `PriorityLoopCoordinator`, `ActionMapper`, `SnapshotCapture`, `ZoneMapper` | `partial` |
 | [PowerUp](mechanics/PowerUp.md) | `AbilityExhaustionFactsCapture` | `implemented` |
 | Proliferate | `ChooseEntitiesPlanner` | `implemented` |
