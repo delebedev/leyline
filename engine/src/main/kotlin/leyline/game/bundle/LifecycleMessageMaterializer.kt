@@ -274,7 +274,7 @@ object LifecycleMessageMaterializer {
     ): ViewerLifecycleMessages {
         require(viewers.isNotEmpty()) { "Initial lifecycle requires a viewer roster" }
         val connectMsgId = planner.nextMsgId()
-        val dieRollMsgId = planner.nextMsgId()
+        val dieRollMsgId = if (bridge.seatIds.size > 2) null else planner.nextMsgId()
         val gameStateMsgId = planner.nextMsgId()
         val hasStartingPlayerDecision =
             includeStartingPlayerPrompt && !bridge.humanVsHuman && viewers.any { it.role == ProjectionViewerRole.Player }
@@ -316,7 +316,7 @@ object LifecycleMessageMaterializer {
                             ) {
                                 add(buildConnectResp(connectMsgId, seatId, deck, bridge.priorityPolicy(seatId).currentSettings()))
                             }
-                            add(buildDieRollResults(dieRollMsgId, dieRollWinner, bridge.dieRoll))
+                            dieRollMsgId?.let { add(buildDieRollResults(it, dieRollWinner, bridge.dieRoll)) }
                             add(
                                 GREToClientMessage
                                     .newBuilder()

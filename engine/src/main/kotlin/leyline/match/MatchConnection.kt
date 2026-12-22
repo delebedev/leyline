@@ -177,8 +177,10 @@ class MatchConnection(
 
     private fun isSpectatorMode(): Boolean = isSpectatorMode(matchId)
 
-    private fun isSpectatorMode(matchId: String): Boolean =
-        boundSeat == null && (runtimeMatchConfigs?.get(matchId)?.spectatorMode ?: engineSettings.spectatorMode)
+    private fun isSpectatorMode(matchId: String): Boolean {
+        val config = runtimeMatchConfigs?.get(matchId)
+        return boundSeat == null && config?.additionalAiDecks.isNullOrEmpty() && (config?.spectatorMode ?: engineSettings.spectatorMode)
+    }
 
     fun opened() {
         log.info("Match connection opened")

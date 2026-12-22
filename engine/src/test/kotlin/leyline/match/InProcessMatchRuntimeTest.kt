@@ -56,6 +56,7 @@ class InProcessMatchRuntimeTest :
                 handle.receive(auth("pod-player"))
                 handle.receive(connect("pod"))
                 val messages = frames.toList().greMessages()
+                messages.any { it.hasDieRollResultsResp() } shouldBe false
                 messages.filter { it.hasMulliganReq() }.single().systemSeatIdsList shouldBe listOf(1)
                 val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
                 players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
