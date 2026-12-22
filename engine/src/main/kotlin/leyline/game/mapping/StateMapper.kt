@@ -324,7 +324,7 @@ object StateMapper {
 
         // ═══ GATHER: snapshot mutable state (events arrive from caller) ═══
         // applyRevealProxies may append RevealProxiesDeleted on reveal end; keep local mutable copy.
-        val eventsMutable = events.events.toMutableList()
+        val eventsMutable = recipientScopedReveals(events.events, snap).toMutableList()
         val redrawnArrivals = linkedMapOf<ForgeCardId, RedrawnArrival>()
         val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, events.zoneMoves, snap, prev, editor, redrawnArrivals)
         val initEffectDiff = effectPlanner.effects.emitInitEffectsOnce()
@@ -381,7 +381,14 @@ object StateMapper {
 
         // Classify a stale reveal from materialized prompt facts. Its compare-and-clear
         // intent returns with this draft and runs only after an accepted commit.
-        val (activeReveal, staleReveals) = detectActiveReveal(promptFacts, editor.revealProxies.isEmpty())
+        val (pendingReveal, staleReveals) = detectActiveReveal(promptFacts, editor.revealProxies.isEmpty())
+        val activeReveal = pendingReveal?.let { reveal ->
+            if (snap.seats.size <= 2 || reveal.lookOnly) return@let reveal
+            val publicCards = eventsMutable.filterIsInstance<GameEvent.CardsRevealed>()
+                .filter { !it.lookOnly && it.ownerSeatId == reveal.ownerSeatId && it.sourceZone == RevealZone.HAND }
+                .flatMapTo(mutableSetOf()) { it.cardIds }
+            if (publicCards.containsAll(reveal.allHandCardIds)) reveal else reveal.copy(lookOnly = true)
+        }
         // Only a reveal of the whole hand makes the hand zone public; a subset travels as reveal proxies,
         // so the unrevealed cards keep their identity.
         val revealChooser = promptFacts.activeReveal?.key?.seatId?.value
@@ -1956,6 +1963,33 @@ object StateMapper {
         }
     }
 
+    /**
+     * Forge calls one controller to show a private look, and calls the individual controllers
+     * when broadcasting a reveal. A callback on its own establishes only that seat's knowledge.
+     * Preserve the subset when an effect privately inspects cards and then reveals some of them.
+     */
+    private fun recipientScopedReveals(events: List<GameEvent>, snap: GsmSnapshot): List<GameEvent> {
+        if (snap.seats.size <= 2 || events.none { it is GameEvent.CardsRevealed }) return events
+        val participants = snap.seats.map { it.seatId }.toSet()
+        val callbacks = events.filterIsInstance<GameEvent.CardsRevealed>()
+        return events.flatMap { event ->
+            if (event !is GameEvent.CardsRevealed || event.lookOnly) return@flatMap listOf(event)
+            val (broadcast, privateCards) = event.cardIds.partition { card ->
+                val recipients = callbacks.filter { other ->
+                    !other.lookOnly && other.ownerSeatId == event.ownerSeatId && other.sourceZone == event.sourceZone &&
+                        other.sourceCardId == event.sourceCardId && card in other.cardIds
+                }.mapTo(mutableSetOf()) { it.viewerSeatId }
+                // Forge can omit the owner from a hand reveal because they can already see it.
+                if (event.sourceZone == RevealZone.HAND) recipients.add(event.ownerSeatId)
+                recipients.containsAll(participants)
+            }
+            buildList {
+                if (broadcast.isNotEmpty()) add(event.copy(cardIds = broadcast))
+                if (privateCards.isNotEmpty()) add(event.copy(cardIds = privateCards, lookOnly = true))
+            }
+        }
+    }
+
     /** Keep known companion hand views and prompt-bound reveal views visible to the opponent. */
     // Nullable `activeReveal` is intentional: the function has two branches —
     // synthesize proxies when non-null, cleanup-and-clear when null.
@@ -1982,8 +2016,10 @@ object StateMapper {
     ) {
         val eventReveals =
             events.filterIsInstance<GameEvent.CardsRevealed>().filter { it.viewerSeatId != it.ownerSeatId }
-        val privateLookCards =
-            privateLookCards(activeReveal, eventReveals) - snap.seats.mapNotNull { it.companion?.card?.forgeCardId }.toSet()
+        val visibleCompanions = snap.seats.mapNotNull { seat ->
+            seat.companion?.card?.forgeCardId?.takeIf { it in snap.zones[ZoneIds.handOf(seat.seatId)]?.contents.orEmpty() }
+        }.toSet()
+        val privateLookCards = privateLookCards(activeReveal, eventReveals) - visibleCompanions
         val revealFacts =
             buildList {
                 snap.seats.forEach { seat ->

@@ -24,6 +24,7 @@ import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.ProjectionState
 import leyline.game.state.PromptProjectionFacts
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import wotc.mtgo.gre.external.messaging.Messages.GameType
 import wotc.mtgo.gre.external.messaging.Messages.GameVariant
@@ -79,6 +80,42 @@ class StateMapperValueBoundaryTest :
             ).gsm.gameObjectsList.any { it.grpId == seenCard.grpId }
             visibleTo(1) shouldBe false
             visibleTo(2) shouldBe true
+        }
+
+        test("an AI peeking at another library discloses only to the controller that received the callback") {
+            val repo = InMemoryCardRepository()
+            val environment = StateProjectionEnvironment(CardProtoBuilder(repo), MatchProjectionConfig(true, 1), ProjectionCardReferences(repo))
+            val seats = (1..4).map { SeatSnapshot(SeatId(it), 40, 40, 7) }
+            val owner = SeatId(4)
+            val card = CardSnapshot(ForgeCardId(404), "Library top", 9404, owner, owner)
+            val library = ZoneIds.libraryOf(owner)
+            val snap = GsmSnapshot.forTest(
+                gameStateId = 1, seats = seats, objects = mapOf(card.forgeCardId to card),
+                zones = mapOf(library to ZoneSnapshot(library, ZoneType.Library, owner, Visibility.Hidden, listOf(card.forgeCardId))),
+            )
+
+            // Forge calls one controller for an Orcish Spy peek and loops over controllers for a broadcast.
+            // The callback itself has no public/private flag for library looks.
+            fun render(recipients: List<Int>, viewer: Int) = StateProjectionCompiler.compileOneViewer(
+                environment,
+                valueFrame(snap, null, AbilityExhaustionFacts()).copy(
+                    viewingSeatId = viewer,
+                    events = FrameEventLog(recipients.map {
+                        GameEvent.CardsRevealed(listOf(card.forgeCardId), owner, SeatId(it), RevealZone.LIBRARY)
+                    }),
+                ),
+                ProjectionState.initial(),
+            ).gsm
+
+            val hidden = render(listOf(3), 1)
+            hidden.gameObjectsList.none { it.grpId == card.grpId || it.type == GameObjectType.RevealedCard } shouldBe true
+            hidden.zonesList.single { it.zoneId == ZoneIds.revealedOf(owner) }.objectInstanceIdsCount shouldBe 0
+            val revealTypes = setOf(AnnotationType.RevealedCardCreated, AnnotationType.CardRevealed, AnnotationType.InstanceRevealedToOpponent)
+            (hidden.annotationsList + hidden.persistentAnnotationsList).none { row -> row.typeList.any { it in revealTypes } } shouldBe true
+            render(listOf(3), 3).gameObjectsList.any { it.grpId == card.grpId } shouldBe true
+            val broadcast = render(listOf(1, 2, 3, 4), 1)
+            broadcast.gameObjectsList.any { it.grpId == card.grpId } shouldBe true
+            broadcast.annotationsList.any { AnnotationType.RevealedCardCreated in it.typeList } shouldBe true
         }
 
         test("explicit values replay two frames without mutating discarded prior state") {
