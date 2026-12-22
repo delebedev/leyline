@@ -28,4 +28,37 @@ class CommanderPodSessionTest :
             fourth.hasLost() shouldBe true
             bridge.getPlayer(SeatId(2))?.life shouldBe 4
         }
+        session(
+            "eliminating the human ends the solo session with no invented table winner",
+            puzzle = """
+                [metadata]
+                Name:Human elimination
+                Players:4
+                Goal:Win
+                Turns:3
+                HideGoal:true
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=2
+                AILife=40
+                p2life=40
+                p3life=40
+                humanhand=Shock
+                humanbattlefield=Mountain
+                humanlibrary=Mountain
+                ailibrary=Island
+                p2library=Forest
+                p3library=Plains
+            """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Shock") shouldBe true
+            selectTargets(listOf(1))
+            passUntilResolved()
+            val result = allMessages.last { it.hasIntermissionReq() }.intermissionReq.result
+            result.result shouldBe wotc.mtgo.gre.external.messaging.Messages.ResultType.WinLoss
+            result.winningTeamId shouldBe 0
+        }
     })

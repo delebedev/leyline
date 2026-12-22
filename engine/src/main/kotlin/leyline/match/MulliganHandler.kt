@@ -60,7 +60,7 @@ class MulliganHandler(
         val playerConnection = registry.getConnection(matchId, bridge.seating.humanSeat) ?: return
         val familiarConnection = registry.getConnection(matchId, bridge.seating.familiarSeat) ?: return
         if (playerConnection.session !is MatchSession || familiarConnection.session !is FamiliarSession) return
-        if (!bridge.cutCoordinator.lifecycle.claimFamiliarStartup()) return
+        if (!bridge.cutCoordinator.lifecycle.claimSoloStartup()) return
 
         familiarConnection.mulliganHandler.publishFamiliarStartup(playerConnection, bridge)
     }

@@ -1164,7 +1164,7 @@ class GameBridge(
         decks: List<DeckSource>,
         variant: String?,
     ) {
-        require(decks.size >= 2 && (decks.size == 2 || variant.equals("commander", ignoreCase = true)))
+        require(decks.size in 2..4 && (decks.size == 2 || variant.equals("commander", ignoreCase = true)))
         ForgeCatalog.awaitLoaded()
         seedRandom(seed)
         val realized = decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }
@@ -1805,6 +1805,7 @@ class GameBridge(
         if (aiControllerFactory == null) {
             registerHumanController(g)
         } else {
+            priorityPolicy.installPhaseStops(human.id, g.players.filter { it != human }.map { it.id }.toSet())
             human.dangerouslySetController(aiControllerFactory(g, human))
         }
 

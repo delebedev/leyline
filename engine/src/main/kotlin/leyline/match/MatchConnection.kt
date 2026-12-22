@@ -567,8 +567,10 @@ class MatchConnection(
             armRuntimeDeliveryObserver()
             mulliganHandler.startPlayersIfReady()
         } else if (bridge.seatIds.size > 2) {
-            mulliganHandler.sendDealHandPublic()
-            if (engineSettings.skipMulligan) s.onMulliganKeep() else mulliganHandler.sendMulliganReq()
+            if (bridge.cutCoordinator.lifecycle.claimSoloStartup()) {
+                mulliganHandler.sendDealHandPublic()
+                if (engineSettings.skipMulligan) s.onMulliganKeep() else mulliganHandler.sendMulliganReq()
+            }
             armRuntimeDeliveryObserver()
         } else if (!isSpectatorMode()) {
             mulliganHandler.startFamiliarIfReady()

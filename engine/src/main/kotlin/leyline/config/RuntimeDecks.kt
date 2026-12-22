@@ -30,6 +30,7 @@ data class RuntimeMatchConfig(
         require(!humanVsHuman || (seat1 != null && seat2 != null && spectatorMode != true && puzzle == null && puzzleDefinition == null)) {
             "Two-human matches require both decks and cannot be puzzles or spectator games"
         }
+        require(additionalAiDecks.size <= 2) { "A match supports at most four seats" }
         if (additionalAiDecks.isNotEmpty()) {
             require(seat1 != null && seat2 != null && gameVariant?.trim()?.equals("commander", ignoreCase = true) == true &&
                 !humanVsHuman && spectatorMode != true && puzzle == null && puzzleDefinition == null
