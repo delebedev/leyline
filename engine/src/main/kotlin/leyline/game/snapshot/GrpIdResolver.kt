@@ -116,7 +116,7 @@ object GrpIdResolver {
         instanceId: Int,
         tokenRegistry: TokenIdentityRegistry,
     ): Int =
-        instanceId.takeIf { card.isToken && it != 0 }?.let(tokenRegistry::resolve)
+        instanceId.takeIf { card.isToken && !card.isCloned && it != 0 }?.let(tokenRegistry::resolve)
             ?: resolveChain(card, cards, instanceId = 0, tokenRegistry = tokenRegistry, quiet = true)
 
     @Suppress(

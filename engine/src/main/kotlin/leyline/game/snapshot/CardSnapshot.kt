@@ -120,7 +120,11 @@ data class CardSnapshot(
      * Stored as proto [CardType] ordinal integers for easy comparison.
      */
     val liveCardTypeNumbers: List<Int> = emptyList(),
-    /** Public live subtypes for the concealed-object projection, not the printed face. */
+    /**
+     * Live subtypes, read for face-down cards and clones (whose copy effect can add subtypes
+     * the copied card's catalog row lacks); empty otherwise. Overlaid on the object when they
+     * differ from the catalog row.
+     */
     val liveSubtypeNumbers: List<Int> = emptyList(),
     /** True when the card is double-faced (has an Backside/Original alternate state). */
     val isDoubleFaced: Boolean = false,

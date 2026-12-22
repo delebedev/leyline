@@ -149,6 +149,30 @@ class GrpIdResolverTest :
             GrpIdResolver.peek(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 99999
         }
 
+        test("a registered token shows what it copies while cloned, and its registered identity after") {
+            val repo = InMemoryCardRepository()
+            repo.register(200032166, "Vizier of Many Faces")
+            repo.register(200012613, "Grizzly Bears")
+            val registry = TokenIdentityRegistry()
+            val vizier = Card(1, null, null)
+            vizier.name = "Vizier of Many Faces"
+            val token = Card(2, null, null)
+            token.name = "Vizier of Many Faces"
+            token.setGamePieceType(GamePieceType.TOKEN)
+            token.setCopiedPermanent(vizier)
+            GrpIdResolver.resolve(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 200032166
+
+            token.name = "Grizzly Bears"
+            token.cloneStates[1L] = CardCloneStates(token, null)
+            GrpIdResolver.resolve(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 200012613
+            GrpIdResolver.peek(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 200012613
+
+            token.cloneStates.clear()
+            token.name = "Vizier of Many Faces"
+            GrpIdResolver.resolve(token, repo, instanceId = 7, tokenRegistry = registry) shouldBe 200032166
+            registry.resolve(7) shouldBe 200032166
+        }
+
         test("peek returns the fallback for an unresolvable card even under strict checks") {
             val repo = InMemoryCardRepository()
             val token = Card(1, null, null)

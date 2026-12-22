@@ -621,7 +621,7 @@ object ObjectMapper {
 
     private fun GameObjectInfo.Builder.applyFaceDownCharacteristics(cardSnap: CardSnapshot) {
         overlayCardTypesFromSnapshot(cardSnap)
-        cardSnap.liveSubtypeNumbers.forEach { number -> CardProtoBuilder.subtypesByNumber[number]?.let { addSubtypes(it) } }
+        overlaySubtypesFromSnapshot(cardSnap)
         clearPower()
         clearToughness()
         cardSnap.netPower?.let { setPower(Int32Value.newBuilder().setValue(it)) }
