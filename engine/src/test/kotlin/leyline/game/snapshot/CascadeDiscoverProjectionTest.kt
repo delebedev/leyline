@@ -5,7 +5,6 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import leyline.BoardTag
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -108,8 +107,6 @@ private val ETALI_PUZZLE =
 @FixturePinned
 class CascadeDiscoverProjectionTest :
     SessionTest({
-
-        tags(BoardTag)
 
         session(
             "Etali free cast after a cascade spell casts the picked spell",

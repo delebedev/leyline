@@ -18,7 +18,8 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  * Leyline relies on `UnitTag`, `BoardTag`, `IntegrationTag`, and `SimClientTag`
  * to route tests into the correct CI bucket. Semantic tags may be added
  * alongside the lane tag, but a Spec/file with zero or multiple lane tags makes
- * gate membership ambiguous.
+ * gate membership ambiguous. `SessionTest` sets `IntegrationTag` itself, so
+ * its subclasses declare no lane tag.
  */
 class FunSpecMissingTags(config: Config) : Rule(
     config,
@@ -49,6 +50,7 @@ class FunSpecMissingTags(config: Config) : Rule(
 
     override fun visitClassOrObject(classOrObject: KtClassOrObject) {
         super.visitClassOrObject(classOrObject)
+        reportSessionTestLaneTags(classOrObject)
         val superCall = directKotestSuperCall(classOrObject) ?: return
         val laneTags = laneTagsIn(classOrObject)
         if (laneTags.size == 1) return
@@ -66,6 +68,20 @@ class FunSpecMissingTags(config: Config) : Rule(
             Finding(
                 Entity.from(classOrObject),
                 message,
+            ),
+        )
+    }
+
+    private fun reportSessionTestLaneTags(classOrObject: KtClassOrObject) {
+        if (classOrObject.superTypeListEntries.filterIsInstance<KtSuperTypeCallEntry>().none { superTypeName(it) == "SessionTest" }) return
+        val laneTags = laneTagsIn(classOrObject)
+        if (laneTags.isEmpty()) return
+
+        report(
+            Finding(
+                Entity.from(classOrObject),
+                "SessionTest '${classOrObject.name ?: "<anon>"}' declares lane tag ${laneTags.sorted()}. " +
+                    "SessionTest already sets IntegrationTag; remove the tag.",
             ),
         )
     }
