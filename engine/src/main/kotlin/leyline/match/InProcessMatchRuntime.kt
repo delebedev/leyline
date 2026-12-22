@@ -89,11 +89,15 @@ class InProcessMatchRuntime(
 
     override fun launch(launch: MatchRuntimeLaunch): MatchRuntimeHandle {
         require(launch.config.humanVsHuman == (launch.onSeat2Frame != null)) { "Two human seats require two frame sinks" }
+        val tableSize = with(launch.config) {
+            val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
+            definition?.let(PuzzleSource::playerCount) ?: (2 + additionalAiDecks.size)
+        }
         val response = runtimeMatchConfigs.configure(launch.config)
         val owner = Any()
         launchOwners[response.matchId] = owner
         val result = CompletableFuture<MatchResultObservation>()
-        return Handle(response, result, launch, owner)
+        return Handle(response, result, launch, owner, tableSize)
     }
 
     private inner class Handle(
@@ -101,16 +105,13 @@ class InProcessMatchRuntime(
         override val result: CompletableFuture<MatchResultObservation>,
         private val launch: MatchRuntimeLaunch,
         private val owner: Any,
+        private val tableSize: Int,
     ) : MatchRuntimeHandle {
         private val lock = Any()
         private val receiveProbe = MatchReceiveProbe()
         override val receiveDiagnostic get() = receiveProbe.snapshot()
         private val registry = MatchRegistry()
         private var closed = false
-        private val tableSize = with(launch.config) {
-            val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
-            definition?.let(PuzzleSource::playerCount) ?: (2 + additionalAiDecks.size)
-        }
 
         private fun openConnection(
             output: MatchOutput,
