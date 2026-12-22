@@ -72,6 +72,12 @@ value on timeout. Singleton domains resolve directly.
 
 Local Commander games configure one free first mulligan in `ForgeGames`; generic two-player Commander rules do not imply one. Forge's `GameRules` supplies the effective policy to both mulligan execution and the advertised `freeMulliganCount`. `MulliganReq.mulliganCount` reports all redraws taken, while the Forge prompt count determines how many cards to bottom. Each London redraw deals seven cards, and keeping requires one bottom choice per paid mulligan.
 
+Declare an override's parameter nullable when Forge passes `null` for it. Forge's
+Java signatures carry no nullability, so the compiler accepts a non-null
+parameter, and Kotlin then throws before the body runs and ends the game.
+`ForgeNullArgumentTest` compares every override with the literal `null`s in
+Forge's calls. It does not see a `null` that arrives through a variable.
+
 The engine thread blocks in these calls. Never block on session-owned state from an override; post a pending request and let the session complete the future.
 
 One-shot ability payments resolve their catalog identity while the live callback
