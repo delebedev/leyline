@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeStrictlyIncreasing
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelOutboundHandlerAdapter
@@ -171,7 +172,7 @@ private class PlaybackMatch(
 
     fun shouldHaveWrittenInOrder() {
         val gre = written.flatMap { it.gre() }
-        written.contains(heldFrame.get()).shouldBeTrue()
+        written shouldContain heldFrame.get()
         gre.map { it.msgId }.shouldBeStrictlyIncreasing()
         gre.filter { it.hasGameStateMessage() }.map { it.gameStateMessage.gameStateId }.shouldBeStrictlyIncreasing()
     }
