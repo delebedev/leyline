@@ -1,7 +1,6 @@
 package leyline.bridge.coord
 
 import forge.ai.ComputerUtilMana
-import forge.ai.PlayerControllerAi
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.ability.AbilityUtils
@@ -18,8 +17,7 @@ import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityManaConvert
-import leyline.bridge.ActionManaCosts
-import leyline.bridge.NonInteractiveScope
+import leyline.bridge.AutomaticPayer
 import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
@@ -223,7 +221,7 @@ class CostPaymentCoordinator(
     ): Boolean {
         if (cancelledManaPayment) return false
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
-        val lifePayment = applyHybridManaChoices(toPay) + payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, effect)
+        val lifePayment = applyHybridManaChoices(toPay)
         if (lifePayment.amount > 0 && !player.canPayLife(lifePayment.amount, false, ability)) return false
         // The player chose mana for every symbol not paid with life above.
         if (lifePayment.explicit) toPay.isPayWithManaOnly = true
@@ -250,56 +248,15 @@ class CostPaymentCoordinator(
         ability: SpellAbility,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean {
-        fun pay(): Boolean {
+    ): Boolean =
+        AutomaticPayer.pay(player, matrix) {
             // A failed combat payment may already have activated a mana ability.
             // Probe the exact adjusted cost with the same conversion matrix first.
-            if (ability === combatManaPayment) {
-                val payable =
-                    ActionManaCosts.preservingPaymentProbeState(ability, player) {
-                        NonInteractiveScope.bestEffort {
-                            ComputerUtilMana.canPayManaCost(toPay, ability, player, effect)
-                        }
-                    }
-                if (!payable) return false
-            }
-            return ComputerUtilMana.payManaCost(toPay, ability, player, effect)
+            val payable =
+                ability !== combatManaPayment ||
+                    AutomaticPayer.ask(ability, player) { ComputerUtilMana.canPayManaCost(toPay, ability, player, effect) }
+            payable && ComputerUtilMana.payManaCost(toPay, ability, player, effect)
         }
-        if (player.controller is PlayerControllerAi) return pay()
-        // Under a controlling layer ComputerUtilMana skips the mana conversions Forge already
-        // gathered into [matrix] (statics, play options); apply them as the desktop input does.
-        val pool = player.manaPool
-        val conversion = ManaConversionMatrix().apply { restoreColorReplacements() }
-        conversion.applyCardMatrix(pool)
-        matrix?.let(pool::applyCardMatrix)
-        // ComputerUtilMana requires an AI controller while paying non-mana
-        // costs of selected sources. The temporary layer outranks active
-        // player-control effects and leaves their controller layers intact.
-        player.addController(
-            Long.MAX_VALUE,
-            player,
-            PlayerControllerAi(player.game, player, player.originalLobbyPlayer),
-            false,
-        )
-        return try {
-            pay()
-        } finally {
-            player.removeController(Long.MAX_VALUE, false)
-            pool.restoreColorReplacements()
-            pool.applyCardMatrix(conversion)
-        }
-    }
-
-    /** See [ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded]; the offered solution plans the same way. */
-    private fun payHybridPhyrexianWithLifeWhereNeeded(
-        toPay: ManaCostBeingPaid,
-        ability: SpellAbility,
-        effect: Boolean,
-    ): LifePayment {
-        val paidWithLife =
-            ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, player, effect) ?: return LifePayment()
-        return LifePayment(paidWithLife * 2, paidWithLife, explicit = true)
-    }
 
     private fun applyHybridManaChoices(toPay: ManaCostBeingPaid): LifePayment {
         val choices = bridge.journal.consumeHybridManaStash() ?: return LifePayment()
@@ -321,11 +278,9 @@ class CostPaymentCoordinator(
             accumulated.add(repeatedCost)
             val candidate = sa.copyWithDefinedCost(accumulated.copy())
             val payable =
-                ActionManaCosts.preservingPaymentProbeState(candidate, player) {
-                    NonInteractiveScope.bestEffort {
-                        ComputerUtilMana.canPayManaCost(candidate, player, 0, candidate.isTrigger) &&
-                            CostPayment.canPayAdditionalCosts(candidate.payCosts, candidate, candidate.isTrigger, player)
-                    }
+                AutomaticPayer.ask(candidate, player) {
+                    ComputerUtilMana.canPayManaCost(candidate, player, 0, candidate.isTrigger) &&
+                        CostPayment.canPayAdditionalCosts(candidate.payCosts, candidate, candidate.isTrigger, player)
                 }
             if (!payable) {
                 return count - 1

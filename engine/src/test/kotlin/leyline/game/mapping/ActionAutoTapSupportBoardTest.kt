@@ -145,6 +145,27 @@ class ActionAutoTapSupportBoardTest :
                 .toSet() shouldBe lands.keys
         }
 
+        test("two Springleaf Drums that share one creature are planned as one source") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Mind Stone", human, ZoneType.Hand)
+                    repeat(2) { addCard("Springleaf Drum", human) }
+                    addCard("Memnite", human)
+                    addCard("Lotus Petal", human)
+                }
+            val names =
+                game.humanPlayer
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .associate { b.instanceId(it) to it.name }
+            castOffers(b, game, "Mind Stone")
+                .first
+                .single()
+                .autoTapSolution.autoTapActionsList
+                .map { names[it.instanceId] }
+                .sortedBy { it } shouldBe listOf("Lotus Petal", "Springleaf Drum")
+        }
+
         test("a land pays before a mana creature, as Forge's payment does") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->

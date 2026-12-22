@@ -976,7 +976,8 @@ non-mana actions.
     it when it is not a creature (Signets, filter lands, Astrolabe, Chromatic
     Star). Forge's payment does not weigh what other costs are worth (storage
     land counters, life, a discard, a sacrificed creature), does not choose
-    X for a source, and does not spend more mana than a source returns
+    X for a source or count mana added for mana in the pool (Doubling Cube),
+    and does not spend more mana than a source returns
     (Celestial Prism, Koskun Keep's `{2}, {T}`), so a cast only such a source
     pays for is inactive. The player activates the source first, and the
     cast is offered with the floating mana.
