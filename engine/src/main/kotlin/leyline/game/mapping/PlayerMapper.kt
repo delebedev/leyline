@@ -65,8 +65,8 @@ object PlayerMapper {
             .setStatus(if (seat.eliminated) TeamStatus.Removed_a458 else TeamStatus.InGame_a458)
             .build()
 
-    /** Inactivity timers — compatibility flow uses 2 per game state (one per seat). */
-    fun buildTimers(seats: List<Int> = listOf(1, 2)): List<TimerInfo> =
+    /** One inactivity timer per seat. */
+    fun buildTimers(seats: List<Int>): List<TimerInfo> =
         seats.map { seat ->
             TimerInfo
                 .newBuilder()

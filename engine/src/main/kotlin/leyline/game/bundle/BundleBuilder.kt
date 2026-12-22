@@ -673,7 +673,7 @@ class BundleBuilder(
                 .setType(GameStateType.Diff)
                 .setGameStateId(commitLink.gsId)
                 .setPrevGameStateId(echoLink.gsId)
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(bridge.seatIds.map { it.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
         if (state.hasTurnInfo()) commitStateBuilder.setTurnInfo(state.turnInfo)
         return listOf(
@@ -1306,7 +1306,7 @@ class BundleBuilder(
                 .setGameStateId(commitGs)
                 .setPrevGameStateId(echoGs)
                 .setTurnInfo(frame.turnInfo())
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(snap.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
         embedActions(commitBuilder, actions, seatId, pending = includePriorityPrompt)
         val msg3 =
@@ -2583,7 +2583,7 @@ class BundleBuilder(
             gs1.addPlayers(loserInfo)
         }
         // Timers — inactivity timer on gs1
-        gs1.addAllTimers(PlayerMapper.buildTimers())
+        gs1.addAllTimers(PlayerMapper.buildTimers(bridge.seatIds.map { it.value }))
         // LossOfGame annotation
         if (losingPlayerSeatId != 0) {
             if (persistentLoss != null) {

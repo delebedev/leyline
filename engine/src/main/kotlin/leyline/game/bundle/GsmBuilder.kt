@@ -96,7 +96,7 @@ object GsmBuilder {
 
     /**
      * Build a DealHand GSM (Diff) for a seat at mulligan time.
-     * Shows both players' hand/library zones with card objects for the target seat's hand.
+     * Shows every player's hand/library zones with card objects for the target seat's hand.
      */
     fun buildDealHand(
         bridge: GameBridge,
@@ -337,7 +337,7 @@ object GsmBuilder {
         val players = snap.seats.map { withPendingDecision(PlayerMapper.buildFromSnapshot(snap, it.seatId.value)) }
 
         val zones = mutableListOf<ZoneInfo>()
-        // Shared zones (9)
+        // Revealed zones and shared zones
         for (seat in snap.seats) {
             zones.add(ZoneMapper.makeZone(ZoneIds.revealedOf(seat.seatId), ZoneType.Revealed, seat.seatId.value, Visibility.Public))
         }
@@ -348,7 +348,7 @@ object GsmBuilder {
         zones.add(ZoneMapper.makeZone(ZoneIds.BATTLEFIELD, ZoneType.Battlefield, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.EXILE, ZoneType.Exile, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.LIMBO, ZoneType.Limbo, 0, Visibility.Public))
-        // Per-player zones (4 each = 8)
+        // Four personal zones per seat
         addInitialPlayerZones(snap, bridge, zones, viewingSeatId)
 
         // Brawl: populate zone 26 with commander cards as full game objects.

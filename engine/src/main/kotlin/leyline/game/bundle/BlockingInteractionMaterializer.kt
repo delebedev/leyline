@@ -350,7 +350,7 @@ internal class BlockingInteractionMaterializer(
                 .setPrevGameStateId(link.prevGsId)
                 .setPendingMessageCount(1)
                 .setTurnInfo(GsmFrame.from(snapshot).turnInfo())
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.Send)
         val cardId = interaction.sourceId ?: error("Commander optional interaction requires a source")
         // A commander that died or was sacrificed is already published in the graveyard by the state before the
