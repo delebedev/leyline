@@ -73,6 +73,7 @@ Current contracts cover:
 | `selection-cardinality/discard-unless-type-refused` | One hand selection with `minSel` 1 and `maxSel` 2 for a discard-unless-type effect, the same selection asked again after a refused answer, and one discard. |
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
 | `storied/no-story-control` | Balin, Loremaster's discard then draw: every `Discard` transfer precedes the first `Draw` transfer in the same message. |
+| `mechanics-warmup/shuffle-self-and-redraw` | Gandalf, Wandering Wizard's shuffle then draw: the `Put` into the library, the `Shuffle` that retires its ID, and the draws, in that order inside one resolution. |
 
 Scenario YAML owns gameplay intent. Contract YAML owns protocol expectations;
 Kotlin interprets the contracts. Changing an emitted field requires checking its protocol meaning

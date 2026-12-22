@@ -107,7 +107,7 @@ object StateMapper {
      * A card drawn after the shuffle takes part in it too: its library ID is renamed first, so the draw
      * starts from the shuffle's new ID. A card that also entered the library in this frame is added to
      * [redrawnArrivals] under the ID its arrival used.
-     * protocol: Shuffle.rename, Shuffle.redraw
+     * protocol: Shuffle.library-lists-remaining, Shuffle.redraw
      */
     private fun planShuffleIdentities(
         events: List<GameEvent>,
@@ -148,7 +148,7 @@ object StateMapper {
 
     /**
      * The cards a shuffle covers that leave the library later in the frame, in the order they leave, each
-     * with its arrival in this frame, if any.
+     * with its arrival in this frame, if any. A reorder inside the library is neither.
      */
     private fun cardsLeavingAfterShuffle(
         shuffle: GameEvent.LibraryShuffled,
@@ -158,11 +158,15 @@ object StateMapper {
     ): Map<ForgeCardId, ZoneMove?> {
         val shuffleOrder = shuffle.zoneMovesBefore ?: return emptyMap()
         val result = linkedMapOf<ForgeCardId, ZoneMove?>()
-        val (movesBefore, movesAfter) = moves.sortedBy { it.order }.partition { it.order < shuffleOrder }
+        val (movesBefore, movesAfter) =
+            moves
+                .filterNot { it.from == Zone.Library && it.to == Zone.Library }
+                .sortedBy { it.order }
+                .partition { it.order < shuffleOrder }
         for (departure in movesAfter.distinctBy { it.cardId }) {
             val cardId = departure.cardId
             val before = movesBefore.filter { it.cardId == cardId }
-            if (departure.from != Zone.Library || departure.to == Zone.Library || departure.fromSeat != shuffle.seatId) continue
+            if (departure.from != Zone.Library || departure.fromSeat != shuffle.seatId) continue
             val arrival = before.singleOrNull()
             if (arrival == null) {
                 if (before.isEmpty() && cardId in priorCardIds) result[cardId] = null
@@ -181,7 +185,7 @@ object StateMapper {
      * frame too: the library lists a fresh id that carries no identity, and the arrival id, the only one
      * the transfer showed, leaves with the next diff like any transient transfer object. The old ids are
      * sorted, so their positions do not tell which card got which new id.
-     * protocol: Shuffle.rename, Shuffle.arrival-retired, Shuffle.unpaired
+     * protocol: Shuffle.library-lists-remaining, Shuffle.arrival-retired, Shuffle.unpaired
      */
     private fun applyShuffleIdentityPlans(
         events: MutableList<GameEvent>,

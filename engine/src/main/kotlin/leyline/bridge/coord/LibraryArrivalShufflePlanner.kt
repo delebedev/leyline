@@ -8,6 +8,7 @@ import leyline.game.bundle.BundleBuilder
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.event.abilityShuffling
 import leyline.game.mapping.ZoneIds
 
 /**
@@ -43,10 +44,7 @@ internal object LibraryArrivalShufflePlanner {
                 event as GameEvent.LibraryShuffled
                 val ability =
                     events
-                        .drop(index)
-                        .filterIsInstance<GameEvent.SpellResolved>()
-                        .firstOrNull { it.isAbility || it.isTrigger }
-                        ?.takeIf { it.cardId == event.affectorCardId }
+                        .abilityShuffling(index)
                         ?.let { StackAbilityKey.of(it.abilityForgeId, it.cardId) }
                 val shuffle =
                     event.copy(affectorInstanceId = ability?.let(instanceIdBefore) ?: event.affectorCardId?.let(instanceIdBefore))

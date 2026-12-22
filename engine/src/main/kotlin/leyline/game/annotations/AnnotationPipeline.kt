@@ -9,6 +9,8 @@ import leyline.game.codes.CounterTypes
 import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
+import leyline.game.event.abilityShuffling
+import leyline.game.event.nextResolvedAbility
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PersistentFeedSet
 import leyline.game.mapping.StateZoneProjection
@@ -555,16 +557,6 @@ object AnnotationPipeline {
         return row to transfer
     }
 
-    private fun nextResolvedAbility(
-        events: List<GameEvent>,
-        afterIndex: Int,
-    ): GameEvent.SpellResolved? =
-        events
-            .asSequence()
-            .drop(afterIndex + 1)
-            .filterIsInstance<GameEvent.SpellResolved>()
-            .firstOrNull { it.isTrigger || it.isAbility }
-
     /** Life paid as a cost is cued like any other loss. protocol: SyntheticEvent.precedes-life-loss */
     private fun lifeCostCue(
         event: GameEvent.LifeChanged,
@@ -583,7 +575,7 @@ object AnnotationPipeline {
     ): Int {
         val payer = event.paidFor
         return payer?.let { costPaidAffector(ctx, events, index, it) }
-            ?: nextResolvedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
+            ?: events.nextResolvedAbility(index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
             ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             ?: 0
@@ -599,7 +591,7 @@ object AnnotationPipeline {
     ): InstanceId? =
         ev.affectorInstanceId
             ?: ev.affectorCardId?.let { cardId ->
-                val ability = nextResolvedAbility(events, index)?.takeIf { it.cardId == cardId }
+                val ability = events.abilityShuffling(index)
                 resolvingStackIidsByCard[cardId]
                     ?: ability?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, cardId)) }
                     ?: ctx.frameIds.cardIid(cardId)

@@ -160,3 +160,15 @@ scenarios:
             - our_life: 18
             - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
             - zone_contains: { side: ours, zone: hand, card: Rumbling Baloth }
+  - id: shuffle-self-and-redraw
+    puzzle: shuffle-self-and-redraw
+    run: activate Gandalf, Wandering Wizard with two cards in the library
+    expect: Gandalf is shuffled into the library and drawn back with both other cards
+    steps:
+      - activate: Gandalf, Wandering Wizard
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: hand, card: "Gandalf, Wandering Wizard" }
+            - zone_count_at_least: { side: ours, zone: hand, count: 3 }
+            - stack_empty: true

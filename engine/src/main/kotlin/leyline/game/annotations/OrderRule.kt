@@ -152,7 +152,7 @@ data object DamageLifetimeRule : OrderRule {
 /**
  * A card that entered a library in this frame arrives before the shuffle that retires its arrival id,
  * and a shuffle plays before the next shuffle or draw that renames its new ids.
- * protocol: Shuffle.rename, Shuffle.arrival-retired, Shuffle.redraw
+ * protocol: Shuffle.library-lists-remaining, Shuffle.arrival-retired, Shuffle.redraw
  */
 data object ShuffleFollowsArrivalRule : OrderRule {
     override val name: String = "shuffle_follows_arrival"
