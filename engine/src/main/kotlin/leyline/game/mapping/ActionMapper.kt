@@ -306,7 +306,7 @@ object ActionMapper {
         // Cards in another player's hand join when the priority candidates hold them:
         // Forge grants this player a play permission on them (Sen Triplets).
         val playableOtherHands =
-            listOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
+            ZoneIds.hands
                 .filter { it != handZoneId }
                 .flatMap { snap.zones[it]?.contents.orEmpty() }
                 .filter { fid -> bridge.findCard(fid)?.let { candidates?.contains(it) } == true }
@@ -1229,14 +1229,7 @@ object ActionMapper {
      * this list.
      */
     private val nonHandSourceZones: List<Int> =
-        listOf(
-            ZoneIds.EXILE,
-            ZoneIds.P1_GRAVEYARD,
-            ZoneIds.P2_GRAVEYARD,
-            ZoneIds.COMMAND,
-            ZoneIds.P1_LIBRARY,
-            ZoneIds.P2_LIBRARY,
-        )
+        listOf(ZoneIds.EXILE) + ZoneIds.graveyards + ZoneIds.COMMAND + ZoneIds.libraries
 
     /** Cast rail buckets for [addZoneCastActionsFromSnap], one per [nonHandSourceZones] entry.
      *  Zones without rails (command, library) still iterate, so their cards hit the
@@ -1246,7 +1239,7 @@ object ActionMapper {
             zoneId to
                 when (zoneId) {
                     ZoneIds.EXILE -> CastRails.fromExile
-                    ZoneIds.P1_GRAVEYARD, ZoneIds.P2_GRAVEYARD -> CastRails.fromGraveyard
+                    in ZoneIds.graveyards -> CastRails.fromGraveyard
                     else -> emptyList()
                 }
         }

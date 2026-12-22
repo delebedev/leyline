@@ -94,7 +94,10 @@ sealed interface BlockingInteraction {
         val defenderCardId: ForgeCardId?,
         val dividesAsChosen: Boolean,
         val defenderIsAsker: Boolean,
+        val defenderSeatId: Int? = null,
     ) : BlockingInteraction {
+        fun withDefenderSeat(seat: Int?) = copy(defenderSeatId = seat)
+
         companion object {
             fun of(
                 attackerId: ForgeCardId,

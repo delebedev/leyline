@@ -1,6 +1,7 @@
 package leyline.game.mapping
 
 import forge.game.phase.PhaseType
+import leyline.game.snapshot.SeatSnapshot
 import leyline.game.snapshot.GsmSnapshot
 import wotc.mtgo.gre.external.messaging.Messages.*
 
@@ -34,6 +35,7 @@ object PlayerMapper {
         val seat = snap.seats.firstOrNull { it.seatId.value == seatId }
         if (seat != null) {
             builder
+                .setStatus(if (seat.eliminated) PlayerStatus.Removed_a1c6 else PlayerStatus.InGame_a1c6)
                 .setLifeTotal(seat.life)
                 .setStartingLifeTotal(seat.startingLife)
                 .setMaxHandSize(seat.maxHandSize)
@@ -55,27 +57,26 @@ object PlayerMapper {
         return builder.build()
     }
 
+    fun buildTeam(seat: SeatSnapshot): TeamInfo =
+        TeamInfo.newBuilder()
+            .setId(seat.seatId.value)
+            .addPlayerIds(seat.seatId.value)
+            .setStatus(if (seat.eliminated) TeamStatus.Removed_a458 else TeamStatus.InGame_a458)
+            .build()
+
     /** Inactivity timers — compatibility flow uses 2 per game state (one per seat). */
-    fun buildTimers(): List<TimerInfo> =
-        listOf(
+    fun buildTimers(seats: List<Int> = listOf(1, 2)): List<TimerInfo> =
+        seats.map { seat ->
             TimerInfo
                 .newBuilder()
-                .setTimerId(1)
+                .setTimerId(seat)
                 .setType(TimerType.Inactivity_a5e2)
                 .setDurationSec(1020)
+                .setRunning(seat == 2)
                 .setBehavior(TimerBehavior.Timeout_a3cd)
                 .setWarningThresholdSec(990)
-                .build(),
-            TimerInfo
-                .newBuilder()
-                .setTimerId(2)
-                .setType(TimerType.Inactivity_a5e2)
-                .setDurationSec(1020)
-                .setRunning(true)
-                .setBehavior(TimerBehavior.Timeout_a3cd)
-                .setWarningThresholdSec(990)
-                .build(),
-        )
+                .build()
+        }
 
     fun mapPhase(phase: PhaseType?): Phase =
         when (phase) {

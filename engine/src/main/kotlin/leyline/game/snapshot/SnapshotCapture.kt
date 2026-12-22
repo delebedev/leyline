@@ -56,11 +56,12 @@ object SnapshotCapture {
         gameStateId: Int,
     ): GsmSnapshot {
         val seats =
-            listOf(1, 2).mapNotNull { seatNum ->
+            bridge.seatIds.map { it.value }.mapNotNull { seatNum ->
                 val player = bridge.getPlayer(SeatId(seatNum)) ?: return@mapNotNull null
                 SeatSnapshot(
                     seatId = SeatId(seatNum),
                     life = player.life,
+                    eliminated = player.hasLost(),
                     startingLife = player.startingLife,
                     maxHandSize = player.maxHandSize,
                     speed = player.speed,
@@ -370,7 +371,7 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): Map<Int, ZoneSnapshot> {
         val result = linkedMapOf<Int, ZoneSnapshot>()
-        for (seatNum in listOf(1, 2)) {
+        for (seatNum in bridge.seatIds.map { it.value }) {
             val player = bridge.getPlayer(SeatId(seatNum)) ?: continue
             capturePlayerZone(player, seatNum, ForgeZoneType.Hand, result)
             capturePlayerZone(player, seatNum, ForgeZoneType.Library, result)
@@ -518,7 +519,7 @@ object SnapshotCapture {
         bridge: GameBridge,
     ): Map<Pair<Int, ForgeCardId>, Card> {
         val cards = linkedMapOf<Pair<Int, ForgeCardId>, Card>()
-        for (seatNum in listOf(1, 2)) {
+        for (seatNum in bridge.seatIds.map { it.value }) {
             val player = bridge.getPlayer(SeatId(seatNum)) ?: continue
             for (zoneType in listOf(ForgeZoneType.Hand, ForgeZoneType.Library, ForgeZoneType.Graveyard, ForgeZoneType.Sideboard)) {
                 val zoneId = playerZoneId(seatNum, zoneType) ?: continue
@@ -683,7 +684,7 @@ object SnapshotCapture {
         val ownerSeat = bridge.seatOf(card.owner) ?: SeatId(1)
         val controllerSeat = bridge.seatOf(card.controller) ?: ownerSeat
         val mayLookSeatIds =
-            listOf(SeatId(1), SeatId(2)).filterTo(linkedSetOf()) { seatId ->
+            bridge.seatIds.filterTo(linkedSetOf()) { seatId ->
                 bridge.getPlayer(seatId)?.let { card.mayPlayerLook(it) || seesThroughControlledPlayer(card, it) } == true
             }
 

@@ -164,7 +164,6 @@ internal object CombatPlaybackFramePlanner {
             }?.let { defenderSeat ->
                 val otherSeats = matchSeats - defenderSeat
                 if (otherSeats.size == 1) return otherSeats.single()
-                return if (defenderSeat == 1) 2 else 1
             }
         val sourceId =
             events.firstNotNullOfOrNull { event ->

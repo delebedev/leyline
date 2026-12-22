@@ -238,13 +238,13 @@ internal class RuntimeCombatWindow(
                             ?: error("Combat window references unknown instanceId=$instanceId")
                     }
             val players =
-                listOf(owner.bridge.seating.humanSeat, owner.bridge.seating.familiarSeat)
+                owner.bridge.seatIds
                     .mapNotNull { seat -> owner.bridge.getPlayer(seat)?.let { seat.value to ForgePlayerId(it.id) } }
                     .toMap()
             val active = game.phaseHandler.playerTurn
             val defaultDefender =
                 active?.let { activePlayer ->
-                    players.values.firstOrNull { it.value != activePlayer.id }
+                    activePlayer.opponents.firstOrNull()?.let { ForgePlayerId(it.id) }
                 }
             return RuntimeCombatWindow(
                 attackerByInstanceId = attackerIds.associateWith(cardByInstanceId::getValue),

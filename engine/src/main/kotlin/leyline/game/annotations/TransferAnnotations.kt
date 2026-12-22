@@ -131,7 +131,7 @@ object TransferAnnotations {
                     }
                     if (category == TransferCategory.Return &&
                         srcZone == ZoneIds.BATTLEFIELD &&
-                        destZone in setOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
+                        destZone in ZoneIds.hands
                     ) {
                         returnRevealInstanceId?.let { revealId ->
                             annotations.add(returnedCardReveal(revealId))

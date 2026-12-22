@@ -427,8 +427,8 @@ object StateProjectionCompiler {
     ): GameStateMessage {
         if (gsm.type != GameStateType.Diff || priorFullState == null) return gsm
         val currentIds = fullState.gameObjectsList.mapTo(mutableSetOf()) { it.instanceId }
-        val handZones = setOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND)
-        val libraryZones = setOf(ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY)
+        val handZones = ZoneIds.hands
+        val libraryZones = ZoneIds.libraries
         val currentHandIds =
             neutralState.zonesList
                 .filter { it.zoneId in handZones }
@@ -479,7 +479,7 @@ object StateProjectionCompiler {
                             (
                                 it.visibility == Visibility.Private &&
                                     it.parentId != 0 &&
-                                    it.zoneId in setOf(ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY)
+                                    it.zoneId in ZoneIds.libraries
                             ) ||
                             (
                                 it.zoneId == ZoneIds.EXILE &&
@@ -504,7 +504,7 @@ object StateProjectionCompiler {
         snapshot: GsmSnapshot,
         editor: ProjectionState.Editor,
     ): Set<Int> =
-        listOf(ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY)
+        ZoneIds.libraries
             .mapNotNull { snapshot.zones[it]?.contents?.firstOrNull() }
             .filter {
                 snapshot.objects[it]

@@ -395,7 +395,7 @@ object LifecycleMessageMaterializer {
             bridge.editProjection(prior) { editor ->
                 val dealSnapshot = GsmSnapshot.capture(checkNotNull(bridge.getGame()), bridge, "", 0)
                 val redrawCardIds =
-                    listOf(ZoneIds.P1_HAND, ZoneIds.P1_LIBRARY, ZoneIds.P2_HAND, ZoneIds.P2_LIBRARY)
+                    dealSnapshot.seats.flatMap { listOf(ZoneIds.handOf(it.seatId), ZoneIds.libraryOf(it.seatId)) }
                         .flatMap { dealSnapshot.zones[it]?.contents.orEmpty() }
                         .toSet()
                 val deletedIds =
@@ -739,7 +739,7 @@ object LifecycleMessageMaterializer {
         bridge: GameBridge,
     ) {
         seedProtoZones(editor, gsm)
-        listOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND).forEach { handZoneId ->
+        ZoneIds.hands.forEach { handZoneId ->
             snapshot.zones[handZoneId]?.contents.orEmpty().forEach { forgeCardId ->
                 editor.protoZones[bridge.getOrAllocInstanceId(forgeCardId).value] = handZoneId
             }

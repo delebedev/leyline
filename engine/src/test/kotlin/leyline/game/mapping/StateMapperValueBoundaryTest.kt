@@ -12,6 +12,7 @@ import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardProtoBuilder
 import leyline.game.event.FrameEventLog
 import leyline.game.snapshot.CardSnapshot
+import leyline.game.snapshot.SeatSnapshot
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.ZoneSnapshot
 import leyline.game.state.AbilityExhaustionFacts
@@ -22,12 +23,46 @@ import leyline.game.state.ProjectionState
 import leyline.game.state.PromptProjectionFacts
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
+import wotc.mtgo.gre.external.messaging.Messages.PlayerStatus
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 class StateMapperValueBoundaryTest :
     FunSpec({
         tags(UnitTag)
+
+        test("four seats retain separate private hands and identify an eliminated opponent") {
+            val repo = InMemoryCardRepository()
+            val environment = StateProjectionEnvironment(
+                CardProtoBuilder(repo),
+                MatchProjectionConfig(isBrawlOrCommander = true, freeMulliganCount = 1),
+                ProjectionCardReferences(repo),
+            )
+            val seats = (1..4).map { SeatSnapshot(SeatId(it), 40, 40, 7, eliminated = it == 3) }
+            val cards = seats.map { (seat) ->
+                val id = seat.value
+                CardSnapshot(ForgeCardId(200 + id), name = "Card $id", grpId = 9200 + id, owner = seat, controller = seat)
+            }
+            val zones = cards.associate { card ->
+                val zone = ZoneIds.handOf(card.owner)
+                zone to ZoneSnapshot(zone, ZoneType.Hand, card.owner, Visibility.Private, listOf(card.forgeCardId))
+            }
+            val snap = GsmSnapshot.forTest(
+                gameStateId = 1,
+                seats = seats,
+                objects = cards.associateBy { it.forgeCardId },
+                zones = zones,
+            )
+            val message = StateProjectionCompiler.compileOneViewer(
+                environment, valueFrame(snap, null, AbilityExhaustionFacts()), ProjectionState.initial(),
+            ).gsm
+            message.playersList.map { it.systemSeatNumber } shouldBe listOf(1, 2, 3, 4)
+            message.playersList.single { it.systemSeatNumber == 3 }.status shouldBe PlayerStatus.Removed_a1c6
+            val hands = message.zonesList.filter { it.type == ZoneType.Hand }
+            hands.map { it.zoneId } shouldBe listOf(31, 35, 39, 43)
+            hands.map { it.objectInstanceIdsList.single() }.distinct().size shouldBe 4
+            message.gameObjectsList.filter { it.grpId in 9201..9204 }.map { it.grpId } shouldBe listOf(9201)
+        }
 
         test("explicit values replay two frames without mutating discarded prior state") {
             val cards = InMemoryCardRepository()

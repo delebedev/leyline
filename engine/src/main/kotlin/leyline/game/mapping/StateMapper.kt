@@ -5,7 +5,6 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
-import leyline.bridge.types.opponent
 import leyline.game.annotations.AnnotationContext
 import leyline.game.annotations.AnnotationPipeline
 import leyline.game.annotations.CombatAnnotationResult
@@ -77,13 +76,7 @@ import wotc.mtgo.gre.external.messaging.Messages.*
 @Suppress("LargeClass") // pipeline orchestrator; stages already delegated to mapper/* and helper objects
 object StateMapper {
     private val log = LoggerFactory.getLogger(StateMapper::class.java)
-    private val disturbBackPlayerZoneIds =
-        setOf(
-            ZoneIds.P1_HAND,
-            ZoneIds.P2_HAND,
-            ZoneIds.P1_GRAVEYARD,
-            ZoneIds.P2_GRAVEYARD,
-        )
+    private val disturbBackPlayerZoneIds = ZoneIds.hands + ZoneIds.graveyards
 
     internal data class Draft(
         val gsm: GameStateMessage,
@@ -353,28 +346,16 @@ object StateMapper {
         // ═══ MAP: engine state → proto objects ═══
         val gameInfo = StateZoneProjection.buildGameInfo(matchId, environment.matchConfig)
 
-        val player1 = PlayerMapper.buildFromSnapshot(snap, 1)
-        val player2 = PlayerMapper.buildFromSnapshot(snap, 2)
-
-        val team1 =
-            TeamInfo
-                .newBuilder()
-                .setId(1)
-                .addPlayerIds(1)
-                .setStatus(TeamStatus.InGame_a458)
-        val team2 =
-            TeamInfo
-                .newBuilder()
-                .setId(2)
-                .addPlayerIds(2)
-                .setStatus(TeamStatus.InGame_a458)
+        val players = snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) }
+        val teams = snap.seats.map(PlayerMapper::buildTeam)
 
         val zones = mutableListOf<ZoneInfo>()
         val gameObjects = mutableListOf<GameObjectInfo>()
 
         // Standard zone layout (17 zones, IDs 18-38) — must send all for Full state
-        zones.add(ZoneMapper.makeZone(ZoneIds.REVEALED_P1, ZoneType.Revealed, 1, Visibility.Public))
-        zones.add(ZoneMapper.makeZone(ZoneIds.REVEALED_P2, ZoneType.Revealed, 2, Visibility.Public))
+        for (seat in snap.seats) {
+            zones.add(ZoneMapper.makeZone(ZoneIds.revealedOf(seat.seatId), ZoneType.Revealed, seat.seatId.value, Visibility.Public))
+        }
         zones.add(ZoneMapper.makeZone(ZoneIds.SUPPRESSED, ZoneType.Suppressed, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.PENDING, ZoneType.Pending, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.COMMAND, ZoneType.Command, 0, Visibility.Public))
@@ -403,6 +384,7 @@ object StateMapper {
         val (activeReveal, staleReveals) = detectActiveReveal(promptFacts, editor.revealProxies.isEmpty())
         // Only a reveal of the whole hand makes the hand zone public; a subset travels as reveal proxies,
         // so the unrevealed cards keep their identity.
+        val revealChooser = promptFacts.activeReveal?.key?.seatId?.value
         val revealedHandSeat = activeReveal?.takeIf { it.revealsWholeHand(snap) }?.ownerSeatId?.value
         // Cards a partial reveal offers to the chooser; they keep their real instance ids so the
         // reveal-choice prompt can address them, and no other card of the hand is emitted.
@@ -425,46 +407,23 @@ object StateMapper {
                 .filterNot { it.ownerSeatId in shuffledSeats }
                 .flatMapTo(mutableSetOf()) { it.cardIds }
 
-        // Player 1 zones
-        if (StateZoneProjection.hasSeat(snap, SeatId(1))) {
+        for ((seat) in snap.seats) {
             ZoneMapper.addPlayerZonesFromSnapshot(
-                SeatId(1),
+                seat,
                 snap,
                 environment,
                 editor.identities::getOrAlloc,
                 zones,
                 gameObjects,
-                ZoneIds.P1_HAND,
-                ZoneIds.P1_LIBRARY,
-                ZoneIds.P1_GRAVEYARD,
-                ZoneIds.P1_SIDEBOARD,
+                ZoneIds.handOf(seat),
+                ZoneIds.libraryOf(seat),
+                ZoneIds.graveyardOf(seat),
+                ZoneIds.sideboardOf(seat),
                 viewingSeatId,
                 revealForSeat,
-                revealHand = revealedHandSeat == 1,
+                revealHand = revealedHandSeat == seat.value,
                 lookHand = activeReveal?.lookOnly == true,
-                revealedCardIds = partiallyRevealedCards,
-                previousSnapshot = prev,
-                lookedAtLibraryCards = lookedAtLibraryCards,
-            )
-        }
-
-        // Player 2 zones
-        if (StateZoneProjection.hasSeat(snap, SeatId(2))) {
-            ZoneMapper.addPlayerZonesFromSnapshot(
-                SeatId(2),
-                snap,
-                environment,
-                editor.identities::getOrAlloc,
-                zones,
-                gameObjects,
-                ZoneIds.P2_HAND,
-                ZoneIds.P2_LIBRARY,
-                ZoneIds.P2_GRAVEYARD,
-                ZoneIds.P2_SIDEBOARD,
-                viewingSeatId,
-                revealForSeat,
-                revealHand = revealedHandSeat == 2,
-                lookHand = activeReveal?.lookOnly == true,
+                revealChooser = revealChooser,
                 revealedCardIds = partiallyRevealedCards,
                 previousSnapshot = prev,
                 lookedAtLibraryCards = lookedAtLibraryCards,
@@ -505,7 +464,7 @@ object StateMapper {
         )
 
         // RevealedCard view synthesis / cleanup (may append RevealProxiesDeleted to eventsMutable)
-        applyRevealProxies(activeReveal, snap, editor, environment, zones, gameObjects, eventsMutable, redrawnArrivals.keys)
+        applyRevealProxies(activeReveal, revealChooser, snap, editor, environment, zones, gameObjects, eventsMutable, redrawnArrivals.keys)
         addSpeedTriggerHolders(snap, zones, gameObjects)
 
         log.trace(
@@ -766,7 +725,7 @@ object StateMapper {
                 annotationJournal = annotationJournal,
             )
 
-        transferResult = LinkedFaceCompanionProjector.append(transferResult, snap, editor, environment, frameIds, prev, revealedHandSeat)
+        transferResult = LinkedFaceCompanionProjector.append(transferResult, snap, editor, environment, frameIds, prev, revealedHandSeat, revealChooser.takeIf { activeReveal?.lookOnly == true })
         for (seat in snap.seats) {
             val companion = seat.companion ?: continue
             if (companion.available) continue
@@ -810,10 +769,8 @@ object StateMapper {
                 transferResult,
                 remaining,
                 combatResult,
-                team1.build(),
-                team2.build(),
-                player1,
-                player2,
+                teams,
+                players,
                 updateType,
                 actions,
                 actingSeat,
@@ -908,7 +865,7 @@ object StateMapper {
             if (!StateZoneProjection.isParadigm(snap, forgeCardId)) continue
             val isOriginalCast =
                 transfer.category == TransferCategory.CastSpell &&
-                    (transfer.srcZoneId == ZoneIds.P1_HAND || transfer.srcZoneId == ZoneIds.P2_HAND) &&
+                    transfer.srcZoneId in ZoneIds.hands &&
                     transfer.destZoneId == ZoneIds.STACK
             val isStackSelfExile =
                 transfer.category == TransferCategory.Exile &&
@@ -1316,8 +1273,8 @@ object StateMapper {
                     prev.zones[id] != projectedCur.zones[id] ||
                         projectedCur.zones[id]?.contents?.any { it in reidentifiedFids } == true
                 }.toSet()
-        val opponentHandZoneId = ZoneMapper.opponentHandZone(viewingSeatId)
-        val opponentSideboardZoneId = ZoneMapper.opponentSideboardZone(viewingSeatId)
+        val opponentHandZones = if (viewingSeatId > 0) ZoneIds.hands - ZoneIds.handOf(viewingSeatId) else emptySet()
+        val opponentSideboardZones = if (viewingSeatId > 0) ZoneIds.sideboards - ZoneIds.sideboardOf(viewingSeatId) else emptySet()
         val activeReveal = promptFacts.activeReveal
         val hasActiveReveal = activeReveal != null
         // Protocol-only zones not tracked in GsmSnapshot must always be included when non-empty:
@@ -1349,10 +1306,10 @@ object StateMapper {
                                             .isNotEmpty()
                                 )
                         ) ||
-                        (zone.zoneId == ZoneIds.REVEALED_P1 || zone.zoneId == ZoneIds.REVEALED_P2) ||
+                        zone.zoneId in ZoneIds.revealed ||
                         (opponentRevealedHandZoneId != null && zone.zoneId == opponentRevealedHandZoneId)
                 }.map { zone ->
-                    redactOpponentSideboardZone(zone, opponentSideboardZoneId)
+                    redactOpponentSideboardZone(zone, opponentSideboardZones)
                 }
 
         // Snap-vs-snap object delta: any card whose CardSnapshot field-equality differs.
@@ -1411,19 +1368,18 @@ object StateMapper {
                 // Always include new objects absent from prev (e.g. RevealedCard proxies synthesized mid-diff).
                 if (obj.instanceId !in prevInstanceIds) {
                     // Opponent hand objects require a current viewer permission or active public reveal.
-                    if (opponentHandZoneId != 0 && obj.zoneId == opponentHandZoneId) {
+                    if (obj.zoneId in opponentHandZones) {
                         return@filter obj.type == GameObjectType.RevealedCard ||
                             (hasActiveReveal && obj.visibility == Visibility.Public) ||
                             (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
                     }
-                    if (opponentSideboardZoneId != 0 && obj.zoneId == opponentSideboardZoneId) return@filter false
+                    if (obj.zoneId in opponentSideboardZones) return@filter false
                     return@filter true
                 }
                 if (obj.instanceId !in changedInstanceIds) {
                     // During active reveal, always include opponent hand cards (visibility changed outside CardSnapshot)
                     if (hasActiveReveal &&
-                        opponentHandZoneId != 0 &&
-                        obj.zoneId == opponentHandZoneId &&
+                        obj.zoneId in opponentHandZones &&
                         (
                             obj.type == GameObjectType.RevealedCard ||
                                 obj.visibility == Visibility.Public ||
@@ -1434,7 +1390,7 @@ object StateMapper {
                     }
                     return@filter false
                 }
-                if (opponentHandZoneId != 0 && obj.zoneId == opponentHandZoneId) {
+                if (obj.zoneId in opponentHandZones) {
                     if (obj.type == GameObjectType.RevealedCard ||
                         (hasActiveReveal && obj.visibility == Visibility.Public) ||
                         (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
@@ -1444,7 +1400,7 @@ object StateMapper {
                         return@filter false
                     }
                 }
-                if (opponentSideboardZoneId != 0 && obj.zoneId == opponentSideboardZoneId) return@filter false
+                if (obj.zoneId in opponentSideboardZones) return@filter false
                 true
             }
 
@@ -1471,7 +1427,7 @@ object StateMapper {
                         AnnotationType.ResolutionStart in ann.typeList ||
                         AnnotationType.ResolutionComplete in ann.typeList
                 }
-        val previousPlayers = listOf(PlayerMapper.buildFromSnapshot(prev, 1), PlayerMapper.buildFromSnapshot(prev, 2))
+        val previousPlayers = prev.seats.map { PlayerMapper.buildFromSnapshot(prev, it.seatId.value) }
         val playerPayloadNeeded =
             events.events.any { it is GameEvent.ManaAbilityActivated } ||
                 current.annotationsList.any { ann ->
@@ -1499,12 +1455,15 @@ object StateMapper {
                 // Drain THIS frame's deletions directly from the just-computed batch.
                 // Use this frame's batch so deletion cannot lag the value transition.
                 .addAllDiffDeletedPersistentAnnotationIds(fullResult.output.persistentBatch.deletedIds)
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(current.playersList.map { it.systemSeatNumber }))
                 .setUpdate(updateType)
                 .setPrevGameStateId(prev.gameStateId)
 
         if (includeTurnInfo) builder.setTurnInfo(current.turnInfo)
         if (includePlayers) builder.addAllPlayers(current.playersList)
+        if (projectedCur.seats.any { seat -> prev.seats.find { it.seatId == seat.seatId }?.eliminated != seat.eliminated }) {
+            builder.addAllTeams(current.teamsList)
+        }
 
         // Fold TriggerHolder gameObjects retired this GSM into the delete list.
         // The batch is compute metadata; the transition already contains its next state.
@@ -1565,7 +1524,7 @@ object StateMapper {
             if (viewingSeatId == 0 && includePrivateObjects) {
                 gsm.toBuilder().clearActions()
             } else {
-                val opponentSideboardZoneId = ZoneMapper.opponentSideboardZone(viewingSeatId)
+                val opponentSideboardZones = if (viewingSeatId > 0) ZoneIds.sideboards - ZoneIds.sideboardOf(viewingSeatId) else emptySet()
                 val visibleObjects =
                     gsm.gameObjectsList
                         .map { obj ->
@@ -1616,7 +1575,7 @@ object StateMapper {
                                         .addAllObjectInstanceIds(zone.objectInstanceIdsList.filterNot { it in hiddenIds })
                                         .build()
                                 } else {
-                                    redactOpponentSideboardZone(zone, opponentSideboardZoneId)
+                                    redactOpponentSideboardZone(zone, opponentSideboardZones)
                                 }
                             }
                         },
@@ -1640,9 +1599,9 @@ object StateMapper {
 
     private fun redactOpponentSideboardZone(
         zone: ZoneInfo,
-        opponentSideboardZoneId: Int,
+        opponentSideboardZones: Set<Int>,
     ): ZoneInfo {
-        if (opponentSideboardZoneId == 0 || zone.zoneId != opponentSideboardZoneId) return zone
+        if (zone.zoneId !in opponentSideboardZones) return zone
         return zone.toBuilder().clearObjectInstanceIds().build()
     }
 
@@ -1677,10 +1636,8 @@ object StateMapper {
         transferResult: TransferResult,
         remaining: AnnotationPipeline.RemainingAnnotationsResult,
         combatResult: CombatAnnotationResult,
-        team1: TeamInfo,
-        team2: TeamInfo,
-        player1: PlayerInfo,
-        player2: PlayerInfo,
+        teams: List<TeamInfo>,
+        players: List<PlayerInfo>,
         updateType: GameStateUpdate,
         actions: ActionsAvailableReq?,
         prioritySeat: Int,
@@ -1703,14 +1660,14 @@ object StateMapper {
                 .setType(GameStateType.Full)
                 .setGameStateId(gameStateId)
                 .setGameInfo(gameInfo)
-                .addAllTeams(listOf(team1, team2))
+                .addAllTeams(teams)
                 .setTurnInfo(effectiveTurnInfo)
-                .addAllPlayers(listOf(player1, player2))
+                .addAllPlayers(players)
                 .addAllZones(transferResult.patchedZones.sortedBy { it.zoneId }.map(ZoneMapper::clientOrderedZone))
                 .addAllGameObjects(transferResult.patchedObjects)
                 .addAllAnnotations(remaining.transient)
                 .addAllPersistentAnnotations(remaining.persistent)
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(players.map { it.systemSeatNumber }))
                 .setUpdate(updateType)
         if (prevGsId != null && prevGsId > 0) {
             builder.setPrevGameStateId(prevGsId)
@@ -1854,7 +1811,7 @@ object StateMapper {
         return copy(patchedZones = patchedZones, patchedObjects = patchedObjects)
     }
 
-    private val graveyardZoneIds = setOf(ZoneIds.P1_GRAVEYARD, ZoneIds.P2_GRAVEYARD)
+    private val graveyardZoneIds = ZoneIds.graveyards
 
     private fun updateDecayedCleanupSources(
         events: List<GameEvent>,
@@ -1976,12 +1933,7 @@ object StateMapper {
 
     /** Whether the reveal covers every card currently in the owner's hand. */
     private fun RevealStarted.revealsWholeHand(snap: GsmSnapshot): Boolean {
-        val handZone =
-            when (ownerSeatId.value) {
-                1 -> ZoneIds.P1_HAND
-                2 -> ZoneIds.P2_HAND
-                else -> return false
-            }
+        val handZone = ZoneIds.handOf(ownerSeatId)
         val hand =
             snap.zones[handZone]
                 ?.contents
@@ -2019,6 +1971,7 @@ object StateMapper {
 
     private fun applyRevealProxies(
         activeReveal: RevealStarted?,
+        revealChooser: Int?,
         snap: GsmSnapshot,
         editor: ProjectionState.Editor,
         environment: StateProjectionEnvironment,
@@ -2071,7 +2024,6 @@ object StateMapper {
             val retiredViews = editor.revealProxies.retain(revealFacts.mapTo(mutableSetOf()) { it.first })
             if (retiredViews.isNotEmpty()) events.add(GameEvent.RevealProxiesDeleted(retiredViews))
             for ((ownerSeat, ownerFacts) in revealFacts.groupBy { it.second }) {
-                val viewerSeat = SeatId(ownerSeat).opponent.value
                 val revealedZoneId = ZoneIds.revealedOf(ownerSeat)
                 val revealedZoneIdx = zones.indexOfFirst { it.zoneId == revealedZoneId }
                 val revealedZoneBuilder =
@@ -2100,7 +2052,12 @@ object StateMapper {
                                     ?.id
                                 ?: ZoneIds.handOf(ownerSeat),
                             ownerSeat,
-                            viewerSeat,
+                            if (forgeCardId in privateLookCards) {
+                                eventReveals.filter { it.lookOnly && forgeCardId in it.cardIds }
+                                    .map { it.viewerSeatId.value } + listOfNotNull(revealChooser.takeIf { activeReveal?.allHandCardIds?.contains(forgeCardId) == true })
+                            } else {
+                                snap.seats.map { it.seatId.value }.filter { it != ownerSeat }
+                            },
                             environment.cardProto,
                             parentLinkage = snap.boundCards[forgeCardId]?.parentLinkage,
                             lookOnly = forgeCardId in privateLookCards,

@@ -290,7 +290,7 @@ object ObjectMapper {
         proxyInstanceId: Int,
         sourceZoneId: Int,
         ownerSeatId: Int,
-        viewerSeatId: Int,
+        viewers: List<Int>,
         cardProto: CardProtoBuilder,
         parentLinkage: ParentLinkage? = null,
         lookOnly: Boolean = false,
@@ -303,7 +303,7 @@ object ObjectMapper {
             .setVisibility(if (lookOnly) Visibility.Private else Visibility.Public)
             .setOwnerSeatId(ownerSeatId)
             .setControllerSeatId(ownerSeatId)
-            .addViewers(viewerSeatId)
+            .addAllViewers(viewers.distinct())
             .applyFieldsFromSnapshot(cardSnap, parentLinkage)
             .build()
 

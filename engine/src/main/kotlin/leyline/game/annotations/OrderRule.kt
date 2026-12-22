@@ -84,7 +84,7 @@ data object ObjectIdChangedFirstRule : OrderRule {
             val arrivalIndex = transferById[original] ?: continue
             val departureIndex = transferById[newId] ?: continue
             val middle = annotations[arrivalIndex].detailInt(DetailKeys.ZONE_DEST)
-            val publicMiddle = middle == ZoneIds.BATTLEFIELD || middle == ZoneIds.P1_GRAVEYARD || middle == ZoneIds.P2_GRAVEYARD
+            val publicMiddle = middle == ZoneIds.BATTLEFIELD || middle in ZoneIds.graveyards
             if (publicMiddle && annotations[departureIndex].detailInt(DetailKeys.ZONE_SRC) == middle) {
                 edges.add(arrivalIndex to renameIndex)
             }
