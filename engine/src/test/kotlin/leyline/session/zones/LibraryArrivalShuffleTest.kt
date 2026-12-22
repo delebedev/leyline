@@ -232,10 +232,12 @@ class LibraryArrivalShuffleTest :
                 humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
                 aihand=Ponder
                 aibattlefield=Island
-                ailibrary=Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre
+                ailibrary=Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Ulamog, the Infinite Gyre;Emrakul, the Aeons Torn;Emrakul, the Aeons Torn;Emrakul, the Aeons Torn;Emrakul, the Aeons Torn;Emrakul, the Aeons Torn
                 """.trimIndent(),
         ) {
             passUntil { ai.getZone(ZoneType.Graveyard).cards.any { it.name == "Ponder" } && game().stack.isEmpty }.shouldBeTrue()
+            // Ponder reorders the three Ulamogs on top; the AI needs a larger library to cast it.
+            ai.getZone(ZoneType.Hand).cards.map { it.name } shouldBe listOf("Ulamog, the Infinite Gyre")
 
             val rows =
                 allMessages

@@ -27,6 +27,7 @@ frames:
     type: ObjectIdChanged
     lane: transient
     keys: [orig_id, new_id]
+    equals: {'details.orig_id[0]': 'shuffled.details.NewIds[0]'}
   - id: draw
     type: ZoneTransfer
     lane: transient
@@ -37,6 +38,3 @@ frames:
     type: ResolutionComplete
     lane: transient
     keys: [grpid]
-accepts:
-- mutation: drop draw-id
-  reason: three cards are drawn, so another draw matches when one loses its rename
