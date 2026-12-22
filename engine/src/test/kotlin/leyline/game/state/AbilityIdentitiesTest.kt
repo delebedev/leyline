@@ -17,6 +17,7 @@ import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.game.codes.SlotKind
 import leyline.game.data.AbilityLocalization
+import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
 import leyline.game.data.soleSpellEffectRow
 import leyline.game.snapshot.PendingTriggerCapture
@@ -308,6 +309,16 @@ class AbilityIdentitiesTest :
             assertSoftly {
                 (lookup as AbilityLookup.Resolved).via shouldBe AbilityIdentitySource.EnchantRow
                 lookup.value.abilityGrpId shouldBe aura.abilityIds.first().first
+            }
+
+            // The row check expects Enchant for that source, and still catches another keyword's row.
+            val agreement = RowAgreement(repo)
+            val enchantRow = aura.abilityIds.first().first
+            val disturbRow = repo.findKeywordAbilityGrpId(repo.findGrpIdByName("Twinblade Geist")!!, KeywordAbilityIds.DISTURB)!!
+            assertSoftly {
+                agreement.disagreement(disturb, enchantRow, AbilityIdentitySource.EnchantRow) shouldBe null
+                agreement.disagreement(disturb, disturbRow, AbilityIdentitySource.EnchantRow) shouldNotBe null
+                agreement.disagreement(disturb, enchantRow, AbilityIdentitySource.Registry) shouldNotBe null
             }
         }
 

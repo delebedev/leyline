@@ -1,0 +1,19 @@
+[metadata]
+Name:Disturb Dorothea
+Goal:Win
+Turns:5
+Difficulty:Easy
+Description:Cast Dorothea, Vengeful Victim from your graveyard for its disturb cost {1}{W}{U}. The back face is an Aura: choose Grizzly Bears, and Dorothea's Retribution enters attached to it.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Forest
+humangraveyard=Dorothea, Vengeful Victim
+humanbattlefield=Plains;Island;Plains;Grizzly Bears;Centaur Courser
+humanlibrary=Plains;Plains;Plains;Plains
+aibattlefield=
+ailibrary=Forest;Forest;Forest;Forest

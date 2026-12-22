@@ -267,7 +267,7 @@ Leyline cannot play at all is `absent`.
 | Delve | `CostPaymentCoordinator` | `implemented` |
 | [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `ZoneTransferDetector` | `partial` |
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
-| [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject` | `implemented` |
+| [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject`, `GameEventCollector` | `partial` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
 | [Emerge](mechanics/Emerge.md) | `CastRails`, `TargetingCoordinator.choosePermanentsToSacrifice` | `implemented` |
 | [EmpowerJace](mechanics/EmpowerJace.md) | `GameEventCollector`, `SnapshotCapture`, `StateMapper`, `ObjectMapper.buildFromSnapshot` | `partial` |
@@ -2236,6 +2236,21 @@ Accepted, not decisions Leyline makes for the player:
     all-abilities removal and no row for a keyword removal, as recorded under
     `RemoveAbility`.
   - Owner: `ObjectMapper.buildFaceDownObject`
+
+#### Disturb
+
+- **`diverges`** — [Disturb.accepted](mechanics/Disturb.md#Disturb.accepted)
+  - Contract: `UserActionTaken` names the disturb ability in `abilityGrpId` and
+    `alternativeGrpId`.
+  - Leyline: finds no disturb ability for the cast face, so it sends
+    `abilityGrpId` `0` and no `alternativeGrpId`. With the ability found,
+    `abilityGrpId` would still be `0`, as recorded under `Escape`.
+  - Owner: `GameEventCollector`, `TransferAnnotations.castSpellEventAnnotations`
+- **`absent`** — [Disturb.cast-option](mechanics/Disturb.md#Disturb.cast-option)
+  - Contract: the cast GSM creates a persistent `CastingTimeOption` row with
+    the disturb ability.
+  - Leyline: creates no row for a disturb cast.
+  - Owner: `GameEventCollector`
 
 #### EmpowerJace
 

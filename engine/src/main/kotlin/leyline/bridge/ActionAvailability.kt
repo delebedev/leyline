@@ -102,6 +102,26 @@ internal object ActionAvailability {
     private fun hasLegalTargetsAndModes(
         sa: SpellAbility,
         probe: SpellAbility?,
+    ): Boolean {
+        val aura = onAuraFace(sa) ?: return legalTargetsAndModes(sa, probe)
+        return legalTargetsAndModes(aura, aura)
+    }
+
+    /**
+     * An untracked copy of an Aura spell on its host as the face being cast, or null when [sa] is no Aura
+     * spell or its host already shows that face. What an Aura may target is its host's Enchant ability,
+     * which a disturb card in the graveyard has only on its back face. Every other spell keeps its real
+     * host: Forge compares that card with each candidate and reads its zone, and a copy fails both.
+     */
+    private fun onAuraFace(sa: SpellAbility): SpellAbility? {
+        if (!sa.isSpell || sa.api != ApiType.Attach) return null
+        val host = sa.getAlternateHost(sa.hostCard)?.takeIf { it !== sa.hostCard && it.isAura } ?: return null
+        return sa.copy(host, sa.activatingPlayer, true)
+    }
+
+    private fun legalTargetsAndModes(
+        sa: SpellAbility,
+        probe: SpellAbility?,
     ): Boolean =
         (ComputerUtilAbility.isFullyTargetable(sa) || hasSequentialSingleTargets(sa, probe)) &&
             (sa.api != ApiType.Charm || CharmEffect.makePossibleOptions(sa).isNotEmpty())

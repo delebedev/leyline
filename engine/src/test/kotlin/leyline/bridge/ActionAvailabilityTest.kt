@@ -111,6 +111,39 @@ class ActionAvailabilityTest :
             }
         }
 
+        for (otherCard in listOf(false, true)) {
+            test("a split half cast from the graveyard never counts its own card as its target, another card there: $otherCard") {
+                val board =
+                    startWithBoard { _, player, opponent ->
+                        repeat(4) { addCard("Swamp", player, ZoneType.Battlefield) }
+                        addCard("Never // Return", player, ZoneType.Graveyard)
+                        if (otherCard) addCard("Grizzly Bears", opponent, ZoneType.Graveyard)
+                    }
+                val aftermath = getAllCastableAbilities(board.human.graveyard.card("Never // Return"), board.human).single()
+                ActionAvailability.canExecute(aftermath, board.human) shouldBe otherCard
+            }
+        }
+
+        for (creature in listOf(false, true)) {
+            test("a modal spell exiled face down needs a target for some mode, a creature in play: $creature") {
+                val board =
+                    startWithBoard { _, player, opponent ->
+                        repeat(2) { addCard("Mountain", player, ZoneType.Battlefield) }
+                        addCard("Abrade", player, ZoneType.Exile)
+                        if (creature) addCard("Grizzly Bears", opponent, ZoneType.Battlefield)
+                    }
+                val abrade =
+                    board.human
+                        .getZone(ZoneType.Exile)
+                        .cards
+                        .single()
+                val ability = abrade.firstSpellAbility
+                ability.activatingPlayer = board.human
+                abrade.turnFaceDown(true)
+                ActionAvailability.hasLegalTargetsAndModes(ability) shouldBe creature
+            }
+        }
+
         test("dependent target search can use an opponent pair without choosing targets on the offered ability") {
             val board =
                 startWithBoard { _, player, opponent ->
