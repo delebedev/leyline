@@ -88,6 +88,19 @@ class ReflectedManaTest :
         }
 
         session(
+            "a spell whose only mana source reflects no lands is not offered",
+            fullControl = true,
+            puzzle = "$start\nhumanbattlefield=Exotic Orchard\nhumanhand=Savannah Lions",
+        ) {
+            val offers = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+            assertSoftly {
+                human.hasCard("Savannah Lions", ZoneType.Hand) shouldBe true
+                offers.filter { it.instanceId == human.hand.iid("Savannah Lions") }.shouldBeEmpty()
+                accumulator.objects.getValue(human.battlefield.iid("Exotic Orchard")).isTapped shouldBe false
+            }
+        }
+
+        session(
             "a source with no colors to reflect can tap without making mana",
             fullControl = true,
             offerDiff = true,

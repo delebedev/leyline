@@ -3,7 +3,6 @@ package leyline.copilot
 import forge.StaticData
 import forge.card.CardSplitType
 import forge.game.Game
-import forge.game.combat.Combat
 import forge.game.keyword.Keyword
 import forge.game.phase.PhaseType
 import forge.gamemodes.puzzle.Puzzle
@@ -19,7 +18,6 @@ import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
-import wotc.mtgo.gre.external.messaging.Messages.BlockState
 import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -89,7 +87,6 @@ object SnapshotHydration {
         val library = SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository)
         val lines = projection.lines + puzzleLibraryLines(library)
         log.info("Hydrating snapshot from {} state lines", lines.size)
-        ForgeCatalog.initializeLocalization()
         val bridge =
             GameBridge(
                 engineSettings = engineSettings,
@@ -163,7 +160,7 @@ object SnapshotHydration {
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
             // Statics that read combat roles or tap state must apply before power and toughness are reconciled.
-            restoreCombatState(gsm, puzzle, bridge, consultSeat)
+            SnapshotPhase.restorePhase(gsm, idToCardOf(puzzle), bridge, consultSeat)
             enforceTapState(gsm, puzzle)
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
@@ -338,6 +335,8 @@ object SnapshotHydration {
         consultSeat: Int,
         cardRepository: CardRepository,
     ): SnapshotProjection {
+        // Forge's phase enum reads localized names when it loads.
+        ForgeCatalog.initializeLocalization()
         val zonesById = gsm.zonesList.associateBy { it.zoneId }
         val objects =
             gsm.gameObjectsList.filter {
@@ -480,9 +479,9 @@ object SnapshotHydration {
         val lines = mutableListOf<String>()
 
         lines += "ActivePlayer=P${activeSeat - 1}"
-        val projectedPhase = mainPhaseOf(gsm, activeSeat)
-        // Card placement can invoke mana decisions before Forge initializes combat.
-        lines += "ActivePhase=${if (projectedPhase.startsWith("COMBAT_")) "MAIN1" else projectedPhase}"
+        // Cards are placed in a main phase, because placement can invoke mana decisions before Forge
+        // initializes combat. SnapshotPhase.restorePhase moves the game to any other step once every card exists.
+        lines += "ActivePhase=${(SnapshotPhase.of(gsm, activeSeat)?.takeIf { it.isMain } ?: PhaseType.MAIN1).name}"
         lines += "Turn=${gsm.turnInfo.turnNumber.coerceAtLeast(1)}"
         for (player in gsm.playersList) {
             lines += "${prefix(player.systemSeatNumber).replaceFirstChar { it.uppercase() }}Life=${player.lifeTotal}"
@@ -539,10 +538,6 @@ object SnapshotHydration {
         val combat =
             gsm.turnInfo.phase.name
                 .contains("Combat", ignoreCase = true)
-        val exactPhase =
-            gsm.turnInfo.phase.name
-                .contains("Main", ignoreCase = true) ||
-                projectedPhase.startsWith("COMBAT_")
         return SnapshotProjection(
             lines = lines,
             projectedIds = projectedIds,
@@ -554,7 +549,7 @@ object SnapshotHydration {
             stackCount = stackCount,
             stackAbilityIds = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.instanceId },
             combat = combat,
-            exactPhase = exactPhase,
+            exactPhase = SnapshotPhase.of(gsm, activeSeat) != null,
         )
     }
 
@@ -644,7 +639,7 @@ object SnapshotHydration {
                     "phase",
                     if (projection.exactPhase) "carried" else "approximated",
                     1,
-                    if (projection.exactPhase) null else "source phase collapses to MAIN1",
+                    if (projection.exactPhase) null else "source phase and step asked as MAIN1",
                 ),
                 SnapshotFidelityFeature("library_order", "unknown", 2, "hidden libraries use filler cards"),
             )
@@ -719,55 +714,6 @@ object SnapshotHydration {
         log.debug("Rebound {} instanceIds to source ids", idToCard.size)
     }
 
-    /** Restore combat only after all cards exist, before the imported position settles. */
-    private fun restoreCombatState(
-        gsm: GameStateMessage,
-        puzzle: Puzzle,
-        bridge: GameBridge,
-        consultSeat: Int,
-    ) {
-        val activeSeat = activeSeatOf(gsm, consultSeat)
-        val phase = mainPhaseOf(gsm, activeSeat)
-        if (!phase.startsWith("COMBAT_")) return
-        val seat = SeatId(consultSeat)
-        val game = bridge.getGame() ?: return
-        val player = bridge.getPlayer(seat) ?: return
-        val attackingPlayer = game.phaseHandler.playerTurn
-        val combat = Combat(attackingPlayer)
-        game.phaseHandler.combat = combat
-        game.phaseHandler.devModeSet(PhaseType.smartValueOf(phase), attackingPlayer, false, game.phaseHandler.turn)
-        val cards = idToCardOf(puzzle)
-        val attackers = gsm.gameObjectsList.filter { it.isCombatAttacker(activeSeat) }
-        for (source in attackers) {
-            val attacker = cards[source.instanceId] ?: continue
-            val defender = cards[source.attackInfo.targetId] ?: attackingPlayer.singleOpponent
-            combat.addAttacker(attacker, defender)
-        }
-        for (source in gsm.gameObjectsList.filter { it.controllerSeatId != activeSeat }) {
-            val blocker = cards[source.instanceId] ?: continue
-            for (attackerId in source.blockInfo.attackerIdsList) {
-                val attacker = cards[attackerId]?.takeIf { combat.isAttacking(it) } ?: continue
-                combat.addBlocker(attacker, blocker)
-            }
-        }
-        for (source in attackers) {
-            val attacker = cards[source.instanceId] ?: continue
-            if (phase == "COMBAT_DECLARE_BLOCKERS" ||
-                source.blockState == BlockState.Blocked ||
-                source.blockState == BlockState.Unblocked
-            ) {
-                combat.setBlocked(attacker, source.blockState == BlockState.Blocked || combat.getBlockers(attacker).isNotEmpty())
-            }
-        }
-        if (phase == "COMBAT_DECLARE_BLOCKERS") {
-            combat.orderBlockersForDamageAssignment()
-            combat.orderAttackersForDamageAssignment()
-        }
-        game.phaseHandler.setPriority(player)
-        game.players.forEach { it.setHasPriority(it === player) }
-        game.updateCombatForView()
-    }
-
     private fun idToCardOf(puzzle: Puzzle): Map<Int, forge.game.card.Card> {
         val field = forge.game.GameState::class.java.getDeclaredField("idToCard")
         field.isAccessible = true
@@ -778,32 +724,10 @@ object SnapshotHydration {
 }
 
 /**
- * Project the GSM phase/step onto Forge's puzzle phase vocabulary. The
- * A combat step with committed attackers hydrates in combat so priority
- * decisions see those roles. An empty declare-attackers prompt stays on
- * Main1 because the AI's "would I attack" judgement is main-phase shaped.
- * Anything else not recognisably Main2 hydrates as Main1.
- */
-private fun mainPhaseOf(
-    gsm: GameStateMessage,
-    activeSeat: Int,
-): String =
-    when {
-        gsm.turnInfo.step.name
-            .startsWith("DeclareBlock") -> "COMBAT_DECLARE_BLOCKERS"
-        gsm.turnInfo.step.name
-            .startsWith("DeclareAttack") &&
-            gsm.gameObjectsList.any { it.isCombatAttacker(activeSeat) } -> "COMBAT_DECLARE_ATTACKERS"
-        gsm.turnInfo.phase.name
-            .contains("Main2", ignoreCase = true) -> "MAIN2"
-        else -> "MAIN1"
-    }
-
-/**
  * Only the active player attacks. A non-active player's permanent can still show an attack from
  * an earlier combat, and a blocker can name such a permanent; neither is part of this combat.
  */
-private fun GameObjectInfo.isCombatAttacker(activeSeat: Int): Boolean =
+internal fun GameObjectInfo.isCombatAttacker(activeSeat: Int): Boolean =
     attackState == AttackState.Attacking && controllerSeatId == activeSeat
 
 /**
@@ -813,7 +737,7 @@ private fun GameObjectInfo.isCombatAttacker(activeSeat: Int): Boolean =
  * is the other one; in any other step the deciding seat is taken. Without attackers, the deciding
  * seat, then the consult seat.
  */
-private fun activeSeatOf(
+internal fun activeSeatOf(
     gsm: GameStateMessage,
     consultSeat: Int,
 ): Int {

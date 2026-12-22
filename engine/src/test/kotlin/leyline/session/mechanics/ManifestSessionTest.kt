@@ -15,6 +15,7 @@ import leyline.testkit.performAction
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.CardType
 
 private fun soulSummonsPuzzle(
     library: String,
@@ -115,5 +116,51 @@ class ManifestSessionTest :
         ) {
             val manifested = manifestTopCard()
             turnUpOffers(bridge.instanceId(manifested)).shouldBeEmpty()
+        }
+
+        session(
+            "a manifested Island given to the opponent hides its identity and turns face up as their land",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Soul Summons;Donate;Break Open
+                humanbattlefield=Plains;Plains;Island;Island;Island;Mountain;Mountain
+                humanlibrary=Island;Forest;Forest
+                ailibrary=Swamp;Swamp;Swamp
+                """.trimIndent(),
+            turns = 4,
+        ) {
+            val manifested = manifestTopCard()
+            val iid = bridge.instanceId(manifested)
+
+            castSpellByName("Donate") shouldBe true
+            selectTargets(listOf(OPPONENT_SEAT))
+            selectTargets(listOf(iid))
+            passUntilResolved()
+            val hidden = accumulator.objects.getValue(iid)
+            assertSoftly {
+                hidden.controllerSeatId shouldBe OPPONENT_SEAT
+                hidden.isFacedown shouldBe true
+                hidden.grpId shouldBe 3
+                hidden.name shouldBe 0
+                hidden.cardTypesList shouldBe listOf(CardType.Creature)
+                hidden.power.value shouldBe 2
+                hidden.toughness.value shouldBe 2
+            }
+
+            castSpellByName("Break Open") shouldBe true
+            selectTargets(listOf(iid))
+            passUntilResolved()
+            val shown = accumulator.objects.getValue(iid)
+            assertSoftly {
+                shown.controllerSeatId shouldBe OPPONENT_SEAT
+                shown.isFacedown shouldBe false
+                bridge.cardRepository.findNameByGrpId(shown.grpId) shouldBe "Island"
+                shown.cardTypesList shouldBe listOf(CardType.Land_a80b)
+            }
         }
     })

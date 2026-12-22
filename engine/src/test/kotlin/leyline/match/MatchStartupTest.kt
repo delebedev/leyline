@@ -21,15 +21,24 @@ import leyline.config.EngineSettings
 import leyline.domain.DeckCard
 import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
+import leyline.game.mapping.ZoneIds
 import leyline.game.state.GameBridge
 import leyline.infra.ListMessageSink
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+
+/** Cards the messages tell seat 1 its sideboard holds. */
+private fun List<GREToClientMessage>.sideboardCount(): Int =
+    gameStateMessages()
+        .flatMap { it.zonesList }
+        .last { it.zoneId == ZoneIds.P1_SIDEBOARD }
+        .objectInstanceIdsCount
 
 // Failed construction must stop a launched game-loop thread before registry ownership exists.
 @Suppress("TierPlacementCheck")
@@ -486,6 +495,7 @@ class MatchStartupTest :
                             .shouldNotBeNull()
                             .phase shouldBe MulliganPhase.WaitingKeep
                         (snapshot.seats.single { it.seatId == SeatId(1) }.companion != null) shouldBe withCompanion
+                        initial.sideboardCount() shouldBe if (withCompanion) 1 else 0
                     }
                 } finally {
                     match.close()

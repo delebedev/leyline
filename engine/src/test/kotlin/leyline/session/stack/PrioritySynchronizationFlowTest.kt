@@ -55,6 +55,31 @@ class PrioritySynchronizationFlowTest :
             }
         }
 
+        session(
+            "an instant left in hand is offered in the same main phase after our creature resolves",
+            puzzle =
+                puzzle
+                    .replace("humanbattlefield=Forest;Forest", "humanbattlefield=Forest;Forest;Mountain")
+                    .replace("humanhand=Runeclaw Bear", "humanhand=Runeclaw Bear;Shock"),
+            turns = 3,
+        ) {
+            val castTurn = turn()
+            val before = messageSnapshot()
+            castSpellByName("Runeclaw Bear").shouldBeTrue()
+
+            assertSoftly {
+                game().stack.isEmpty.shouldBeTrue()
+                human.getZone(ZoneType.Battlefield).cards.map { it.name } shouldContain "Runeclaw Bear"
+                turn() shouldBe castTurn
+                game().phaseHandler.phase shouldBe PhaseType.MAIN1
+                messagesSince(before)
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .filter { it.actionType == ActionType.Cast }
+                    .map { it.instanceId } shouldContain human.hand.iid("Shock")
+            }
+        }
+
         session("explicit auto-resolve advances through a second SyncOnly stop without an action request", puzzle = puzzle, turns = 3) {
             assertSoftly {
                 updateSettings(

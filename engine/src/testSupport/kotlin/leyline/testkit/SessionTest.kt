@@ -83,7 +83,7 @@ abstract class SessionTest(
      *   from [name] and [turns]; text that already has a `[metadata]` section
      *   is used verbatim (and then [turns] does not apply).
      * - [puzzleFile] — shared identity path or test-private classpath resource, e.g. `data/puzzles/bolt-face.pzl`.
-     * - neither — a normal game (mulligan + keep) using [deckList].
+     * - neither — a normal game (mulligan + keep) using [deckList], in the format [variant] names.
      *
      * [timeout] bounds a test that can hang the engine loop rather than fail.
      * [fullControl] holds priority for tests that manually inspect stack or phase state.
@@ -108,6 +108,7 @@ abstract class SessionTest(
         puzzleFile: String? = null,
         deckList: String? = null,
         opponentDeckList: String? = null,
+        variant: String? = null,
         turns: Int = 1,
         seed: Long = 42L,
         validating: Boolean = true,
@@ -132,6 +133,9 @@ abstract class SessionTest(
         require(opponentDeckList == null || (puzzle == null && puzzleFile == null)) {
             "session('$name'): opponentDeckList applies to a normal game, not a puzzle"
         }
+        require(variant == null || (puzzle == null && puzzleFile == null)) {
+            "session('$name'): variant applies to a normal game, not a puzzle"
+        }
         val puzzleText = puzzle?.let { puzzleTextFor(it, name, turns) }
         val run: suspend TestScope.() -> Unit = {
             val harness =
@@ -140,6 +144,7 @@ abstract class SessionTest(
                     costChoicePresentation = costChoicePresentation,
                     deckList = deckList,
                     opponentDeckList = opponentDeckList,
+                    variant = variant,
                     validating = validating,
                     validation = validation,
                     fullControl = fullControl,
