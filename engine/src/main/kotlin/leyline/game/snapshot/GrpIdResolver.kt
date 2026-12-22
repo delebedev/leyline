@@ -21,6 +21,8 @@ import org.slf4j.LoggerFactory
  *    no client-DB row. Return 0; the projection layer drops them via
  *    `(gamePieceType==EFFECT && grpId==0)`.
  * 2. Token piece-typed cards (`isToken==true`):
+ *    - A token that has become a copy of another card (`isCloned`) resolves by the
+ *      copied name, unregistered.
  *    - Cached entry in [TokenIdentityRegistry] wins (stable across diff ticks).
  *    - Prepared-spell exile copy ([PreparedSpell.isCopy]) — TOKEN-piece-typed but
  *      represents a normal castable spell; resolve by current-state name.
@@ -137,6 +139,14 @@ object GrpIdResolver {
         if (card.gamePieceType == GamePieceType.EFFECT) return 0
 
         if (card.isToken) {
+            // 0. A token that has become a copy of another card (Vizier of Many Faces' embalm
+            // token copying a creature) shows the card it copies, like a nontoken clone. Its
+            // registered identity is the token it entered as, so this runs first and registers
+            // nothing: when the copy effect ends, the token shows its own identity again.
+            if (card.isCloned) {
+                (resolveByName(card.name, cards) ?: resolveTokenByName(card, cards))?.let { return it }
+            }
+
             // 1. Registry cache — stable across diff ticks
             tokenRegistry.resolve(instanceId)?.let { return it }
 

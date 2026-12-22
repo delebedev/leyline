@@ -23,6 +23,8 @@ import leyline.testkit.TestCardRegistry
 import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CardColor
+import wotc.mtgo.gre.external.messaging.Messages.SubType
 import leyline.testkit.StateMapperShell as StateMapper
 
 /**
@@ -159,6 +161,58 @@ class CopyTokenIntegrationTest :
                 annotations
                     .filter { AnnotationType.ObjectIdChanged in it.typeList }
                     .map { it.detailInt(DetailKeys.ORIG_ID) } shouldNotContain promptObjectIid
+            }
+
+            // The token is the chosen creature plus embalm's changes, not the embalmed card.
+            val bearsGrpId = bridge.cardRepository.findGrpIdByName("Grizzly Bears")!!
+            val shown =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .last { it.instanceId == tokenIid }
+            assertSoftly {
+                shown.grpId shouldBe bearsGrpId
+                shown.overlayGrpId shouldBe bearsGrpId
+                shown.subtypesList shouldContain SubType.Bear
+                shown.subtypesList shouldContain SubType.Zombie
+                shown.subtypesList shouldNotContain SubType.Shapeshifter
+                shown.colorList shouldBe listOf(CardColor.White_a3b0)
+                shown.uniqueAbilitiesList.map { it.grpId } shouldBe emptyList()
+            }
+        }
+
+        session(
+            "a nontoken clone shows the copied card plus its copy exception, through the same path as a cloned token",
+            puzzle =
+                """
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Phantasmal Image
+                humanbattlefield=Island;Island;Grizzly Bears
+                humanlibrary=Island;Island;Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Phantasmal Image").shouldBeTrue()
+            passUntil(maxPasses = 10) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            respondToOptionalAction(accept = true)
+            passUntil(maxPasses = 10) { human.getZone(ZoneType.Battlefield).cards.count { it.name == "Grizzly Bears" } == 2 }.shouldBeTrue()
+            val image = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Grizzly Bears" && it.isCloned }
+            val imageIid = human.battlefield.iid(image)
+            val bearsGrpId = bridge.cardRepository.findGrpIdByName("Grizzly Bears")!!
+            val shown =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .last { it.instanceId == imageIid }
+            assertSoftly {
+                shown.grpId shouldBe bearsGrpId
+                shown.subtypesList shouldContain SubType.Bear
+                shown.subtypesList shouldContain SubType.Illusion
             }
         }
 

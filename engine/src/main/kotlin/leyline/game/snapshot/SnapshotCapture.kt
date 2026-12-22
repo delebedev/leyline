@@ -782,8 +782,10 @@ object SnapshotCapture {
             preparedCopySourceInstanceId = preparedCopySourceInstanceId,
             awaitingCastParentInstanceId = awaitingCastParentInstanceId,
             liveCardTypeNumbers = liveTypeNumbers,
+            // A copy effect's changes (embalm's Zombie, Phantasmal Image's Illusion) are not on the
+            // copied card's catalog row, so a clone carries its live subtypes too.
             liveSubtypeNumbers =
-                if (card.isFaceDown) {
+                if (card.isFaceDown || card.isCloned) {
                     type.subtypes.mapNotNull {
                         subtypeNumbers[it.filter(Char::isLetterOrDigit).lowercase()]
                     }
