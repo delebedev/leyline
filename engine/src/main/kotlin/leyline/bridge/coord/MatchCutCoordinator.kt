@@ -411,20 +411,7 @@ internal class MatchCutCoordinator(
         }
     }
 
-    override fun publishCardCopyCreated(copy: forge.game.card.Card) {
-        bridge.copyAwaitingCast = copy
-        try {
-            registeredViewers().forEach { viewer ->
-                requestPlaybackCut(
-                    viewer.seatId,
-                    PlaybackCutRequest(PlaybackCutReason.CardCopyCreated, 0, turnStarted = false, PlaybackCutBoundary.CardCopyCreated),
-                )
-                flushPlaybackCut(viewer.seatId, PlaybackCutBoundary.CardCopyCreated)
-            }
-        } finally {
-            bridge.copyAwaitingCast = null
-        }
-    }
+    override fun publishCardCopyCreated(copy: forge.game.card.Card) = bridge.publishCardCopyCreated(copy)
 
     fun requestPlaybackCut(
         seatId: SeatId,

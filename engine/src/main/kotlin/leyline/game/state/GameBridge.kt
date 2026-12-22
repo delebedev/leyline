@@ -568,6 +568,9 @@ class GameBridge(
 
     override fun playbackFor(seatId: SeatId): GamePlayback? = playbackRegistry.get(seatId)
 
+    /** Publishes a card copy awaiting its cast through the match's playback. */
+    internal fun publishCardCopyCreated(copy: Card) = playbackRegistry.values().forEach { it.publishCardCopyCreated(copy) }
+
     fun throwIfGameLoopFailed() {
         loopController?.throwIfFailed()
         playbackRegistry.values().firstNotNullOfOrNull(GamePlayback::failure)?.let { throw it }
@@ -1124,7 +1127,7 @@ class GameBridge(
                 promptBridge(seating.humanSeat),
                 seating.familiarSeat,
                 seating,
-                onCardCopyCreated = cutCoordinator::publishCardCopyCreated,
+                onCardCopyCreated = ::publishCardCopyCreated,
             ),
         )
     }
@@ -1371,7 +1374,7 @@ class GameBridge(
                     promptBridge(SeatId(1)),
                     SeatId(index + 1),
                     seating,
-                    onCardCopyCreated = cutCoordinator::publishCardCopyCreated,
+                    onCardCopyCreated = ::publishCardCopyCreated,
                 ),
             )
         }
@@ -1852,7 +1855,7 @@ class GameBridge(
                     promptBridge(controlledSeat),
                     seating.familiarSeat,
                     seating,
-                    onCardCopyCreated = cutCoordinator::publishCardCopyCreated,
+                    onCardCopyCreated = ::publishCardCopyCreated,
                 ),
             )
         } else {
