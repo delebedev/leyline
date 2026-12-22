@@ -2027,14 +2027,6 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: the grant row remains until Forge's permission ends and then
     retires. The row carries no `durationWarning` update.
   - Owner: `ExilePlayPermissionProjection`
-- **`diverges`** — [Qualification.source-left](annotations/Qualification.md#Qualification.source-left) *(provisional statement)*, a sector blocking restriction
-  - Contract: a row whose source leaves is deleted in that GSM and never
-    re-created under the source's new ID.
-  - Leyline: when Space Beleren leaves after its +1, the GSM for that
-    resolution deletes the `CantBeBlocked` row and re-creates it with
-    Beleren's graveyard ID as `affectorId`, because the sectors are cleared
-    by a state-based check after the cut. The next GSM deletes it.
-  - Owner: `PersistentFeedBuilder`
 
 #### ReplacementEffect
 

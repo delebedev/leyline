@@ -4,6 +4,7 @@ import forge.game.staticability.StaticAbilityCantAttackBlock
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -131,6 +132,7 @@ class CombatQualificationSessionTest :
             }
         }
 
+        // protocol: Qualification.source-left
         session(
             "sectors are lost when Space Beleren leaves, and with them the blocking restriction",
             puzzle =
@@ -179,7 +181,18 @@ class CombatQualificationSessionTest :
                     .qualificationsFor(human.battlefield.iid("Memnite"))
                     .filter { it.detailInt(DetailKeys.QUALIFICATION_TYPE) == QualificationType.CantBeBlocked.wireValue }
 
+            val belerenLeftIid = human.graveyard.iid("Space Beleren")
+            val memniteRestrictions =
+                gsms
+                    .flatMap { it.persistentAnnotationsList }
+                    .qualificationsFor(human.battlefield.iid("Memnite"))
+                    .filter { it.detailInt(DetailKeys.QUALIFICATION_TYPE) == QualificationType.CantBeBlocked.wireValue }
+
             assertSoftly {
+                // the resolution's GSM deletes the row and no GSM re-creates it, under Beleren's new ID or any other
+                gsms.filter { restriction.id in it.diffDeletedPersistentAnnotationIdsList } shouldHaveSize 1
+                memniteRestrictions.shouldBeEmpty()
+                gsms.flatMap { it.persistentAnnotationsList }.filter { it.affectorId == belerenLeftIid }.shouldBeEmpty()
                 human.battlefield.card("Memnite").sector shouldBe null
                 ai.battlefield.card("Runeclaw Bear").sector shouldBe null
                 StaticAbilityCantAttackBlock.cantBlockBy(human.battlefield.card("Memnite"), ai.battlefield.card("Runeclaw Bear")) shouldBe
