@@ -56,6 +56,21 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Luminous Phantom }
             - stack_empty: true
+  - id: disturb-aura
+    puzzle: disturb-aura
+    run: cast Dorothea from the graveyard as its Aura back face, enchanting Grizzly Bears
+    expect: the cast asks for a creature and Dorothea's Retribution enters the battlefield
+    steps:
+      - wait:
+          action: { type: cast, card: "Dorothea's Retribution", zone: graveyard }
+      - cast: { card: "Dorothea's Retribution", zone: graveyard }
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: "Dorothea's Retribution" }
+            - zone_not_contains: { side: ours, zone: graveyard, card: "Dorothea, Vengeful Victim" }
+            - stack_empty: true
   - id: emry-graveyard-artifact-cast
     puzzle: emry-graveyard-artifact-cast
     run: activate Emry, target an artifact card in graveyard, then cast it from graveyard

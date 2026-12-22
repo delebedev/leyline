@@ -102,6 +102,25 @@ internal object ActionAvailability {
     private fun hasLegalTargetsAndModes(
         sa: SpellAbility,
         probe: SpellAbility?,
+    ): Boolean {
+        val castFace = onCastFace(sa) ?: return legalTargetsAndModes(sa, probe)
+        return legalTargetsAndModes(castFace, castFace)
+    }
+
+    /**
+     * An untracked copy of [sa] on its host as the face being cast, or null when the host already shows
+     * it. Forge's own cast check does the same: legal targets can depend on the host, as an Aura's do on
+     * its Enchant ability, which a disturb card in the graveyard has only on its back face.
+     */
+    private fun onCastFace(sa: SpellAbility): SpellAbility? {
+        if (!sa.isSpell || (sa.api != ApiType.Charm && generateSequence(sa) { it.subAbility }.none { it.usesTargeting() })) return null
+        val host = sa.getAlternateHost(sa.hostCard)?.takeIf { it !== sa.hostCard } ?: return null
+        return sa.copy(host, sa.activatingPlayer, true)
+    }
+
+    private fun legalTargetsAndModes(
+        sa: SpellAbility,
+        probe: SpellAbility?,
     ): Boolean =
         (ComputerUtilAbility.isFullyTargetable(sa) || hasSequentialSingleTargets(sa, probe)) &&
             (sa.api != ApiType.Charm || CharmEffect.makePossibleOptions(sa).isNotEmpty())
