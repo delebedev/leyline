@@ -556,11 +556,14 @@ object LifecycleMessageMaterializer {
             .newBuilder()
             .setType(GameStateType.Diff)
             .setGameStateId(gameStateId)
-            .addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
-            .setTurnInfo(TurnInfo.newBuilder().setActivePlayer(2).setDecisionPlayer(1))
+            .apply {
+                if (snapshot.seats.size == 2) addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
+                val openingSeat = if (snapshot.seats.size > 2) snapshot.phase.activePlayer.value else 2
+                turnInfo = TurnInfo.newBuilder().setActivePlayer(openingSeat).setDecisionPlayer(1).build()
+            }
             .setPendingMessageCount(2)
             .setPrevGameStateId(gameStateId - 1)
-            .addAllTimers(PlayerMapper.buildTimers())
+            .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
             .setUpdate(GameStateUpdate.SendAndRecord)
             .build()
 
@@ -584,12 +587,12 @@ object LifecycleMessageMaterializer {
                 .setGameStateMessage(gsm)
                 .build()
 
-        // 2) PromptReq: "who's going first" notification (promptId=37, PlayerId→seat 2)
+        // 2) PromptReq: "who's going first" notification
         val grePrompt =
             GREToClientMessage
                 .newBuilder()
                 .setType(GREMessageType.PromptReq)
-                .addSystemSeatIds(2)
+                .apply { if (bridge.seatIds.size == 2) addSystemSeatIds(2) }
                 .addSystemSeatIds(1)
                 .setMsgId(msgId++)
                 .setGameStateId(gameStateId)
@@ -606,7 +609,7 @@ object LifecycleMessageMaterializer {
                                     Reference
                                         .newBuilder()
                                         .setType(ReferenceType.PlayerSeatId)
-                                        .setId(2),
+                                        .setId(gsm.turnInfo.activePlayer),
                                 ),
                         ),
                 ).build()
