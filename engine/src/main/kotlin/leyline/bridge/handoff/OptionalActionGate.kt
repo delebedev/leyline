@@ -65,7 +65,6 @@ class OptionalActionGate(
         commanderReturn: CommanderReturnPromptContext? = null,
         freeCast: BlockingInteraction.FreeCast? = null,
         etbPayLifeReplacement: Boolean = false,
-        paymentCost: String? = null,
         sourceAbilityForgeId: Int? = null,
     ): Boolean {
         if (hostCard == null) return true
@@ -81,7 +80,6 @@ class OptionalActionGate(
                 commanderReturn = commanderReturn,
                 freeCast = freeCast,
                 etbPayLifeReplacement = etbPayLifeReplacement,
-                paymentCost = paymentCost,
                 sourceAbilityForgeId = sourceAbilityForgeId,
             ),
         )

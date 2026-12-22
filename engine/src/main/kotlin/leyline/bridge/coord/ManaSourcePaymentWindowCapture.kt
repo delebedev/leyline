@@ -51,7 +51,7 @@ internal class ManaSourcePaymentWindowCapture(
         request: PromptRequest,
         candidateHandles: List<Card>,
         payingAbility: SpellAbility?,
-        payer: Player? = payingAbility?.activatingPlayer,
+        payer: Player?,
     ): Initial {
         val route = request.route as? ResolvedPromptRoute.PayCosts ?: error("Mana-source payment requires a PayCosts route")
         val kind = route.descriptor.manaSourcePayment ?: error("PayCosts route is not an iterative mana-source payment")
@@ -102,7 +102,7 @@ internal class ManaSourcePaymentWindowCapture(
         handlesByOption: Map<Int, Card>,
         selectedOptions: List<Int>,
         payingAbility: SpellAbility?,
-        payer: Player? = payingAbility?.activatingPlayer,
+        payer: Player?,
     ): Built {
         val byOption = prior.candidates.associateBy { it.originalOptionIndex }
         val additions =

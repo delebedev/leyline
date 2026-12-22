@@ -2264,7 +2264,8 @@ class MatchFlowHarness(
 
     /**
      * Pre-seed the next auto-accepted optional-action prompt to be declined instead.
-     * One-shot; cleared after the next OptionalActionMessage is auto-responded to.
+     * One-shot; cleared after the next OptionalActionMessage or optional mana payment
+     * (a PayCostsReq with allowCancel=Continue) is auto-responded to.
      * Use when exercising decline branches (e.g. Madness "put in graveyard" path).
      */
     fun declineNextOptionalAction() {
@@ -2349,7 +2350,10 @@ class MatchFlowHarness(
             .setRespId(request.msgId)
             .build()
 
-    /** Leave the next OptionalActionMessage pending so the test can call [respondToOptionalAction]. */
+    /**
+     * Leave the next OptionalActionMessage or optional mana payment pending so the test can call
+     * [respondToOptionalAction] or [respondToOptionalPayment].
+     */
     fun holdNextOptionalAction() {
         holdNextOptionalResponse = true
     }
@@ -2426,7 +2430,8 @@ class MatchFlowHarness(
     }
 
     /**
-     * Respond to an OptionalActionMessage with Accept or Decline.
+     * Respond to an OptionalActionMessage with Accept or Decline, or a pending optional mana payment
+     * with pay or decline (see [respondToOptionalPayment]).
      * For tests that need explicit control over the optional decision.
      */
     fun respondToOptionalAction(accept: Boolean) {

@@ -5,6 +5,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
@@ -34,7 +35,7 @@ class CumulativeUpkeepTest :
             """.trimIndent()
 
         // The upkeep cost is asked as a payment the player may decline, with no yes-or-no question first.
-        fun leyline.tooling.headless.MatchFlowHarness.reachUpkeepPayment() {
+        fun leyline.tooling.headless.MatchFlowHarness.reachUpkeepPayment(cost: String? = null) {
             val priorPrompts = allMessages.count { it.hasPayCostsReq() }
             holdNextOptionalAction()
             passUntil(maxPasses = 40) {
@@ -44,6 +45,12 @@ class CumulativeUpkeepTest :
             assertSoftly {
                 request.prompt.promptId shouldBe PromptIds.PAY_COSTS
                 request.allowCancel shouldBe AllowCancel.Continue
+                request.systemSeatIdsList shouldContainExactly listOf(1)
+                if (cost != null) {
+                    request.prompt.parametersList
+                        .single { it.parameterName == "Cost" }
+                        .stringValue shouldBe cost
+                }
                 allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
             }
         }
@@ -63,7 +70,7 @@ class CumulativeUpkeepTest :
         }
 
         session("accept pays each increasing upkeep cost once", puzzle = puzzle()) {
-            reachUpkeepPayment()
+            reachUpkeepPayment(cost = "o1")
             respondToOptionalPayment(pay = true)
 
             val remora = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Mystic Remora" }
@@ -72,7 +79,7 @@ class CumulativeUpkeepTest :
                 human.getZone(ZoneType.Battlefield).cards.count { it.name == "Island" && it.isTapped } shouldBe 1
             }
 
-            reachUpkeepPayment()
+            reachUpkeepPayment(cost = "o2")
             respondToOptionalPayment(pay = true)
             passUntil(maxPasses = 4) {
                 remora.getCounters(CounterEnumType.AGE) == 2

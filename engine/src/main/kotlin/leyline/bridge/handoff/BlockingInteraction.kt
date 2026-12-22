@@ -25,7 +25,6 @@ sealed interface BlockingInteraction {
         val commanderReturn: CommanderReturnPromptContext?,
         val freeCast: FreeCast? = null,
         val etbPayLifeReplacement: Boolean = false,
-        val paymentCost: String? = null,
         val sourceAbilityForgeId: Int? = null,
         val promptNumber: Int? = null,
         val promptCardId: ForgeCardId? = null,
