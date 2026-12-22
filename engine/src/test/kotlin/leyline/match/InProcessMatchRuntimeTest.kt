@@ -63,7 +63,7 @@ class InProcessMatchRuntimeTest :
                 handle.receive(connect("pod"))
                 val messages = frames.toList().greMessages()
                 messages.any { it.hasDieRollResultsResp() } shouldBe false
-                messages.filter { it.hasMulliganReq() }.single().systemSeatIdsList shouldBe listOf(1)
+                messages.single { it.hasMulliganReq() }.systemSeatIdsList shouldBe listOf(1)
                 val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
                 players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
                 players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
@@ -78,12 +78,14 @@ class InProcessMatchRuntimeTest :
                 handle.result.toCompletableFuture().isDone shouldBe false
                 handle.receive(concede())
                 val result = handle.result.toCompletableFuture().get(5, TimeUnit.SECONDS)
-                result.won shouldBe false
-                result.winningTeam shouldBe 0
-                frames
-                    .greMessages()
-                    .last { it.hasIntermissionReq() }
-                    .intermissionReq.result.winningTeamId shouldBe 0
+                assertSoftly {
+                    result.won shouldBe false
+                    result.winningTeam shouldBe 0
+                    frames
+                        .greMessages()
+                        .last { it.hasIntermissionReq() }
+                        .intermissionReq.result.winningTeamId shouldBe 0
+                }
             } finally {
                 handle.close()
             }

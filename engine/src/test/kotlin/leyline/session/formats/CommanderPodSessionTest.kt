@@ -1,5 +1,6 @@
 package leyline.session.formats
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
@@ -13,14 +14,18 @@ class CommanderPodSessionTest :
         ) {
             val third = checkNotNull(bridge.getPlayer(SeatId(3)))
             val fourth = checkNotNull(bridge.getPlayer(SeatId(4)))
-            third.life shouldBe 2
-            fourth.life shouldBe 3
+            assertSoftly {
+                third.life shouldBe 2
+                fourth.life shouldBe 3
+            }
             castSpellByName("Shock") shouldBe true
             selectTargets(listOf(3))
             passUntilResolved()
-            third.hasLost() shouldBe true
-            game().isGameOver shouldBe false
-            bridge.cutCoordinator.committedGameOverOutcome() shouldBe null
+            assertSoftly {
+                third.hasLost() shouldBe true
+                game().isGameOver shouldBe false
+                bridge.cutCoordinator.committedGameOverOutcome() shouldBe null
+            }
 
             castSpellByName("Lightning Bolt") shouldBe true
             selectTargets(listOf(4))
@@ -65,8 +70,10 @@ class CommanderPodSessionTest :
             result.result shouldBe wotc.mtgo.gre.external.messaging.Messages.ResultType.WinLoss
             result.winningTeamId shouldBe 0
             loop.getEngineThread()?.join(2_000)
-            loop.isRunning shouldBe false
-            game.phaseHandler.turn shouldBe turnAtLoss
-            allMessages.dropWhile { !it.hasIntermissionReq() }.drop(1).any { it.hasGameStateMessage() } shouldBe false
+            assertSoftly {
+                loop.isRunning shouldBe false
+                game.phaseHandler.turn shouldBe turnAtLoss
+                allMessages.dropWhile { !it.hasIntermissionReq() }.drop(1).any { it.hasGameStateMessage() } shouldBe false
+            }
         }
     })

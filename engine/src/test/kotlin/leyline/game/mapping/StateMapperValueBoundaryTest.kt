@@ -69,14 +69,18 @@ class StateMapperValueBoundaryTest :
                         valueFrame(snap, null, AbilityExhaustionFacts()),
                         ProjectionState.initial(),
                     ).gsm
-            message.gameInfo.type shouldBe GameType.MultiPlayer
-            message.gameInfo.variant shouldBe GameVariant.Commander
-            message.playersList.map { it.systemSeatNumber } shouldBe listOf(1, 2, 3, 4)
-            message.playersList.single { it.systemSeatNumber == 3 }.status shouldBe PlayerStatus.Removed_a1c6
+            assertSoftly {
+                message.gameInfo.type shouldBe GameType.MultiPlayer
+                message.gameInfo.variant shouldBe GameVariant.Commander
+                message.playersList.map { it.systemSeatNumber } shouldBe listOf(1, 2, 3, 4)
+                message.playersList.single { it.systemSeatNumber == 3 }.status shouldBe PlayerStatus.Removed_a1c6
+            }
             val hands = message.zonesList.filter { it.type == ZoneType.Hand }
-            hands.map { it.zoneId } shouldBe listOf(31, 35, 39, 43)
-            hands.map { it.objectInstanceIdsList.single() }.distinct().size shouldBe 4
-            message.gameObjectsList.filter { it.grpId in 9201..9204 }.map { it.grpId } shouldBe listOf(9201)
+            assertSoftly {
+                hands.map { it.zoneId } shouldBe listOf(31, 35, 39, 43)
+                hands.map { it.objectInstanceIdsList.single() }.distinct().size shouldBe 4
+                message.gameObjectsList.filter { it.grpId in 9201..9204 }.map { it.grpId } shouldBe listOf(9201)
+            }
 
             val seenCard = cards.single { it.owner == SeatId(4) }
             val privateLook =
@@ -154,9 +158,11 @@ class StateMapperValueBoundaryTest :
             val survivors = listOf(1, 2, 4)
             val survivorBroadcast = render(survivors, 1, eliminated = setOf(3))
             val shown = survivorBroadcast.gameObjectsList.single { it.type == GameObjectType.RevealedCard }
-            shown.visibility shouldBe Visibility.Public
-            shown.viewersList shouldContainExactly listOf(1, 2)
-            survivorBroadcast.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
+            assertSoftly {
+                shown.visibility shouldBe Visibility.Public
+                shown.viewersList shouldContainExactly listOf(1, 2)
+                survivorBroadcast.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
+            }
 
             // A broadcast can omit the library owner. Each notified survivor sees the card.
             // The same callbacks can also arise from a restricted revealTo; retain that audience.

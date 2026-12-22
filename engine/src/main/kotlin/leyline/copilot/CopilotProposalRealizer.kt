@@ -396,13 +396,7 @@ internal object CopilotProposalRealizer {
                     ),
                 )
 
-            is SimDecision.DeclareAttackers -> {
-                val opponent =
-                    DamageRecipient
-                        .newBuilder()
-                        .setType(DamageRecType.Player_a0e5)
-                        .setPlayerSystemSeatId(if (seat == 1) 2 else 1)
-                        .build()
+            is SimDecision.DeclareAttackers ->
                 withResponses(
                     base("attack", promptType, seat).copy(
                         attackRecipients =
@@ -414,22 +408,10 @@ internal object CopilotProposalRealizer {
                     ),
                     listOf(
                         message(ClientMessageType.DeclareAttackersResp_097b, gsId, seat, respId) {
-                            setDeclareAttackersResp(
-                                DeclareAttackersResp.newBuilder().apply {
-                                    decision.attackerInstanceIds.forEach {
-                                        addSelectedAttackers(
-                                            Attacker
-                                                .newBuilder()
-                                                .setAttackerInstanceId(it)
-                                                .setSelectedDamageRecipient(decision.recipients[it] ?: opponent),
-                                        )
-                                    }
-                                },
-                            )
+                            setDeclareAttackersResp(decision.toAttackResponse(seat))
                         },
                     ),
                 )
-            }
 
             SimDecision.DeclareAllAttackers ->
                 unrealizable(promptType, seat, "declare-all-attackers has no autoplay response")
@@ -798,3 +780,24 @@ private fun searchFromGroupsResp(rows: List<SimDecision.GroupedSearch>): SearchF
             )
         }
     }
+
+private fun SimDecision.DeclareAttackers.toAttackResponse(seat: Int): DeclareAttackersResp {
+    val duelOpponent =
+        DamageRecipient
+            .newBuilder()
+            .setType(DamageRecType.Player_a0e5)
+            .setPlayerSystemSeatId(if (seat == 1) 2 else 1)
+            .build()
+    return DeclareAttackersResp
+        .newBuilder()
+        .apply {
+            attackerInstanceIds.forEach { attackerId ->
+                addSelectedAttackers(
+                    Attacker
+                        .newBuilder()
+                        .setAttackerInstanceId(attackerId)
+                        .setSelectedDamageRecipient(recipients[attackerId] ?: duelOpponent),
+                )
+            }
+        }.build()
+}

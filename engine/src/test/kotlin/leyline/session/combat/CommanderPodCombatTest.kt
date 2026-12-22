@@ -1,5 +1,6 @@
 package leyline.session.combat
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
@@ -31,8 +32,10 @@ class CommanderPodCombatTest :
             submitAttackers()
             val third = checkNotNull(bridge.getPlayer(SeatId(3)))
             passUntil(maxPasses = 30) { third.hasLost() } shouldBe true
-            bridge.getPlayer(SeatId(2))?.life shouldBe 2
-            bridge.getPlayer(SeatId(4))?.life shouldBe 3
-            game().isGameOver shouldBe false
+            assertSoftly {
+                bridge.getPlayer(SeatId(2))?.life shouldBe 2
+                bridge.getPlayer(SeatId(4))?.life shouldBe 3
+                game().isGameOver shouldBe false
+            }
         }
     })

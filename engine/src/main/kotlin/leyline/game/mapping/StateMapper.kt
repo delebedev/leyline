@@ -2096,6 +2096,7 @@ object StateMapper {
             }.distinctBy { it.first }
 
         if (revealFacts.isNotEmpty()) {
+            val survivingSeats = snap.seats.filterNot { it.eliminated }.map { it.seatId.value }
             val retiredViews = editor.revealProxies.retain(revealFacts.mapTo(mutableSetOf()) { it.first })
             if (retiredViews.isNotEmpty()) events.add(GameEvent.RevealProxiesDeleted(retiredViews))
             for ((ownerSeat, ownerFacts) in revealFacts.groupBy { it.second }) {
@@ -2133,7 +2134,7 @@ object StateMapper {
                                     .map { it.viewerSeatId.value } +
                                     listOfNotNull(revealChooser.takeIf { activeReveal?.allHandCardIds?.contains(forgeCardId) == true })
                             } else {
-                                snap.seats.filterNot { it.eliminated || it.seatId.value == ownerSeat }.map { it.seatId.value }
+                                survivingSeats - ownerSeat
                             },
                             environment.cardProto,
                             parentLinkage = snap.boundCards[forgeCardId]?.parentLinkage,
