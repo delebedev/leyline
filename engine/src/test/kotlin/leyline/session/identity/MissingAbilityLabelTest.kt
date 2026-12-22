@@ -6,7 +6,6 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.game.data.CardData
@@ -64,6 +63,29 @@ class MissingAbilityLabelTest :
             assertSoftly {
                 courser.isTapped.shouldBeTrue()
                 isGameOver() shouldBe false
+            }
+        }
+
+        session(
+            "crew with its ability row names it and records no gap",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Brute Suit;Centaur Courser
+                humanlibrary=Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val offered = bridge.cardRepository.findByGrpId(checkNotNull(bridge.cardRepository.findGrpIdByName("Brute Suit")))
+            val asked = after { activateAbility("Brute Suit").shouldBeTrue() }
+            asked.expectOnePayCostsReq()
+            assertSoftly {
+                checkNotNull(offered).abilityIds.map { it.first } shouldContain asked.messages.abilityRows().single()
+                recordedGaps().shouldBeEmpty()
             }
         }
 
@@ -208,9 +230,11 @@ class MissingAbilityLabelTest :
                     .castingTimeOptionsReq.castingTimeOptionReqList
                     .single()
                     .modalReq.modalOptionsList
-            modes.size shouldBe 3
-            modes.none { it.grpId == 0 }.shouldBeTrue()
-            recordedGaps() shouldBe listOf("MissingLabel")
+            assertSoftly {
+                modes.size shouldBe 3
+                modes.none { it.grpId == 0 }.shouldBeTrue()
+                recordedGaps() shouldBe listOf("MissingLabel")
+            }
             respondModalChoice(listOf(modes[2].grpId))
             passUntil(maxPasses = 10) { human.getZone(ZoneType.Battlefield).cards.any { it.name == "Food Token" } }.shouldBeTrue()
         }
@@ -263,8 +287,7 @@ private class CatalogWithout(
     private val unnamed: Set<String> = emptySet(),
     private val catalog: CardRepository = ForgeCardRepository.open(),
 ) : CardRepository by catalog {
-    override fun findByGrpId(grpId: Int): CardData? =
-        catalog.findByGrpId(grpId)?.takeUnless { catalog.findNameByGrpId(grpId) in rowless }
+    override fun findByGrpId(grpId: Int): CardData? = catalog.findByGrpId(grpId)?.takeUnless { catalog.findNameByGrpId(grpId) in rowless }
 
     override fun findGrpIdByName(name: String): Int? = if (name in unnamed) null else catalog.findGrpIdByName(name)
 
@@ -293,8 +316,7 @@ private fun MatchFlowHarness.finishRoom() {
     passUntilResolved()
 }
 
-private fun MatchFlowHarness.lastNamedOptions(): List<String> =
-    lastSelectNReq().prompt.parametersList.map { it.stringValue }
+private fun MatchFlowHarness.lastNamedOptions(): List<String> = lastSelectNReq().prompt.parametersList.map { it.stringValue }
 
 private fun List<GREToClientMessage>.abilityRows(): List<Int> =
     allGameObjects().filter { it.type == GameObjectType.Ability }.map { it.grpId }.distinct()

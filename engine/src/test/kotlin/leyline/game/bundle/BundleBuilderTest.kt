@@ -384,7 +384,8 @@ class BundleBuilderTest :
                     sourceCard = commander,
                 )
             val gsms =
-                checkNotNull(prepared).player.bundle.messages
+                checkNotNull(prepared)
+                    .player.bundle.messages
                     .filter { it.hasGameStateMessage() }
                     .map { it.gameStateMessage }
             val actions =

@@ -445,7 +445,6 @@ class InteractivePromptBridge(
             return fallbackOneShot(fallback, candidateHandles)
         }
 
-        if (request.payCostsPromptSource?.lacksLabel == true) recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
         return try {
             val result = runtime.awaitPayment(request, candidateHandles, timeoutMs)
             record(request, PromptCallStatus.RESPONDED, result.optionIndices)
@@ -470,10 +469,6 @@ class InteractivePromptBridge(
         val runtime = runtimeBindings.oneShotPayCosts
         if (runtime == null || !publishesPrompts()) {
             return window.recordedFallback(candidateHandles, unpublishedStatus(timeoutMs, noRuntime = runtime == null), ::record)
-        }
-        if (window.promptSource.lacksLabel) {
-            val source = candidateHandles.firstOrNull()?.game?.findById(window.promptSource.sourceForgeCardId.value)
-            recordMissingSourceLabel("gather_counters", source?.name.orEmpty())
         }
         val result = runtime.awaitGatherCounters(window, candidateHandles, timeoutMs)
         if (result.timedOut) prioritySignal?.signal() else prioritySignal?.markPromptResolved()

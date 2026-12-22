@@ -1,9 +1,13 @@
 package leyline.bridge.handoff
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import org.slf4j.LoggerFactory
 
 class PromptHistoryTest :
     FunSpec({
@@ -40,5 +44,22 @@ class PromptHistoryTest :
             history.droppedDefaults shouldBe 0
             history.record(named, PromptCallStatus.DEFAULTED_POLICY, listOf(0))
             history.droppedDefaults shouldBe 1
+        }
+
+        test("a gap is logged once as a structured event") {
+            val logger = LoggerFactory.getLogger(PromptHistory::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+            try {
+                val history = PromptHistory(capacity = 4)
+                repeat(2) { history.recordGap(request("crew"), PromptOptionGap.MissingLabel, emptyList(), null) }
+                appender.list
+                    .single()
+                    .keyValuePairs
+                    .associate { it.key to it.value } shouldBe
+                    mapOf("event" to "prompt.option_gap", "gap" to "MissingLabel", "prompt_type" to "confirm")
+            } finally {
+                logger.detachAppender(appender)
+            }
         }
     })

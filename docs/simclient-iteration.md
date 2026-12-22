@@ -260,9 +260,11 @@ Start with these fields in `*.stats.json`:
 - `promptOptionGaps`: player choices lost between the options Forge passed and
   the prompt the player saw, keyed `<gap> | <asking Forge code> | <promptType> | <semantic>`.
   `HiddenCandidates` are options in a zone the prompt family cannot show the
-  chooser, `UnmappedValue` are values with no protocol representation, and
+  chooser, `UnmappedValue` are values with no protocol representation,
   `FamilyMisfit` is a prompt family that could not fit Forge's options, so the
-  player was asked a plain choice over every option instead. Section headers
+  player was asked a plain choice over every option instead, and `MissingLabel`
+  is an ability or card without a catalog row, so the prompt was asked by name
+  or without that row. Section headers
   drop under a named rule and are not gaps. Any gap fails `--strict` unless the
   run names a known-gaps list.
 
