@@ -183,6 +183,10 @@ class DiscardInteractionTest :
                 [state]
                 ActivePlayer=Human
                 ActivePhase=Main1
+                HumanLife=40
+                AILife=40
+                p2life=40
+                p3life=40
                 humanhand=Duress
                 humanbattlefield=Swamp
                 humanlibrary=Swamp;Swamp;Swamp
