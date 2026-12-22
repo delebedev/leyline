@@ -324,7 +324,7 @@ object StateMapper {
 
         // ═══ GATHER: snapshot mutable state (events arrive from caller) ═══
         // applyRevealProxies may append RevealProxiesDeleted on reveal end; keep local mutable copy.
-        val eventsMutable = recipientScopedReveals(events.events, snap).toMutableList()
+        val eventsMutable = recipientScopedReveals(events.events, snap, promptFacts.activeReveal).toMutableList()
         val redrawnArrivals = linkedMapOf<ForgeCardId, RedrawnArrival>()
         val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, events.zoneMoves, snap, prev, editor, redrawnArrivals)
         val initEffectDiff = effectPlanner.effects.emitInitEffectsOnce()
@@ -352,7 +352,7 @@ object StateMapper {
         val zones = mutableListOf<ZoneInfo>()
         val gameObjects = mutableListOf<GameObjectInfo>()
 
-        // Standard zone layout (17 zones, IDs 18-38) — must send all for Full state
+        // Full state sends seven shared zones plus one revealed zone and four personal zones per seat.
         for (seat in snap.seats) {
             zones.add(ZoneMapper.makeZone(ZoneIds.revealedOf(seat.seatId), ZoneType.Revealed, seat.seatId.value, Visibility.Public))
         }
@@ -382,6 +382,9 @@ object StateMapper {
         // Classify a stale reveal from materialized prompt facts. Its compare-and-clear
         // intent returns with this draft and runs only after an accepted commit.
         val (pendingReveal, staleReveals) = detectActiveReveal(promptFacts, editor.revealProxies.isEmpty())
+        val revealKey = promptFacts.activeReveal?.key
+        val continuingPublic = revealKey != null && revealKey == editor.revealProxies.publicPrompt
+        editor.revealProxies.publicPrompt = null
         val activeReveal =
             pendingReveal?.let { reveal ->
                 if (snap.seats.size <= 2 || reveal.lookOnly) return@let reveal
@@ -390,7 +393,12 @@ object StateMapper {
                         .filterIsInstance<GameEvent.CardsRevealed>()
                         .filter { !it.lookOnly && it.ownerSeatId == reveal.ownerSeatId && it.sourceZone == RevealZone.HAND }
                         .flatMapTo(mutableSetOf()) { it.cardIds }
-                if (publicCards.containsAll(reveal.allHandCardIds)) reveal else reveal.copy(lookOnly = true)
+                if (continuingPublic || publicCards.containsAll(reveal.allHandCardIds)) {
+                    editor.revealProxies.publicPrompt = revealKey
+                    reveal
+                } else {
+                    reveal.copy(lookOnly = true)
+                }
             }
         // Only a reveal of the whole hand makes the hand zone public; a subset travels as reveal proxies,
         // so the unrevealed cards keep their identity.
@@ -1991,6 +1999,7 @@ object StateMapper {
     private fun recipientScopedReveals(
         events: List<GameEvent>,
         snap: GsmSnapshot,
+        activeReveal: PromptProjectionFacts.RevealFact?,
     ): List<GameEvent> {
         if (snap.seats.size <= 2 || events.none { it is GameEvent.CardsRevealed }) return events
         val participants =
@@ -2014,7 +2023,15 @@ object StateMapper {
                             }.mapTo(mutableSetOf()) { it.viewerSeatId }
                     // A hand is already known to its owner. An omitted library owner may
                     // still have an unknown top card; keep that disclosure to the actual recipients.
-                    if (event.sourceZone == RevealZone.HAND) recipients.add(event.ownerSeatId)
+                    if (event.sourceZone == RevealZone.HAND) {
+                        recipients.add(event.ownerSeatId)
+                        // A chooser who sees the hand through their prompt gets no separate reveal callback.
+                        activeReveal?.let { (key, reveal) ->
+                            if (!reveal.lookOnly && reveal.ownerSeatId == event.ownerSeatId && card in reveal.allHandCardIds) {
+                                recipients.add(key.seatId)
+                            }
+                        }
+                    }
                     recipients.containsAll(participants)
                 }
             buildList {

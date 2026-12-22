@@ -6,12 +6,15 @@ import leyline.bridge.types.InstanceId
 object RevealProxyTracker {
     data class State(
         val entries: Map<ForgeCardId, InstanceId>,
+        val publicPrompt: PromptFactKey? = null,
     )
 
     class Planner internal constructor(
         initial: State,
     ) {
         private val entries = initial.entries.toMutableMap()
+
+        var publicPrompt = initial.publicPrompt
 
         fun isEmpty(): Boolean = entries.isEmpty()
 
@@ -33,6 +36,6 @@ object RevealProxyTracker {
 
         fun drain(): List<InstanceId> = entries.values.toList().also { entries.clear() }
 
-        fun freeze(): State = State(entries.toMap())
+        fun freeze(): State = State(entries.toMap(), publicPrompt)
     }
 }
