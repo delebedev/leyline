@@ -61,6 +61,11 @@ class InProcessMatchRuntimeTest :
                 val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
                 players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
                 players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
+                handle.receive(concede())
+                val result = handle.result.toCompletableFuture().get(5, TimeUnit.SECONDS)
+                result.won shouldBe false
+                result.winningTeam shouldBe 0
+                frames.greMessages().last { it.hasIntermissionReq() }.intermissionReq.result.winningTeamId shouldBe 0
             } finally {
                 handle.close()
             }
