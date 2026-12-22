@@ -21,12 +21,15 @@ import forge.game.zone.ZoneType
 import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.AdditionalCostChoices
+import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
+import leyline.bridge.handoff.DeferredCastCostPlan.AdditionalCostKind
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.ManaRequirementSpec
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.hasAdditionalCostChoice
 import leyline.bridge.types.ManaColorMapping
+import leyline.bridge.types.SelectedAdditionalCost
 import leyline.game.data.CardData
 import leyline.game.mapping.ActionMapper
 import leyline.game.state.GameBridge
@@ -105,6 +108,7 @@ internal object DeferredCastCostPlanMaterializer {
                         promptOptions.any { it === alternateAbility } && ActionAvailability.canExecute(alternateAbility, player)
                     }.map { (index, alternateAbility) ->
                         val token = nextToken()
+                        val kind = additionalCostKind(alternateAbility)
                         childSelections[token] =
                             RuntimeActionSelection(
                                 offer.copy(
@@ -112,12 +116,13 @@ internal object DeferredCastCostPlanMaterializer {
                                     castCandidates = emptyList(),
                                 ),
                                 offer.action,
+                                CastChoices(selectedCost = SelectedAdditionalCost.Blight.takeIf { kind == AdditionalCostKind.Blight }),
                             )
                         DeferredCastCostPlan.AlternateCostChoice(
                             runtimeToken = token,
                             // Forge formats the additional cost before merging it into payCosts.
                             description = alternateAbility.description,
-                            kind = additionalCostKind(alternateAbility),
+                            kind = kind,
                         )
                     }
             } else {
@@ -127,7 +132,7 @@ internal object DeferredCastCostPlanMaterializer {
         if (hybrid == null && optional == null && alternate == null) return null
 
         return Result(
-            DeferredCastCostPlan.frozen(command.cardId, offer.action.instanceId, offer.action.grpId, hybrid, optional, alternate),
+            DeferredCastCostPlan.frozen(offer.action.instanceId, offer.action.grpId, hybrid, optional, alternate),
             childSelections.toMap(),
         )
     }
@@ -164,7 +169,7 @@ internal object DeferredCastCostPlanMaterializer {
         val player = ability.activatingPlayer ?: return null
         val hybrid = materializeManaPlan(ability, player) ?: return null
         return Result(
-            DeferredCastCostPlan.frozen(command.cardId, offer.action.instanceId, offer.action.grpId, hybrid, null, null),
+            DeferredCastCostPlan.frozen(offer.action.instanceId, offer.action.grpId, hybrid, null, null),
             emptyMap(),
         )
     }

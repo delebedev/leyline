@@ -1,6 +1,7 @@
 package leyline.bridge.coord
 
 import leyline.bridge.handoff.ActionResponseKey
+import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.PlayerAction
@@ -16,6 +17,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 internal data class RuntimeActionSelection(
     val offer: GameActionBridge.ActionOffer,
     val response: Action,
+    val choices: CastChoices = CastChoices(),
 )
 
 internal data class RuntimeActionWindow(

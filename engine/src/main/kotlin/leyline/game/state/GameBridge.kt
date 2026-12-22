@@ -47,7 +47,6 @@ import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
-import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.opponent
 import leyline.config.EngineSettings
@@ -323,28 +322,6 @@ class GameBridge(
 
     fun consumeStackAbilityIdentity(runtimeAbilityId: Int): ResolvedAbilityIdentity? =
         abilityIdentities.consumeStackIdentity(runtimeAbilityId)
-
-    fun setSelectedSpellGrpId(
-        cardId: ForgeCardId,
-        grpId: Int?,
-    ) = abilityIdentities.setSelectedSpellGrpId(cardId, grpId)
-
-    fun consumeSelectedSpellGrpId(cardId: ForgeCardId): Int? = abilityIdentities.consumeSelectedSpellGrpId(cardId)
-
-    fun setSelectedAdditionalCostGrpId(
-        cardId: ForgeCardId,
-        grpId: Int,
-    ) = abilityIdentities.setSelectedAdditionalCostGrpId(cardId, grpId)
-
-    fun consumeSelectedAdditionalCostGrpId(cardId: ForgeCardId): Int? = abilityIdentities.consumeSelectedAdditionalCostGrpId(cardId)
-
-    fun setSelectedAdditionalCost(
-        cardId: ForgeCardId,
-        cost: SelectedAdditionalCost?,
-    ) = abilityIdentities.setSelectedAdditionalCost(cardId, cost)
-
-    fun consumeSelectedAdditionalCost(cardId: ForgeCardId): SelectedAdditionalCost? =
-        abilityIdentities.consumeSelectedAdditionalCost(cardId)
 
     /** Read-only committed correlation for event collection and snapshot capture. */
     fun pendingSpellCast(cardId: ForgeCardId): GameEvent.SpellCast? =
