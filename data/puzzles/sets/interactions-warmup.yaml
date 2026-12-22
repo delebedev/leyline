@@ -47,7 +47,6 @@ scenarios:
     expect: a trigger with one target still gets DistributionReq, and the creature dies
     steps:
       - cast: Inferno Titan
-      - resolve_stack: {}
       - pass_until:
           prompt: SelectTargetsReq
       - targets:
@@ -67,7 +66,6 @@ scenarios:
     expect: a one-each split still gets DistributionReq, and each creature gets one counter
     steps:
       - cast: Sacred Nectar
-      - resolve_stack: {}
       - pass_until:
           prompt: SelectTargetsReq
       - targets:
