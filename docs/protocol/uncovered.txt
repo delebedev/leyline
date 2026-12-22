@@ -173,7 +173,6 @@ Exploit.sacrifice-affector
 Exploit.sacrifice-prompt
 Exploit.self-candidate
 Exploit.trigger-identity
-FaceDown.cloak-reason
 FaceDown.disguise-on-stack
 FaceDown.turned-up
 Firebending.combat-cleanup
@@ -406,7 +405,6 @@ Special.foretell-plot
 Special.offer
 Special_TurnFaceUp.accepted
 Special_TurnFaceUp.accepted-ability
-Special_TurnFaceUp.mana-cost-ability
 Special_TurnFaceUp.no-cast-fields
 Special_TurnFaceUp.request-identity
 Special_TurnFaceUp.turn-transient

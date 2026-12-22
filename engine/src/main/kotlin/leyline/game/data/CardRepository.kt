@@ -319,7 +319,9 @@ object KeywordAbilityIds {
     const val BLITZ = 240
     const val DASH = 274
     const val DISGUISE = 307
-    const val CLOAK = 349
+
+    /** Cloak: named by a cloaked card's FaceDown row and its mana-cost turn-face-up offer. */
+    const val CLOAK = 314
     const val MANIFEST_DREAD = 351
     const val IMPENDING = 352
     const val HARMONIZE = 362

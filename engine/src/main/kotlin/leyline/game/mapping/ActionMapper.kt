@@ -1791,8 +1791,8 @@ object ActionMapper {
      * - Morph and disguise: the card's own keyword row.
      * - A manifested creature card turned up for its mana cost: the manifest dread ability,
      *   for both ordinary manifest and manifest dread.
-     * - A cloaked creature card turned up for its mana cost: the projected Ward {2} row,
-     *   since cloak has no printed turn-up row.
+     * - A cloaked creature card turned up for its mana cost: the cloak ability its FaceDown
+     *   row names.
      */
     private fun turnFaceUpFallbackGrpId(
         sa: SpellAbility,
@@ -1803,7 +1803,7 @@ object ActionMapper {
             sa.isMorphUp -> repository.findKeywordAbilityGrpId(cardGrpId, KeywordAbilityIds.MORPH) ?: 0
             sa.isDisguiseUp -> repository.findKeywordAbilityGrpId(cardGrpId, KeywordAbilityIds.DISGUISE) ?: 0
             sa.isManifestUp -> KeywordAbilityIds.MANIFEST_DREAD
-            sa.isCloakUp -> KeywordAbilityIds.WARD_TWO
+            sa.isCloakUp -> KeywordAbilityIds.CLOAK
             else -> 0
         }
 

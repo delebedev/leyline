@@ -847,11 +847,6 @@ grouped by family, then by entity.
   - Leyline: sets `alternativeSourceZcid` to the permanent's own instance ID on
     every offer.
   - Owner: `ActionMapper.addSpecialTurnFaceUpActions`
-- **`diverges`** — [Special_TurnFaceUp.mana-cost-ability](actions/Special_TurnFaceUp.md#Special_TurnFaceUp.mana-cost-ability) *(provisional statement)*, cloak
-  - Contract: a cloaked card's mana-cost turn-up offer names the cloak
-    `FaceDown` ability, `314`.
-  - Leyline: names the Ward {2} ability (`141939`) on that offer.
-  - Owner: `ActionMapper.turnFaceUpFallbackGrpId`
 - **`compat`** — [Special_TurnFaceUp.offer](actions/Special_TurnFaceUp.md#Special_TurnFaceUp.offer), ordinary manifest
   - Contract: `alternativeGrpId` names the per-card turn-face-up ability; the
     ability that turns an ordinarily manifested creature card face up for its
@@ -1863,11 +1858,6 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: creates the disguise row only once the face-down permanent is on
     the battlefield.
   - Owner: `PersistentFeedBuilder`
-- **`diverges`** — [FaceDown.cloak-reason](annotations/FaceDown.md#FaceDown.cloak-reason) *(provisional statement)*
-  - Contract: a cloaked permanent's row carries `REASON` `7` and
-    `abilityGrpId` `314`.
-  - Leyline: carries `REASON` `7` with `abilityGrpId` `349`.
-  - Owner: `PersistentFeedBuilder`, `KeywordAbilityIds`
 - **`compat`** — [Open points](annotations/FaceDown.md#open-points), morph
   - Contract: the morph path's `REASON` and `abilityGrpId` are unknown.
   - Leyline: publishes no row for a face-down permanent with morph or

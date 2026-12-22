@@ -27,6 +27,10 @@ private fun cloakPuzzle(topCard: String) =
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
 
+/** The cloak ability, as FaceDown.cloak-reason and Special_TurnFaceUp.mana-cost-ability name it. */
+private const val CLOAK_ABILITY = 314
+
+// protocol: FaceDown.cloak-reason, Special_TurnFaceUp.mana-cost-ability
 class CloakSessionTest :
     SessionTest({
         session(
@@ -70,8 +74,13 @@ class CloakSessionTest :
                 cloakedObject.uniqueAbilitiesList.single().grpId shouldBe KeywordAbilityIds.WARD_TWO
                 coatObject.parentId shouldBe cloakedIid
                 faceDownAnnotation.detailsList.associate { it.key to it.valueInt32List.single() } shouldBe
-                    mapOf("REASON" to 7, "abilityGrpId" to KeywordAbilityIds.CLOAK)
-                turnUp.alternativeGrpId shouldBe KeywordAbilityIds.WARD_TWO
+                    mapOf("REASON" to 7, "abilityGrpId" to CLOAK_ABILITY)
+                turnUp.alternativeGrpId shouldBe CLOAK_ABILITY
+                allMessages
+                    .allActions()
+                    .filter { it.actionType == ActionType.SpecialTurnFaceUp_add3 && it.instanceId == cloakedIid }
+                    .none { it.alternativeGrpId == KeywordAbilityIds.WARD_TWO } shouldBe true
+                turnUp.manaCostList.map { it.abilityGrpId }.toSet() shouldBe setOf(CLOAK_ABILITY)
                 turnUp.abilityGrpId shouldBe 0
                 turnUp should haveManaCost(generic = 2, green = 1)
             }
