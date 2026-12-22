@@ -31,7 +31,13 @@ class SpellFaceTargetRowTest :
                 repo
                     .findLinkedFaces(repo.findGrpIdByName("Bonecrusher Giant")!!)
                     .single { repo.findNameByGrpId(it) == "Stomp" }
-                    .let { repo.findByGrpId(it)!!.abilityIds.single().first }
+                    .let {
+                        repo
+                            .findByGrpId(it)!!
+                            .abilityIds
+                            .single()
+                            .first
+                    }
             val offer = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
             submitAction(offer.single { it.actionType == ActionType.CastAdventure })
 

@@ -244,9 +244,17 @@ class AbilityIdentitiesTest :
             val faceRows =
                 listOf("Bonecrusher Giant", "Fire // Ice")
                     .flatMap { repo.findLinkedFaces(repo.findGrpIdByName(it)!!) }
-                    .associate { face -> repo.findNameByGrpId(face) to repo.findByGrpId(face)!!.abilityIds.single().first }
+                    .associate { face ->
+                        repo.findNameByGrpId(face) to
+                            repo
+                                .findByGrpId(face)!!
+                                .abilityIds
+                                .single()
+                                .first
+                    }
 
             fun faceRow(name: String) = faceRows.getValue(name)
+
             fun spellRow(
                 card: forge.game.card.Card,
                 face: String,
