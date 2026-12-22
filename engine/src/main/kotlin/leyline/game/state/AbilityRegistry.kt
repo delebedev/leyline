@@ -94,7 +94,12 @@ class AbilityRegistry private constructor(
         // own row above.
         val spell = ability.rootAbility.takeIf { it.isSpell } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
         val rows = spell.cardState?.name?.let(otherFaceSpellRows::get) ?: spellRows
-        val row = rows.sole ?: ability.takeIf { it.usesTargeting() }?.let { rows.forTargetClause(TargetGroupShapes.groupIndex(it) - 1) }
+        val row =
+            rows.sole ?: when {
+                ability.usesTargeting() -> rows.forTargetClause(TargetGroupShapes.groupIndex(ability) - 1)
+                SpellAbilityShapes.grantsFreeCast(ability) -> rows.freeCast
+                else -> null
+            }
         return row?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
             ?: enchantRow?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
             ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)

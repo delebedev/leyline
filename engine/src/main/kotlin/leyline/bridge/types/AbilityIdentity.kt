@@ -115,7 +115,7 @@ enum class AbilityIdentitySource(
 
     /**
      * A card's own spell, matched to its face's only spell-effect row or, on a face with several, to the row
-     * its targeting clause takes.
+     * its targeting clause or its free-cast effect takes.
      */
     SpellEffectRow("spell-effect-row"),
 

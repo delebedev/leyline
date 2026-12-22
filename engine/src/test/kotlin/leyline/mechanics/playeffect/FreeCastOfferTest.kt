@@ -2,13 +2,23 @@ package leyline.mechanics.playeffect
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import leyline.game.InMemoryCardRepository
+import leyline.game.codes.SlotKind
+import leyline.game.data.AbilityLocalization
+import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
 import leyline.game.mapping.PromptIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
 import leyline.testkit.battlefield
+import leyline.testkit.detailInt
 import leyline.testkit.hand
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+
+private const val CONTROL_ROW = 424_400
+private const val FREE_CAST_ROW = 424_401
 
 private val PUZZLE =
     """
@@ -131,6 +141,51 @@ class FreeCastOfferTest :
                         if (cast) listOf("Grizzly Bears") else emptyList()
                     isGameOver() shouldBe false
                 }
+            }
+        }
+
+        session("a spell with several effect rows offers its free cast under the row that grants it", puzzle = PUZZLE) {
+            val repo = bridge.cardRepository as InMemoryCardRepository
+            val name = "Kari Zev's Expertise"
+            val forgeShape = repo.findByGrpId(repo.findGrpIdByName(name)!!)!!
+            repo.registerAbilityLocalization(CONTROL_ROW, AbilityLocalization("Gain control of target creature or Vehicle."))
+            repo.registerAbilityLocalization(
+                FREE_CAST_ROW,
+                AbilityLocalization("You may cast a spell with mana value 2 or less from your hand without paying its mana cost."),
+            )
+            repo.registerData(
+                forgeShape.copy(
+                    abilityIds = listOf(CONTROL_ROW to 0, FREE_CAST_ROW to 0),
+                    abilityCategories = List(2) { SPELL_EFFECT_ABILITY_CATEGORY },
+                    abilityKinds = List(2) { SlotKind.fromCategory(SPELL_EFFECT_ABILITY_CATEGORY) },
+                ),
+                name,
+            )
+            bridge.evictAbilityRegistry(human.hand.card(name).id)
+            try {
+                castSpellByName(name)
+                val targetRow =
+                    allMessages
+                        .last { it.hasSelectTargetsReq() }
+                        .selectTargetsReq.targetsList
+                        .single()
+                        .targetingAbilityGrpId
+                selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
+                passUntil(maxPasses = 8) { pendingFreeCastOffer() != null }
+                val offer = pendingFreeCastOffer()!!.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Cast }
+                submitAction(offer)
+                selectTargets(listOf(human.battlefield.iid("Grizzly Bears")))
+                val option =
+                    allMessages
+                        .persistentAnnotationsOfType(AnnotationType.CastingTimeOption)
+                        .last { it.detailInt("alternateCostGrpId") == 149 }
+                assertSoftly {
+                    targetRow shouldBe CONTROL_ROW
+                    offer.abilityGrpId shouldBe FREE_CAST_ROW
+                    option.detailInt("castAbilityGrpId") shouldBe FREE_CAST_ROW
+                }
+            } finally {
+                repo.registerData(forgeShape, name)
             }
         }
 

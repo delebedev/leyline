@@ -6,6 +6,9 @@ import forge.game.spellability.AlternativeCost
 import forge.game.spellability.SpellAbility
 
 object SpellAbilityShapes {
+    /** The effect lets a player cast a card without paying its mana cost. */
+    fun grantsFreeCast(sa: SpellAbility): Boolean = sa.api == ApiType.Play && sa.hasParam("WithoutManaCost")
+
     fun isParadigmCopyCast(sa: SpellAbility?): Boolean =
         sa?.isCastFromPlayEffect == true && sa.hasParam("WithoutManaCost") && isParadigmCopyCard(sa.hostCard)
 

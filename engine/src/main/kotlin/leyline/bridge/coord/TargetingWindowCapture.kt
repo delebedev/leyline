@@ -28,9 +28,9 @@ internal class TargetingWindowCapture(
     private val owner: MatchCutCoordinator,
     private val runtimeSeat: SeatId,
 ) {
-    /** The row a choice names for the ability that asks; a sub-ability without its own asks for the ability it belongs to. */
+    /** The row a choice names for the ability that asks; a trigger's or activated ability's effect asks for its root. */
     fun askingIdentity(ability: SpellAbility): ResolvedAbilityIdentity? =
-        listOf(ability, ability.rootAbility).distinctBy { System.identityHashCode(it) }.firstNotNullOfOrNull { asking ->
+        listOfNotNull(ability, ability.rootAbility.takeIf { it !== ability && !it.isSpell }).firstNotNullOfOrNull { asking ->
             asking.hostCard?.let {
                 owner.bridge.abilityIdentities
                     .lookupPrompt(it, asking)

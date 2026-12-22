@@ -830,6 +830,7 @@ class PlayerController(
         val stackAbility = game.stack.resolvingAbility ?: return null
         val rootAbility = (stackAbility as? WrappedAbility)?.wrappedAbility ?: stackAbility
         val discoverAbility = generateSequence(rootAbility) { it.subAbility }.firstOrNull { it.api == ApiType.Discover }
+        val freeCastEffect = abilityTree(rootAbility).firstOrNull(SpellAbilityShapes::grantsFreeCast)
         val castAbilityGrpId =
             when {
                 rootAbility.hostCard?.hasKeyword("Cascade") == true -> KeywordAbilityIds.CASCADE
@@ -838,9 +839,9 @@ class PlayerController(
                 // effect, not the cast spell: Invoke Calamity's own spell carries WithoutManaCost too.
                 // The granting ability is named when it has an identity; a resolving spell's may have none.
                 // A copy made to be cast (Isochron Scepter) is not yet an object the player can be offered.
-                abilityTree(rootAbility).any { it.api == ApiType.Play && it.hasParam("WithoutManaCost") } &&
-                    card?.copiedPermanent == null ->
-                    bridge.resolveAbilityIdentity(rootAbility)?.abilityGrpId ?: 0
+                // A spell with several rows names the row of its granting effect, not the one its root targets under.
+                freeCastEffect != null && card?.copiedPermanent == null ->
+                    bridge.resolveAbilityIdentity(if (rootAbility.isSpell) freeCastEffect else rootAbility)?.abilityGrpId ?: 0
                 else -> return null
             }
         return card

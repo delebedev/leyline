@@ -77,11 +77,13 @@ fun CardData.soleSpellEffectRow(): Int? = spellEffectRows()?.singleOrNull()
 
 /**
  * The rows a face's spell and its targeting clauses take. [sole] is the face's only spell-effect row. A face with
- * several, such as one that also draws a card, names its targets in [targeting], in clause order.
+ * several, such as one that also draws a card, names its targets in [targeting], in clause order, and the only row
+ * that grants a cast without paying in [freeCast].
  */
 data class SpellFaceRows(
     val sole: Int? = null,
     val targeting: List<Int> = emptyList(),
+    val freeCast: Int? = null,
 ) {
     /** The row of the targeting clause at [index]; clauses past the last targeting row share it. */
     fun forTargetClause(index: Int): Int? = targeting.getOrNull(index) ?: targeting.lastOrNull()
@@ -90,11 +92,13 @@ data class SpellFaceRows(
 /** [data]'s spell rows. When no row's text names a target, a targeting clause takes the first row. */
 fun CardRepository.spellFaceRows(data: CardData): SpellFaceRows {
     val rows = data.spellEffectRows().orEmpty()
-    val named = rows.filter { row -> findAbilityLocalization(row)?.text?.let(TARGET_WORD::containsMatchIn) == true }
-    return SpellFaceRows(rows.singleOrNull(), named.ifEmpty { rows.take(1) })
+
+    fun matching(text: Regex) = rows.filter { row -> findAbilityLocalization(row)?.text?.let(text::containsMatchIn) == true }
+    return SpellFaceRows(rows.singleOrNull(), matching(TARGET_WORD).ifEmpty { rows.take(1) }, matching(FREE_CAST).singleOrNull())
 }
 
 private val TARGET_WORD = Regex("\\btargets?\\b", RegexOption.IGNORE_CASE)
+private val FREE_CAST = Regex("\\bmay cast\\b.*\\bwithout paying\\b", RegexOption.IGNORE_CASE)
 
 /** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
 val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }
