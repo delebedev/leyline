@@ -227,8 +227,8 @@ class AbilityIdentitiesTest :
                 "Ocelot Pride",
             )
             try {
-                // No row, as before a spell's own ability could resolve to its spell-effect row.
-                bridge.abilityIdentities.lookupPrompt(ocelot, ocelot.firstSpellAbility).valueOrNull() shouldBe null
+                bridge.abilityIdentities.lookupPrompt(ocelot, ocelot.firstSpellAbility) shouldBe
+                    AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
             } finally {
                 repo.registerData(forgeShape, "Ocelot Pride")
             }

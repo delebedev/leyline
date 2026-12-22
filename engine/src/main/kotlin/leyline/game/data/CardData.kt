@@ -67,10 +67,13 @@ const val SPELL_EFFECT_ABILITY_CATEGORY = 4
  */
 fun CardData.soleSpellEffectRow(): Int? =
     abilityIds
-        .takeIf { it.size == abilityCategories.size && types.any { type -> type in INSTANT_OR_SORCERY } }
+        .takeIf { it.size == abilityCategories.size && isInstantOrSorcery }
         ?.zip(abilityCategories)
         ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_ABILITY_CATEGORY }
         ?.first
         ?.first
+
+/** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
+val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }
 
 private val INSTANT_OR_SORCERY = setOf(CardType.Instant.number, CardType.Sorcery.number)
