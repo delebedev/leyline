@@ -14,6 +14,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
+import wotc.mtgo.gre.external.messaging.Messages.Step
 import forge.game.zone.ZoneType as ForgeZoneType
 
 /**
@@ -114,19 +115,33 @@ class EmrakulTurnControlTest :
         }
 
         session(
-            "the controlling player sees the top library card the controlled player may look at",
+            "the controlling player sees the top library card the controlled player may look at until control ends",
             puzzle = LOOK_AT_TOP_PUZZLE,
         ) {
-            fun topCardSeen(messages: List<GREToClientMessage>): Boolean {
-                val top = ai.getZone(ForgeZoneType.Library).cards.first()
-                return (ClientAccumulator().apply { processAll(messages) }.objects[bridge.instanceId(top)]?.grpId ?: 0) != 0
+            fun topGrpId(messages: List<GREToClientMessage>): Int {
+                val top = bridge.instanceId(ai.getZone(ForgeZoneType.Library).cards.first())
+                return ClientAccumulator().apply { processAll(messages) }.objects[top]?.grpId ?: 0
             }
-            topCardSeen(allMessages) shouldBe false
+            topGrpId(allMessages) shouldBe 0
             castSpellByName("Emrakul, the Promised End").shouldBeTrue()
             if (allMessages.lastOrNull()?.hasSelectTargetsReq() == true) selectTargets(listOf(OPPONENT_SEAT))
 
             passUntil(maxPasses = 40) { turn() == 2 && phase() == "MAIN1" && allMessages.last().hasActionsAvailableReq() }.shouldBeTrue()
-            topCardSeen(allMessages) shouldBe true
+            topGrpId(allMessages) shouldNotBe 0
+
+            val seenTop = bridge.instanceId(ai.getZone(ForgeZoneType.Library).cards.first())
+            passUntil(maxPasses = 40) { turn() == 3 }.shouldBeTrue()
+            // The controlled player draws the top card in turn 3's draw step; check the states before it.
+            val beforeDraw =
+                allMessages.takeWhile {
+                    val info = it.gameStateMessage.turnInfo
+                    !(info.turnNumber == 3 && info.step == Step.Draw_a2cb)
+                }
+            assertSoftly {
+                beforeDraw.size shouldNotBe allMessages.size
+                // protocol: IdentityAndZones.look-withdrawn
+                ClientAccumulator().apply { processAll(beforeDraw) }.objects[seenTop]?.grpId shouldBe 0
+            }
         }
     }) {
     private companion object {

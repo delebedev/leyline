@@ -148,6 +148,12 @@ battlefield. A resolving spell that goes anywhere else receives a new ID.
   before deciding whether to reveal it, a GSM sent to that player before the
   decision's request `MUST` carry that card in their Library with `visibility`
   `Private`, its card identity, and the player in `viewers`.
+- <a id="IdentityAndZones.look-withdrawn"></a>**IdentityAndZones.look-withdrawn.**
+  *(provisional)* When a seat that may look at a library card loses that
+  permission while the card stays in the library and another seat still may
+  look at it (turn control ending over the opponent's Bolas's Citadel), the
+  next GSM to the seat that lost it `MUST` carry the card as a `Hidden`
+  object, and the seat that still may look keeps the card as `Private`.
 - <a id="IdentityAndZones.limbo-retires"></a>**IdentityAndZones.limbo-retires.**
   When `ObjectIdChanged` replaces an object's ID, the old ID `MUST` appear in
   the Limbo zone's `objectInstanceIds`, with no `ZoneTransfer` for the
