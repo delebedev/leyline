@@ -26,6 +26,24 @@ A session that inspects the stack or a step between actions sets
 `fullControl = true`; otherwise auto-pass carries the game on into the next
 step before the assertion runs.
 
+The harness accepts an optional prompt by itself when a cast, a land play or an
+answer opened it, with or without full control; one opened by a priority pass
+stays pending. To answer it in the test, call `holdNextOptionalAction()` before
+the action, then `respondToOptionalAction(accept)`.
+
+A `[state]`-only puzzle is lost at the cleanup step of turn one; raise `turns`
+to play further (`docs/puzzle-harness.md`, "Turn limit and card names"). Every
+cleanup step clears marked damage whatever `turns` is, so assert damage from the
+`DamageDealt` annotation or read `card.damage` before cleanup.
+
+`startWithBoard` places cards without registering their triggers. Call
+`game.triggerHandler.resetActiveTriggers()` after the setup when a test expects
+a trigger to fire; without it the trigger silently never goes on the stack.
+
+A resolving trigger sits on the stack as a Forge `WrappedAbility` with its own
+id. Match its prompts and stack object by that id, not by the wrapped ability's
+or a sub-ability's.
+
 A `SessionTest` session and a headless acceptance scenario fail when a prompt
 hid or misfit a Forge option (`PromptOptionGap`), and report the gap before the
 failure it may have caused. A session that expects a gap, such as a client enum
