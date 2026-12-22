@@ -1,0 +1,31 @@
+# protocol: ReplacementEffect.etb-choice-source, ReplacementEffect.etb-payment-affector
+name: Shatterskull, the Hammer Pass asks for the 3 life its entry costs
+scenario: {suite: modal-warmup, id: pay-three-life-land-shatterskull}
+frames:
+  - id: replacement
+    events:
+      - id: replacement
+        type: ReplacementEffect
+        lane: persistent
+        op: create
+        keys: [grpid, ReplacementSourceZcid]
+        fields: {affectedIds.length: 1}
+  - id: decision
+    events:
+      - id: decision
+        type: OptionalActionMessage
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 2248
+          raw.prompt.parameters.length: 1
+        equals:
+          raw.optionalActionMessage.sourceId: replacement.affectorId
+          "raw.prompt.parameters[0].numberValue": "replacement.affectedIds[0]"
+  - id: entry
+    events:
+      - id: life-paid
+        type: ModifiedLife
+        lane: transient
+        keys: [life]
+        fields: {details.life: [-3]}
+        equals: {affectorId: replacement.affectorId}

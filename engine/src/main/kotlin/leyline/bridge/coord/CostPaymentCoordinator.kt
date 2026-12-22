@@ -26,7 +26,6 @@ import leyline.bridge.handoff.FinalManaSourcePaymentValue
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.OptionalActionGate
-import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
@@ -402,8 +401,8 @@ class CostPaymentCoordinator(
     }
 
     /**
-     * Optional life payment. ETB land replacements receive the linked-entry
-     * lifecycle; other single-part life costs keep the generic prompt shape.
+     * Optional life payment, asked by its amount. [etbLandReplacement] adds the
+     * linked-entry lifecycle: the replacement row and the preview of the entering land.
      */
     fun payOptionalLife(
         lifePart: CostPayLife,
@@ -419,12 +418,7 @@ class CostPaymentCoordinator(
                 hostCard = hostCard,
                 defaultOnTimeout = false,
                 logContext = "payCostToPreventEffect",
-                prompt =
-                    if (etbLandReplacement) {
-                        OptionalActionPrompt(leyline.game.mapping.PromptIds.SHOCK_LAND_ETB)
-                    } else {
-                        OptionalActionPrompts.forCost(lifePart, sa, player)
-                    },
+                prompt = OptionalActionPrompts.forCost(lifePart, sa, player),
                 etbPayLifeReplacement = etbLandReplacement,
             )
         if (accepted) player.payLife(amount, sa, true)

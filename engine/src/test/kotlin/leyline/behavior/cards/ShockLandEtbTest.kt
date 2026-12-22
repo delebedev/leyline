@@ -100,7 +100,7 @@ class ShockLandEtbTest :
             val oam = playShockLandUntilChoice()
             val replacementType = checkNotNull(AnnotationType.forNumber(62))
             val replacement = allMessages.persistentAnnotationsOfType(replacementType).single()
-            oam.prompt.promptId shouldBe PromptIds.SHOCK_LAND_ETB
+            oam.prompt.promptId shouldBe PromptIds.OPTIONAL_PAY_2_LIFE
 
             // Decline — don't pay life
             val responseStart = messageSnapshot()
