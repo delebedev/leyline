@@ -384,6 +384,7 @@ class CostPaymentCoordinator(
         if (player.game.stack.isResolving) {
             val result = bridge.resolutionCastCosts.request(chosenSa, optionalCosts)
             if (result.cancelled) throw ModalCastCancelledException()
+            result.additionalCostGrpId?.let(bridge.journal.activeCast::chooseAdditionalCost)
             return result.chosenIndices.map(optionalCosts::get).toMutableList()
         }
         if (stashed != null) {

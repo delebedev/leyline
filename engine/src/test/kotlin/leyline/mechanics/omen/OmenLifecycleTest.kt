@@ -8,7 +8,6 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import leyline.bridge.types.InstanceId
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
@@ -180,8 +179,6 @@ class OmenLifecycleTest :
             puzzleFile = "data/puzzles/omen-riling-dawnbreaker.pzl",
         ) {
             val handParentIid = human.hand.iid("Riling Dawnbreaker")
-            val handCardId = checkNotNull(bridge.getForgeCardId(InstanceId(handParentIid)))
-            bridge.setSelectedSpellGrpId(handCardId, 95537)
             val castAction =
                 allMessages
                     .asReversed()

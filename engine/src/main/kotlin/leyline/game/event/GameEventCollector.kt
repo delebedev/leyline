@@ -20,6 +20,7 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.trackable.TrackableProperty
 import leyline.bridge.forge.PlayerController
+import leyline.bridge.handoff.CastChoices
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
@@ -176,7 +177,7 @@ class GameEventCollector(
     private val pendingParadigmCopyStackIids = ConcurrentHashMap<Int, Int>()
 
     /** Selected spell-face identity carried from cast through resolution. */
-    private val pendingSpellFaceGrpIds = ConcurrentHashMap<ForgeCardId, Int>()
+    private val pendingSpellFaceGrpIds = ConcurrentHashMap<Int, Int>()
 
     /** Enlist taps are paid before the trigger resolves; carry tapped creature → attacker across frames. */
     private val pendingEnlistAffectors = ConcurrentHashMap<ForgeCardId, ForgeCardId>()
@@ -329,7 +330,23 @@ class GameEventCollector(
             } else {
                 null
             }
-        val grpId = bridge.consumeSelectedSpellGrpId(ForgeCardId(card.id)) ?: bridge.cardRepository.findGrpIdByName(card.name) ?: 0
+        // Trigger / ability detection: StackItemView distinguishes spells from
+        // Ability gameObjects (triggered or activated). SpellAbilityView does
+        // not expose either flag.
+        val isTrigger = ev.si()?.isTrigger ?: false
+        val isAbility = ev.si()?.isAbility ?: false
+        val choices =
+            if (!isTrigger && !isAbility) {
+                bridge.allSeatIds().firstNotNullOfOrNull {
+                    bridge
+                        .promptBridge(SeatId(it))
+                        .journal.activeCast
+                        .take()
+                }
+            } else {
+                null
+            } ?: CastChoices()
+        val grpId = choices.spellGrpId ?: bridge.cardRepository.findGrpIdByName(card.name) ?: 0
         val keywordId = castThroughAbilityKeywordId(eventSa, saAltCost)
         val isParadigmCopyCast = isParadigmCopyCast(eventSa)
         val castingPermission =
@@ -399,11 +416,6 @@ class GameEventCollector(
             } else {
                 altCostAbilityGrpId
             }
-        // Trigger / ability detection: StackItemView distinguishes spells from
-        // Ability gameObjects (triggered or activated). SpellAbilityView does
-        // not expose either flag.
-        val isTrigger = ev.si()?.isTrigger ?: false
-        val isAbility = ev.si()?.isAbility ?: false
         val colorsSpentToCast =
             if (realCard?.hasConverge() == true) {
                 val colorMasks =
@@ -515,12 +527,11 @@ class GameEventCollector(
             readCastingTimeOptionState(
                 eventSa,
                 ev.si()?.optionalCostString,
-                bridge.consumeSelectedAdditionalCostGrpId(ForgeCardId(card.id)),
-                bridge.consumeSelectedAdditionalCost(ForgeCardId(card.id)),
+                choices,
                 card,
             )
         if (!isTrigger && !isAbility) {
-            pendingSpellFaceGrpIds[ForgeCardId(card.id)] = grpId
+            pendingSpellFaceGrpIds[spellAbilityId] = grpId
         }
         frame.add(
             GameEvent.SpellCast(
@@ -822,8 +833,7 @@ class GameEventCollector(
     private fun readCastingTimeOptionState(
         topSa: SpellAbility?,
         stackOptionalCosts: String?,
-        selectedAdditionalCostGrpId: Int?,
-        selectedAdditionalCost: SelectedAdditionalCost?,
+        choices: CastChoices,
         card: forge.game.card.CardView,
     ): CastingTimeOptionState {
         val sourceSa = topSa?.takeIf { it.hostCard?.id == card.id }
@@ -844,7 +854,7 @@ class GameEventCollector(
         val additionalCost =
             when {
                 grpId == 0 -> 0
-                selectedAdditionalCostGrpId != null -> selectedAdditionalCostGrpId
+                choices.additionalCostGrpId != null -> choices.additionalCostGrpId
                 sourceSa?.isOptionalCostPaid(OptionalCost.Teamwork) == true ->
                     bridge.cardRepository.findKeywordAbilityGrpId(grpId, KeywordAbilityIds.TEAMWORK) ?: 0
                 paidGenericCost ->
@@ -857,7 +867,7 @@ class GameEventCollector(
         return CastingTimeOptionState(
             kickerAbilityGrpId = kicker,
             additionalCostGrpId = additionalCost,
-            selectedCost = selectedAdditionalCost,
+            selectedCost = choices.selectedCost,
             chosenX = x,
         )
     }
@@ -881,7 +891,7 @@ class GameEventCollector(
         val abilityGrpId = abilityIdentity?.abilityGrpId ?: 0
         val cardId = ForgeCardId(card.id)
         val paradigmSourceCardId = context?.paradigmSourceCardId
-        val spellGrpId = pendingSpellFaceGrpIds.remove(cardId) ?: bridge.pendingSpellCast(cardId)?.spellGrpId ?: 0
+        val spellGrpId = pendingSpellFaceGrpIds.remove(saId) ?: bridge.pendingSpellCast(cardId)?.spellGrpId ?: 0
         val paradigmCopyStackIid = pendingParadigmCopyStackIids.remove(saId) ?: 0
         recordEarthbendResolution(card, saId, isTrigger || isAbility, abilityGrpId, ev.hasFizzled())
         if (!ev.hasFizzled()) {

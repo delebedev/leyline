@@ -87,6 +87,7 @@ sealed class PlayerAction {
         val abilityId: Int? = null,
         val targets: List<Target> = emptyList(),
         val ability: SpellAbility? = null,
+        val choices: CastChoices = CastChoices(),
     ) : PlayerAction()
 
     data class ActivateAbility(

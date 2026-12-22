@@ -83,6 +83,7 @@ import leyline.bridge.handoff.BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.BlockingInteractionRuntime
 import leyline.bridge.handoff.CardNameInputGate
+import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.CommanderReturnPromptContext
 import leyline.bridge.handoff.CommanderZone
 import leyline.bridge.handoff.GameActionBridge
@@ -765,7 +766,7 @@ class PlayerController(
         if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) {
             // protocol: Paradigm.copy-created
             tgtSA.hostCard?.let(interactionRuntime::publishCardCopyCreated)
-            return withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }
+            return playWithItsOwnChoices(tgtSA)
         }
 
         val hostCard = tgtSA.hostCard
@@ -810,18 +811,19 @@ class PlayerController(
             return false
         }
         return try {
-            withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }.also { played ->
-                if (!played) {
-                    castingPermission?.let(bridge.journal::clearCastingPermission)
-                    hostCard?.let(bridge.resolutionCastCosts::castAbandoned)
-                }
+            playWithItsOwnChoices(tgtSA).also { played ->
+                if (!played) castingPermission?.let(bridge.journal::clearCastingPermission)
             }
         } catch (error: Throwable) {
             castingPermission?.let(bridge.journal::clearCastingPermission)
-            hostCard?.let(bridge.resolutionCastCosts::castAbandoned)
             throw error
         }
     }
+
+    private fun playWithItsOwnChoices(tgtSA: SpellAbility): Boolean =
+        withModalCastCancellation(tgtSA) {
+            bridge.journal.activeCast.during(CastChoices()) { super.playSaFromPlayEffect(tgtSA) }
+        }
 
     private fun castingPermission(tgtSA: SpellAbility): PromptSideEffect.CastingPermission? {
         val card = tgtSA.hostCard
@@ -2061,6 +2063,11 @@ class PlayerController(
     // PCHuman uses HumanPlay + HumanPlaySpellAbility (desktop Input classes)
 
     override fun playChosenSpellAbility(chosenSa: SpellAbility): Boolean {
+        val choices = priorityLoopCoordinator?.takeCastChoices(chosenSa) ?: CastChoices()
+        return bridge.journal.activeCast.during(choices) { playSubmittedAbility(chosenSa) }
+    }
+
+    private fun playSubmittedAbility(chosenSa: SpellAbility): Boolean {
         // Use the upstream PlaySpellAbility path so cost decisions, optional
         // costs, rollback, splice, and mana conversion all stay centralized.
         //
