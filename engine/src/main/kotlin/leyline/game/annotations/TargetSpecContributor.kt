@@ -63,7 +63,7 @@ object TargetSpecContributor : AnnotationContributor {
                     AnnotationBuilder.targetSpec(
                         instanceIds = targetIids,
                         affectorId = affectorIid,
-                        abilityGrpId = GrpId(stackGroupAbilityGrpId(entry, group, ctx)),
+                        abilityGrpId = GrpId(stackGroupAbilityGrpId(entry, group)),
                         index = group.index,
                         promptId = group.promptId,
                         promptParameters = affectorIid.value,
@@ -76,7 +76,6 @@ object TargetSpecContributor : AnnotationContributor {
     private fun stackGroupAbilityGrpId(
         entry: StackEntry,
         group: StackTargetGroup,
-        ctx: AnnotationContext,
     ): Int =
         when {
             group.promptId == PromptIds.MUTATE_TARGET -> 0
