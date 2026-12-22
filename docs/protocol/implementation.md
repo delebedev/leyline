@@ -466,7 +466,10 @@ grouped by family, then by entity.
     `objectSourceGrpId`, and its `parentId` names a command-zone object that
     is never published. Only the speed trigger gets a fixed holder. What the
     venture trigger should name is an open point on the Ability page.
-  - Owner: `SnapshotCapture.resolveStackSourceCardGrpId`, `ObjectMapper`
+  - Owner: `SnapshotCapture.captureStack`, `SnapshotCapture.capturePending`,
+    `SnapshotCapture.resolveStackSourceCardGrpId`,
+    `ZoneMapper.addStackAbilitiesFromSnapshot`, `StackAbilityGrpIdResolver`,
+    `ObjectMapper`
 - **`absent`** — [Zone and visibility](object_types/Ability.md#zone-and-visibility), abilities in Pending
   - Contract: abilities can wait in the Pending zone, for example triggers
     the player is ordering.
