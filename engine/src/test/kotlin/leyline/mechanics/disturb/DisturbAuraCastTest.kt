@@ -10,8 +10,11 @@ import leyline.bridge.getAllCastableAbilities
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.detailInt
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
  * The graveyard cast of a disturb card whose back face is an Aura, from its offer to the attached
@@ -61,6 +64,18 @@ class DisturbAuraCastTest :
             targets.targetsList.flatMap { it.targetsList }.map { it.targetInstanceId } shouldContainExactlyInAnyOrder listOf(bears, courser)
 
             selectTargets(listOf(bears))
+            val targetSpec = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec).single()
+            val repo = bridge.cardRepository
+            val enchantRow =
+                repo
+                    .findByGrpId(repo.findGrpIdByNameAnyFace("Dorothea's Retribution")!!)!!
+                    .abilityIds
+                    .first()
+                    .first
+            assertSoftly {
+                targets.targetsList.single().targetingAbilityGrpId shouldBe enchantRow
+                targetSpec.detailInt("abilityGrpId") shouldBe enchantRow
+            }
             passUntilResolved(maxPasses = 8)
 
             val aura = human.battlefield.card("Dorothea's Retribution")

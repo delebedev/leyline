@@ -2242,8 +2242,10 @@ Accepted, not decisions Leyline makes for the player:
 - **`diverges`** — [Disturb.accepted](mechanics/Disturb.md#Disturb.accepted)
   - Contract: `UserActionTaken` names the disturb ability in `abilityGrpId` and
     `alternativeGrpId`.
-  - Leyline: sends `abilityGrpId` `0` and no `alternativeGrpId`.
-  - Owner: `GameEventCollector`
+  - Leyline: finds no disturb ability for the cast face, so it sends
+    `abilityGrpId` `0` and no `alternativeGrpId`. With the ability found,
+    `abilityGrpId` would still be `0`, as recorded under `Escape`.
+  - Owner: `GameEventCollector`, `TransferAnnotations.castSpellEventAnnotations`
 - **`absent`** — [Disturb.cast-option](mechanics/Disturb.md#Disturb.cast-option)
   - Contract: the cast GSM creates a persistent `CastingTimeOption` row with
     the disturb ability.

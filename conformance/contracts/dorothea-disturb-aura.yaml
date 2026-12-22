@@ -59,7 +59,9 @@ frames:
         lane: persistent
         op: create
         fields: {affectedIds.length: 1}
-        equals: {affectorId: "reallocated.details.new_id[0]"}
+        equals:
+          affectorId: "reallocated.details.new_id[0]"
+          "details.abilityGrpId[0]": "target-prompt.raw.selectTargetsReq.targets[0].targetingAbilityGrpId"
   - id: entry
     events:
       - id: entered
