@@ -870,17 +870,6 @@ grouped by family, then by entity.
     `GainDesignation`.
   - Owner: `AnnotationBuilder.loseDesignationOnGame`
 
-#### PlayerSpeed
-
-- **`diverges`** — [PlayerSpeed.stack-source](designations/PlayerSpeed.md#PlayerSpeed.stack-source)
-  - Contract: a speed trigger's stack ability carries `grpId` `355` and names
-    the designation's `TriggerHolder` in `parentId`.
-  - Leyline: publishes the speed trigger with no `grpId` or
-    `objectSourceGrpId`, and its `parentId` names a command-zone object that
-    is never published; the `TriggerHolder` stays in the designation row.
-    The initiative's venture trigger has the same shape.
-  - Owner: `ObjectMapper`
-
 #### Plotted
 
 - **`compat`** — [Open points](designations/Plotted.md#open-points), the loss row when the exile object is consumed
