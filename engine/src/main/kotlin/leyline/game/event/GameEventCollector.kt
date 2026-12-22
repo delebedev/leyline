@@ -330,6 +330,9 @@ class GameEventCollector(
             } else {
                 null
             }
+        // Trigger / ability detection: StackItemView distinguishes spells from
+        // Ability gameObjects (triggered or activated). SpellAbilityView does
+        // not expose either flag.
         val isTrigger = ev.si()?.isTrigger ?: false
         val isAbility = ev.si()?.isAbility ?: false
         val choices =
@@ -413,9 +416,6 @@ class GameEventCollector(
             } else {
                 altCostAbilityGrpId
             }
-        // Trigger / ability detection: StackItemView distinguishes spells from
-        // Ability gameObjects (triggered or activated). SpellAbilityView does
-        // not expose either flag.
         val colorsSpentToCast =
             if (realCard?.hasConverge() == true) {
                 val colorMasks =

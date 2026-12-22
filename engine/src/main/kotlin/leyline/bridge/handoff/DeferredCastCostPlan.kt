@@ -1,6 +1,5 @@
 package leyline.bridge.handoff
 
-import leyline.bridge.types.ForgeCardId
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import java.util.Collections
@@ -8,7 +7,6 @@ import java.util.Collections
 /** Immutable client-prompt facts and opaque runtime choices for one offered cast. */
 @ConsistentCopyVisibility
 internal data class DeferredCastCostPlan private constructor(
-    val sourceCardId: ForgeCardId,
     val instanceId: Int,
     val grpId: Int,
     val hybrid: HybridManaPlan?,
@@ -112,7 +110,6 @@ internal data class DeferredCastCostPlan private constructor(
 
     companion object {
         fun frozen(
-            sourceCardId: ForgeCardId,
             instanceId: Int,
             grpId: Int,
             hybrid: HybridManaPlan?,
@@ -120,7 +117,6 @@ internal data class DeferredCastCostPlan private constructor(
             alternate: AlternateCostPlan?,
         ): DeferredCastCostPlan =
             DeferredCastCostPlan(
-                sourceCardId,
                 instanceId,
                 grpId,
                 hybrid?.let {

@@ -132,7 +132,7 @@ internal object DeferredCastCostPlanMaterializer {
         if (hybrid == null && optional == null && alternate == null) return null
 
         return Result(
-            DeferredCastCostPlan.frozen(command.cardId, offer.action.instanceId, offer.action.grpId, hybrid, optional, alternate),
+            DeferredCastCostPlan.frozen(offer.action.instanceId, offer.action.grpId, hybrid, optional, alternate),
             childSelections.toMap(),
         )
     }
@@ -169,7 +169,7 @@ internal object DeferredCastCostPlanMaterializer {
         val player = ability.activatingPlayer ?: return null
         val hybrid = materializeManaPlan(ability, player) ?: return null
         return Result(
-            DeferredCastCostPlan.frozen(command.cardId, offer.action.instanceId, offer.action.grpId, hybrid, null, null),
+            DeferredCastCostPlan.frozen(offer.action.instanceId, offer.action.grpId, hybrid, null, null),
             emptyMap(),
         )
     }

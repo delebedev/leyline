@@ -17,6 +17,7 @@ import leyline.testkit.hasDetail
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import forge.game.zone.ZoneType as ForgeZoneType
 
@@ -67,6 +68,22 @@ class CancelledCastChoiceTest :
             submitAction(latestActions().first { it.actionType == ActionType.Cast })
         }
 
+        /** Accepts [bargain], targets [target] and sacrifices Ornithopter. Returns the additional-cost rows the cast names. */
+        fun MatchFlowHarness.costRowsAfterBargain(
+            bargain: CastingTimeOptionReq,
+            target: Int,
+        ): List<Int> {
+            respondToOptionalCost(bargain.ctoId)
+            selectTargets(listOf(target))
+            respondToEffectCost(listOf(human.battlefield.iid("Ornithopter")))
+            passUntil(maxPasses = 6) { allMessages.any { it.hasGroupReq() } } shouldBe true
+            return allMessages
+                .persistentAnnotationsOfType(AnnotationType.CastingTimeOption)
+                .filter { it.hasDetail(DetailKeys.ADDITIONAL_COST_GRP_ID) }
+                .map { it.detailInt(DetailKeys.ADDITIONAL_COST_GRP_ID) }
+                .distinct()
+        }
+
         session("an unkicked cast after a cancelled kicked one shows no kicker", puzzle = board("Burst Lightning", "Mountain")) {
             val recast = recastWithoutTheCost("Burst Lightning", OPPONENT_SEAT)
             assertSoftly {
@@ -105,6 +122,12 @@ class CancelledCastChoiceTest :
             }
         }
 
+        session("a bargained cast from priority shows its cost", puzzle = board("Torch the Tower", "Ornithopter")) {
+            val options = castSpellUntilCastingTimeOptionsReq("Torch the Tower")
+            val bargain = options.castingTimeOptionReqList.first { it.ctoId != 0 }
+            costRowsAfterBargain(bargain, ai.battlefield.iid("Centaur Courser")) shouldBe listOf(bargain.grpId)
+        }
+
         session(
             "a bargained cast during a resolution shows its cost",
             forgeCatalog = true,
@@ -116,14 +139,6 @@ class CancelledCastChoiceTest :
                     .last { it.hasCastingTimeOptionsReq() }
                     .castingTimeOptionsReq.castingTimeOptionReqList
                     .first { it.ctoId != 0 }
-            respondToOptionalCost(bargain.ctoId)
-            selectTargets(listOf(human.battlefield.iid("Centaur Courser")))
-            respondToEffectCost(listOf(human.battlefield.iid("Ornithopter")))
-            passUntil(maxPasses = 6) { allMessages.any { it.hasGroupReq() } } shouldBe true
-            allMessages
-                .persistentAnnotationsOfType(AnnotationType.CastingTimeOption)
-                .filter { it.hasDetail(DetailKeys.ADDITIONAL_COST_GRP_ID) }
-                .map { it.detailInt(DetailKeys.ADDITIONAL_COST_GRP_ID) }
-                .distinct() shouldBe listOf(bargain.grpId)
+            costRowsAfterBargain(bargain, human.battlefield.iid("Centaur Courser")) shouldBe listOf(bargain.grpId)
         }
     })
