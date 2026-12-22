@@ -53,7 +53,7 @@ internal class MatchDistributionInteractionRuntime(
         message: ClientToGREMessage,
     ): SettledPromptOwner.SlotAdmission<DistributionInteractionResult>? {
         if (message.type == ClientMessageType.CancelActionReq_097b) {
-            if (pending.value.duringResolution) return null
+            if (!pending.value.cancellable) return null
             return SettledPromptOwner.SlotAdmission(
                 DistributionInteractionResult(
                     pending.value.targets.associateWith { 0 },

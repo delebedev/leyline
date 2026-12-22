@@ -23,6 +23,65 @@ scenarios:
             - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
             - zone_contains: { side: opponent, zone: graveyard, card: Savannah Lions }
             - stack_empty: true
+  - id: distribution-arc-lightning-one-target
+    puzzle: distribution-arc-lightning
+    run: cast Arc Lightning at one creature, confirm all three damage to it, and resolve
+    expect: a single target still gets DistributionReq, and only that creature dies
+    steps:
+      - cast: Arc Lightning
+      - targets:
+          - { side: opponent, zone: battlefield, card: Coral Merfolk }
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: opponent, card: Coral Merfolk, amount: 3 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
+            - zone_contains: { side: opponent, zone: battlefield, card: Savannah Lions }
+            - stack_empty: true
+  - id: distribution-inferno-titan-one-target
+    puzzle: distribution-inferno-titan-one-target
+    run: cast Inferno Titan, aim its trigger at the only opposing creature, and confirm all three damage
+    expect: a trigger with one target still gets DistributionReq, and the creature dies
+    steps:
+      - cast: Inferno Titan
+      - pass_until:
+          prompt: SelectTargetsReq
+      - targets:
+          - { side: opponent, zone: battlefield, card: Centaur Courser }
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: opponent, card: Centaur Courser, amount: 3 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: graveyard, card: Centaur Courser }
+            - stack_empty: true
+  - id: distribution-lathiel-one-each
+    puzzle: distribution-lathiel-one-each
+    run: gain life, then give two of Lathiel's counters to two creatures, one each
+    expect: a one-each split still gets DistributionReq, and each creature gets one counter
+    steps:
+      - cast: Sacred Nectar
+      - pass_until:
+          prompt: SelectTargetsReq
+      - targets:
+          - { side: ours, zone: battlefield, card: Grizzly Bears }
+          - { side: opponent, zone: battlefield, card: Giant Spider }
+      - numeric_input: 2
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: ours, card: Grizzly Bears, amount: 1 }
+          - { side: opponent, card: Giant Spider, amount: 1 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - battlefield_stats: { side: ours, card: Grizzly Bears, power: 3, toughness: 3 }
+            - battlefield_stats: { side: opponent, card: Giant Spider, power: 3, toughness: 5 }
   - id: distribution-harms-way-shield-both-creatures
     puzzle: distribution-harms-way-shield
     run: redirect Pestilence's damage with Harm's Way and give one shield to each creature

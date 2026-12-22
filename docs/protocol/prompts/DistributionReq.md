@@ -16,7 +16,7 @@ It follows target selection and does not choose targets itself.
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the division is made against. |
 | `prompt` | `promptId=2234` to divide damage, `4051` to divide counters, with one `CardId` parameter naming the source card. |
-| `allowCancel`, `allowUndo` | `AllowCancel_Abort` with `allowUndo=true`: the cast or activation can still be abandoned. |
+| `allowCancel`, `allowUndo` | `AllowCancel_Abort` with `allowUndo=true`: the cast or activation can still be abandoned. A triggered ability's request is `AllowCancel_No`, without undo (see [implementation](../implementation.md#distributionreq)). |
 
 | `distributionReq` field | Role |
 |---|---|
@@ -52,6 +52,12 @@ The client answers with `ClientMessageType_DistributionResp`, correlated as in
    detail: one amount per target, in the order of its `affectedIds`. The cast
    or activation then continues.
 
+The request comes even when the chosen targets leave one way to divide: a
+single target takes the whole amount, or each target takes `minPerTarget`
+and nothing is left over. Inferno Titan's trigger with one target asks with
+`minAmount` and `maxAmount` both `3`, and the only answer that fits puts
+all three on that target.
+
 ## Contract
 
 - <a id="DistributionReq.prompt"></a>**DistributionReq.prompt.** The outer
@@ -64,6 +70,10 @@ The client answers with `ClientMessageType_DistributionResp`, correlated as in
   server `MUST NOT` apply a response that names an ID outside `targetIds`,
   gives a target less than `minPerTarget`, or whose total falls outside
   `minAmount`–`maxAmount`.
+- <a id="DistributionReq.determined"></a>**DistributionReq.determined.**
+  *(provisional)* A divided amount with one answer, whether a single target
+  takes it all or two targets take one each, `MUST` still be asked with
+  `DistributionReq` once its targets are chosen.
 - <a id="DistributionReq.target-spec"></a>**DistributionReq.target-spec.**
   After applying the response, the server `MUST` republish the targets'
   `TargetSpec` annotation under the same ID with a `distributions` detail

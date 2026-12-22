@@ -44,10 +44,11 @@ class TargetSpecConformanceTest :
             }
 
             selectTargets(listOf(OPPONENT_SEAT, opponentIid))
+            respondToDistribution(listOf(OPPONENT_SEAT to 1, opponentIid to 1))
 
             val targetSpecs = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec)
-            targetSpecs.shouldHaveSize(1)
-            val targetSpec = targetSpecs.single()
+            targetSpecs.map { it.id }.distinct().shouldHaveSize(1)
+            val targetSpec = targetSpecs.last()
             assertSoftly {
                 targetSpec.affectedIdsList shouldBe listOf(OPPONENT_SEAT, opponentIid)
                 targetSpec.detailInt("abilityGrpId") shouldBe 90088
@@ -75,8 +76,9 @@ class TargetSpecConformanceTest :
         ) {
             castSpellByName("Twin Bolt") shouldBe true
             selectTargets(listOf(OPPONENT_SEAT))
+            respondToDistribution(listOf(OPPONENT_SEAT to 2))
 
-            val targetSpec = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec).single()
+            val targetSpec = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec).last()
             assertSoftly {
                 targetSpec.affectedIdsList shouldBe listOf(OPPONENT_SEAT)
                 targetSpec.detailIntList("distributions") shouldBe listOf(2)

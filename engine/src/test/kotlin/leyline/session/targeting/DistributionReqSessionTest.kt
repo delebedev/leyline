@@ -3,6 +3,7 @@ package leyline.session.targeting
 import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -13,6 +14,7 @@ import leyline.testkit.detailInt
 import leyline.testkit.detailIntList
 import leyline.testkit.hasDetail
 import leyline.testkit.persistentAnnotationsOfType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
@@ -220,7 +222,7 @@ class DistributionReqSessionTest :
         }
 
         session(
-            "one counter per target below the maximum lands without a split prompt",
+            "one counter per target below the maximum is asked with its only split",
             puzzle = lathielPuzzle,
         ) {
             val bears = human.battlefield.card("Grizzly Bears")
@@ -228,16 +230,93 @@ class DistributionReqSessionTest :
 
             castSpellByName("Sacred Nectar") shouldBe true
             passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+            val bearsIid = human.battlefield.iid("Grizzly Bears")
+            val spiderIid = ai.battlefield.iid("Giant Spider")
             val distributionsBefore = allMessages.count { it.hasDistributionReq() }
 
-            // Choose 2 of the 4 for two targets: each gets one, nothing to split.
+            // Choose 2 of the 4 for two targets: each gets one, and the request still comes.
             nextNumericInput(2)
-            selectTargets(listOf(human.battlefield.iid("Grizzly Bears"), ai.battlefield.iid("Giant Spider")))
+            selectTargets(listOf(bearsIid, spiderIid))
+            val distribution = allMessages.last { it.hasDistributionReq() }.distributionReq
+            val asked = allMessages.count { it.hasDistributionReq() } - distributionsBefore
+            respondToDistribution(listOf(bearsIid to 1, spiderIid to 1))
             passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
             assertSoftly {
-                allMessages.count { it.hasDistributionReq() } shouldBe distributionsBefore
+                // protocol: DistributionReq.determined
+                asked shouldBe 1
+                distribution.minAmount shouldBe 2
+                distribution.maxAmount shouldBe 2
+                distribution.minPerTarget shouldBe 1
                 bears.getCounters(CounterEnumType.P1P1) shouldBe 1
                 spider.getCounters(CounterEnumType.P1P1) shouldBe 1
+            }
+        }
+
+        session(
+            "Inferno Titan's trigger with one target asks for its division and deals all three to it",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Inferno Titan
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+                humanlibrary=Mountain
+                aibattlefield=Centaur Courser
+                ailibrary=Mountain
+                """,
+        ) {
+            castSpellUntilSelectTargetsReq("Inferno Titan")
+            val courserIid = ai.battlefield.iid("Centaur Courser")
+            selectTargets(listOf(courserIid))
+            val request = allMessages.last { it.hasDistributionReq() }
+            val distribution = request.distributionReq
+            val preTargetSpec =
+                allMessages
+                    .persistentAnnotationsOfType(AnnotationType.TargetSpec)
+                    .last { !it.hasDetail("distributions") }
+            assertSoftly {
+                // protocol: DistributionReq.determined, DistributionReq.prompt, DistributionReq.targets
+                request.prompt.promptId shouldBe PromptIds.DISTRIBUTE_DAMAGE
+                request.allowCancel shouldBe AllowCancel.No_a526
+                distribution.targetIdsList shouldContainExactly listOf(courserIid)
+                distribution.validSelectedTargetIdsList shouldContainExactly listOf(courserIid)
+                distribution.minAmount shouldBe 3
+                distribution.maxAmount shouldBe 3
+                distribution.minPerTarget shouldBe 1
+                preTargetSpec.affectedIdsList shouldContainExactly listOf(courserIid)
+                ai.battlefield.card("Centaur Courser").damage shouldBe 0
+            }
+
+            respondToDistribution(listOf(courserIid to 3))
+            val postTargetSpec =
+                allMessages
+                    .persistentAnnotationsOfType(AnnotationType.TargetSpec)
+                    .last { it.detailIntList("distributions") == listOf(3) }
+            passUntilResolved()
+            assertSoftly {
+                // protocol: DistributionReq.target-spec
+                postTargetSpec.id shouldBe preTargetSpec.id
+                ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly listOf("Centaur Courser")
+            }
+        }
+
+        session(
+            "cancelling Arc Lightning's one-target division cancels the cast",
+            puzzleFile = "data/puzzles/distribution-arc-lightning.pzl",
+        ) {
+            val merfolkIid = ai.battlefield.iid("Coral Merfolk")
+            castSpellUntilSelectTargetsReq("Arc Lightning")
+            selectTargets(listOf(merfolkIid))
+            val request = allMessages.last { it.hasDistributionReq() }
+            request.allowCancel shouldBe AllowCancel.Abort
+            cancelAction()
+            assertSoftly {
+                // protocol: DistributionReq.determined
+                human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Arc Lightning"
+                game().stack.isEmpty shouldBe true
+                ai.battlefield.card("Coral Merfolk").damage shouldBe 0
             }
         }
 
@@ -275,6 +354,7 @@ class DistributionReqSessionTest :
             castSpellByName("Ghired's Belligerence") shouldBe true
             allMessages.count { it.hasSelectTargetsReq() } shouldBeGreaterThan promptsBefore
             selectTargets(listOf(lionsIid, merfolkIid))
+            respondToDistribution(listOf(lionsIid to 1, merfolkIid to 1))
 
             passUntilResolved()
             ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly

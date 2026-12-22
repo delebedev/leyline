@@ -1,0 +1,29 @@
+# Design Narrative
+# Mechanic: Lathiel's end step trigger distributes up to the life gained as +1/+1 counters.
+# Forcing: Choosing two counters for two targets leaves one counter each as the only split.
+# AI behavior: The human acts in Main2 and the opponent has no decisions before the end step.
+# Failure modes:
+#   WIN = not offered; the turn limit ends the game after the check.
+#   TIMEOUT = the one-each division was not asked or did not resume Forge.
+# Card roles:
+#   Sacred Nectar — gains 4 life so Lathiel's trigger has counters to give.
+#   Lathiel, the Bounteous Dawn — its trigger produces the DistributionReq.
+#   Grizzly Bears, Giant Spider — the two targets, one counter each.
+# Protocol path: SelectTargetsReq -> NumericInputReq -> DistributionReq (one each) -> resolution.
+[metadata]
+Name:Distribution Lathiel One Each
+Goal:Win
+Turns:1
+Difficulty:Tutorial
+Description:Gain life, then split two of Lathiel's counters over two creatures.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main2
+HumanLife=20
+AILife=20
+humanhand=Sacred Nectar
+humanbattlefield=Lathiel, the Bounteous Dawn;Grizzly Bears;Plains;Plains
+humanlibrary=Plains;Plains
+aibattlefield=Giant Spider
+ailibrary=Island;Island

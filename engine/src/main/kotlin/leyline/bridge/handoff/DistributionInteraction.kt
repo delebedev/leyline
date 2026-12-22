@@ -17,8 +17,9 @@ sealed interface DistributionTargetRef {
  * Exact target identity and ordering recorded before a divided allocation prompt.
  *
  * [sourceIsCard] names the source by its card (a spell, or the card whose effect divides a
- * prevention shield) instead of its ability on the stack. A [duringResolution] division
- * happens while an effect applies, so it cannot be cancelled or undone. [maxPerTarget] caps a
+ * prevention shield) instead of its ability on the stack. A division that is not [cancellable]
+ * cannot be cancelled or undone: one made while an effect applies, or one for a triggered
+ * ability, which must go on the stack. [maxPerTarget] caps a
  * target's share, such as a shield share at the damage its recipient takes.
  */
 data class DistributionWindowValue(
@@ -29,14 +30,14 @@ data class DistributionWindowValue(
     val sourceForgeCardId: Int,
     val sourceForgeAbilityId: Int,
     val sourceIsCard: Boolean,
-    val duringResolution: Boolean = false,
+    val cancellable: Boolean = true,
     val maxPerTarget: Map<DistributionTargetRef, Int>? = null,
 ) {
     init {
-        require(targets.size >= 2) { "Distribution requires at least two targets" }
+        require(targets.isNotEmpty()) { "Distribution requires a target" }
         require(minPerTarget >= 0) { "Distribution requires a non-negative minimum" }
-        require(amount.toLong() > minPerTarget.toLong() * targets.size) {
-            "Distribution amount must exceed the minimum for every target"
+        require(amount.toLong() >= minPerTarget.toLong() * targets.size) {
+            "Distribution amount must cover the minimum for every target"
         }
         require(targets.distinct().size == targets.size) { "Distribution targets must be distinct" }
         require(maxPerTarget == null || (maxPerTarget.keys == targets.toSet() && maxPerTarget.values.sum() > amount)) {

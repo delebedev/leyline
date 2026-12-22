@@ -30,6 +30,7 @@ import forge.trackable.TrackableCollection
 import forge.util.FSerializableFunction
 import forge.util.ITriggerEvent
 import leyline.DevCheck
+import leyline.bridge.handoff.DistributionInteractionResult
 import leyline.bridge.handoff.DistributionRouteKind
 import leyline.bridge.handoff.DistributionTargetRef
 import leyline.bridge.handoff.DistributionWindowValue
@@ -632,52 +633,75 @@ class ClientGuiGame(
         // Forge divides with atLeastOne=false only a prevention shield among the recipients of
         // simultaneous damage (divideShield); mana combinations are answered by PlayerController.
         if (!atLeastOne) return divideShield(effectSource, target, amount, amountLabel)
-        val ability = currentDividedAllocationAbility() ?: return evenDistribution(target, amount, effectSource, amountLabel)
+        val ability = currentDividedAllocationAbility()
+        if (ability != null && target.size >= 2 && amount > target.size && effectSource.id > 0) {
+            val result = requestTargetDivision(ability, effectSource.id, target.keys.toList(), amount, amountLabel)
+            if (result != null) return target.keys.associateWith { key -> distributionTargetRef(key)?.let(result.amounts::get) ?: 0 }
+        }
+        return evenDistribution(target, amount, effectSource, amountLabel)
+    }
+
+    /**
+     * Asks for a division Forge settled while choosing targets, without asking: all of it to one
+     * target, or one to each. The request's only legal answer is Forge's own allocation, which
+     * stands. False when the player cancels the cast or activation.
+     */
+    internal fun askDeterminedDivision(ability: SpellAbility): Boolean {
+        if (!ability.isDividedAsYouChoose) return true
+        val targets = ability.targets.targetEntities.toList()
+        val shares = targets.map { ability.getDividedValue(it) ?: return true }
+        val views = targets.map { GameEntityView.get(it) }
+        val amount = shares.sum()
+        if (targets.isEmpty() || amount <= 0 || (targets.size > 1 && amount != targets.size)) return true
+        val sourceId = ability.hostCard?.id ?: return true
+        val label = if (ability.api == ApiType.PutCounter) "counters" else "damage"
+        val result = requestTargetDivision(ability, sourceId, views, amount, label) ?: return true
+        return !result.cancelled
+    }
+
+    /** Publishes the division of [amount] among [targets] chosen for [ability]; null when it cannot be asked. */
+    private fun requestTargetDivision(
+        ability: SpellAbility,
+        sourceCardId: Int,
+        targets: List<Any>,
+        amount: Int,
+        amountLabel: String,
+    ): DistributionInteractionResult? {
         val semantic =
             when (ability.api) {
                 ApiType.DealDamage -> PromptSemantic.DividedAllocationDamage
                 ApiType.PutCounter -> PromptSemantic.DividedAllocationCounters
                 ApiType.PreventDamage -> PromptSemantic.DividedAllocationPrevention
-                else -> return evenDistribution(target, amount, effectSource, amountLabel)
+                else -> return null
             }
-        if (atLeastOne && target.size >= 2 && amount > target.size && effectSource.id > 0) {
-            val targetRefs =
-                target.keys.map {
-                    distributionTargetRef(it)
-                        ?: return evenDistribution(target, amount, effectSource, amountLabel)
-                }
-            if (targetRefs.distinct().size != targetRefs.size || ability.id <= 0) {
-                return evenDistribution(target, amount, effectSource, amountLabel)
-            }
-            val orderedTargets = beforeDividedAllocation(ability)
-            if (orderedTargets.size != targetRefs.size || orderedTargets.toSet() != targetRefs.toSet()) {
-                return evenDistribution(target, amount, effectSource, amountLabel)
-            }
-            val window =
-                DistributionWindowValue(
-                    kind = (PromptRouteResolver.resolve(semantic) as ResolvedPromptRoute.Distribution).kind,
-                    targets = orderedTargets,
-                    amount = amount,
-                    minPerTarget = 1,
-                    sourceForgeCardId = effectSource.id,
-                    sourceForgeAbilityId = ability.id,
-                    sourceIsCard = ability.isSpell,
-                )
-            val request =
-                PromptRequest(
-                    promptType = "distribution",
-                    message = amountLabel,
-                    options = target.keys.map { (it as? GameEntityView)?.name ?: it.toString() },
-                    min = target.size,
-                    max = target.size,
-                    defaultIndex = 0,
-                    route = PromptRouteResolver.resolve(semantic),
-                    sourceEntityId = effectSource.id,
-                )
-            val result = bridge.requestDistribution(request, window)
-            return target.keys.associateWith { key -> distributionTargetRef(key)?.let(result.amounts::get) ?: 0 }
-        }
-        return evenDistribution(target, amount, effectSource, amountLabel)
+        val targetRefs = targets.map { distributionTargetRef(it) ?: return null }
+        if (targetRefs.distinct().size != targetRefs.size || ability.id <= 0) return null
+        val orderedTargets = beforeDividedAllocation(ability)
+        if (orderedTargets.size != targetRefs.size || orderedTargets.toSet() != targetRefs.toSet()) return null
+        val route = PromptRouteResolver.resolve(semantic)
+        val window =
+            DistributionWindowValue(
+                kind = (route as ResolvedPromptRoute.Distribution).kind,
+                targets = orderedTargets,
+                amount = amount,
+                minPerTarget = 1,
+                sourceForgeCardId = sourceCardId,
+                sourceForgeAbilityId = ability.id,
+                sourceIsCard = ability.isSpell,
+                cancellable = !ability.isTrigger,
+            )
+        val request =
+            PromptRequest(
+                promptType = "distribution",
+                message = amountLabel,
+                options = targets.map { (it as? GameEntityView)?.name ?: it.toString() },
+                min = targets.size,
+                max = targets.size,
+                defaultIndex = 0,
+                route = route,
+                sourceEntityId = sourceCardId,
+            )
+        return bridge.requestDistribution(request, window)
     }
 
     /**
@@ -713,7 +737,7 @@ class ClientGuiGame(
                 sourceForgeCardId = sourceCardId,
                 sourceForgeAbilityId = 0,
                 sourceIsCard = true,
-                duringResolution = true,
+                cancellable = false,
                 maxPerTarget = refs.entries.associate { (key, ref) -> checkNotNull(ref) to target.getValue(key) },
             )
         val request =

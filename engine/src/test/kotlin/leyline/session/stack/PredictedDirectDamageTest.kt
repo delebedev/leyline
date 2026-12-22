@@ -70,6 +70,7 @@ class PredictedDirectDamageTest :
             val options = castSpellUntilCastingTimeOptionsReq("Fight with Fire")
             respondToOptionalCost(options.castingTimeOptionReqList.first { it.ctoId != 0 }.ctoId)
             selectTargets(listOf(OPPONENT_SEAT))
+            respondToDistribution(listOf(OPPONENT_SEAT to 10))
 
             predictionRows().single().detailInt("value") shouldBe 10
             passUntilResolved()
