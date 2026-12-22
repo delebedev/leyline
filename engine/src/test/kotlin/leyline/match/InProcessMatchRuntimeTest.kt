@@ -20,6 +20,7 @@ import leyline.domain.service.MatchCoordinator
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AuthenticateRequest
@@ -34,6 +35,7 @@ import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -65,13 +67,39 @@ class InProcessMatchRuntimeTest :
                 val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
                 players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
                 players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
-                val pendingSeats =
-                    messages
-                        .flatMap { it.gameStateMessage.playersList }
-                        .filter { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
-                        .map { it.systemSeatNumber }
-                        .toSet()
-                pendingSeats shouldBe setOf(1)
+                val deal = messages.map { it.gameStateMessage }.single { state ->
+                    state.playersList.any { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
+                }
+                val hands = deal.zonesList.filter { it.type == ZoneType.Hand }.associateBy { it.ownerSeatId }
+                val handCards = hands.values.flatMap { it.objectInstanceIdsList }
+                val initial = messages.first { it.gameStateMessage.zonesList.any { zone -> zone.type == ZoneType.Library } }.gameStateMessage
+                val undealt = initial.zonesList.filter { it.type == ZoneType.Library }.associateBy { it.ownerSeatId }
+                val libraries = deal.zonesList.filter { it.type == ZoneType.Library }.associateBy { it.ownerSeatId }
+                val cards = ForgeCardRepository.open()
+                val commanders = messages.flatMap { it.gameStateMessage.gameObjectsList }
+                    .filter { it.zoneId == ZoneIds.COMMAND }
+                    .associate { it.ownerSeatId to cards.findNameByGrpId(it.grpId) }
+                assertSoftly {
+                    deal.playersList.filter { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
+                        .map { it.systemSeatNumber } shouldBe listOf(1)
+                    hands.keys shouldBe setOf(1, 2, 3, 4)
+                    hands.values.map { it.objectInstanceIdsCount }.toSet() shouldBe setOf(7)
+                    handCards.toSet().size shouldBe 28
+                    for ((seat, hand) in hands) {
+                        val remaining = libraries.getValue(seat).objectInstanceIdsList
+                        remaining.size shouldBe 92
+                        (remaining + hand.objectInstanceIdsList).toSet() shouldBe undealt.getValue(seat).objectInstanceIdsList.toSet()
+                    }
+                    val visible = deal.gameObjectsList.filter { it.instanceId in handCards }
+                    visible.map { it.instanceId }.toSet() shouldBe hands.getValue(1).objectInstanceIdsList.toSet()
+                    visible.map { cards.findNameByGrpId(it.grpId) }.toSet() shouldBe setOf("Plains")
+                    commanders shouldBe mapOf(
+                        1 to "Isamaru, Hound of Konda",
+                        2 to "Talrand, Sky Summoner",
+                        3 to "Krenko, Mob Boss",
+                        4 to "Ghalta, Primal Hunger",
+                    )
+                }
                 handle.receive(concede(3))
                 handle.result.toCompletableFuture().isDone shouldBe false
                 handle.receive(concede())
