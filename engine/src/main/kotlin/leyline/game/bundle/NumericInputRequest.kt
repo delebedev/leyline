@@ -26,12 +26,12 @@ internal fun numericInputReq(
 /** Prompt `51` with the source card, plus the instruction text when the interaction has one. */
 internal fun numericInputPrompt(
     interaction: BlockingInteraction.Numeric,
-    sourceId: Int,
+    cardId: Int,
 ): Prompt =
     Prompt
         .newBuilder()
         .setPromptId(PromptIds.NUMERIC_INPUT)
-        .addParameters(cardIdPromptParameter(sourceId))
+        .addParameters(cardIdPromptParameter(cardId))
         .apply {
             interaction.instruction?.let { text ->
                 addParameters(

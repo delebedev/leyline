@@ -59,6 +59,10 @@ sealed interface BlockingInteraction {
      * [instruction] is set only for a life bid: the request goes out as `ChooseAnyAmount` and
      * the text names the bid. Every other number, other effect amounts included, has none and
      * goes out as `ChooseX`.
+     *
+     * [sourceAbilityIds] are the Forge IDs the non-spell ability making the choice may be
+     * projected under. The first one projected (on the stack, or reserved there) is the
+     * request's `sourceId`; with none, the request names [sourceId], the card.
      */
     data class Numeric(
         val sourceId: ForgeCardId?,
@@ -66,6 +70,7 @@ sealed interface BlockingInteraction {
         val max: Int,
         val defaultValue: Int,
         val instruction: String? = null,
+        val sourceAbilityIds: List<Int> = emptyList(),
     ) : BlockingInteraction
 
     /**

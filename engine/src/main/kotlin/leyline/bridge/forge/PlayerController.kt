@@ -1923,7 +1923,7 @@ class PlayerController(
                     0
                 } else {
                     numericInputGate.await(
-                        sourceCard = sa.hostCard,
+                        source = sa,
                         min = 0,
                         max = payableMax,
                         defaultOnTimeout = 0,
@@ -1958,7 +1958,7 @@ class PlayerController(
             sa.api == ApiType.BidLife -> lifeBidding.chooseNumber(sa, min, max)
             else ->
                 numericInputGate.await(
-                    sourceCard = sa.hostCard,
+                    source = sa,
                     min = min,
                     max = max,
                     defaultOnTimeout = min,
@@ -1983,7 +1983,7 @@ class PlayerController(
     ): Int {
         if (min >= max) return min
         return numericInputGate.await(
-            sourceCard = sa.hostCard,
+            source = sa,
             min = min,
             max = max,
             defaultOnTimeout = min,

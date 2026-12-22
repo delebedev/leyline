@@ -1,6 +1,7 @@
 package leyline.bridge.handoff
 
-import forge.game.card.Card
+import forge.game.spellability.SpellAbility
+import forge.game.trigger.WrappedAbility
 import leyline.bridge.types.ForgeCardId
 
 /**
@@ -21,16 +22,17 @@ class NumericInputGate(
     /** False when the host has no prompt failsafe: the prompt then waits for the player. */
     private val promptDeadlines: Boolean,
 ) {
+    /** [source] is the spell or ability asking; a non-spell ability is named as the request's source. */
     @Suppress("UnusedParameter")
     fun await(
-        sourceCard: Card?,
+        source: SpellAbility?,
         min: Int,
         max: Int,
         defaultOnTimeout: Int,
         logContext: String,
         instruction: String? = null,
     ): Int {
-        if (sourceCard == null) return min
+        val sourceCard = source?.hostCard ?: return min
         return interactionRuntime.awaitNumeric(
             BlockingInteraction.Numeric(
                 sourceId = ForgeCardId(sourceCard.id),
@@ -38,8 +40,25 @@ class NumericInputGate(
                 max = max,
                 defaultValue = defaultOnTimeout,
                 instruction = instruction,
+                sourceAbilityIds = if (source.isSpell) emptyList() else stackAbilityIds(source),
             ),
             timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
         )
+    }
+
+    /**
+     * A trigger resolves on the stack as a [WrappedAbility] with its own ID, while one still being
+     * put there is reserved under the ID of the ability it wraps. The wrapper, if any, comes first.
+     */
+    private fun stackAbilityIds(source: SpellAbility): List<Int> {
+        val root = source.rootAbility
+        val wrapper =
+            root.hostCard
+                ?.game
+                ?.stack
+                ?.firstOrNull { (it.spellAbility as? WrappedAbility)?.wrappedAbility === root }
+                ?.spellAbility
+                ?.id
+        return listOfNotNull(wrapper, root.id).filter { it > 0 }.distinct()
     }
 }

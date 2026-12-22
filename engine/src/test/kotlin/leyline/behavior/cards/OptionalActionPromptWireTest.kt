@@ -10,6 +10,8 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
@@ -177,6 +179,42 @@ class OptionalActionPromptWireTest :
                 // protocol: OptionalActionMessage.source-card
                 prompt.parametersList.first { it.parameterName == "CardId" }.numberValue shouldBe
                     human.battlefield.iid("Tester of the Tangential")
+            }
+        }
+
+        session(
+            "Tester of the Tangential asks X with its trigger as the source",
+            turns = 2,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                removesummoningsickness=true
+                humanbattlefield=Tester of the Tangential|Counters:P1P1=2;Grizzly Bears;Island;Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Island;Island;Island
+                """.trimIndent(),
+        ) {
+            val testerIid = human.battlefield.iid("Tester of the Tangential")
+            holdNextNumericInput()
+            passUntil(maxPasses = 20) { allMessages.any { it.hasNumericInputReq() } }.shouldBeTrue()
+            val numeric = allMessages.first { it.hasNumericInputReq() }
+            val sourceIid = numeric.numericInputReq.sourceId
+            val source =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .last { it.instanceId == sourceIid }
+            assertSoftly {
+                // protocol: NumericInputReq.cost-x, NumericInputReq.source-card
+                numeric.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
+                numeric.prompt.promptId shouldBe PromptIds.NUMERIC_INPUT
+                source.type shouldBe GameObjectType.Ability
+                source.parentId shouldBe testerIid
+                source.zoneId shouldBe ZoneIds.STACK
+                numeric.prompt.parametersList.map { it.parameterName to it.numberValue } shouldBe listOf("CardId" to testerIid)
             }
         }
     })

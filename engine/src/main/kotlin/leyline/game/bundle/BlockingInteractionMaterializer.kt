@@ -451,9 +451,14 @@ internal class BlockingInteractionMaterializer(
         interaction: BlockingInteraction.Numeric,
     ): Prepared =
         editProjection(prior) { editor ->
-            val sourceId =
+            val cardId =
                 interaction.sourceId?.let { editor.identities.getOrAlloc(it).value }
                     ?: error("Numeric interaction requires a source")
+            // protocol: NumericInputReq.cost-x - the ability making the choice, once it is projected.
+            val sourceId =
+                interaction.sourceAbilityIds.firstNotNullOfOrNull {
+                    editor.identities.peek(StackAbilityKey.FromAbility(it))?.value
+                } ?: cardId
             val link = counter.nextGameStateLink()
             BundleBuilder.BundleResult(
                 listOf(
@@ -462,7 +467,7 @@ internal class BlockingInteractionMaterializer(
                     },
                     makeGRE(GREMessageType.NumericInputReq_695e, link.gsId, counter.nextMsgId()) {
                         it.numericInputReq = numericInputReq(interaction, sourceId)
-                        it.prompt = numericInputPrompt(interaction, sourceId)
+                        it.prompt = numericInputPrompt(interaction, cardId)
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),

@@ -82,8 +82,11 @@ class BlockingPromptFailsafeTest :
             val gate = NumericInputGate(GameActionBridge(timeoutMs = shortClockMs), board.bridge.cutCoordinator, promptDeadlines = false)
             val result = AtomicReference<Int>()
             val engine =
-                Thread { result.set(gate.await(board.bears(), min = 0, max = 3, defaultOnTimeout = 0, logContext = "test")) }
-                    .also { it.start() }
+                Thread {
+                    result.set(
+                        gate.await(board.bears().firstSpellAbility, min = 0, max = 3, defaultOnTimeout = 0, logContext = "test"),
+                    )
+                }.also { it.start() }
             val published = board.awaitPublished(engine)
             // The engine thread outlives a priority timeout several times over: nothing answers for the player.
             engine.join(playerDelayMs)

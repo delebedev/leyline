@@ -1214,12 +1214,6 @@ that is not free. An unanswered request declines every optional cost.
     `51`. The Arena client titles such a picker with its own text, "Select a
     value for X." (Expel the Interlopers).
   - Owner: `BlockingInteractionMaterializer.numeric`, `LifeBidding`
-- **`diverges`** — [NumericInputReq.cost-x](prompts/NumericInputReq.md#NumericInputReq.cost-x) *(provisional statement)*
-  - Contract: the X of a cost paid during resolution names the resolving
-    ability in `sourceId`.
-  - Leyline: sets `sourceId`, and the `CardId` parameter, to the card the
-    ability comes from.
-  - Owner: `NumericInputGate`, `BlockingInteractionMaterializer.numeric`
 - **`diverges`** — [NumericInputReq.source-card](prompts/NumericInputReq.md#NumericInputReq.source-card)
   - Contract: the outer prompt carries exactly one parameter, the `CardId`.
   - Leyline: a life bid adds a second parameter, `instruction`
