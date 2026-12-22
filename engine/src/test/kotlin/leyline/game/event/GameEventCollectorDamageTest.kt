@@ -32,7 +32,13 @@ class GameEventCollectorDamageTest :
             val source = cards[0]
             val target = cards[1]
             game.fireEvent(
-                GameEventCardDamaged(CardView.get(target), CardView.get(source), 2, GameEventCardDamaged.DamageType.Normal, true),
+                GameEventCardDamaged(
+                    CardView.get(target),
+                    CardView.get(source),
+                    2,
+                    GameEventCardDamaged.DamageType.Normal,
+                    forge.game.event.DamageSourceKind.Combat,
+                ),
             )
 
             val dmg = collector.closeFrame().events.filterIsInstance<GameEvent.DamageDealtToCard>()

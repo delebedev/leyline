@@ -211,14 +211,6 @@ sealed interface GameEvent {
         val stackAbilityForgeId: Int = 0,
     ) : GameEvent
 
-    /** A spell was placed on the stack before costs were paid.
-     *  Signals that this GSM should be split into QueuedGSM triplet.
-     *  Wired from GameEventSpellMovedToStack. */
-    data class SpellMovedToStack(
-        val cardId: ForgeCardId,
-        val seatId: SeatId,
-    ) : GameEvent
-
     /** A spell or ability finished resolving (stack → battlefield/graveyard/exile). */
     data class SpellResolved(
         val cardId: ForgeCardId,
@@ -572,17 +564,6 @@ sealed interface GameEvent {
         val cardId: ForgeCardId,
         val oldControllerSeatId: SeatId,
         val newControllerSeatId: SeatId,
-    ) : GameEvent
-
-    // -- Group B++: keyword grant events --
-
-    /** An extrinsic keyword was granted to a permanent (e.g. Flying from an aura/anthem).
-     *  Wired from GameEventExtrinsicKeywordAdded (fires in Card.addChangedCardKeywords). */
-    data class KeywordGranted(
-        val cardId: ForgeCardId,
-        val keyword: String,
-        val timestamp: Long,
-        val staticId: Long,
     ) : GameEvent
 
     // -- Group C: combat enrichment --

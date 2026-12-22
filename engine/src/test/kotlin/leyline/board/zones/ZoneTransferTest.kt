@@ -6,6 +6,7 @@ import forge.game.ability.AbilityKey
 import forge.game.card.CardDamageTable
 import forge.game.card.CardView
 import forge.game.card.CounterEnumType
+import forge.game.event.DamageSourceKind
 import forge.game.event.GameEventCardDamaged
 import forge.game.event.GameEventSpellResolved
 import forge.game.phase.PhaseType
@@ -237,7 +238,13 @@ class ZoneTransferTest :
             val gsm =
                 board.snapshotDiff {
                     board.game.fireEvent(
-                        GameEventCardDamaged(CardView.get(victim), CardView.get(attacker), 2, GameEventCardDamaged.DamageType.Normal, true),
+                        GameEventCardDamaged(
+                            CardView.get(victim),
+                            CardView.get(attacker),
+                            2,
+                            GameEventCardDamaged.DamageType.Normal,
+                            DamageSourceKind.Combat,
+                        ),
                     )
                     moveToBattlefield(board.game.action.moveToGraveyard(victim, null), board.game)
                 }
@@ -564,7 +571,7 @@ class ZoneTransferTest :
                             CardView.get(card),
                             1,
                             GameEventCardDamaged.DamageType.Deathtouch,
-                            false,
+                            DamageSourceKind.SpellOrAbility,
                         ),
                     )
                 }

@@ -10,7 +10,6 @@ import forge.game.card.CardView
 import forge.game.card.CounterEnumType
 import forge.game.event.*
 import forge.game.event.GameEventManaAbilityActivated
-import forge.game.event.GameEventSpellMovedToStack
 import forge.game.keyword.Keyword
 import forge.game.mana.Mana
 import forge.game.spellability.AlternativeCost
@@ -872,13 +871,6 @@ class GameEventCollector(
         )
     }
 
-    override fun visit(ev: GameEventSpellMovedToStack) {
-        val card = ev.card()
-        val seat = bridge.seatOf(card.controller) ?: return
-        frame.add(GameEvent.SpellMovedToStack(ForgeCardId(card.id), seat))
-        log.debug("event: SpellMovedToStack card={} seat={}", card.name, seat)
-    }
-
     override fun visit(ev: GameEventSpellResolved) {
         val spell = ev.spell()
         val card = spell.hostCard ?: return
@@ -1704,21 +1696,6 @@ class GameEventCollector(
         val newSeat = bridge.seatOf(ev.newController()) ?: return
         frame.add(GameEvent.ControllerChanged(ForgeCardId(card.id), oldSeat, newSeat))
         log.debug("event: ControllerChanged card={} {} -> {}", card.name, oldSeat, newSeat)
-    }
-
-    // -- Group B++: keyword grant events --
-
-    override fun visit(ev: GameEventExtrinsicKeywordAdded) {
-        val card = ev.card()
-        frame.add(
-            GameEvent.KeywordGranted(
-                cardId = ForgeCardId(card.id),
-                keyword = ev.keyword(),
-                timestamp = ev.timestamp(),
-                staticId = ev.staticId(),
-            ),
-        )
-        log.debug("event: KeywordGranted card={} keyword={} ts={} static={}", card.name, ev.keyword(), ev.timestamp(), ev.staticId())
     }
 
     // -- Group C: combat enrichment --
