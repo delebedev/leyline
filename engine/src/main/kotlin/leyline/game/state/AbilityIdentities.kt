@@ -9,7 +9,6 @@ import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
-import leyline.bridge.types.SelectedAdditionalCost
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
 import leyline.game.data.SpellFaceRows
@@ -35,9 +34,6 @@ class AbilityIdentities(
     private val registries = ConcurrentHashMap<Int, AbilityRegistry>()
     private val grantedAbilityIds = ConcurrentHashMap<Int, GrantedAbilityIds>()
 
-    private val selectedSpellGrpIds = ConcurrentHashMap<ForgeCardId, Int>()
-    private val selectedAdditionalCostGrpIds = ConcurrentHashMap<ForgeCardId, Int>()
-    private val selectedAdditionalCosts = ConcurrentHashMap<ForgeCardId, SelectedAdditionalCost>()
     private val stackIdentitiesByRuntimeId = ConcurrentHashMap<Int, ResolvedAbilityIdentity>()
 
     /** Chosen mode row keyed by the Forge id of the modal invocation's root ability. */
@@ -95,9 +91,6 @@ class AbilityIdentities(
         pendingTriggerAbilityGrpIds.clear()
         pendingTriggerCleanupGrpIds.clear()
         stackIdentitiesByRuntimeId.clear()
-        selectedSpellGrpIds.clear()
-        selectedAdditionalCostGrpIds.clear()
-        selectedAdditionalCosts.clear()
     }
 
     private fun buildRegistry(
@@ -258,35 +251,6 @@ class AbilityIdentities(
     fun stackIdentity(runtimeAbilityId: Int): ResolvedAbilityIdentity? = stackIdentitiesByRuntimeId[runtimeAbilityId]
 
     fun consumeStackIdentity(runtimeAbilityId: Int): ResolvedAbilityIdentity? = stackIdentitiesByRuntimeId.remove(runtimeAbilityId)
-
-    // --- Cast choices ---
-
-    fun setSelectedSpellGrpId(
-        cardId: ForgeCardId,
-        grpId: Int?,
-    ) {
-        if (grpId == null) selectedSpellGrpIds.remove(cardId) else selectedSpellGrpIds[cardId] = grpId
-    }
-
-    fun consumeSelectedSpellGrpId(cardId: ForgeCardId): Int? = selectedSpellGrpIds.remove(cardId)
-
-    fun setSelectedAdditionalCostGrpId(
-        cardId: ForgeCardId,
-        grpId: Int,
-    ) {
-        selectedAdditionalCostGrpIds[cardId] = grpId
-    }
-
-    fun consumeSelectedAdditionalCostGrpId(cardId: ForgeCardId): Int? = selectedAdditionalCostGrpIds.remove(cardId)
-
-    fun setSelectedAdditionalCost(
-        cardId: ForgeCardId,
-        cost: SelectedAdditionalCost?,
-    ) {
-        if (cost == null) selectedAdditionalCosts.remove(cardId) else selectedAdditionalCosts[cardId] = cost
-    }
-
-    fun consumeSelectedAdditionalCost(cardId: ForgeCardId): SelectedAdditionalCost? = selectedAdditionalCosts.remove(cardId)
 
     // --- Pending triggers ---
 

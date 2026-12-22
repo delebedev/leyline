@@ -11,6 +11,7 @@ import forge.game.spellability.SpellAbility
 import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.findCard
 import leyline.bridge.handoff.BlockingInteractionRuntime
+import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.DamageAssignmentGate
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.OwnerContext
@@ -56,6 +57,7 @@ class PriorityLoopCoordinator(
 
     /** The player activated a mana ability at their last window; the next one stays visible. */
     private var forceVisibleAfterMana = false
+    private var submittedCast: Pair<SpellAbility, CastChoices>? = null
 
     /**
      * Main priority window entry point. Notify state, block until the client
@@ -143,7 +145,7 @@ class PriorityLoopCoordinator(
                 priorityPolicy.requestTurnYield(handler.turn)
                 return null
             }
-            is PlayerAction.CastSpell -> return spellExecutor.castSpell(action.cardId, action.abilityId, action.targets, action.ability)
+            is PlayerAction.CastSpell -> return submitCast(action)
             is PlayerAction.ActivateAbility -> return spellExecutor.activateAbility(
                 action.cardId,
                 action.abilityId,
@@ -169,6 +171,15 @@ class PriorityLoopCoordinator(
             -> return null
         }
     }
+
+    private fun submitCast(cast: PlayerAction.CastSpell): List<SpellAbility>? =
+        spellExecutor
+            .castSpell(cast.cardId, cast.abilityId, cast.targets, cast.ability)
+            ?.also { submittedCast = it.single() to cast.choices }
+
+    /** The choices submitted with [ability], which Forge plays next. */
+    internal fun takeCastChoices(ability: SpellAbility): CastChoices =
+        submittedCast.also { submittedCast = null }?.takeIf { it.first === ability }?.second ?: CastChoices()
 
     internal fun actionCompleted(success: Boolean) = priorityPolicy.actionCompleted(success)
 

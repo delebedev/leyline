@@ -1,7 +1,6 @@
 package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
-import leyline.bridge.types.SelectedAdditionalCost
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import java.util.Collections
@@ -88,10 +87,7 @@ internal data class DeferredCastCostPlan private constructor(
         val runtimeToken: Long,
         val description: String,
         val kind: AdditionalCostKind,
-    ) {
-        val selectedCost: SelectedAdditionalCost?
-            get() = SelectedAdditionalCost.Blight.takeIf { kind == AdditionalCostKind.Blight }
-    }
+    )
 
     /** Bounded classification for the supported alternate additional-cost label mappings. */
     sealed interface AdditionalCostKind {

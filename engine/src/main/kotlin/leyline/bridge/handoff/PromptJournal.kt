@@ -43,6 +43,9 @@ import java.util.concurrent.atomic.AtomicReference
  * serialized against concurrent consumers.
  */
 class PromptJournal {
+    /** The choices of the cast this seat is making. */
+    internal val activeCast = ActiveCast()
+
     private data class DrainEntry(
         val version: Long,
         val effect: PromptSideEffect,

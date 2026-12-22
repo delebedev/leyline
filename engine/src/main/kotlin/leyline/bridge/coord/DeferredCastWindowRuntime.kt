@@ -69,6 +69,12 @@ internal interface DeferredCastActionOwner {
 
     fun isDeferredClaim(claim: MatchActionWindowRuntime.ActionClaim): Boolean
 
+    /** The cast [claim] submits pays the optional cost named by [abilityGrpId], or none. */
+    fun chooseAdditionalCost(
+        claim: MatchActionWindowRuntime.ActionClaim,
+        abilityGrpId: Int?,
+    )
+
     fun reopenDeferredClaim(claim: MatchActionWindowRuntime.ActionClaim): Boolean
 
     fun seatFor(actionId: String): SeatId
@@ -231,18 +237,12 @@ internal class DeferredCastWindowRuntime(
 
     fun discard() =
         synchronized(owner.feedLock) {
-            prompt?.actionClaim?.deferredCostPlan?.sourceCardId?.let { cardId ->
-                owner.bridge.setSelectedAdditionalCost(cardId, null)
-            }
             prompt = null
         }
 
     fun close(actionId: String) {
         synchronized(owner.feedLock) {
             val pending = prompt?.takeIf { it.actionClaim.actionId == actionId }
-            pending?.actionClaim?.deferredCostPlan?.sourceCardId?.let { cardId ->
-                owner.bridge.setSelectedAdditionalCost(cardId, null)
-            }
             if (pending != null) {
                 clearPaymentChoices(pending.actionClaim)
                 prompt = null
@@ -294,16 +294,11 @@ internal class DeferredCastWindowRuntime(
             }
             val claim = pending.actionClaim
             prompt = null
-            claim.deferredCostPlan?.sourceCardId?.let { cardId ->
-                owner.bridge.setSelectedSpellGrpId(cardId, null)
-                owner.bridge.setSelectedAdditionalCost(cardId, null)
-            }
             clearPaymentChoices(claim)
             actions.reopenDeferredClaim(claim)
         }
 
     private fun clearPaymentChoices(claim: MatchActionWindowRuntime.ActionClaim) {
-        claim.deferredCostPlan?.sourceCardId?.let { owner.bridge.consumeSelectedAdditionalCostGrpId(it) }
         val journal =
             owner.bridge
                 .seat(actions.seatFor(claim.actionId))
@@ -331,9 +326,10 @@ internal class DeferredCastWindowRuntime(
         val seatBridge = owner.bridge.seat(actions.seatFor(pending.actionClaim.actionId))
         seatBridge.prompt.journal.record(PromptSideEffect.OptionalCostStash(acceptedIndices))
         val plan = pending.actionClaim.deferredCostPlan
-        if (cost?.type == CastingTimeOptionType.AdditionalCost) {
-            plan?.sourceCardId?.let { cardId -> owner.bridge.setSelectedAdditionalCostGrpId(cardId, cost.abilityGrpId) }
-        }
+        actions.chooseAdditionalCost(
+            pending.actionClaim,
+            cost?.abilityGrpId?.takeIf { cost.type == CastingTimeOptionType.AdditionalCost },
+        )
         if (decisions.isNotEmpty()) seatBridge.prompt.journal.record(PromptSideEffect.KeywordCostStash(decisions))
         if (plan?.manaAfterOptional == true) {
             val selectedMana = if (cost == null) plan.hybrid else cost.manaPlan
@@ -397,15 +393,9 @@ internal class DeferredCastWindowRuntime(
                     DeferredCastRejection.WrongOption,
                 )
         pending.adopted = true
-        val sourceCardId = pending.actionClaim.deferredCostPlan?.sourceCardId
-        sourceCardId?.let { cardId ->
-            owner.bridge.setSelectedAdditionalCost(cardId, choice.selectedCost)
+        check(actions.completeDeferredClaim(pending.actionClaim, choice.runtimeToken)) {
+            "Deferred alternate action claim did not complete"
         }
-        val completed = actions.completeDeferredClaim(pending.actionClaim, choice.runtimeToken)
-        if (!completed) {
-            sourceCardId?.let { cardId -> owner.bridge.setSelectedAdditionalCost(cardId, null) }
-        }
-        check(completed) { "Deferred alternate action claim did not complete" }
         prompt = null
         return DeferredCastAdmission.Alternate
     }

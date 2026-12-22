@@ -1,6 +1,5 @@
 package leyline.bridge.handoff
 
-import forge.game.card.Card
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
@@ -23,6 +22,7 @@ data class ResolutionCastCostResult(
     val chosenIndices: List<Int>,
     val timedOut: Boolean = false,
     val cancelled: Boolean = false,
+    val additionalCostGrpId: Int? = null,
 )
 
 /** Engine-thread owner for the optional costs of a spell cast during resolution. */
@@ -32,9 +32,6 @@ internal interface ResolutionCastCostRuntime {
         costs: List<OptionalCostValue>,
         timeoutMs: Long?,
     ): ResolutionCastCostResult
-
-    /** Forget the additional-cost row chosen for [cardId], whose cast did not happen. */
-    fun castAbandoned(cardId: ForgeCardId)
 }
 
 /**
@@ -75,9 +72,5 @@ internal class ResolutionCastCostPromptAdapter(
             record(request, PromptCallStatus.ERROR, emptyList())
             throw ex
         }
-    }
-
-    fun castAbandoned(card: Card) {
-        bridge.runtimeBindings.resolutionCastCosts?.castAbandoned(ForgeCardId(card.id))
     }
 }

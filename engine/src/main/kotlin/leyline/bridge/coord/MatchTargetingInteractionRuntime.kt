@@ -137,7 +137,6 @@ internal class MatchTargetingInteractionRuntime(
     override fun terminate(cause: Throwable) {
         synchronized(owner.feedLock) {
             val pending = window ?: return
-            clearChosenCostCorrelation(pending)
             pending.exchange.terminateLocked(cause, TargetingCommand.Terminal(cause))
             window = null
         }
@@ -145,7 +144,6 @@ internal class MatchTargetingInteractionRuntime(
 
     override fun reset() {
         synchronized(owner.feedLock) {
-            window?.let(::clearChosenCostCorrelation)
             window = null
         }
     }
@@ -340,7 +338,6 @@ internal class MatchTargetingInteractionRuntime(
         synchronized(owner.feedLock) {
             matching(pending.interactionId, commandGameStateId(command), requireIdle = false)
                 ?: owner.fail(IllegalStateException("Targeting window changed during completion"))
-            clearChosenCostCorrelation(pending)
             command.reply.complete(
                 TargetingCommandReceipt(
                     pending.interactionId,
@@ -396,16 +393,9 @@ internal class MatchTargetingInteractionRuntime(
             }
             if (window === pending) {
                 pending.request?.let { owner.bridge.responseAcceptance.markPromptHandled(it.msgId) }
-                clearChosenCostCorrelation(pending)
                 window = null
             }
             throw TargetingInteractionTimeoutException()
-        }
-    }
-
-    private fun clearChosenCostCorrelation(pending: TargetingWindow) {
-        pending.value.sourceForgeCardId?.let { cardId ->
-            owner.bridge.setSelectedAdditionalCost(cardId, null)
         }
     }
 

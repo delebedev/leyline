@@ -77,10 +77,6 @@ internal class MatchResolutionCastCostRuntime(
         )
     }
 
-    override fun castAbandoned(cardId: ForgeCardId) {
-        owner.bridge.consumeSelectedAdditionalCostGrpId(cardId)
-    }
-
     private fun admitLocked(
         pending: Window,
         message: ClientToGREMessage,
@@ -92,12 +88,10 @@ internal class MatchResolutionCastCostRuntime(
         if (ctoId == 0) return SettledPromptOwner.SlotAdmission(ResolutionCastCostResult(emptyList()))
         val entry = pending.value.entries.getOrNull(ctoId - 1) ?: return null
         return SettledPromptOwner.SlotAdmission(
-            ResolutionCastCostResult(listOf(ctoId - 1)),
-            beforeComplete = {
-                if (entry.type == CastingTimeOptionType.AdditionalCost) {
-                    owner.bridge.setSelectedAdditionalCostGrpId(pending.value.spellForgeCardId, entry.abilityGrpId)
-                }
-            },
+            ResolutionCastCostResult(
+                listOf(ctoId - 1),
+                additionalCostGrpId = entry.abilityGrpId.takeIf { entry.type == CastingTimeOptionType.AdditionalCost },
+            ),
         )
     }
 

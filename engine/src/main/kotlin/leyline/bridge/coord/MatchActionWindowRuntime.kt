@@ -70,6 +70,15 @@ internal class MatchActionWindowRuntime(
         childToken: Long?,
     ): Boolean = complete(claim, childToken)
 
+    override fun chooseAdditionalCost(
+        claim: ActionClaim,
+        abilityGrpId: Int?,
+    ) {
+        actionWindows[claim.actionId]?.selections?.computeIfPresent(claim.token) { _, selection ->
+            selection.copy(choices = selection.choices.copy(additionalCostGrpId = abilityGrpId))
+        }
+    }
+
     override fun reopenDeferredClaim(claim: ActionClaim): Boolean = reopenClaim(claim)
 
     /**
@@ -668,7 +677,9 @@ internal class MatchActionWindowRuntime(
             if (submission.token == GameActionBridge.ENGINE_PASS_TOKEN) return PlayerAction.PassPriority
             val selection = actionWindows[pending.actionId]?.selections?.remove(submission.token) ?: return null
             val command = selection.offer.command
-            if (command is PlayerAction.CastSpell) owner.bridge.setSelectedSpellGrpId(command.cardId, selection.offer.spellGrpId)
+            if (command is PlayerAction.CastSpell) {
+                return command.copy(choices = selection.choices.copy(spellGrpId = selection.offer.spellGrpId))
+            }
             if (command is PlayerAction.ActivateMana) command.copy(selectedColor = selectedManaColor(selection.response)) else command
         }
 
