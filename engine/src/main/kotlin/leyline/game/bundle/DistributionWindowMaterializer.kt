@@ -66,7 +66,7 @@ internal class DistributionWindowMaterializer {
                                 "Distribution object",
                             ),
                         )
-                    if (window.duringResolution) {
+                    if (!window.cancellable) {
                         it.allowCancel = AllowCancel.No_a526
                     } else {
                         it.allowCancel = AllowCancel.Abort

@@ -18,7 +18,8 @@ sealed interface DistributionTargetRef {
  *
  * [sourceIsCard] names the source by its card (a spell, or the card whose effect divides a
  * prevention shield) instead of its ability on the stack. A [duringResolution] division
- * happens while an effect applies, so it cannot be cancelled or undone. [maxPerTarget] caps a
+ * happens while an effect applies, so it cannot be cancelled or undone. A division that is not
+ * [cancellable] belongs to a triggered ability, which must go on the stack. [maxPerTarget] caps a
  * target's share, such as a shield share at the damage its recipient takes.
  */
 data class DistributionWindowValue(
@@ -30,6 +31,7 @@ data class DistributionWindowValue(
     val sourceForgeAbilityId: Int,
     val sourceIsCard: Boolean,
     val duringResolution: Boolean = false,
+    val cancellable: Boolean = !duringResolution,
     val maxPerTarget: Map<DistributionTargetRef, Int>? = null,
 ) {
     init {

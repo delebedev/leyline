@@ -688,6 +688,7 @@ class ClientGuiGame(
                 sourceForgeCardId = sourceCardId,
                 sourceForgeAbilityId = ability.id,
                 sourceIsCard = ability.isSpell,
+                cancellable = !ability.isTrigger,
             )
         val request =
             PromptRequest(

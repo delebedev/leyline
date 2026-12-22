@@ -70,10 +70,10 @@ all three on that target.
   server `MUST NOT` apply a response that names an ID outside `targetIds`,
   gives a target less than `minPerTarget`, or whose total falls outside
   `minAmount`–`maxAmount`.
-- <a id="DistributionReq.determined"></a>**DistributionReq.determined.** A
-  divided amount `MUST` be asked with `DistributionReq` after its targets
-  are chosen, also when the bounds allow only one answer: one target, or as
-  many targets as the amount with `minPerTarget` `1`.
+- <a id="DistributionReq.determined"></a>**DistributionReq.determined.**
+  *(provisional)* A divided amount with one answer, whether a single target
+  takes it all or two targets take one each, `MUST` still be asked with
+  `DistributionReq` once its targets are chosen.
 - <a id="DistributionReq.target-spec"></a>**DistributionReq.target-spec.**
   After applying the response, the server `MUST` republish the targets'
   `TargetSpec` annotation under the same ID with a `distributions` detail

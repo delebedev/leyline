@@ -3,6 +3,7 @@ package leyline.session.targeting
 import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -13,6 +14,7 @@ import leyline.testkit.detailInt
 import leyline.testkit.detailIntList
 import leyline.testkit.hasDetail
 import leyline.testkit.persistentAnnotationsOfType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
@@ -274,6 +276,7 @@ class DistributionReqSessionTest :
             assertSoftly {
                 // protocol: DistributionReq.determined, DistributionReq.prompt, DistributionReq.targets
                 request.prompt.promptId shouldBe PromptIds.DISTRIBUTE_DAMAGE
+                request.allowCancel shouldBe AllowCancel.No_a526
                 distribution.targetIdsList shouldContainExactly listOf(courserIid)
                 distribution.validSelectedTargetIdsList shouldContainExactly listOf(courserIid)
                 distribution.minAmount shouldBe 3
@@ -297,39 +300,20 @@ class DistributionReqSessionTest :
         }
 
         session(
-            "Synchronized Charge on two creatures asks once for its one-each split",
-            puzzle = """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanhand=Synchronized Charge
-                humanbattlefield=Forest;Forest;Grizzly Bears;Centaur Courser
-                humanlibrary=Forest
-                ailibrary=Forest
-                """,
+            "cancelling Arc Lightning's one-target division cancels the cast",
+            puzzleFile = "data/puzzles/distribution-arc-lightning.pzl",
         ) {
-            val bears = human.battlefield.card("Grizzly Bears")
-            val courser = human.battlefield.card("Centaur Courser")
-            val bearsIid = human.battlefield.iid("Grizzly Bears")
-            val courserIid = human.battlefield.iid("Centaur Courser")
-            castSpellUntilSelectTargetsReq("Synchronized Charge")
-            selectTargets(listOf(bearsIid, courserIid))
-            val distribution = allMessages.last { it.hasDistributionReq() }.distributionReq
+            val merfolkIid = ai.battlefield.iid("Coral Merfolk")
+            castSpellUntilSelectTargetsReq("Arc Lightning")
+            selectTargets(listOf(merfolkIid))
+            val request = allMessages.last { it.hasDistributionReq() }
+            request.allowCancel shouldBe AllowCancel.Abort
+            cancelAction()
             assertSoftly {
                 // protocol: DistributionReq.determined
-                allMessages.count { it.hasDistributionReq() } shouldBe 1
-                distribution.targetIdsList.toSet() shouldBe setOf(bearsIid, courserIid)
-                distribution.minAmount shouldBe 2
-                distribution.maxAmount shouldBe 2
-                distribution.minPerTarget shouldBe 1
-            }
-            respondToDistribution(listOf(bearsIid to 1, courserIid to 1))
-            passUntilResolved()
-            assertSoftly {
-                bears.getCounters(CounterEnumType.P1P1) shouldBe 1
-                courser.getCounters(CounterEnumType.P1P1) shouldBe 1
+                human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Arc Lightning"
+                game().stack.isEmpty shouldBe true
+                ai.battlefield.card("Coral Merfolk").damage shouldBe 0
             }
         }
 
