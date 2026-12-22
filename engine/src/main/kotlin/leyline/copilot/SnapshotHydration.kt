@@ -160,7 +160,7 @@ object SnapshotHydration {
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
             // Statics that read combat roles or tap state must apply before power and toughness are reconciled.
-            SnapshotPhase.restore(gsm, idToCardOf(puzzle), bridge, consultSeat)
+            SnapshotPhase.restorePhase(gsm, idToCardOf(puzzle), bridge, consultSeat)
             enforceTapState(gsm, puzzle)
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
@@ -480,7 +480,7 @@ object SnapshotHydration {
 
         lines += "ActivePlayer=P${activeSeat - 1}"
         // Cards are placed in a main phase, because placement can invoke mana decisions before Forge
-        // initializes combat. SnapshotPhase.restore moves the game to any other step once every card exists.
+        // initializes combat. SnapshotPhase.restorePhase moves the game to any other step once every card exists.
         lines += "ActivePhase=${(SnapshotPhase.of(gsm, activeSeat)?.takeIf { it.isMain } ?: PhaseType.MAIN1).name}"
         lines += "Turn=${gsm.turnInfo.turnNumber.coerceAtLeast(1)}"
         for (player in gsm.playersList) {

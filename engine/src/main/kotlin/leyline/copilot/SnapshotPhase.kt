@@ -38,7 +38,7 @@ internal object SnapshotPhase {
      * consulted seat, and restore the combat a step after attacks carries. Runs only after all cards
      * exist, before the imported position settles.
      */
-    fun restore(
+    fun restorePhase(
         gsm: GameStateMessage,
         cards: Map<Int, Card>,
         bridge: GameBridge,

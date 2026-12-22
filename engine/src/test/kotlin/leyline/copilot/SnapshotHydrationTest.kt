@@ -1408,11 +1408,14 @@ class SnapshotHydrationTest :
             }
         }
 
-        test("beginning of combat has a combat without attackers and can be evaluated") {
+        test("beginning of combat drops a stale attack, has a combat and can be evaluated") {
             val gsm =
                 stepGsm(Step.BeginCombat_a2cb)
-                    .addGameObjects(creatureObject(201, TestCardRegistry.ensureCardRegistered("Grizzly Bears"), 2))
-                    .build()
+                    .addGameObjects(
+                        creatureObject(201, TestCardRegistry.ensureCardRegistered("Grizzly Bears"), 2)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(1)),
+                    ).build()
             val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
             try {
                 val game = hydrated.bridge.getGame().shouldNotBeNull()
