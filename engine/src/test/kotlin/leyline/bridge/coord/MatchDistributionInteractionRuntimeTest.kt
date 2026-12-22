@@ -357,49 +357,28 @@ class MatchDistributionInteractionRuntimeTest :
             }
         }
 
-        test("distribution window rejects fewer than two targets or a fully constrained total") {
+        test("distribution window takes a settled division and rejects no target or too little to cover the minimum") {
+            fun window(
+                targets: Int,
+                amount: Int,
+                minPerTarget: Int = 1,
+            ) = DistributionWindowValue(
+                kind = DistributionRouteKind.Damage,
+                targets = (0 until targets).map { DistributionTargetRef.Card(ForgeCardId(10 + it)) },
+                amount = amount,
+                minPerTarget = minPerTarget,
+                sourceForgeCardId = 20,
+                sourceForgeAbilityId = 30,
+                sourceIsCard = true,
+            )
             assertSoftly {
-                shouldThrow<IllegalArgumentException> {
-                    DistributionWindowValue(
-                        kind = DistributionRouteKind.Damage,
-                        targets = listOf(DistributionTargetRef.Card(ForgeCardId(10))),
-                        amount = 3,
-                        minPerTarget = 1,
-                        sourceForgeCardId = 20,
-                        sourceForgeAbilityId = 30,
-                        sourceIsCard = true,
-                    )
-                }
-                shouldThrow<IllegalArgumentException> {
-                    DistributionWindowValue(
-                        kind = DistributionRouteKind.Counters,
-                        targets =
-                            listOf(
-                                DistributionTargetRef.Card(ForgeCardId(10)),
-                                DistributionTargetRef.Card(ForgeCardId(11)),
-                            ),
-                        amount = 2,
-                        minPerTarget = 1,
-                        sourceForgeCardId = 20,
-                        sourceForgeAbilityId = 30,
-                        sourceIsCard = true,
-                    )
-                }
-                shouldThrow<IllegalArgumentException> {
-                    DistributionWindowValue(
-                        kind = DistributionRouteKind.Damage,
-                        targets =
-                            listOf(
-                                DistributionTargetRef.Card(ForgeCardId(10)),
-                                DistributionTargetRef.Card(ForgeCardId(11)),
-                            ),
-                        amount = 4,
-                        minPerTarget = 2,
-                        sourceForgeCardId = 20,
-                        sourceForgeAbilityId = 30,
-                        sourceIsCard = true,
-                    )
-                }
+                window(targets = 1, amount = 3).targets.size shouldBe 1
+                window(targets = 2, amount = 2)
+                    .fallback()
+                    .amounts.values
+                    .toList() shouldBe listOf(1, 1)
+                shouldThrow<IllegalArgumentException> { window(targets = 0, amount = 3) }
+                shouldThrow<IllegalArgumentException> { window(targets = 2, amount = 3, minPerTarget = 2) }
             }
         }
     })

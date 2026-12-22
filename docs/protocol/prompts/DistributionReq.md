@@ -52,6 +52,12 @@ The client answers with `ClientMessageType_DistributionResp`, correlated as in
    detail: one amount per target, in the order of its `affectedIds`. The cast
    or activation then continues.
 
+The request comes even when the chosen targets leave one way to divide: a
+single target takes the whole amount, or each target takes `minPerTarget`
+and nothing is left over. Inferno Titan's trigger with one target asks with
+`minAmount` and `maxAmount` both `3`, and the only answer that fits puts
+all three on that target.
+
 ## Contract
 
 - <a id="DistributionReq.prompt"></a>**DistributionReq.prompt.** The outer
@@ -64,6 +70,10 @@ The client answers with `ClientMessageType_DistributionResp`, correlated as in
   server `MUST NOT` apply a response that names an ID outside `targetIds`,
   gives a target less than `minPerTarget`, or whose total falls outside
   `minAmount`–`maxAmount`.
+- <a id="DistributionReq.determined"></a>**DistributionReq.determined.** A
+  divided amount `MUST` be asked with `DistributionReq` after its targets
+  are chosen, also when the bounds allow only one answer: one target, or as
+  many targets as the amount with `minPerTarget` `1`.
 - <a id="DistributionReq.target-spec"></a>**DistributionReq.target-spec.**
   After applying the response, the server `MUST` republish the targets'
   `TargetSpec` annotation under the same ID with a `distributions` detail

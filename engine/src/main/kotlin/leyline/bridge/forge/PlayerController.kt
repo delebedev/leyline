@@ -365,7 +365,7 @@ class PlayerController(
                 },
                 stackTargetCandidate = ::listTargetCandidate,
                 currentDividedAllocationAbility = { targeting?.ability },
-                beforeDividedAllocation = targetingCoordinator::recordCompletedTargetSpec,
+                beforeDividedAllocation = { targetingCoordinator.recordCompletedTargetSpec(it, withDistributions = false) },
                 // An effect (a prevention shield) is divided in the name of the card that created it.
                 dividingCardId = { view ->
                     game.findByView(view)?.let { card -> if (card.isImmutable) card.effectSource?.id ?: 0 else card.id } ?: 0
@@ -1502,7 +1502,7 @@ class PlayerController(
                 if (solePlayerTarget && !targetingCoordinator.selectTargets(emptyList(), currentAbility, true, null).isChosen) {
                     false
                 } else {
-                    super.chooseTargetsFor(currentAbility)
+                    super.chooseTargetsFor(currentAbility) && (gui as? ClientGuiGame)?.askDeterminedDivision(currentAbility) != false
                 }
             }
         finishTargeting(currentAbility, chosen)

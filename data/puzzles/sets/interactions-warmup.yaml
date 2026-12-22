@@ -23,6 +23,24 @@ scenarios:
             - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
             - zone_contains: { side: opponent, zone: graveyard, card: Savannah Lions }
             - stack_empty: true
+  - id: distribution-arc-lightning-one-target
+    puzzle: distribution-arc-lightning
+    run: cast Arc Lightning at one creature, confirm all three damage to it, and resolve
+    expect: a single target still gets DistributionReq, and only that creature dies
+    steps:
+      - cast: Arc Lightning
+      - targets:
+          - { side: opponent, zone: battlefield, card: Coral Merfolk }
+      - pass_until:
+          prompt: DistributionReq
+      - distribute:
+          - { side: opponent, card: Coral Merfolk, amount: 3 }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: opponent, zone: graveyard, card: Coral Merfolk }
+            - zone_contains: { side: opponent, zone: battlefield, card: Savannah Lions }
+            - stack_empty: true
   - id: distribution-harms-way-shield-both-creatures
     puzzle: distribution-harms-way-shield
     run: redirect Pestilence's damage with Harm's Way and give one shield to each creature

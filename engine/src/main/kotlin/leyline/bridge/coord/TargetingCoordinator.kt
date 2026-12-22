@@ -909,8 +909,14 @@ class TargetingCoordinator(
         }
     }
 
-    /** Record a completed target group and return the affectee order used by TargetSpec projection. */
-    fun recordCompletedTargetSpec(sa: SpellAbility): List<DistributionTargetRef> {
+    /**
+     * Record a completed target group and return the affectee order used by TargetSpec projection.
+     * Before its division is asked, a group is recorded [withDistributions] false.
+     */
+    fun recordCompletedTargetSpec(
+        sa: SpellAbility,
+        withDistributions: Boolean = true,
+    ): List<DistributionTargetRef> {
         val spellCard = sa.hostCard ?: return emptyList()
         val targets = sa.targets.targetEntities.toList()
         if (targets.isEmpty()) return emptyList()
@@ -921,7 +927,7 @@ class TargetingCoordinator(
                 InteractivePromptBridge.PendingTarget.TargetAffectee(
                     targetForgeCardId = affectee.cardId,
                     targetSeatId = affectee.seatId,
-                    distribution = affectee.distribution,
+                    distribution = affectee.distribution.takeIf { withDistributions },
                 )
             }
         if (affectees.isEmpty()) return emptyList()

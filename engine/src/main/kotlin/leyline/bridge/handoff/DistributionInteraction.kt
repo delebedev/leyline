@@ -33,10 +33,10 @@ data class DistributionWindowValue(
     val maxPerTarget: Map<DistributionTargetRef, Int>? = null,
 ) {
     init {
-        require(targets.size >= 2) { "Distribution requires at least two targets" }
+        require(targets.isNotEmpty()) { "Distribution requires a target" }
         require(minPerTarget >= 0) { "Distribution requires a non-negative minimum" }
-        require(amount.toLong() > minPerTarget.toLong() * targets.size) {
-            "Distribution amount must exceed the minimum for every target"
+        require(amount.toLong() >= minPerTarget.toLong() * targets.size) {
+            "Distribution amount must cover the minimum for every target"
         }
         require(targets.distinct().size == targets.size) { "Distribution targets must be distinct" }
         require(maxPerTarget == null || (maxPerTarget.keys == targets.toSet() && maxPerTarget.values.sum() > amount)) {

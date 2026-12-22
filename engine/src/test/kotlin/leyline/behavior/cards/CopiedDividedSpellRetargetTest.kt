@@ -40,6 +40,7 @@ class CopiedDividedSpellRetargetTest :
             nextNumericInput(2)
             submitAction(adventure)
             selectTargets(listOf(human.battlefield.iid("Grizzly Bears")))
+            respondToDistribution(listOf(human.battlefield.iid("Grizzly Bears") to 2))
 
             // Unbound Flourishing copies the spell; the copy moves to the other creature.
             passUntil(maxPasses = 10) { allMessages.lastOrNull()?.hasSelectTargetsReq() == true }
@@ -81,6 +82,7 @@ class CopiedDividedSpellRetargetTest :
             nextNumericInput(2)
             submitAction(adventure)
             selectTargets(listOf(human.battlefield.iid("Grizzly Bears"), human.battlefield.iid("Runeclaw Bear")))
+            respondToDistribution(listOf(human.battlefield.iid("Grizzly Bears") to 1, human.battlefield.iid("Runeclaw Bear") to 1))
 
             passUntil(maxPasses = 10) { allMessages.lastOrNull()?.hasSelectTargetsReq() == true }
             selectTargets(listOf(human.battlefield.iid("Runeclaw Bear"), human.battlefield.iid("Savannah Lions")))
@@ -161,6 +163,7 @@ class CopiedDividedSpellRetargetTest :
             val elves = ai.battlefield.iid("Llanowar Elves")
             castSpellByName("Forked Bolt") shouldBe true
             selectTargets(listOf(lions, merfolk))
+            respondToDistribution(listOf(lions to 1, merfolk to 1))
 
             // Double Vision copies the 1 and 1 split; the copy's retarget request names both targets.
             val retarget = pendingPrompt().shouldNotBeNull()
