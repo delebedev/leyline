@@ -1,8 +1,17 @@
 package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
+
+internal val DamageRecipient.recipientId: Int?
+    get() = when (type) {
+        DamageRecType.Player_a0e5 -> playerSystemSeatId
+        DamageRecType.PlanesWalker -> planeswalkerInstanceId
+        else -> null
+    }
 
 /**
  * One step of iterative combat declaration: compare the committed set the

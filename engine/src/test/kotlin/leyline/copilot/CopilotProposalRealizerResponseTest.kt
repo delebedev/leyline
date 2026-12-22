@@ -9,6 +9,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
@@ -82,6 +84,16 @@ class CopilotProposalRealizerResponseTest :
             attacker.attackerInstanceId shouldBe 263
             // The recipient is what commits the attack on the real host.
             attacker.selectedDamageRecipient.playerSystemSeatId shouldBe 2
+        }
+
+        test("an attack proposal preserves the chosen player and permanent in both delivery forms") {
+            val player = DamageRecipient.newBuilder().setType(DamageRecType.Player_a0e5).setPlayerSystemSeatId(4).build()
+            val walker = DamageRecipient.newBuilder().setType(DamageRecType.PlanesWalker).setPlaneswalkerInstanceId(506).build()
+            val decision = SimDecision.DeclareAttackers(listOf(501, 502), mapOf(501 to player, 502 to walker))
+            val proposal = CopilotProposalRealizer.realize(decision, GREMessageType.DeclareAttackersReq_695e, 1)
+            proposal.attackRecipients shouldBe listOf(AttackRecipient(501, 4), AttackRecipient(502, 506))
+            decode(proposal.responses.single()).single().declareAttackersResp.selectedAttackersList
+                .associate { it.attackerInstanceId to it.selectedDamageRecipient } shouldBe decision.recipients
         }
 
         test("submit attackers answers the re-prompt with its msgId and real gsId") {

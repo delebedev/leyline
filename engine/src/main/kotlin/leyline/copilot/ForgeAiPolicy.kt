@@ -52,6 +52,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
+import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
@@ -411,12 +412,22 @@ class ForgeAiPolicy(
      * object so the consult does not mutate Forge's live combat before the
      * bridge receives a DeclareAttackers response.
      */
-    fun chooseAttackers(): List<Int>? {
+    internal fun chooseAttackers(request: DeclareAttackersReq): SimDecision.DeclareAttackers? {
         val probeCombat = Combat(seatPlayer)
         askAi("declareAttackers") { aiController.declareAttackers(seatPlayer, probeCombat) } ?: return null
-        return probeCombat.getAttackers().map { attacker ->
-            bridge.instanceId(attacker)
-        }
+        val offered = request.qualifiedAttackersList + request.attackersList
+        val recipients =
+            probeCombat.attackers.associate { attacker ->
+                val attackerId = bridge.instanceId(attacker)
+                val defender = probeCombat.getDefenderByAttacker(attacker) ?: return null
+                val target = targetInstanceId(defender) ?: return null
+                val recipient =
+                    offered.asSequence().filter { it.attackerInstanceId == attackerId }
+                        .flatMap { it.legalDamageRecipientsList }
+                        .firstOrNull { it.recipientId == target } ?: return null
+                attackerId to recipient
+            }
+        return SimDecision.DeclareAttackers(recipients.keys.toList(), recipients)
     }
 
     /**
@@ -991,7 +1002,7 @@ class ForgeAiPolicy(
     private fun isEnemyTarget(instanceId: Int): Boolean {
         val card = cardForInstance(instanceId)
         if (card != null) return card.controller != seatPlayer
-        return instanceId in 1..2 && instanceId != seatId.value
+        return instanceId != seatId.value && instanceId in bridge.gameSeatIds()
     }
 
     fun canChooseCastingTimeOptions(msg: GREToClientMessage): Boolean {
@@ -1184,7 +1195,7 @@ class ForgeAiPolicy(
     private fun targetInstanceId(target: GameObject): Int? =
         when (target) {
             is Card -> instanceIdForCard(target)
-            is Player -> if (target == seatPlayer) seatId.value else 3 - seatId.value
+            is Player -> bridge.seatOf(target)?.value
             else -> null
         }
 
