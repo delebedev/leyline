@@ -236,6 +236,7 @@ object RequestBuilder {
     ): DeclareBlockersReq {
         val combat = game.phaseHandler.combat ?: return DeclareBlockersReq.getDefaultInstance()
         val builder = DeclareBlockersReq.newBuilder()
+        val incoming = combat.attackers.filter { combat.getDefenderPlayerByAttacker(it)?.sharesTeamWith(defender) == true }
 
         for (card in defender.getZone(ForgeZoneType.Battlefield).cards) {
             if (!card.isCreature) continue
@@ -243,7 +244,7 @@ object RequestBuilder {
 
             // Per-attacker legality: only list attackers this creature can legally block
             // (handles flying/reach, menace, protection, etc.)
-            val legalAttackers = combat.attackers.filter { CombatUtil.canBlock(it, card) }
+            val legalAttackers = incoming.filter { CombatUtil.canBlock(it, card) }
             if (legalAttackers.isEmpty()) continue
 
             val instanceId = bridge.instanceId(card)
@@ -265,7 +266,7 @@ object RequestBuilder {
                 .flatten()
                 .groupingBy { it }
                 .eachCount()
-        for (attacker in combat.attackers) {
+        for (attacker in incoming) {
             val minimum = CombatUtil.getMinNumBlockersForAttacker(attacker, defender)
             if (minimum <= 1) continue
             builder.setHasRestrictions(true)

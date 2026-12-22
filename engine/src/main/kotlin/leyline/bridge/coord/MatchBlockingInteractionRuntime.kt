@@ -194,7 +194,10 @@ internal class MatchBlockingInteractionRuntime(
             damageCache.clear()
         }
         val cards = (listOf(attacker) + blockers + listOfNotNull(defender as? Card)).associateBy { ForgeCardId(it.id) }
-        val addressedInteraction = interaction.withDefenderSeat(owner.bridge.seatOf(defender as? forge.game.player.Player)?.value)
+        val defendingPlayer =
+            defender as? forge.game.player.Player ?: attacker.game.phaseHandler.combat
+                ?.getDefenderPlayerByAttacker(attacker)
+        val addressedInteraction = interaction.withDefenderSeat(owner.bridge.seatOf(defendingPlayer)?.value)
         val lethal = blockers.associate { ForgeCardId(it.id) to it.getExcessDamageValue(interaction.hasDeathtouch) }
         val pending =
             publish(addressedInteraction, cards) { feed, _, planner ->

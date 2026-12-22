@@ -659,15 +659,14 @@ private fun blockerDivision(
         assignments += last.toBuilder().setAssignedDamage(last.assignedDamage + remaining).build()
         remaining = 0
     }
-    val defenderInstanceId =
-        interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: interaction.defenderSeatId ?: seat.opponent.value
+    val defendingSeat = interaction.defenderSeatId ?: seat.opponent.value
     // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample
     // excess. With no blockers left and no trample, the proposal (declining) assigns no damage.
     if (interaction.canIgnoreBlockers) {
         assignments +=
             DamageAssignment
                 .newBuilder()
-                .setInstanceId(defenderInstanceId)
+                .setInstanceId(interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: defendingSeat)
                 .setMaxDamage(interaction.damageDealt)
                 .setAssignedDamage(if (interaction.hasTrample) remaining else 0)
                 .build()
@@ -675,7 +674,7 @@ private fun blockerDivision(
         assignments +=
             DamageAssignment
                 .newBuilder()
-                .setInstanceId(defenderInstanceId)
+                .setInstanceId(defendingSeat)
                 .setMaxDamage(remaining)
                 .setAssignedDamage(remaining)
                 .build()
