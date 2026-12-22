@@ -24,10 +24,11 @@ data class Seating(
     fun seatOf(
         playerId: Int,
         isAi: Boolean = false,
-    ): SeatId = playerSeats[playerId] ?: run {
-        require(playerSeats.size <= 2) { "Player $playerId is absent from the match roster" }
-        if (isAi) familiarSeat else humanSeat
-    }
+    ): SeatId =
+        playerSeats[playerId] ?: run {
+            require(playerSeats.size <= 2) { "Player $playerId is absent from the match roster" }
+            if (isAi) familiarSeat else humanSeat
+        }
 
     /** [player]'s seat; an unmapped player falls back by the role of its original lobby player. */
     fun seatOf(player: Player): SeatId = seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi)

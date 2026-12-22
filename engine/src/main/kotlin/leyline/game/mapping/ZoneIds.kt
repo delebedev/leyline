@@ -32,11 +32,12 @@ object ZoneIds {
     val sideboards = supportedSeats.map(::sideboardOf).toSet()
     val revealed = supportedSeats.map(::revealedOf).toSet()
 
-    fun ownerOf(zoneId: Int): Int? = when (zoneId) {
-        in P1_HAND..sideboardOf(supportedSeats.last) -> 1 + (zoneId - P1_HAND) / 4
-        in revealed -> 1 + zoneId - REVEALED_P1
-        else -> null
-    }
+    fun ownerOf(zoneId: Int): Int? =
+        when (zoneId) {
+            in P1_HAND..sideboardOf(supportedSeats.last) -> 1 + (zoneId - P1_HAND) / 4
+            in revealed -> 1 + zoneId - REVEALED_P1
+            else -> null
+        }
 
     fun handOf(seatId: Int): Int = P1_HAND + 4 * (seatId - 1)
 

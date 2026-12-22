@@ -1,8 +1,8 @@
 package leyline.game.mapping
 
 import forge.game.phase.PhaseType
-import leyline.game.snapshot.SeatSnapshot
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.snapshot.SeatSnapshot
 import wotc.mtgo.gre.external.messaging.Messages.*
 
 /**
@@ -58,7 +58,8 @@ object PlayerMapper {
     }
 
     fun buildTeam(seat: SeatSnapshot): TeamInfo =
-        TeamInfo.newBuilder()
+        TeamInfo
+            .newBuilder()
             .setId(seat.seatId.value)
             .addPlayerIds(seat.seatId.value)
             .setStatus(if (seat.eliminated) TeamStatus.Removed_a458 else TeamStatus.InGame_a458)

@@ -395,7 +395,8 @@ object LifecycleMessageMaterializer {
             bridge.editProjection(prior) { editor ->
                 val dealSnapshot = GsmSnapshot.capture(checkNotNull(bridge.getGame()), bridge, "", 0)
                 val redrawCardIds =
-                    dealSnapshot.seats.flatMap { listOf(ZoneIds.handOf(it.seatId), ZoneIds.libraryOf(it.seatId)) }
+                    dealSnapshot.seats
+                        .flatMap { listOf(ZoneIds.handOf(it.seatId), ZoneIds.libraryOf(it.seatId)) }
                         .flatMap { dealSnapshot.zones[it]?.contents.orEmpty() }
                         .toSet()
                 val deletedIds =
@@ -559,9 +560,13 @@ object LifecycleMessageMaterializer {
             .apply {
                 if (snapshot.seats.size == 2) addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
                 val openingSeat = if (snapshot.seats.size > 2) snapshot.phase.activePlayer.value else 2
-                turnInfo = TurnInfo.newBuilder().setActivePlayer(openingSeat).setDecisionPlayer(1).build()
-            }
-            .setPendingMessageCount(2)
+                turnInfo =
+                    TurnInfo
+                        .newBuilder()
+                        .setActivePlayer(openingSeat)
+                        .setDecisionPlayer(1)
+                        .build()
+            }.setPendingMessageCount(2)
             .setPrevGameStateId(gameStateId - 1)
             .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
             .setUpdate(GameStateUpdate.SendAndRecord)

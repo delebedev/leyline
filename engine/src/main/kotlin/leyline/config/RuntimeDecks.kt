@@ -32,8 +32,14 @@ data class RuntimeMatchConfig(
         }
         require(additionalAiDecks.size <= 2) { "A match supports at most four seats" }
         if (additionalAiDecks.isNotEmpty()) {
-            require(seat1 != null && seat2 != null && gameVariant?.trim()?.equals("commander", ignoreCase = true) == true &&
-                !humanVsHuman && spectatorMode != true && puzzle == null && puzzleDefinition == null
+            require(
+                seat1 != null &&
+                    seat2 != null &&
+                    gameVariant?.trim()?.equals("commander", ignoreCase = true) == true &&
+                    !humanVsHuman &&
+                    spectatorMode != true &&
+                    puzzle == null &&
+                    puzzleDefinition == null,
             ) { "Additional decks require a solo Commander match with a deck for every seat" }
         }
         require(puzzle == null || puzzleDefinition == null) { "puzzle and puzzleDefinition are mutually exclusive" }

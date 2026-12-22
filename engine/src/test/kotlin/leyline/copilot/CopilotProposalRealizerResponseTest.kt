@@ -87,12 +87,24 @@ class CopilotProposalRealizerResponseTest :
         }
 
         test("an attack proposal preserves the chosen player and permanent in both delivery forms") {
-            val player = DamageRecipient.newBuilder().setType(DamageRecType.Player_a0e5).setPlayerSystemSeatId(4).build()
-            val walker = DamageRecipient.newBuilder().setType(DamageRecType.PlanesWalker).setPlaneswalkerInstanceId(506).build()
+            val player =
+                DamageRecipient
+                    .newBuilder()
+                    .setType(DamageRecType.Player_a0e5)
+                    .setPlayerSystemSeatId(4)
+                    .build()
+            val walker =
+                DamageRecipient
+                    .newBuilder()
+                    .setType(DamageRecType.PlanesWalker)
+                    .setPlaneswalkerInstanceId(506)
+                    .build()
             val decision = SimDecision.DeclareAttackers(listOf(501, 502), mapOf(501 to player, 502 to walker))
             val proposal = CopilotProposalRealizer.realize(decision, GREMessageType.DeclareAttackersReq_695e, 1)
             proposal.attackRecipients shouldBe listOf(AttackRecipient(501, 4), AttackRecipient(502, 506))
-            decode(proposal.responses.single()).single().declareAttackersResp.selectedAttackersList
+            decode(proposal.responses.single())
+                .single()
+                .declareAttackersResp.selectedAttackersList
                 .associate { it.attackerInstanceId to it.selectedDamageRecipient } shouldBe decision.recipients
         }
 

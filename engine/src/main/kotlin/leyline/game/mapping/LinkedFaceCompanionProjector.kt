@@ -137,7 +137,10 @@ object LinkedFaceCompanionProjector {
         privateViewer: Int?,
     ): Set<Int>? =
         when (zoneId) {
-            ZoneIds.handOf(owner) -> ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value, privateViewer = privateViewer)
+            ZoneIds.handOf(
+                owner,
+            ),
+            -> ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value, privateViewer = privateViewer)
             ZoneIds.libraryOf(owner), ZoneIds.sideboardOf(owner) -> setOf(owner.value)
             else -> null
         }

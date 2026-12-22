@@ -538,7 +538,15 @@ class MatchConnection(
         val opponentName = "AI Opponent"
         val eventName = coordinator?.selectedEventName ?: "AIBotMatch"
         val msg =
-            if (boundSeat != null || (registry.getMatch(matchId)?.bridge?.seatIds?.size ?: 0) > 2) {
+            if (boundSeat != null ||
+                (
+                    registry
+                        .getMatch(matchId)
+                        ?.bridge
+                        ?.seatIds
+                        ?.size ?: 0
+                ) > 2
+            ) {
                 HandshakeMessages.roomState(matchId, "LocalPlay", roomPlayers())
             } else {
                 HandshakeMessages.roomState(matchId, playerId, opponentName, eventName, true)

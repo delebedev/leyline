@@ -48,8 +48,9 @@ internal class MatchGameOverRuntime(
                 .map { SeatId(it) to owner.bridge.getPlayer(SeatId(it)) }
         val winningSeat = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
         val lastLoss = game.lostPlayers.lastOrNull()
-        val losingPlayer = players.firstOrNull { (_, player) -> player === lastLoss && lastLoss != null && winningSeat != null }
-            ?: players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
+        val losingPlayer =
+            players.firstOrNull { (_, player) -> player === lastLoss && lastLoss != null && winningSeat != null }
+                ?: players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
         publish(
             seatId,
             GameOverOutcome(
@@ -71,7 +72,13 @@ internal class MatchGameOverRuntime(
                 winningTeam = 0,
                 reason = ResultReason.Game_ae0a,
                 losingPlayerSeatId = seatId.value,
-                lossReason = annotationLossReasonFor(owner.bridge.getPlayer(seatId)?.outcome?.lossState),
+                lossReason =
+                    annotationLossReasonFor(
+                        owner.bridge
+                            .getPlayer(seatId)
+                            ?.outcome
+                            ?.lossState,
+                    ),
             ),
         )
 
@@ -81,8 +88,14 @@ internal class MatchGameOverRuntime(
             seatId,
             GameOverOutcome(
                 result = ResultType.WinLoss,
-                winningTeam = if (owner.bridge.seatIds.size <= 2) seatId.opponent.value else
-                    owner.bridge.seatIds.singleOrNull { it != seatId && owner.bridge.getPlayer(it)?.hasLost() == false }?.value ?: 0,
+                winningTeam =
+                    if (owner.bridge.seatIds.size <= 2) {
+                        seatId.opponent.value
+                    } else {
+                        owner.bridge.seatIds
+                            .singleOrNull { it != seatId && owner.bridge.getPlayer(it)?.hasLost() == false }
+                            ?.value ?: 0
+                    },
                 reason = ResultReason.Concede,
                 losingPlayerSeatId = seatId.value,
                 lossReason = AnnotationLossReason.Concede,

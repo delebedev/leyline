@@ -422,7 +422,9 @@ class ForgeAiPolicy(
                 val defender = probeCombat.getDefenderByAttacker(attacker) ?: return null
                 val target = targetInstanceId(defender) ?: return null
                 val recipient =
-                    offered.asSequence().filter { it.attackerInstanceId == attackerId }
+                    offered
+                        .asSequence()
+                        .filter { it.attackerInstanceId == attackerId }
                         .flatMap { it.legalDamageRecipientsList }
                         .firstOrNull { it.recipientId == target } ?: return null
                 attackerId to recipient

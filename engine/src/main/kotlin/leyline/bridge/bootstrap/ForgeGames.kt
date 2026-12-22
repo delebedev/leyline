@@ -101,7 +101,14 @@ object ForgeGames {
         require(controlledSeat.value in 1..playerCount)
         val players =
             (1..playerCount).map { seat ->
-                val player = if (seat == controlledSeat.value) humanLobbyPlayer() else LobbyPlayerAi(if (playerCount == 2) "AI" else "AI $seat", null)
+                val player =
+                    if (seat ==
+                        controlledSeat.value
+                    ) {
+                        humanLobbyPlayer()
+                    } else {
+                        LobbyPlayerAi(if (playerCount == 2) "AI" else "AI $seat", null)
+                    }
                 RegisteredPlayer(Deck()).setPlayer(player).also { it.startingHand = 0 }
             }
 

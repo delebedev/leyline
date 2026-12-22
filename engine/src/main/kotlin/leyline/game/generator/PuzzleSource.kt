@@ -25,13 +25,16 @@ object PuzzleSource {
         return TablePuzzle(sections, definition.identity, playerCount(sections))
     }
 
-    internal fun playerCount(definition: PuzzleDefinition): Int =
-        playerCount(FileSection.parseSections(definition.content.lines()))
+    internal fun playerCount(definition: PuzzleDefinition): Int = playerCount(FileSection.parseSections(definition.content.lines()))
 
     private fun playerCount(sections: Map<String, List<String>>): Int {
-        val count = sections["metadata"].orEmpty()
-            .firstOrNull { it.substringBefore(':').trim().equals("Players", ignoreCase = true) }
-            ?.substringAfter(':')?.trim()?.toInt() ?: 2
+        val count =
+            sections["metadata"]
+                .orEmpty()
+                .firstOrNull { it.substringBefore(':').trim().equals("Players", ignoreCase = true) }
+                ?.substringAfter(':')
+                ?.trim()
+                ?.toInt() ?: 2
         require(count in 2..4) { "A puzzle must have between two and four seats" }
         return count
     }

@@ -14,13 +14,19 @@ class CommanderPodCombatTest :
             advanceToCombat()
             val request = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
             val targets = mapOf(human.battlefield.iid("Savannah Lions") to 3, human.battlefield.iid("Elite Vanguard") to 2)
-            val recipients = targets.mapValues { (id, seat) ->
-                request.attackersList.first { it.attackerInstanceId == id }
-                    .legalDamageRecipientsList.single { it.playerSystemSeatId == seat }
-            }
-            val echo = toggleAttackers(recipients.keys.toList(), damageRecipients = recipients)
-                .last { it.hasDeclareAttackersReq() }.declareAttackersReq
-            echo.attackersList.filter { it.hasSelectedDamageRecipient() }
+            val recipients =
+                targets.mapValues { (id, seat) ->
+                    request.attackersList
+                        .first { it.attackerInstanceId == id }
+                        .legalDamageRecipientsList
+                        .single { it.playerSystemSeatId == seat }
+                }
+            val echo =
+                toggleAttackers(recipients.keys.toList(), damageRecipients = recipients)
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+            echo.attackersList
+                .filter { it.hasSelectedDamageRecipient() }
                 .associate { it.attackerInstanceId to it.selectedDamageRecipient.playerSystemSeatId } shouldBe targets
             submitAttackers()
             val third = checkNotNull(bridge.getPlayer(SeatId(3)))

@@ -1805,7 +1805,13 @@ class GameBridge(
         if (aiControllerFactory == null) {
             registerHumanController(g)
         } else {
-            priorityPolicy.installPhaseStops(human.id, g.players.filter { it != human }.map { it.id }.toSet())
+            priorityPolicy.installPhaseStops(
+                human.id,
+                g.players
+                    .filter { it != human }
+                    .map { it.id }
+                    .toSet(),
+            )
             human.dangerouslySetController(aiControllerFactory(g, human))
         }
 

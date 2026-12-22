@@ -7,15 +7,15 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardProtoBuilder
-import leyline.game.event.GameEvent
-import leyline.bridge.types.RevealZone
 import leyline.game.event.FrameEventLog
+import leyline.game.event.GameEvent
 import leyline.game.snapshot.CardSnapshot
-import leyline.game.snapshot.SeatSnapshot
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.snapshot.SeatSnapshot
 import leyline.game.snapshot.ZoneSnapshot
 import leyline.game.state.AbilityExhaustionFacts
 import leyline.game.state.EffectProjectionFacts
@@ -38,29 +38,37 @@ class StateMapperValueBoundaryTest :
 
         test("four seats retain separate private hands and identify an eliminated opponent") {
             val repo = InMemoryCardRepository()
-            val environment = StateProjectionEnvironment(
-                CardProtoBuilder(repo),
-                MatchProjectionConfig(isBrawlOrCommander = true, freeMulliganCount = 1),
-                ProjectionCardReferences(repo),
-            )
+            val environment =
+                StateProjectionEnvironment(
+                    CardProtoBuilder(repo),
+                    MatchProjectionConfig(isBrawlOrCommander = true, freeMulliganCount = 1),
+                    ProjectionCardReferences(repo),
+                )
             val seats = (1..4).map { SeatSnapshot(SeatId(it), 40, 40, 7, eliminated = it == 3) }
-            val cards = seats.map { (seat) ->
-                val id = seat.value
-                CardSnapshot(ForgeCardId(200 + id), name = "Card $id", grpId = 9200 + id, owner = seat, controller = seat)
-            }
-            val zones = cards.associate { card ->
-                val zone = ZoneIds.handOf(card.owner)
-                zone to ZoneSnapshot(zone, ZoneType.Hand, card.owner, Visibility.Private, listOf(card.forgeCardId))
-            }
-            val snap = GsmSnapshot.forTest(
-                gameStateId = 1,
-                seats = seats,
-                objects = cards.associateBy { it.forgeCardId },
-                zones = zones,
-            )
-            val message = StateProjectionCompiler.compileOneViewer(
-                environment, valueFrame(snap, null, AbilityExhaustionFacts()), ProjectionState.initial(),
-            ).gsm
+            val cards =
+                seats.map { (seat) ->
+                    val id = seat.value
+                    CardSnapshot(ForgeCardId(200 + id), name = "Card $id", grpId = 9200 + id, owner = seat, controller = seat)
+                }
+            val zones =
+                cards.associate { card ->
+                    val zone = ZoneIds.handOf(card.owner)
+                    zone to ZoneSnapshot(zone, ZoneType.Hand, card.owner, Visibility.Private, listOf(card.forgeCardId))
+                }
+            val snap =
+                GsmSnapshot.forTest(
+                    gameStateId = 1,
+                    seats = seats,
+                    objects = cards.associateBy { it.forgeCardId },
+                    zones = zones,
+                )
+            val message =
+                StateProjectionCompiler
+                    .compileOneViewer(
+                        environment,
+                        valueFrame(snap, null, AbilityExhaustionFacts()),
+                        ProjectionState.initial(),
+                    ).gsm
             message.gameInfo.type shouldBe GameType.MultiPlayer
             message.gameInfo.variant shouldBe GameVariant.Commander
             message.playersList.map { it.systemSeatNumber } shouldBe listOf(1, 2, 3, 4)
@@ -71,48 +79,71 @@ class StateMapperValueBoundaryTest :
             message.gameObjectsList.filter { it.grpId in 9201..9204 }.map { it.grpId } shouldBe listOf(9201)
 
             val seenCard = cards.single { it.owner == SeatId(4) }
-            val privateLook = GameEvent.CardsRevealed(
-                listOf(seenCard.forgeCardId), seenCard.owner, SeatId(2), RevealZone.HAND, lookOnly = true,
-            )
+            val privateLook =
+                GameEvent.CardsRevealed(
+                    listOf(seenCard.forgeCardId),
+                    seenCard.owner,
+                    SeatId(2),
+                    RevealZone.HAND,
+                    lookOnly = true,
+                )
             val input = valueFrame(snap, null, AbilityExhaustionFacts()).copy(events = FrameEventLog(listOf(privateLook)))
-            fun visibleTo(viewer: Int) = StateProjectionCompiler.compileOneViewer(
-                environment, input.copy(viewingSeatId = viewer), ProjectionState.initial(),
-            ).gsm.gameObjectsList.any { it.grpId == seenCard.grpId }
+
+            fun visibleTo(viewer: Int) =
+                StateProjectionCompiler
+                    .compileOneViewer(
+                        environment,
+                        input.copy(viewingSeatId = viewer),
+                        ProjectionState.initial(),
+                    ).gsm.gameObjectsList
+                    .any { it.grpId == seenCard.grpId }
             visibleTo(1) shouldBe false
             visibleTo(2) shouldBe true
         }
 
         test("an AI peeking at another library discloses only to the controller that received the callback") {
             val repo = InMemoryCardRepository()
-            val environment = StateProjectionEnvironment(CardProtoBuilder(repo), MatchProjectionConfig(true, 1), ProjectionCardReferences(repo))
+            val environment =
+                StateProjectionEnvironment(CardProtoBuilder(repo), MatchProjectionConfig(true, 1), ProjectionCardReferences(repo))
             val seats = (1..4).map { SeatSnapshot(SeatId(it), 40, 40, 7) }
             val owner = SeatId(4)
             val card = CardSnapshot(ForgeCardId(404), "Library top", 9404, owner, owner)
             val library = ZoneIds.libraryOf(owner)
-            fun snapshot(eliminated: Set<Int>) = GsmSnapshot.forTest(
-                gameStateId = 1,
-                seats = seats.map { it.copy(eliminated = it.seatId.value in eliminated) },
-                objects = mapOf(card.forgeCardId to card),
-                zones = mapOf(library to ZoneSnapshot(library, ZoneType.Library, owner, Visibility.Hidden, listOf(card.forgeCardId))),
-            )
+
+            fun snapshot(eliminated: Set<Int>) =
+                GsmSnapshot.forTest(
+                    gameStateId = 1,
+                    seats = seats.map { it.copy(eliminated = it.seatId.value in eliminated) },
+                    objects = mapOf(card.forgeCardId to card),
+                    zones = mapOf(library to ZoneSnapshot(library, ZoneType.Library, owner, Visibility.Hidden, listOf(card.forgeCardId))),
+                )
 
             // Forge calls one controller for an Orcish Spy peek and loops over controllers for a broadcast.
             // The callback itself has no public/private flag for library looks.
-            fun render(recipients: List<Int>, viewer: Int, eliminated: Set<Int> = emptySet()) = StateProjectionCompiler.compileOneViewer(
-                environment,
-                valueFrame(snapshot(eliminated), null, AbilityExhaustionFacts()).copy(
-                    viewingSeatId = viewer,
-                    events = FrameEventLog(recipients.map {
-                        GameEvent.CardsRevealed(listOf(card.forgeCardId), owner, SeatId(it), RevealZone.LIBRARY)
-                    }),
-                ),
-                ProjectionState.initial(),
-            ).gsm
+            fun render(
+                recipients: List<Int>,
+                viewer: Int,
+                eliminated: Set<Int> = emptySet(),
+            ) = StateProjectionCompiler
+                .compileOneViewer(
+                    environment,
+                    valueFrame(snapshot(eliminated), null, AbilityExhaustionFacts()).copy(
+                        viewingSeatId = viewer,
+                        events =
+                            FrameEventLog(
+                                recipients.map {
+                                    GameEvent.CardsRevealed(listOf(card.forgeCardId), owner, SeatId(it), RevealZone.LIBRARY)
+                                },
+                            ),
+                    ),
+                    ProjectionState.initial(),
+                ).gsm
 
             val hidden = render(listOf(3), 1)
             hidden.gameObjectsList.none { it.grpId == card.grpId || it.type == GameObjectType.RevealedCard } shouldBe true
             hidden.zonesList.single { it.zoneId == ZoneIds.revealedOf(owner) }.objectInstanceIdsCount shouldBe 0
-            val revealTypes = setOf(AnnotationType.RevealedCardCreated, AnnotationType.CardRevealed, AnnotationType.InstanceRevealedToOpponent)
+            val revealTypes =
+                setOf(AnnotationType.RevealedCardCreated, AnnotationType.CardRevealed, AnnotationType.InstanceRevealedToOpponent)
             (hidden.annotationsList + hidden.persistentAnnotationsList).none { row -> row.typeList.any { it in revealTypes } } shouldBe true
             render(listOf(3), 3).gameObjectsList.any { it.grpId == card.grpId } shouldBe true
             val broadcast = render(listOf(1, 2, 3, 4), 1)
@@ -137,7 +168,6 @@ class StateMapperValueBoundaryTest :
             }
             val unaddressed = render(listOf(2), 1, eliminated = setOf(3))
             unaddressed.gameObjectsList.none { it.grpId == card.grpId } shouldBe true
-
         }
 
         test("explicit values replay two frames without mutating discarded prior state") {

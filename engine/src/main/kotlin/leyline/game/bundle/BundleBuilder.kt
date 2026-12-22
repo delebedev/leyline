@@ -27,7 +27,6 @@ import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
-import leyline.game.mapping.StateZoneProjection
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
 import leyline.game.annotations.AnnotationBuilder
@@ -49,6 +48,7 @@ import leyline.game.mapping.PromptIds
 import leyline.game.mapping.StateFrameInput
 import leyline.game.mapping.StateMapper
 import leyline.game.mapping.StateProjectionCompiler
+import leyline.game.mapping.StateZoneProjection
 import leyline.game.mapping.ViewerProjectionIntent
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.BoundCard

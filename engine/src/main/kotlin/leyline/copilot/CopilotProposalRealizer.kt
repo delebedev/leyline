@@ -405,9 +405,10 @@ internal object CopilotProposalRealizer {
                         .build()
                 withResponses(
                     base("attack", promptType, seat).copy(
-                        attackRecipients = decision.recipients.map { (attackerId, recipient) ->
-                            AttackRecipient(attackerId, checkNotNull(recipient.recipientId))
-                        },
+                        attackRecipients =
+                            decision.recipients.map { (attackerId, recipient) ->
+                                AttackRecipient(attackerId, checkNotNull(recipient.recipientId))
+                            },
                         targets = decision.attackerInstanceIds.map(resolve::resolve),
                         responseIds = decision.attackerInstanceIds,
                     ),

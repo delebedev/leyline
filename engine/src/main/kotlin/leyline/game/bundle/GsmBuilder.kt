@@ -1,11 +1,11 @@
 package leyline.game.bundle
 
-import leyline.game.mapping.StateZoneProjection
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.StateZoneProjection
 import leyline.game.mapping.ZoneIds
 import leyline.game.mapping.ZoneMapper
 import leyline.game.snapshot.GsmSnapshot
@@ -122,14 +122,15 @@ object GsmBuilder {
             )
         }
 
-        val players = snap.seats.map { seat ->
-            val player = PlayerMapper.buildFromSnapshot(snap, seat.seatId.value)
-            if (snap.seats.size <= 2 || seat.seatId.value == seatId) {
-                player.toBuilder().setPendingMessageType(ClientMessageType.MulliganResp_097b).build()
-            } else {
-                player
+        val players =
+            snap.seats.map { seat ->
+                val player = PlayerMapper.buildFromSnapshot(snap, seat.seatId.value)
+                if (snap.seats.size <= 2 || seat.seatId.value == seatId) {
+                    player.toBuilder().setPendingMessageType(ClientMessageType.MulliganResp_097b).build()
+                } else {
+                    player
+                }
             }
-        }
 
         val openingSeat = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2
         val turnInfo =

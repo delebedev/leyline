@@ -89,10 +89,11 @@ class InProcessMatchRuntime(
 
     override fun launch(launch: MatchRuntimeLaunch): MatchRuntimeHandle {
         require(launch.config.humanVsHuman == (launch.onSeat2Frame != null)) { "Two human seats require two frame sinks" }
-        val tableSize = with(launch.config) {
-            val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
-            definition?.let(PuzzleSource::playerCount) ?: (2 + additionalAiDecks.size)
-        }
+        val tableSize =
+            with(launch.config) {
+                val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
+                definition?.let(PuzzleSource::playerCount) ?: (2 + additionalAiDecks.size)
+            }
         val response = runtimeMatchConfigs.configure(launch.config)
         val owner = Any()
         launchOwners[response.matchId] = owner

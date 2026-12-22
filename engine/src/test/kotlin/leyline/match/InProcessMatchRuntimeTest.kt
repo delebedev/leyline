@@ -67,10 +67,12 @@ class InProcessMatchRuntimeTest :
                 val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
                 players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
                 players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
-                val pendingSeats = messages.flatMap { it.gameStateMessage.playersList }
-                    .filter { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
-                    .map { it.systemSeatNumber }
-                    .toSet()
+                val pendingSeats =
+                    messages
+                        .flatMap { it.gameStateMessage.playersList }
+                        .filter { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
+                        .map { it.systemSeatNumber }
+                        .toSet()
                 pendingSeats shouldBe setOf(1)
                 handle.receive(concede(3))
                 handle.result.toCompletableFuture().isDone shouldBe false
@@ -78,7 +80,10 @@ class InProcessMatchRuntimeTest :
                 val result = handle.result.toCompletableFuture().get(5, TimeUnit.SECONDS)
                 result.won shouldBe false
                 result.winningTeam shouldBe 0
-                frames.greMessages().last { it.hasIntermissionReq() }.intermissionReq.result.winningTeamId shouldBe 0
+                frames
+                    .greMessages()
+                    .last { it.hasIntermissionReq() }
+                    .intermissionReq.result.winningTeamId shouldBe 0
             } finally {
                 handle.close()
             }
@@ -474,7 +479,10 @@ private fun auth(clientId: String): ByteArray =
         ).build()
         .toByteArray()
 
-private fun connect(matchId: String, seat: Int = 1): ByteArray =
+private fun connect(
+    matchId: String,
+    seat: Int = 1,
+): ByteArray =
     ClientToMatchServiceMessage
         .newBuilder()
         .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToMatchDoorConnectRequest_f487)

@@ -30,7 +30,8 @@ class CommanderPodSessionTest :
         }
         session(
             "eliminating the human ends the solo session with no invented table winner",
-            puzzle = """
+            puzzle =
+                """
                 [metadata]
                 Name:Human elimination
                 Players:4
@@ -51,7 +52,7 @@ class CommanderPodSessionTest :
                 ailibrary=${List(40) { "Island" }.joinToString(";")}
                 p2library=${List(40) { "Forest" }.joinToString(";")}
                 p3library=${List(40) { "Plains" }.joinToString(";")}
-            """.trimIndent(),
+                """.trimIndent(),
             fullControl = true,
         ) {
             val loop = checkNotNull(bridge.gameLoopControllerForTest())
