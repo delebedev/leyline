@@ -3,6 +3,7 @@ package leyline.mechanics.proliferate
 import forge.game.card.CounterEnumType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
@@ -21,6 +22,15 @@ class ProliferateSessionTest :
             aicounters=POISON=1
             """.trimIndent()
 
+        fun MatchFlowHarness.proliferateRow(name: String): Int {
+            val repo = bridge.cardRepository
+            return repo
+                .findByGrpId(repo.findGrpIdByName(name)!!)!!
+                .abilityIds
+                .map { it.first }
+                .single { repo.findAbilityLocalization(it)?.text?.contains("proliferate", ignoreCase = true) == true }
+        }
+
         session("proliferate chooses permanents and players and keeps later turns interactive", puzzle = puzzle, turns = 4) {
             val creature = human.battlefield.card("Bloated Contaminator")
             val creatureIid = human.battlefield.iid("Bloated Contaminator")
@@ -32,6 +42,7 @@ class ProliferateSessionTest :
                     .single()
             assertSoftly {
                 first.minTargets shouldBe 0
+                first.targetingAbilityGrpId shouldBe proliferateRow("Atraxa, Praetors' Voice")
                 first.targetsList.map { it.targetInstanceId }.sorted() shouldBe listOf(1, 2, creatureIid).sorted()
                 allMessages
                     .filter { it.hasGameStateMessage() }
@@ -83,6 +94,22 @@ class ProliferateSessionTest :
             choices.targetsList.map { it.targetInstanceId } shouldBe listOf(creatureIid)
             selectTargets(listOf(creatureIid))
             passUntil(maxPasses = 20) { creature.getCounters(CounterEnumType.P1P1) == 2 } shouldBe true
+        }
+
+        session(
+            "a loyalty ability's proliferate names that ability",
+            puzzle =
+                puzzle
+                    .replace("Atraxa, Praetors' Voice", "Vraska, Betrayal's Sting|Counters:LOYALTY=6"),
+        ) {
+            activateAbility("Vraska, Betrayal's Sting")
+            passUntil(maxPasses = 6) { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+
+            allMessages
+                .last { it.hasSelectTargetsReq() }
+                .selectTargetsReq.targetsList
+                .single()
+                .targetingAbilityGrpId shouldBe proliferateRow("Vraska, Betrayal's Sting")
         }
 
         session("canceling optional proliferate leaves the game interactive", puzzle = puzzle, turns = 3) {
