@@ -49,6 +49,47 @@ class CopilotAttackRecipientTest :
         }
 
         session(
+            "a supplied attack cannot change an echoed defender before adding an attacker or submitting",
+            puzzleFile = "data/puzzles/commander-pod-combat.pzl",
+            fullControl = true,
+        ) {
+            advanceToCombat()
+            val lions = human.battlefield.iid("Savannah Lions")
+            val vanguard = human.battlefield.iid("Elite Vanguard")
+            val request = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            val defender =
+                request.attackersList
+                    .first { it.attackerInstanceId == lions }
+                    .legalDamageRecipientsList
+                    .single { it.playerSystemSeatId == 2 }
+            val echo =
+                toggleAttackers(listOf(lions), damageRecipients = mapOf(lions to defender))
+                    .last { it.hasDeclareAttackersReq() }
+            echo.declareAttackersReq.attackersList
+                .single { it.attackerInstanceId == lions }
+                .selectedDamageRecipient shouldBe defender
+
+            val service = CopilotProposalService(bridge, SeatId(1))
+            val attack = SuppliedDecision("attack", targets = listOf(lions))
+            val same = attack.copy(attackRecipients = listOf(AttackRecipient(lions, 2)))
+            val changed = attack.copy(attackRecipients = listOf(AttackRecipient(lions, 4)))
+            val split =
+                changed.copy(
+                    targets = listOf(lions, vanguard),
+                    attackRecipients = changed.attackRecipients + AttackRecipient(vanguard, 3),
+                )
+            assertSoftly {
+                service.realize(echo, attack).intent shouldBe "submit_attackers"
+                service.realize(echo, same).intent shouldBe "submit_attackers"
+                for (plan in listOf(changed, split)) {
+                    val refused = service.realize(echo, plan)
+                    refused.intent shouldBe "unrealizable"
+                    refused.responses shouldBe emptyList()
+                }
+            }
+        }
+
+        session(
             "Forge AI attacks the opposing planeswalker in a duel while an implicit supplied attack goes at the player",
             puzzleFile = "data/puzzles/planeswalker-combat-destroy.pzl",
             fullControl = true,

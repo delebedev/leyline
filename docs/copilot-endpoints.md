@@ -102,7 +102,9 @@ Use the same pairs in a supplied attack. Each `recipientId` is a player seat
 or a permanent instance id offered for that attacker. If several opponents
 can be attacked, specify which one. In a duel, omitting the pair still
 chooses the opposing player when available. Supply a planeswalker's
-instance id to attack it instead.
+instance id to attack it instead. Once the prompt echoes an attack, omit
+its pair or repeat the same defender. A different defender for that
+attacker makes the supplied plan `unrealizable` before the next step.
 
 The endpoint holds the session lock and realizes only while the prompt is
 outstanding, the same check `MatchSession.copilotProposal` applies. A prompt that has been answered or replaced

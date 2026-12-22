@@ -210,12 +210,18 @@ internal object SuppliedDecisionMapper {
         supplied: SuppliedDecision,
         request: DeclareAttackersReq,
     ): SuppliedMapping {
+        val committed = CombatDeclarationDiff.committedRecipients(request)
         val recipients = mutableMapOf<Int, DamageRecipient>()
         for ((attackerId, recipientId) in supplied.attackRecipients) {
             if (attackerId !in supplied.targets) return inexpressible("Defender supplied for unselected attacker $attackerId")
             if (attackerId in recipients) return inexpressible("Multiple defenders supplied for $attackerId")
+            val selected = committed[attackerId]
+            if (selected != null && selected.recipientId != recipientId) {
+                return inexpressible("Defender $recipientId differs from the committed defender for $attackerId")
+            }
             recipients[attackerId] =
-                request.offeredRecipients(attackerId).singleOrNull { it.recipientId == recipientId }
+                selected
+                    ?: request.offeredRecipients(attackerId).singleOrNull { it.recipientId == recipientId }
                     ?: return inexpressible("Defender $recipientId is unavailable for $attackerId")
         }
         return decision(SimDecision.DeclareAttackers(supplied.targets, recipients))

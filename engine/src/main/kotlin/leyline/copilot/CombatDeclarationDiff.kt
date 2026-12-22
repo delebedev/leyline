@@ -60,12 +60,13 @@ internal object CombatDeclarationDiff {
     fun requiredAttackers(req: DeclareAttackersReq): Set<Int> =
         req.attackersList.filter { it.mustAttack }.mapTo(linkedSetOf()) { it.attackerInstanceId }
 
-    /** Committed attacker instanceIds as reflected by the (re-)prompt. */
-    fun committedAttackers(req: DeclareAttackersReq): Set<Int> =
+    /** Each attacker's defender in the echoed declaration. */
+    fun committedRecipients(req: DeclareAttackersReq): Map<Int, DamageRecipient> =
         req.attackersList
             .filter { it.hasSelectedDamageRecipient() }
-            .map { it.attackerInstanceId }
-            .toSet()
+            .associate { it.attackerInstanceId to it.selectedDamageRecipient }
+
+    fun committedAttackers(req: DeclareAttackersReq): Set<Int> = committedRecipients(req).keys
 
     /** Committed blocker→attacker assignments as reflected by the (re-)prompt. */
     fun committedBlocks(req: DeclareBlockersReq): Map<Int, Int> =
