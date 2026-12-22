@@ -170,10 +170,13 @@ Projection and delivery have separate timelines:
 | Committed feed | The fixed batch is enqueued | Batch may be drained |
 | Sink handoff | `MessageSink.send` is invoked successfully | Server delivery attempt, not client acknowledgement |
 
-`MessageSink.send` callers are ordered by `sessionLock`, and a transport must keep
-that order whichever thread calls it. The native head sends from the delivery
-observer and from the channel's event loop, so `NettyMatchOutput` passes both
-through one queue that only the event loop empties.
+A transport must keep the order of `MessageSink.send` calls whichever thread makes
+them. After startup, `sessionLock` sets that order for a player's `MatchSession`.
+Startup sends such as the dealt hand, and the spectator pump, call the sink without
+that lock. On the native head, calls come from the channel's event loop and from
+other threads, such as the delivery observer and the spectator pump, so
+`NettyMatchOutput` passes every call through one queue that only the event loop
+empties.
 
 Never use a viewer cursor as client-awareness state. If behavior depends on
 delivery, represent delivery explicitly.
