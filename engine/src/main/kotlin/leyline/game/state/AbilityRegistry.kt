@@ -25,7 +25,9 @@ import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.RingCatalog
+import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
 import leyline.game.data.resolutionGrantedAbilityVariables
+import leyline.game.data.soleSpellEffectRow
 
 /**
  * Maps stable Forge definition IDs (SpellAbility, Trigger, StaticAbility) to client
@@ -466,7 +468,7 @@ class AbilityRegistry private constructor(
                 grantedIds,
                 builtSpellAbilityDefinitions,
                 ledger,
-                soleSpellEffectRow(cardData),
+                cardData.soleSpellEffectRow(),
             )
         }
 
@@ -867,15 +869,4 @@ private fun copiedCardRow(
 private fun hasNoSpellEffectRow(cardData: CardData?): Boolean =
     cardData != null &&
         cardData.abilityCategories.size == cardData.abilityIds.size &&
-        SPELL_EFFECT_CATEGORY !in cardData.abilityCategories
-
-/** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
-private fun soleSpellEffectRow(cardData: CardData): Int? =
-    cardData.abilityIds
-        .takeIf { it.size == cardData.abilityCategories.size }
-        ?.zip(cardData.abilityCategories)
-        ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_CATEGORY }
-        ?.first
-        ?.first
-
-private const val SPELL_EFFECT_CATEGORY = 4
+        SPELL_EFFECT_ABILITY_CATEGORY !in cardData.abilityCategories
