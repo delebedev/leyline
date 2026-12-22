@@ -48,15 +48,6 @@ internal class BlockingInteractionMaterializer(
             .apply {
                 // The count or card a prompt's text names, such as "Draw {2, Number} cards?", is its second parameter.
                 (interaction.promptNumber ?: promptCardId)?.let { addParameters(cardIdPromptParameter(it)) }
-                interaction.paymentCost?.let { cost ->
-                    addParameters(
-                        PromptParameter
-                            .newBuilder()
-                            .setParameterName("Cost")
-                            .setType(ParameterType.NonLocalizedString)
-                            .setStringValue(cost),
-                    )
-                }
             }.build()
     }
 

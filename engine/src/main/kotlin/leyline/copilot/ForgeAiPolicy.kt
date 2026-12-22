@@ -131,6 +131,7 @@ private fun costPartsForRoute(
             PayCostsRouteKind.ConvokeCost,
             PayCostsRouteKind.ImproviseCost,
             PayCostsRouteKind.WaterbendCost,
+            PayCostsRouteKind.OptionalManaPayment,
             -> return emptyList()
         }
     return sa.payCosts

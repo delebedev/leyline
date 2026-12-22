@@ -246,6 +246,7 @@ enum class PayCostsRouteKind {
     ConvokeCost,
     ImproviseCost,
     WaterbendCost,
+    OptionalManaPayment,
 }
 
 enum class TapPaymentKind {
@@ -291,6 +292,9 @@ enum class ManaSourcePaymentKind {
     Convoke,
     Improvise,
     Waterbend,
+
+    /** A mana payment a player may decline while a spell or ability resolves ("unless pays", ward, cumulative upkeep). */
+    OptionalPayment,
 }
 
 data class PayCostsPromptRoute(
@@ -401,6 +405,13 @@ object PromptRouteResolver {
                 payCosts(semantic, PayCostsRouteKind.ImproviseCost, "improvise", ManaSourcePaymentKind.Improvise)
             PromptSemantic.WaterbendCost ->
                 payCosts(semantic, PayCostsRouteKind.WaterbendCost, "waterbend", ManaSourcePaymentKind.Waterbend)
+            PromptSemantic.OptionalManaPayment ->
+                payCosts(
+                    semantic,
+                    PayCostsRouteKind.OptionalManaPayment,
+                    "optional-mana-payment",
+                    ManaSourcePaymentKind.OptionalPayment,
+                )
         }
 
     private fun unclassifiedEntityChoice(

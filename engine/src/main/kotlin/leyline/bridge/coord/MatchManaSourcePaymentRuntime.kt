@@ -1,6 +1,7 @@
 package leyline.bridge.coord
 
 import forge.game.card.Card
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
 import leyline.bridge.handoff.ManaSourcePaymentCommandReceipt
@@ -73,6 +74,7 @@ internal class MatchManaSourcePaymentRuntime(
         val interactionId: String,
         val handlesByOption: Map<Int, Card>,
         val payingAbility: SpellAbility?,
+        val payer: Player?,
         var manaAbilities: Map<ManaSourcePaymentManaAbilityValue, SpellAbility>,
         val exchange: InteractiveCommandExchange<Command, ManaSourcePaymentCommandReceipt>,
         var value: ManaSourcePaymentWindowValue,
@@ -103,10 +105,11 @@ internal class MatchManaSourcePaymentRuntime(
         candidateHandles: List<Card>,
         timeoutMs: Long?,
         payingAbility: SpellAbility?,
+        payer: Player?,
     ): ManaSourcePaymentResult {
         val initial =
             try {
-                capture.initial(request, candidateHandles, payingAbility)
+                capture.initial(request, candidateHandles, payingAbility, payer)
             } catch (ex: Exception) {
                 owner.failPrompt(ex)
             }
@@ -119,6 +122,7 @@ internal class MatchManaSourcePaymentRuntime(
                     interactionId = interactionId,
                     handlesByOption = initial.handlesByOption,
                     payingAbility = payingAbility,
+                    payer = payer,
                     manaAbilities = initial.manaAbilities,
                     exchange =
                         InteractiveCommandExchange(
@@ -283,7 +287,7 @@ internal class MatchManaSourcePaymentRuntime(
                     republish(
                         pending,
                         command,
-                        capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility),
+                        capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility, pending.payer),
                     )
                 is Command.ActivateMana -> {
                     val next = activateMana(pending, command)
@@ -294,11 +298,23 @@ internal class MatchManaSourcePaymentRuntime(
                     republish(pending, command, next)
                 }
                 is Command.Complete -> {
-                    val value = capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility).value
+                    val value =
+                        capture
+                            .select(
+                                pending.value,
+                                pending.handlesByOption,
+                                command.optionIndices,
+                                pending.payingAbility,
+                                pending.payer,
+                            ).value
                     return complete(pending, command, value)
                 }
+                // Declining an optional payment lets the resolution go on with the cost unpaid.
                 is Command.Cancel ->
-                    return complete(pending, command, pending.value)
+                    return complete(pending, command, pending.value).copy(
+                        declined =
+                            pending.value.kind == ManaSourcePaymentKind.OptionalPayment,
+                    )
                 is Command.Terminal -> throw command.cause
             }
         }
@@ -309,11 +325,11 @@ internal class MatchManaSourcePaymentRuntime(
         pending: Window,
         command: Command.ActivateMana,
     ): ManaSourcePaymentWindowCapture.Built {
-        val player = checkNotNull(pending.payingAbility?.activatingPlayer) { "Mana abilities are offered only for a paying ability" }
+        val player = checkNotNull(pending.payer) { "Mana abilities are offered only for a paying player" }
         val manaAbility = checkNotNull(pending.manaAbilities[command.ability]) { "Offered mana ability has no Forge ability" }
         SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
             .activateMana(command.ability.forgeCardId, selectedColor = command.selectedColor, offeredAbility = manaAbility)
-        return capture.select(pending.value, pending.handlesByOption, emptyList(), pending.payingAbility)
+        return capture.select(pending.value, pending.handlesByOption, emptyList(), pending.payingAbility, pending.payer)
     }
 
     private fun republish(
@@ -440,7 +456,10 @@ internal class MatchManaSourcePaymentRuntime(
             synchronized(owner.feedLock) {
                 if (window === pending && !pending.exchange.queuedLocked()) {
                     window = null
-                    throw ManaSourcePaymentTimeoutException(paid(pending.value))
+                    // An optional payment nobody answered is declined, as the yes-or-no question it replaces was.
+                    throw ManaSourcePaymentTimeoutException(
+                        paid(pending.value).copy(declined = pending.value.kind == ManaSourcePaymentKind.OptionalPayment),
+                    )
                 }
             }
             pending.exchange.takeQueued()

@@ -373,6 +373,45 @@ class MatchManaSourcePaymentFailureTest :
             }
         }
 
+        test("an optional payment nobody answers is declined") {
+            val board = startPuzzleAtMain1(puzzle)
+            val coordinator = board.bridge.cutCoordinator
+            coordinator.drain(SeatId(1))
+            val result = AtomicReference<leyline.bridge.handoff.ManaSourcePaymentResult>()
+            val finished = CountDownLatch(1)
+            val bridge =
+                InteractivePromptBridge(timeoutMs = 25, prioritySignal = PrioritySignal()).also {
+                    it.runtimeBindings = coordinator.prompts.bindings(SeatId(1))
+                }
+            val optional =
+                PromptRequest(
+                    promptType = "optional_mana_payment",
+                    message = "Pay {1}",
+                    options = listOf("Pay", "Don't pay"),
+                    min = 0,
+                    max = 0,
+                    defaultIndex = 1,
+                    route = PromptRouteResolver.resolve(PromptSemantic.OptionalManaPayment),
+                    waterbendManaCost = listOf(ManaCostShard.GENERIC to 1),
+                    waterbendCostString = "{1}",
+                )
+            Thread {
+                result.set(bridge.requestManaSourcePayment(optional, emptyList(), payer = board.human))
+                finished.countDown()
+            }.start()
+            awaitPublished(coordinator)
+            coordinator.drain(SeatId(1))
+
+            assertSoftly {
+                finished.await(3, TimeUnit.SECONDS) shouldBe true
+                result.get().declined shouldBe true
+                coordinator.manaSourcePayments
+                    .current()
+                    .shouldBeNull()
+                coordinator.failure().shouldBeNull()
+            }
+        }
+
         test("a responded payment records its option indices as a plain list") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator

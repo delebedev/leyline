@@ -3,6 +3,7 @@ package leyline.bridge.handoff
 import forge.game.Game
 import forge.game.GameEntity
 import forge.game.card.Card
+import forge.game.player.Player
 import forge.game.replacement.ReplacementEffect
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
@@ -398,18 +399,19 @@ class InteractivePromptBridge(
         request: PromptRequest,
         candidateHandles: List<Card>,
         payingAbility: SpellAbility? = null,
+        payer: Player? = payingAbility?.activatingPlayer,
     ): ManaSourcePaymentResult {
         val route = request.route as? ResolvedPromptRoute.PayCosts
         val runtime = runtimeBindings.manaSourcePayment
-        if (route?.descriptor?.manaSourcePayment == null || runtime == null) {
-            return ManaSourcePaymentResult(requestChoice(request), emptyList())
-        }
-        if (!publishesPrompts()) {
-            return ManaSourcePaymentResult(requestChoice(request), emptyList())
+        if (route?.descriptor?.manaSourcePayment == null || runtime == null || !publishesPrompts()) {
+            val chosen = requestChoice(request)
+            // An optional payment's request offers paying first.
+            val declined = route?.descriptor?.manaSourcePayment == ManaSourcePaymentKind.OptionalPayment && chosen.firstOrNull() != 0
+            return ManaSourcePaymentResult(chosen, emptyList(), declined)
         }
 
         return try {
-            val result = runtime.awaitPayment(request, candidateHandles, timeoutMs, payingAbility)
+            val result = runtime.awaitPayment(request, candidateHandles, timeoutMs, payingAbility, payer)
             record(request, PromptCallStatus.RESPONDED, result.optionIndices)
             prioritySignal?.markPromptResolved()
             result
@@ -946,6 +948,9 @@ enum class PromptSemantic {
 
     /** Waterbend's tap artifact/creature cost payment. */
     WaterbendCost,
+
+    /** A mana payment the player may decline while a spell or ability resolves. */
+    OptionalManaPayment,
 
     /** Mutate's resolution-time choice for which component is on top. */
     MutateTopBottom,

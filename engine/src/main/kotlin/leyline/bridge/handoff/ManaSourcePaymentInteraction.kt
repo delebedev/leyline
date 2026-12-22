@@ -73,6 +73,8 @@ data class ManaSourcePaymentCommandReceipt(
 data class ManaSourcePaymentResult(
     val optionIndices: List<Int>,
     val shards: List<ManaSourcePaymentShardValue>,
+    /** The player declined an optional payment, or its window timed out. */
+    val declined: Boolean = false,
 )
 
 data class ManaSourcePaymentShardValue(

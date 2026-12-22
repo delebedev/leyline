@@ -265,6 +265,7 @@ class MatchOneShotPayCostsRuntimeTest :
                     PayCostsRouteKind.ConvokeCost,
                     PayCostsRouteKind.ImproviseCost,
                     PayCostsRouteKind.WaterbendCost,
+                    PayCostsRouteKind.OptionalManaPayment,
                     -> error("Iterative route entered one-shot materializer proof")
                 }
                 val accepted = coordinator.acceptSettled(leyline.testkit.effectCostResp(listOf(selected)), published.gameStateId)

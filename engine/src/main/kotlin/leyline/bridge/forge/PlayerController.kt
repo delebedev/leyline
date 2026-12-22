@@ -1388,15 +1388,7 @@ class PlayerController(
                 return costPaymentCoordinator.payOptionalManaCost(cost, sa, "cumulative-upkeep")
             }
             if (single is CostPartMana && !single.mana.isZero) {
-                val accepted =
-                    optionalActionGate.await(
-                        hostCard = sa.hostCard,
-                        defaultOnTimeout = false,
-                        logContext = "payCostToPreventEffect:mana",
-                        prompt = OptionalActionPrompts.forCost(single, sa, player),
-                        paymentCost = single.mana.toString(),
-                    )
-                if (!accepted) return false
+                if (!costPaymentCoordinator.requestOptionalManaPayment(single, sa)) return false
             }
         }
         return super.payCostToPreventEffect(cost, sa, alreadyPaid, allPayers)

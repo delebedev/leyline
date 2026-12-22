@@ -127,6 +127,13 @@ class PromptRouteMatrixTest :
                             "waterbend",
                             ManaSourcePaymentKind.Waterbend,
                         ),
+                    PromptSemantic.OptionalManaPayment to
+                        payCosts(
+                            PromptSemantic.OptionalManaPayment,
+                            PayCostsRouteKind.OptionalManaPayment,
+                            "optional-mana-payment",
+                            ManaSourcePaymentKind.OptionalPayment,
+                        ),
                     PromptSemantic.MutateTopBottom to
                         cardSelect(PromptSemantic.MutateTopBottom, CardSelectKind.MutateTopBottom),
                     PromptSemantic.LearnLesson to

@@ -9,6 +9,7 @@ import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.coord.GameLoopPoller
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.handoff.BlockingInteraction
+import leyline.bridge.handoff.ManaSourcePaymentKind
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
@@ -286,6 +287,7 @@ class MatchFlowHarness(
         if (policyOwnsAction(pendingKind)) return true
         if (!bridge.hasPendingNonActionInteraction()) return false
         if (responseMode != HeadlessResponseMode.AutoForTests) return true
+        if (hasOptionalPayment()) return holdNextOptionalResponse
         return when (bridge.cutCoordinator.currentBlockingInteraction()?.interaction) {
             is BlockingInteraction.Optional -> holdNextOptionalResponse
             is BlockingInteraction.Numeric -> holdNextNumericInputResponse
@@ -2185,7 +2187,11 @@ class MatchFlowHarness(
         // resolution step) need every step responded to within one drain.
         // Each helper returns whether it actually fired; loop while any did.
         do {
-            val acted = autoRespondToOptionalAction() || autoRespondToNumericInput() || autoRespondToOpeningHandActions()
+            val acted =
+                autoRespondToOptionalAction() ||
+                    autoRespondToOptionalPayment() ||
+                    autoRespondToNumericInput() ||
+                    autoRespondToOpeningHandActions()
         } while (acted)
     }
 
@@ -2231,8 +2237,35 @@ class MatchFlowHarness(
     }
 
     /**
+     * Answers an optional mana payment as the yes-or-no question it replaced was answered: pay, unless
+     * [declineNextOptionalAction] asked to decline it or [holdNextOptionalAction] to leave it to the test.
+     */
+    private fun autoRespondToOptionalPayment(): Boolean {
+        if (!hasOptionalPayment() || holdNextOptionalResponse) return false
+        val pay = nextOptionalResponse != OptionResponse.CancelNo
+        nextOptionalResponse = null
+        val response = if (pay) performAction { actionType = ActionType.Pass } else cancelActionReq()
+        submitAndAwaitClientResult(submitWithGsId(response), "optional payment response", autoRespond = false)
+        return true
+    }
+
+    /** Whether an optional mana payment ("unless pays", ward, cumulative upkeep) waits on the player. */
+    fun hasOptionalPayment(): Boolean =
+        bridge.cutCoordinator.manaSourcePayments
+            .current()
+            ?.kind == ManaSourcePaymentKind.OptionalPayment
+
+    /** Pays the pending optional mana payment as the client's Done does, or declines it with a cancel. */
+    fun respondToOptionalPayment(pay: Boolean) {
+        holdNextOptionalResponse = false
+        val response = if (pay) performAction { actionType = ActionType.Pass } else cancelActionReq()
+        submitAndAwaitClientResult(submitWithGsId(response), if (pay) "optional payment" else "optional payment decline")
+    }
+
+    /**
      * Pre-seed the next auto-accepted optional-action prompt to be declined instead.
-     * One-shot; cleared after the next OptionalActionMessage is auto-responded to.
+     * One-shot; cleared after the next OptionalActionMessage or optional mana payment
+     * (a PayCostsReq with allowCancel=Continue) is auto-responded to.
      * Use when exercising decline branches (e.g. Madness "put in graveyard" path).
      */
     fun declineNextOptionalAction() {
@@ -2317,7 +2350,10 @@ class MatchFlowHarness(
             .setRespId(request.msgId)
             .build()
 
-    /** Leave the next OptionalActionMessage pending so the test can call [respondToOptionalAction]. */
+    /**
+     * Leave the next OptionalActionMessage or optional mana payment pending so the test can call
+     * [respondToOptionalAction] or [respondToOptionalPayment].
+     */
     fun holdNextOptionalAction() {
         holdNextOptionalResponse = true
     }
@@ -2394,10 +2430,12 @@ class MatchFlowHarness(
     }
 
     /**
-     * Respond to an OptionalActionMessage with Accept or Decline.
+     * Respond to an OptionalActionMessage with Accept or Decline, or a pending optional mana payment
+     * with pay or decline (see [respondToOptionalPayment]).
      * For tests that need explicit control over the optional decision.
      */
     fun respondToOptionalAction(accept: Boolean) {
+        if (hasOptionalPayment()) return respondToOptionalPayment(accept)
         holdNextOptionalResponse = false
         val msg = allMessages.lastOrNull { it.type == GREMessageType.OptionalActionMessage_695e }
         val greMsg =

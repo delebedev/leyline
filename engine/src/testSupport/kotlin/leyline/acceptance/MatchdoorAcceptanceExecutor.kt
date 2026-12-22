@@ -859,10 +859,12 @@ private class ScenarioRun(
     private fun respondToOptionalAction(step: OptionalActionStep) {
         val ready =
             harness.passUntil(maxPasses = 20) {
-                harness.bridge.cutCoordinator
-                    .currentBlockingInteraction()
-                    ?.interaction is
-                    BlockingInteraction.Optional
+                // An optional mana payment is asked as a payment the player may decline.
+                harness.hasOptionalPayment() ||
+                    harness.bridge.cutCoordinator
+                        .currentBlockingInteraction()
+                        ?.interaction is
+                        BlockingInteraction.Optional
             }
         require(ready) { "$context optional action did not become pending" }
         harness.respondToOptionalAction(step.accept)

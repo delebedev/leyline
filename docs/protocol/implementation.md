@@ -324,7 +324,7 @@ Leyline cannot play at all is `absent`.
 | [Tiered](mechanics/Tiered.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
 | [Training](mechanics/Training.md) | `StackAbilityGrpIdResolver`, `PersistentAbilityWordFeedBuilder` | `partial` |
 | [Unearth](mechanics/Unearth.md) | `ActionMapper`, `ZoneTransferDetector`, `PersistentTemporaryFeedBuilder` | `partial` |
-| [Ward](mechanics/Ward.md) | `PlayerController`, `CostPaymentCoordinator.payOptionalManaCost` | `partial` |
+| [Ward](mechanics/Ward.md) | `PlayerController`, `CostPaymentCoordinator.payOptionalManaCost`, `CostPaymentCoordinator.requestOptionalManaPayment` | `partial` |
 | [Warp](mechanics/Warp.md) | `CastRails`, `GameEventCollector`, `ZoneTransferDetector` | `implemented` |
 | [Waterbend](mechanics/Waterbend.md) | `ManaSourcePaymentMaterializer`, `DeferredCastCostPlanMaterializer`, `GameEventCollector` | `implemented` |
 
@@ -1244,11 +1244,6 @@ that is not free. An unanswered request declines every optional cost.
     Fabricate: there `sourceId` is the ability on the stack and the
     `CardId` parameter is its source card.
   - Owner: `OptionalActionGate`, `BlockingInteractionMaterializer`
-- **`diverges`** — [OptionalActionMessage.card-parameters](prompts/OptionalActionMessage.md#OptionalActionMessage.card-parameters)
-  - Contract: every outer prompt parameter is a `CardId` number.
-  - Leyline: adds a `Cost` parameter of type `NonLocalizedString` when the
-    optional action is paying a mana cost to prevent an effect.
-  - Owner: `BlockingInteractionMaterializer`, `PlayerController.payCostToPreventEffect`
 - **`diverges`** — [OptionalActionMessage.source-card](prompts/OptionalActionMessage.md#OptionalActionMessage.source-card)
   - Contract: the first `CardId` parameter equals `sourceId` when `sourceId`
     names a card.
@@ -1301,7 +1296,7 @@ that is not free. An unanswered request declines every optional cost.
     - Discard your hand, as an effect or a cost: `8606`, confirmed on the
       Arena head (Balin, Loremaster: "Discard your hand?" with Decline and
       Take Action).
-    - Pay mana, such as an optional {X} or an unless cost: `1159`.
+    - Pay mana, such as an optional {X}: `1159`.
     - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
       *unconfirmed*.
     - Exile the top card of your library: `13207`.
@@ -1364,7 +1359,9 @@ that is not free. An unanswered request declines every optional cost.
     waterbend, offering, emerge or assist; see
     [ADR 0007](../decisions/0007-displayed-cost-and-controller-contexts.md)).
     It sends the mana family only for convoke, improvise and waterbend, as
-    `Make_Payment` steps; convoke and improvise also offer the player's other
+    `Make_Payment` steps, and for an optional payment that prevents an
+    effect (see `PayCostsReq.resolving-optional` below), which offers the
+    payer's mana abilities as `Activate_Mana` steps with floating mana; convoke and improvise also offer the player's other
     untapped mana sources as `Activate_Mana` steps, only abilities whose cost
     is the source's own tap or mana. Forge activates the chosen ability with
     the colour the player picked, and its mana floats; the next request asks for what the
@@ -1379,7 +1376,8 @@ that is not free. An unanswered request declines every optional cost.
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
   - Leyline: convoke and improvise requests carry one solution, Forge's
-    plan for the rest of the cost. Each step names an offered action, as
+    plan for the rest of the cost; an optional payment that prevents an
+    effect carries Forge's plan for the whole cost. Each step names an offered action, as
     the client applies no plan with any other step. A step that taps a
     candidate for one mana its payment pays names the candidate's
     `Make_Payment` ability and payment option, that option's mana without
@@ -1415,16 +1413,17 @@ that is not free. An unanswered request declines every optional cost.
     sacrifice or graveyard-exile cost, the parameter names the card the
     ability belongs to. Spells and tap payments name the right object.
   - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`
-- **`diverges`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
-  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no),
-  [PayCostsReq.continue-decline](prompts/PayCostsReq.md#PayCostsReq.continue-decline)
+- **`partial`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
+  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), "you may pay" triggers
   - Contract: an optional mana payment while an ability resolves ("unless
     pays", "you may pay", ward) is a mana-payment `PayCostsReq` with prompt
-    `11` and `allowCancel=Continue`, with no yes-or-no question first; a
-    `CancelActionReq` without `respId` declines it and resolution goes on.
-  - Leyline: asks an `OptionalActionMessage` with prompt `1159` and a `Cost`
-    parameter and, on yes, pays by auto-tapping; no `PayCostsReq` is sent.
-  - Owner: `PlayerController.payCostToPreventEffect`, `CostPaymentCoordinator.payOptionalManaCost`
+    `11` and `allowCancel=Continue`, with no yes-or-no question first.
+  - Leyline: sends that request for a single mana cost an effect lets a
+    player pay to prevent it ("unless pays", ward, cumulative upkeep). A
+    triggered ability whose own cost is the optional payment ("you may pay
+    {2}. If you do, …") still asks whether to use the trigger with an
+    `OptionalActionMessage`, then pays by auto-tapping.
+  - Owner: `CostPaymentCoordinator.requestOptionalManaPayment`, `PlayerController.confirmTrigger`
 
 #### SearchFromGroupsReq
 
@@ -2511,15 +2510,12 @@ Accepted, not decisions Leyline makes for the player:
 
 #### Ward
 
-- **`diverges`** — [Ward.tax-prompt](mechanics/Ward.md#Ward.tax-prompt),
-  [Ward.tax-object](mechanics/Ward.md#Ward.tax-object)
-  - Contract: the ward tax is requested of the targeting player as a
-    mana-payment `PayCostsReq` with `promptId` `11` and `allowCancel`
-    `Continue`, whose `manaCost` names the targeting spell.
-  - Leyline: asks an `OptionalActionMessage` yes-or-no question instead and,
-    on yes, pays the cost by auto-tapping, so the player never chooses the
-    mana sources and no `PayCostsReq` is sent.
-  - Owner: `CostPaymentCoordinator.payOptionalManaCost`
+- **`diverges`** — [Ward.tax-object](mechanics/Ward.md#Ward.tax-object)
+  - Contract: the tax request's `manaCost` entries name the targeting spell
+    or ability in `objectId`.
+  - Leyline: names the permanent with ward, the source of the resolving ward
+    ability.
+  - Owner: `ManaSourcePaymentMaterializer`
 
 ## Leyline-defined shapes
 
