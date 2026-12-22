@@ -19,7 +19,7 @@ internal object PlaybackFrameSpecMaterializer {
         seatId: SeatId,
         events: FrameEventLog,
     ): List<BundleBuilder.PlaybackFrameSpec> {
-        val matchSeats = bridge.gameSeatIds()
+        val matchSeats = bridge.seatIds.mapTo(mutableSetOf()) { it.value }
         val sourceControllerSeats =
             events.events
                 .mapNotNull { event ->

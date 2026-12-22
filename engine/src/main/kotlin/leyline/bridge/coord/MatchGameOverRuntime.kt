@@ -42,10 +42,7 @@ internal class MatchGameOverRuntime(
         val game = owner.bridge.getGame() ?: owner.fail(IllegalStateException("Game unavailable"))
         check(game.isGameOver) { "Engine terminal outcome requires a completed game" }
         val players =
-            owner.bridge
-                .gameSeatIds()
-                .sorted()
-                .map { SeatId(it) to owner.bridge.getPlayer(SeatId(it)) }
+            owner.bridge.seatIds.map { it to owner.bridge.getPlayer(it) }
         val winningSeat = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
         val lastLoss = game.lostPlayers.lastOrNull()
         val losingPlayer =

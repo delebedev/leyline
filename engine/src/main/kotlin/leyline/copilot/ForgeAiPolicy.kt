@@ -1004,7 +1004,7 @@ class ForgeAiPolicy(
     private fun isEnemyTarget(instanceId: Int): Boolean {
         val card = cardForInstance(instanceId)
         if (card != null) return card.controller != seatPlayer
-        return instanceId != seatId.value && instanceId in bridge.gameSeatIds()
+        return instanceId != seatId.value && bridge.seatIds.any { it.value == instanceId }
     }
 
     fun canChooseCastingTimeOptions(msg: GREToClientMessage): Boolean {

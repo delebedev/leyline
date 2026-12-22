@@ -464,8 +464,6 @@ class GameBridge(
     /** All protocol seat IDs for players in the current game. */
     val seatIds: List<SeatId> get() = players.keys.sorted().map(::SeatId)
 
-    fun gameSeatIds(): Set<Int> = players.keys.takeIf { it.isNotEmpty() } ?: promptBridges.keys
-
     /** Parameterized accessor — throws if seat not populated. */
     fun mulliganBridge(seatId: SeatId): MulliganBridge =
         mulliganBridges[seatId.value] ?: error("No mulligan bridge for seat ${seatId.value}")

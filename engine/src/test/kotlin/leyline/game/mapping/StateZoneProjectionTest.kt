@@ -14,7 +14,6 @@ import leyline.game.data.CardProtoBuilder
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.GsmSnapshot
-import leyline.game.snapshot.SeatSnapshot
 import leyline.game.snapshot.StackEntry
 import leyline.game.snapshot.StackSnapshot
 import leyline.game.snapshot.ZoneSnapshot
@@ -226,15 +225,8 @@ class StateZoneProjectionTest :
             gameObjects.single().parentId shouldBe 818
         }
 
-        test("seat values drive player presence and match configuration") {
-            val snap =
-                GsmSnapshot.forTest(
-                    seats = listOf(SeatSnapshot(SeatId(2), life = 13, startingLife = 20, maxHandSize = 7)),
-                )
-
+        test("match configuration determines variant and free mulligans") {
             assertSoftly {
-                StateZoneProjection.hasSeat(snap, SeatId(1)) shouldBe false
-                StateZoneProjection.hasSeat(snap, SeatId(2)) shouldBe true
                 StateZoneProjection.buildGameInfo("match", MatchProjectionConfig(true, 1)).variant shouldBe GameVariant.Brawl
                 StateZoneProjection.buildGameInfo("match", MatchProjectionConfig(true, 1)).freeMulliganCount shouldBe 1
                 StateZoneProjection.buildGameInfo("match", MatchProjectionConfig(true, 0)).freeMulliganCount shouldBe 0

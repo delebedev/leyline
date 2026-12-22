@@ -2,7 +2,6 @@ package leyline.game.mapping
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
-import leyline.bridge.types.SeatId
 import leyline.game.snapshot.EarthbendProjection
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.EffectTracker
@@ -86,11 +85,6 @@ object StateZoneProjection {
                 .setMaxCommanderSize(2)
                 .build()
     }
-
-    fun hasSeat(
-        snap: GsmSnapshot,
-        seatId: SeatId,
-    ): Boolean = snap.seats.any { it.seatId == seatId }
 
     fun projectSharedZone(
         snap: GsmSnapshot,
