@@ -31,7 +31,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
  *  - [parentLinkage] drives `parentId` emission on
  *    [leyline.game.mapping.ObjectMapper]'s GameObject build path. Auras /
  *    Equipment surface as [ParentLinkage.AttachedTo]; prepared-spell exile
- *    copies as [ParentLinkage.PreparedCopy].
+ *    copies as [ParentLinkage.PreparedCopy]; a card copy waiting in exile to
+ *    be cast as [ParentLinkage.AwaitingCast].
  *  - [designations] gathers card-state designations (Prepared, Plotted,
  *    Foretold) so StateMapper's per-designation transient inserters address
  *    one field rather than three independent snapshot reads.
@@ -272,7 +273,7 @@ data class DesignationSet(
 
 /**
  * Per-card parent linkage that drives `parentId` emission on the GameObject
- * proto. Sealed because the two cases are structurally distinct:
+ * proto, one case per source of the parent:
  *
  *  - [AttachedTo] — Aura/Equipment attached to a permanent. The attachment is
  *    a Forge `Card.attachedTo` reference; the parent is the carrier
@@ -280,10 +281,11 @@ data class DesignationSet(
  *  - [PreparedCopy] — prepared-spell exile copy linked to its battlefield
  *    Source creature. The parent is the live Source whose
  *    `prepared.firstRemembered` points at the copy.
+ *  - [AwaitingCast] — card copy a resolving ability made in exile and is about
+ *    to cast. The parent is that ability.
  *
- * Resolved by `SnapshotCapture.bindParentLinkage`; consumers (e.g.
- * `ObjectMapper`) pattern-match here instead of AND-ing two independent
- * nulls.
+ * Resolved by `SnapshotCapture.bindParentLinkage`; `ObjectMapper` stamps
+ * [parentInstanceId] whatever the case.
  */
 sealed interface ParentLinkage {
     /** The instanceId of the parent object — what gets stamped as `parentId`. */

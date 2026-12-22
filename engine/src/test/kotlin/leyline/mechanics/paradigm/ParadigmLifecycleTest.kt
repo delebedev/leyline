@@ -146,6 +146,9 @@ class ParadigmLifecycleTest :
                 shownCopy?.parentId shouldBe triggerIid
                 shownCopy?.isCopy shouldBe true
                 castGsm.gameObjectsList.first { it.instanceId == copyStackIid }.parentId shouldBe 0
+                castGsm.annotationsList.count {
+                    it.typeList.contains(AnnotationType.ZoneTransfer_af5a) && copyStackIid in it.affectedIdsList
+                } shouldBe 1
             }
         }
 
@@ -256,6 +259,50 @@ class ParadigmLifecycleTest :
                     .flatMap { it.annotationsList }
                     .count { it.isStackToExileParadigmTransfer() } shouldBe 2
                 allMessages.none { it.hasOptionalActionMessage() }.shouldBeTrue()
+            }
+        }
+
+        session(
+            "an AI's Paradigm copy shows in exile before its cast",
+            puzzle =
+                """
+                [metadata]
+                Name:Paradigm - AI Germination Practicum
+                Goal:The AI resolves a Paradigm spell, then casts its recurring copy.
+                Turns:8
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                aihand=Germination Practicum
+                aibattlefield=Forest;Forest;Forest;Forest;Forest;Grizzly Bears
+                ailibrary=Forest;Forest;Forest;Forest;Forest;Forest;Forest
+                humanlibrary=Island;Island;Island;Island;Island;Island;Island
+                """.trimIndent(),
+        ) {
+            fun copyCast() =
+                gsms().flatMap { it.annotationsList }.firstOrNull { cast ->
+                    cast.typeList.contains(AnnotationType.ZoneTransfer_af5a) &&
+                        cast.detailInt("zone_src") == ZoneIds.EXILE &&
+                        cast.detailInt("zone_dest") == ZoneIds.STACK &&
+                        cast.detailString("category") == "CastSpell"
+                }
+            passUntil(maxPasses = 80) { copyCast() != null }.shouldBeTrue()
+            val copyStackIid = copyCast()!!.affectedIdsList.single()
+            // protocol: Paradigm.copy-created
+            val castGsm = gsms().first { gsm -> gsm.annotationsList.any { it.isObjectIdChangedTo(copyStackIid) } }
+            val copyExileId = castGsm.annotationsList.first { it.isObjectIdChangedTo(copyStackIid) }.detailInt("orig_id")
+            val shownCopy =
+                gsms()
+                    .filter { it.gameStateId < castGsm.gameStateId }
+                    .flatMap { it.gameObjectsList }
+                    .lastOrNull { it.instanceId == copyExileId }
+            assertSoftly {
+                shownCopy?.zoneId shouldBe ZoneIds.EXILE
+                shownCopy?.isCopy shouldBe true
             }
         }
     })

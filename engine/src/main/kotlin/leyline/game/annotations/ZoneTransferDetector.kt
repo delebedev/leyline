@@ -522,19 +522,7 @@ object ZoneTransferDetector {
 
         detectEventOnlyParadigmCopyCasts(patchedObjects, previousZones, events, forgeIdLookup, idLookup).forEach { transfer ->
             // A copy published in exile before its cast already moved through the ordinary handoff.
-            val handoffIndex =
-                transfers.indexOfFirst {
-                    it.forgeCardId == transfer.forgeCardId && it.srcZoneId == ZoneIds.EXILE && it.destZoneId == ZoneIds.STACK
-                }
-            if (handoffIndex >= 0) {
-                transfers[handoffIndex] =
-                    transfers[handoffIndex].copy(
-                        category = TransferCategory.CastSpell,
-                        affectorId = transfer.affectorId,
-                        altCostAbilityGrpId = transfer.altCostAbilityGrpId,
-                        castAbilityGrpId = transfer.castAbilityGrpId,
-                    )
-            } else {
+            if (stampParadigmCopyCast(transfers, transfer.forgeCardId, transfer.affectorId) == null) {
                 transfers.add(transfer)
                 projection.recordZone(transfer.newId to transfer.destZoneId)
             }
@@ -792,6 +780,33 @@ object ZoneTransferDetector {
         }
     }
 
+    /**
+     * Gives an already detected cast of a Paradigm copy (its own Exile to Stack handoff, or a
+     * `CastSpell`) the Paradigm cast details, with the delayed trigger as affector when one is known.
+     * Returns the stamped transfer, or null when the copy has none yet.
+     */
+    private fun stampParadigmCopyCast(
+        transfers: MutableList<AppliedTransfer>,
+        cardId: ForgeCardId?,
+        affectorId: Int,
+    ): AppliedTransfer? {
+        if (cardId == null) return null
+        val index =
+            transfers.indexOfFirst {
+                it.forgeCardId == cardId &&
+                    (it.category == TransferCategory.CastSpell || (it.srcZoneId == ZoneIds.EXILE && it.destZoneId == ZoneIds.STACK))
+            }
+        if (index < 0) return null
+        val existing = transfers[index]
+        return existing
+            .copy(
+                category = TransferCategory.CastSpell,
+                affectorId = affectorId.takeIf { it != 0 } ?: existing.affectorId,
+                altCostAbilityGrpId = 149,
+                castAbilityGrpId = KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER,
+            ).also { transfers[index] = it }
+    }
+
     private fun detectEventOnlyParadigmCopyCasts(
         objects: List<GameObjectInfo>,
         previousZones: Map<Int, Int>,
@@ -861,19 +876,8 @@ object ZoneTransferDetector {
             val currentId = cast.stackInstanceId
             if (currentId == 0) continue
             if (previousZones[currentId] == ZoneIds.STACK) continue
-            val existingCastIndex = transfers.indexOfFirst { it.forgeCardId == cast.cardId && it.category == TransferCategory.CastSpell }
-            if (existingCastIndex >= 0) {
-                val existingCast = transfers[existingCastIndex]
-                stackIdsByCard[cast.cardId] = existingCast.newId
-                transfers[existingCastIndex] =
-                    existingCast.copy(
-                        affectorId = existingCast.affectorId.takeIf { it != 0 } ?: affectorId,
-                        altCostAbilityGrpId = existingCast.altCostAbilityGrpId.takeIf { it != 0 } ?: 149,
-                        castAbilityGrpId =
-                            existingCast.castAbilityGrpId
-                                .takeIf { it != 0 }
-                                ?: KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER,
-                    )
+            stampParadigmCopyCast(transfers, cast.cardId, affectorId)?.let {
+                stackIdsByCard[cast.cardId] = it.newId
                 continue
             }
             val handoff = ZoneHandoff.fromRealloc(paradigmCopyStackRealloc(cast.cardId, currentId, idAllocator), ZoneIds.STACK)

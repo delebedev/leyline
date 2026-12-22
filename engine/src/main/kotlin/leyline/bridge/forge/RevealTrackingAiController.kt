@@ -5,6 +5,7 @@ import forge.game.Game
 import forge.game.GameEntity
 import forge.game.GameObject
 import forge.game.ability.ApiType
+import forge.game.card.Card
 import forge.game.card.CardCollectionView
 import forge.game.card.CardView
 import forge.game.player.DelayedReveal
@@ -15,6 +16,7 @@ import forge.game.zone.ZoneType
 import forge.util.collect.FCollectionView
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.recordChosenPile
+import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
@@ -30,6 +32,7 @@ class RevealTrackingAiController(
     private val promptBridge: InteractivePromptBridge,
     private val viewerSeatId: SeatId,
     private val seating: Seating,
+    private val onCardCopyCreated: (Card) -> Unit = {},
     private val privateLook: () -> Boolean = {
         leyline.bridge.interaction.SpellAbilityShapes
             .isPrivateHandLook(trackedGame.stack.peekAbility())
@@ -43,6 +46,12 @@ class RevealTrackingAiController(
             ?.let(::ForgeCardId)
     },
 ) : PlayerControllerAi(trackedGame, player, player.lobbyPlayer) {
+    override fun playSaFromPlayEffect(tgtSA: SpellAbility): Boolean {
+        // protocol: Paradigm.copy-created
+        if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) tgtSA.hostCard?.let(onCardCopyCreated)
+        return super.playSaFromPlayEffect(tgtSA)
+    }
+
     override fun reveal(
         cards: CardCollectionView,
         zone: ZoneType,

@@ -753,7 +753,7 @@ class PlayerController(
         optionallyPickedToPlay = null
         if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) {
             // protocol: Paradigm.copy-created
-            tgtSA.hostCard?.let { interactionRuntime.publishCardCopyCreated(viewerSeatId, it) }
+            tgtSA.hostCard?.let(interactionRuntime::publishCardCopyCreated)
             return withModalCastCancellation(tgtSA) { super.playSaFromPlayEffect(tgtSA) }
         }
 

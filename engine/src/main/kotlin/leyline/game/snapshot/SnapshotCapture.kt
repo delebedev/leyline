@@ -177,10 +177,10 @@ object SnapshotCapture {
     }
 
     /**
-     * Collapse the pair of parent-link instanceIds on [snap] into a single
-     * [ParentLinkage] case. Returns null when the card has neither
-     * attachment nor prepared-copy linkage. Prepared-copy wins when both
-     * are populated — the protocol semantic for "prepared exile copy that's
+     * Collapse the parent-link instanceIds on [snap] into a single
+     * [ParentLinkage] case, in this order: prepared copy, attachment, copy
+     * awaiting cast. Returns null when the card has none. Prepared-copy wins
+     * over attachment — the protocol semantic for "prepared exile copy that's
      * also attached" is unspecified either way; preferring the prepared
      * linkage keeps the cast-from-exile shape intact for the client.
      */

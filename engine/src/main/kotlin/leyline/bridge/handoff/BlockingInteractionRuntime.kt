@@ -3,10 +3,15 @@ package leyline.bridge.handoff
 import forge.game.GameEntity
 import forge.game.card.Card
 import forge.game.card.CardCollectionView
-import leyline.bridge.types.SeatId
 
 /** Shell runtime; live handles remain engine-side and never cross the session boundary. */
 interface BlockingInteractionRuntime {
+    /**
+     * Publishes the state so far to every viewer, mid-resolution: a card copy Forge just made exists
+     * before it is cast, so the cast's rename starts from an object the viewers have seen.
+     */
+    fun publishCardCopyCreated(copy: Card) {}
+
     /** Waits for the player's name until it arrives or the match closes; there is no deadline. */
     fun awaitCardName(interaction: BlockingInteraction.CardName): String = error("Card-name input requires an interactive runtime")
 
@@ -60,15 +65,6 @@ interface BlockingInteractionRuntime {
      * when Forge later lists it among the recipients (trample over planeswalkers), and to Forge's
      * defender otherwise.
      */
-
-    /**
-     * Publishes the state so far, mid-resolution: a card copy Forge just made exists before it is
-     * cast, so the cast's rename starts from an object the viewers have seen.
-     */
-    fun publishCardCopyCreated(
-        seatId: SeatId,
-        copy: Card,
-    ) {}
 
     fun cacheDamage(
         attacker: Card,
