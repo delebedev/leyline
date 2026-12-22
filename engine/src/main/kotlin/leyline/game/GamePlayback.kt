@@ -199,11 +199,14 @@ class GamePlayback(
         val awaitStateEffects =
             stateBasedActionsPendingThisStep && game?.stack?.isEmpty == true && bridge.eventCollector?.hasEvents() == true
         stateBasedActionsPendingThisStep = false
+        if (bridge.cutCoordinator.committedGameOverOutcome() != null) return
         if (game?.isGameOver == true) {
             // Concession can stop the loop before Forge commits an outcome.
             if (!bridge.humanVsHuman || game.outcome != null) {
                 bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
             }
+        } else if (bridge.seating.playerSeats.size > 2 && bridge.getPlayer(viewerSeat)?.hasLost() == true) {
+            bridge.cutCoordinator.gameOver.publishViewerLoss(viewerSeat)
         } else if (!awaitStateEffects && game?.stack?.hasSimultaneousStackEntries() != true) {
             // Pending triggers settle before priority. Their next prompt or priority
             // publication includes the mutation that created them in the same frame.

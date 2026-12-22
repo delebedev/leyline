@@ -14,6 +14,7 @@ import leyline.config.PuzzleDefinition
 import leyline.config.RuntimeMatchConfig
 import leyline.copilot.CombatDamageAssignment
 import leyline.copilot.CombatDamageRecipient
+import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.ForgeCardRepository
@@ -39,6 +40,30 @@ class InProcessMatchRuntimeTest :
         tags(IntegrationTag)
 
         beforeSpec { GameBootstrap.initializeCardDatabase(quiet = true) }
+
+        test("a solo Commander table deals four registered decks and requests one human mulligan") {
+            val decks =
+                listOf(
+                    "Isamaru, Hound of Konda" to "Plains",
+                    "Talrand, Sky Summoner" to "Island",
+                    "Krenko, Mob Boss" to "Mountain",
+                    "Ghalta, Primal Hunger" to "Forest",
+                ).map { (commander, land) -> DeckSource.ForgeText("[Commander]\n1 $commander\n[Deck]\n99 $land") }
+            val config = RuntimeMatchConfig("pod", decks[0], decks[1], "commander", additionalAiDecks = decks.drop(2))
+            val frames = CopyOnWriteArrayList<ByteArray>()
+            val handle = catalogRuntime().launch(MatchRuntimeLaunch(config, frames::add))
+            try {
+                handle.receive(auth("pod-player"))
+                handle.receive(connect("pod"))
+                val messages = frames.toList().greMessages()
+                messages.filter { it.hasMulliganReq() }.single().systemSeatIdsList shouldBe listOf(1)
+                val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
+                players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
+                players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
+            } finally {
+                handle.close()
+            }
+        }
 
         test("host presentation remains match-local across puzzle reconnect and GRE serialization") {
             for (presentation in CostChoicePresentation.entries) {

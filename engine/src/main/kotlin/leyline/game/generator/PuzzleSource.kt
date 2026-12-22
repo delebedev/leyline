@@ -24,8 +24,18 @@ object PuzzleSource {
         val content = definition.content
         val lines = content.lines()
         val sections = FileSection.parseSections(lines)
-        return Puzzle(sections, definition.identity, false)
+        val count = sections["metadata"].orEmpty()
+            .firstOrNull { it.substringBefore(':').trim().equals("Players", ignoreCase = true) }
+            ?.substringAfter(':')?.trim()?.toInt() ?: 2
+        require(count in 2..4) { "A puzzle must have between two and four seats" }
+        return TablePuzzle(sections, definition.identity, count)
     }
+
+    internal class TablePuzzle(
+        sections: Map<String, List<String>>,
+        identity: String,
+        val playerCount: Int,
+    ) : Puzzle(sections, identity, false)
 
     /** Parse a puzzle from raw `.pzl` content string. */
     fun loadFromText(

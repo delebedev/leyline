@@ -13,8 +13,8 @@ import forge.game.player.Player
  * `gameBridge.seating`. Replaces hardcoded `seatId == 1` / `seatId == 2`
  * role gates throughout engine prod.
  *
- * This is a 2-player invariant; `humanSeat.opponent == familiarSeat` holds
- * by construction.
+ * The Familiar seat identifies the observer channel in a duel. A multiplayer table
+ * resolves every registered player through [playerSeats], including eliminated players.
  */
 data class Seating(
     val humanSeat: SeatId,
@@ -24,7 +24,10 @@ data class Seating(
     fun seatOf(
         playerId: Int,
         isAi: Boolean = false,
-    ): SeatId = playerSeats[playerId] ?: if (isAi) familiarSeat else humanSeat
+    ): SeatId = playerSeats[playerId] ?: run {
+        require(playerSeats.size <= 2) { "Player $playerId is absent from the match roster" }
+        if (isAi) familiarSeat else humanSeat
+    }
 
     /** [player]'s seat; an unmapped player falls back by the role of its original lobby player. */
     fun seatOf(player: Player): SeatId = seatOf(player.id, player.originalLobbyPlayer is LobbyPlayerAi)

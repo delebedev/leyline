@@ -332,7 +332,7 @@ class MatchConnection(
                         resultObserver = resultObserver,
                     ).also {
                         it.playerId = clientId.removeSuffix("_Familiar")
-                        if (boundSeat != null) {
+                        if (boundSeat != null || bridge.seatIds.size > 2) {
                             it.roomPlayers = roomPlayers()
                             it.eventName = "LocalPlay"
                         }
@@ -535,7 +535,7 @@ class MatchConnection(
         val opponentName = "AI Opponent"
         val eventName = coordinator?.selectedEventName ?: "AIBotMatch"
         val msg =
-            if (boundSeat != null) {
+            if (boundSeat != null || (registry.getMatch(matchId)?.bridge?.seatIds?.size ?: 0) > 2) {
                 HandshakeMessages.roomState(matchId, "LocalPlay", roomPlayers())
             } else {
                 HandshakeMessages.roomState(matchId, playerId, opponentName, eventName, true)
@@ -550,7 +550,7 @@ class MatchConnection(
         val seat = SeatId(seatId)
         bridge.cutCoordinator.lifecycle.publishInitial(
             seat,
-            includeStartingPlayerPrompt = !isSpectatorMode(),
+            includeStartingPlayerPrompt = !isSpectatorMode() && bridge.seatIds.size == 2,
         )
         s.deliverLifecycle(bridge)
         Tap.outboundTemplate("initial_bundle", matchId = matchId, seat = seatId)
@@ -566,6 +566,10 @@ class MatchConnection(
             }
             armRuntimeDeliveryObserver()
             mulliganHandler.startPlayersIfReady()
+        } else if (bridge.seatIds.size > 2) {
+            mulliganHandler.sendDealHandPublic()
+            if (engineSettings.skipMulligan) s.onMulliganKeep() else mulliganHandler.sendMulliganReq()
+            armRuntimeDeliveryObserver()
         } else if (!isSpectatorMode()) {
             mulliganHandler.startFamiliarIfReady()
         }
@@ -588,7 +592,7 @@ class MatchConnection(
     private fun playerId(seat: SeatId): String = "leyline-player-${seat.value}"
 
     private fun roomPlayers() =
-        listOf(SeatId(1), SeatId(2)).map {
+        (registry.getMatch(matchId)?.bridge?.seatIds ?: listOf(SeatId(1), SeatId(2))).map {
             HandshakeMessages.RoomPlayer(playerId(it), "Player ${it.value}", it.value)
         }
 

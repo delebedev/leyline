@@ -2509,7 +2509,6 @@ class BundleBuilder(
         persistentLoss: AnnotationInfo?,
     ): BundleResult {
         val prevGsId = ids.previousGsId
-        val losingTeam = if (winningTeam == 1) 2 else 1
 
         // Shared GameInfo fields matching initial state projection.
         fun baseGameInfo() =
@@ -2566,7 +2565,7 @@ class BundleBuilder(
             gs1.addTeams(
                 TeamInfo
                     .newBuilder()
-                    .setId(losingTeam)
+                    .setId(losingPlayerSeatId)
                     .addPlayerIds(losingPlayerSeatId)
                     .setStatus(TeamStatus.PendingLoss_a458),
             )

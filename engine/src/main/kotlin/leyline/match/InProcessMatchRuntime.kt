@@ -232,7 +232,7 @@ class InProcessMatchRuntime(
             val config = runtimeMatchConfigs.get(matchId)
             val puzzle = !config?.puzzle.isNullOrBlank() || config?.puzzleDefinition != null
             val spectating = config?.spectatorMode ?: engineSettings.spectatorMode
-            return !puzzle && !spectating
+            return !puzzle && !spectating && config?.additionalAiDecks.isNullOrEmpty()
         }
 
         private fun removeConfig() {

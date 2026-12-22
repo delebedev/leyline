@@ -22,11 +22,18 @@ data class RuntimeMatchConfig(
     val spectatorMode: Boolean? = null,
     /** Both seats are independently controlled by players. */
     val humanVsHuman: Boolean = false,
+    /** Additional AI seats in registration order for a solo Commander table. */
+    val additionalAiDecks: List<DeckSource> = emptyList(),
 ) {
     init {
         require(seed == null || seed >= 0) { "seed must be non-negative, got $seed" }
         require(!humanVsHuman || (seat1 != null && seat2 != null && spectatorMode != true && puzzle == null && puzzleDefinition == null)) {
             "Two-human matches require both decks and cannot be puzzles or spectator games"
+        }
+        if (additionalAiDecks.isNotEmpty()) {
+            require(seat1 != null && seat2 != null && gameVariant?.trim()?.equals("commander", ignoreCase = true) == true &&
+                !humanVsHuman && spectatorMode != true && puzzle == null && puzzleDefinition == null
+            ) { "Additional decks require a solo Commander match with a deck for every seat" }
         }
         require(puzzle == null || puzzleDefinition == null) { "puzzle and puzzleDefinition are mutually exclusive" }
         val identity = puzzle?.trim()?.removeSuffix(".pzl")
@@ -72,6 +79,7 @@ class RuntimeMatchConfigRegistry {
                 matchId = matchId,
                 seat1 = config.seat1.normalized(),
                 seat2 = config.seat2.normalized(),
+                additionalAiDecks = config.additionalAiDecks.map { requireNotNull(it.normalized()) { "Additional AI deck is blank" } },
                 gameVariant = config.gameVariant?.trim()?.takeIf { it.isNotEmpty() },
                 puzzle = config.puzzle?.trim()?.takeIf { it.isNotEmpty() },
             )

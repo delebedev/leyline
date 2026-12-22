@@ -1,0 +1,32 @@
+[metadata]
+Name:Commander Pod Combat
+Players:4
+Goal:Win
+Turns:3
+Difficulty:Easy
+HideGoal:true
+Description:Divide your attackers between two opponents and finish the table with direct damage.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=8
+AILife=4
+p2life=2
+p3life=3
+humancommand=Tajic, Legion's Edge|IsCommander
+humanhand=Lightning Bolt;Shock
+humanbattlefield=Mountain;Mountain;Savannah Lions;Elite Vanguard
+humanlibrary=Plains;Mountain;Plains;Mountain
+aicommand=Talrand, Sky Summoner|IsCommander
+aibattlefield=Island
+aihand=Island
+ailibrary=Island;Island;Island;Island
+p2command=Ghalta, Primal Hunger|IsCommander
+p2battlefield=Forest
+p2hand=Forest
+p2library=Forest;Forest;Forest;Forest
+p3command=Krenko, Mob Boss|IsCommander
+p3battlefield=Mountain
+p3hand=Mountain
+p3library=Mountain;Mountain;Mountain;Mountain

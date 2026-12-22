@@ -19,11 +19,11 @@ internal class MatchDeckResolver(
     fun resolve(
         config: RuntimeMatchConfig?,
         spectating: Boolean,
-    ): Pair<DeckSource, DeckSource> {
+    ): List<DeckSource> {
         val randomDecks = spectatorRandomDecksIfEnabled(spectating)
         val opponentDeckName = aiDeckNameOverride()
         val seat1 = resolveSeat1Deck(randomDecks, config)
-        return seat1 to resolveSeat2Deck(randomDecks, config, opponentDeckName, seat1)
+        return listOf(seat1, resolveSeat2Deck(randomDecks, config, opponentDeckName, seat1)) + config?.additionalAiDecks.orEmpty()
     }
 
     /**

@@ -47,7 +47,9 @@ internal class MatchGameOverRuntime(
                 .sorted()
                 .map { SeatId(it) to owner.bridge.getPlayer(SeatId(it)) }
         val winningSeat = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
-        val losingPlayer = players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
+        val lastLoss = game.lostPlayers.lastOrNull()
+        val losingPlayer = players.firstOrNull { (_, player) -> player === lastLoss && lastLoss != null && winningSeat != null }
+            ?: players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
         publish(
             seatId,
             GameOverOutcome(
@@ -60,13 +62,27 @@ internal class MatchGameOverRuntime(
         )
     }
 
+    /** A solo session ends when its only human is eliminated, even if the game has surviving AIs. */
+    fun publishViewerLoss(seatId: SeatId) =
+        publish(
+            seatId,
+            GameOverOutcome(
+                result = ResultType.WinLoss,
+                winningTeam = 0,
+                reason = ResultReason.Game_ae0a,
+                losingPlayerSeatId = seatId.value,
+                lossReason = annotationLossReasonFor(owner.bridge.getPlayer(seatId)?.outcome?.lossState),
+            ),
+        )
+
     /** Concession semantics require no live Forge observation. */
     fun publishConcession(seatId: SeatId) =
         publish(
             seatId,
             GameOverOutcome(
                 result = ResultType.WinLoss,
-                winningTeam = seatId.opponent.value,
+                winningTeam = if (owner.bridge.seatIds.size <= 2) seatId.opponent.value else
+                    owner.bridge.seatIds.singleOrNull { it != seatId && owner.bridge.getPlayer(it)?.hasLost() == false }?.value ?: 0,
                 reason = ResultReason.Concede,
                 losingPlayerSeatId = seatId.value,
                 lossReason = AnnotationLossReason.Concede,
