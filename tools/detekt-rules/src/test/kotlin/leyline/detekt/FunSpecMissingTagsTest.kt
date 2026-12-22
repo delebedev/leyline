@@ -214,6 +214,30 @@ class FunSpecMissingTagsTest : FunSpec({
         rule.lint(code).shouldBeEmpty()
     }
 
+    test("flags a SessionTest subclass that declares a lane tag") {
+        val code = """
+            open class SessionTest(body: SessionTest.() -> Unit) { fun tags(vararg t: Any) {} }
+            object BoardTag
+            class FooSessionTest : SessionTest({
+                tags(BoardTag)
+            })
+        """.trimIndent()
+        rule.lint(code).shouldHaveSingleFinding(
+            messageContains = "declares lane tag [BoardTag]",
+        )
+    }
+
+    test("passes on a SessionTest subclass with only a semantic tag") {
+        val code = """
+            open class SessionTest(body: SessionTest.() -> Unit) { fun tags(vararg t: Any) {} }
+            object WireTag
+            class FooSessionTest : SessionTest({
+                tags(WireTag)
+            })
+        """.trimIndent()
+        rule.lint(code).shouldBeEmpty()
+    }
+
     test("flags when a helper function named 'tags' has no lane tag") {
         val code = """
             open class FunSpec(body: FunSpec.() -> Unit = {}) { fun test(name: String, body: () -> Unit) {} }
