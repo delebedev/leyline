@@ -14,6 +14,7 @@ import leyline.testkit.detailIntList
 import leyline.testkit.hasDetail
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
 class DistributionReqSessionTest :
     SessionTest({
@@ -180,6 +181,41 @@ class DistributionReqSessionTest :
             assertSoftly {
                 bears.getCounters(CounterEnumType.P1P1) shouldBe 2
                 spider.getCounters(CounterEnumType.P1P1) shouldBe 1
+            }
+        }
+
+        session(
+            "the counter count and its split name the trigger on the stack, not the card",
+            puzzle = lathielPuzzle,
+        ) {
+            val lathielIid = human.battlefield.iid("Lathiel, the Bounteous Dawn")
+            val bearsIid = human.battlefield.iid("Grizzly Bears")
+            val spiderIid = ai.battlefield.iid("Giant Spider")
+
+            castSpellByName("Sacred Nectar") shouldBe true
+            passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
+            holdNextNumericInput()
+            selectTargets(listOf(bearsIid, spiderIid))
+            val numeric = allMessages.last { it.hasNumericInputReq() }
+            val triggerIid = numeric.numericInputReq.sourceId
+            val trigger =
+                allMessages
+                    .filter { it.hasGameStateMessage() }
+                    .flatMap { it.gameStateMessage.gameObjectsList }
+                    .last { it.instanceId == triggerIid }
+            respondToNumericInput(3)
+            val distribution = allMessages.last { it.hasDistributionReq() }
+
+            assertSoftly {
+                // protocol: NumericInputReq.cost-x, NumericInputReq.source-card
+                triggerIid shouldNotBe lathielIid
+                trigger.type shouldBe GameObjectType.Ability
+                trigger.parentId shouldBe lathielIid
+                trigger.grpId shouldBeGreaterThan 0
+                numeric.prompt.parametersList.map { it.parameterName to it.numberValue } shouldBe listOf("CardId" to lathielIid)
+                // DistributionReq.prompt: the split names the same trigger.
+                distribution.distributionReq.sourceId shouldBe triggerIid
+                distribution.prompt.parametersList.map { it.parameterName to it.numberValue } shouldBe listOf("CardId" to lathielIid)
             }
         }
 

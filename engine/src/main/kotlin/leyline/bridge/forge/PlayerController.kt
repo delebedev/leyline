@@ -278,6 +278,17 @@ class PlayerController(
                 callbackAbility == null || callbackAbility.rootAbility === effect || callbackAbility.rootAbility === stackAbility
             }?.id
 
+    /**
+     * The IDs a non-spell ability asking for a number may be projected under: its wrapper on the
+     * stack, then the ID a trigger still being put on the stack is reserved under.
+     */
+    private fun numericSourceAbilityIds(sa: SpellAbility): List<Int> =
+        if (sa.isSpell) {
+            emptyList()
+        } else {
+            listOfNotNull(currentStackAbilityId(sa), sa.rootAbility.id).filter { it > 0 }.distinct()
+        }
+
     fun forControlledPlayer(controlledPlayer: Player): PlayerController =
         PlayerController(
             game = game,
@@ -1928,6 +1939,7 @@ class PlayerController(
                         max = payableMax,
                         defaultOnTimeout = 0,
                         logContext = "chooseNumberForKeywordCost",
+                        sourceAbilityIds = numericSourceAbilityIds(sa),
                     )
                 }
             }
@@ -1963,6 +1975,7 @@ class PlayerController(
                     max = max,
                     defaultOnTimeout = min,
                     logContext = "chooseNumber",
+                    sourceAbilityIds = numericSourceAbilityIds(sa),
                 )
         }.also { bridge.recordChosenNumber(player, sa, it, seating) }
 
@@ -1988,6 +2001,7 @@ class PlayerController(
             max = max,
             defaultOnTimeout = min,
             logContext = "chooseNumber(params)",
+            sourceAbilityIds = numericSourceAbilityIds(sa),
         )
     }
 

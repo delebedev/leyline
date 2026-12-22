@@ -152,6 +152,22 @@ scenarios:
             - zone_contains: { side: ours, zone: library, card: Grizzly Bears }
             - zone_contains: { side: ours, zone: library, card: Llanowar Elves }
             - stack_empty: true
+  - id: tester-pay-x
+    puzzle: resolution-pay-x-tester
+    run: at the beginning of combat pay {1} for Tester of the Tangential's trigger and move one counter to Grizzly Bears
+    expect: Grizzly Bears becomes 3/3 and the Tester keeps one counter
+    steps:
+      - pass_until: { prompt: { type: OptionalActionMessage }, max_passes: 8 }
+      - optional_action: { accept: true }
+      - expect: { prompt: NumericInputReq }
+      - numeric_input: 1
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - battlefield_stats: { side: ours, card: Grizzly Bears, power: 3, toughness: 3 }
+            - battlefield_stats: { side: ours, card: Tester of the Tangential, power: 2, toughness: 2 }
+            - stack_empty: true
   - id: life-bid-raise
     puzzle: resolution-life-bid
     run: open the life bid at 1, then top the opponent's bid of 2 by 12
