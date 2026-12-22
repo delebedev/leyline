@@ -82,7 +82,6 @@ class EndureLifecycleTest :
                         it.prompt.promptId == PromptIds.ENDURE_PUT_COUNTERS
                 }
             endureOams.size shouldBe 1
-            val oam = endureOams.single()
 
             val nurturer =
                 human.getZone(ZoneType.Battlefield).cards.firstOrNull { it.name == "Kin-Tree Nurturer" }
@@ -114,7 +113,6 @@ class EndureLifecycleTest :
                         it.prompt.promptId == PromptIds.ENDURE_PUT_COUNTERS
                 }
             endureOams.size shouldBe 1
-            val oam = endureOams.single()
 
             val nurturer =
                 human.getZone(ZoneType.Battlefield).cards.firstOrNull { it.name == "Kin-Tree Nurturer" }

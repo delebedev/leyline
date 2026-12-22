@@ -28,11 +28,6 @@
     <ID>ReturnCount:PriorityLoopCoordinator.kt:PriorityLoopCoordinator$fun chooseSpellAbility: List&lt;SpellAbility&gt;?</ID>
     <ID>UnnecessaryFilter:GameActionBridge.kt:GameActionBridge$filter { selectorMatchScore(it.action, response) == bestScore }</ID>
     <ID>UnusedVariable:AnnotationPipeline.kt:AnnotationPipeline$val snap = ctx.snap</ID>
-    <ID>UnusedVariable:CombatHandler.kt:CombatHandler$val bridge = ctx.bridge</ID>
-    <ID>UnusedVariable:CombatHandler.kt:CombatHandler$val humanPlayer = bridge.getPlayer(counters.seatId) ?: return</ID>
-    <ID>UnusedVariable:GameBridge.kt:GameBridge$val source = findCard(sourceCardId) ?: return</ID>
-    <ID>UnusedVariable:MatchSession.kt:MatchSession$val gsm = result.messages.firstOrNull { it.hasGameStateMessage() }?.gameStateMessage</ID>
-    <ID>UnusedVariable:TargetingHandler.kt:TargetingHandler$val game = ctx.game</ID>
     <ID>UselessCallOnNotNull:ClientGuiGame.kt:ClientGuiGame$choices.isNullOrEmpty()</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -357,7 +357,7 @@ class CombatInteractionTest :
             validation = combatValidation,
             aiScript = aiBlockerAiScript,
         ) {
-            val attackerIid = setupWithAiBlocker()
+            setupWithAiBlocker()
 
             // End human turn → AI turn (AI casts Raging Goblin via script) → back to human
             passBackToHumanMain1()

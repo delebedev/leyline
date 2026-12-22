@@ -379,7 +379,6 @@ class GameBridgeTest :
             b.submitKeep(SeatId(1))
             advanceToMain1(b)
 
-            val game = b.getGame()!!
             val player = b.getPlayer(SeatId(1))!!
 
             val handBefore = player.getZone(ZoneType.Hand).size()

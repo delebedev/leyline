@@ -20,17 +20,8 @@
     <ID>UnnecessaryNotNullOperator:SaddleLifecycleTest.kt:SaddleLifecycleTest$saddledAnn!!</ID>
     <ID>UnnecessarySafeCall:BoundCardParityTest.kt:BoundCardParityTest$bound.data?.grpId</ID>
     <ID>UnnecessarySafeCall:BoundCardParityTest.kt:BoundCardParityTest$realBound.data?.grpId</ID>
-    <ID>UnusedVariable:AbilityRegistryTest.kt:AbilityRegistryTest$game</ID>
     <ID>UnusedVariable:AiTurnConformanceTest.kt:AiTurnConformanceTest$i</ID>
-    <ID>UnusedVariable:CombatInteractionTest.kt:CombatInteractionTest$val attackerIid = setupWithAiBlocker()</ID>
-    <ID>UnusedVariable:EffectLifecycleTest.kt:EffectLifecycleTest$val gsm1 = StateMapper.buildFromSnapshot(snapEff2, 1, "test", b).gsm</ID>
-    <ID>UnusedVariable:EndureLifecycleTest.kt:EndureLifecycleTest$val oam = endureOams.single()</ID>
-    <ID>UnusedVariable:GameBridgeTest.kt:GameBridgeTest$val game = b.getGame()!!</ID>
-    <ID>UnusedVariable:GamePlaybackTest.kt:GamePlaybackTest$@Suppress("UnusedPrivateProperty") val pb = createMinimalPlayback(counter)</ID>
-    <ID>UnusedVariable:LearnLessonTest.kt:LearnLessonTest$val req = castSpellUntilSelectNReq("Cram Session")</ID>
     <ID>UnusedVariable:MatchRegistryTest.kt:MatchRegistryTest$val handler = MatchHandler(registry = registry, cardRepository = TestCardRegistry.repo)</ID>
-    <ID>UnusedVariable:PuzzleBridgeTest.kt:PuzzleBridgeTest$val game = b.getGame()!!</ID>
-    <ID>UnusedVariable:TransferAnnotationPipelineTest.kt:TransferAnnotationPipelineTest$persistent</ID>
     <ID>UseAnyOrNoneInsteadOfFind:ImpendingLifecycleTest.kt:ImpendingLifecycleTest$lastOrNull { it.hasDeclareAttackersReq() }</ID>
   </CurrentIssues>
 </SmellBaseline>

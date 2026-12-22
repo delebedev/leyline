@@ -33,7 +33,6 @@ class GameActionBridge(
 ) {
     companion object {
         const val DEFAULT_TIMEOUT_MS = 30_000L
-        const val DISCONNECT_TIMEOUT_MS = 300_000L
         internal const val ENGINE_PASS_TOKEN = 0L
         private val log = LoggerFactory.getLogger(GameActionBridge::class.java)
     }
