@@ -6,7 +6,7 @@ import forge.game.GameActionUtil
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.spellability.SpellAbility
 import leyline.bridge.ActionManaCosts
-import leyline.bridge.NonInteractiveScope
+import leyline.bridge.AutomaticPayer
 import leyline.game.state.AbilityRegistry
 import wotc.mtgo.gre.external.messaging.Messages.AutoTapAction
 import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
@@ -50,18 +50,11 @@ internal object ActionAutoTapSupport {
         if (activatingPlayer == null) ability.setActivatingPlayer(player)
         val plan =
             try {
-                // As execution does: hybrid Phyrexian symbols the sources can't also pay go to life first.
-                val toPay = ManaCostBeingPaid(cost)
-                if (ActionManaCosts.payHybridPhyrexianWithLifeWhereNeeded(toPay, ability, player, false) != null) {
-                    toPay.isPayWithManaOnly = true
-                }
                 // A plan Forge throws on gives an offer without a solution, as affordability offers it.
                 ActionManaCosts.affordabilityProbe(
                     probe = {
-                        ActionManaCosts.preservingPaymentProbeState(ability, player) {
-                            NonInteractiveScope.bestEffort {
-                                ComputerUtilMana.getManaPaymentPlan(toPay, ability, player, false)
-                            }
+                        AutomaticPayer.ask(ability, player) {
+                            ComputerUtilMana.getManaPaymentPlan(ManaCostBeingPaid(cost), ability, player, false)
                         }
                     },
                     fallback = { null },

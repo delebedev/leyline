@@ -299,6 +299,10 @@ under `PayLifeInsteadOf:B`) with 2 life where the board's mana falls short, so a
 cost no mana can pay is still offered. A card's `AIPhyrexianPayment` policy
 applies only to AI payers.
 
+Every question about automatic payment, and the payment itself, goes through
+`AutomaticPayer`; a direct `ComputerUtilMana` call can answer differently from
+the payment ([ADR 0007](decisions/0007-displayed-cost-and-controller-contexts.md)).
+
 For mana color translation, use `ManaColorMapping`. Forge's color bitmasks and the client mana ordinals are not the same domain.
 
 Protection choices retain Forge's offered quality strings and order. Color-only

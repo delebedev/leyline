@@ -131,6 +131,15 @@ controller would answer *every* callback — turning "refuse, not guess" into
 silent guessing for callbacks no policy enumerates. With a scoped policy, an
 unenumerated callback falls through to the prompt bridge, which refuses.
 
+The exception is Forge's automatic payment. Its planner keeps the permanents a
+payment has committed in the AI controller's memory, so without that controller
+it promises costs it then cannot pay: two Springleaf Drums and one creature
+counted as two mana. Forge's desktop client asks and pays under a temporary AI
+controller. `AutomaticPayer` does the same for both, inside the BestEffort scope,
+and only on the engine thread. A question returns the choices that lower a cost
+(Convoke, Delve, Offering, Assist) to the player's own controller, so the scope
+still answers those. Neither adds a layer when an AI controller already answers.
+
 Then the load-bearing rule:
 
 > **A controller callback reached outside a real prompt window must refuse, not

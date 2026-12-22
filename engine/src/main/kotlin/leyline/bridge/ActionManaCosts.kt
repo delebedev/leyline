@@ -1,6 +1,7 @@
 package leyline.bridge
 
 import forge.ai.ComputerUtilMana
+import forge.ai.ManaPaymentPlanning
 import forge.card.mana.ManaCost
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
@@ -49,40 +50,15 @@ internal object ActionManaCosts {
                 // answered deterministically — never a prompt.
                 // Phyrexian symbols are paid with life where the board's mana falls short.
                 NonInteractiveAnswers.atSomeSacrificeReduction {
-                    preservingPaymentProbeState(sa, player) {
-                        NonInteractiveScope.bestEffort {
-                            ComputerUtilMana.canPayManaCost(sa, player, 0, false) ||
-                                ComputerUtilMana.canPayManaCostAtSomeSacrificeX(sa, player, 0, false) ||
-                                canPayEquipForLegalTarget(sa, player)
-                        }
+                    AutomaticPayer.ask(sa, player) {
+                        ComputerUtilMana.canPayManaCost(sa, player, 0, false) ||
+                            ManaPaymentPlanning.canPayManaCostAtSomeSacrificeX(sa, player, 0, false) ||
+                            canPayEquipForLegalTarget(sa, player)
                     }
                 }
             },
             fallback = { false },
         )
-
-    /**
-     * A hybrid Phyrexian symbol such as `{G/W/P}` has no player choice. Automatic payment pays each
-     * with mana of one of its colours while the rest of [toPay] stays payable with mana, and otherwise
-     * with 2 life, so it never spends a source on it that another symbol needs. Removes the symbols
-     * paid with life from [toPay] and returns how many; null when [toPay] has no such symbol.
-     */
-    internal fun payHybridPhyrexianWithLifeWhereNeeded(
-        toPay: ManaCostBeingPaid,
-        sa: SpellAbility,
-        player: Player,
-        effect: Boolean,
-    ): Int? {
-        val shards = toPay.getUnpaidShards().filter { it.isPhyrexian && !it.isMonoColor }
-        if (shards.isEmpty()) return null
-        var paidWithLife = 0
-        for (shard in shards) {
-            if (canPayWithManaOnly(ManaCostBeingPaid(toPay), sa, player, effect)) break
-            toPay.decreaseShard(shard, 1)
-            paidWithLife++
-        }
-        return paidWithLife
-    }
 
     /** Whether [remaining] can be paid with mana alone, no symbol paid with life; leaves no payment state behind. */
     internal fun canPayWithManaOnly(
@@ -91,14 +67,12 @@ internal object ActionManaCosts {
         player: Player,
         effect: Boolean = false,
     ): Boolean =
-        preservingPaymentProbeState(sa, player) {
+        AutomaticPayer.ask(sa, player) {
             val manaOnly = ManaCostBeingPaid(remaining).apply { isPayWithManaOnly = true }
-            NonInteractiveScope.bestEffort {
-                affordabilityProbe(
-                    probe = { ComputerUtilMana.canPayManaCost(manaOnly, sa, player, effect) },
-                    fallback = { false },
-                )
-            }
+            affordabilityProbe(
+                probe = { ComputerUtilMana.canPayManaCost(manaOnly, sa, player, effect) },
+                fallback = { false },
+            )
         }
 
     /**

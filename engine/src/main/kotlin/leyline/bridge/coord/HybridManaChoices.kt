@@ -15,10 +15,7 @@ internal object HybridManaChoices {
         val amount: Int = 0,
         val phyrexianCount: Int = 0,
         val explicit: Boolean = false,
-    ) {
-        operator fun plus(other: LifePayment) =
-            LifePayment(amount + other.amount, phyrexianCount + other.phyrexianCount, explicit || other.explicit)
-    }
+    )
 
     /** Rewrites [toPay]'s choice symbols by [choices], in payment order, and returns the life the choices pay. */
     fun apply(
