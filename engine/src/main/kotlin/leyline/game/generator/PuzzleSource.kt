@@ -21,14 +21,19 @@ object PuzzleSource {
     /** Parse a puzzle definition into Forge after localization is ready. */
     fun load(definition: PuzzleDefinition): Puzzle {
         ForgeCatalog.initializeLocalization()
-        val content = definition.content
-        val lines = content.lines()
-        val sections = FileSection.parseSections(lines)
+        val sections = FileSection.parseSections(definition.content.lines())
+        return TablePuzzle(sections, definition.identity, playerCount(sections))
+    }
+
+    internal fun playerCount(definition: PuzzleDefinition): Int =
+        playerCount(FileSection.parseSections(definition.content.lines()))
+
+    private fun playerCount(sections: Map<String, List<String>>): Int {
         val count = sections["metadata"].orEmpty()
             .firstOrNull { it.substringBefore(':').trim().equals("Players", ignoreCase = true) }
             ?.substringAfter(':')?.trim()?.toInt() ?: 2
         require(count in 2..4) { "A puzzle must have between two and four seats" }
-        return TablePuzzle(sections, definition.identity, count)
+        return count
     }
 
     internal class TablePuzzle(

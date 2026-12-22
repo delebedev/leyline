@@ -10,6 +10,7 @@ import leyline.copilot.CopilotProposal
 import leyline.domain.service.MatchCoordinator
 import leyline.game.data.CardRepository
 import leyline.game.generator.PuzzleLibrary
+import leyline.game.generator.PuzzleSource
 import leyline.infra.MatchOutput
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessage
@@ -106,6 +107,10 @@ class InProcessMatchRuntime(
         override val receiveDiagnostic get() = receiveProbe.snapshot()
         private val registry = MatchRegistry()
         private var closed = false
+        private val tableSize = with(launch.config) {
+            val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
+            definition?.let(PuzzleSource::playerCount) ?: (2 + additionalAiDecks.size)
+        }
 
         private fun openConnection(
             output: MatchOutput,
@@ -120,6 +125,7 @@ class InProcessMatchRuntime(
             runtimeMatchConfigs = runtimeMatchConfigs,
             resultObserver = { if (seat != SeatId(2)) result.complete(it) },
             boundSeat = seat,
+            tableSize = tableSize,
             boundMatchId = response.matchId.takeIf { seat != null },
         )
 
@@ -133,7 +139,7 @@ class InProcessMatchRuntime(
 
                 override fun close() = MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { launch.onClosed() }
             },
-            SeatId(seat).takeIf { launch.config.humanVsHuman },
+            SeatId(seat).takeIf { launch.config.humanVsHuman || tableSize > 2 },
         )
 
         private val connection = playerConnection(1, launch.onFrame)
@@ -166,7 +172,7 @@ class InProcessMatchRuntime(
                         if (closed) return@inPhase
                         runCatching {
                             MatchReceiveProbe.inPhase(MatchReceivePhase.ActionProcessing) { player.receive(inbound) }
-                            if (guestConnection == null) {
+                            if (guestConnection == null && tableSize == 2) {
                                 MatchReceiveProbe.inPhase(MatchReceivePhase.Companion) { companionSeat.follow(inbound) }
                             }
                         }.onFailure { error ->

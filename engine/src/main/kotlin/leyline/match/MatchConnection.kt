@@ -55,6 +55,7 @@ class MatchConnection(
     internal val beforePuzzleRuntimeStart: ((GameBridge) -> Unit)? = null,
     private val boundSeat: SeatId? = null,
     private val boundMatchId: String? = null,
+    private val tableSize: Int = 2,
 ) {
     private val log = LoggerFactory.getLogger(MatchConnection::class.java)
     private var runtimeDeliveryObserver: MatchRuntimeDeliveryObserver? = null
@@ -160,7 +161,7 @@ class MatchConnection(
             resolveGameVariant = ::resolveGameVariant,
             resolveSeed = { runtimeMatchSeed(resolveRuntimeMatchConfig(), engineSettings.seed) },
             isSpectatorMode = ::isSpectatorMode,
-            isHumanVsHuman = { boundSeat != null },
+            isHumanVsHuman = { boundSeat != null && tableSize == 2 },
             onLocalPlayerConnected = ::onLocalPlayerConnected,
         )
 
@@ -230,7 +231,7 @@ class MatchConnection(
         val authReq = decode { AuthenticateRequest.parseFrom(msg.payload) } ?: return
         val hs = requireHandshaking()
         hs.clientId = authReq.clientId.ifEmpty { "leyline-player-${hs.seatId}" }
-        hs.isFamiliar = boundSeat == null && hs.clientId.endsWith("_Familiar")
+        hs.isFamiliar = (boundSeat == null || tableSize > 2) && hs.clientId.endsWith("_Familiar")
         boundSeat?.let { hs.clientId = playerId(it) }
         val playerName = authReq.playerName.ifEmpty { "Player" }
         log.info("Match Door: auth familiar={}", isFamiliar)
@@ -388,7 +389,7 @@ class MatchConnection(
         }
 
     private fun processGREMessage(greMsg: ClientToGREMessage) {
-        if (!acceptsSeat(greMsg)) return
+        if ((tableSize > 2 && isFamiliar) || !acceptsSeat(greMsg)) return
         val registration = connected?.registration
         if (greMsg.type == ClientMessageType.ConnectReq_097b || registration == null) {
             processCurrentGREMessage(greMsg)
@@ -556,7 +557,7 @@ class MatchConnection(
         )
         s.deliverLifecycle(bridge)
         Tap.outboundTemplate("initial_bundle", matchId = matchId, seat = seatId)
-        if (boundSeat != null) {
+        if (boundSeat != null && tableSize == 2) {
             if (bridge.cutCoordinator.committedGameOverOutcome() != null ||
                 bridge
                     .actionBridge(seat)
@@ -596,7 +597,7 @@ class MatchConnection(
     private fun playerId(seat: SeatId): String = "leyline-player-${seat.value}"
 
     private fun roomPlayers() =
-        (registry.getMatch(matchId)?.bridge?.seatIds ?: listOf(SeatId(1), SeatId(2))).map {
+        (registry.getMatch(matchId)?.bridge?.seatIds ?: (1..tableSize).map(::SeatId)).map {
             HandshakeMessages.RoomPlayer(playerId(it), "Player ${it.value}", it.value)
         }
 

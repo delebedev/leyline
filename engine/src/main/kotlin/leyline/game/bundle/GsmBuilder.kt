@@ -123,9 +123,12 @@ object GsmBuilder {
         }
 
         val players = snap.seats.map { seat ->
-            PlayerMapper.buildFromSnapshot(snap, seat.seatId.value).toBuilder()
-                .setPendingMessageType(ClientMessageType.MulliganResp_097b)
-                .build()
+            val player = PlayerMapper.buildFromSnapshot(snap, seat.seatId.value)
+            if (snap.seats.size <= 2 || seat.seatId.value == seatId) {
+                player.toBuilder().setPendingMessageType(ClientMessageType.MulliganResp_097b).build()
+            } else {
+                player
+            }
         }
 
         val openingSeat = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2

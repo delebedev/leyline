@@ -53,7 +53,13 @@ class InProcessMatchRuntimeTest :
             val frames = CopyOnWriteArrayList<ByteArray>()
             val handle = catalogRuntime().launch(MatchRuntimeLaunch(config, frames::add))
             try {
+                handle.receive(auth("pod-player_Familiar"))
+                handle.receive(connect("pod"))
+                frames.greMessages() shouldBe emptyList()
                 handle.receive(auth("pod-player"))
+                handle.receive(connect("another-table"))
+                for (aiSeat in 2..4) handle.receive(connect("pod", aiSeat))
+                frames.greMessages() shouldBe emptyList()
                 handle.receive(connect("pod"))
                 val messages = frames.toList().greMessages()
                 messages.any { it.hasDieRollResultsResp() } shouldBe false
@@ -61,6 +67,13 @@ class InProcessMatchRuntimeTest :
                 val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
                 players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
                 players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
+                val pendingSeats = messages.flatMap { it.gameStateMessage.playersList }
+                    .filter { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
+                    .map { it.systemSeatNumber }
+                    .toSet()
+                pendingSeats shouldBe setOf(1)
+                handle.receive(concede(3))
+                handle.result.toCompletableFuture().isDone shouldBe false
                 handle.receive(concede())
                 val result = handle.result.toCompletableFuture().get(5, TimeUnit.SECONDS)
                 result.won shouldBe false
@@ -461,7 +474,7 @@ private fun auth(clientId: String): ByteArray =
         ).build()
         .toByteArray()
 
-private fun connect(matchId: String): ByteArray =
+private fun connect(matchId: String, seat: Int = 1): ByteArray =
     ClientToMatchServiceMessage
         .newBuilder()
         .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToMatchDoorConnectRequest_f487)
@@ -472,7 +485,7 @@ private fun connect(matchId: String): ByteArray =
                 .setClientToGreMessageBytes(
                     ClientToGREMessage
                         .newBuilder()
-                        .setSystemSeatId(1)
+                        .setSystemSeatId(seat)
                         .setType(ClientMessageType.ConnectReq_097b)
                         .build()
                         .toByteString(),
@@ -481,14 +494,14 @@ private fun connect(matchId: String): ByteArray =
         ).build()
         .toByteArray()
 
-private fun concede(): ByteArray =
+private fun concede(seat: Int = 1): ByteArray =
     ClientToMatchServiceMessage
         .newBuilder()
         .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToGremessage)
         .setPayload(
             ClientToGREMessage
                 .newBuilder()
-                .setSystemSeatId(1)
+                .setSystemSeatId(seat)
                 .setType(ClientMessageType.ConcedeReq_097b)
                 .build()
                 .toByteString(),
