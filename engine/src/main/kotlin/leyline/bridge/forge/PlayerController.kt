@@ -1703,7 +1703,7 @@ class PlayerController(
         amount: Int,
         isOptional: Boolean,
         prompt: String,
-    ): CardCollectionView {
+    ): CardCollectionView? {
         val tapPayment = TapPaymentPolicy.exact(cpl, amount, sa, bridge::resolveAbilityIdentity, currentStackAbilityId(sa) ?: sa.id)
         val semantic =
             when (cpl) {
@@ -1757,7 +1757,8 @@ class PlayerController(
                 ),
             )
         }
-        return selected
+        // Forge reads null as a declined cost and any other answer as the cards that pay it.
+        return selected.takeIf { it.size >= amount }
     }
 
     @Suppress("LongParameterList") // mirrors the Forge hook's flat contract
@@ -1847,7 +1848,7 @@ class PlayerController(
         optional: Boolean,
         sameColor: Boolean,
         prompt: String,
-    ): CardCollectionView = chooseCardsForCost(optionList, sa, cost, amount, optional, prompt)
+    ): CardCollectionView? = chooseCardsForCost(optionList, sa, cost, amount, optional, prompt)
 
     override fun chooseCardsForTapCost(
         optionList: CardCollectionView,

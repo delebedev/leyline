@@ -30,6 +30,7 @@ import forge.game.zone.ZoneType
 import forge.player.HumanCostDecision
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
@@ -484,6 +485,24 @@ class CostDecisionTest :
             }
         }
 
+        test("a declined optional discard cost is unpaid, and a cost of zero cards is paid") {
+            val fx = fixture()
+            val offered = CardCollection(fx.source)
+
+            fun discard(amount: Int) =
+                fx.controller.chooseCardsForCost(
+                    offered,
+                    fx.ability,
+                    CostDiscard("$amount", "Card", null),
+                    amount,
+                    true,
+                    "discard",
+                )
+
+            discard(1).shouldBeNull()
+            discard(0)!!.shouldBeEmpty()
+        }
+
         test("cost hook accepts non-list cost parts after seam widening") {
             val fx = fixture()
             val cards = CardCollection(fx.source)
@@ -503,7 +522,8 @@ class CostDecisionTest :
                     1,
                     true,
                     "remove counters from one",
-                ).map { it } shouldContainExactly listOf(fx.source)
+                )!!
+                .map { it } shouldContainExactly listOf(fx.source)
 
             with(
                 fx.bridge
@@ -531,7 +551,8 @@ class CostDecisionTest :
                     1,
                     true,
                     "exile one",
-                ).map { it } shouldContainExactly listOf(fx.source)
+                )!!
+                .map { it } shouldContainExactly listOf(fx.source)
 
             with(
                 fx.bridge
@@ -560,7 +581,8 @@ class CostDecisionTest :
                     true,
                     false,
                     "reveal one",
-                ).map { it } shouldContainExactly listOf(fx.source)
+                )!!
+                .map { it } shouldContainExactly listOf(fx.source)
 
             with(
                 fx.bridge
@@ -626,7 +648,8 @@ class CostDecisionTest :
                     1,
                     true,
                     "put one",
-                ).map { it } shouldContainExactly listOf(fx.source)
+                )!!
+                .map { it } shouldContainExactly listOf(fx.source)
 
             with(
                 fx.bridge

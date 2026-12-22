@@ -55,7 +55,7 @@ call.
 
 | Operation | `changeZone` input available at emission | Neighboring events, in order | Intermediate in one frame? | Contract implication |
 |---|---|---|---|---|
-| Regular cast | direct cause = cast SA; source card, SA id, root id, API; payment normally empty after costs | `CardChangeZone(Hand→Stack)`, `SpellMovedToStack`, `SpellAbilityCast` | yes | Freeze cast SA identity on the move; do not recover it from the later stack event. |
+| Regular cast | direct cause = cast SA; source card, SA id, root id, API; payment normally empty after costs | `CardChangeZone(Hand→Stack)`, `SpellAbilityCast` | yes | Freeze cast SA identity on the move; do not recover it from the later stack event. |
 | Permanent resolve | direct cause = spell SA in `SpellPermanent`; root/source stable | `CardChangeZone(Stack→Battlefield)`, then `SpellResolved` | yes | Resolution category comes from ordered lifecycle plus root identity. |
 | Instant/sorcery resolve | direct cause is `null`; `params[StackSa]` contains the resolving SA | `SpellResolved`, then `CardChangeZone(Stack→Graveyard)` | yes | Context extraction must fall back to `StackSa`; direct cause alone is insufficient. |
 | Destroy effect | direct cause = destroying SA; source card/API present | `CardDestroyed`, then `CardChangeZone(Battlefield→Graveyard)` | usually no | Specific event supplies operation; context supplies exact/root ability and affector. |
