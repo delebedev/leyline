@@ -1408,6 +1408,45 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("beginning of combat has a combat without attackers and can be evaluated") {
+            val gsm =
+                stepGsm(Step.BeginCombat_a2cb)
+                    .addGameObjects(creatureObject(201, TestCardRegistry.ensureCardRegistered("Grizzly Bears"), 2))
+                    .build()
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                game.combat
+                    .shouldNotBeNull()
+                    .attackers
+                    .shouldBeEmpty()
+                GameStateEvaluator().getScoreForGameState(game, game.players[0]).shouldNotBeNull()
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("an attack on a permanent that left the battlefield does not threaten its controller") {
+            val gsm =
+                stepGsm(Step.CombatDamage_a2cb)
+                    .addGameObjects(
+                        creatureObject(201, TestCardRegistry.ensureCardRegistered("Grizzly Bears"), 2)
+                            .setAttackState(AttackState.Attacking)
+                            .setAttackInfo(AttackInfo.newBuilder().setTargetId(105)),
+                    ).build()
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val combat = game.combat.shouldNotBeNull()
+                assertSoftly {
+                    combat.attackers.size shouldBe 1
+                    combat.getAttackersOf(game.players[0]).shouldBeEmpty()
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("a declare-attackers step without attackers is asked as a main-phase question") {
             val gsm = stepGsm(Step.DeclareAttack_a2cb, activeSeat = 1).build()
             val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
