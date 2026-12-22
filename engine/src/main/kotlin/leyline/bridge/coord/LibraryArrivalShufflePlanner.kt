@@ -1,8 +1,9 @@
 package leyline.bridge.coord
 
-import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.bundle.BundleBuilder
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
@@ -20,10 +21,10 @@ import leyline.game.mapping.ZoneIds
  * after the shuffle; otherwise the later move would show in the arrival frame without its transfer.
  */
 internal object LibraryArrivalShufflePlanner {
-    /** [instanceIdBefore] gives a card's instance ID before the cut, which names the shuffle's affector. */
+    /** [instanceIdBefore] gives an object's instance ID before the cut, which names the shuffle's affector. */
     fun split(
         spec: BundleBuilder.PlaybackFrameSpec,
-        instanceIdBefore: (ForgeCardId) -> InstanceId?,
+        instanceIdBefore: (ProjectionKey) -> InstanceId?,
     ): List<BundleBuilder.PlaybackFrameSpec> {
         val events = spec.events.events
         val moves = spec.events.zoneMoves
@@ -38,9 +39,17 @@ internal object LibraryArrivalShufflePlanner {
             events.withIndex().partition { (index, event) -> index >= shuffleIndex && event is GameEvent.LibraryShuffled }
         val markedSeats = mutableSetOf<SeatId>()
         val shuffleEvents =
-            shuffles.map { (_, event) ->
+            shuffles.map { (index, event) ->
+                event as GameEvent.LibraryShuffled
+                val ability =
+                    events
+                        .drop(index)
+                        .filterIsInstance<GameEvent.SpellResolved>()
+                        .firstOrNull { it.isAbility || it.isTrigger }
+                        ?.takeIf { it.cardId == event.affectorCardId }
+                        ?.let { StackAbilityKey.of(it.abilityForgeId, it.cardId) }
                 val shuffle =
-                    (event as GameEvent.LibraryShuffled).copy(affectorInstanceId = event.affectorCardId?.let(instanceIdBefore))
+                    event.copy(affectorInstanceId = ability?.let(instanceIdBefore) ?: event.affectorCardId?.let(instanceIdBefore))
                 if (!markedSeats.add(shuffle.seatId)) return@map shuffle
                 val arrivals = moves.filter { it.to == Zone.Library && it.toSeat == shuffle.seatId }.mapTo(mutableSetOf()) { it.cardId }
                 shuffle.copy(arrivalCardIds = arrivals)

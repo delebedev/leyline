@@ -589,12 +589,21 @@ object AnnotationPipeline {
             ?: 0
     }
 
-    /** The resolving stack object, or the affector fixed before a split cut, else the source card. */
+    /** The resolving spell or ability, or the affector fixed before a split cut, else the source card. */
     private fun shuffleAffector(
+        ctx: AnnotationContext,
+        events: List<GameEvent>,
+        index: Int,
         ev: GameEvent.LibraryShuffled,
         resolvingStackIidsByCard: Map<ForgeCardId, InstanceId>,
-        frameIds: FrameIdResolver,
-    ): InstanceId? = ev.affectorInstanceId ?: ev.affectorCardId?.let { resolvingStackIidsByCard[it] ?: frameIds.cardIid(it) }
+    ): InstanceId? =
+        ev.affectorInstanceId
+            ?: ev.affectorCardId?.let { cardId ->
+                val ability = nextResolvedAbility(events, index)?.takeIf { it.cardId == cardId }
+                resolvingStackIidsByCard[cardId]
+                    ?: ability?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, cardId)) }
+                    ?: ctx.frameIds.cardIid(cardId)
+            }
 
     /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
     private fun tapAffector(
@@ -1027,7 +1036,7 @@ object AnnotationPipeline {
                 tapAffectorResolver = { eventIndex, ev ->
                     tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },
-                shuffleAffectorResolver = { _, ev -> shuffleAffector(ev, resolvingStackIidsByCard, frameIds) },
+                shuffleAffectorResolver = { index, ev -> shuffleAffector(ctx, events, index, ev, resolvingStackIidsByCard) },
                 tokenAffectorResolver = { ev ->
                     tokenCreatedAffectorId(
                         ev,

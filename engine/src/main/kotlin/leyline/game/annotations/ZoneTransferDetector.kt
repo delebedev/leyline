@@ -149,6 +149,13 @@ internal data class ZoneTransferContext(
     /** Cut-scoped source zone for stack lifecycle events. */
     val sourceZoneLookup: (ForgeCardId) -> Int? = { null },
     val zoneMoves: List<ZoneMove> = emptyList(),
+    val redrawnArrivals: List<RedrawnArrival> = emptyList(),
+)
+
+/** A card put into a library, shuffled there and moved out again in one frame: the move in, and the ID it gave the card. */
+internal data class RedrawnArrival(
+    val move: ZoneMove,
+    val realloc: InstanceIdRegistry.IdReallocation,
 )
 
 internal data class StackAbilitySourceFacts(
@@ -207,7 +214,8 @@ object ZoneTransferDetector {
         val patchedZones = projection.zones
         val transfers = mutableListOf<AppliedTransfer>()
         val snapshotFallbacks = mutableListOf<SnapshotTransferFallback>()
-        val chains = publicTransferChains(projection, context, ledgerIntents, events)
+        val chains =
+            publicTransferChains(projection, context, ledgerIntents, events) + redrawnArrivals(projection, context, ledgerIntents)
         val chainMoves = chains.flatten()
         val chainIntents = chainMoves.associate { (transfer, intent) -> transfer.newId to intent }
         val chainIds = chainMoves.mapTo(mutableSetOf()) { it.first.newId }
@@ -651,6 +659,36 @@ object ZoneTransferDetector {
         }
     }
 
+    /**
+     * The move into the library of a card that a shuffle hid and a later draw took out again. The draw
+     * itself starts from the shuffle's new ID and is found like any other.
+     * protocol: Shuffle.redraw
+     */
+    private fun redrawnArrivals(
+        projection: ZoneHandoffProjection,
+        context: ZoneTransferContext,
+        intents: List<ZoneMoveIntent>,
+    ): List<List<Pair<AppliedTransfer, ZoneMoveIntent>>> =
+        context.redrawnArrivals.mapNotNull { (move, realloc) ->
+            val source = context.previousZones[realloc.old.value]?.let(::logicalZone) ?: return@mapNotNull null
+            val library = move.to.protocolZone(move.toSeat) ?: return@mapNotNull null
+            val intent = intents.firstOrNull { it.move.order == move.order } ?: return@mapNotNull null
+            projection.retire(realloc.old.value)
+            val transfer =
+                AppliedTransfer(
+                    origId = realloc.old.value,
+                    newId = realloc.new.value,
+                    category = intent.category,
+                    srcZoneId = source,
+                    destZoneId = library,
+                    forgeCardId = move.cardId,
+                    grpId = context.grpIdResolver(move.cardId).value,
+                    ownerSeatId = move.toSeat?.value ?: 0,
+                    moveOrder = move.order,
+                )
+            listOf(transfer to intent)
+        }
+
     private fun intermediateObject(
         iid: Int,
         face: ZoneMovePublicFace,
@@ -1000,10 +1038,10 @@ object ZoneTransferDetector {
         destZone: Int,
     ): TransferCategory =
         when {
+            srcZone != ZoneIds.STACK && (destZone == ZoneIds.P1_LIBRARY || destZone == ZoneIds.P2_LIBRARY) -> TransferCategory.Put
             srcZone == ZoneIds.P1_HAND || srcZone == ZoneIds.P2_HAND ->
                 when (destZone) {
                     ZoneIds.STACK -> TransferCategory.CastSpell
-                    ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY -> TransferCategory.Put
                     ZoneIds.BATTLEFIELD -> TransferCategory.PlayLand
                     else -> TransferCategory.ZoneTransfer
                 }

@@ -6,11 +6,13 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.SessionTest
 import leyline.testkit.detailInt
 import leyline.testkit.detailIntList
+import leyline.testkit.detailString
 import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
@@ -104,6 +106,58 @@ class LibraryArrivalShuffleTest :
                 shuffle.detailIntList("OldIds") shouldContain arrival.affectedIdsList.single()
                 shuffleState.zonesList.single { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList shouldBe
                     shuffle.detailIntList("NewIds")
+            }
+        }
+
+        // protocol: Shuffle.redraw, Shuffle.unpaired, ZoneTransfer.library-put
+        session(
+            "a permanent shuffled into its library and drawn back arrives, is renamed and is then drawn",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Gandalf, Wandering Wizard;Island;Island;Island;Island;Island;Island
+                humanlibrary=Swamp;Swamp
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val gandalf = human.battlefield.iid("Gandalf, Wandering Wizard")
+            val start = messageSnapshot()
+            activateAbility("Gandalf, Wandering Wizard").shouldBeTrue()
+            passUntil(maxPasses = 6) { human.getZone(ZoneType.Hand).size() == 3 }.shouldBeTrue()
+
+            val resolution =
+                messagesSince(start).gameStateMessages().single { gsm ->
+                    gsm.annotationsList.any { AnnotationType.Shuffle in it.typeList }
+                }
+            val rows = resolution.annotationsList
+            val shuffle = rows.single { AnnotationType.Shuffle in it.typeList }
+            val transfers = rows.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }
+            val arrival = transfers.first()
+            val draws = transfers.drop(1)
+            val renames = rows.filter { AnnotationType.ObjectIdChanged in it.typeList }
+            val drawnFrom = renames.drop(1).map { it.detailInt("orig_id") }
+            val abilityIid = rows.single { AnnotationType.ResolutionStart in it.typeList }.affectorId
+
+            assertSoftly {
+                renames.first().detailInt("orig_id") shouldBe gandalf
+                renames.first().detailInt("new_id") shouldBe arrival.affectedIdsList.single()
+                arrival.detailInt("zone_src") shouldBe ZoneIds.BATTLEFIELD
+                arrival.detailInt("zone_dest") shouldBe ZoneIds.P1_LIBRARY
+                arrival.detailString("category") shouldBe "Put"
+                draws.map { it.detailString("category") } shouldBe List(3) { "Draw" }
+                shuffle.detailIntList("OldIds") shouldContain arrival.affectedIdsList.single()
+                shuffle.detailIntList("OldIds") shouldBe shuffle.detailIntList("OldIds").sorted()
+                drawnFrom shouldBe shuffle.detailIntList("NewIds")
+                (listOf(arrival, shuffle) + draws).map { it.affectorId }.distinct() shouldBe listOf(abilityIid)
+                rows.indexOf(arrival) shouldBeLessThan rows.indexOf(shuffle)
+                rows.indexOf(shuffle) shouldBeLessThan rows.indexOf(renames[1])
+                rows.indexOf(draws.last()) shouldBeLessThan
+                    rows.indexOfFirst { AnnotationType.ResolutionComplete in it.typeList }
+                rows.count { AnnotationType.ResolutionStart in it.typeList } shouldBe 1
             }
         }
     })
