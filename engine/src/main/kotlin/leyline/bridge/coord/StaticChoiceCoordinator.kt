@@ -103,33 +103,33 @@ class StaticChoiceCoordinator(
         spells: List<SpellAbility>,
         sa: SpellAbility,
     ): SpellAbility {
-        val ids = spells.map { checkNotNull(bridge.resolveAbilityIdentity(it)) { "Dungeon room has no identity" }.abilityGrpId }
+        val ids = spells.map { bridge.resolveAbilityIdentity(it)?.abilityGrpId }
         return spells[catalogChoice(spells.map { it.getParam("RoomName") }, ids, sa, PromptSemantic.DungeonRoomChoice)]
     }
 
+    /** Asks over the options' catalog rows [ids], or by name when the catalog lacks a row for any of them. */
     private fun catalogChoice(
         labels: List<String>,
-        ids: List<Int>,
+        ids: List<Int?>,
         sa: SpellAbility,
         semantic: PromptSemantic,
     ): Int {
         val stack =
             sa.hostCard.game.stack
                 .firstOrNull()
-        return checkNotNull(
-            bridge
-                .requestStaticChoice(
-                    PromptRequest(
-                        promptType = "choose_one",
-                        message = "Choose dungeon or room",
-                        options = labels,
-                        route = PromptRouteResolver.resolve(semantic),
-                        staticOptionIds = ids,
-                        sourceEntityId = stack?.sourceCard?.id ?: sa.hostCard.id,
-                        forgeAbilityId = stack?.takeUnless { it.isSpell }?.spellAbility?.id ?: 0,
-                    ),
-                ).singleOrNull(),
-        ) { "Dungeon choice requires one answer" }
+        val unlabelled = ids.indices.filter { ids[it] == null }
+        val request =
+            PromptRequest(
+                promptType = "choose_one",
+                message = "Choose dungeon or room",
+                options = labels,
+                route = PromptRouteResolver.resolve(if (unlabelled.isEmpty()) semantic else PromptSemantic.NamedChoice),
+                staticOptionIds = if (unlabelled.isEmpty()) ids else ids.indices.map { it + 1 },
+                sourceEntityId = stack?.sourceCard?.id ?: sa.hostCard.id,
+                forgeAbilityId = stack?.takeUnless { it.isSpell }?.spellAbility?.id ?: 0,
+            )
+        if (unlabelled.isNotEmpty()) bridge.recordOptionGap(request, PromptOptionGap.MissingLabel, unlabelled)
+        return checkNotNull(bridge.requestStaticChoice(request).singleOrNull()) { "Dungeon choice requires one answer" }
     }
 
     fun confirmAction(

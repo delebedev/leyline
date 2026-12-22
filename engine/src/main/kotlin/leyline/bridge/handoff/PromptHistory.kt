@@ -126,15 +126,20 @@ internal class PromptHistory(
                 repeated
             }
         if (!repeated) {
-            log.warn(
-                "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
-                gap,
-                request.promptType,
-                request.route.semantic,
-                request.message,
-                optionIndices.map { request.options.getOrNull(it) },
-                detail,
-            )
+            log
+                .atWarn()
+                .addKeyValue("event", "prompt.option_gap")
+                .addKeyValue("gap", gap.name)
+                .addKeyValue("prompt_type", request.promptType)
+                .log(
+                    "prompt option gap {}: {}/{} \"{}\" options={} detail={}",
+                    gap,
+                    request.promptType,
+                    request.route.semantic,
+                    request.message,
+                    optionIndices.map { request.options.getOrNull(it) },
+                    detail,
+                )
         }
     }
 

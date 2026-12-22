@@ -152,9 +152,8 @@ internal class OneShotPayCostsWindowCapture(
                 PayCostsPromptSourceValue.StackAbility(
                     forgeAbilityId = input.forgeAbilityId,
                     sourceForgeCardId = input.sourceForgeCardId,
-                    abilityGrpId = input.abilityIdentity.abilityGrpId,
-                    sourceCardGrpId =
-                        owner.bridge.cardGrpId(input.sourceForgeCardId) ?: error("PayCosts source card identity is unavailable"),
+                    abilityGrpId = input.abilityIdentity?.abilityGrpId ?: 0,
+                    sourceCardGrpId = owner.bridge.cardGrpId(source) ?: 0,
                     ownerSeatId = owner.bridge.seatOf(source.owner)?.value ?: error("PayCosts source owner is unavailable"),
                     controllerSeatId = owner.bridge.seatOf(source.controller)?.value ?: error("PayCosts source controller is unavailable"),
                     targetForgeCardIds = input.targetForgeCardIds,

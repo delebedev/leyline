@@ -72,7 +72,7 @@ internal object TapPaymentPolicy {
                 PayCostsPromptSourceInput.StackAbility(
                     forgeAbilityId = forgeAbilityId,
                     sourceForgeCardId = ForgeCardId(root.hostCard.id),
-                    abilityIdentity = checkNotNull(resolveIdentity(root)) { "Tap payment ability identity is unavailable" },
+                    abilityIdentity = resolveIdentity(root),
                     targetForgeCardIds =
                         root.targets
                             ?.targetCards

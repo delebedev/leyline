@@ -134,7 +134,7 @@ object GrpIdResolver {
         tokenRegistry: TokenIdentityRegistry,
         quiet: Boolean,
     ): Int {
-        if (card.type.isDungeon) return DungeonSnapshot.grpId(card.name, cards)
+        if (card.type.isDungeon) return DungeonSnapshot.grpId(card.name, cards) ?: GameBridge.FALLBACK_GRPID
         if (card.isEmblem) return EmblemSnapshot.GRP_ID
         if (card.gamePieceType == GamePieceType.EFFECT) return 0
 

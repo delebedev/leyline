@@ -21,6 +21,7 @@ import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.TargetingInteractionKind
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.handoff.hasPrivateCandidates
+import leyline.bridge.handoff.recordMissingSourceLabel
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
@@ -950,6 +951,7 @@ class BundleBuilder(
     // MatchSession uses these instead of calling RequestBuilder directly,
     // keeping RequestBuilder as an internal dependency of the bundle layer.
 
+    /** Null when the catalog cannot name the entering permanent's payment: the caller asks the general optional request. */
     @Suppress("CanBeNonNullable", "UnnecessarySafeCall")
     internal fun optionalInteractionBundle(
         game: Game,
@@ -957,14 +959,18 @@ class BundleBuilder(
         interaction: BlockingInteraction.Optional,
         routes: List<ViewerRoute>,
         sourceCard: Card? = null,
-    ): PreparedViewerCut<BlockingInteractionMaterializer.Prepared> {
+    ): PreparedViewerCut<BlockingInteractionMaterializer.Prepared>? {
         require(interaction.commanderReturn != null || interaction.forceSnapshotBeforePrompt || interaction.etbPayLifeReplacement) {
             "Optional interaction does not require a state snapshot"
         }
         if (interaction.etbPayLifeReplacement) {
             val card = checkNotNull(sourceCard) { "ETB replacement interaction requires its source card" }
-            val data = checkNotNull(stateProjectionEnvironment.cardReferences.cardDataByName(card.name))
-            val abilityGrpId = checkNotNull(stateProjectionEnvironment.cardReferences.firstStaticAbilityGrpId(data))
+            val data = stateProjectionEnvironment.cardReferences.cardDataByName(card.name)
+            val abilityGrpId = stateProjectionEnvironment.cardReferences.firstStaticAbilityGrpId(data)
+            if (data == null || abilityGrpId == null) {
+                bridge.promptBridge(SeatId(seatId)).recordMissingSourceLabel("etb_pay_life", card.name)
+                return null
+            }
             val player =
                 blockingInteractions.etbPayLifeOptional(
                     bridge.projectionStateSnapshot(),
