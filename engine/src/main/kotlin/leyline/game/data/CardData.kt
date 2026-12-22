@@ -75,6 +75,27 @@ fun CardData.spellEffectRows(): List<Int>? =
 /** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
 fun CardData.soleSpellEffectRow(): Int? = spellEffectRows()?.singleOrNull()
 
+/**
+ * The rows a face's spell and its targeting clauses take. [sole] is the face's only spell-effect row. A face with
+ * several, such as one that also draws a card, names its targets in [targeting], in clause order.
+ */
+data class SpellFaceRows(
+    val sole: Int? = null,
+    val targeting: List<Int> = emptyList(),
+) {
+    /** The row of the targeting clause at [index]; clauses past the last targeting row share it. */
+    fun forTargetClause(index: Int): Int? = targeting.getOrNull(index) ?: targeting.lastOrNull()
+}
+
+/** [data]'s spell rows. When no row's text names a target, a targeting clause takes the first row. */
+fun CardRepository.spellFaceRows(data: CardData): SpellFaceRows {
+    val rows = data.spellEffectRows().orEmpty()
+    val named = rows.filter { row -> findAbilityLocalization(row)?.text?.let(TARGET_WORD::containsMatchIn) == true }
+    return SpellFaceRows(rows.singleOrNull(), named.ifEmpty { rows.take(1) })
+}
+
+private val TARGET_WORD = Regex("\\btargets?\\b", RegexOption.IGNORE_CASE)
+
 /** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
 val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }
 

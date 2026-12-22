@@ -67,7 +67,7 @@ internal class MatchTargetingInteractionRuntime(
         require(request.candidateRefs.all { ref -> candidateHandles.getOrNull(ref.index)?.id == ref.entityId }) {
             "Compatibility candidate handles no longer match the frozen prompt"
         }
-        val value = capture.capture(request, targetingAbility = null, abilityIdentity = null)
+        val value = capture.capture(request, targetingAbility = null, abilityIdentity = capture.castSpellIdentity(request))
         return awaitCaptured(
             value,
             targetingAbility = null,

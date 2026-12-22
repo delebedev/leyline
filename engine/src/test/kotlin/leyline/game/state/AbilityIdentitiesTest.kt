@@ -14,6 +14,8 @@ import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
+import leyline.game.codes.SlotKind
+import leyline.game.data.AbilityLocalization
 import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
 import leyline.game.data.soleSpellEffectRow
 import leyline.game.snapshot.PendingTriggerCapture
@@ -310,8 +312,52 @@ class AbilityIdentitiesTest :
                 repo.registerData(forgeShape, "Secrets of the Golden City")
             }
         }
+
+        test("a spell with several effect rows targets under the rows that name targets, in clause order") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val repo = TestCardRegistry.repo
+
+            /** The rows [name]'s targeting clauses take when the catalog splits its effect into [texts]. */
+            fun clauseRows(
+                name: String,
+                vararg texts: String,
+            ): List<Int?> {
+                val card = TestCardInjector.inject(bridge, 1, name, ZoneType.Hand).card
+                val forgeShape = repo.findByGrpId(repo.findGrpIdByName(name)!!)!!
+                val rows = texts.indices.map { SPLIT_ROW + it }
+                rows.zip(texts).forEach { (row, text) -> repo.registerAbilityLocalization(row, AbilityLocalization(text)) }
+                repo.registerData(
+                    forgeShape.copy(
+                        abilityIds = rows.map { it to 0 },
+                        abilityCategories = rows.map { SPELL_EFFECT_ABILITY_CATEGORY },
+                        abilityKinds = rows.map { SlotKind.fromCategory(SPELL_EFFECT_ABILITY_CATEGORY) },
+                    ),
+                    name,
+                )
+                return try {
+                    generateSequence(card.firstSpellAbility) { it.subAbility }
+                        .filter { it.usesTargeting() }
+                        .map {
+                            bridge.abilityIdentities
+                                .lookupPrompt(card, it)
+                                .valueOrNull()
+                                ?.abilityGrpId
+                        }.toList()
+                } finally {
+                    repo.registerData(forgeShape, name)
+                }
+            }
+
+            assertSoftly {
+                clauseRows("Into the Flood Maw", "Gift a tapped Fish", "Return target creature.") shouldBe
+                    listOf(SPLIT_ROW + 1, SPLIT_ROW + 1)
+                clauseRows("Martial Glory", "Target creature gets +3/+0.", "Target creature gets +0/+3.") shouldBe
+                    listOf(SPLIT_ROW, SPLIT_ROW + 1)
+            }
+        }
     }) {
     private companion object {
+        const val SPLIT_ROW = 424_300
         const val MODAL_ROW = 424_242
         const val ASCEND_ROW = 165
     }

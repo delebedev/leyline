@@ -25,6 +25,7 @@ import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.RingCatalog
+import leyline.game.data.SpellFaceRows
 import leyline.game.data.resolutionGrantedAbilityVariables
 import leyline.game.data.soleSpellEffectRow
 import leyline.game.data.spellEffectRows
@@ -51,8 +52,8 @@ class AbilityRegistry private constructor(
     private val grantedIds: GrantedAbilityIds = GrantedAbilityIds(),
     private val builtSpellAbilityDefinitions: Set<Int> = emptySet(),
     private val ledger: AbilityIdentityLedger? = null,
-    private val spellEffectRow: Int? = null,
-    private val faceSpellEffectRows: Map<String, Int?> = emptyMap(),
+    private val spellRows: SpellFaceRows = SpellFaceRows(),
+    private val otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
     private val enchantRow: Int? = null,
 ) {
     /**
@@ -90,12 +91,22 @@ class AbilityRegistry private constructor(
         // the spell cast through a keyword such as Flashback.
         // An Aura spell cast without a keyword targets what its Enchant keyword names, and takes that keyword's row.
         val spell = ability.rootAbility.takeIf { it.isSpell } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
-        val face = spell.cardState?.name
-        val faceRow = if (face != null && face in faceSpellEffectRows) faceSpellEffectRows[face] else spellEffectRow
-        return faceRow?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
+        val rows = spell.cardState?.name?.let(otherFaceSpellRows::get) ?: spellRows
+        val row = rows.sole ?: targetClauseIndex(spell, ability)?.let(rows::forTargetClause)
+        return row?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
             ?: enchantRow?.takeIf { spell.keyword == null }?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
             ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
     }
+
+    /** Position of [ability] among [spell]'s targeting clauses; null when it targets nothing. */
+    private fun targetClauseIndex(
+        spell: SpellAbility,
+        ability: SpellAbility,
+    ): Int? =
+        generateSequence(spell) { it.subAbility }
+            .filter { it.usesTargeting() }
+            .indexOfFirst { it.definitionId == ability.definitionId }
+            .takeIf { it >= 0 }
 
     /** SpellAbility definition ID → abilityGrpId (mana + activated). */
     fun forSpellAbility(definitionId: Int): Int? = resolve(AbilityDefinitionRef.SpellAbility(definitionId))?.abilityGrpId
@@ -373,7 +384,8 @@ class AbilityRegistry private constructor(
             ledger: AbilityIdentityLedger? = null,
             rowKeywords: (Int) -> Set<String> = { emptySet() },
             rowBaseId: (Int) -> Int = { 0 },
-            faceSpellEffectRows: Map<String, Int?> = emptyMap(),
+            spellRows: SpellFaceRows = SpellFaceRows(cardData.soleSpellEffectRow()),
+            otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
         ): AbilityRegistry {
             val abilityIds = cardData.abilityIds
             val builtSpellAbilityDefinitions = card.spellAbilities.mapTo(mutableSetOf()) { it.definitionId }
@@ -477,8 +489,8 @@ class AbilityRegistry private constructor(
                 grantedIds,
                 builtSpellAbilityDefinitions,
                 ledger,
-                cardData.soleSpellEffectRow(),
-                faceSpellEffectRows,
+                spellRows,
+                otherFaceSpellRows,
                 keywordRows.enchantRow?.takeIf { card.isAura },
             )
         }

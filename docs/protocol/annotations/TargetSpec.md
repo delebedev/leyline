@@ -34,7 +34,7 @@ Persistent only. Branches by the identity domain of the targets:
 |---|---|
 | `affectorId` | The stack object that owns the group: a spell's stack ID or an ability instance. |
 | `affectedIds` | The chosen targets of the group, in order. |
-| `abilityGrpId` | The targeting ability. For a modal spell, the chosen mode's ability rather than the card. For an Adventure or a split half, that face's spell ability. For an Aura spell, its Enchant ability. |
+| `abilityGrpId` | The targeting ability. For a modal spell, the chosen mode's ability rather than the card. For an Adventure or a split half, that face's spell ability. For an Aura spell, its Enchant ability. For a spell with several effect abilities, the one that names the target. |
 | `index` | The group's position for this stack object, starting at `1`. |
 | `promptId` | The wording of the target clause, shared with the request group. |
 | `promptParameters` | Prompt context for the source. It equals `affectorId` except in the cases under Open points. |
