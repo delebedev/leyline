@@ -26,6 +26,7 @@ import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.RingCatalog
 import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
+import leyline.game.data.isInstantOrSorcery
 import leyline.game.data.resolutionGrantedAbilityVariables
 import leyline.game.data.soleSpellEffectRow
 
@@ -865,8 +866,11 @@ private fun copiedCardRow(
     return registry to AbilityLookup.Resolved(identity, AbilityIdentitySource.CopiedCard)
 }
 
-/** The catalog lists the kinds of all of the card's rows and none is a spell effect, as for a creature card. */
+/**
+ * The catalog lists the kinds of all of the card's rows and its spell has no spell-effect row: a permanent
+ * (whose category-4 row, if any, is a keyword such as Ascend), or an instant or sorcery listing none.
+ */
 private fun hasNoSpellEffectRow(cardData: CardData?): Boolean =
     cardData != null &&
         cardData.abilityCategories.size == cardData.abilityIds.size &&
-        SPELL_EFFECT_ABILITY_CATEGORY !in cardData.abilityCategories
+        (!cardData.isInstantOrSorcery || SPELL_EFFECT_ABILITY_CATEGORY !in cardData.abilityCategories)

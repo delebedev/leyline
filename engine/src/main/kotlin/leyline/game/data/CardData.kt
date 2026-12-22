@@ -1,6 +1,7 @@
 package leyline.game.data
 
 import leyline.game.codes.SlotKind
+import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** Client ability category of an opening-hand action, such as Leyline Axe's. */
@@ -59,11 +60,20 @@ data class CardData(
 /** The catalog category of a spell's effect row. */
 const val SPELL_EFFECT_ABILITY_CATEGORY = 4
 
-/** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
+/**
+ * The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several.
+ * Only an instant or sorcery face has one: a permanent's spell has no spell-effect row, and a permanent's
+ * category-4 row is a keyword such as Ascend.
+ */
 fun CardData.soleSpellEffectRow(): Int? =
     abilityIds
-        .takeIf { it.size == abilityCategories.size }
+        .takeIf { it.size == abilityCategories.size && isInstantOrSorcery }
         ?.zip(abilityCategories)
         ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_ABILITY_CATEGORY }
         ?.first
         ?.first
+
+/** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
+val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }
+
+private val INSTANT_OR_SORCERY = setOf(CardType.Instant.number, CardType.Sorcery.number)
