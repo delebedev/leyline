@@ -76,9 +76,12 @@ fun getAllCastableAbilities(
     player: Player,
     checkTiming: Boolean = true,
 ): List<SpellAbility> =
-    FaultContainment.contain({ "the castable abilities of $card" }, { emptyList() }) {
+    FaultContainment.contain("castable abilities", { listedName(card) }, { emptyList() }) {
         castableAbilities(card, player, checkTiming)
     }
+
+/** The card's printed name, also while it is face down or an empty Room, whose current name is "". */
+private fun listedName(card: Card): String = card.getState(CardStateName.Original)?.name?.takeIf { it.isNotEmpty() } ?: card.name
 
 private fun castableAbilities(
     card: Card,
@@ -336,7 +339,7 @@ fun getNonManaActivatedAbilities(
     card: Card,
     player: Player,
 ): List<SpellAbility> =
-    FaultContainment.contain({ "the activated abilities of $card" }, { emptyList() }) {
+    FaultContainment.contain("activated abilities", { listedName(card) }, { emptyList() }) {
         nonManaActivatedAbilities(card, player)
     }
 
