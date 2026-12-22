@@ -46,7 +46,7 @@ class GameEventCollectorDestructionTest :
                     CardView.get(bolt),
                     3,
                     GameEventCardDamaged.DamageType.Normal,
-                    false,
+                    ForgeDamageSourceKind.SpellOrAbility,
                 ),
             )
             game.fireEvent(GameEventCardDestroyed(creature, null as SpellAbility?))
@@ -81,7 +81,7 @@ class GameEventCollectorDestructionTest :
                     CardView.get(source),
                     1,
                     GameEventCardDamaged.DamageType.Deathtouch,
-                    false,
+                    ForgeDamageSourceKind.SpellOrAbility,
                 ),
             )
             game.fireEvent(GameEventCardDestroyed(creature, null as SpellAbility?))
@@ -122,7 +122,7 @@ class GameEventCollectorDestructionTest :
                     CardView.get(source),
                     3,
                     GameEventCardDamaged.DamageType.Normal,
-                    false,
+                    ForgeDamageSourceKind.SpellOrAbility,
                 ),
             )
             game.fireEvent(
@@ -131,7 +131,7 @@ class GameEventCollectorDestructionTest :
                     CardView.get(source),
                     2,
                     GameEventCardDamaged.DamageType.Normal,
-                    true,
+                    ForgeDamageSourceKind.Combat,
                 ),
             )
             game.fireEvent(

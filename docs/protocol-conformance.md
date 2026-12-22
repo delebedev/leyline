@@ -38,6 +38,7 @@ Current contracts cover:
 | `mechanics-protocol/investigate-novice-inspector` | Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
+| `modal-warmup/pay-three-life-land-shatterskull` | A land entry that costs 3 life asks for 3 life, and the payment names the same replacement identity. |
 | `modal-warmup/charming-prince-flicker` | A modal entry trigger's mode-request instance named by the target request, the selecting and submitted targets and its resolution, with no second instance before it resolves. |
 | `cost-selection-warmup/sacrifice-mana-source` | A mana ability that sacrifices another creature: one activation bracket naming the source, the sacrificed creature's identity change and `Sacrifice` transfer inside it by the activation, the action, two `ManaPaid` rows naming the spell, and the activation's retirement. |
 | `cost-selection-warmup/sacrifice-after-target` | A targeted activated ability's instance named by its target request, kept through a sacrifice cost chosen after the target, and named by the submitted targets and its resolution, with no second instance before it resolves. |

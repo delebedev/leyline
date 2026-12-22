@@ -153,7 +153,7 @@ object PromptIds {
     /** "Pay 1 life?" */
     const val OPTIONAL_PAY_1_LIFE = 3003
 
-    /** "Pay 2 life?", also the shock land's question. */
+    /** "Pay 2 life?" */
     const val OPTIONAL_PAY_2_LIFE = 2233
 
     /** "Pay 3 life?" */
@@ -257,9 +257,6 @@ object PromptIds {
 
     /** Learn Lesson-only prompt: choose a Lesson card owned outside the game. */
     const val LEARN_LESSON_ONLY = 148
-
-    /** Shock land ETB "pay life or enter tapped" (OptionalActionMessage). */
-    const val SHOCK_LAND_ETB = OPTIONAL_PAY_2_LIFE
 
     /** Endure trigger resolution "put +1/+1 counters or create a Spirit token" (OptionalActionMessage).
      *  Loc text: "Put N +1/+1 counters on this creature?" — Yes = counters, No = Spirit token. */

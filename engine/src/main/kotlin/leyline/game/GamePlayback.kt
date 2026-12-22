@@ -109,7 +109,7 @@ class GamePlayback(
     }
 
     override fun visit(ev: GameEventCardDamaged) {
-        if (ev.isCombat) stateBasedActionsPendingThisStep = true
+        if (ev.sourceKind == DamageSourceKind.Combat) stateBasedActionsPendingThisStep = true
     }
 
     override fun visit(ev: GameEventCardChangeZone) {

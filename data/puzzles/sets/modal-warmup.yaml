@@ -187,6 +187,19 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Temple Garden }
             - our_life: 18
+  - id: pay-three-life-land-shatterskull
+    puzzle: pay-three-life-land-shatterskull
+    run: play Shatterskull Smashing as its land face and accept the pay-life replacement effect
+    expect: Shatterskull, the Hammer Pass enters and our life drops by 3
+    steps:
+      - expect:
+          action: { type: play_mdfc, card: Shatterskull Smashing }
+      - play_mdfc: Shatterskull Smashing
+      - optional_action: { accept: true }
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: "Shatterskull, the Hammer Pass" }
+            - our_life: 17
   - id: optional-trigger-reclamation-sage
     puzzle: optional-trigger-reclamation-sage
     native:

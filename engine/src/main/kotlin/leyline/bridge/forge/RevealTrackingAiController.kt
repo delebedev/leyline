@@ -34,12 +34,12 @@ class RevealTrackingAiController(
     private val seating: Seating,
     private val onCardCopyCreated: (Card) -> Unit = {},
     private val privateLook: () -> Boolean = {
-        leyline.bridge.interaction.SpellAbilityShapes
-            .isPrivateHandLook(trackedGame.stack.peekAbility())
+        SpellAbilityShapes.isPrivateHandLook(trackedGame.stack.firstOrNull()?.spellAbility)
     },
     private val currentSourceCardId: () -> ForgeCardId? = {
         trackedGame.stack
-            .peekAbility()
+            .firstOrNull()
+            ?.spellAbility
             ?.hostCard
             ?.id
             ?.takeIf { it > 0 }

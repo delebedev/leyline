@@ -1,0 +1,18 @@
+[metadata]
+Name:Pay Three Life Land Shatterskull
+Goal:None
+Turns:3
+Difficulty:Easy
+Description:Play Shatterskull, the Hammer Pass - its entry asks for 3 life.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Shatterskull Smashing
+humanbattlefield=Mountain
+humanlibrary=Mountain;Mountain;Mountain
+aibattlefield=Forest
+ailibrary=Forest;Forest;Forest
