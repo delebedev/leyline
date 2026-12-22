@@ -2,6 +2,7 @@ package leyline.session.formats
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.should
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
@@ -41,7 +42,7 @@ class CommanderPodSessionTest :
                 allMessages
                     .map { it.gameStateMessage }
                     .filter { it.update == GameStateUpdate.SendAndRecord && it.timersCount > 0 }
-            commits.isNotEmpty() shouldBe true
+            commits.shouldNotBeEmpty()
             commits.forEach { state -> state.timersList.map { it.timerId } shouldBe listOf(1, 2, 3, 4) }
             val request = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
             val targets = mapOf(human.battlefield.iid("Savannah Lions") to 3, human.battlefield.iid("Elite Vanguard") to 2)
