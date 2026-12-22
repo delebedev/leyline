@@ -170,6 +170,11 @@ Projection and delivery have separate timelines:
 | Committed feed | The fixed batch is enqueued | Batch may be drained |
 | Sink handoff | `MessageSink.send` is invoked successfully | Server delivery attempt, not client acknowledgement |
 
+`MessageSink.send` callers are ordered by `sessionLock`, and a transport must keep
+that order whichever thread calls it. The native head sends from the delivery
+observer and from the channel's event loop, so `NettyMatchOutput` passes both
+through one queue that only the event loop empties.
+
 Never use a viewer cursor as client-awareness state. If behavior depends on
 delivery, represent delivery explicitly.
 
