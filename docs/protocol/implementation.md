@@ -2569,6 +2569,21 @@ Shapes Leyline emits that no protocol page defines. They are normative for
 Leyline's heads only. A reviewer checks a change against the description here,
 not against a protocol page.
 
+### Solo four-seat Commander
+
+One human occupies seat 1; Forge controls seats 2–4. The opening snapshot deals a hand to each seat and sends one mulligan request to the human. The first active player and turn come from Forge when play begins.
+
+| Seat | Revealed zone | Hand | Library | Graveyard | Sideboard |
+|---|---:|---:|---:|---:|---:|
+| 1 | 18 | 31 | 32 | 33 | 34 |
+| 2 | 19 | 35 | 36 | 37 | 38 |
+| 3 | 20 | 39 | 40 | 41 | 42 |
+| 4 | 21 | 43 | 44 | 45 | 46 |
+
+Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. The player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. A solo loss or concession can end the human session before Forge has a winning team. In that case `IntermissionReq.result` reports `WinLoss` with `winningTeamId = 0`.
+
+The defender on each attack is its chosen player or permanent. Blocker offers follow Forge's defending-player and per-creature restrictions. In an ordinary trample division the overflow slot names the defending player's seat. The as-though-unblocked choice can instead name the attacked permanent. See [DeclareBlockersReq](prompts/DeclareBlockersReq.md) and [AssignDamageReq](prompts/AssignDamageReq.md).
+
 ### Forge-text choice labels
 
 A host can choose how cost and type choices are labelled for the whole

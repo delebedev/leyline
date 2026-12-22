@@ -15,6 +15,10 @@ one numeric identity space. A number's domain comes from the field that
 carries it and from its value range; the number alone is not a universal
 object identifier.
 
+
+For the extra player identities and private zones in Leyline's four-seat extension, see
+[solo four-seat Commander](../implementation.md#solo-four-seat-commander).
+
 ## Identity domains
 
 | Range | Domain | Typical fields |
