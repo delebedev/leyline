@@ -454,7 +454,7 @@ class MatchCutCoordinatorTest :
             shutdownWhilePublicationWaits(board.bridge.cutCoordinator) {
                 board.bridge.cutCoordinator.requestPlaybackCut(
                     SeatId(1),
-                    PlaybackCutRequest(PlaybackCutReason.PhaseChanged, 0, false),
+                    PlaybackCutRequest(PlaybackCutReason.PhaseChanged, 0),
                 )
             }.shouldBeInstanceOf<PlaybackTerminalFailure>()
             board.bridge.cutCoordinator.requestedPlaybackCut(SeatId(1)) shouldBe null

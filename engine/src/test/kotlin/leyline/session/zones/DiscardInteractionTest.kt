@@ -381,6 +381,20 @@ class DiscardInteractionTest :
                 graveyard.objectInstanceIdsList shouldContain discarded.affectedIdsList.single()
             }
 
+            // The discard belongs to the ending turn, ahead of the next turn's announcement.
+            // protocol: PhaseOrStepModified.step-order
+            passUntil(maxPasses = 10) {
+                messagesSince(cleanupStart).any { message ->
+                    message.gameStateMessage.annotationsList.any { AnnotationType.NewTurnStarted in it.typeList }
+                }
+            } shouldBe true
+            val cleanupFrames = messagesSince(cleanupStart).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val turnStart = cleanupFrames.first { gsm -> gsm.annotationsList.any { AnnotationType.NewTurnStarted in it.typeList } }
+            assertSoftly {
+                cleanupFrames.indexOf(discardState) shouldBeLessThan cleanupFrames.indexOf(turnStart)
+                turnStart.turnInfo.activePlayer shouldBe 2
+            }
+
             // Cleanup enforced 8 → 7; runtime continuation may then carry into the next
             // turn's draw step (7 + 1 drawn). Either depth is legitimate —
             // the enforcement itself is proven by the graveyard count below.

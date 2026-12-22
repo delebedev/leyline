@@ -41,6 +41,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CounterType
+import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.Step
 
 /**
@@ -381,7 +382,11 @@ object AnnotationPipeline {
         // Natural untap changes belong between their phase boundaries.
         val naturalUntaps = naturalUntapEventIndices(events, ctx?.frameEntryStep)
         for ((index, event) in events.withIndex()) {
-            if (event is GameEvent.PhaseChanged) {
+            if (event is GameEvent.TurnStarted) {
+                // The beginning-phase row that announces a turn names no seat.
+                annotations.add(AnnotationBuilder.phaseOrStepModified(SeatId(0), Phase.Beginning_a549.number, Step.None_a2cb.number))
+                annotations.add(AnnotationBuilder.newTurnStarted(event.seatId))
+            } else if (event is GameEvent.PhaseChanged) {
                 annotations.add(AnnotationBuilder.phaseOrStepModified(event.seatId, event.phase, event.step))
             } else if (event is GameEvent.CardPhased && !event.phasedOut && ctx != null) {
                 annotations.add(AnnotationBuilder.phasedPermanent(ctx.frameIds.cardIid(event.cardId), false))

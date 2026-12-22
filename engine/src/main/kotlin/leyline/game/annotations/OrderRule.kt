@@ -299,12 +299,12 @@ data object PhaseOrStepFirstRule : OrderRule {
     ): List<Pair<Int, Int>> {
         val posmIndices =
             annotations.indices.filter {
-                AnnotationType.PhaseOrStepModified in annotations[it].typeList
+                annotations[it].isPhaseMarker()
             }
         if (posmIndices.isEmpty()) return emptyList()
         val nonPosmIndices =
             annotations.indices.filter {
-                AnnotationType.PhaseOrStepModified !in annotations[it].typeList
+                !annotations[it].isPhaseMarker()
             }
         if (nonPosmIndices.isEmpty()) return emptyList()
 
@@ -609,7 +609,7 @@ data object ResolveTransferOrderingRule : OrderRule {
  * then the mana-ability bracket, payment, and the cast confirm in their
  * original order. Nothing orders ahead of the submission within its GSM
  * except a phase marker, so every PSuT gets an edge to every other
- * annotation apart from PhaseOrStepModified (which [PhaseOrStepFirstRule]
+ * annotation apart from phase markers (which [PhaseOrStepFirstRule]
  * already places ahead — excluding it here avoids a cycle). Constraining
  * only PSuT keeps the rest of the frame stable instead of hoisting
  * unconstrained annotations past the payment block.
@@ -636,8 +636,7 @@ data object SubmittedTargetsLeadsFrameRule : OrderRule {
         val followerIndices =
             annotations.indices.filter {
                 val types = annotations[it].typeList
-                AnnotationType.PlayerSubmittedTargets !in types &&
-                    AnnotationType.PhaseOrStepModified !in types
+                AnnotationType.PlayerSubmittedTargets !in types && !annotations[it].isPhaseMarker()
             }
         if (followerIndices.isEmpty()) return emptyList()
 
@@ -652,6 +651,10 @@ data object SubmittedTargetsLeadsFrameRule : OrderRule {
 }
 
 // ---- Helpers shared across rules ----------------------------------------
+
+/** A turn start sits between its phase rows, so it moves with them. */
+private fun AnnotationInfo.isPhaseMarker(): Boolean =
+    AnnotationType.PhaseOrStepModified in typeList || AnnotationType.NewTurnStarted in typeList
 
 /**
  * Incremental entity annotation metadata for same-card chaining

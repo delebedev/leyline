@@ -592,6 +592,11 @@ sealed interface GameEvent {
 
     // -- Group D: phase/turn events --
 
+    /** A new turn began for [seatId], before its first step. */
+    data class TurnStarted(
+        val seatId: SeatId,
+    ) : GameEvent
+
     /** Phase or step changed. Wired from GameEventTurnPhase.
      *  [phase] and [step] are proto enum ordinals (Phase/Step from messages.proto). */
     data class PhaseChanged(

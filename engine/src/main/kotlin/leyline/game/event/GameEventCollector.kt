@@ -1720,6 +1720,12 @@ class GameEventCollector(
 
     // -- Group D: phase/turn events --
 
+    override fun visit(ev: GameEventTurnBegan) {
+        val seat = bridge.seatOf(ev.turnOwner()) ?: return
+        frame.add(GameEvent.TurnStarted(seat))
+        log.debug("event: TurnStarted seat={}", seat)
+    }
+
     override fun visit(ev: GameEventTurnPhase) {
         val seat = bridge.seatOf(ev.playerTurn()) ?: return
         val phase = PlayerMapper.mapPhase(ev.phase()).number

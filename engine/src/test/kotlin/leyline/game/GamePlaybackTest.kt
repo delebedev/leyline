@@ -67,7 +67,7 @@ class GamePlaybackTest :
         fun requestedCut(playback: GamePlayback): PlaybackCutRequest? =
             playbackBridge(playback).cutCoordinator.requestedPlaybackCut(SeatId(1))
 
-        test("ordinary callbacks aggregate first reason max delay and turn start without output") {
+        test("ordinary callbacks aggregate first reason and max delay without output") {
             val playback = createMinimalPlayback()
 
             playback.visit(ForgePlayerPoisoned(null as PlayerView?, null as PlayerView?, 0, 1))
@@ -78,16 +78,15 @@ class GamePlaybackTest :
                     PlaybackCutRequest(
                         reason = PlaybackCutReason.PoisonChanged,
                         delayMs = GamePlayback.COUNTER_DELAY,
-                        turnStarted = false,
                     )
                 playback.hasPendingMessages() shouldBe false
             }
         }
 
         test("request aggregation keeps chronology while folding values") {
-            PlaybackCutRequest(PlaybackCutReason.TurnBegan, 200, true)
-                .aggregate(PlaybackCutRequest(PlaybackCutReason.StackObjectCast, 400, false)) shouldBe
-                PlaybackCutRequest(PlaybackCutReason.TurnBegan, 400, true)
+            PlaybackCutRequest(PlaybackCutReason.TurnBegan, 200)
+                .aggregate(PlaybackCutRequest(PlaybackCutReason.StackObjectCast, 400)) shouldBe
+                PlaybackCutRequest(PlaybackCutReason.TurnBegan, 400)
         }
 
         test("combat callbacks only promote the typed safe-point request") {
@@ -101,7 +100,6 @@ class GamePlaybackTest :
                     PlaybackCutRequest(
                         reason = PlaybackCutReason.PoisonChanged,
                         delayMs = GamePlayback.COUNTER_DELAY,
-                        turnStarted = false,
                         boundary = PlaybackCutBoundary.AttackersDeclared,
                     )
                 playback.hasPendingMessages() shouldBe false
@@ -238,7 +236,6 @@ class GamePlaybackTest :
             val frame = FrameEventLog(events)
             val plan =
                 CombatPlaybackFramePlanner.plan(
-                    PlaybackCutRequest(PlaybackCutReason.CombatEnded, 0, turnStarted = true),
                     frame,
                     SeatId(1),
                     currentTurnSeat = 1,
@@ -250,7 +247,6 @@ class GamePlaybackTest :
                 events.shouldSplitCombatDamageWindow() shouldBe false
                 plan.size shouldBe 1
                 plan.single().events shouldBe frame
-                plan.single().turnStarted shouldBe true
             }
         }
 

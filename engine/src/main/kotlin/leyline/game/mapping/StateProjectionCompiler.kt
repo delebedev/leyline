@@ -620,9 +620,6 @@ object StateProjectionCompiler {
                         appendLibraryArrangementStart(supplement, entry, frameIds, editor.annotations, annotations)
                     }
 
-                ProjectionSupplement.NewTurnStarted ->
-                    annotations += AnnotationBuilder.newTurnStarted(input.snapshot.phase.activePlayer)
-
                 ProjectionSupplement.PhaseTransition -> {
                     val frame = GsmFrame.from(input.snapshot)
                     val announced =

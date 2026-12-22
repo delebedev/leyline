@@ -113,7 +113,9 @@ class GamePlayback(
     }
 
     override fun visit(ev: GameEventCardChangeZone) {
-        if (ev.from()?.zoneType != ZoneType.Stack) return
+        // A cleanup discard belongs to the ending turn, so it goes out ahead of the next turn's start.
+        val inCleanup = bridge.getGame()?.phaseHandler?.phase == PhaseType.CLEANUP
+        if (ev.from()?.zoneType != ZoneType.Stack && !inCleanup) return
         requestCut(PlaybackCutReason.ResolutionZoneCompleted, 0)
     }
 
@@ -136,7 +138,7 @@ class GamePlayback(
             }
         lastCapturedTurn = game.phaseHandler.turn
         lastCapturedPhase = game.phaseHandler.phase
-        requestCut(PlaybackCutReason.TurnBegan, PHASE_DELAY, turnStarted = true)
+        requestCut(PlaybackCutReason.TurnBegan, PHASE_DELAY)
     }
 
     override fun visit(ev: GameEventTurnPhase) {
@@ -262,12 +264,11 @@ class GamePlayback(
     private fun requestCut(
         reason: PlaybackCutReason,
         delayMs: Int,
-        turnStarted: Boolean = false,
         boundary: PlaybackCutBoundary = PlaybackCutBoundary.MainLoopStep,
     ) {
         bridge.cutCoordinator.requestPlaybackCut(
             SeatId(seatId),
-            PlaybackCutRequest(reason, delayMs, turnStarted, boundary),
+            PlaybackCutRequest(reason, delayMs, boundary),
         )
     }
 

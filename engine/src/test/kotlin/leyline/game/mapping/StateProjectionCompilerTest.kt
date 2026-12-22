@@ -218,7 +218,7 @@ class StateProjectionCompilerTest :
         }
 
         test("viewer intent defensively freezes ordered supplements and order values") {
-            val supplementValues = mutableListOf<ProjectionSupplement>(ProjectionSupplement.NewTurnStarted)
+            val supplementValues = mutableListOf<ProjectionSupplement>(ProjectionSupplement.ReserveTriggeredAbility(6))
             val candidates = mutableListOf(ForgeCardId(10))
             val moveCards = mutableListOf(ForgeCardId(10))
             val intent =
@@ -236,7 +236,7 @@ class StateProjectionCompilerTest :
             moveCards += ForgeCardId(11)
 
             assertSoftly {
-                intent.supplements shouldContainExactly listOf(ProjectionSupplement.NewTurnStarted)
+                intent.supplements shouldContainExactly listOf(ProjectionSupplement.ReserveTriggeredAbility(6))
                 intent.orderPrompt?.candidateForgeIds shouldContainExactly listOf(ForgeCardId(10))
                 intent.orderPrompt?.move?.forgeCardIds shouldContainExactly listOf(ForgeCardId(10))
             }
@@ -441,7 +441,6 @@ class StateProjectionCompilerTest :
                 ViewerProjectionIntent.of(
                     supplements =
                         listOf(
-                            ProjectionSupplement.NewTurnStarted,
                             ProjectionSupplement.PlayerSelectingTargets(cardId, SeatId(1), stackAbilityForgeId = 9),
                             ProjectionSupplement.ReserveTriggeredAbility(10),
                             ProjectionSupplement.SubmitPendingTargets(pending.spellInstanceId, pending.casterSeatId, pending.version),
@@ -471,7 +470,6 @@ class StateProjectionCompilerTest :
             val submitted = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.PlayerSubmittedTargets) }
             val changed = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.ObjectIdChanged) }
             val transfer = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.ZoneTransfer_af5a) }
-            val newTurn = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.NewTurnStarted) }
             val selecting = first.gsm.annotationsList.single { it.typeList == listOf(AnnotationType.PlayerSelectingTargets) }
 
             shouldThrow<IllegalStateException> {
@@ -520,7 +518,6 @@ class StateProjectionCompilerTest :
                     annotationTypes.indexOf(AnnotationType.ZoneTransfer_af5a) - 1
                 changed.affectedIdsList shouldContainExactly listOf(100)
                 transfer.affectedIdsList shouldContainExactly listOf(newCardId.value)
-                newTurn.affectedIdsList shouldContainExactly listOf(1)
                 selecting.affectedIdsList shouldContainExactly
                     listOf(
                         next.identities.keyToInstanceId

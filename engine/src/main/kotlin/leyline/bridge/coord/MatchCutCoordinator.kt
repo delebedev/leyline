@@ -435,7 +435,7 @@ internal class MatchCutCoordinator(
                 installPlaybackCut(
                     seatId,
                     feed,
-                    PlaybackCutRequest(PlaybackCutReason.OpeningHandAction, 0, turnStarted = false),
+                    PlaybackCutRequest(PlaybackCutReason.OpeningHandAction, 0),
                     events,
                 )
             }
@@ -486,7 +486,7 @@ internal class MatchCutCoordinator(
                     feed.builder.materializePlaybackCut(
                         game,
                         planner,
-                        PlaybackFrameSpecMaterializer.materialize(bridge, game, seatId, request, events),
+                        PlaybackFrameSpecMaterializer.materialize(bridge, game, seatId, events),
                     ),
                 )
             } catch (ex: Exception) {

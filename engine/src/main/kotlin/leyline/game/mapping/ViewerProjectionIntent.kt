@@ -79,8 +79,6 @@ sealed interface ProjectionSupplement {
         val castAbilityGrpId: Int = alternateCostGrpId,
     ) : ProjectionSupplement
 
-    data object NewTurnStarted : ProjectionSupplement
-
     data object PhaseTransition : ProjectionSupplement
 
     data class PlayerSelectingTargets(

@@ -21,7 +21,7 @@ Leyline builds one state-diff GSM from several kinds of information:
 - transfer, combat, mechanic, and effect annotation producers;
 - persistent annotation lifecycle changes;
 - annotations that exist because of the delivery interaction, such as target
-  selection, target submission, or turn narration.
+  selection or target submission.
 
 These inputs become known at different layers. The pre-boundary implementation
 assembled state and delivery riders in separate imperative objects, allowing a
@@ -124,8 +124,7 @@ transient annotation list or renumbered by this finalizer.
 
 A delivery rider is an annotation whose presence is determined by the
 interaction used to deliver the state frame rather than by the state snapshot
-alone. Existing examples include selecting targets, submitted targets, and
-new-turn narration.
+alone. Existing examples include selecting targets and submitted targets.
 
 Riders are ordinary annotation inputs, not a new protocol abstraction. They
 must be materialized while frame-local ID resolution is still available and
@@ -276,8 +275,8 @@ lists or counters.
 ## Implementation Inventory
 
 The first migration covers every `StateMapper`-backed state frame. Normal
-bundle assembly adds target-selection, target-submission, and new-turn riders
-to the draft. The staged order-zone move also joins the draft because it adds
+bundle assembly adds target-selection and target-submission riders to the
+draft. The staged order-zone move also joins the draft because it adds
 identity-change and zone-transfer annotations to a mapped frame. The initial
 puzzle and headless Full-state builders finalize explicitly with no riders.
 
@@ -343,8 +342,8 @@ boundary:
 - ordering-kernel tests remain unchanged unless a separate semantic change is
   approved;
 - state-mapper tests prove it no longer commits a partially finalized counter;
-- bundle tests cover ordinary state diffs, selecting-target riders,
-  submitted-target riders, and new-turn riders;
+- bundle tests cover ordinary state diffs, selecting-target riders, and
+  submitted-target riders;
 - retry tests prove a failed build consumes neither pending rider nor ID;
 - frame-local reallocation tests prove rider source IDs remain correct;
 - pure diff replay or equivalent fixtures remain byte-equal for migrated

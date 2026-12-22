@@ -2,7 +2,6 @@ package leyline.bridge.coord
 
 import forge.game.Game
 import leyline.bridge.types.SeatId
-import leyline.game.PlaybackCutRequest
 import leyline.game.bundle.BundleBuilder
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
@@ -18,7 +17,6 @@ internal object PlaybackFrameSpecMaterializer {
         bridge: GameBridge,
         game: Game,
         seatId: SeatId,
-        request: PlaybackCutRequest,
         events: FrameEventLog,
     ): List<BundleBuilder.PlaybackFrameSpec> {
         val matchSeats = bridge.gameSeatIds()
@@ -39,7 +37,7 @@ internal object PlaybackFrameSpecMaterializer {
                 }.toMap()
         val turnPlayer = game.phaseHandler.playerTurn
         val currentTurnSeat = turnPlayer?.let { player -> matchSeats.firstOrNull { bridge.getPlayer(SeatId(it)) == player } }
-        val specs = CombatPlaybackFramePlanner.plan(request, events, seatId, currentTurnSeat, matchSeats, sourceControllerSeats)
+        val specs = CombatPlaybackFramePlanner.plan(events, seatId, currentTurnSeat, matchSeats, sourceControllerSeats)
         val identities = bridge.projectionStateSnapshot().identities.keyToInstanceId
         return specs.singleOrNull()?.let { LibraryArrivalShufflePlanner.split(it, identities::get) } ?: specs
     }

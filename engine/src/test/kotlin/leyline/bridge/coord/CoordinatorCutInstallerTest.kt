@@ -204,7 +204,7 @@ class CoordinatorCutInstallerTest :
             coordinator.drain(SeatId(1))
             GamePlayback(board.bridge, 1)
             val feed = coordinator.feed(SeatId(1))
-            feed.requestedCut = PlaybackCutRequest(PlaybackCutReason.PhaseChanged, 0, false)
+            feed.requestedCut = PlaybackCutRequest(PlaybackCutReason.PhaseChanged, 0)
             val prior = board.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
             val first =

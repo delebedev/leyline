@@ -243,7 +243,7 @@ class MatchBlockingInteractionViewerCutTest :
             coordinator.drain(SeatId(1))
             coordinator.registerViewer(SeatId(2), ProjectionViewerRole.Observer)
             GamePlayback(board.bridge, 1)
-            val request = PlaybackCutRequest(PlaybackCutReason.PhaseChanged, 0, false)
+            val request = PlaybackCutRequest(PlaybackCutReason.PhaseChanged, 0)
             coordinator.requestPlaybackCut(SeatId(1), request)
             val sourceId =
                 ForgeCardId(

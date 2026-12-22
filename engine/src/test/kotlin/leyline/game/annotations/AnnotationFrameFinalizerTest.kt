@@ -36,13 +36,13 @@ class AnnotationFrameFinalizerTest :
         test("preserves already ordered values while replacing only ids") {
             val first =
                 AnnotationBuilder
-                    .playerSelectingTargets(90.iid, 1.sid)
+                    .newTurnStarted(2.sid)
                     .toBuilder()
                     .setId(400)
                     .build()
             val second =
                 AnnotationBuilder
-                    .newTurnStarted(2.sid)
+                    .playerSelectingTargets(90.iid, 1.sid)
                     .toBuilder()
                     .setId(401)
                     .build()
