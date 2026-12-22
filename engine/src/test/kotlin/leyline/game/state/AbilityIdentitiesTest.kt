@@ -13,10 +13,12 @@ import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
+import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
 import leyline.game.snapshot.PendingTriggerCapture
 import leyline.game.snapshot.StackAbilityGrpIdResolver
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardInjector
+import leyline.testkit.TestCardRegistry
 
 class AbilityIdentitiesTest :
     BoardTest({
@@ -208,8 +210,32 @@ class AbilityIdentitiesTest :
                 identities.ledger.missedByReason() shouldBe emptyMap()
             }
         }
+
+        test("a permanent's spell gets no row from a spell-effect keyword such as Ascend") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val ocelot = TestCardInjector.inject(bridge, 1, "Ocelot Pride", ZoneType.Hand).card
+            val repo = TestCardRegistry.repo
+            val grpId = repo.findGrpIdByName("Ocelot Pride")!!
+            val forgeShape = repo.findByGrpId(grpId)!!
+            // Ascend's catalog row is a spell-effect row; on a permanent it is the only one.
+            repo.registerData(
+                forgeShape.copy(
+                    abilityIds = listOf(ASCEND_ROW to 0) + forgeShape.abilityIds,
+                    abilityCategories = listOf(SPELL_EFFECT_ABILITY_CATEGORY) + forgeShape.abilityCategories,
+                    abilityKinds = forgeShape.abilityKinds.take(1) + forgeShape.abilityKinds,
+                ),
+                "Ocelot Pride",
+            )
+            try {
+                // No row, as before a spell's own ability could resolve to its spell-effect row.
+                bridge.abilityIdentities.lookupPrompt(ocelot, ocelot.firstSpellAbility).valueOrNull() shouldBe null
+            } finally {
+                repo.registerData(forgeShape, "Ocelot Pride")
+            }
+        }
     }) {
     private companion object {
         const val MODAL_ROW = 424_242
+        const val ASCEND_ROW = 165
     }
 }
