@@ -1175,6 +1175,14 @@ that is not free. An unanswered request declines every optional cost.
     that empty answer is accepted though its total is outside the allowed
     amount.
   - Owner: `ClientGuiGame.divideShield`, `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime.validate`
+- **`compat`** — [DistributionReq.determined](prompts/DistributionReq.md#DistributionReq.determined), triggered abilities
+  - Contract: no reference shows whether a triggered ability's division can
+    be cancelled.
+  - Leyline: a triggered ability's request sends `allowCancel` `No` without
+    undo and refuses `CancelActionReq`, since the trigger must go on the
+    stack. A settled division (one target, or one each) is asked with
+    `minAmount` = `maxAmount` = the amount, and Forge's allocation stands.
+  - Owner: `ClientGuiGame.requestTargetDivision`, `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime`
 
 #### GroupReq
 

@@ -16,7 +16,7 @@ It follows target selection and does not choose targets itself.
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the division is made against. |
 | `prompt` | `promptId=2234` to divide damage, `4051` to divide counters, with one `CardId` parameter naming the source card. |
-| `allowCancel`, `allowUndo` | `AllowCancel_Abort` with `allowUndo=true`: the cast or activation can still be abandoned. |
+| `allowCancel`, `allowUndo` | `AllowCancel_Abort` with `allowUndo=true`: the cast or activation can still be abandoned. A triggered ability's request is `AllowCancel_No`, without undo (see [implementation](../implementation.md#distributionreq)). |
 
 | `distributionReq` field | Role |
 |---|---|

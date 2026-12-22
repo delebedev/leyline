@@ -232,15 +232,18 @@ class DistributionReqSessionTest :
             passUntil { allMessages.lastOrNull()?.hasSelectTargetsReq() == true } shouldBe true
             val bearsIid = human.battlefield.iid("Grizzly Bears")
             val spiderIid = ai.battlefield.iid("Giant Spider")
+            val distributionsBefore = allMessages.count { it.hasDistributionReq() }
 
             // Choose 2 of the 4 for two targets: each gets one, and the request still comes.
             nextNumericInput(2)
             selectTargets(listOf(bearsIid, spiderIid))
             val distribution = allMessages.last { it.hasDistributionReq() }.distributionReq
+            val asked = allMessages.count { it.hasDistributionReq() } - distributionsBefore
             respondToDistribution(listOf(bearsIid to 1, spiderIid to 1))
             passUntil { bears.getCounters(CounterEnumType.P1P1) > 0 } shouldBe true
             assertSoftly {
                 // protocol: DistributionReq.determined
+                asked shouldBe 1
                 distribution.minAmount shouldBe 2
                 distribution.maxAmount shouldBe 2
                 distribution.minPerTarget shouldBe 1

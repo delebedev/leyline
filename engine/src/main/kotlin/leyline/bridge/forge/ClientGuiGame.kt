@@ -737,7 +737,7 @@ class ClientGuiGame(
                 sourceForgeCardId = sourceCardId,
                 sourceForgeAbilityId = 0,
                 sourceIsCard = true,
-                duringResolution = true,
+                cancellable = false,
                 maxPerTarget = refs.entries.associate { (key, ref) -> checkNotNull(ref) to target.getValue(key) },
             )
         val request =

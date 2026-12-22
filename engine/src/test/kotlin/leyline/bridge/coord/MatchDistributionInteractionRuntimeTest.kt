@@ -199,7 +199,7 @@ class MatchDistributionInteractionRuntimeTest :
                     sourceForgeCardId = source.id,
                     sourceForgeAbilityId = 0,
                     sourceIsCard = true,
-                    duringResolution = true,
+                    cancellable = false,
                     maxPerTarget = mapOf(targets[0] to 0, targets[1] to 3),
                 )
             val result = AtomicReference<DistributionInteractionResult>()
@@ -247,7 +247,7 @@ class MatchDistributionInteractionRuntimeTest :
                 sourceForgeCardId = 1,
                 sourceForgeAbilityId = 0,
                 sourceIsCard = true,
-                duringResolution = true,
+                cancellable = false,
                 maxPerTarget = mapOf(first to 0, second to 3, player to 1),
             ).fallback().amounts shouldBe mapOf(first to 0, second to 2, player to 1)
         }
