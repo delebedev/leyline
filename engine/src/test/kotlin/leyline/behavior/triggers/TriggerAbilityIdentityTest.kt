@@ -127,6 +127,27 @@ private val NAKED_TIME_PUZZLE =
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
 
+private val GOOD_DAY_PUZZLE =
+    """
+    [metadata]
+    Name:A Good Day to Die
+    Goal:Survive
+    Turns:3
+    Difficulty:Easy
+    Description:A Good Day to Die pumps Grizzly Bears, then Murder kills them and the delayed draw triggers.
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=A Good Day to Die;Murder
+    humanbattlefield=Grizzly Bears;Swamp;Swamp;Swamp;Swamp
+    humanlibrary=Swamp;Swamp;Swamp
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
 /**
  * A triggered ability on the stack, and its ResolutionStart and ResolutionComplete, carry the trigger's own
  * catalog row (protocol: ResolutionStart.grpid). A trigger printed for two events ("enters or dies") is one
@@ -142,6 +163,27 @@ class TriggerAbilityIdentityTest :
             TestCardRegistry.ensureCardRegistered("Dwalin, Weaponmaster")
             TestCardRegistry.ensureCardRegistered("Resolute Reinforcements")
             TestCardRegistry.ensureCardRegistered("The Naked Time")
+            TestCardRegistry.ensureCardRegistered("A Good Day to Die")
+        }
+
+        session("a delayed trigger made by a spell resolves under the spell's own row", puzzle = GOOD_DAY_PUZZLE) {
+            val goodDayGrpId = TestCardRegistry.ensureCardRegistered("A Good Day to Die")
+            val data = bridge.cardRepository.findByGrpId(goodDayGrpId)!!
+            val spellRow =
+                data.abilityIds
+                    .zip(data.abilityCategories)
+                    .single { (_, category) -> category == 4 }
+                    .first.first
+
+            castSpellByName("A Good Day to Die").shouldBeTrue()
+            selectTargets(listOf(human.battlefield.iid("Grizzly Bears")))
+            passUntilResolved()
+            castSpellByName("Murder").shouldBeTrue()
+            selectTargets(listOf(human.battlefield.iid("Grizzly Bears")))
+            passUntil(maxPasses = 20) { stackAbilitiesFrom(goodDayGrpId).any { it.resolutionCompleteGrpIds.isNotEmpty() } }
+                .shouldBeTrue()
+
+            stackAbilitiesFrom(goodDayGrpId) shouldBe listOf(StackAbilityIdentity(spellRow))
         }
 
         session("an enters-or-dies trigger resolves under its own row for both events", puzzle = AERID_PUZZLE) {

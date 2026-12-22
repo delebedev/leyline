@@ -34,7 +34,9 @@ frames:
         type: CastingTimeOption
         lane: persistent
         op: create
-        keys: [alternateCostGrpId, type]
+        # castAbilityGrpId names the resolving spell's effect row, as a cast through Light Up the Stage's
+        # permission names Light Up the Stage's row.
+        keys: [alternateCostGrpId, castAbilityGrpId, type]
         fields: {details.alternateCostGrpId: [149], details.type: [13]}
 counts:
   - match: {type: ActionsAvailableReq, lane: prompt, fields: {raw.prompt.promptId: 1134}}

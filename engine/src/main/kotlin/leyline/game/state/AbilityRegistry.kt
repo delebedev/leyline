@@ -35,6 +35,7 @@ import leyline.game.data.resolutionGrantedAbilityVariables
  * the client's `Cards.AbilityIds` column produces. Mana abilities and
  * unslotted intrinsic traits fall back to slot 0.
  */
+@Suppress("LongParameterList")
 class AbilityRegistry private constructor(
     private val saMap: Map<Int, Int>,
     private val staticMap: Map<Int, Int>,
@@ -48,6 +49,7 @@ class AbilityRegistry private constructor(
     private val grantedIds: GrantedAbilityIds = GrantedAbilityIds(),
     private val builtSpellAbilityDefinitions: Set<Int> = emptySet(),
     private val ledger: AbilityIdentityLedger? = null,
+    private val spellEffectRow: Int? = null,
 ) {
     /**
      * True while the definitions this registry was built from still match the live card.
@@ -77,7 +79,11 @@ class AbilityRegistry private constructor(
                 ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
         }
         grantedKeywordAbilityGrpId(ability)?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
-        return forSpellAbility(ability.definitionId)?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.Registry) }
+        forSpellAbility(ability.definitionId)?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.Registry) }
+        // The card's own spell, under whichever definition id Forge gave it in its current or an earlier zone.
+        return spellEffectRow
+            ?.takeIf { ability.isSpell && ability.keyword == null }
+            ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
             ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
     }
 
@@ -460,14 +466,9 @@ class AbilityRegistry private constructor(
                 grantedIds,
                 builtSpellAbilityDefinitions,
                 ledger,
+                soleSpellEffectRow(cardData),
             )
         }
-
-        /** The catalog lists the kinds of all of the card's rows and none is a spell effect, as for a creature card. */
-        private fun hasNoSpellEffectRow(cardData: CardData?): Boolean =
-            cardData != null &&
-                cardData.abilityCategories.size == cardData.abilityIds.size &&
-                SPELL_EFFECT_CATEGORY !in cardData.abilityCategories
 
         /**
          * Station threshold rows are per-card static ability ids (e.g. 60002,
@@ -831,7 +832,6 @@ class AbilityRegistry private constructor(
         internal const val TRIGGER_CATEGORY = 2
         private const val ACTIVATED_CATEGORY = 1
         internal const val STATIC_CATEGORY_FLOOR = 3
-        private const val SPELL_EFFECT_CATEGORY = 4
 
         private val KEYWORD_FAMILIES =
             mapOf(
@@ -862,3 +862,20 @@ private fun copiedCardRow(
             } ?: return null
     return registry to AbilityLookup.Resolved(identity, AbilityIdentitySource.CopiedCard)
 }
+
+/** The catalog lists the kinds of all of the card's rows and none is a spell effect, as for a creature card. */
+private fun hasNoSpellEffectRow(cardData: CardData?): Boolean =
+    cardData != null &&
+        cardData.abilityCategories.size == cardData.abilityIds.size &&
+        SPELL_EFFECT_CATEGORY !in cardData.abilityCategories
+
+/** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
+private fun soleSpellEffectRow(cardData: CardData): Int? =
+    cardData.abilityIds
+        .takeIf { it.size == cardData.abilityCategories.size }
+        ?.zip(cardData.abilityCategories)
+        ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_CATEGORY }
+        ?.first
+        ?.first
+
+private const val SPELL_EFFECT_CATEGORY = 4
