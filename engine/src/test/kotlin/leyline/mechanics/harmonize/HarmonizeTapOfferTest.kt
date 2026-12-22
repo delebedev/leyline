@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.soleSpellEffectRow
 import leyline.testkit.SessionTest
 import leyline.testkit.beInExileOf
 import leyline.tooling.headless.MatchFlowHarness
@@ -38,6 +39,13 @@ class HarmonizeTapOfferTest :
                     .filter { it.actionType == ActionType.Cast && it.alternativeGrpId == harmonize }
             }
 
+        fun MatchFlowHarness.targetPromptRow() =
+            allMessages
+                .last { it.hasSelectTargetsReq() }
+                .selectTargetsReq.targetsList
+                .single()
+                .targetingAbilityGrpId
+
         session(
             "the harmonize cast is offered when tapping Shivan Dragon pays it, and resolves with the Dragon tapped",
             fullControl = true,
@@ -48,10 +56,16 @@ class HarmonizeTapOfferTest :
             nextNumericInput(5)
             submitAction(harmonizeOffers().single())
             respondToSelectN(listOf(1)) // "Tap creature?": yes
+            val damageRow = targetPromptRow()
             selectTargets(listOf(OPPONENT_SEAT)) // 2 damage to the opponent
+            val tapRow = targetPromptRow()
             selectTargets(listOf(human.battlefield.iid("Shivan Dragon"))) // the creature tapped for the reduction
             passUntil(maxPasses = 4) { game().stack.isEmpty } shouldBe true
+            val repo = bridge.cardRepository
+            val spellRow = repo.findByGrpId(repo.findGrpIdByName("Channeled Dragonfire")!!)!!.soleSpellEffectRow()
             assertSoftly {
+                damageRow shouldBe spellRow
+                tapRow shouldBe spellRow
                 dragon.isTapped shouldBe true
                 ai.life shouldBe 18
                 "Channeled Dragonfire" should beInExileOf(human)

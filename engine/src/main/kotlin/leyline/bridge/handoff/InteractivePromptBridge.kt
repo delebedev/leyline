@@ -600,27 +600,27 @@ class InteractivePromptBridge(
         }
     }
 
-    /** Route one entity choice through the SelectTargets compatibility runtime. */
+    /** Route one entity choice of [ability] through the SelectTargets compatibility runtime. */
     fun requestCompatibilityCostSelection(
         request: PromptRequest,
         candidateHandles: List<GameEntity>,
+        ability: SpellAbility?,
     ): CompatibilityCostSelectionResult {
         check(request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
             "CompatibilityCostSelection route required"
         }
         val runtime = runtimeBindings.compatibilityCostSelection
+        val fallback = listOf(request.defaultIndex).filter { request.min > 0 && it in candidateHandles.indices }
         if (runtime == null || !publishesPrompts()) {
-            val fallback = listOf(request.defaultIndex).filter { request.min > 0 && it in candidateHandles.indices }
             record(request, unpublishedStatus(timeoutMs, noRuntime = runtime == null), fallback)
             return CompatibilityCostSelectionResult(fallback, fallback.map(candidateHandles::get))
         }
         return try {
-            val result = runtime.awaitSelection(request, candidateHandles, timeoutMs)
+            val result = runtime.awaitSelection(request, candidateHandles, ability, timeoutMs)
             record(request, PromptCallStatus.RESPONDED, result.optionIndices)
             prioritySignal?.markPromptResolved()
             result.copy(handles = result.optionIndices.mapNotNull(candidateHandles::getOrNull))
         } catch (_: TargetingInteractionTimeoutException) {
-            val fallback = listOf(request.defaultIndex).filter { request.min > 0 && it in candidateHandles.indices }
             record(request, PromptCallStatus.TIMEOUT, fallback)
             prioritySignal?.signal()
             CompatibilityCostSelectionResult(

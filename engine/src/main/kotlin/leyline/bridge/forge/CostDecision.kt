@@ -179,7 +179,7 @@ class CostDecision(
                     candidateRefs = refs,
                     route = ResolvedPromptRoute.CompatibilityCostSelection(PromptSemantic.Generic),
                 )
-            val selection = bridge.requestCompatibilityCostSelection(request, list.toList())
+            val selection = bridge.requestCompatibilityCostSelection(request, list.toList(), ability)
             val card =
                 selection.optionIndices
                     .firstOrNull()

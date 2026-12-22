@@ -107,6 +107,7 @@ class TargetSpecAnnotationTest :
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),
+                    abilityIdentity = b.abilityIdentities.lookupPrompt(spell, spell.firstSpellAbility).valueOrNull(),
                 )
             b.seat(SeatId(1)).prompt.addPendingTargetSpec(target)
 

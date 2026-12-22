@@ -1,11 +1,13 @@
 package leyline.game.state
 
+import forge.card.CardStateName
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.keyword.Keyword
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -13,7 +15,10 @@ import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
+import leyline.game.codes.SlotKind
+import leyline.game.data.AbilityLocalization
 import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
+import leyline.game.data.soleSpellEffectRow
 import leyline.game.snapshot.PendingTriggerCapture
 import leyline.game.snapshot.StackAbilityGrpIdResolver
 import leyline.testkit.BoardTest
@@ -233,8 +238,150 @@ class AbilityIdentitiesTest :
                 repo.registerData(forgeShape, "Ocelot Pride")
             }
         }
+
+        test("an Adventure spell and each split half resolve to their own face's spell-effect row") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val giant = TestCardInjector.inject(bridge, 1, "Bonecrusher Giant", ZoneType.Hand).card
+            val fireIce = TestCardInjector.inject(bridge, 1, "Fire // Ice", ZoneType.Hand).card
+            val repo = TestCardRegistry.repo
+            val faceRows =
+                listOf("Bonecrusher Giant", "Fire // Ice")
+                    .flatMap { repo.findLinkedFaces(repo.findGrpIdByName(it)!!) }
+                    .associate { face ->
+                        repo.findNameByGrpId(face) to
+                            repo
+                                .findByGrpId(face)!!
+                                .abilityIds
+                                .single()
+                                .first
+                    }
+
+            fun faceRow(name: String) = faceRows.getValue(name)
+
+            fun spellRow(
+                card: forge.game.card.Card,
+                face: String,
+            ) = bridge.abilityIdentities
+                .lookupPrompt(card, card.allSpellAbilities.single { it.isSpell && it.cardState.name == face })
+
+            assertSoftly {
+                spellRow(giant, "Stomp").valueOrNull()?.abilityGrpId shouldBe faceRow("Stomp")
+                spellRow(fireIce, "Fire").valueOrNull()?.abilityGrpId shouldBe faceRow("Fire")
+                spellRow(fireIce, "Ice").valueOrNull()?.abilityGrpId shouldBe faceRow("Ice")
+                spellRow(giant, "Bonecrusher Giant") shouldBe AbilityLookup.Missing(AbilityLookupMiss.NoSpellEffectRow)
+            }
+        }
+
+        test("an Aura spell resolves to its Enchant keyword's row, after Flash") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val repo = TestCardRegistry.repo
+            for (name in listOf("Pacifism", "Feather of Flight")) {
+                val aura = TestCardInjector.inject(bridge, 1, name, ZoneType.Hand).card
+                val enchantSlot = if (aura.hasKeyword(Keyword.FLASH)) 1 else 0
+                val enchantRow = repo.findByGrpId(bridge.resolveGrpId(aura))!!.abilityIds[enchantSlot].first
+                withClue(name) {
+                    bridge.abilityIdentities
+                        .lookupPrompt(aura, aura.firstSpellAbility)
+                        .valueOrNull()
+                        ?.abilityGrpId shouldBe enchantRow
+                }
+            }
+        }
+
+        test("an Aura cast with Disturb resolves to its back face's Enchant row") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val repo = TestCardRegistry.repo
+            val geist = TestCardInjector.inject(bridge, 1, "Twinblade Geist", ZoneType.Graveyard).card
+            val disturb =
+                geist
+                    .getKeywords()
+                    .first { it.keyword == Keyword.DISTURB }
+                    .abilities
+                    .single()
+            // Forge shows the back face while its spell is cast.
+            geist.setState(CardStateName.Backside, true)
+            bridge.evictAbilityRegistry(geist.id)
+
+            val lookup = bridge.abilityIdentities.lookupPrompt(geist, disturb)
+
+            val aura = repo.findByGrpId(repo.findGrpIdByNameAnyFace("Twinblade Invocation")!!)!!
+            assertSoftly {
+                (lookup as AbilityLookup.Resolved).via shouldBe AbilityIdentitySource.EnchantRow
+                lookup.value.abilityGrpId shouldBe aura.abilityIds.first().first
+            }
+        }
+
+        test("an instant or sorcery with Ascend resolves to its effect row, not Ascend's") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val secrets = TestCardInjector.inject(bridge, 1, "Secrets of the Golden City", ZoneType.Hand).card
+            val repo = TestCardRegistry.repo
+            val grpId = repo.findGrpIdByName("Secrets of the Golden City")!!
+            val forgeShape = repo.findByGrpId(grpId)!!
+            val effectRow = forgeShape.soleSpellEffectRow()!!
+            // The catalog files Ascend's row under the spell-effect category, beside the effect's own row.
+            repo.registerData(
+                forgeShape.copy(
+                    abilityIds = listOf(ASCEND_ROW to 0) + forgeShape.abilityIds,
+                    abilityCategories = listOf(SPELL_EFFECT_ABILITY_CATEGORY) + forgeShape.abilityCategories,
+                    abilityKinds = forgeShape.abilityKinds.take(1) + forgeShape.abilityKinds,
+                ),
+                "Secrets of the Golden City",
+            )
+            try {
+                bridge.abilityIdentities
+                    .lookupPrompt(secrets, secrets.firstSpellAbility)
+                    .valueOrNull()
+                    ?.abilityGrpId shouldBe effectRow
+            } finally {
+                repo.registerData(forgeShape, "Secrets of the Golden City")
+            }
+        }
+
+        test("a spell with several effect rows targets under the rows that name targets, in clause order") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val repo = TestCardRegistry.repo
+
+            /** The rows [name]'s targeting clauses take when the catalog splits its effect into [texts]. */
+            fun clauseRows(
+                name: String,
+                vararg texts: String,
+            ): List<Int?> {
+                val card = TestCardInjector.inject(bridge, 1, name, ZoneType.Hand).card
+                val forgeShape = repo.findByGrpId(repo.findGrpIdByName(name)!!)!!
+                val rows = texts.indices.map { SPLIT_ROW + it }
+                rows.zip(texts).forEach { (row, text) -> repo.registerAbilityLocalization(row, AbilityLocalization(text)) }
+                repo.registerData(
+                    forgeShape.copy(
+                        abilityIds = rows.map { it to 0 },
+                        abilityCategories = rows.map { SPELL_EFFECT_ABILITY_CATEGORY },
+                        abilityKinds = rows.map { SlotKind.fromCategory(SPELL_EFFECT_ABILITY_CATEGORY) },
+                    ),
+                    name,
+                )
+                return try {
+                    generateSequence(card.firstSpellAbility) { it.subAbility }
+                        .filter { it.usesTargeting() }
+                        .map {
+                            bridge.abilityIdentities
+                                .lookupPrompt(card, it)
+                                .valueOrNull()
+                                ?.abilityGrpId
+                        }.toList()
+                } finally {
+                    repo.registerData(forgeShape, name)
+                }
+            }
+
+            assertSoftly {
+                clauseRows("Into the Flood Maw", "Gift a tapped Fish", "Return target creature.") shouldBe
+                    listOf(SPLIT_ROW + 1, SPLIT_ROW + 1)
+                clauseRows("Martial Glory", "Target creature gets +3/+0.", "Target creature gets +0/+3.") shouldBe
+                    listOf(SPLIT_ROW, SPLIT_ROW + 1)
+            }
+        }
     }) {
     private companion object {
+        const val SPLIT_ROW = 424_300
         const val MODAL_ROW = 424_242
         const val ASCEND_ROW = 165
     }

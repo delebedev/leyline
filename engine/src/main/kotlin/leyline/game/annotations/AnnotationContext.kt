@@ -223,14 +223,8 @@ class AnnotationContext(
         return bound.snapshot.grpId
     }
 
-    fun targetSpecAbilityGrpId(spec: TargetSpec): Int {
-        if (spec.promptId == PromptIds.MUTATE_TARGET) return 0
-        spec.abilityIdentity
-            ?.abilityGrpId
-            ?.takeIf { it != 0 }
-            ?.let { return it }
-        return environment.cardReferences.targetSpecAbilityGrpId(spec.spellName)
-    }
+    fun targetSpecAbilityGrpId(spec: TargetSpec): Int =
+        if (spec.promptId == PromptIds.MUTATE_TARGET) 0 else spec.abilityIdentity?.abilityGrpId ?: 0
 
     /** Resolve the stack object for a completed non-spell target group. */
     fun targetSpecStackAbilityIid(spec: TargetSpec): InstanceId {

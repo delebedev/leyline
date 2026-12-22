@@ -61,19 +61,49 @@ data class CardData(
 const val SPELL_EFFECT_ABILITY_CATEGORY = 4
 
 /**
- * The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several.
- * Only an instant or sorcery face has one: a permanent's spell has no spell-effect row, and a permanent's
- * category-4 row is a keyword such as Ascend.
+ * The face's spell-effect rows; null when the catalog does not list every row's kind. Only an instant or sorcery
+ * face has any: a permanent's spell has none. A keyword row the catalog files as a spell effect, such as Ascend's,
+ * is not one.
  */
-fun CardData.soleSpellEffectRow(): Int? =
+fun CardData.spellEffectRows(): List<Int>? =
     abilityIds
-        .takeIf { it.size == abilityCategories.size && isInstantOrSorcery }
+        .takeIf { it.size == abilityCategories.size }
         ?.zip(abilityCategories)
-        ?.singleOrNull { (_, category) -> category == SPELL_EFFECT_ABILITY_CATEGORY }
-        ?.first
-        ?.first
+        ?.filter { (row, category) -> isInstantOrSorcery && category == SPELL_EFFECT_ABILITY_CATEGORY && row.first !in SPELL_KEYWORD_ROWS }
+        ?.map { (row, _) -> row.first }
+
+/** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
+fun CardData.soleSpellEffectRow(): Int? = spellEffectRows()?.singleOrNull()
+
+/**
+ * The rows a face's spell and its targeting clauses take. [sole] is the face's only spell-effect row. A face with
+ * several, such as one that also draws a card, names its targets in [targeting], in clause order, and the only row
+ * that grants a cast without paying in [freeCast].
+ */
+data class SpellFaceRows(
+    val sole: Int? = null,
+    val targeting: List<Int> = emptyList(),
+    val freeCast: Int? = null,
+) {
+    /** The row of the targeting clause at [index]; clauses past the last targeting row share it. */
+    fun forTargetClause(index: Int): Int? = targeting.getOrNull(index) ?: targeting.lastOrNull()
+}
+
+/** [data]'s spell rows. When no row's text names a target, a targeting clause takes the first row. */
+fun CardRepository.spellFaceRows(data: CardData): SpellFaceRows {
+    val rows = data.spellEffectRows().orEmpty()
+
+    fun matching(text: Regex) = rows.filter { row -> findAbilityLocalization(row)?.text?.let(text::containsMatchIn) == true }
+    return SpellFaceRows(rows.singleOrNull(), matching(TARGET_WORD).ifEmpty { rows.take(1) }, matching(FREE_CAST).singleOrNull())
+}
+
+private val TARGET_WORD = Regex("\\btargets?\\b", RegexOption.IGNORE_CASE)
+private val FREE_CAST = Regex("\\bmay cast\\b.*\\bwithout paying\\b", RegexOption.IGNORE_CASE)
 
 /** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
 val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }
 
 private val INSTANT_OR_SORCERY = setOf(CardType.Instant.number, CardType.Sorcery.number)
+
+/** Catalog rows of spell keywords filed under the spell-effect category: Cipher, Ascend, Awaken and Paradigm. */
+private val SPELL_KEYWORD_ROWS = setOf(100, 165, 359, 405)

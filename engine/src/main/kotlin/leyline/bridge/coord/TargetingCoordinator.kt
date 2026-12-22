@@ -164,15 +164,15 @@ class TargetingCoordinator(
                 searchedSeatId = searchedSeatId,
                 searchGroupOptionIndices = groupedSearch.orEmpty(),
             )
-        val residual = resolveUnclassified(request, optionList.toList(), optional = isOptional)
+        val residual = resolveUnclassified(request, optionList.toList(), sa, optional = isOptional)
         val chosen =
             if (residual != null) {
                 residual.firstOrNull()?.let(optionList::get)
             } else if (request.route is ResolvedPromptRoute.CardSelect) {
-                selectCards(request, optionList.toList()).firstOrNull()?.let(optionList::get)
+                selectCards(request, optionList.toList(), sa).firstOrNull()?.let(optionList::get)
                     ?: if (isOptional) null else optionList.getFirst()
             } else if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
-                val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList())
+                val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList(), sa)
                 selected.handles.firstOrNull()?.let { handle -> optionList.first { it === handle } }
             } else {
                 val idx = bridge.requestChoice(request).firstOrNull()
@@ -266,7 +266,7 @@ class TargetingCoordinator(
                 route = PromptRouteResolver.resolve(PromptSemantic.MutateTopBottom),
                 sourceEntityId = sa.hostCard?.id,
             )
-        val selected = selectCards(request, optionList.toList()).firstOrNull()
+        val selected = selectCards(request, optionList.toList(), sa).firstOrNull()
         if (selected == null && !isOptional) return optionList.get(request.defaultIndex)
         return optionList.get(selected ?: return null)
     }
@@ -342,7 +342,7 @@ class TargetingCoordinator(
                 searchSource = searchSource(semantic, sa),
                 searchGroupOptionIndices = groupedSearch.orEmpty(),
             )
-        val residual = resolveUnclassified(request, optionList.toList(), optional = plan.effectiveMin == 0)
+        val residual = resolveUnclassified(request, optionList.toList(), sa, optional = plan.effectiveMin == 0)
         if (request.route is ResolvedPromptRoute.PayCosts && request.route.descriptor.manaSourcePayment == null) {
             val candidateCards = optionList.filterIsInstance<Card>()
             check(candidateCards.size == optionList.size) { "One-shot PayCosts options must be cards" }
@@ -350,10 +350,10 @@ class TargetingCoordinator(
             return selected.handles.map { handle -> optionList.first { it === handle } }
         }
         if (request.route is ResolvedPromptRoute.CardSelect) {
-            return selectCards(request, optionList.toList()).map(optionList::get)
+            return selectCards(request, optionList.toList(), sa).map(optionList::get)
         }
         if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
-            val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList())
+            val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList(), sa)
             return selected.handles.map { handle -> optionList.first { it === handle } }
         }
         val indices = residual ?: bridge.requestChoice(request)
@@ -467,6 +467,7 @@ class TargetingCoordinator(
             effectiveMin,
             max,
             title ?: "Choose cards",
+            sa = sa,
             semantic = semantic,
             candidateRefs = plan.candidateRefsPolicy.candidateRefs(candidateRefs),
             unfilteredRefs = shown?.let(::buildCandidateRefs) ?: plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
@@ -512,6 +513,7 @@ class TargetingCoordinator(
             min,
             max,
             message ?: "Choose permanents to sacrifice",
+            sa = sa,
             semantic = semantic,
             candidateRefs = buildCandidateRefs(validTargets),
             sourceEntityId = sa?.hostCard?.id,
@@ -542,6 +544,7 @@ class TargetingCoordinator(
             min,
             max,
             "Choose cards to discard",
+            sa = sa,
             semantic = PromptSemantic.SelectNDiscard,
             candidateRefs = buildCandidateRefs(validCards),
             sourceEntityId = sa?.hostCard?.id,
@@ -567,6 +570,7 @@ class TargetingCoordinator(
             min,
             max,
             "Choose cards to discard",
+            sa = sa,
             semantic = PromptSemantic.SelectNDiscard,
             candidateRefs = buildCandidateRefs(validCards),
             sourceEntityId = sa?.hostCard?.id,
@@ -625,6 +629,7 @@ class TargetingCoordinator(
                     fewest,
                     count,
                     message,
+                    sa = sa,
                     semantic = PromptSemantic.SelectNDiscard,
                     candidateRefs = buildCandidateRefs(cards),
                     sourceEntityId = sa.hostCard?.id,
@@ -1112,6 +1117,7 @@ class TargetingCoordinator(
         min: Int,
         max: Int,
         message: String,
+        sa: SpellAbility? = null,
         semantic: PromptSemantic = PromptSemantic.Generic,
         candidateRefs: List<PromptCandidateRefDto> = emptyList(),
         unfilteredRefs: List<PromptCandidateRefDto> = emptyList(),
@@ -1160,15 +1166,15 @@ class TargetingCoordinator(
                 searchSource = searchSource,
                 searchGroupOptionIndices = searchGroupOptionIndices,
             )
-        val residual = resolveUnclassified(request, cards.toList(), optional = effectiveMin == 0)
+        val residual = resolveUnclassified(request, cards.toList(), sa, optional = effectiveMin == 0)
         if (request.route is ResolvedPromptRoute.PayCosts && request.route.descriptor.manaSourcePayment == null) {
             return CardCollection(bridge.requestOneShotPayCosts(request, cards.toList()).handles)
         }
         if (request.route is ResolvedPromptRoute.CardSelect) {
-            return CardCollection(selectCards(request, cards.toList()).map(cards::get))
+            return CardCollection(selectCards(request, cards.toList(), sa).map(cards::get))
         }
         if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
-            val indices = bridge.requestCompatibilityCostSelection(request, cards.toList()).optionIndices
+            val indices = bridge.requestCompatibilityCostSelection(request, cards.toList(), sa).optionIndices
             return CardCollection(indices.filter { it in 0 until cards.size }.map(cards::get))
         }
         val indices = residual ?: bridge.requestChoice(request)
@@ -1212,7 +1218,7 @@ class TargetingCoordinator(
         misfit?.let { reason ->
             // The reveal cannot hold these options, so it is over; a later choice must not reuse it.
             bridge.journal.clearActiveReveal(reveal)
-            val chosen = askPlainChoice(request, handles, reason).map(handles::get)
+            val chosen = askPlainChoice(request, handles, sa, reason).map(handles::get)
             val source = request.sourceEntityId?.let(::ForgeCardId)
             if (recordExiledUnderSource && source != null) {
                 chosen.forEach { bridge.journal.record(PromptSideEffect.ExiledUnderSource(ForgeCardId(it.id), source)) }
@@ -1262,6 +1268,7 @@ class TargetingCoordinator(
     private fun resolveUnclassified(
         request: PromptRequest,
         options: List<GameEntity>,
+        sa: SpellAbility?,
         optional: Boolean,
     ): List<Int>? {
         if (!UnclassifiedEntityChoicePolicy.applies(request)) return null
@@ -1301,7 +1308,7 @@ class TargetingCoordinator(
                     )
                 val chosen =
                     bridge
-                        .requestCompatibilityCostSelection(selection, entities)
+                        .requestCompatibilityCostSelection(selection, entities, sa)
                         .optionIndices
                         .mapNotNull(shown::getOrNull)
                         .distinct()
@@ -1356,6 +1363,7 @@ class TargetingCoordinator(
     private fun selectCards(
         request: PromptRequest,
         options: List<GameEntity>,
+        sa: SpellAbility?,
     ): List<Int> {
         val cards = options.filterIsInstance<Card>()
         // An unpublished prompt never builds the window, so its fallback answers it as before.
@@ -1365,7 +1373,7 @@ class TargetingCoordinator(
                 cards.size != options.size -> "CardSelect options must be cards"
                 else -> CardSelectWindowCapture.misfit(request, cards)
             }
-        if (misfit != null) return askPlainChoice(request, options, misfit)
+        if (misfit != null) return askPlainChoice(request, options, sa, misfit)
         return bridge
             .requestCardSelect(request, cards)
             .handles
@@ -1381,6 +1389,7 @@ class TargetingCoordinator(
     private fun askPlainChoice(
         request: PromptRequest,
         options: List<GameEntity>,
+        sa: SpellAbility?,
         misfit: String,
     ): List<Int> {
         check(options.size == request.options.size) { "A plain choice needs one label per option" }
@@ -1410,7 +1419,7 @@ class TargetingCoordinator(
                         candidateRefs = entities.toCandidateRefs(),
                         route = ResolvedPromptRoute.CompatibilityCostSelection(request.route.semantic),
                     )
-                bridge.requestCompatibilityCostSelection(selection, entities).optionIndices
+                bridge.requestCompatibilityCostSelection(selection, entities, sa).optionIndices
             } else {
                 val labels =
                     plain.copy(

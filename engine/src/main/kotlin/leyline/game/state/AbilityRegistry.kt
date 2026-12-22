@@ -10,6 +10,7 @@ import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.spellability.SpellAbility
 import leyline.bridge.interaction.SpellAbilityShapes
+import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityKeywordFamily
@@ -25,10 +26,10 @@ import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.RingCatalog
-import leyline.game.data.SPELL_EFFECT_ABILITY_CATEGORY
-import leyline.game.data.isInstantOrSorcery
+import leyline.game.data.SpellFaceRows
 import leyline.game.data.resolutionGrantedAbilityVariables
 import leyline.game.data.soleSpellEffectRow
+import leyline.game.data.spellEffectRows
 
 /**
  * Maps stable Forge definition IDs (SpellAbility, Trigger, StaticAbility) to client
@@ -52,7 +53,9 @@ class AbilityRegistry private constructor(
     private val grantedIds: GrantedAbilityIds = GrantedAbilityIds(),
     private val builtSpellAbilityDefinitions: Set<Int> = emptySet(),
     private val ledger: AbilityIdentityLedger? = null,
-    private val spellEffectRow: Int? = null,
+    private val spellRows: SpellFaceRows = SpellFaceRows(),
+    private val otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
+    private val enchantRow: Int? = null,
 ) {
     /**
      * True while the definitions this registry was built from still match the live card.
@@ -84,9 +87,21 @@ class AbilityRegistry private constructor(
         grantedKeywordAbilityGrpId(ability)?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
         forSpellAbility(ability.definitionId)?.let { return AbilityLookup.Resolved(it, AbilityIdentitySource.Registry) }
         // The card's own spell, under whichever definition id Forge gave it in its current or an earlier zone.
-        return spellEffectRow
-            ?.takeIf { ability.isSpell && ability.keyword == null }
-            ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
+        // A spell of another face, such as an Adventure or a split half, takes that face's row.
+        // A sub-ability of the spell, such as the damage of an Adventure, takes the spell's row, and so does
+        // the spell cast through a keyword such as Flashback.
+        // An Aura spell targets what its Enchant keyword names, and takes that keyword's row. A Bestow cast has its
+        // own row above.
+        val spell = ability.rootAbility.takeIf { it.isSpell } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+        val rows = spell.cardState?.name?.let(otherFaceSpellRows::get) ?: spellRows
+        val row =
+            rows.sole ?: when {
+                ability.usesTargeting() -> rows.forTargetClause(TargetGroupShapes.groupIndex(ability) - 1)
+                SpellAbilityShapes.grantsFreeCast(ability) -> rows.freeCast
+                else -> null
+            }
+        return row?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
+            ?: enchantRow?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
             ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
     }
 
@@ -366,6 +381,8 @@ class AbilityRegistry private constructor(
             ledger: AbilityIdentityLedger? = null,
             rowKeywords: (Int) -> Set<String> = { emptySet() },
             rowBaseId: (Int) -> Int = { 0 },
+            spellRows: SpellFaceRows = SpellFaceRows(cardData.soleSpellEffectRow()),
+            otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
         ): AbilityRegistry {
             val abilityIds = cardData.abilityIds
             val builtSpellAbilityDefinitions = card.spellAbilities.mapTo(mutableSetOf()) { it.definitionId }
@@ -469,7 +486,9 @@ class AbilityRegistry private constructor(
                 grantedIds,
                 builtSpellAbilityDefinitions,
                 ledger,
-                cardData.soleSpellEffectRow(),
+                spellRows,
+                otherFaceSpellRows,
+                keywordRows.enchantRow?.takeIf { card.isAura },
             )
         }
 
@@ -533,10 +552,12 @@ class AbilityRegistry private constructor(
             val categories = cardData.abilityCategories.takeIf { it.size == abilityIds.size }
             val slots = KeywordRowSlots.bind(declarations, bindings, abilityIds, rowKeywords, categories)
             val declarationCount = keywordStrings.size
+            var enchantRow: Int? = null
 
             for ((declaration, kw) in bindings) {
                 val slotIdx = slots[declaration] ?: continue
                 val grpId = abilityIds[slotIdx].first
+                if (kw.keyword == Keyword.ENCHANT) enchantRow = enchantRow ?: grpId
                 val family = keywordFamily(kw)
                 for (sa in kw.abilities) {
                     saMap[sa.definitionId] = grpId
@@ -558,7 +579,7 @@ class AbilityRegistry private constructor(
                 (0 until minOf(declarationCount, abilityIds.size)).mapNotNullTo(mutableSetOf()) {
                     slots[it] ?: it.takeIf { declaration -> declaration !in bindings }
                 }
-            return KeywordRows(declarationCount, claimed, bindings.filterKeys { it !in slots }.values.toList())
+            return KeywordRows(declarationCount, claimed, bindings.filterKeys { it !in slots }.values.toList(), enchantRow)
         }
 
         /** Declared keyword count, the catalog rows those declarations occupy, and live keywords bound to no row. */
@@ -566,6 +587,8 @@ class AbilityRegistry private constructor(
             val declarations: Int,
             val slots: Set<Int>,
             val unbound: List<KeywordInterface> = emptyList(),
+            /** The row of the first Enchant keyword, which an Aura spell takes. */
+            val enchantRow: Int? = null,
         ) {
             /** Trigger definitions of [unbound] keywords; they are not printed triggers and take no printed row. */
             val unboundTriggers: Set<Int> = unbound.flatMap { it.triggers }.mapTo(mutableSetOf()) { it.definitionId }
@@ -870,7 +893,4 @@ private fun copiedCardRow(
  * The catalog lists the kinds of all of the card's rows and its spell has no spell-effect row: a permanent
  * (whose category-4 row, if any, is a keyword such as Ascend), or an instant or sorcery listing none.
  */
-private fun hasNoSpellEffectRow(cardData: CardData?): Boolean =
-    cardData != null &&
-        cardData.abilityCategories.size == cardData.abilityIds.size &&
-        (!cardData.isInstantOrSorcery || SPELL_EFFECT_ABILITY_CATEGORY !in cardData.abilityCategories)
+private fun hasNoSpellEffectRow(cardData: CardData?): Boolean = cardData?.spellEffectRows()?.isEmpty() == true

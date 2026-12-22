@@ -28,6 +28,16 @@ internal class TargetingWindowCapture(
     private val owner: MatchCutCoordinator,
     private val runtimeSeat: SeatId,
 ) {
+    /** The row a choice names for the ability that asks; a trigger's or activated ability's effect asks for its root. */
+    fun askingIdentity(ability: SpellAbility): ResolvedAbilityIdentity? =
+        listOfNotNull(ability, ability.rootAbility.takeIf { it !== ability && !it.isSpell }).firstNotNullOfOrNull { asking ->
+            asking.hostCard?.let {
+                owner.bridge.abilityIdentities
+                    .lookupPrompt(it, asking)
+                    .valueOrNull()
+            }
+        }
+
     fun capture(
         request: PromptRequest,
         targetingAbility: SpellAbility?,
@@ -39,23 +49,7 @@ internal class TargetingWindowCapture(
                 owner.bridge.findCard(id) ?: targetingAbility?.hostCard?.takeIf { it.id == id.value }
             }
         val sourceGrpId = sourceCard?.let(owner.bridge::resolveGrpId) ?: 0
-        val defaultTargetingGrpId =
-            abilityIdentity?.abilityGrpId?.takeIf { it != 0 }
-                ?: owner.bridge.cardRepository
-                    .findByGrpId(sourceGrpId)
-                    ?.abilityIds
-                    ?.firstOrNull { (grpId, _) ->
-                        owner.bridge.cardRepository
-                            .findAbilityInfo(grpId)
-                            ?.category == 4
-                    }?.first
-                ?: owner.bridge.cardRepository
-                    .findByGrpId(sourceGrpId)
-                    ?.abilityIds
-                    ?.firstOrNull()
-                    ?.first
-                ?: 0
-        val shape = targetShape(targetingAbility, abilityIdentity, sourceGrpId, defaultTargetingGrpId, request.isTriggeredAbility)
+        val shape = targetShape(targetingAbility, abilityIdentity, sourceGrpId, request.isTriggeredAbility)
         val stackRoot = stackRoot(request, targetingAbility)
         val stackIdentity =
             stackRoot?.let { root -> root.hostCard?.let { owner.bridge.resolveAbilityIdentity(it, root) } } ?: abilityIdentity
@@ -251,7 +245,6 @@ internal class TargetingWindowCapture(
         ability: SpellAbility?,
         identity: ResolvedAbilityIdentity?,
         sourceGrpId: Int,
-        defaultTargetingGrpId: Int,
         isTriggeredAbility: Boolean,
     ): TargetShape =
         when (identity?.keywordFamily) {
@@ -269,11 +262,11 @@ internal class TargetingWindowCapture(
                     )
                 } else {
                     TargetShape(
-                        if (isTriggeredAbility) defaultTargetingGrpId else sourceGrpId,
+                        if (isTriggeredAbility) identity?.abilityGrpId ?: 0 else sourceGrpId,
                         if (SpellAbilityShapes.isReconfigureAttach(ability)) {
                             KeywordAbilityIds.RECONFIGURE_ATTACH
                         } else {
-                            defaultTargetingGrpId
+                            identity?.abilityGrpId ?: 0
                         },
                     )
                 }

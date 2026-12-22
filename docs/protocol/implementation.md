@@ -915,7 +915,9 @@ non-mana actions.
     prompt is `1134`, except Dreadhorde Arcanist (`7445`), Daring Waverider
     (`13194`) and Mad Wizard's Lair (`8369`), keyed by the granting ability.
     When the granting effect is the resolving spell itself, the `Cast`'s
-    `sourceId` is that spell (unconfirmed). A cast permission that still costs
+    `sourceId` is that spell (unconfirmed). A spell with several effect
+    rows names the row whose text grants the cast in the `Cast`'s `abilityGrpId`
+    and the option's `castAbilityGrpId`. A cast permission that still costs
     mana or another cost in its place, such as madness or The Infamous
     Cruelclaw's discard, or that casts a copy made for it, such as Isochron
     Scepter, is an `OptionalActionMessage` sourced from the card. A card the player picked in an optional card choice (`SelectNReq`

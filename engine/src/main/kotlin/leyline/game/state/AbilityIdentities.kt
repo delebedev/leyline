@@ -12,9 +12,11 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SelectedAdditionalCost
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
+import leyline.game.data.SpellFaceRows
 import leyline.game.data.catalogKeywords
 import leyline.game.data.grantedKeywordAbilityGrpId
 import leyline.game.data.lookupGrantedKeywordAbility
+import leyline.game.data.spellFaceRows
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -110,7 +112,17 @@ class AbilityIdentities(
             ledger,
             cardRepository::catalogKeywords,
             { row -> cardRepository.findAbilityInfo(row)?.baseId ?: 0 },
+            cardRepository.spellFaceRows(data),
+            otherFaceSpellRows(data),
         )
+
+    /** The spell rows of each of the card's other faces, by face name. */
+    private fun otherFaceSpellRows(data: CardData): Map<String, SpellFaceRows> =
+        data.linkedFaceGrpIds
+            .mapNotNull { face ->
+                val name = cardRepository.findNameByGrpId(face) ?: return@mapNotNull null
+                cardRepository.findByGrpId(face)?.let { name to cardRepository.spellFaceRows(it) }
+            }.toMap()
 
     // --- Lookups ---
 

@@ -116,6 +116,7 @@ class CostDecisionCounterTest :
                             override fun awaitSelection(
                                 request: PromptRequest,
                                 candidateHandles: List<forge.game.GameEntity>,
+                                ability: SpellAbility?,
                                 timeoutMs: Long?,
                             ): CompatibilityCostSelectionResult {
                                 observed.set(request)
