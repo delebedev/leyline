@@ -8,8 +8,30 @@ frames:
         type: PhasedOut
         lane: transient
         fields: {affectedIds.length: 1}
+  - id: opponent-turn
+    events:
+      - id: opponent-beginning
+        type: PhaseOrStepModified
+        lane: transient
+        where: {fields: {details.phase: [1], details.step: [0]}}
+        fields: {details.phase: [1], details.step: [0], affectedIds: [0]}
+      - id: opponent-turn
+        type: NewTurnStarted
+        lane: transient
+        where: {fields: {affectedIds: [2]}}
+        fields: {affectorId: 2, affectedIds: [2]}
   - id: natural-return
     events:
+      - id: local-beginning
+        type: PhaseOrStepModified
+        lane: transient
+        where: {fields: {details.phase: [1], details.step: [0]}}
+        fields: {details.phase: [1], details.step: [0], affectedIds: [0]}
+      - id: local-turn
+        type: NewTurnStarted
+        lane: transient
+        where: {fields: {affectedIds: [1]}}
+        fields: {affectorId: 1, affectedIds: [1]}
       - id: untap
         type: PhaseOrStepModified
         lane: transient

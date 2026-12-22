@@ -113,7 +113,9 @@ class GamePlayback(
     }
 
     override fun visit(ev: GameEventCardChangeZone) {
-        if (ev.from()?.zoneType != ZoneType.Stack) return
+        // A cleanup discard belongs to the ending turn, so it goes out ahead of the next turn's start.
+        val inCleanup = bridge.getGame()?.phaseHandler?.phase == PhaseType.CLEANUP
+        if (ev.from()?.zoneType != ZoneType.Stack && !inCleanup) return
         requestCut(PlaybackCutReason.ResolutionZoneCompleted, 0)
     }
 
