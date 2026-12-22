@@ -8,7 +8,10 @@ import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
-/** A spell's target prompt and TargetSpec name the row of the face that targets: an Adventure's or an Aura's Enchant. */
+/**
+ * A spell's target prompt and TargetSpec name the row of the face that targets: an Adventure's or an Aura's Enchant.
+ * A cost choice names the ability that asks.
+ */
 class SpellFaceTargetRowTest :
     SessionTest({
         session(
@@ -78,6 +81,44 @@ class SpellFaceTargetRowTest :
             assertSoftly {
                 request.targetsList.single().targetingAbilityGrpId shouldBe enchantRow
                 targetSpec.detailInt("abilityGrpId") shouldBe enchantRow
+            }
+        }
+
+        session(
+            "a cost choice names the permanent's ability that asks, not the spell it was cast as",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Glare of Subdual
+                humanbattlefield=Forest;Forest;Plains;Plains;Grizzly Bears;Runeclaw Bear
+                humanlibrary=Plains
+                aibattlefield=Hill Giant
+                ailibrary=Plains
+                """,
+        ) {
+            val activatedRow =
+                bridge.cardRepository
+                    .let { it.findByGrpId(it.findGrpIdByName("Glare of Subdual")!!)!! }
+                    .abilityIds
+                    .single()
+                    .first
+            castSpellByName("Glare of Subdual")
+            passUntil(maxPasses = 4) { game().stack.isEmpty }
+            activateAbility("Glare of Subdual")
+            selectTargets(listOf(ai.battlefield.iid("Hill Giant")))
+
+            val cost = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
+            assertSoftly {
+                cost.targetsList
+                    .single()
+                    .targetsList
+                    .map { it.targetInstanceId }
+                    .toSet() shouldBe
+                    setOf(human.battlefield.iid("Grizzly Bears"), human.battlefield.iid("Runeclaw Bear"))
+                cost.targetsList.single().targetingAbilityGrpId shouldBe activatedRow
             }
         }
     })

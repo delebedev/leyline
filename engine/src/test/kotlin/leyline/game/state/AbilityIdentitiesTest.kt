@@ -1,5 +1,6 @@
 package leyline.game.state
 
+import forge.card.CardStateName
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.keyword.Keyword
@@ -284,6 +285,29 @@ class AbilityIdentitiesTest :
                         .valueOrNull()
                         ?.abilityGrpId shouldBe enchantRow
                 }
+            }
+        }
+
+        test("an Aura cast with Disturb resolves to its back face's Enchant row") {
+            val (bridge, _, _) = startWithBoard { _, _, _ -> }
+            val repo = TestCardRegistry.repo
+            val geist = TestCardInjector.inject(bridge, 1, "Twinblade Geist", ZoneType.Graveyard).card
+            val disturb =
+                geist
+                    .getKeywords()
+                    .first { it.keyword == Keyword.DISTURB }
+                    .abilities
+                    .single()
+            // Forge shows the back face while its spell is cast.
+            geist.setState(CardStateName.Backside, true)
+            bridge.evictAbilityRegistry(geist.id)
+
+            val lookup = bridge.abilityIdentities.lookupPrompt(geist, disturb)
+
+            val aura = repo.findByGrpId(repo.findGrpIdByNameAnyFace("Twinblade Invocation")!!)!!
+            assertSoftly {
+                (lookup as AbilityLookup.Resolved).via shouldBe AbilityIdentitySource.EnchantRow
+                lookup.value.abilityGrpId shouldBe aura.abilityIds.first().first
             }
         }
 

@@ -28,11 +28,15 @@ internal class TargetingWindowCapture(
     private val owner: MatchCutCoordinator,
     private val runtimeSeat: SeatId,
 ) {
-    /** The spell a card was cast as: a choice made while paying for or resolving it names that spell's row. */
-    fun castSpellIdentity(request: PromptRequest): ResolvedAbilityIdentity? =
-        request.sourceEntityId
-            ?.let { owner.bridge.findCard(ForgeCardId(it)) }
-            ?.let { card -> card.castSA?.let { owner.bridge.resolveAbilityIdentity(card, it) } }
+    /** The row a choice names for the ability that asks; a sub-ability without its own asks for the ability it belongs to. */
+    fun askingIdentity(ability: SpellAbility): ResolvedAbilityIdentity? =
+        listOf(ability, ability.rootAbility).distinctBy { System.identityHashCode(it) }.firstNotNullOfOrNull { asking ->
+            asking.hostCard?.let {
+                owner.bridge.abilityIdentities
+                    .lookupPrompt(it, asking)
+                    .valueOrNull()
+            }
+        }
 
     fun capture(
         request: PromptRequest,

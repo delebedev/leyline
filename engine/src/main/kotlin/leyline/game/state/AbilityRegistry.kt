@@ -10,6 +10,7 @@ import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.spellability.SpellAbility
 import leyline.bridge.interaction.SpellAbilityShapes
+import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityKeywordFamily
@@ -89,24 +90,15 @@ class AbilityRegistry private constructor(
         // A spell of another face, such as an Adventure or a split half, takes that face's row.
         // A sub-ability of the spell, such as the damage of an Adventure, takes the spell's row, and so does
         // the spell cast through a keyword such as Flashback.
-        // An Aura spell cast without a keyword targets what its Enchant keyword names, and takes that keyword's row.
+        // An Aura spell targets what its Enchant keyword names, and takes that keyword's row. A Bestow cast has its
+        // own row above.
         val spell = ability.rootAbility.takeIf { it.isSpell } ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
         val rows = spell.cardState?.name?.let(otherFaceSpellRows::get) ?: spellRows
-        val row = rows.sole ?: targetClauseIndex(spell, ability)?.let(rows::forTargetClause)
+        val row = rows.sole ?: ability.takeIf { it.usesTargeting() }?.let { rows.forTargetClause(TargetGroupShapes.groupIndex(it) - 1) }
         return row?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.SpellEffectRow) }
-            ?: enchantRow?.takeIf { spell.keyword == null }?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
+            ?: enchantRow?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.EnchantRow) }
             ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
     }
-
-    /** Position of [ability] among [spell]'s targeting clauses; null when it targets nothing. */
-    private fun targetClauseIndex(
-        spell: SpellAbility,
-        ability: SpellAbility,
-    ): Int? =
-        generateSequence(spell) { it.subAbility }
-            .filter { it.usesTargeting() }
-            .indexOfFirst { it.definitionId == ability.definitionId }
-            .takeIf { it >= 0 }
 
     /** SpellAbility definition ID → abilityGrpId (mana + activated). */
     fun forSpellAbility(definitionId: Int): Int? = resolve(AbilityDefinitionRef.SpellAbility(definitionId))?.abilityGrpId

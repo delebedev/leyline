@@ -670,6 +670,7 @@ private fun selectingEntities(vararg indices: Int): CompatibilityCostSelectionRu
         override fun awaitSelection(
             request: PromptRequest,
             candidateHandles: List<GameEntity>,
+            ability: SpellAbility?,
             timeoutMs: Long?,
         ): CompatibilityCostSelectionResult = CompatibilityCostSelectionResult(indices.toList(), indices.map(candidateHandles::get))
     }

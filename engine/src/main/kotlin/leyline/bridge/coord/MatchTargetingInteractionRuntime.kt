@@ -60,6 +60,7 @@ internal class MatchTargetingInteractionRuntime(
     internal fun awaitCompatibility(
         request: PromptRequest,
         candidateHandles: List<forge.game.GameEntity>,
+        ability: SpellAbility?,
         timeoutMs: Long?,
     ): List<Int> {
         check(request.route is ResolvedPromptRoute.CompatibilityCostSelection)
@@ -67,7 +68,7 @@ internal class MatchTargetingInteractionRuntime(
         require(request.candidateRefs.all { ref -> candidateHandles.getOrNull(ref.index)?.id == ref.entityId }) {
             "Compatibility candidate handles no longer match the frozen prompt"
         }
-        val value = capture.capture(request, targetingAbility = null, abilityIdentity = capture.castSpellIdentity(request))
+        val value = capture.capture(request, targetingAbility = null, abilityIdentity = ability?.let(capture::askingIdentity))
         return awaitCaptured(
             value,
             targetingAbility = null,

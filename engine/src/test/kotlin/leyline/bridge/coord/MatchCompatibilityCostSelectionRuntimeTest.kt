@@ -71,7 +71,14 @@ class MatchCompatibilityCostSelectionRuntimeTest :
             val result = AtomicReference<CompatibilityCostSelectionResult>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(coordinator.prompts.compatibilityCostSelection.awaitSelection(request, listOf(card), 3_000))
+                result.set(
+                    coordinator.prompts.compatibilityCostSelection.awaitSelection(
+                        request,
+                        listOf(card),
+                        ability = null,
+                        timeoutMs = 3_000,
+                    ),
+                )
                 finished.countDown()
             }.start()
 
@@ -136,7 +143,7 @@ class MatchCompatibilityCostSelectionRuntimeTest :
             val result = AtomicReference<CompatibilityCostSelectionResult>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(bridge.requestCompatibilityCostSelection(request, listOf(card)))
+                result.set(bridge.requestCompatibilityCostSelection(request, listOf(card), ability = null))
                 finished.countDown()
             }.start()
 
