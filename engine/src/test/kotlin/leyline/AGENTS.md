@@ -25,12 +25,16 @@ the loop behavior the rule cannot see.
 A session that inspects the stack or a step between actions sets
 `fullControl = true`; otherwise auto-pass carries the game on into the next
 step before the assertion runs.
-Full control also leaves an optional prompt pending, where a default session
-accepts it by itself: answer it with `respondToOptionalAction(accept)`.
 
-A `[state]`-only puzzle gets `Goal:Win` and `turns = 1`, so the game is lost at
-the cleanup step of turn one, and cleanup clears marked damage. Assert damage
-from the `DamageDealt` annotation, or raise `turns`.
+The harness accepts an optional prompt by itself when a cast, a land play or an
+answer opened it, with or without full control; one opened by a priority pass
+stays pending. To answer it in the test, call `holdNextOptionalAction()` before
+the action, then `respondToOptionalAction(accept)`.
+
+A `[state]`-only puzzle is lost at the cleanup step of turn one; raise `turns`
+to play further (`docs/puzzle-harness.md`, "Turn limit and card names"). Every
+cleanup step clears marked damage whatever `turns` is, so assert damage from the
+`DamageDealt` annotation or read `card.damage` before cleanup.
 
 `startWithBoard` places cards without registering their triggers. Call
 `game.triggerHandler.resetActiveTriggers()` after the setup when a test expects
