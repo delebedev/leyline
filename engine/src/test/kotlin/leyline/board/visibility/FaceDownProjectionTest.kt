@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.ForgeCardId
+import leyline.game.data.KeywordAbilityIds
 import leyline.game.snapshot.FaceDownKind
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.AbilityExhaustionFacts
@@ -64,6 +65,47 @@ class FaceDownProjectionTest :
                         obj.name shouldNotBe 0
                         obj.cardTypesList shouldBe listOf(if (name == "Forest") CardType.Land_a80b else CardType.Enchantment)
                     }
+                }
+            }
+        }
+
+        for ((modifier, kind) in listOf("FaceDown:Cloaked" to FaceDownKind.Cloak, "FaceDown:Manifested" to FaceDownKind.Manifest)) {
+            test("a puzzle card with |$modifier loads as a face-down 2/2 of its kind") {
+                val board =
+                    startPuzzleAtMain1(
+                        """
+                        [metadata]
+                        Name:Face-down $modifier
+                        Goal:Win
+                        Turns:1
+                        Difficulty:Easy
+                        Description:A face-down puzzle card.
+
+                        [state]
+                        ActivePlayer=Human
+                        ActivePhase=Main1
+                        HumanLife=20
+                        AILife=20
+                        humanbattlefield=Centaur Courser|$modifier
+                        humanlibrary=Forest
+                        ailibrary=Plains
+                        """.trimIndent(),
+                    )
+                val card =
+                    board.human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .single()
+                val snapshot = GsmSnapshot.capture(board.game, board.bridge, "test", 1)
+                val obj = faceDownProjection(board, snapshot, 2).gameObjectsList.single { it.instanceId == board.instanceId(card.id) }
+                assertSoftly {
+                    snapshot.objects.getValue(ForgeCardId(card.id)).faceDownKind shouldBe kind
+                    obj.isFacedown shouldBe true
+                    obj.overlayGrpId shouldBe 3
+                    obj.power.value shouldBe 2
+                    obj.toughness.value shouldBe 2
+                    obj.uniqueAbilitiesList.map { it.grpId } shouldBe
+                        if (kind == FaceDownKind.Cloak) listOf(KeywordAbilityIds.WARD_TWO) else emptyList()
                 }
             }
         }

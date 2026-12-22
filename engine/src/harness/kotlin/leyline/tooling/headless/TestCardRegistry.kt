@@ -104,7 +104,8 @@ object TestCardRegistry {
         for (player in game.players) {
             for (zone in allZones) {
                 for (card in player.getZone(zone).cards) {
-                    FixtureCardLoader.ensureCardRegistered(repo, card.name)
+                    // a face-down card's current name is blank; its data is the front face's
+                    FixtureCardLoader.ensureCardRegistered(repo, card.getState(forge.card.CardStateName.Original).name)
                 }
             }
         }
