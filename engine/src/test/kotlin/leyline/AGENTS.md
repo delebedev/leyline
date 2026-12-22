@@ -25,6 +25,20 @@ the loop behavior the rule cannot see.
 A session that inspects the stack or a step between actions sets
 `fullControl = true`; otherwise auto-pass carries the game on into the next
 step before the assertion runs.
+Full control also leaves an optional prompt pending, where a default session
+accepts it by itself: answer it with `respondToOptionalAction(accept)`.
+
+A `[state]`-only puzzle gets `Goal:Win` and `turns = 1`, so the game is lost at
+the cleanup step of turn one, and cleanup clears marked damage. Assert damage
+from the `DamageDealt` annotation, or raise `turns`.
+
+`startWithBoard` places cards without registering their triggers. Call
+`game.triggerHandler.resetActiveTriggers()` after the setup when a test expects
+a trigger to fire; without it the trigger silently never goes on the stack.
+
+A resolving trigger sits on the stack as a Forge `WrappedAbility` with its own
+id. Match its prompts and stack object by that id, not by the wrapped ability's
+or a sub-ability's.
 
 A `SessionTest` session and a headless acceptance scenario fail when a prompt
 hid or misfit a Forge option (`PromptOptionGap`), and report the gap before the
