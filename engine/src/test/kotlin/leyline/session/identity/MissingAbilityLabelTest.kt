@@ -282,7 +282,7 @@ class MissingAbilityLabelTest :
                 submitAction(play)
                 val prompt = allMessages.last { it.hasOptionalActionMessage() }
                 assertSoftly {
-                    prompt.prompt.promptId shouldBe PromptIds.SHOCK_LAND_ETB
+                    prompt.prompt.promptId shouldBe PromptIds.OPTIONAL_PAY_3_LIFE
                     allMessages.persistentAnnotationsOfType(checkNotNull(AnnotationType.forNumber(62))).shouldBeEmpty()
                     recordedGaps() shouldBe listOf("MissingLabel")
                 }
