@@ -201,6 +201,41 @@ class SimultaneousTriggerOrderTest :
             }
         }
 
+        // The ordering tray labels each ability from its own definition, not the card's.
+        session(
+            "each of Hero of Bladehold's Pending abilities carries its own ability definition",
+            puzzleFile = "data/puzzles/hero-of-bladehold-trigger-order.pzl",
+            fullControl = true,
+        ) {
+            passUntil(maxPasses = 10) { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val heroId = bridge.instanceId(human.getZone(ZoneType.Battlefield).cards.single { it.name == "Hero of Bladehold" })
+            val start = messageSnapshot()
+            declareAttackers(listOf(heroId))
+            passUntil(maxPasses = 5) { messagesSince(start).any { it.isTriggerOrder() } } shouldBe true
+            val messages = messagesSince(start)
+            val request = messages.last { it.isTriggerOrder() }
+            val objects = messages[messages.indexOf(request) - 1].gameStateMessage.gameObjectsList
+            val pending = request.selectNReq.idsList.map { id -> objects.single { it.instanceId == id } }
+            val hero =
+                allMessages.filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.gameObjectsList }.last {
+                    it.instanceId ==
+                        heroId
+                }
+            // protocol: Ability.definition, Ability.identity-only
+            assertSoftly {
+                pending.map { it.grpId }.distinct().size shouldBe 2
+                for (ability in pending) {
+                    hero.uniqueAbilitiesList.map { it.grpId } shouldContain ability.grpId
+                    ability.zoneId shouldBe ZoneIds.PENDING
+                    ability.objectSourceGrpId shouldBe hero.grpId
+                    ability.parentId shouldBe heroId
+                    ability.uniqueAbilitiesCount shouldBe 0
+                    ability.cardTypesCount shouldBe 0
+                    ability.overlayGrpId shouldBe 0
+                }
+            }
+        }
+
         session(
             "a response naming several abilities places them in that order without another request",
             puzzleFile = "data/puzzles/three-trigger-order.pzl",
