@@ -145,6 +145,28 @@ class AttackConstraintDeclarationTest :
         }
 
         session(
+            "a creature that must attack is marked on its row and named in a warning",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Bloodrock Cyclops;Grizzly Bears
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val cyclops = human.battlefield.iid("Bloodrock Cyclops")
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+
+            assertSoftly {
+                initial.attackersList.filter { it.mustAttack }.map { it.attackerInstanceId } shouldBe listOf(cyclops)
+                initial.attackWarningsList.map { it.instanceId } shouldBe listOf(cyclops)
+            }
+        }
+
+        session(
             "a player choosing another player's attackers is held to that player's attacker maximum",
             puzzle = """
                 ActivePlayer=AI
