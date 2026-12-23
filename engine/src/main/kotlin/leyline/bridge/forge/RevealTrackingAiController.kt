@@ -60,7 +60,10 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        record(cards.map { ForgeCardId(it.id) }, zone, seating.seatOf(owner))
+        // One effect can show cards of several players while [owner] names only the first card's.
+        cards.groupBy { it.owner }.forEach { (cardOwner, owned) ->
+            record(owned.map { ForgeCardId(it.id) }, zone, seating.seatOf(cardOwner))
+        }
     }
 
     override fun reveal(
@@ -71,9 +74,11 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        val ownerSeat =
-            seating.playerSeats[owner.id] ?: trackedGame.players.firstOrNull { it.id == owner.id }?.let(seating::seatOf) ?: return
-        record(cards.map { ForgeCardId(it.id) }, zone, ownerSeat)
+        cards.groupBy { it.owner?.id ?: owner.id }.forEach { (ownerId, owned) ->
+            val ownerSeat =
+                seating.playerSeats[ownerId] ?: trackedGame.players.firstOrNull { it.id == ownerId }?.let(seating::seatOf)
+            if (ownerSeat != null) record(owned.map { ForgeCardId(it.id) }, zone, ownerSeat)
+        }
     }
 
     override fun chooseCardsPile(

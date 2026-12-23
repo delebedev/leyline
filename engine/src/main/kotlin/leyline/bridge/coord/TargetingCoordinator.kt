@@ -659,14 +659,10 @@ class TargetingCoordinator(
         val cardIds = cards.map { ForgeCardId(it.id) }
         bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = owner.ownerSeat()
-        bridge.recordReveal(
-            cardIds,
-            ownerSeat,
-            viewerSeatId,
-            revealZone(zone),
-            currentSourceEntityId()?.takeIf { it > 0 }?.let(::ForgeCardId),
-            lookOnly,
-        )
+        // One effect can show cards of several players while [owner] names only the first card's.
+        cards.groupBy { it.owner }.forEach { (cardOwner, owned) ->
+            recordOwnedReveal(owned.map { ForgeCardId(it.id) }, cardOwner.ownerSeat(), zone, lookOnly)
+        }
         if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, owner)) {
             TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
         }
@@ -684,6 +680,21 @@ class TargetingCoordinator(
         val cardIds = cards.map { ForgeCardId(it.id) }
         bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = ownerPlayer.ownerSeat()
+        cards.groupBy { it.owner?.id ?: owner.id }.forEach { (ownerId, owned) ->
+            val cardOwner = players.firstOrNull { ownerId == it.id } ?: return@forEach
+            recordOwnedReveal(owned.map { ForgeCardId(it.id) }, cardOwner.ownerSeat(), zone, lookOnly)
+        }
+        if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, ownerPlayer)) {
+            TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
+        }
+    }
+
+    private fun recordOwnedReveal(
+        cardIds: List<ForgeCardId>,
+        ownerSeat: SeatId,
+        zone: ZoneType,
+        lookOnly: Boolean,
+    ) {
         bridge.recordReveal(
             cardIds,
             ownerSeat,
@@ -692,9 +703,6 @@ class TargetingCoordinator(
             currentSourceEntityId()?.takeIf { it > 0 }?.let(::ForgeCardId),
             lookOnly,
         )
-        if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, ownerPlayer)) {
-            TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
-        }
     }
 
     private fun revealsWholeCurrentHand(
