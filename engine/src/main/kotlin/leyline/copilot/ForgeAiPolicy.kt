@@ -611,6 +611,46 @@ class ForgeAiPolicy(
     }
 
     /**
+     * What the naming effect behind a card-name request accepts: the prompt's pending `NameCard`
+     * step, else its source card's. Null when neither is found or its question cannot be read.
+     */
+    internal fun cardNameAsk(msg: GREToClientMessage): CardNameAsk? =
+        runCatching {
+            val sourceId = msg.stringInputReq.sourceId
+            pendingAbility(
+                hydrated = SnapshotStackImport.isHydrated(game()),
+                imported = { stackAbilityFor(sourceId)?.let { choiceStepOrNull(it, ApiType.NameCard) } },
+                stackTop = {
+                    game()
+                        .stack
+                        .firstOrNull()
+                        ?.spellAbility
+                        ?.takeIf { it.hostCard?.let(::instanceIdForCard) == sourceId }
+                        ?.let { choiceStepOrNull(it, ApiType.NameCard) }
+                },
+                rebuilt = { promptSourceAbility(sourceId, ApiType.NameCard) },
+            )?.let { CardNameAsk.of(it, seatPlayer) }
+        }.onFailure { log.warn("could not read what a naming effect accepts", it) }
+            .getOrNull()
+
+    /**
+     * Forge AI's card name for [ask], as the card spells it. Null when Forge AI has none: its
+     * last-resort name weighs nothing, and neither does the filler card of a hydrated library.
+     */
+    internal fun chooseCardName(ask: CardNameAsk): String? =
+        askAi("chooseCardName") { ask.askForgeAi(aiController) }
+            ?.takeUnless { isLastResort(it) || isLibraryFiller(it) }
+            ?.let(ask::accepted)
+
+    /** Forge AI also gives this name when it has none, so it counts only while such a card is in the game. */
+    private fun isLastResort(name: String): Boolean = name == FORGE_LAST_RESORT_NAME && game().cardsInGame.none { it.name == name }
+
+    private fun isLibraryFiller(name: String): Boolean =
+        name == SnapshotLibrary.FILLER_CARD &&
+            SnapshotStackImport.isHydrated(game()) &&
+            game().cardsInGame.none { it.name == name && it.zone?.zoneType != ZoneType.Library }
+
+    /**
      * Forge AI's cards for the London mulligan's bottom group, as instance ids. Null when the
      * request is not a mulligan or a hand card has no Forge card.
      */
@@ -1259,6 +1299,9 @@ private fun isSingleChooseXCto(options: List<wotc.mtgo.gre.external.messaging.Me
         option.castingTimeOptionType == CastingTimeOptionType.ChooseX_a7b4 &&
         option.hasNumericInputReq()
 }
+
+/** What `PlayerControllerAi.chooseCardName` returns when it finds nothing to name. */
+private const val FORGE_LAST_RESORT_NAME = "Morphling"
 
 internal sealed interface ExpectedCastVariant {
     data object Base : ExpectedCastVariant

@@ -26,18 +26,19 @@ internal object TargetSelectionDiff {
                     .distinct()
         }
 
-    /** Every request group independently satisfies its bounds and candidate set. */
+    /** Every selection names a request group, and every group satisfies its bounds and candidate set. */
     fun isValid(
         req: SelectTargetsReq,
         selections: TargetGroupSelections,
     ): Boolean =
-        req.targetsList.all { group ->
-            val selected = selections[group.targetIdx].orEmpty()
-            val legalIds = group.targetsList.map { it.targetInstanceId }.toSet()
-            selected.size == selected.distinct().size &&
-                selected.all { it in legalIds } &&
-                selected.size in group.minTargets.coerceAtLeast(0)..effectiveMax(group.minTargets, group.maxTargets)
-        }
+        req.targetsList.map { it.targetIdx }.containsAll(selections.keys) &&
+            req.targetsList.all { group ->
+                val selected = selections[group.targetIdx].orEmpty()
+                val legalIds = group.targetsList.map { it.targetInstanceId }.toSet()
+                selected.size == selected.distinct().size &&
+                    selected.all { it in legalIds } &&
+                    selected.size in group.minTargets.coerceAtLeast(0)..effectiveMax(group.minTargets, group.maxTargets)
+            }
 
     /**
      * Next target-declaration step. Each response is one tap in one request

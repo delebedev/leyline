@@ -1,5 +1,7 @@
 package leyline.copilot
 
+import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -7,11 +9,14 @@ import leyline.UnitTag
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
 import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
@@ -290,6 +295,63 @@ class CopilotProposalRealizerTest :
             p.intent shouldBe "attack"
             p.targets.map { it.instanceId } shouldBe listOf(51, 52)
             p.responseIds shouldBe listOf(51, 52)
+        }
+
+        test("every decision type encodes its message, and only a named refusal keeps it out of a proposal") {
+            val target = mapOf(1 to listOf(2))
+            val search = SimDecision.GroupedSearch(1, listOf(2), 1)
+            val expected: Map<SimDecision, ClientMessageType> =
+                mapOf(
+                    SimDecision.PerformAction(Action.getDefaultInstance()) to ClientMessageType.PerformActionResp_097b,
+                    SimDecision.PassPriority to ClientMessageType.PerformActionResp_097b,
+                    SimDecision.SelectTargets(target) to ClientMessageType.SelectTargetsResp_097b,
+                    SimDecision.UnselectTargets(target) to ClientMessageType.SelectTargetsResp_097b,
+                    SimDecision.SubmitTargets to ClientMessageType.SubmitTargetsReq,
+                    SimDecision.SelectN(listOf(1)) to ClientMessageType.SelectNresp,
+                    SimDecision.SelectCounters(emptyList()) to ClientMessageType.SelectCountersResp_097b,
+                    SimDecision.EffectCost(listOf(1)) to ClientMessageType.EffectCostResp_097b,
+                    SimDecision.AutoTapPayment(0) to ClientMessageType.PerformAutoTapActionsResp_097b,
+                    SimDecision.KeepHand to ClientMessageType.MulliganResp_097b,
+                    SimDecision.ModalChoice(1, listOf(2)) to ClientMessageType.CastingTimeOptionsResp_097b,
+                    SimDecision.ManaTypeChoices(listOf(1 to ManaColor.Red_afc9)) to ClientMessageType.CastingTimeOptionsResp_097b,
+                    SimDecision.OptionalCost.DECLINE to ClientMessageType.CastingTimeOptionsResp_097b,
+                    SimDecision.CastingTimeX(1, 2) to ClientMessageType.CastingTimeOptionsResp_097b,
+                    SimDecision.AlternateCost(1, 2) to ClientMessageType.CastingTimeOptionsResp_097b,
+                    SimDecision.NumericInput(1) to ClientMessageType.NumericInputResp_097b,
+                    SimDecision.CardName("Hill Giant") to ClientMessageType.StringInputResp_097b,
+                    SimDecision.OptionalAction(true) to ClientMessageType.OptionalActionResp,
+                    SimDecision.DeclareAttackers(listOf(1)) to ClientMessageType.DeclareAttackersResp_097b,
+                    SimDecision.DeclareAllAttackers to ClientMessageType.DeclareAttackersResp_097b,
+                    SimDecision.SubmitAttackers to ClientMessageType.SubmitAttackersReq,
+                    SimDecision.DeclareBlockers(mapOf(1 to 2)) to ClientMessageType.DeclareBlockersResp_097b,
+                    SimDecision.UndeclareBlocker(1) to ClientMessageType.DeclareBlockersResp_097b,
+                    SimDecision.DeclareNoBlockers to ClientMessageType.SubmitBlockersReq,
+                    SimDecision.SubmitBlockers to ClientMessageType.SubmitBlockersReq,
+                    SimDecision.GroupTop(listOf(1)) to ClientMessageType.GroupResp_097b,
+                    SimDecision.GroupAway(listOf(1), listOf(1, 2), GroupingContext.Scry_a0f6) to ClientMessageType.GroupResp_097b,
+                    SimDecision.GroupRows(emptyList(), GroupType.Ordered) to ClientMessageType.GroupResp_097b,
+                    SimDecision.AssignDamage(emptyList()) to ClientMessageType.AssignDamageResp_097b,
+                    SimDecision.Order(listOf(1)) to ClientMessageType.OrderResp_097b,
+                    SimDecision.Distribution(mapOf(1 to 2)) to ClientMessageType.DistributionResp_097b,
+                    SimDecision.Search(listOf(1)) to ClientMessageType.SearchResp_097b,
+                    search to ClientMessageType.SearchFromGroupsResp_097b,
+                    SimDecision.GroupedSearchAcrossGroups(listOf(search)) to ClientMessageType.SearchFromGroupsResp_097b,
+                    SimDecision.GroupedSearchFindNothing to ClientMessageType.SearchFromGroupsResp_097b,
+                    SimDecision.SelectReplacement(ReplacementEffect.getDefaultInstance()) to ClientMessageType.SelectReplacementResp_097b,
+                    SimDecision.CancelAction to ClientMessageType.CancelActionReq_097b,
+                )
+            val types = SimDecision::class.java.permittedSubclasses.toSet()
+            assertSoftly {
+                expected.keys.map { it.javaClass }.toSet() shouldBe types
+                for ((decision, type) in expected) {
+                    val messages = SimDecisionEncoder.encode(decision, ResponseEnvelope(seat = 1, gsId = 5, respId = 6))
+                    withClue(decision.kind) { messages.map { it.type } shouldBe listOf(type) }
+                }
+                expected.keys
+                    .map { CopilotProposalRealizer.realize(it, GREMessageType.PromptReq, seat = 1, resolve) }
+                    .filter { it.responses.isEmpty() }
+                    .map { it.reason } shouldBe listOf("declare-all-attackers names no attackers to propose")
+            }
         }
 
         test("declare-all-attackers is unrealizable without deliverable bytes") {

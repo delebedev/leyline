@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
  *
  * [intent] is the acceptance verb (`play_land`, `cast`, `cast_mdfc`,
  * `activate`, `target`, `pay_cost`, `select_n`, `modal`, `mana_type`,
- * `optional_cost`, `numeric`, `attack`, `block`, `pass`, `choose_starting_player`,
+ * `optional_cost`, `numeric`, `card_name`, `attack`, `block`, `pass`, `choose_starting_player`,
  * `select_replacement`) or the sentinel `unrealizable` when the AI produced
  * no response the current decoder can map. [responseIds] is the flat list of
  * instance ids (or grpIds/ctoIds)
@@ -52,6 +52,8 @@ data class CopilotProposal(
     val manaTypes: List<ManaTypeChoice> = emptyList(),
     /** Chosen numeric value for `numeric`. */
     val numericValue: Int? = null,
+    /** Chosen card name for `card_name`. */
+    val cardName: String? = null,
     /** Fixed-total per-target amounts for `distribution`. */
     val distribution: List<DistributionAmount> = emptyList(),
     /** Accept (true) or decline (false) for `optional_action`. */

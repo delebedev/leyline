@@ -72,12 +72,13 @@ internal class PromptDecisionAdvisor(
         try {
             when (val result = decideSafely(prompt, context)) {
                 is PromptDecisionResult.Chosen ->
-                    if (result.source != PromptDecisionSource.Default || PromptDecisionValidator.isValid(prompt, result.decision)) {
+                    if (PromptDecisionValidator.isValid(prompt, result.decision)) {
                         result
                     } else {
+                        val chooser = if (result.source == PromptDecisionSource.ForgeAi) "Forge AI's" else "prompt-derived"
                         PromptDecisionResult.Unavailable(
                             PromptUnavailableReason.NoForgeChoice,
-                            "prompt-derived decision did not validate against its legal response domain",
+                            "$chooser decision did not validate against its legal response domain",
                             result.forgeAiAttempted,
                         )
                     }
@@ -107,17 +108,7 @@ internal class PromptDecisionAdvisor(
                 }
 
             GREMessageType.SelectTargetsReq_695e ->
-                forgeAi.chooseSelectTargets(prompt)?.let { desired ->
-                    if (TargetSelectionDiff.isValid(prompt.selectTargetsReq, desired)) {
-                        forgeChosen(SimDecision.SelectTargets(desired))
-                    } else {
-                        unavailable(
-                            PromptUnavailableReason.NoForgeChoice,
-                            "Forge AI returned an invalid grouped target plan",
-                            forgeAiAttempted = true,
-                        )
-                    }
-                } ?: unavailable(
+                forgeAi.chooseSelectTargets(prompt)?.let { forgeChosen(SimDecision.SelectTargets(it)) } ?: unavailable(
                     PromptUnavailableReason.NoForgeChoice,
                     "Forge AI returned no grouped target plan",
                     forgeAiAttempted = true,
@@ -165,8 +156,7 @@ internal class PromptDecisionAdvisor(
                     ?: defaulted(DefaultDecisions.numericInput(prompt), forgeAiAttempted = true)
 
             GREMessageType.StringInputReq_695e ->
-                DefaultDecisions.cardName(prompt)?.let(::defaulted)
-                    ?: unavailable(PromptUnavailableReason.RejectedAttempt, "card name rejected; the host picks the next name")
+                cardNameDecision(prompt)
 
             GREMessageType.DistributionReq_695e ->
                 DefaultDecisions.forcedDistribution(prompt)?.let(::defaulted)
@@ -198,7 +188,11 @@ internal class PromptDecisionAdvisor(
             GREMessageType.AssignDamageReq_695e -> defaulted(DefaultDecisions.assignDamage(prompt))
 
             GREMessageType.DeclareBlockersReq_695e ->
-                forgeAi.chooseBlockers(prompt)?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
+                forgeAi
+                    .chooseBlockers(prompt)
+                    ?.let { CombatDeclarationDiff.qualifiedDesiredBlocks(prompt.declareBlockersReq, it) }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
                     ?: defaulted(SimDecision.DeclareNoBlockers, forgeAiAttempted = true)
 
             GREMessageType.OptionalActionMessage_695e ->
@@ -317,6 +311,38 @@ internal class PromptDecisionAdvisor(
             ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
             ?.let(::forgeChosen)
             ?: PromptDecisionResult.Chosen(defaultRows, PromptDecisionSource.Default, forgeAiAttempted = true, note = note)
+    }
+
+    /**
+     * Forge AI's name when the effect accepts it, else the first fixed name it accepts, marked. The
+     * effect's own check runs first, so a prompt that reports a rejected name gets the same answer
+     * as a fresh one. Without the effect a fixed name is a guess, offered only on a fresh prompt.
+     */
+    private fun cardNameDecision(prompt: GREToClientMessage): PromptDecisionResult {
+        fun fixed(
+            decision: SimDecision.CardName,
+            attempted: Boolean,
+            note: String,
+        ) = PromptDecisionResult.Chosen(decision, PromptDecisionSource.Default, attempted, "unconsidered: a fixed card name; $note")
+
+        val ask =
+            forgeAi.cardNameAsk(prompt)
+                ?: return DefaultDecisions
+                    .cardName(prompt)
+                    ?.let { fixed(it, attempted = false, "what the effect accepts could not be read, so it is unchecked") }
+                    ?: unavailable(
+                        PromptUnavailableReason.RejectedAttempt,
+                        "a card name was rejected and what the effect accepts could not be read",
+                    )
+        return forgeAi.chooseCardName(ask)?.let { forgeChosen(SimDecision.CardName(it)) }
+            ?: DefaultDecisions.CARD_NAME_CANDIDATES
+                .firstNotNullOfOrNull(ask::accepted)
+                ?.let { fixed(SimDecision.CardName(it), attempted = true, "no choice was weighed") }
+            ?: unavailable(
+                PromptUnavailableReason.NoForgeChoice,
+                "Forge AI named no card and the effect accepts no fixed name",
+                forgeAiAttempted = true,
+            )
     }
 
     private fun selectCountersDecision(prompt: GREToClientMessage): PromptDecisionResult {
@@ -504,7 +530,8 @@ internal object PromptDecisionValidator {
             is SimDecision.OptionalCost ->
                 prompt.hasCastingTimeOptionsReq() &&
                     prompt.castingTimeOptionsReq.castingTimeOptionReqList.any {
-                        it.ctoId == decision.ctoId && (decision.ctoId == 0 || it.castingTimeOptionType == decision.type)
+                        // A decline answers `Done` by type, whatever id the row carries.
+                        it.castingTimeOptionType == decision.type && (decision.ctoId == 0 || it.ctoId == decision.ctoId)
                     }
             is SimDecision.AlternateCost ->
                 prompt.hasCastingTimeOptionsReq() &&
@@ -553,7 +580,8 @@ internal object PromptDecisionValidator {
                     decision.assignments.isNotEmpty() &&
                     decision.assignments.all { (blocker, attacker) ->
                         prompt.declareBlockersReq.blockersList.any { row ->
-                            row.blockerInstanceId == blocker && attacker in row.attackerInstanceIdsList
+                            row.blockerInstanceId == blocker &&
+                                (attacker in row.attackerInstanceIdsList || attacker in row.selectedAttackerInstanceIdsList)
                         }
                     }
             SimDecision.SubmitBlockers ->
@@ -567,14 +595,18 @@ internal object PromptDecisionValidator {
             is SimDecision.EffectCost ->
                 prompt.hasPayCostsReq() &&
                     prompt.payCostsReq.hasEffectCostReq() &&
-                    effectCostSelectionIds(decision.selectedInstanceIds, prompt.payCostsReq.effectCostReq.costSelection) != null &&
                     run {
                         val selection = prompt.payCostsReq.effectCostReq.costSelection
-                        selection.weightsCount == 0 ||
-                            selection.weightsCount == selection.idsCount &&
-                            decision.selectedInstanceIds.sumOf { id ->
-                                selection.getWeights(selection.idsList.indexOf(id))
-                            } in selection.minWeight..selection.maxWeight
+                        // Only a total-power cost has no upper bound; its minimum counts power, not cards.
+                        val totalPower = selection.maxSel == Int.MAX_VALUE && selection.weightsCount == selection.idsCount
+                        effectCostSelectionIds(decision.selectedInstanceIds, selection, totalPower) != null &&
+                            (
+                                selection.weightsCount == 0 ||
+                                    selection.weightsCount == selection.idsCount &&
+                                    decision.selectedInstanceIds.sumOf { id ->
+                                        selection.getWeights(selection.idsList.indexOf(id))
+                                    } in selection.minWeight..selection.maxWeight
+                            )
                     }
             SimDecision.PassPriority ->
                 prompt.hasActionsAvailableReq() &&
@@ -582,7 +614,11 @@ internal object PromptDecisionValidator {
                     offersConvokeOrImproviseCandidate(prompt)
             is SimDecision.DeclareAttackers ->
                 prompt.hasDeclareAttackersReq() &&
-                    decision.attackerInstanceIds.isNotEmpty() &&
+                    // Attacking with nothing is an answer unless the prompt names a required attacker.
+                    (
+                        decision.attackerInstanceIds.isNotEmpty() ||
+                            CombatDeclarationDiff.requiredAttackers(prompt.declareAttackersReq).isEmpty()
+                    ) &&
                     decision.attackerInstanceIds.distinct().size == decision.attackerInstanceIds.size &&
                     decision.attackerInstanceIds.containsAll(decision.recipients.keys) &&
                     decision.attackerInstanceIds.all { id ->
@@ -599,15 +635,21 @@ internal object PromptDecisionValidator {
                             !(req.hasRequirements && required.isEmpty()) &&
                             CombatDeclarationDiff.committedAttackers(req).containsAll(required)
                     }
-            // The only default that performs an action takes an offered opening-hand action.
             is SimDecision.PerformAction ->
-                decision.action.actionType == ActionType.OpeningHandAction &&
-                    prompt.hasActionsAvailableReq() &&
+                prompt.hasActionsAvailableReq() &&
                     decision.action in prompt.actionsAvailableReq.actionsList
-            is SimDecision.SelectTargets,
+            is SimDecision.SelectTargets ->
+                prompt.hasSelectTargetsReq() && TargetSelectionDiff.isValid(prompt.selectTargetsReq, decision.targetGroups)
+            is SimDecision.CastingTimeX ->
+                prompt.hasCastingTimeOptionsReq() &&
+                    prompt.castingTimeOptionsReq.castingTimeOptionReqList.any { option ->
+                        option.ctoId == decision.ctoId &&
+                            option.hasNumericInputReq() &&
+                            decision.value in option.numericInputReq.minValue..option.numericInputReq.maxValue
+                    }
+            // Steps and host answers the advisor never returns.
             is SimDecision.UnselectTargets,
             SimDecision.SubmitTargets,
-            is SimDecision.CastingTimeX,
             SimDecision.DeclareAllAttackers,
             is SimDecision.UndeclareBlocker,
             SimDecision.CancelAction,

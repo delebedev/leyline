@@ -27,7 +27,8 @@ configuration; do not hardcode local paths.
 - `SimPromptLedger` — active/handled/retired prompt lifecycle and stall fingerprints.
 - `SimPromptPolicy` — retry-aware policy fallback, telemetry, and submission routing.
 - `PromptDecisionAdvisor` — shared prompt-family decision authority in the main source set.
-- `SimDecision` — decision model and submission.
+- `SimDecisionEncoder` — the one encoding of a `SimDecision`, shared with Copilot, in the main source set.
+- `SimDecisionSubmitter` — paces the encoded messages through the harness; builds none itself.
 - `ActionAttemptLedger` — per-turn action attempts and outcomes.
 - `leyline.tooling.artifact.SyntheticArtifactRun` — shared GRE log framing,
   canonical enum conversion, metadata sidecars, quarantine details, and optional
@@ -66,14 +67,14 @@ A dumb legal response beats a clever unstable one. Repeated fingerprints indicat
 Add a prompt-family route to `PromptDecisionAdvisor`, not the driver. Return a
 complete `SimDecision` or a typed unavailable reason. Keep retry suppression,
 strategic fallback, telemetry, and submission in this package. Copilot uses the
-same desired decision but owns incremental native response realization.
+same desired decision and the same encoded messages, but delivers them step by step.
 
 ## Prompt responder changes
 
 When a prompt stalls:
 
 1. Add or extend the shared advisor decision for that GRE type.
-2. Reuse a `MatchFlowHarness` response helper; add a generic helper there if missing.
+2. Encode a new decision in `SimDecisionEncoder`. Change `MatchFlowHarness` only when its delivery needs its own waits; the `respondTo*` helpers are for scripted tests.
 3. Ensure `SyntheticArtifactWriter` preserves the canonical message shape when the type is emitted.
 4. Ensure prompt detection/ledger retirement includes the type.
 5. Test one successful response and one retirement/stale-prompt case.

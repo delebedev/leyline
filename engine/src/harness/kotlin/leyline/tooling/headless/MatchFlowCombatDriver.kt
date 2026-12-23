@@ -39,15 +39,21 @@ internal class MatchFlowCombatDriver(
         attackerInstanceIds: List<Int>,
         damageRecipients: Map<Int, DamageRecipient>,
         completeWhen: () -> Boolean = { false },
+    ) = declareAttackers(
+        declareAttackersResp(attackers = attackerInstanceIds, damageRecipients = damageRecipients),
+        submitAttackersReq(seatId.value),
+        completeWhen,
+    )
+
+    /** Sends an attacker [selection], waits for its echoed request, then sends [done]. */
+    fun declareAttackers(
+        selection: ClientToGREMessage,
+        done: ClientToGREMessage,
+        completeWhen: () -> Boolean = { false },
     ) {
         if (
             submitAndAwaitPrompt(
-                submitWithGsId(
-                    declareAttackersResp(
-                        attackers = attackerInstanceIds,
-                        damageRecipients = damageRecipients,
-                    ),
-                ),
+                submitWithGsId(selection),
                 "attacker selection",
                 GREToClientMessage::hasDeclareAttackersReq,
                 completeWhen,
@@ -56,7 +62,7 @@ internal class MatchFlowCombatDriver(
             return
         }
 
-        submit(submitWithGsId(submitAttackersReq(seatId.value)), "attacker declaration", completeWhen)
+        submit(submitWithGsId(done), "attacker declaration", completeWhen)
     }
 
     fun declareNoAttackers(completeWhen: () -> Boolean = { false }) {
@@ -108,10 +114,17 @@ internal class MatchFlowCombatDriver(
     fun declareBlockers(
         assignments: Map<Int, Int>,
         completeWhen: () -> Boolean = { false },
+    ) = declareBlockers(declareBlockersResp(assignments), submitBlockersReq(seatId.value), completeWhen)
+
+    /** Sends a blocker [selection], waits for its echoed request, then sends [done]. */
+    fun declareBlockers(
+        selection: ClientToGREMessage,
+        done: ClientToGREMessage,
+        completeWhen: () -> Boolean = { false },
     ) {
         if (
             submitAndAwaitPrompt(
-                submitWithGsId(declareBlockersResp(assignments)),
+                submitWithGsId(selection),
                 "blocker selection",
                 GREToClientMessage::hasDeclareBlockersReq,
                 completeWhen,
@@ -120,11 +133,14 @@ internal class MatchFlowCombatDriver(
             return
         }
 
-        submit(submitWithGsId(submitBlockersReq(seatId.value)), "blocker declaration", completeWhen)
+        submit(submitWithGsId(done), "blocker declaration", completeWhen)
     }
 
-    fun declareNoBlockers(completeWhen: () -> Boolean = { false }) {
-        submit(submitWithGsId(submitBlockersReq(seatId.value)), "blocker declaration", completeWhen)
+    fun declareNoBlockers(
+        done: ClientToGREMessage = submitBlockersReq(seatId.value),
+        completeWhen: () -> Boolean = { false },
+    ) {
+        submit(submitWithGsId(done), "blocker declaration", completeWhen)
     }
 
     fun toggleBlockers(assignments: Map<Int, Int>): List<GREToClientMessage> {

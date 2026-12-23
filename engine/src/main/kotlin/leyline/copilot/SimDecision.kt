@@ -15,15 +15,13 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 internal typealias TargetGroupSelections = Map<Int, List<Int>>
 
 /**
- * Backend-neutral description of the response the Forge-AI decision brain
- * ([ForgeAiPolicy]) would submit for a pending prompt. It carries just enough
- * to (a) submit through the headless harness (simclient) and (b) translate to
- * an autoplay intent proposal for the live client — without pinning either
- * consumer to the other's submit machinery.
+ * Backend-neutral description of the answer to a pending prompt, from Forge AI
+ * ([ForgeAiPolicy]), a default, or a host.
  *
- * Lives in main (not the harness source set) because two consumers depend on
- * it: the simclient volume engine and the copilot proposal surface. The submit
- * side ([leyline.tooling.simclient.SimDecisionSubmitter]) stays in the harness.
+ * Two hosts consume it: the simclient volume engine and the copilot proposal
+ * surface. [SimDecisionEncoder] writes its messages for both. Each host delivers
+ * them its own way: simclient through
+ * [leyline.tooling.simclient.SimDecisionSubmitter], copilot one step at a time.
  */
 internal sealed interface SimDecision {
     val kind: String
