@@ -216,7 +216,7 @@ class GatherCountersRuntimeTest :
             }
         }
 
-        test("rejects duplicate, unknown, over-capacity, and wrong-total GatherCounters responses") {
+        test("rejects duplicate, unknown, over-capacity, non-positive, and wrong-total GatherCounters responses") {
             val board =
                 startWithBoard { _, human, _ ->
                     addCard("Hopeful Initiate", human, ZoneType.Battlefield)
@@ -239,7 +239,7 @@ class GatherCountersRuntimeTest :
                         checkNotNull(board.bridge.resolveAbilityIdentity(source, ability.rootAbility)),
                         emptyList(),
                     ),
-                    creatures.map { GatherCountersSourceValue(ForgeCardId(it.id), 1) },
+                    creatures.zip(listOf(3, 1)) { card, max -> GatherCountersSourceValue(ForgeCardId(card.id), max) },
                     2,
                     GatherCounterType.P1P1,
                 )
@@ -288,7 +288,15 @@ class GatherCountersRuntimeTest :
                     interaction.gameStateId,
                 ) shouldBe false
                 coordinator.acceptSettled(
-                    leyline.testkit.gatherCountersResp(listOf(ids[0] to 2)),
+                    leyline.testkit.gatherCountersResp(listOf(ids[1] to 2)),
+                    interaction.gameStateId,
+                ) shouldBe false
+                coordinator.acceptSettled(
+                    leyline.testkit.gatherCountersResp(listOf(ids[0] to 2, ids[1] to 0)),
+                    interaction.gameStateId,
+                ) shouldBe false
+                coordinator.acceptSettled(
+                    leyline.testkit.gatherCountersResp(listOf(ids[0] to 3, ids[1] to -1)),
                     interaction.gameStateId,
                 ) shouldBe false
                 coordinator.acceptSettled(

@@ -141,7 +141,6 @@ class GatherCountersSessionTest :
             val gather = prompt.payCostsReq.effectCostReq.gatherReq
             val iids = bears.map { human.battlefield.iid(it) }
 
-            // protocol: PayCostsReq.gather-shape
             assertSoftly {
                 gather.amountToGather shouldBe 4
                 gather.sourcesList.map { it.sourceId to it.maxAmount } shouldContainExactlyInAnyOrder iids.zip(listOf(3, 2, 1))
@@ -363,7 +362,7 @@ class GatherCountersSessionTest :
                     allMessages
                         .last { it.hasPayCostsReq() }
                         .payCostsReq.effectCostReq.gatherReq
-                game().stack.size() shouldBe 1
+                accumulator.zones.getValue(ZoneIds.STACK).objectInstanceIdsList shouldBe listOf(gather.destinationId)
                 accumulator.objects.getValue(gather.destinationId).type shouldBe GameObjectType.Ability
 
                 val quest = { name: String -> human.battlefield.card(name).getCounters(CounterEnumType.QUEST) }
@@ -380,5 +379,42 @@ class GatherCountersSessionTest :
                     human.battlefield.card("Overseer of Vault 76").p1p1() shouldBe if (pay) 1 else 0
                 }
             }
+        }
+
+        session(
+            "a trigger still asks for its counters after its borrowed source died",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                removesummoningsickness=true
+
+                humanhand=Lightning Bolt
+                humanbattlefield=Overseer of Vault 76|Owner:AI;Sol Ring|Counters:QUEST=3;Mountain
+                humanlibrary=Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            passUntil(maxPasses = 10) { !game().stack.isEmpty } shouldBe true
+            castSpellByName("Lightning Bolt") shouldBe true
+            selectTargets(listOf(human.battlefield.iid("Overseer of Vault 76")))
+            holdNextOptionalAction()
+            passUntil(maxPasses = 5) { allMessages.any { it.hasOptionalActionMessage() } } shouldBe true
+            respondToOptionalAction(true)
+            passUntil(maxPasses = 5) { allMessages.any { it.hasPayCostsReq() } } shouldBe true
+            val gather =
+                allMessages
+                    .last { it.hasPayCostsReq() }
+                    .payCostsReq.effectCostReq.gatherReq
+
+            assertSoftly {
+                ai.getZone(ZoneType.Graveyard).cards.map { it.name } shouldBe listOf("Overseer of Vault 76")
+                accumulator.zones.getValue(ZoneIds.STACK).objectInstanceIdsList shouldBe listOf(gather.destinationId)
+            }
+            respondToGatherCounters(listOf(human.battlefield.iid("Sol Ring") to 3))
+            human.battlefield.card("Sol Ring").getCounters(CounterEnumType.QUEST) shouldBe 0
         }
     })

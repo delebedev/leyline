@@ -99,7 +99,8 @@ class DefaultDecisionsTest :
             assertSoftly {
                 DefaultDecisions.gatherCounters(prompt(4)) shouldBe SimDecision.GatherCounters(mapOf(300 to 3, 361 to 1))
                 DefaultDecisions.gatherCounters(prompt(10)) shouldBe null
-                BlindDecisions.decide(prompt(4)) shouldBe SimDecision.GatherCounters(mapOf(300 to 3, 361 to 1))
+                BlindDecisions.decide(prompt(4)) shouldBe null
+                BlindDecisions.decide(prompt(9)) shouldBe SimDecision.GatherCounters(mapOf(300 to 3, 361 to 2, 370 to 4))
                 PromptDecisionAdvisor(ForgeAiPolicy({ error("no live cost context") }, SeatId(1)))
                     .decide(prompt(4))
                     .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
