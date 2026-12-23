@@ -344,6 +344,7 @@ seed-db: (_require classpath) check-java
 # Logs are copied into ~/.scry/games/ so scry-ts (with --source simclient) can
 # read them alongside other saved games.
 [group('simclient')]
+[positional-arguments]
 simclient *args="--ingest-scry":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -351,7 +352,18 @@ simclient *args="--ingest-scry":
     src="engine/build/simclient"
     # Clear prior outputs so ingest only picks up the current run.
     if [ -d "$src" ]; then trash "$src"; fi
-    ./gradlew :engine:simclient --args="{{args}}"
+    # Gradle's --args splitter honours single and double quotes but no escapes, so each argument is wrapped
+    # in whichever quote it does not contain; deck names with apostrophes use double quotes.
+    quoted=""
+    for arg in "$@"; do
+        if [[ "$arg" == *\"* ]]; then
+            if [[ "$arg" == *"'"* ]]; then echo "simclient: argument has both quote kinds: $arg" >&2; exit 2; fi
+            quoted+=" '$arg'"
+        else
+            quoted+=" \"$arg\""
+        fi
+    done
+    ./gradlew :engine:simclient --args="$quoted"
 
 # Compare offered plays with Forge's ability enumeration, one state per card
 # and zone. Prefer --cards-file for names with spaces or commas.

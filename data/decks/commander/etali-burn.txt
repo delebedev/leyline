@@ -1,0 +1,11 @@
+[Commander]
+1 Etali, Primal Storm
+
+[Deck]
+40 Mountain
+14 Lightning Bolt
+12 Goblin Piker
+12 Hill Giant
+8 Pyroclasm
+7 Shivan Dragon
+6 Goblin Chieftain

@@ -1,0 +1,11 @@
+[Commander]
+1 Sheoldred, Whispering One
+
+[Deck]
+40 Swamp
+12 Fleshbag Marauder
+10 Syphon Mind
+12 Vampire Nighthawk
+8 Murder
+8 Innocent Blood
+9 Gravedigger
