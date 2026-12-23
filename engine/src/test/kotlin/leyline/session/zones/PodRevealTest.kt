@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
@@ -80,7 +81,7 @@ class PodRevealTest :
                     "host" to allMessages.map { it.gameStateMessage },
                 )) {
                     withClue(clue) {
-                        states.isEmpty() shouldBe false
+                        states.shouldNotBeEmpty()
                         states.flatMap { it.gameObjectsList }.filter { it.grpId == grpId }.shouldBeEmpty()
                         states.rows().shouldBeEmpty()
                     }

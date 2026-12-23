@@ -558,7 +558,9 @@ object StateMapper {
                 environment.cardReferences,
                 frameIds,
             )
-        val actingSeat = snap.phase.priorityPlayer?.value ?: 2
+        // A table of more than two has no second seat to stand for "the other player".
+        val withoutPriority = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2
+        val actingSeat = snap.phase.priorityPlayer?.value ?: withoutPriority
         val annotationContext =
             AnnotationContext(
                 editor = editor,
