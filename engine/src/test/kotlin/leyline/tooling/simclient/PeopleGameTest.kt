@@ -206,6 +206,7 @@ class PeopleGameTest :
                 findings("people=1,2 leave=2@4/1 leave=1@4 decks=a; b; c") shouldBe emptySet()
                 findings("people=1,2 leave=2@4/1 decks=a; b; c") shouldBe setOf("ends_without_winner")
                 findings("people=1,2 leave=2@4/1 decks=a; b; c", ResultReason.Game_ae0a) shouldBe emptySet()
+                findings("leave=2@4/1 decks=a; b", ResultReason.Game_ae0a) shouldBe setOf("ends_without_winner")
             }
         }
 
@@ -231,19 +232,22 @@ class PeopleGameTest :
         }
 
         test("results that differ, come twice, or never include a due event are findings") {
-            val table = ScriptedTable()
-            table.onConnect = { seat ->
-                table.end(seat, winner = seat)
-                if (seat == 2) table.end(1, winner = 1)
+            fun play(seedIsListed: Boolean): GameStats {
+                val table = ScriptedTable()
+                table.onConnect = { seat ->
+                    table.end(seat, winner = seat)
+                    if (seat == 2) table.end(1, winner = 1)
+                }
+                return table.game("leave=2@50 decks=a; b", seedIsListed).play()
             }
 
-            val findings =
-                table
-                    .game("leave=2@50 decks=a; b")
-                    .play()
-                    .validationViolationsByCheck
-
-            findings.keys shouldBe setOf("same_result_for_all", "game_ends_once", "event_happened")
+            assertSoftly {
+                play(seedIsListed = true).validationViolationsByCheck.keys shouldBe
+                    setOf("same_result_for_all", "game_ends_once", "event_happened")
+                val runSeed = play(seedIsListed = false)
+                runSeed.validationViolationsByCheck.keys shouldBe setOf("same_result_for_all", "game_ends_once")
+                runSeed.people?.eventsDone shouldBe listOf("leave=2@50 never came due")
+            }
         }
 
         test("each player's stream is judged alone") {
@@ -308,10 +312,13 @@ private class ScriptedTable : PeopleTable {
     private val connections = mutableMapOf<Int, Int>()
     private val questions = mutableMapOf<Int, GREToClientMessage>()
 
-    fun game(line: String): PeopleGame {
+    fun game(
+        line: String,
+        seedIsListed: Boolean = true,
+    ): PeopleGame {
         val spec = PeopleGameSpec.parse(line)
         val views = spec.people.associateWith { PersonView(it, InMemoryCardRepository()) }
-        return PeopleGame(spec, spec.decks, this, views, emptyMap(), maxTurns = 100, silenceMs = 0)
+        return PeopleGame(spec, spec.decks, this, views, emptyMap(), maxTurns = 100, seedIsListed, silenceMs = 0)
     }
 
     fun deliver(

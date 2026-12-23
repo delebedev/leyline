@@ -136,9 +136,9 @@ is told about its own library), plus
 | `addressed_to_receiver`, `question_to_one_seat` | a message reached a seat it is not for, or a question went to several |
 | `no_question_when_out`, `silent_while_away` | a player who is out was asked something, or a dropped player still got messages |
 | `game_ends_once`, `same_result_for_all` | a second result, or results that differ |
-| `ends_without_winner` | no winner was named while a person was still in the game |
+| `ends_without_winner` | no winner was named while a person was still in the game; with AI seats, judged only after a concession |
 | `draw_by_rules` | a draw while two or more players were still alive |
-| `event_happened` | a listed event never came due |
+| `event_happened` | an event of a line with its own `seed` never came due; with a seed from the run, `events` just says so |
 
 Each row prints the line that replays it and a digest of every answer. When every seat is a person,
 the same line gives the same digest. Forge AI in a seat of its own thinks against the clock, so

@@ -38,6 +38,8 @@ internal class PeopleGame(
     private val views: Map<Int, PersonView>,
     private val logs: Map<Int, SyntheticArtifactSink>,
     private val maxTurns: Int,
+    /** With a seed chosen by the run, a listed event may never come due and is no finding. */
+    private val seedIsListed: Boolean = true,
     /** Silence that means nothing more is coming. It passes only in a failed game or while the table waits for a dropped player. */
     private val silenceMs: Long = 30_000,
 ) {
@@ -268,15 +270,23 @@ internal class PeopleGame(
         }
         if (ending == "draw") checkDraw()
         if (ending == "human-out") checkNoWinner()
-        pendingEvents.forEach { views.getValue(it.seat).report("event_happened", "$it never came due in $turn turns") }
+        for (event in pendingEvents) {
+            if (seedIsListed) {
+                views.getValue(event.seat).report("event_happened", "$event never came due in $turn turns")
+            } else {
+                eventsDone += "$event never came due"
+            }
+        }
     }
 
     /**
      * Without a person left the table ends though AI seats could play on, and no seat has won. The last
-     * person to lose in play is often never shown as out, so only an ending by concession is judged.
+     * person to lose in play is often never shown as out, so with an AI seat only an ending by concession
+     * is judged.
      */
     private fun checkNoWinner() {
-        if (views.values.none { it.resultReason == ResultReason.Concede }) return
+        val hasAiSeat = spec.people.size < decks.size
+        if (hasAiSeat && views.values.none { it.resultReason == ResultReason.Concede }) return
         val out = views.values.flatMap { it.outOnTurn.keys } + left.keys
         views.filterKeys { it !in out }.forEach { (seat, view) ->
             view.report("ends_without_winner", "the game named no winner in turn $turn while seat $seat was still in it")

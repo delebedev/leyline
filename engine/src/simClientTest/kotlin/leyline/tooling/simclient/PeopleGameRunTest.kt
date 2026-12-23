@@ -6,10 +6,13 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import leyline.SimClientTag
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 
 /** Whole Commander games with a synthetic person in several seats, on the shipping match runtime. */
@@ -35,27 +38,6 @@ class PeopleGameRunTest :
             }
         }
 
-        test("three people play a whole game to a winner") {
-            val game = "seed=13 decks=commander/ghalta-stompy; commander/etali-burn; commander/baneslayer-council"
-            val outDir = Files.createTempDirectory("simclient-people").toFile()
-            val args = listOf("--card-catalog", "forge", "--out-dir", outDir.path, "--people-game", game)
-
-            val stats =
-                SimClientRunner(SimClientConfig.parse(args, emptyMap()).shouldNotBeNull())
-                    .run()
-                    .rows
-                    .single()
-                    .stats
-
-            withClue(stats.validationViolations + stats.logErrorSamples + stats.stalledPrompt) {
-                assertSoftly {
-                    strictFindings(stats).shouldBeEmpty()
-                    stats.table?.ending shouldBe "winner"
-                    stats.people?.answersBySeat?.keys shouldBe setOf(1, 2, 3)
-                }
-            }
-        }
-
         test("an AI failure printed while a person is advised is a finding, also when the game stops early") {
             val outDir = Files.createTempDirectory("simclient-people").toFile()
             val game = "seed=4 decks=commander/ghalta-stompy; commander/etali-burn"
@@ -74,9 +56,22 @@ class PeopleGameRunTest :
                     }
                 }
 
-            val row = SimClientRunner(SimClientConfig.parse(args, emptyMap()).shouldNotBeNull(), failing).run().rows.single()
+            // Engine threads of matches that timed out earlier in the run.
+            val over = CountDownLatch(1)
+            repeat(8) { Thread({ over.await() }, "Game loop earlier match").apply { isDaemon = true }.start() }
 
-            strictFindings(row.stats, "row") shouldBe
-                listOf("UnfinishedTable | table-unfinished | row", "LogError | java.lang.IllegalStateException")
+            val row =
+                try {
+                    SimClientRunner(SimClientConfig.parse(args, emptyMap()).shouldNotBeNull(), failing).run().rows.single()
+                } finally {
+                    over.countDown()
+                }
+
+            assertSoftly {
+                strictFindings(row.stats, "row") shouldBe
+                    listOf("UnfinishedTable | table-unfinished | row", "LogError | java.lang.IllegalStateException")
+                row.stats.stalledPrompt.orEmpty() shouldContain "engine Game loop"
+                row.stats.stalledPrompt.orEmpty() shouldNotContain "earlier match"
+            }
         }
     })

@@ -55,6 +55,8 @@ data class PeopleSimClientRow(
     val spec: PeopleGameSpec,
     val decks: List<Pair<String, String>>,
     override val seed: Long,
+    /** False when the run chose the seed, so nobody knows whether the listed events fit the game. */
+    val seedIsListed: Boolean,
 ) : SimClientRow {
     override val name: String = spec.copy(seed = null).toString()
     override val runKind: String = "people"
@@ -82,7 +84,7 @@ private fun peopleRows(
 ): List<SimClientRow> =
     games.flatMap { game ->
         val decks = game.decks.map(::resolveDeck).map { it.name to it.deckList }
-        (game.seed?.let(::listOf) ?: seeds).map { seed -> PeopleSimClientRow(game.copy(seed = seed), decks, seed) }
+        (game.seed?.let(::listOf) ?: seeds).map { seed -> PeopleSimClientRow(game.copy(seed = seed), decks, seed, game.seed != null) }
     }
 
 private fun tableRows(
