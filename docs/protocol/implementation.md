@@ -553,7 +553,9 @@ grouped by family, then by entity.
   - Leyline: a card revealed to every other player still in the game is
     `Public` and lists each of them in `viewers`. A card revealed to only some
     of them is `Private`, reaches only those players, and leaves no
-    `CardRevealed` or `InstanceRevealedToOpponent` row for anyone.
+    `CardRevealed` or `InstanceRevealedToOpponent` row for anyone. When one
+    opponent is left, a library card shown only to them counts as `Private`:
+    Forge reports a table reveal and a private look the same way.
   - Owner: `StateMapper.recipientScopedReveals`, `GameBridge.closeBundleFrame`
 
 #### RoomLeft
