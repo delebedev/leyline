@@ -54,7 +54,7 @@ data class CopilotProposal(
     val numericValue: Int? = null,
     /** Chosen card name for `card_name`. */
     val cardName: String? = null,
-    /** Fixed-total per-target amounts for `distribution`. */
+    /** Fixed-total per-target amounts for `distribute`, or counters per source for `gather_counters`. */
     val distribution: List<DistributionAmount> = emptyList(),
     /** Accept (true) or decline (false) for `optional_action`. */
     val accept: Boolean? = null,

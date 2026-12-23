@@ -1456,6 +1456,7 @@ class PlayerController(
             effect,
             bridge,
             orString,
+            currentStackAbilityId(ability) ?: ability.id,
         )
 
     // -- Target Selection --------------------------------------------------

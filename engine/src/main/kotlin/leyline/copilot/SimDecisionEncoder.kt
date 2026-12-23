@@ -23,6 +23,8 @@ import wotc.mtgo.gre.external.messaging.Messages.Distribution
 import wotc.mtgo.gre.external.messaging.Messages.DistributionResp
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostResp
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostType
+import wotc.mtgo.gre.external.messaging.Messages.GatherResp
+import wotc.mtgo.gre.external.messaging.Messages.Gathering
 import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupResp
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
@@ -117,6 +119,25 @@ internal object SimDecisionEncoder {
                             .newBuilder()
                             .setEffectCostType(EffectCostType.Select_a59c)
                             .setCostSelection(SelectNResp.newBuilder().addAllIds(decision.selectedInstanceIds)),
+                    )
+                }
+            is SimDecision.GatherCounters ->
+                one(ClientMessageType.EffectCostResp_097b) {
+                    setEffectCostResp(
+                        EffectCostResp
+                            .newBuilder()
+                            .setEffectCostType(EffectCostType.GatherCounters)
+                            .setGatherResp(
+                                GatherResp.newBuilder().addAllGatherings(
+                                    decision.amountsByInstanceId.map { (id, amount) ->
+                                        Gathering
+                                            .newBuilder()
+                                            .setInstanceId(id)
+                                            .setAmount(amount)
+                                            .build()
+                                    },
+                                ),
+                            ),
                     )
                 }
             is SimDecision.AutoTapPayment ->

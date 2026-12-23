@@ -145,6 +145,7 @@ internal fun SimDecision.targetIds(): List<Int> =
         is SimDecision.GroupedSearchAcrossGroups -> rows.flatMap { it.itemsFound }
         is SimDecision.SelectReplacement -> listOf(replacement.affectedObject)
         is SimDecision.EffectCost -> selectedInstanceIds
+        is SimDecision.GatherCounters -> amountsByInstanceId.keys.toList()
         is SimDecision.SelectCounters -> selections.map { it.instanceId }
         is SimDecision.GroupTop -> instanceIds
         is SimDecision.GroupAway -> awayInstanceIds

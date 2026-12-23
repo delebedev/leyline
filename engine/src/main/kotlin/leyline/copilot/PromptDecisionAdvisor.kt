@@ -244,6 +244,7 @@ internal class PromptDecisionAdvisor(
         if (offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt)) {
             return defaulted(SimDecision.PassPriority)
         }
+        DefaultDecisions.gatherCounters(prompt)?.let { return defaulted(it) }
         return forgeAi.chooseEffectCostPayment(prompt)?.let { forgeChosen(SimDecision.EffectCost(it)) }
             ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it) }
             ?: unavailable(
@@ -500,6 +501,8 @@ internal object PromptDecisionValidator {
                 prompt.hasSelectReplacementReq() && decision.replacement in prompt.selectReplacementReq.replacementsList
             is SimDecision.Distribution ->
                 prompt.hasDistributionReq() && DefaultDecisions.forcedDistribution(prompt) == decision
+            is SimDecision.GatherCounters ->
+                prompt.hasPayCostsReq() && DefaultDecisions.gatherCounters(prompt) == decision
             is SimDecision.AutoTapPayment ->
                 prompt.hasPayCostsReq() &&
                     decision.solutionIndex in 0 until prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount

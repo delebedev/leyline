@@ -280,6 +280,7 @@ internal open class GreedyPromptPolicy(
             req.unfilteredIdsCount > req.idsCount
 
     private fun respondPayCosts(msg: GREToClientMessage): SimDecision {
+        DefaultDecisions.gatherCounters(msg)?.let { return it }
         val selection = msg.payCostsReq.effectCostReq.costSelection
         val min = selection.minSel.coerceAtLeast(0)
         val max = if (selection.maxSel > 0) selection.maxSel else min

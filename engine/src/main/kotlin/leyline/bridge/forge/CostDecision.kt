@@ -1,6 +1,5 @@
 package leyline.bridge.forge
 
-import com.google.common.collect.Lists
 import forge.game.GameEntityCounterTable
 import forge.game.card.*
 import forge.game.cost.*
@@ -11,15 +10,11 @@ import forge.player.HumanCostDecision
 import forge.player.PlayerControllerHuman
 import forge.util.*
 import leyline.bridge.handoff.GatherCounterType
+import leyline.bridge.handoff.GatherCountersPayment
 import leyline.bridge.handoff.GatherCountersSourceValue
 import leyline.bridge.handoff.GatherCountersWindowInput
 import leyline.bridge.handoff.InteractivePromptBridge
-import leyline.bridge.handoff.PayCostsPromptSourceInput
-import leyline.bridge.handoff.PromptRequest
-import leyline.bridge.handoff.PromptSemantic
-import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.ForgeCardId
-import leyline.bridge.types.toCandidateRefs
 import org.slf4j.LoggerFactory
 
 /**
@@ -27,9 +22,8 @@ import org.slf4j.LoggerFactory
  * [InteractivePromptBridge] instead of desktop Input* classes.
  *
  * Extends Forge's [HumanCostDecision]; cost families pay through shared
- * controller choice hooks and inherit the Forge visitors. The grounded
- * Hopeful Initiate counter row uses the match-scoped GatherCounters seam;
- * unsupported counter costs retain Forge's residual chooser below.
+ * controller choice hooks and inherit the Forge visitors. Counters removed
+ * from among permanents use the match-scoped GatherCounters seam.
  */
 class CostDecision(
     private val controller: PlayerControllerHuman,
@@ -38,6 +32,8 @@ class CostDecision(
     effect: Boolean,
     private val bridge: InteractivePromptBridge,
     orString: String? = null,
+    /** The stack ability being paid for; a resolving trigger is on the stack under its wrapper's id. */
+    private val forgeAbilityId: Int = sa.id,
 ) : HumanCostDecision(controller, p, sa, effect, orString) {
     companion object {
         @Suppress("UnusedPrivateProperty")
@@ -61,69 +57,16 @@ class CostDecision(
         return PaymentDecision.counters(counterTable)
     }
 
+    /**
+     * "Remove N counters from among permanents you control" is one GatherCounters request:
+     * the player gives an amount per permanent. A cost that names its own source has no
+     * permanent to choose, and an amount of zero removes nothing, so neither asks.
+     */
     override fun visit(cost: CostRemoveAnyCounter): PaymentDecision? {
-        if (isGroundedGatherCounters(cost)) return gatherCounters(cost)
-        return visitResidualCounterCost(cost)
-    }
-
-    private fun gatherCounters(cost: CostRemoveAnyCounter): PaymentDecision? {
-        val c = cost.getAbilityAmount(ability)
-        val list =
-            CardLists
-                .getValidCards(
-                    player.getCardsIn(ZoneType.Battlefield),
-                    cost.type.split(";").toTypedArray(),
-                    player,
-                    source,
-                    ability,
-                ).filter { card ->
-                    card.controller == player &&
-                        card.isCreature &&
-                        card.canRemoveCounters(CounterEnumType.P1P1) &&
-                        card.getCounters(CounterEnumType.P1P1) > 0
-                }
-        if (list.isEmpty() || list.sumOf { it.getCounters(CounterEnumType.P1P1) } < c) return null
-        val root = ability.rootAbility
-        val window =
-            GatherCountersWindowInput(
-                promptSource =
-                    PayCostsPromptSourceInput.StackAbility(
-                        forgeAbilityId = ability.id,
-                        sourceForgeCardId = ForgeCardId(root.hostCard.id),
-                        abilityIdentity = bridge.resolveAbilityIdentity(root),
-                        targetForgeCardIds =
-                            root.targets
-                                ?.targetCards
-                                .orEmpty()
-                                .map { ForgeCardId(it.id) },
-                    ),
-                sources = list.map { GatherCountersSourceValue(ForgeCardId(it.id), it.getCounters(CounterEnumType.P1P1)) },
-                amountToGather = c,
-                counterType = GatherCounterType.P1P1,
-            )
-        val result = bridge.requestGatherCounters(window, list.toList())
-        if (result.isEmpty) return null
+        val amount = cost.getAbilityAmount(ability)
         val counterTable = GameEntityCounterTable()
-        result.payments.forEach { payment ->
-            counterTable.put(null, payment.handle, CounterEnumType.P1P1, payment.amount)
-        }
-        return PaymentDecision.counters(counterTable)
-    }
-
-    private fun isGroundedGatherCounters(cost: CostRemoveAnyCounter): Boolean {
-        val root = ability.rootAbility
-        return cost.getAbilityAmount(ability) == 2 &&
-            cost.counter == CounterEnumType.P1P1 &&
-            cost.type == "Creature" &&
-            !cost.payCostFromSource() &&
-            !root.isSpell &&
-            root.isActivatedAbility()
-    }
-
-    private fun visitResidualCounterCost(cost: CostRemoveAnyCounter): PaymentDecision? {
-        var c = cost.getAbilityAmount(ability)
-        // A "CARDNAME" cost names the source itself; it is not a valid-card filter.
-        var list: CardCollectionView =
+        if (amount == 0) return PaymentDecision.counters(counterTable)
+        val candidates: CardCollectionView =
             if (cost.payCostFromSource()) {
                 CardCollection(source)
             } else {
@@ -135,82 +78,80 @@ class CostDecision(
                     ability,
                 )
             }
-        list = CardLists.filter(list, CardPredicates.hasCounters())
-        if (list.isEmpty()) return null
-
-        val counterTable = GameEntityCounterTable()
-        while (c > 0) {
+        val removable =
+            candidates
+                .associateWith { card -> removableCounters(cost, card) }
+                .filterValues { it.isNotEmpty() }
+        if (removable.values.sumOf { it.values.sum() } < amount) return null
+        val payments =
             if (cost.payCostFromSource()) {
-                // The source is the only candidate: no card to choose.
-                val card = list.first()
-                val cType = counterTypeToRemove(cost, card, counterTable) ?: return null
-                if (!card.canRemoveCounters(cType) || card.getCounters(cType) <= counterTable.get(null, card, cType)) {
-                    return null
-                }
-                counterTable.put(null, card, cType, 1)
-                c--
-                continue
+                listOf(GatherCountersPayment(source, amount))
+            } else {
+                gatherCounters(cost, amount, removable)
             }
-            val labels =
-                list.map { card ->
-                    val counterStr = card.counters.entrySet().joinToString(", ") { "${it.element.name}: ${it.count}" }
-                    "${card.name} ($counterStr)"
-                }
-            val refs = list.toCandidateRefs()
-            // Inline prompt: labels need per-card counter counts, which the
-            // shared card-selection helpers do not expose.
-            val request =
-                PromptRequest(
-                    promptType = "choose_cards",
-                    message =
-                        Localizer.getInstance().getMessage(
-                            "lblRemoveNTargetCounterFromCardPayCostSelect",
-                            c.toString(),
-                            if (cost.counter != null) " ${cost.counter.name.lowercase()}" else "",
-                            cost.descriptiveType,
-                        ),
-                    options = labels,
-                    min = 1,
-                    max = 1,
-                    defaultIndex = 0,
-                    candidateRefs = refs,
-                    route = ResolvedPromptRoute.CompatibilityCostSelection(PromptSemantic.Generic),
-                )
-            val selection = bridge.requestCompatibilityCostSelection(request, list.toList(), ability)
-            val card =
-                selection.optionIndices
-                    .firstOrNull()
-                    ?.takeIf { it in list.indices }
-                    ?.let(list::get) ?: return null
-
-            val cType = counterTypeToRemove(cost, card, counterTable)
-            if (cType == null || !card.canRemoveCounters(cType)) return null
-            if (card.getCounters(cType) <= counterTable.get(null, card, cType)) return null
-
-            counterTable.put(null, card, cType, 1)
-            c--
+        if (payments.isEmpty()) return null
+        for ((card, count) in payments) {
+            removeCounters(card, count, removable.getValue(card), counterTable)
         }
         return PaymentDecision.counters(counterTable)
     }
 
-    /** The counter type to remove next from [card]; asks only when it still holds several kinds. */
-    private fun counterTypeToRemove(
+    /** What [cost] can remove from [card], per counter kind, as Forge's own payability check counts it. */
+    private fun removableCounters(
         cost: CostRemoveAnyCounter,
         card: Card,
+    ): Map<CounterType, Int> =
+        card.counters
+            .entrySet()
+            .filter { (cost.counter == null || it.element == cost.counter) && card.canRemoveCounters(it.element) }
+            .associate { it.element to it.count }
+
+    private fun gatherCounters(
+        cost: CostRemoveAnyCounter,
+        amount: Int,
+        removable: Map<Card, Map<CounterType, Int>>,
+    ): List<GatherCountersPayment> =
+        bridge
+            .requestGatherCounters(
+                GatherCountersWindowInput(
+                    promptSource = payCostsPromptSource(ability, bridge::resolveAbilityIdentity, forgeAbilityId),
+                    sources = removable.map { (card, kinds) -> GatherCountersSourceValue(ForgeCardId(card.id), kinds.values.sum()) },
+                    amountToGather = amount,
+                    counterType =
+                        when (cost.counter) {
+                            CounterEnumType.P1P1 -> GatherCounterType.P1P1
+                            CounterEnumType.LOYALTY -> GatherCounterType.LOYALTY
+                            else -> GatherCounterType.OTHER
+                        },
+                ),
+                removable.keys.toList(),
+            ).payments
+
+    /**
+     * Takes [count] counters off [card] into [counterTable]. The gathered amount does not name
+     * a kind, so a card holding several asks for one counter at a time until the rest is forced.
+     */
+    private fun removeCounters(
+        card: Card,
+        count: Int,
+        removable: Map<CounterType, Int>,
         counterTable: GameEntityCounterTable,
-    ): CounterType? {
-        if (cost.counter != null) return cost.counter
-        val remaining = counterTable.filterToRemove(card).elementSet()
-        return when (remaining.size) {
-            0 -> null
-            1 -> remaining.first()
-            else ->
-                controller.chooseCounterType(
-                    Lists.newArrayList(remaining),
-                    ability,
-                    Localizer.getInstance().getMessage("lblSelectCountersTypeToRemove"),
-                    null,
-                )
+    ) {
+        val left = removable.toMutableMap()
+        for (owed in count downTo 1) {
+            val kind =
+                if (left.size == 1 || left.values.sum() == owed) {
+                    left.keys.first()
+                } else {
+                    controller.chooseCounterType(
+                        left.keys.toList(),
+                        ability,
+                        Localizer.getInstance().getMessage("lblSelectCountersTypeToRemove") + " (${card.name})",
+                        null,
+                    )
+                }
+            counterTable.put(null, card, kind, 1)
+            if (left.merge(kind, -1, Int::plus) == 0) left.remove(kind)
         }
     }
 }

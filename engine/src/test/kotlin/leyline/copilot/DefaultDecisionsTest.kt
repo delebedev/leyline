@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import leyline.bridge.types.SeatId
 import leyline.testkit.londonMulligan
 import leyline.testkit.piles
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
@@ -79,6 +80,32 @@ class DefaultDecisionsTest :
         test("selected targets receive their minimum when it exhausts the distribution") {
             DefaultDecisions.forcedDistribution(distributionPrompt(total = 2, minPerTarget = 1, targets = listOf(300, 361))) shouldBe
                 SimDecision.Distribution(mapOf(300 to 1, 361 to 1))
+        }
+
+        test("a counter cost gathers its exact amount from the sources in order") {
+            fun prompt(amount: Int) =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.PayCostsReq_695e)
+                    .apply {
+                        payCostsReqBuilder.effectCostReqBuilder.gatherReqBuilder.apply {
+                            amountToGather = amount
+                            listOf(300 to 3, 361 to 2, 370 to 4).forEach { (id, max) ->
+                                addSourcesBuilder().setSourceId(id).setMaxAmount(max)
+                            }
+                        }
+                    }.build()
+
+            assertSoftly {
+                DefaultDecisions.gatherCounters(prompt(4)) shouldBe SimDecision.GatherCounters(mapOf(300 to 3, 361 to 1))
+                DefaultDecisions.gatherCounters(prompt(10)) shouldBe null
+                BlindDecisions.decide(prompt(4)) shouldBe null
+                BlindDecisions.decide(prompt(9)) shouldBe SimDecision.GatherCounters(mapOf(300 to 3, 361 to 2, 370 to 4))
+                PromptDecisionAdvisor(ForgeAiPolicy({ error("no live cost context") }, SeatId(1)))
+                    .decide(prompt(4))
+                    .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
+                    .decision shouldBe SimDecision.GatherCounters(mapOf(300 to 3, 361 to 1))
+            }
         }
 
         test("strategic distribution remains unmapped") {

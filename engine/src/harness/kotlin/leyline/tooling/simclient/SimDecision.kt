@@ -73,6 +73,8 @@ internal fun SimDecision.auditDigest(prompt: ActivePrompt? = null): String =
         is SimDecision.EffectCost -> "effect-cost:${selectedInstanceIds.sorted().joinToString("+")}"
         is SimDecision.SelectCounters ->
             "select-counters:${selections.joinToString("+") { "${it.instanceId}/${it.counterType.name}x${it.count}" }}"
+        is SimDecision.GatherCounters ->
+            "gather-counters:${amountsByInstanceId.entries.joinToString("+") { "${it.key}=${it.value}" }}"
         is SimDecision.AutoTapPayment -> "auto-tap-payment:$solutionIndex"
         SimDecision.KeepHand -> "keep-hand"
         is SimDecision.GroupTop -> "group-top:${instanceIds.joinToString("+")}"

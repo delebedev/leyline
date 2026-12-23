@@ -45,7 +45,7 @@ internal object BlindDecisions {
             GREMessageType.AssignDamageReq_695e -> DefaultDecisions.assignDamage(prompt).takeIf { isPrefilled(prompt) }
             GREMessageType.GroupReq_695e -> DefaultDecisions.group(prompt)
             GREMessageType.DistributionReq_695e -> DefaultDecisions.forcedDistribution(prompt)
-            GREMessageType.PayCostsReq_695e -> DefaultDecisions.forcedEffectCost(prompt)
+            GREMessageType.PayCostsReq_695e -> DefaultDecisions.forcedGatherCounters(prompt) ?: DefaultDecisions.forcedEffectCost(prompt)
             GREMessageType.SelectNreq ->
                 prompt.selectNReq
                     .takeIf { it.idsCount > 0 && it.idsCount == it.minSel }
