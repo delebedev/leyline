@@ -1,5 +1,6 @@
 package leyline.session.zones
 
+import forge.game.card.CardCollection
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -86,6 +87,29 @@ class PodRevealTest :
                         states.rows().shouldBeEmpty()
                     }
                 }
+            }
+        }
+
+        session(
+            "a card revealed on top of a library is shown to the whole table",
+            puzzle =
+                podBoard(
+                    """
+                    humanhand=Forest
+                    humanlibrary=Divination;Forest;Forest
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            val top = human.getZone(ZoneType.Library).cards.first { it.name == "Divination" }
+            val start = messageSnapshot()
+            game().action.reveal(CardCollection(top), human)
+            playLand().shouldBeTrue()
+            val states = messagesSince(start).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val shown = states.flatMap { it.gameObjectsList }.filter { it.type == GameObjectType.RevealedCard }
+            assertSoftly {
+                shown.map { it.viewersList }.distinct() shouldBe listOf(listOf(2, 3, 4))
+                states.rows().map { it.typeList.single() }.toSet() shouldBe setOf(AnnotationType.InstanceRevealedToOpponent)
             }
         }
 

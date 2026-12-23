@@ -2,6 +2,7 @@ package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
@@ -11,9 +12,9 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
  * is legal from the request and commits nothing beyond the decision in front of the seat:
  *
  * - priority: pass;
- * - attackers: the request's `mustAttack` creatures, one per step, at the opponent, then submit
- *   once the request allows it; nothing when the request reports requirements without naming a
- *   creature, a required creature cannot attack the opponent, or attacking costs mana;
+ * - attackers: the request's `mustAttack` creatures, one per step, at the only player offered, then
+ *   submit once the request allows it; nothing when the request reports requirements without naming a
+ *   creature, a required creature is offered no player or several, or attacking costs mana;
  * - blockers: the blocks the request marks `mustBlock`, one per step, then submit once none is
  *   left; no blocks when the request has no requirements; nothing when it reports requirements
  *   without marking a blocker, blocking costs mana, or it holds a block it does not require;
@@ -69,7 +70,14 @@ internal object BlindDecisions {
         // A declaration that costs mana to attack spends more than the decision itself.
         // Every request carries an empty entry; only a filled one is a cost.
         if (required.isNotEmpty() && req.manaCostList.any { it != ManaRequirement.getDefaultInstance() }) return null
-        return CombatDeclarationDiff.attackerStep(CombatDeclarationDiff.committedAttackers(req), required)
+        val step = CombatDeclarationDiff.attackerStep(CombatDeclarationDiff.committedAttackers(req), required)
+        if (step !is SimDecision.DeclareAttackers) return step
+        return step.copy(
+            recipients =
+                step.attackerInstanceIds.associateWith { attacker ->
+                    req.offeredRecipients(attacker).singleOrNull { it.type == DamageRecType.Player_a0e5 } ?: return null
+                },
+        )
     }
 
     private fun requiredBlocksStep(prompt: GREToClientMessage): SimDecision? {

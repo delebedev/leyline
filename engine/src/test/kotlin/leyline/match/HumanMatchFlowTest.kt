@@ -298,6 +298,26 @@ class HumanMatchFlowTest :
             }
         }
 
+        test("a card one player reveals from the opening hand is known to the other") {
+            HumanMatchFixture("60 Chancellor of the Forge", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepBoth()
+                val (_, request) =
+                    match.awaitGre(1) { gre ->
+                        gre.hasActionsAvailableReq() &&
+                            gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
+                    }
+                val reveal = request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction }
+                match.reply(1, request, performAction(reveal))
+                val (_, rest) = match.awaitGre(1) { it.hasActionsAvailableReq() }
+                match.reply(1, rest, performAction { actionType = ActionType.Pass })
+                // The revealed Chancellor makes a Goblin in the first upkeep, which can attack.
+                match.awaitGre(1) { it.hasDeclareAttackersReq() }
+                match.greHistory(2).flatMap { it.gameStateMessage.persistentAnnotationsList }.count {
+                    AnnotationType.InstanceRevealedToOpponent in it.typeList
+                } shouldBe 1
+            }
+        }
+
         test("a card one player searches for is revealed to the other in the state that moves it") {
             HumanMatchFixture("30 Forest\n30 Lay of the Land", "60 Forest", dieRollWinner = 1).use { match ->
                 match.keepBoth()

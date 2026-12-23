@@ -164,13 +164,17 @@ class StateMapperValueBoundaryTest :
                 survivorBroadcast.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
             }
 
-            // A broadcast can omit the library owner. Each notified survivor sees the card.
-            // The same callbacks can also arise from a restricted revealTo; retain that audience.
-            val nonOwners = listOf(1, 2)
+            // Forge shows a card to the table without notifying its owner; everybody sees it.
             for (viewer in survivors) {
-                val view = render(nonOwners, viewer, eliminated = setOf(3))
-                view.gameObjectsList.any { it.grpId == card.grpId } shouldBe (viewer in nonOwners)
-                view.annotationsList.any { AnnotationType.RevealedCardCreated in it.typeList } shouldBe (viewer in nonOwners)
+                val view = render(listOf(1, 2), viewer, eliminated = setOf(3))
+                view.gameObjectsList.single { it.type == GameObjectType.RevealedCard }.viewersList shouldContainExactly listOf(1, 2)
+                view.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
+            }
+            // With one opponent left, the same callback can be that player's private look.
+            for (viewer in listOf(1, 4)) {
+                val view = render(listOf(1), viewer, eliminated = setOf(2, 3))
+                view.gameObjectsList.any { it.grpId == card.grpId } shouldBe (viewer == 1)
+                view.persistentAnnotationsList.none { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
             }
             val unaddressed = render(listOf(2), 1, eliminated = setOf(3))
             unaddressed.gameObjectsList.none { it.grpId == card.grpId } shouldBe true

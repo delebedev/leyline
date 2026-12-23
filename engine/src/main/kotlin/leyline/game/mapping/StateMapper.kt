@@ -2008,8 +2008,7 @@ object StateMapper {
                                     card in other.cardIds
                             }.mapTo(mutableSetOf()) { it.viewerSeatId }
                     // A hand and a sideboard are already known to their owner, and so is a card that has
-                    // reached the owner's hand. An omitted library owner may still have an unknown top
-                    // card; keep that disclosure to the actual recipients.
+                    // reached the owner's hand.
                     if (event.sourceZone == RevealZone.SIDEBOARD ||
                         card in snap.zones[ZoneIds.handOf(event.ownerSeatId)]?.contents.orEmpty()
                     ) {
@@ -2024,7 +2023,10 @@ object StateMapper {
                             }
                         }
                     }
-                    recipients.containsAll(participants)
+                    // Forge skips the owner when it shows a card to the table, and shows a private look to one
+                    // player. With a single opponent left the two look the same; keep that one to its recipient.
+                    val others = participants - event.ownerSeatId
+                    recipients.containsAll(if (others.size > 1) others else participants)
                 }
             buildList {
                 if (broadcast.isNotEmpty()) add(event.copy(cardIds = broadcast))

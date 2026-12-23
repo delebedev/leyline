@@ -105,6 +105,30 @@ class CommanderPodSessionTest :
             passUntil(maxPasses = 10) { checkNotNull(bridge.getPlayer(SeatId(4))).life == 18 } shouldBe true
         }
         session(
+            "attack all without a named defender is refused when several are offered",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Grizzly Bears
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            send(
+                submitWithGsId(
+                    clientMessage(ClientMessageType.DeclareAttackersResp_097b) {
+                        setDeclareAttackersResp(DeclareAttackersResp.newBuilder().setAutoDeclare(true))
+                    },
+                ),
+            )
+            submitAttackers()
+            passUntil(maxPasses = 30) { turn() > 1 }
+            (2..4).map { checkNotNull(bridge.getPlayer(SeatId(it))).life } shouldBe listOf(20, 20, 20)
+        }
+        session(
             "a human blocker is offered only the attacker coming at their planeswalker",
             puzzle =
                 podCombatBoard(
