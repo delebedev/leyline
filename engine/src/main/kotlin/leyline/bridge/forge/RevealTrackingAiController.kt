@@ -16,6 +16,7 @@ import forge.game.zone.ZoneType
 import forge.util.collect.FCollectionView
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.recordChosenPile
+import leyline.bridge.interaction.RevealKnowledge
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
@@ -61,8 +62,8 @@ class RevealTrackingAiController(
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
         // One effect can show cards of several players while [owner] names only the first card's.
-        cards.groupBy { it.owner }.forEach { (cardOwner, owned) ->
-            record(owned.map { ForgeCardId(it.id) }, zone, seating.seatOf(cardOwner))
+        cards.groupBy { RevealKnowledge.knower(it, zone) }.forEach { (knower, known) ->
+            record(known.map { ForgeCardId(it.id) }, zone, seating.seatOf(knower))
         }
     }
 
@@ -74,10 +75,10 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        cards.groupBy { it.owner?.id ?: owner.id }.forEach { (ownerId, owned) ->
-            val ownerSeat =
-                seating.playerSeats[ownerId] ?: trackedGame.players.firstOrNull { it.id == ownerId }?.let(seating::seatOf)
-            if (ownerSeat != null) record(owned.map { ForgeCardId(it.id) }, zone, ownerSeat)
+        cards.groupBy { RevealKnowledge.knowerId(it, zone) ?: owner.id }.forEach { (knowerId, known) ->
+            val knowerSeat =
+                seating.playerSeats[knowerId] ?: trackedGame.players.firstOrNull { it.id == knowerId }?.let(seating::seatOf)
+            if (knowerSeat != null) record(known.map { ForgeCardId(it.id) }, zone, knowerSeat)
         }
     }
 

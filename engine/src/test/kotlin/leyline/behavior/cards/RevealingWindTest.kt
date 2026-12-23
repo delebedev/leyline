@@ -59,11 +59,12 @@ class RevealingWindTest :
             }
         }
 
-        // One look covers a face-down creature of each player, the human's first.
+        // One look covers face-down creatures of both players, the human's first. The AI also
+        // controls one the human owns, which only the AI may look at until the effect asks.
         for (aiLooks in listOf(true, false)) {
             val looker = if (aiLooks) "AI" else "person"
             session(
-                "a look by the $looker at face-down creatures of both players records each under its owner",
+                "a look by the $looker at face-down creatures of both players shows each card only to who may look",
                 fullControl = true,
                 forgeCatalog = true,
                 puzzle =
@@ -74,17 +75,18 @@ class RevealingWindTest :
                     AILife=20
                     humanbattlefield=Plains|FaceDown
                     humanlibrary=Island;Island;Island
-                    aibattlefield=Grey Host Reinforcements|FaceDown
+                    aibattlefield=Grey Host Reinforcements|FaceDown;Centaur Courser|Owner:Human|FaceDown:Manifested
                     ailibrary=Forest;Forest;Forest;Forest
                     """.trimIndent(),
             ) {
                 val mine = human.getZone(ZoneType.Battlefield).cards.single()
-                val theirs = ai.getZone(ZoneType.Battlefield).cards.single()
-                val theirGrpId = bridge.cardRepository.findGrpIdByName("Grey Host Reinforcements")!!
+                val theirs = ai.getZone(ZoneType.Battlefield).cards
+                val theirGrpIds =
+                    listOf("Grey Host Reinforcements", "Centaur Courser").map { bridge.cardRepository.findGrpIdByName(it)!! }
                 val start = allMessages.size
 
                 val controller = if (aiLooks) ai.controller else human.controller
-                controller.reveal(CardCollection(listOf(mine, theirs)), ZoneType.Battlefield, human, null, false)
+                controller.reveal(CardCollection(listOf(mine) + theirs), ZoneType.Battlefield, human, null, false)
                 passPriority()
 
                 val shown =
@@ -92,9 +94,11 @@ class RevealingWindTest :
                         .drop(start)
                         .filter { it.hasGameStateMessage() }
                         .flatMap { it.gameStateMessage.gameObjectsList }
-                        .filter { it.grpId == theirGrpId }
-                // Only the person's own look tells them what the opposing card is.
-                shown.map { it.ownerSeatId }.distinct() shouldBe if (aiLooks) emptyList() else listOf(2)
+                        .map { it.grpId }
+                        .filter { it in theirGrpIds }
+                        .toSet()
+                // Only the person's own look tells them what the AI's face-down creatures are.
+                shown shouldBe if (aiLooks) emptySet() else theirGrpIds.toSet()
             }
         }
     })
