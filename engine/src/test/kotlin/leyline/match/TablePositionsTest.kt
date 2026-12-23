@@ -192,9 +192,9 @@ class TablePositionsTest :
                 asked shouldBe 1
                 everybodySees {
                     EVERYBODY.map(::activePlayer) shouldBe listOf(3, 3, 3, 3)
-                    handSeenBy(1).distinct() shouldBe listOf(swamp)
-                    handSeenBy(3).distinct() shouldBe listOf(swamp)
-                    withClue("the others") { listOf(2, 4).flatMap(::handSeenBy).distinct() shouldBe listOf(0) }
+                    withClue("seats 1 and 3 see the hand, seats 2 and 4 do not") {
+                        EVERYBODY.map { handSeenBy(it).distinct() } shouldBe listOf(swamp, 0, swamp, 0).map(::listOf)
+                    }
                 }
                 val land = question.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Play_add3 }
                 match.reply(1, question, performAction(land))

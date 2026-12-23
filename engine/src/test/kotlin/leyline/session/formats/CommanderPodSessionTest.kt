@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposalService
 import leyline.testkit.SessionTest
@@ -237,7 +238,7 @@ class CommanderPodSessionTest :
             passUntil { allMessages.any { it.hasDeclareBlockersReq() } } shouldBe true
             val combat = game().combat
             combat.getDefenderPlayerByAttacker(commander) shouldBe human
-            (combat.defenders.first() == human) shouldBe false
+            combat.defenders.first() shouldNotBe human
             val request = allMessages.last { it.hasDeclareBlockersReq() }
             val block = CopilotProposalService(bridge, SeatId(1)).propose(request).blocks.single()
             block.blocker.instanceId to block.attacker.instanceId shouldBe (bears to bridge.instanceId(commander))
