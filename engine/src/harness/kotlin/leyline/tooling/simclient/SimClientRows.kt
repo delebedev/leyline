@@ -55,12 +55,18 @@ data class PeopleSimClientRow(
     val spec: PeopleGameSpec,
     val decks: List<Pair<String, String>>,
     override val seed: Long,
+    /** False when the run chose the seed, so nobody knows whether the listed events fit the game. */
+    val seedIsListed: Boolean,
 ) : SimClientRow {
     override val name: String = spec.copy(seed = null).toString()
     override val runKind: String = "people"
     override val runLabel: String =
         "people ${spec.people.joinToString("")} ${spec.events.joinToString(" ")} %08x".format(spec.decks.hashCode())
     override val opponentRunLabel: String? = null
+
+    /** Options that play this game again. A seed from the run stays a run seed, so a missed event is judged the same way. */
+    internal val replayOptions: String =
+        if (seedIsListed) "--people-game ${shellQuoted(spec.toString())}" else "--seeds $seed --people-game ${shellQuoted(name)}"
 }
 
 fun expandSimClientRows(config: SimClientConfig): List<SimClientRow> = expandRows(config).filter { row -> includedInShard(config, row) }
@@ -82,7 +88,7 @@ private fun peopleRows(
 ): List<SimClientRow> =
     games.flatMap { game ->
         val decks = game.decks.map(::resolveDeck).map { it.name to it.deckList }
-        (game.seed?.let(::listOf) ?: seeds).map { seed -> PeopleSimClientRow(game.copy(seed = seed), decks, seed) }
+        (game.seed?.let(::listOf) ?: seeds).map { seed -> PeopleSimClientRow(game.copy(seed = seed), decks, seed, game.seed != null) }
     }
 
 private fun tableRows(

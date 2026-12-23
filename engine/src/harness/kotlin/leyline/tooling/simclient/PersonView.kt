@@ -6,6 +6,9 @@ import leyline.game.bundle.InvariantSelection
 import leyline.game.data.CardRepository
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.PlayerStatus
+import wotc.mtgo.gre.external.messaging.Messages.ResultReason
+import wotc.mtgo.gre.external.messaging.Messages.ResultSpec
+import wotc.mtgo.gre.external.messaging.Messages.ResultType
 import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
 
 /**
@@ -43,6 +46,9 @@ internal class PersonView(
     var drawn = false
         private set
 
+    var resultReason: ResultReason? = null
+        private set
+
     val findings: Map<String, Int> get() = counts
     val findingSamples: List<String> get() = samples
     val knownAnnotationDetailKeys: Set<String> get() = knownDetailKeys + checker.knownAnnotationDetailKeys
@@ -60,14 +66,13 @@ internal class PersonView(
         openQuestion = null
     }
 
-    fun receiveResult(
-        winningTeam: Int,
-        isDraw: Boolean,
-    ) {
+    fun receiveResult(spec: ResultSpec) {
+        val winningTeam = spec.winningTeamId
         results++
         if (results > 1) report("game_ends_once", "result $results names team $winningTeam after team $result")
         result = winningTeam
-        drawn = isDraw
+        drawn = spec.result == ResultType.Draw_a544
+        resultReason = spec.reason
     }
 
     /** A client that connects again starts from nothing, so its next update must be a full state. */

@@ -70,7 +70,7 @@ internal class PeopleGameRunner(
     ): GameStats {
         val logs = row.spec.people.associateWith { seat -> openLog(row, seat) }
         val views = row.spec.people.associateWith { PersonView(it, cardRepository) }
-        val game = PeopleGame(row.spec, row.decks.map { it.first }, table, views, logs, config.maxTurns)
+        val game = PeopleGame(row.spec, row.decks.map { it.first }, table, views, logs, config.maxTurns, row.seedIsListed)
         val executor =
             Executors.newSingleThreadExecutor {
                 Thread(it, "simclient-${row.tag}").apply {

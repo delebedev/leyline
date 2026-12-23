@@ -1,0 +1,5 @@
+# Small-deck Commander games of `just simclient-people-gate`, one per line, every seat a person.
+# One to a winner, one where a player leaves while another decides, one with a drop and a rejoin.
+seed=13 decks=commander/ghalta-stompy; commander/etali-burn; commander/baneslayer-council
+seed=13 leave=3@12/1 decks=commander/ghalta-stompy; commander/etali-burn; commander/sheoldred-sacrifice; commander/baneslayer-council
+seed=14 drop=3@8 rejoin=3@9 decks=commander/ghalta-stompy; commander/etali-burn; commander/baneslayer-council
