@@ -1450,9 +1450,9 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: sends the same request for every other amount and counter kind
     and for spells, with the spell as `destinationId`. A cost of X counters
     asks for X first and then sends the exact amount. When the cost accepts
-    any kind and a source keeps several after the gathered amount, asks for
-    the kind of each counter from that source with a `SelectNReq`, which
-    cannot be cancelled.
+    any kind, asks for one counter's kind at a time with a `SelectNReq`, which
+    cannot be cancelled, while the source still holds several kinds and more
+    counters than it still owes.
   - Owner: `CostDecision`
 - **`partial`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
   [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), "you may pay" triggers

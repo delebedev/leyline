@@ -86,7 +86,7 @@ The selection takes one of two forms:
 | `effectCostReq.gatherReq` field | Role |
 |---|---|
 | `sources` | Each permanent that can give counters: `sourceId` and `maxAmount`. |
-| `amountToGather` | The exact total number of counters to remove. `0` means any number, so a cost of zero counters has no request. |
+| `amountToGather` | The exact total number of counters to remove when positive. `0` means any number, so a cost of zero counters has no request. |
 | `destinationId` | The spell or ability on the stack the counters pay for. |
 
 The request does not repeat the counter type; the cost and the sources'
@@ -204,7 +204,7 @@ The response rule shared by every request applies here:
 - <a id="PayCostsReq.gather-resp"></a>**PayCostsReq.gather-resp.**
   *(provisional)* On the counter-gathering family the server `MUST NOT` apply
   a `gatherResp` whose amounts are not positive, exceed a source's
-  `maxAmount`, name a source not in `sources`, or do not add up to
+  `maxAmount`, name a source not in `sources`, or do not add up to a positive
   `amountToGather`.
 - <a id="PayCostsReq.auto-tap-index"></a>**PayCostsReq.auto-tap-index.**
   *(provisional)* On the mana-payment family the server `MUST` accept a
