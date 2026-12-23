@@ -1,6 +1,7 @@
 # protocol: AbilityInstanceCreated.single-instance, AbilityInstanceDeleted.matches-created
 # protocol: AbilityInstanceDeleted.no-details, AbilityInstanceDeleted.after-resolution
 # protocol: TriggeringObject.born-with-instance, TriggeringObject.source-zone
+# protocol: Ward.triggering-object, ZoneTransfer.cast-from-hand
 name: Ward trigger and source-row lifecycle
 scenario: {suite: mechanics-protocol, id: ward-tax}
 frames:
@@ -10,6 +11,13 @@ frames:
         type: Card
         lane: object
         fields: {raw.zoneId: 28, raw.controllerSeatId: 2, "raw.cardTypes[0]": Creature}
+  - id: targeting-spell
+    events:
+      - id: spell
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [CastSpell]}}
+        fields: {details.category: [CastSpell], details.zone_src: [31], details.zone_dest: [27], affectedIds.length: 1}
   - id: trigger
     events:
       - id: created
@@ -24,8 +32,11 @@ frames:
         lane: persistent
         op: create
         keys: [source_zone]
-        fields: {details.source_zone: [28]}
-        equals: {affectorId: "created.affectedIds[0]"}
+        fields: {details.source_zone: [28], affectedIds.length: 2}
+        equals:
+          affectorId: "created.affectedIds[0]"
+          "affectedIds[0]": "spell.affectedIds[0]"
+          "affectedIds[1]": permanent.affectorId
   - id: resolution
     events:
       - id: resolved
@@ -58,16 +69,3 @@ counts:
     exactly: 1
   - match: {type: TriggeringObject, lane: persistent, op: delete, sameRow: source}
     exactly: 1
-accepts:
-  - mutation: "drop permanent"
-    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
-  - mutation: "alter permanent raw.zoneId"
-    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
-  - mutation: "alter permanent raw.controllerSeatId"
-    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
-  - mutation: "alter permanent raw.cardTypes[0]"
-    reason: permanent names the creature by any emission; a later Ward lifecycle on a matching creature binds
-  - mutation: "drop created"
-    reason: the warded permanent triggers Ward twice; the second trigger lifecycle binds
-  - mutation: "alter created affectorId"
-    reason: the warded permanent triggers Ward twice; the second trigger lifecycle binds
