@@ -13,6 +13,8 @@ import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
+import leyline.game.mapping.ZoneIds.BATTLEFIELD
+import leyline.game.mapping.ZoneIds.STACK
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
@@ -118,8 +120,89 @@ class HumanMatchFlowTest :
             }
         }
 
+        test("a guest's target advice answers its own spell while another person's spell is on the stack") {
+            HumanMatchFixture(
+                "24 Swamp\n18 Walking Corpse\n18 Murder",
+                "24 Forest\n18 Grizzly Bears\n18 Giant Growth",
+            ).use { match ->
+                match.keepAll()
+                val (corpse, murder) = listOf("Walking Corpse", "Murder").map { TestCardRegistry.repo.findGrpIdByName(it)!! }
+                val (bears, growth) = listOf("Grizzly Bears", "Giant Growth").map { TestCardRegistry.repo.findGrpIdByName(it)!! }
+                var request: GREToClientMessage? = null
+                repeat(80) {
+                    if (request != null) return@repeat
+                    val (seat, prompt) = match.awaitGre(predicate = ::isQuestion)
+                    if (!prompt.hasActionsAvailableReq()) {
+                        when {
+                            seat == 2 && prompt.hasSelectTargetsReq() -> request = prompt
+                            prompt.hasDeclareAttackersReq() ->
+                                match.reply(seat, prompt, clientMessage(ClientMessageType.SubmitAttackersReq))
+                            else -> match.takeAdvice(seat)
+                        }
+                        return@repeat
+                    }
+                    val actions = prompt.actionsAvailableReq.actionsList
+                    val bothHaveCreatures =
+                        match.inZone(1, corpse, BATTLEFIELD).isNotEmpty() && match.inZone(1, bears, BATTLEFIELD).isNotEmpty()
+                    val murderOnStack = match.inZone(2, murder, STACK).isNotEmpty()
+                    val wanted =
+                        when (seat) {
+                            1 -> if (bothHaveCreatures) murder else corpse
+                            else -> if (murderOnStack) growth else bears
+                        }
+                    val action =
+                        actions.firstOrNull { it.actionType == ActionType.Play_add3 }
+                            ?: actions.firstOrNull { it.actionType == ActionType.Cast && it.grpId == wanted }
+                    match.reply(seat, prompt, if (action != null) performAction(action) else performAction { actionType = ActionType.Pass })
+                }
+                val asked = checkNotNull(request) { "The guest never answered Murder with Giant Growth" }
+                val offered = asked.selectTargetsReq.targetsList.flatMap { group -> group.targetsList.map { it.targetInstanceId } }
+                val advised = match.copilotProposal(2).responseIds
+                assertSoftly {
+                    offered.any { it in match.inZone(2, corpse, BATTLEFIELD) } shouldBe true
+                    advised.size shouldBe 1
+                    (advised.single() in match.inZone(2, bears, BATTLEFIELD)) shouldBe true
+                }
+            }
+        }
+
+        test("a table ends without a winner once every person has lost") {
+            // The host decks out a round before the guest; the two AI seats could play on.
+            HumanMatchFixture(
+                landDeck("Ghalta, Primal Hunger", "Forest", lands = 8),
+                landDeck("Etali, Primal Storm", "Mountain", lands = 9),
+                variant = "commander",
+                moreDecks = listOf(landDeck("Sheoldred, Whispering One", "Swamp"), landDeck("Isamaru, Hound of Konda", "Plains")),
+            ).use { match ->
+                match.keepAll()
+                var guestPlayedAlone = false
+                while (true) {
+                    val (seat, prompt) = match.awaitGre { isQuestion(it) || it.hasIntermissionReq() }
+                    if (prompt.hasIntermissionReq()) break
+                    if (!prompt.hasActionsAvailableReq()) {
+                        match.takeAdvice(seat)
+                        continue
+                    }
+                    val hostLost =
+                        match.greHistory(2).any { gre ->
+                            gre.gameStateMessage.playersList.any { it.systemSeatNumber == 1 && it.status == PlayerStatus.Removed_a1c6 }
+                        }
+                    if (hostLost && seat == 2) guestPlayedAlone = true
+                    match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                }
+                match.awaitAllCompleted(expectedWinner = 0)
+                guestPlayedAlone shouldBe true
+            }
+        }
+
+        test("a configured die-roll winner without a seat leaves the roll to chance") {
+            HumanMatchFixture("60 Forest", "60 Mountain", dieRollWinner = 3).use { match ->
+                match.keepAll() shouldBe setOf(1, 2)
+            }
+        }
+
         test("the guest's Copilot advice for its opening-hand actions takes its own default put") {
-            HumanMatchFixture("60 Forest", "60 Leyline Axe").use { match ->
+            HumanMatchFixture("60 Forest", "60 Leyline Axe", twoPersonHost = true).use { match ->
                 match.keepAll()
                 val (_, request) =
                     match.awaitGre(2) { gre ->
@@ -127,7 +210,7 @@ class HumanMatchFlowTest :
                             gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
                     }
                 val put = request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction }
-                val proposal = match.copilotProposal(2)
+                val proposal = match.guestCopilotProposal()
                 assertSoftly {
                     proposal.intent shouldBe "perform"
                     proposal.abilityGrpId shouldBe put.abilityGrpId
@@ -219,7 +302,7 @@ class HumanMatchFlowTest :
                 match.reply(2, retry, nameCard("Grizzly Bears"))
                 match.awaitGre(2) { gre ->
                     gre.gameStateMessage.gameObjectsList.any {
-                        it.grpId == needle && it.zoneId == leyline.game.mapping.ZoneIds.BATTLEFIELD
+                        it.grpId == needle && it.zoneId == BATTLEFIELD
                     }
                 }
                 match.greHistory(1).none { it.hasStringInputReq() } shouldBe true
@@ -335,7 +418,7 @@ class HumanMatchFlowTest :
                             match.greHistory(seat).none { gre ->
                                 gre.gameStateMessage.gameObjectsList.any {
                                     it.grpId == hiddenGrpId &&
-                                        it.zoneId != leyline.game.mapping.ZoneIds.BATTLEFIELD
+                                        it.zoneId != BATTLEFIELD
                                 } ||
                                     gre.actionsAvailableReq.actionsList.any { it.grpId == hiddenGrpId }
                             } shouldBe true
@@ -385,7 +468,12 @@ class HumanMatchFlowTest :
 private fun landDeck(
     commander: String,
     land: String,
-) = "[Commander]\n1 $commander\n[Deck]\n99 $land"
+    lands: Int = 99,
+) = "[Commander]\n1 $commander\n[Deck]\n$lands $land"
+
+/** The questions these scripted games meet after the opening hands. */
+private fun isQuestion(gre: GREToClientMessage) =
+    gre.hasActionsAvailableReq() || gre.hasSelectTargetsReq() || gre.hasDeclareAttackersReq() || gre.hasSelectNReq()
 
 private val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
 
@@ -425,11 +513,24 @@ private class HumanMatchFixture(
     dieRollWinner: Int = 1,
     moreDecks: List<String> = emptyList(),
     private val people: Set<Int> = setOf(1, 2),
+    /** Launches through the options of a host that seats at most two people. */
+    twoPersonHost: Boolean = false,
 ) : AutoCloseable {
     private val matchId = UUID.randomUUID().toString()
     private val requestId = AtomicInteger()
     private val output = LinkedBlockingQueue<Pair<Int, MatchServiceToClientMessage>>()
     private val history = CopyOnWriteArrayList<Pair<Int, MatchServiceToClientMessage>>()
+    private val config =
+        RuntimeMatchConfig(
+            matchId,
+            DeckSource.ForgeText(deck1),
+            DeckSource.ForgeText(deck2),
+            variant,
+            seed,
+            humanVsHuman = twoPersonHost,
+            additionalAiDecks = moreDecks.map { DeckSource.ForgeText(it) },
+            people = people,
+        )
     private val handle =
         InProcessMatchRuntime(
             EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000),
@@ -437,19 +538,11 @@ private class HumanMatchFixture(
             TestCardRegistry.repo,
             File("data/puzzles"),
         ).launch(
-            MatchRuntimeLaunch(
-                RuntimeMatchConfig(
-                    matchId,
-                    DeckSource.ForgeText(deck1),
-                    DeckSource.ForgeText(deck2),
-                    variant,
-                    seed,
-                    additionalAiDecks = moreDecks.map { DeckSource.ForgeText(it) },
-                    people = people,
-                ),
-                onFrame = { record(1, it) },
-                onGuestFrame = ::record,
-            ),
+            if (twoPersonHost) {
+                MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onSeat2Frame = { record(2, it) })
+            } else {
+                MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onGuestFrame = ::record)
+            },
         )
 
     init {
@@ -528,6 +621,33 @@ private class HumanMatchFixture(
     fun detachGuest(seat: Int = 2) = handle.detachSeat(seat)
 
     fun copilotProposal(seat: Int) = handle.copilotProposal(seat)
+
+    fun guestCopilotProposal() = handle.guestCopilotProposal()
+
+    /** Answers the open prompt of [seat] with its own advice. */
+    fun takeAdvice(seat: Int) = copilotProposal(seat).responses.forEach { sendGre(seat, ClientToGREMessage.parseFrom(it.hexToByteArray())) }
+
+    /** Instances of [grpId] in the public zone [zoneId], as [seat] now sees it. */
+    fun inZone(
+        seat: Int,
+        grpId: Int,
+        zoneId: Int,
+    ): List<Int> {
+        val states = greHistory(seat).map { it.gameStateMessage }
+        val known =
+            states
+                .flatMap { it.gameObjectsList }
+                .filter { it.grpId == grpId }
+                .map { it.instanceId }
+                .toSet()
+        val contents =
+            states
+                .flatMap { it.zonesList }
+                .lastOrNull { it.zoneId == zoneId }
+                ?.objectInstanceIdsList
+                .orEmpty()
+        return contents.filter { it in known }
+    }
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history

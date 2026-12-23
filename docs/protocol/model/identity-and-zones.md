@@ -17,7 +17,7 @@ object identifier.
 
 
 For the extra player identities and private zones in Leyline's four-seat extension, see
-[solo four-seat Commander](../implementation.md#solo-four-seat-commander).
+[Commander tables of three and four](../implementation.md#commander-tables-of-three-and-four).
 
 ## Identity domains
 

@@ -56,7 +56,7 @@ interface MatchRuntimeHandle {
     /** Temporarily stop delivery to a guest. Its next handshake resynchronizes its seat. */
     fun detachSeat(seat: Int): Unit = throw IllegalArgumentException("Seat $seat cannot detach from this handle")
 
-    /** Read-only advice for this handle's current human-seat prompt. */
+    /** Read-only advice for the current prompt of the person in seat 1. */
     fun copilotProposal(): CopilotProposal = unavailableCopilotProposal("copilot advice is unavailable for this runtime handle")
 
     /** Read-only advice for the current prompt of the person in [seat], at a table of any size. */
@@ -209,29 +209,17 @@ class InProcessMatchRuntime(
             }
         }
 
-        override fun copilotProposal(): CopilotProposal =
-            if (guests.isEmpty()) {
-                advice(1) { registry.activeHumanSession() }
-            } else {
-                unavailableCopilotProposal("host advice is unavailable in matches between people")
-            }
+        override fun copilotProposal(): CopilotProposal = copilotProposal(1)
 
         override fun copilotProposal(seat: Int): CopilotProposal =
-            when {
-                guests.isEmpty() && seat == 1 -> copilotProposal()
-                seat !in launch.config.people -> super.copilotProposal(seat)
-                else -> advice(seat) { registry.getConnection(response.matchId, SeatId(seat))?.session as? MatchSession }
-            }
-
-        private fun advice(
-            seat: Int,
-            session: () -> MatchSession?,
-        ): CopilotProposal =
             synchronized(lock) {
                 when {
+                    seat !in launch.config.people -> super.copilotProposal(seat)
                     closed -> unavailableCopilotProposal("match runtime handle is closed", seat = seat)
                     result.isDone -> unavailableCopilotProposal("match runtime handle is terminal", seat = seat)
-                    else -> session()?.copilotProposal() ?: unavailableCopilotProposal("seat $seat is not connected", seat = seat)
+                    else ->
+                        (registry.getConnection(response.matchId, SeatId(seat))?.session as? MatchSession)?.copilotProposal()
+                            ?: unavailableCopilotProposal("seat $seat is not connected", seat = seat)
                 }
             }
 

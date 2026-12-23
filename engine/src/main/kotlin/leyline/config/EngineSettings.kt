@@ -37,7 +37,7 @@ data class EngineSettings(
     val mulliganWaitMs: Long = 45_000L,
     /** RNG seed for deterministic shuffles. Null = random each game. */
     val seed: Long? = null,
-    /** Seat that wins the die roll and goes first (1 = human, 2 = AI). Null = random. */
+    /** Seat from 1 to 4 that wins the die roll and goes first. Null, or a seat the match does not have = random. */
     @SerialName("die_roll_winner")
     val dieRollWinner: Int? = null,
     /** Skip the mulligan phase — auto-keep the opening hand. */

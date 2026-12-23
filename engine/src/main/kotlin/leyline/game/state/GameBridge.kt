@@ -36,7 +36,6 @@ import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.MulliganBridge
 import leyline.bridge.handoff.PendingActionKind
-import leyline.bridge.handoff.PublishedOneShotPayCostsInteraction
 import leyline.bridge.handoff.RuntimeHorizonMode
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
@@ -395,10 +394,15 @@ class GameBridge(
      * match. A seeded match draws it from its own generator seeded by the match
      * seed, never from Forge's process-wide one, so earlier games in the process
      * and the order viewers connect in leave it unchanged. The configured winner
-     * fixes the winner; the values are still drawn.
+     * fixes the winner when this match has that seat; the values are still drawn.
      */
     val dieRoll: DieRoll by lazy {
-        DieRoll.draw(matchSeed?.let(::Random) ?: Random(), engineSettings.dieRollWinner, seats = seatIds.size.coerceAtLeast(2))
+        val seats = seatIds.size.coerceAtLeast(2)
+        val winner = engineSettings.dieRollWinner?.takeIf { it <= seats }
+        if (winner != engineSettings.dieRollWinner) {
+            log.warn("GameBridge: die-roll winner {} has no seat at a table of {}; drawing one", engineSettings.dieRollWinner, seats)
+        }
+        DieRoll.draw(matchSeed?.let(::Random) ?: Random(), winner, seats)
     }
 
     /** Seat that won [dieRoll]. */
@@ -1612,15 +1616,6 @@ class GameBridge(
             hasPendingNonActionInteraction()
 
     fun hasPendingNonActionInteraction(): Boolean = cutCoordinator.allPromptRuntimes().any { it.hasPendingInteraction() }
-
-    /** Current typed one-shot PayCosts window for harness policy inspection. */
-    fun currentOneShotPayCostsInteraction(): PublishedOneShotPayCostsInteraction? =
-        cutCoordinator.allPromptRuntimes().firstNotNullOfOrNull {
-            it.currentOneShotPayCosts()
-        }
-
-    /** Exact targeting ability retained by the active coordinator window. */
-    internal fun currentTargetingAbility(): SpellAbility? = cutCoordinator.targeting.aiContext()
 
     /** Submit keep only to a seat with an interactive controller. */
     fun submitKeep(seatId: SeatId): Boolean {

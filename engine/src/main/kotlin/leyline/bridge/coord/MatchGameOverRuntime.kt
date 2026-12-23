@@ -60,7 +60,7 @@ internal class MatchGameOverRuntime(
         )
     }
 
-    /** A solo session ends when its only human is eliminated, even if the game has surviving AIs. */
+    /** A session ends when its last person is eliminated, even if the game has surviving AIs. */
     fun publishViewerLoss(seatId: SeatId) =
         publish(
             seatId,

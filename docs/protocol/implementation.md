@@ -922,6 +922,8 @@ grouped by family, then by entity.
   starts automatically: `DieRollResultsResp` lists every seat, AI included, and
   `ChooseStartingPlayerReq` is omitted. A table of one person and several AI
   sends no die roll, because Forge draws its first player.
+- The zones, player rows and final result of a larger table are described under
+  [Commander tables of three and four](#commander-tables-of-three-and-four).
 
 #### ActionsAvailableReq
 
@@ -2596,9 +2598,9 @@ Shapes Leyline emits that no protocol page defines. They are normative for
 Leyline's heads only. A reviewer checks a change against the description here,
 not against a protocol page.
 
-### Solo four-seat Commander
+### Commander tables of three and four
 
-One human occupies seat 1; Forge controls seats 2–4. The opening snapshot deals a hand to each seat and sends one mulligan request to the human. The first active player and turn come from Forge when play begins.
+A person occupies seat 1. Each other seat is a person or Forge's AI. The opening snapshot deals a hand to each seat, and each person answers their own mulligan request. With one person the first active player comes from Forge when play begins; with several it is the [die-roll winner](#embedded-games-between-people).
 
 | Seat | Revealed zone | Hand | Library | Graveyard | Sideboard |
 |---|---:|---:|---:|---:|---:|
@@ -2607,7 +2609,7 @@ One human occupies seat 1; Forge controls seats 2–4. The opening snapshot deal
 | 3 | 20 | 39 | 40 | 41 | 42 |
 | 4 | 21 | 43 | 44 | 45 | 46 |
 
-Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. The player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. A solo loss or concession can end the human session before Forge has a winning team. In that case `IntermissionReq.result` reports `WinLoss` with `winningTeamId = 0`.
+Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. The player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. The session ends when its last person has lost, and also when any person concedes. Either can happen before Forge has a winning team. In that case every person receives the same `IntermissionReq.result`: `WinLoss` with `winningTeamId = 0`.
 
 The defender on each attack is its chosen player or permanent. Blocker offers follow Forge's defending-player and per-creature restrictions. In an ordinary trample division the overflow slot names the defending player's seat. The as-though-unblocked choice can instead name the attacked permanent. See [DeclareBlockersReq](prompts/DeclareBlockersReq.md) and [AssignDamageReq](prompts/AssignDamageReq.md).
 
