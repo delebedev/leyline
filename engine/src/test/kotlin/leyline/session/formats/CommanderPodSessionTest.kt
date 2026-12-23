@@ -1,11 +1,13 @@
 package leyline.session.formats
 
+import forge.game.player.GameLossReason
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
@@ -173,6 +175,78 @@ class CommanderPodSessionTest :
                 "Wall of Wood" should beInGraveyardOf(human)
                 "Jace Beleren" should beOnBattlefieldOf(human)
                 "Liliana of the Veil" should beInGraveyardOf(ai)
+            }
+        }
+
+        session(
+            "damage from two commanders is counted apart for the same player",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Ghalta, Primal Hunger|IsCommander;Kozilek, the Great Distortion|IsCommander
+                    """,
+                ).replace("p2life=20", "p2life=60").replace("p3life=20", "p3life=60"),
+            fullControl = true,
+        ) {
+            val (ghalta, kozilek) = listOf("Ghalta, Primal Hunger", "Kozilek, the Great Distortion").map { human.battlefield.card(it) }
+            val third = checkNotNull(bridge.getPlayer(SeatId(3)))
+            val fourth = checkNotNull(bridge.getPlayer(SeatId(4)))
+            // Ghalta's next 12 make 21 for seat 3. Seat 4 also reaches 21, but from two commanders.
+            third.addCommanderDamage(ghalta, 9)
+            fourth.addCommanderDamage(ghalta, 9)
+            advanceToCombat()
+            val targets = mapOf(human.battlefield.iid(ghalta.name) to 3, human.battlefield.iid(kozilek.name) to 4)
+            val offered = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
+            val recipients =
+                targets.mapValues { (id, seat) ->
+                    offered.single { it.attackerInstanceId == id }.legalDamageRecipientsList.single { it.playerSystemSeatId == seat }
+                }
+            declareAttackers(targets.keys.toList(), recipients)
+            passUntil(maxPasses = 30) { third.hasLost() } shouldBe true
+            assertSoftly {
+                third.outcome.lossState shouldBe GameLossReason.CommanderDamage
+                third.life shouldBe 48
+                fourth.life shouldBe 48
+                fourth.getCommanderDamage(ghalta) shouldBe 9
+                fourth.getCommanderDamage(kozilek) shouldBe 12
+                fourth.hasLost() shouldBe false
+                game().isGameOver shouldBe false
+            }
+        }
+
+        session(
+            "advice makes a required block against a lethal commander when another opponent is the first defender",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=p2
+                    ActivePhase=COMBAT_DECLARE_ATTACKERS
+                    humanbattlefield=Grizzly Bears
+                    p2battlefield=Isamaru, Hound of Konda|Id:501|IsCommander|Tapped;Lure|AttachedTo:501
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            val commander = checkNotNull(bridge.getPlayer(SeatId(3))).battlefield.card("Isamaru, Hound of Konda")
+            val bears = human.battlefield.iid("Grizzly Bears")
+            // A position cannot name the attacked player at a table of four. The commander's next 2 make 21.
+            game().combat.addAttacker(commander, human)
+            human.addCommanderDamage(commander, 19)
+            passUntil { allMessages.any { it.hasDeclareBlockersReq() } } shouldBe true
+            val combat = game().combat
+            combat.getDefenderPlayerByAttacker(commander) shouldBe human
+            (combat.defenders.first() == human) shouldBe false
+            val request = allMessages.last { it.hasDeclareBlockersReq() }
+            val block = CopilotProposalService(bridge, SeatId(1)).propose(request).blocks.single()
+            block.blocker.instanceId to block.attacker.instanceId shouldBe (bears to bridge.instanceId(commander))
+            declareBlockers(mapOf(bears to bridge.instanceId(commander)))
+            passThroughCombat()
+            assertSoftly {
+                human.hasLost() shouldBe false
+                human.getCommanderDamage(commander) shouldBe 19
+                "Grizzly Bears" should beInGraveyardOf(human)
             }
         }
 
