@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * labels instead.
  */
 internal class ModalChoicePromptAdapter(
-    private val timeoutMs: Long?,
+    private val timeout: () -> Long?,
     private val strict: Boolean,
     private val isGameLoopThread: () -> Boolean,
     private val runtime: () -> ModalChoiceInteractionRuntime?,
@@ -24,6 +24,8 @@ internal class ModalChoicePromptAdapter(
     private val record: (PromptRequest, PromptCallStatus, List<Int>) -> Unit,
     private val labelRuntime: () -> StaticChoiceInteractionRuntime?,
 ) {
+    private val timeoutMs: Long? get() = timeout()
+
     fun request(
         request: PromptRequest,
         possible: List<AbilitySub>,

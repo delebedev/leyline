@@ -42,7 +42,7 @@ class ModalChoicePromptAdapterTest :
             isGameLoopThread: Boolean,
             records: MutableList<PromptCallStatus>,
         ) = ModalChoicePromptAdapter(
-            timeoutMs = timeoutMs,
+            timeout = { timeoutMs },
             strict = false,
             isGameLoopThread = { isGameLoopThread },
             runtime = { error("fallback must not resolve a runtime") },
@@ -55,7 +55,7 @@ class ModalChoicePromptAdapterTest :
             result: ModalChoiceInteractionResult,
             records: MutableList<PromptCallStatus>,
         ) = ModalChoicePromptAdapter(
-            timeoutMs = null,
+            timeout = { null },
             strict = false,
             isGameLoopThread = { true },
             runtime = {
@@ -83,7 +83,7 @@ class ModalChoicePromptAdapterTest :
             recorded: MutableList<List<Int>> = mutableListOf(),
             answer: (PromptRequest) -> List<Int>,
         ) = ModalChoicePromptAdapter(
-            timeoutMs = timeoutMs,
+            timeout = { timeoutMs },
             strict = false,
             isGameLoopThread = { true },
             runtime = {

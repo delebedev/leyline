@@ -40,7 +40,7 @@ internal interface ResolutionCastCostRuntime {
  */
 internal class ResolutionCastCostPromptAdapter(
     private val bridge: InteractivePromptBridge,
-    private val timeoutMs: Long?,
+    private val timeoutMs: () -> Long?,
     private val prioritySignal: PrioritySignal?,
     private val record: (PromptRequest, PromptCallStatus, List<Int>) -> Unit,
 ) {
@@ -57,11 +57,11 @@ internal class ResolutionCastCostPromptAdapter(
             )
         val runtime = bridge.runtimeBindings.resolutionCastCosts
         if (runtime == null || !bridge.publishesPrompts()) {
-            record(request, unpublishedStatus(timeoutMs, noRuntime = runtime == null), listOf(request.defaultIndex))
+            record(request, unpublishedStatus(timeoutMs(), noRuntime = runtime == null), listOf(request.defaultIndex))
             return ResolutionCastCostResult(emptyList())
         }
         return try {
-            runtime.awaitOptionalCosts(spell, costs, timeoutMs).also { result ->
+            runtime.awaitOptionalCosts(spell, costs, timeoutMs()).also { result ->
                 val status = if (result.timedOut) PromptCallStatus.TIMEOUT else PromptCallStatus.RESPONDED
                 // A cancel answers nothing, as on the modal route; an empty choice is Done.
                 val answer = if (result.cancelled) emptyList() else result.chosenIndices.ifEmpty { listOf(request.defaultIndex) }

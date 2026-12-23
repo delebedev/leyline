@@ -206,8 +206,8 @@ class GamePlayback(
             if (!bridge.sharedTable || game.outcome != null) {
                 bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
             }
-        } else if (bridge.seating.playerSeats.size > 2 && bridge.people.all { bridge.getPlayer(it)?.hasLost() == true }) {
-            bridge.cutCoordinator.gameOver.publishViewerLoss(viewerSeat)
+        } else if (game != null && bridge.seating.playerSeats.size > 2 && bridge.people.none { bridge.getPlayer(it) in game.players }) {
+            bridge.cutCoordinator.gameOver.publishEveryPersonOut(viewerSeat)
             // End on the engine thread at the Forge step boundary. Teardown can now join from the viewer thread.
             throw GameLoopController.EveryPersonEliminated()
         } else if (!awaitStateEffects && game?.stack?.hasSimultaneousStackEntries() != true) {

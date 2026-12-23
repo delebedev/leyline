@@ -46,7 +46,7 @@ class GameBridgeApiContractTest :
 
             assertSoftly {
                 bridge.actionBridge(SeatId(1)).getTimeoutMs() shouldBe null
-                bridge.promptBridge(SeatId(1)).getTimeoutMs() shouldBe 45_000L
+                bridge.promptBridge(SeatId(1)).timeoutMs shouldBe 45_000L
             }
         }
     })
