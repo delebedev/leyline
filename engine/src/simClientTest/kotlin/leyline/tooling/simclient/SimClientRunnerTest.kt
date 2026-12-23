@@ -296,6 +296,59 @@ class SimClientRunnerTest :
                 )
         }
 
+        test("puzzle rows can follow the table rows") {
+            val config =
+                SimClientConfig.parse(
+                    listOf(
+                        "--tables",
+                        "forest-only,bears,forest-only",
+                        "--seeds",
+                        "1",
+                        "--also-puzzles",
+                        "patchwork-banner-static-choice",
+                    ),
+                    emptyMap(),
+                )!!
+            expandSimClientRows(config).map { it.runKind to it.opponentRunLabel } shouldBe
+                listOf("deck" to "bears-vs-forest-only", "puzzle" to null)
+        }
+
+        test("the quarantine reaches the third and fourth deck of a table") {
+            registerRunnerCards()
+
+            fun rows(policy: SimClientExcludePolicy) =
+                SimClientRunner(
+                    SimClientConfig(
+                        tables = listOf(listOf("forest-only", "forest-only", "bears", "forest-only")),
+                        variant = "commander",
+                        seedSpec = "1",
+                        outDir = Files.createTempDirectory("simclient-runner-table").toFile(),
+                        excludeCards = "Grizzly Bears",
+                        excludeCardsFile = null,
+                        excludePolicy = policy,
+                    ),
+                    TestCardRegistry.repo,
+                    rowRunnerOverride = {
+                        GameStats(
+                            1,
+                            true,
+                            iterations = 1,
+                            totalMessages = 1,
+                            promptHistogram = emptyMap(),
+                            hitIterCap = false,
+                        )
+                    },
+                ).run().rows
+
+            val row = rows(SimClientExcludePolicy.ReplaceBasic).single().row as DeckSimClientRow
+            assertSoftly {
+                row.moreDecks.map { it.first } shouldBe listOf("bears", "forest-only")
+                row.moreDecks.first().second shouldBe "24 Forest\n36 Forest"
+                row.moreOverlays.map { it?.removedCount } shouldBe listOf(36, null)
+                rows(SimClientExcludePolicy.SkipDeck) shouldHaveSize 0
+            }
+        }
+
         test("summary sums affordability diagnostics by card across rows") {
             val stats =
                 failureStats().copy(

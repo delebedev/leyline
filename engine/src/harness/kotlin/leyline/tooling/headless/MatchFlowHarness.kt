@@ -32,7 +32,6 @@ import leyline.match.MatchRegistry
 import leyline.match.MatchSession
 import leyline.match.drainCoordinatorBarrier
 import leyline.match.isGameplayResponse
-import leyline.tooling.simclient.TableRecorder
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -56,10 +55,10 @@ class MatchFlowHarness(
     private val validationStrict: Boolean = true,
     private val engineSettings: EngineSettings = headlessEngineSettings(),
     private val variant: String? = null,
-    /** Forge AI decks for seats 3 and 4 of a Commander table, by name. */
-    private val moreAiDecks: List<Pair<String, String>> = emptyList(),
-    /** Names of the first two decks, for the table result. */
-    private val seatNames: List<String> = listOf("seat 1", "seat 2"),
+    /** Forge AI deck lists for seats 3 and 4 of a Commander table. */
+    private val moreAiDecks: List<String> = emptyList(),
+    /** Called once the match has its game, before the opening hand is kept. */
+    private val onGameBound: (Game, GameBridge) -> Unit = { _, _ -> },
     /**
      * Bypass the YAML-fixture-backed [TestCardRegistry] when set. The harness
      * walks the deck list, asks Forge to load each card by name (failing
@@ -177,13 +176,6 @@ class MatchFlowHarness(
     lateinit var bridge: GameBridge
         private set
     private lateinit var gameRef: Game
-
-    /** Result reader of a table of three or four; null for a two-player game. */
-    var table: TableRecorder? = null
-        private set
-
-    /** The seat this harness answers for. */
-    val answeringSeat: Int get() = seatId.value
 
     /**
      * Bring the match up in whichever mode the caller described, then advance
@@ -412,7 +404,7 @@ class MatchFlowHarness(
                     seat1 = DeckSource.ForgeText(deckList ?: DEFAULT_DECK.trimIndent()),
                     seat2 = opponentDeckList?.let(DeckSource::ForgeText),
                     gameVariant = variant,
-                    additionalAiDecks = moreAiDecks.map { DeckSource.ForgeText(it.second) },
+                    additionalAiDecks = moreAiDecks.map(DeckSource::ForgeText),
                     puzzleDefinition = puzzle,
                 ),
             )
@@ -493,19 +485,19 @@ class MatchFlowHarness(
             sink.libraryKnowledge = LibraryKnowledgeRecorder(seatId).also { it.install(bridge) }
         }
         cacheSeatPlayers()
-        if (moreAiDecks.isNotEmpty()) table = TableRecorder(gameRef, bridge, seatNames + moreAiDecks.map { it.first })
+        onGameBound(gameRef, bridge)
     }
 
     private fun cardRepositoryForConstructedDecks(): CardRepository {
         if (cardRepositoryOverride != null) {
             ensureForgeKnowsDeck(deckList)
             ensureForgeKnowsDeck(opponentDeckList)
-            moreAiDecks.forEach { ensureForgeKnowsDeck(it.second) }
+            moreAiDecks.forEach { ensureForgeKnowsDeck(it) }
         } else {
             TestCardRegistry.ensureRegistered()
             if (deckList != null) TestCardRegistry.ensureDeckRegistered(deckList)
             if (opponentDeckList != null) TestCardRegistry.ensureDeckRegistered(opponentDeckList)
-            moreAiDecks.forEach { TestCardRegistry.ensureDeckRegistered(it.second) }
+            moreAiDecks.forEach { TestCardRegistry.ensureDeckRegistered(it) }
         }
         return cardRepository
     }

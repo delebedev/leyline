@@ -2,11 +2,13 @@ package leyline.tooling.simclient
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
 import leyline.tooling.headless.MatchFlowHarness
+import kotlin.time.Duration.Companion.seconds
 
 private val SEATS = listOf("one", "two", "three", "four")
 
@@ -84,7 +86,7 @@ class SimClientTableTest :
                 result.seats.map { it.outOnTurn != null } shouldBe listOf(true, false, false, false)
             }
         }
-        test("a lineup seats four decks in order with 40 life and their commanders") {
+        test("a lineup seats four decks in order with 40 life and their commanders, and a stopped match is no draw") {
             val decks =
                 listOf(
                     "Isamaru, Hound of Konda" to "Plains",
@@ -92,14 +94,15 @@ class SimClientTableTest :
                     "Krenko, Mob Boss" to "Mountain",
                     "Ghalta, Primal Hunger" to "Forest",
                 ).map { (commander, land) -> commander to "Commander\n1 $commander\n\nDeck\n99 $land" }
+            var recorder: TableRecorder? = null
             val harness =
                 MatchFlowHarness(
                     seed = 7,
                     deckList = decks[0].second,
                     opponentDeckList = decks[1].second,
                     variant = "commander",
-                    moreAiDecks = decks.drop(2),
-                    seatNames = decks.take(2).map { it.first },
+                    moreAiDecks = decks.drop(2).map { it.second },
+                    onGameBound = { game, bridge -> recorder = TableRecorder(game, bridge, decks.map { it.first }) },
                 )
             try {
                 harness.connectAndKeep()
@@ -114,8 +117,14 @@ class SimClientTableTest :
                             .name
                     } shouldBe
                         decks.map { it.first }
-                    checkNotNull(harness.table).result("max-turns").seats.map { it.deck } shouldBe decks.map { it.first }
+                    checkNotNull(recorder).result("max-turns").seats.map { it.deck } shouldBe decks.map { it.first }
                 }
+                val game = harness.game()
+                harness.shutdown()
+                eventually(5.seconds) { game.isGameOver shouldBe true }
+                val stopped = checkNotNull(recorder).result("exception")
+                stopped.ending shouldBe "exception"
+                stopped.winnerSeat shouldBe null
             } finally {
                 harness.shutdown()
             }

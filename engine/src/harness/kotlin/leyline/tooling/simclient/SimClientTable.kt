@@ -16,11 +16,10 @@ data class TableSeat(
     val lossReason: String? = null,
 )
 
-/** The last request the synthetic player got: the seats it was addressed to, the seat that answered and its answer. */
+/** The last request the synthetic player got: the seats it was addressed to and the answer given, null while unanswered. */
 data class TableRequest(
     val type: String,
     val askedSeats: List<Int>,
-    val answeredBySeat: Int?,
     val answer: String?,
 )
 
@@ -68,15 +67,17 @@ class TableRecorder(
             players.filter { it.hasLost() }.forEach { outOnTurn.putIfAbsent(it, game.phaseHandler.turn) }
         }
 
-    /** Call before the runner concedes: a concession would count as this seat's loss. */
+    /** The runner's own concession only ends the match for the client, so Forge's players show no loss from it. */
     fun result(stopReason: String): TableResult {
         noteLosses()
-        val winner = players.singleOrNull { it.outcome?.hasWon() == true }?.takeIf { game.isGameOver }
+        // Shutting a match down also marks its game as over; only a game Forge finished has an outcome.
+        val finished = game.outcome != null
+        val winner = players.singleOrNull { it.outcome?.hasWon() == true }?.takeIf { finished }
         return TableResult(
             ending =
                 when {
                     winner != null -> "winner"
-                    game.isGameOver -> "draw"
+                    finished -> "draw"
                     players.first().hasLost() -> "human-out"
                     else -> stopReason
                 },
@@ -115,7 +116,7 @@ fun tableToJson(table: TableResult): String =
         val request =
             table.lastRequest?.let {
                 "{\"type\":${simJsonString(it.type)},\"askedSeats\":${it.askedSeats}," +
-                    "\"answeredBySeat\":${it.answeredBySeat},\"answer\":${it.answer?.let(::simJsonString)}}"
+                    "\"answer\":${it.answer?.let(::simJsonString)}}"
             }
         append("\"lastRequest\":$request}")
     }

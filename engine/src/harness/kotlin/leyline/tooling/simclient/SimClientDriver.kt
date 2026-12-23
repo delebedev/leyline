@@ -46,6 +46,8 @@ class SimClientDriver(
      * the driver counts this game itself.
      */
     private val aiTimeouts: AiTimeoutCounter? = null,
+    /** Result reader of a Commander table, available once connected; null for a two-player game. */
+    private val table: () -> TableRecorder? = { null },
 ) {
     private val logger = LoggerFactory.getLogger(SimClientDriver::class.java)
     private val snapshotProbe: SnapshotShadowProbe? = if (snapshotShadow) SnapshotShadowProbe(harness) else null
@@ -103,8 +105,6 @@ class SimClientDriver(
         var hitIterCap = false
         var completionReason = "natural"
         var cleanupConcede = false
-        // Taken before the runner concedes, which would turn a survivor into a loser.
-        var tableResult: TableResult? = null
         var stuckAtPriority = 0
         var lastTurn = currentTurnOrNull() ?: 0
         var lastTurnIter = 0
@@ -154,7 +154,6 @@ class SimClientDriver(
                 recordStallPrompt()
                 completionReason = "turn-stall"
                 logger.warn("SimClientDriver: turn $cur stalled for >$turnStallThreshold iters, conceding")
-                tableResult = harness.table?.result(completionReason)
                 concedeAndFlush(reason = "stall", logFailureAtError = true)
                 break
             }
@@ -165,7 +164,6 @@ class SimClientDriver(
         if (!harness.isGameOver() && !sawTerminalIntermission) {
             cleanupConcede = true
             if (completionReason == "natural") completionReason = "cleanup"
-            tableResult = harness.table?.result(completionReason)
             concedeAndFlush(reason = "cleanup", logFailureAtError = false)
         } else if (sawTerminalIntermission) {
             completionReason = "terminal-intermission"
@@ -205,7 +203,7 @@ class SimClientDriver(
         val promptStats = promptLedger.stats()
         val attemptStats = attemptLedger.stats()
         val outcome = finalOutcome()
-        val table = tableResult ?: harness.table?.result(completionReason)
+        val endedTable = table()?.result(completionReason)
         val affordability = harness.bridge.affordabilityDiagnostics.snapshot()
         snapshotProbe?.logSummary("turn=${currentTurnOrNull() ?: lastTurn},reason=$completionReason")
         val semanticAgreement =
@@ -224,9 +222,9 @@ class SimClientDriver(
         return GameStats(
             turn = currentTurnOrNull() ?: lastTurn,
             gameOver = harness.isGameOver() || sawTerminalIntermission,
-            winnerSeat = if (table == null) outcome.winnerSeat else table.winnerSeat,
-            loserSeat = if (table == null) outcome.loserSeat else null,
-            table = table,
+            winnerSeat = if (endedTable == null) outcome.winnerSeat else endedTable.winnerSeat,
+            loserSeat = if (endedTable == null) outcome.loserSeat else null,
+            table = endedTable,
             finalLifeBySeat = outcome.lifeBySeat,
             finalStatusBySeat = outcome.statusBySeat,
             iterations = iter,
@@ -446,7 +444,7 @@ class SimClientDriver(
             elapsedMs = elapsedMsSince(policyT0),
         )
         val askedSeats = prompt.msg.systemSeatIdsList.toList()
-        harness.table?.lastRequest = TableRequest(prompt.type.name, askedSeats, null, null)
+        table()?.lastRequest = TableRequest(prompt.type.name, askedSeats, null)
         val submitT0 = System.nanoTime()
         var submitResult = submitter.submit(response.value)
         if (snapshotResponse != null && submitResult == SimSubmitResult.NotSubmitted) {
@@ -458,7 +456,7 @@ class SimClientDriver(
         val submittedAction = (decision as? SimDecision.PerformAction)?.action
         val decisionKind = "$decisionPrefix${response.value.kind}"
         if (submitResult == SimSubmitResult.Submitted) {
-            harness.table?.lastRequest = TableRequest(prompt.type.name, askedSeats, harness.answeringSeat, decisionKind)
+            table()?.lastRequest = TableRequest(prompt.type.name, askedSeats, decisionKind)
         }
         promptProgress.record(
             prompt = prompt,

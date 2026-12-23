@@ -15,6 +15,9 @@ fun statsToJson(
         if (row is DeckSimClientRow) {
             append("\"deckOverlay\":${overlayToJson(row.overlay)},")
             append("\"opponentDeckOverlay\":${overlayToJson(row.opponentOverlay)},")
+            if (row.moreOverlays.isNotEmpty()) {
+                append("\"moreDeckOverlays\":${row.moreOverlays.joinToString(",", "[", "]", transform = ::overlayToJson)},")
+            }
         }
         append("\"seed\":${row.seed},")
         append("\"policy\":${simJsonString(policy.serializedName())},")

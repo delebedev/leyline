@@ -166,6 +166,17 @@ class SimClientToolTest :
             result.deckList shouldBe "10 Swamp\n4 Swamp"
         }
 
+        test("quarantine keeps the commander in its section and skips a deck whose commander is quarantined") {
+            val deckList = "Commander\n1 Isamaru, Hound of Konda\n\nDeck\n98 Plains\n1 Get Lost"
+
+            fun overlay(card: String) = overlayDeck(deckList, quarantine(card), SimClientExcludePolicy.ReplaceBasic, cardRepository = null)
+            assertSoftly {
+                overlay("Get Lost").deckList shouldBe "Commander\n1 Isamaru, Hound of Konda\n\nDeck\n98 Plains\n1 Plains"
+                overlay("Get Lost").skipped shouldBe false
+                overlay("Isamaru, Hound of Konda").skipped shouldBe true
+            }
+        }
+
         test("help returns no runnable config") {
             SimClientConfig.parse(listOf("--help"), emptyMap()) shouldBe null
         }

@@ -99,7 +99,8 @@ just simclient --tables 'Deck A,Deck B,Deck C,Deck D' --seeds 1,2 --card-catalog
 ```
 
 Each table's stats row has a `table` object: who went out on which turn and why, the last
-request and the seat that answered it, and the ending. It names a winner only when one player
+request to the synthetic player in seat 1 with the seats it was addressed to and the answer,
+and the ending. It names a winner only when one player
 is left; `human-out` means the synthetic player lost while others play on. `--variant commander`
 plays ordinary deck rows as two-player Commander.
 
@@ -246,7 +247,8 @@ Start with these fields in `*.stats.json`:
   runner or game loop also count as strict findings, even when the game finishes naturally.
 - `aiTimeoutsByDecision`: Forge AI searches that ran past their time limit, by decision.
 - `exceptionMessage`, `exceptionStackTop`: root cause when scout mode converted a crash into a stats row.
-- `deckOverlay`, `opponentDeckOverlay`: in-memory quarantine applied to a deck row.
+- `deckOverlay`, `opponentDeckOverlay`, `moreDeckOverlays`: in-memory quarantine applied to a
+  deck row; the last lists seats 3 and 4 of a table.
 - `offerDiff`: each published priority window compared with Forge's ability
   enumeration (`leyline.bridge.OfferDiff`). Findings are grouped by bucket,
   card, zone and Forge API type, with the number of windows each appeared in:
