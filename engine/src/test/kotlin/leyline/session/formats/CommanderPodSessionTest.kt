@@ -13,6 +13,8 @@ import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
 import leyline.testkit.declareAttackersResp
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 private fun podCombatBoard(state: String) =
@@ -34,6 +36,13 @@ private fun podCombatBoard(state: String) =
     p2library=Forest;Forest;Forest
     p3library=Forest;Forest;Forest
     """.trimIndent() + "\n" + state.trimIndent()
+
+private fun attackSeat(seat: Int): DamageRecipient =
+    DamageRecipient
+        .newBuilder()
+        .setType(DamageRecType.Player_a0e5)
+        .setPlayerSystemSeatId(seat)
+        .build()
 
 class CommanderPodSessionTest :
     SessionTest({
@@ -72,6 +81,83 @@ class CommanderPodSessionTest :
                 bridge.getPlayer(SeatId(2))?.life shouldBe 2
                 bridge.getPlayer(SeatId(4))?.life shouldBe 3
                 game().isGameOver shouldBe false
+            }
+        }
+        session(
+            "each encore token must attack its own opponent and says so until it does",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humangraveyard=Impulsive Pilferer
+                    humanbattlefield=Mountain;Mountain;Mountain;Mountain;Grizzly Bears
+                    p3battlefield=Blazing Archon
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            activateAbilityFromGraveyard("Impulsive Pilferer") shouldBe true
+            passUntilResolved()
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            val bears = human.battlefield.iid("Grizzly Bears")
+            val required =
+                initial.attackersList.filter { it.mustAttack }.associate { row ->
+                    row.attackerInstanceId to row.legalDamageRecipientsList.map { it.playerSystemSeatId }
+                }
+            val (atSecond, atThird) =
+                listOf(2, 3).map { seat -> required.entries.single { it.value == listOf(seat) }.key }
+
+            fun declare(vararg targets: Pair<Int, Int>) =
+                toggleAttackers(targets.map { it.first }, damageRecipients = targets.associate { it.first to attackSeat(it.second) })
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+            val sameDefender = declare(atSecond to 3, atThird to 3, bears to 3)
+            val met = declare(atSecond to 2)
+            assertSoftly {
+                initial.attackWarningsList.map { it.instanceId } shouldContainExactlyInAnyOrder listOf(atSecond, atThird)
+                initial.qualifiedAttackersList
+                    .single { it.attackerInstanceId == atSecond }
+                    .legalDamageRecipientsList
+                    .map { it.playerSystemSeatId } shouldBe listOf(2, 3)
+                sameDefender.canSubmitAttackers shouldBe false
+                sameDefender.attackWarningsList.map { it.instanceId } shouldBe listOf(atSecond)
+                sameDefender.attackersList
+                    .single { it.attackerInstanceId == atSecond }
+                    .selectedDamageRecipient.playerSystemSeatId shouldBe 3
+                met.attackWarningsList shouldBe emptyList()
+                met.canSubmitAttackers shouldBe true
+            }
+        }
+        session(
+            "a goaded creature must attack someone other than the player who goaded it",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Grizzly Bears;Savannah Lions
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            human.battlefield.card("Grizzly Bears").addGoad(game().nextTimestamp, ai)
+            advanceToCombat()
+            val bears = human.battlefield.iid("Grizzly Bears")
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            val met =
+                toggleAttackers(listOf(bears), damageRecipients = mapOf(bears to attackSeat(4)))
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+            assertSoftly {
+                val row = initial.attackersList.single { it.mustAttack }
+                row.attackerInstanceId shouldBe bears
+                row.legalDamageRecipientsList.map { it.playerSystemSeatId } shouldBe listOf(3, 4)
+                initial.attackWarningsList.map { it.instanceId } shouldBe listOf(bears)
+                initial.canSubmitAttackers shouldBe false
+                met.attackWarningsList shouldBe emptyList()
+                met.canSubmitAttackers shouldBe true
             }
         }
         session(

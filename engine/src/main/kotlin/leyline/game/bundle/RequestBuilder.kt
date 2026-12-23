@@ -100,6 +100,25 @@ object RequestBuilder {
             else -> null
         }
 
+    /** The declaration so far, as Forge would see it. A creature that can no longer attack is left out. */
+    private fun committedAttack(
+        attacker: Player,
+        bridge: GameBridge,
+        committedAttackerIds: Set<Int>,
+        committedDamageRecipients: Map<Int, DamageRecipient>,
+    ): Map<Card, GameEntity> =
+        buildMap {
+            for (card in attacker.getZone(ForgeZoneType.Battlefield).cards) {
+                val instanceId = bridge.instanceId(card)
+                if (instanceId !in committedAttackerIds || !card.isCreature || !CombatUtil.canAttack(card)) continue
+                val recipient =
+                    committedDamageRecipients[instanceId]
+                        ?: legalAttackDamageRecipients(attacker, card, bridge).firstOrNull()
+                        ?: continue
+                attackDefender(attacker, recipient, bridge)?.let { put(card, it) }
+            }
+        }
+
     private fun AttackConstraints.hasRestrictions(player: Player): Boolean =
         globalRestrictions.max != null ||
             globalRestrictions.defenderMax.isNotEmpty() ||
@@ -144,6 +163,9 @@ object RequestBuilder {
      *   Committed attackers get [selectedDamageRecipient] set to their chosen recipient.
      * @param committedAttackAlternatives selected attack alternative per attacker; 0 means normal attack.
      *   Initial request passes empty set (no pre-selection).
+     *
+     * A creature that must attack has `mustAttack` on its row, and that row offers only the
+     * recipients that meet its requirement; `qualifiedAttackers` keeps every legal one.
      */
     fun buildDeclareAttackersReq(
         attacker: Player,
@@ -153,7 +175,17 @@ object RequestBuilder {
         committedDamageRecipients: Map<Int, DamageRecipient> = emptyMap(),
     ): DeclareAttackersReq {
         val builder = DeclareAttackersReq.newBuilder()
-        val selection = linkedMapOf<Card, GameEntity>()
+        val constraints =
+            bridge
+                .getGame()
+                ?.phaseHandler
+                ?.combat
+                ?.attackConstraints
+        val selection = committedAttack(attacker, bridge, committedAttackerIds, committedDamageRecipients)
+        val requirements =
+            constraints
+                ?.takeIf { it.hasRequirements(attacker) }
+                ?.let { AttackRequirements(it, selection) }
 
         for (card in attacker.getZone(ForgeZoneType.Battlefield).cards) {
             if (!card.isCreature) continue
@@ -171,10 +203,18 @@ object RequestBuilder {
             val legalRecipients = legalAttackDamageRecipients(attacker, card, bridge)
             if (legalRecipients.isEmpty()) continue
             val selectedRecipient = committedDamageRecipients[instanceId] ?: legalRecipients.first()
-            if (isCommitted) attackDefender(attacker, selectedRecipient, bridge)?.let { selection[card] = it }
+            val mustAttack = requirements?.mustAttack(card) == true
+            val offeredRecipients =
+                if (mustAttack) {
+                    legalRecipients.filter { recipient ->
+                        attackDefender(attacker, recipient, bridge)?.let { requirements.isMetBy(card, it) } == true
+                    }
+                } else {
+                    legalRecipients
+                }
 
             for (alternative in alternatives) {
-                val option = buildAttackerOption(instanceId, legalRecipients, alternative)
+                val option = buildAttackerOption(instanceId, offeredRecipients, alternative).setMustAttack(mustAttack)
                 if (isCommitted && selectedAlternativeGrpId == alternative) {
                     option.setSelectedDamageRecipient(selectedRecipient)
                 }
@@ -183,18 +223,24 @@ object RequestBuilder {
                 builder.addQualifiedAttackers(buildAttackerOption(instanceId, legalRecipients, alternative))
             }
         }
-        val constraints =
-            bridge
-                .getGame()
-                ?.phaseHandler
-                ?.combat
-                ?.attackConstraints
         if (constraints == null) {
             builder.setCanSubmitAttackers(true)
         } else {
             builder.setHasRestrictions(constraints.hasRestrictions(attacker))
             builder.setHasRequirements(constraints.hasRequirements(attacker))
-            builder.setCanSubmitAttackers(constraints.accepts(selection))
+            val accepted = constraints.accepts(selection)
+            builder.setCanSubmitAttackers(accepted)
+            if (!accepted) {
+                requirements?.unmet()?.filter { it.controller == attacker }?.forEach { card ->
+                    builder.addAttackWarnings(
+                        AttackWarning
+                            .newBuilder()
+                            .setInstanceId(bridge.instanceId(card))
+                            .setType(AttackWarningType.MustAttack)
+                            .setWarningPromptId(PromptIds.MUST_ATTACK),
+                    )
+                }
+            }
         }
         // Conformance: client expects an empty manaCost entry entry.
         builder.addManaCost(ManaRequirement.getDefaultInstance())

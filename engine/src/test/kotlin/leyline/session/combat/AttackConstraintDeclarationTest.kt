@@ -10,6 +10,7 @@ import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.tooling.headless.HeadlessResponseMode
+import wotc.mtgo.gre.external.messaging.Messages.AttackWarningType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
@@ -160,9 +161,67 @@ class AttackConstraintDeclarationTest :
             val cyclops = human.battlefield.iid("Bloodrock Cyclops")
             val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
 
+            val withOther = selectAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            val met = selectAttackers(listOf(cyclops))
             assertSoftly {
-                initial.attackersList.filter { it.mustAttack }.map { it.attackerInstanceId } shouldBe listOf(cyclops)
+                listOf(initial, withOther, met).forEach { request ->
+                    request.attackersList.filter { it.mustAttack }.map { it.attackerInstanceId } shouldBe listOf(cyclops)
+                }
                 initial.attackWarningsList.map { it.instanceId } shouldBe listOf(cyclops)
+                initial.attackWarningsList.map { it.type } shouldBe listOf(AttackWarningType.MustAttack)
+                withOther.attackWarningsList.map { it.instanceId } shouldBe listOf(cyclops)
+                met.attackWarningsList.shouldBeEmpty()
+                met.canSubmitAttackers.shouldBeTrue()
+            }
+        }
+
+        session(
+            "a creature that would have to pay to attack is not marked as required",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Bloodrock Cyclops;Plains;Plains
+                aibattlefield=Ghostly Prison
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            assertSoftly {
+                initial.attackersList.map { it.mustAttack } shouldBe listOf(false)
+                initial.attackWarningsList.shouldBeEmpty()
+                initial.canSubmitAttackers.shouldBeTrue()
+            }
+        }
+
+        session(
+            "a creature goaded by the only opponent must attack them",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Grizzly Bears
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            human.battlefield.card("Grizzly Bears").addGoad(game().nextTimestamp, ai)
+            advanceToCombat()
+            val bears = human.battlefield.iid("Grizzly Bears")
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            val met = selectAttackers(listOf(bears))
+            assertSoftly {
+                val row = initial.attackersList.single()
+                row.mustAttack.shouldBeTrue()
+                row.legalDamageRecipientsList.map { it.playerSystemSeatId } shouldBe listOf(2)
+                initial.attackWarningsList.map { it.instanceId } shouldBe listOf(bears)
+                met.attackWarningsList.shouldBeEmpty()
+                met.canSubmitAttackers.shouldBeTrue()
             }
         }
 
