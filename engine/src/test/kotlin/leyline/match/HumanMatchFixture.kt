@@ -12,6 +12,8 @@ import leyline.game.bundle.InvariantSelection
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
+import leyline.testkit.selectNResp
+import leyline.tooling.headless.ClientAccumulator
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.io.File
 import java.util.UUID
@@ -30,6 +32,9 @@ internal fun landDeck(
 /** The questions these scripted games meet after the opening hands. */
 internal fun isQuestion(gre: GREToClientMessage) =
     gre.hasActionsAvailableReq() || gre.hasSelectTargetsReq() || gre.hasDeclareAttackersReq() || gre.hasSelectNReq()
+
+/** Every question a person at a table meets in the scripted positions. */
+internal fun isTableQuestion(gre: GREToClientMessage) = isQuestion(gre) || gre.hasDeclareBlockersReq() || gre.hasCastingTimeOptionsReq()
 
 internal val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
 
@@ -92,6 +97,10 @@ internal class HumanMatchFixture(
         people.associateWith {
             InvariantChecker(InvariantSelection.only("previous-state links per recipient", InvariantCheck.PrevStateReceived))
         }
+    private val views = people.associateWith { ClientAccumulator() }
+
+    /** The question the last [playUntil] stopped at, until somebody answers it. */
+    private var open: Pair<Int, GREToClientMessage>? = null
     private val handle =
         InProcessMatchRuntime(
             EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000),
@@ -198,22 +207,13 @@ internal class HumanMatchFixture(
         seat: Int,
         grpId: Int,
         zoneId: Int,
-    ): List<Int> {
-        val states = greHistory(seat).map { it.gameStateMessage }
-        val known =
-            states
-                .flatMap { it.gameObjectsList }
-                .filter { it.grpId == grpId }
-                .map { it.instanceId }
-                .toSet()
-        val contents =
-            states
-                .flatMap { it.zonesList }
-                .lastOrNull { it.zoneId == zoneId }
+    ): List<Int> =
+        view(seat).let { view ->
+            view.zones[zoneId]
                 ?.objectInstanceIdsList
                 .orEmpty()
-        return contents.filter { it in known }
-    }
+                .filter { view.objects[it]?.grpId == grpId }
+        }
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history
@@ -243,14 +243,17 @@ internal class HumanMatchFixture(
         seat: Int,
         prompt: GREToClientMessage,
         message: ClientToGREMessage,
-    ) = sendGre(
-        seat,
-        message
-            .toBuilder()
-            .setRespId(prompt.msgId)
-            .setGameStateId(prompt.gameStateId)
-            .build(),
-    )
+    ) {
+        open = null
+        sendGre(
+            seat,
+            message
+                .toBuilder()
+                .setRespId(prompt.msgId)
+                .setGameStateId(prompt.gameStateId)
+                .build(),
+        )
+    }
 
     fun sendGre(
         seat: Int,
@@ -327,6 +330,36 @@ internal class HumanMatchFixture(
         error("Seat $caster never received the decision for grpId $grpId")
     }
 
+    /** What [seat] now knows of the game. */
+    fun view(seat: Int): ClientAccumulator = views.getValue(seat).also { view -> view.processAll(greHistory(seat).drop(view.messageCount)) }
+
+    /**
+     * Plays until somebody is asked the question [stop] accepts, which stays open. With priority a person takes the
+     * offered action [play] picks or passes; attacks and blocks are declined, and the first cards offered are chosen.
+     */
+    fun playUntil(
+        play: (Int, List<Action>) -> Action?,
+        stop: (Int, GREToClientMessage) -> Boolean,
+    ): Pair<Int, GREToClientMessage> {
+        repeat(200) {
+            val (seat, prompt) = open ?: awaitGre(predicate = ::isTableQuestion)
+            if (stop(seat, prompt)) return (seat to prompt).also { open = it }
+            val answer =
+                when {
+                    prompt.hasDeclareAttackersReq() -> clientMessage(ClientMessageType.SubmitAttackersReq)
+                    prompt.hasDeclareBlockersReq() -> clientMessage(ClientMessageType.SubmitBlockersReq)
+                    prompt.hasActionsAvailableReq() ->
+                        play(seat, prompt.actionsAvailableReq.actionsList)?.let(::performAction)
+                            ?: performAction { actionType = ActionType.Pass }
+                    prompt.hasSelectNReq() ->
+                        prompt.selectNReq.let { selectNResp(it.idsList.take(it.minSel)) }
+                    else -> error("Seat $seat was asked ${prompt.type}")
+                }
+            reply(seat, prompt, answer)
+        }
+        error("The question never came: ${recent()}")
+    }
+
     /**
      * Plays until a turn starts or the game ends: the guest follows its Copilot, the host plays lands and
      * creatures and declares no combat.
@@ -385,7 +418,11 @@ internal class HumanMatchFixture(
                     .first { it.scope == MatchScope.Game_a146 }
             }
 
-    fun concede(seat: Int) = sendGre(seat, clientMessage(ClientMessageType.ConcedeReq_097b))
+    /** [seat] leaves; whoever was asked something is asked again or no longer has to answer. */
+    fun concede(seat: Int) {
+        open = null
+        sendGre(seat, clientMessage(ClientMessageType.ConcedeReq_097b))
+    }
 
     fun completedOutcomes(): Map<Int, Int> =
         history
