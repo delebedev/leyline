@@ -27,11 +27,11 @@ import leyline.game.state.GameBridge
 import leyline.infra.ListMessageSink
 import leyline.infra.MatchOutput
 import leyline.infra.MessageSink
+import leyline.match.CORRELATED_CLIENT_MESSAGE_TYPES
 import leyline.match.MatchConnection
 import leyline.match.MatchRegistry
 import leyline.match.MatchSession
 import leyline.match.drainCoordinatorBarrier
-import leyline.match.isGameplayResponse
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -122,7 +122,7 @@ class MatchFlowHarness(
     }
 
     private val matchId = "test-match"
-    private val seatId = SeatId(1)
+    internal val seatId = SeatId(1)
     private val opponentSeatId = SeatId(2)
 
     private val registry = MatchRegistry()
@@ -594,8 +594,11 @@ class MatchFlowHarness(
     }
 
     /** Advance one exact priority or state-only synchronization stop. */
-    fun passPriority() {
-        passPriorityUntil(messageSnapshot(), "priority horizon")
+    fun passPriority() = passPriority(null)
+
+    /** [passPriority] with the encoded [pass], stamped for the current request, instead of the offered one. */
+    internal fun passPriority(pass: ClientToGREMessage?) {
+        passPriorityUntil(messageSnapshot(), "priority horizon", encodedPass = pass)
         awaitDeliveredStop()
     }
 
@@ -683,7 +686,7 @@ class MatchFlowHarness(
                     completeWhen = completeWhen,
                 )
             pendingKind == PendingActionKind.DECLARE_ATTACKERS -> declareNoAttackers(completeWhen)
-            pendingKind == PendingActionKind.DECLARE_BLOCKERS -> declareNoBlockers(completeWhen)
+            pendingKind == PendingActionKind.DECLARE_BLOCKERS -> declareNoBlockers(completeWhen = completeWhen)
             pendingKind == PendingActionKind.PRIORITY || pendingKind == PendingActionKind.SYNC_ONLY ->
                 passPriorityUntil(
                     messageSnapshot(),
@@ -994,6 +997,7 @@ class MatchFlowHarness(
         description: String,
         expectedPrompt: ((GREToClientMessage) -> Boolean)? = null,
         stopAtInteraction: Boolean = false,
+        encodedPass: ClientToGREMessage? = null,
         completeWhen: () -> Boolean = { false },
     ) = awaitClientOperation(
         description,
@@ -1021,7 +1025,7 @@ class MatchFlowHarness(
                     if (pass == null) {
                         null
                     } else {
-                        performAction(pass)
+                        (encodedPass ?: performAction(pass))
                             .toBuilder()
                             .setGameStateId(prompt.gameStateId)
                             .setRespId(prompt.msgId)
@@ -1247,7 +1251,10 @@ class MatchFlowHarness(
         declareNoBlockers { false }
     }
 
-    private fun declareNoBlockers(completeWhen: () -> Boolean): Boolean {
+    private fun declareNoBlockers(
+        done: ClientToGREMessage = submitBlockersReq(seatId.value),
+        completeWhen: () -> Boolean,
+    ): Boolean {
         if (bridge
                 .actionBridge(seatId)
                 .getPending()
@@ -1270,7 +1277,7 @@ class MatchFlowHarness(
                 return false
             }
         }
-        combatDriver.declareNoBlockers(completeWhen)
+        combatDriver.declareNoBlockers(done, completeWhen)
         return completeWhen()
     }
 
@@ -1316,13 +1323,14 @@ class MatchFlowHarness(
     /** Select one correlated target response for each request group, then submit. */
     fun selectTargets(targetGroups: Map<Int, List<Int>>) {
         require(targetGroups.isNotEmpty()) { "targetGroups must not be empty" }
-        targetGroups.forEach { (targetIdx, targetInstanceIds) ->
+        tapTargets(targetGroups.map { (targetIdx, ids) -> selectTargetsResp(targets = ids, targetIdx = targetIdx) })
+        submitTargets()
+    }
+
+    private fun tapTargets(groups: List<ClientToGREMessage>) {
+        groups.forEach { group ->
             val before = allMessages.size
-            submitTargetingResponse(
-                "target selection",
-                { selectTargetsResp(targets = targetInstanceIds, targetIdx = targetIdx) },
-                GREToClientMessage::hasSelectTargetsReq,
-            )
+            submitTargetingResponse("target selection", { group }, GREToClientMessage::hasSelectTargetsReq)
             // Each iterative response echoes a fresh prompt. This helper owns
             // those intermediate prompts so the caller only sees the final
             // submitted interaction.
@@ -1331,10 +1339,6 @@ class MatchFlowHarness(
                 if (msg.hasSelectTargetsReq()) consumedPromptMsgIds += msg.msgId
             }
         }
-        submitTargetingResponse(
-            "target submission",
-            { submitTargetsReq() },
-        )
     }
 
     /** Prompt msgIds answered inside a multi-phase responder; drained by the caller. */
@@ -1423,18 +1427,6 @@ class MatchFlowHarness(
                         ).setGroupType(GroupType.Ordered),
                 ).build()
         submitPromptResponse(msg, "group response")
-    }
-
-    /** Respond to a GroupReq with a complete [GroupResp]. */
-    fun respondToGroupResp(resp: GroupResp) {
-        submitPromptResponse(
-            ClientToGREMessage
-                .newBuilder()
-                .setType(ClientMessageType.GroupResp_097b)
-                .setGroupResp(resp)
-                .build(),
-            "group response",
-        )
     }
 
     /**
@@ -1796,17 +1788,13 @@ class MatchFlowHarness(
                 }
             }
         check(unmatched.isEmpty()) { "The client sends no auto-pay for steps whose mana no offered option names: $unmatched" }
-        send(submitWithGsId(autoTapActionsResp().toBuilder().setGameStateId(latestPromptGsId()).build()))
-        drainSink()
+        submitPaymentResponse(autoTapActionsResp())
     }
 
     /** Finishes the open payment with the sources clicked so far. */
     fun respondToPaymentDone() = sendPaymentAction { actionType = ActionType.Pass }
 
-    private fun sendPaymentAction(block: Action.Builder.() -> Unit) {
-        send(submitWithGsId(performAction(block).toBuilder().setGameStateId(latestPromptGsId()).build()))
-        drainSink()
-    }
+    private fun sendPaymentAction(block: Action.Builder.() -> Unit) = submitPaymentResponse(performAction(block))
 
     fun respondToGatherCounters(gatherings: List<Pair<Int, Int>>) {
         submitPromptResponse(gatherCountersResp(gatherings), "counter response")
@@ -2109,7 +2097,7 @@ class MatchFlowHarness(
                 else -> null
             }
         if (msg.gameStateId == 0) builder.gameStateId = pendingActionGsId ?: prompt.gameStateId
-        if (msg.respId == 0 && msg.type in leyline.match.CORRELATED_CLIENT_MESSAGE_TYPES) {
+        if (msg.respId == 0 && msg.type in CORRELATED_CLIENT_MESSAGE_TYPES) {
             builder.respId = prompt.msgId
         }
         return builder.build()
@@ -2205,11 +2193,52 @@ class MatchFlowHarness(
         } while (acted)
     }
 
-    /** Submit an already encoded gameplay response through the production dispatcher. */
-    internal fun submitGameplayResponse(message: ClientToGREMessage): Boolean {
-        if (!isGameplayResponse(message.type)) return false
-        submitAndAwaitClientResult(submitWithGsId(message), message.type.name)
-        return true
+    // --- Encoded responses: the harness stamps and paces them, and never changes what they answer ---
+
+    /** Submits one encoded response to the latest request. A cancel names no request (protocol: PayCostsReq). */
+    internal fun submitGameplayResponse(message: ClientToGREMessage) {
+        when (message.type) {
+            ClientMessageType.NumericInputResp_097b -> holdNextNumericInputResponse = false
+            ClientMessageType.OptionalActionResp -> holdNextOptionalResponse = false
+            else -> Unit
+        }
+        val stampedOnSend =
+            message.type in CORRELATED_CLIENT_MESSAGE_TYPES || message.type == ClientMessageType.CancelActionReq_097b
+        if (stampedOnSend) {
+            submitAndAwaitClientResult(message, message.type.name)
+        } else {
+            submitPromptResponse(message, message.type.name)
+        }
+    }
+
+    /** Sends each encoded target group against the request it follows, then [done] when given. */
+    internal fun submitTargetSelection(
+        groups: List<ClientToGREMessage>,
+        done: ClientToGREMessage?,
+    ) {
+        tapTargets(groups)
+        done?.let { submitTargetingResponse("target submission", { _ -> it }) }
+    }
+
+    /** Sends an encoded attacker or blocker [selection] and, once the request is echoed, [done]. */
+    internal fun submitDeclaration(
+        selection: ClientToGREMessage,
+        done: ClientToGREMessage,
+    ) = when (selection.type) {
+        ClientMessageType.DeclareAttackersResp_097b -> combatDriver.declareAttackers(selection, done)
+        ClientMessageType.DeclareBlockersResp_097b -> combatDriver.declareBlockers(selection, done)
+        else -> error("${selection.type} declares no attackers or blockers")
+    }
+
+    /** Declares no blockers with the encoded [done], waiting for the blockers request first. */
+    internal fun submitNoBlockers(done: ClientToGREMessage) {
+        declareNoBlockers(done) { false }
+    }
+
+    /** Answers the open payment with the encoded [message]; the payment may continue without a new request. */
+    internal fun submitPaymentResponse(message: ClientToGREMessage) {
+        send(submitWithGsId(message.toBuilder().setGameStateId(latestPromptGsId()).build()))
+        drainSink()
     }
 
     private fun autoRespondToOptionalAction(): Boolean {

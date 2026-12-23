@@ -39,13 +39,7 @@ class CardNameInputGate(
         val prior = choice
         choice = Choice()
         return try {
-            val host = sa.hostCard
-            generateSequence { await(sa, instruction, predicate) }
-                .first { face ->
-                    val candidate = Card.fromPaperCard(StaticData.instance().commonCards.getCard(face.name), player)
-                    CardUtil.turnToRightFace(face.name, candidate)
-                    candidate.isValid(valid.split(",").toTypedArray(), host.controller, host, sa)
-                }.name
+            generateSequence { await(sa, instruction, predicate) }.first { fits(it, sa, valid, player) }.name
         } finally {
             choice = prior
         }
@@ -59,9 +53,8 @@ class CardNameInputGate(
         var feedback: String? = REJECTED.takeIf { choice?.answered == true }
         while (true) {
             val interaction = BlockingInteraction.CardName(ForgeCardId(sa.hostCard.id), instruction, feedback)
-            val name = runtime.awaitCardName(interaction).trim()
-            val face = if (name.isEmpty() || name.length > MAX_INPUT_LENGTH) null else resolveFace(name)
-            if (face != null && predicate.test(face)) {
+            val face = offeredFace(runtime.awaitCardName(interaction), predicate)
+            if (face != null) {
                 choice?.answered = true
                 return face
             }
@@ -69,14 +62,39 @@ class CardNameInputGate(
         }
     }
 
-    private fun resolveFace(name: String): ICardFace? {
-        val data = StaticData.instance()
-        data.attemptToLoadCard(name)
-        return data.commonCards.getFaceByName(name)
-    }
-
     companion object {
         const val MAX_INPUT_LENGTH = 512
         private const val REJECTED = "Enter a valid card name allowed by this effect."
+
+        /** The face [name] names when [sa]'s effect accepts it, by the same checks as [chooseValidName]. */
+        fun acceptedFace(
+            name: String,
+            sa: SpellAbility,
+            predicate: Predicate<ICardFace>,
+            valid: String,
+            player: Player,
+        ): ICardFace? = offeredFace(name, predicate)?.takeIf { fits(it, sa, valid, player) }
+
+        private fun offeredFace(
+            input: String,
+            predicate: Predicate<ICardFace>,
+        ): ICardFace? {
+            val name = input.trim()
+            if (name.isEmpty() || name.length > MAX_INPUT_LENGTH) return null
+            val data = StaticData.instance()
+            data.attemptToLoadCard(name)
+            return data.commonCards.getFaceByName(name)?.takeIf(predicate::test)
+        }
+
+        private fun fits(
+            face: ICardFace,
+            sa: SpellAbility,
+            valid: String,
+            player: Player,
+        ): Boolean {
+            val candidate = Card.fromPaperCard(StaticData.instance().commonCards.getCard(face.name), player)
+            CardUtil.turnToRightFace(face.name, candidate)
+            return candidate.isValid(valid.split(",").toTypedArray(), sa.hostCard.controller, sa.hostCard, sa)
+        }
     }
 }

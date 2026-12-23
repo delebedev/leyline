@@ -45,6 +45,29 @@ the prompt the proposal answers, so a caller can discard a stale result.
 | `POST /api/copilot-consult` | a supplied game state and prompt, optionally the consulting seat's deck list (`deckCards`, one grpId per copy) | Forge AI |
 | `POST /api/copilot-realize` | the active session seat's pending prompt and a supplied decision | caller |
 
+## Card names
+
+A card-name prompt (`StringInputReq`) is answered with `intent: "card_name"`
+and the name in `cardName`. The request does not say which names the effect
+takes, so the consult reads that from the pending naming effect and checks
+every name against it before answering. Alpine Moon, for example, only gets a
+nonbasic land.
+
+- Forge AI names the card. For some cards it looks at libraries and hands to
+  do so, as it does in its own games. A live consult reads the real ones. In a
+  board rebuilt from a snapshot, only the consulting seat's library is known, and
+  only when `deckCards` is supplied. Every other library is filler, also where
+  the snapshot shows a card in it. Filler is taken out for this question, so
+  those libraries look empty to Forge AI. A real Mountain in a library is taken
+  out with it.
+- When Forge AI has no name the effect accepts, the first accepted name from a
+  short fixed list is used, and `reason` starts with `unconsidered:`.
+- When what the effect accepts cannot be read, a fixed name is offered unchecked on
+  a fresh prompt, with a `reason` that says so. A prompt that already reports
+  a rejected name is then `unrealizable`.
+
+`card_name` has no supplied form.
+
 ## `POST /api/copilot-realize`
 
 The body is a `SuppliedDecision`: an `intent` plus the fields that intent

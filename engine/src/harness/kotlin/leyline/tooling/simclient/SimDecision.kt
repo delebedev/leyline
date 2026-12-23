@@ -1,11 +1,12 @@
 package leyline.tooling.simclient
 
+import leyline.copilot.ResponseEnvelope
 import leyline.copilot.SimDecision
+import leyline.copilot.SimDecisionEncoder
 import leyline.tooling.headless.MatchFlowHarness
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
-import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 
 internal sealed interface SimPromptResponseValue {
@@ -150,6 +151,10 @@ internal data class SimPromptResponse(
     )
 }
 
+/**
+ * Delivers a whole [SimDecision] to the running match. [SimDecisionEncoder] writes the messages, the
+ * same ones a copilot proposal carries; this class only chooses how the harness paces them.
+ */
 internal class SimDecisionSubmitter(
     private val harness: MatchFlowHarness,
     /** Called when an optional-cost answer threw and priority was passed in its place. */
@@ -164,130 +169,58 @@ internal class SimDecisionSubmitter(
             -> SimSubmitResult.NotSubmitted
         }
 
-    private fun submitDecision(decision: SimDecision): SimSubmitResult =
+    private fun submitDecision(decision: SimDecision): SimSubmitResult {
         when (decision) {
-            is SimDecision.PerformAction -> submitPerformAction(decision.action)
-            is SimDecision.SelectTargets -> submitted { harness.selectTargets(decision.targetGroups) }
-            SimDecision.SubmitTargets -> submitted { harness.submitTargets() }
-            // Consult/live-client path only; simclient uses full-list SelectTargets.
-            is SimDecision.UnselectTargets -> SimSubmitResult.NotSubmitted
-            is SimDecision.SelectN ->
-                submitted {
-                    if (decision.useArbitrary == OrderingType.None_a754) {
-                        harness.respondToSelectN(decision.selectedInstanceIds)
-                    } else {
-                        harness.respondToTriggerOrderAutomatically(decision.useArbitrary)
-                    }
-                }
-            is SimDecision.Order -> submitted { harness.respondToOrder(decision.orderedInstanceIds) }
-            is SimDecision.Distribution -> submitted { harness.respondToDistribution(decision.amountsByInstanceId.toList()) }
-            is SimDecision.Search -> submitted { harness.respondToSearch(decision.itemsFound) }
-            is SimDecision.GroupedSearch ->
-                submitted {
-                    harness.respondToGroupedSearch(
-                        decision.groupId,
-                        decision.itemsFound,
-                        decision.maxSelect,
-                    )
-                }
-            // Consult/live-client path only; leyline's own grouped searches are answered from one group.
-            is SimDecision.GroupedSearchAcrossGroups -> SimSubmitResult.NotSubmitted
-            SimDecision.GroupedSearchFindNothing -> submitted { harness.respondToGroupedSearchFail() }
-            is SimDecision.SelectReplacement -> submitted { harness.respondToSelectReplacement(decision.replacement) }
-            is SimDecision.EffectCost -> submitted { harness.respondToEffectCost(decision.selectedInstanceIds) }
-            // Consult/live-client path only; leyline's own server asks counter costs another way.
-            is SimDecision.SelectCounters -> SimSubmitResult.NotSubmitted
-            // Consult/live-client path only; leyline's own server auto-resolves mana.
-            is SimDecision.AutoTapPayment -> SimSubmitResult.NotSubmitted
-            // Consult/live-client path only; scripted puzzles skip the mulligan.
-            SimDecision.KeepHand -> SimSubmitResult.NotSubmitted
-            is SimDecision.GroupTop ->
-                submitted {
-                    harness.respondToScry(
-                        bottomInstanceIds = emptyList(),
-                        allInstanceIds = decision.instanceIds,
-                    )
-                }
-            is SimDecision.GroupRows -> submitted { harness.respondToGroupResp(leyline.copilot.groupRowsResp(decision)) }
-            is SimDecision.GroupAway ->
-                submitted {
-                    if (decision.context == GroupingContext.Surveil) {
-                        harness.respondToGroupReq(decision.awayInstanceIds, decision.allInstanceIds)
-                    } else {
-                        harness.respondToScry(decision.awayInstanceIds, decision.allInstanceIds)
-                    }
-                }
-            is SimDecision.OptionalAction -> submitted { harness.respondToOptionalAction(decision.accept) }
-            is SimDecision.AlternateCost ->
-                submitted { harness.respondToAlternateCost(decision.ctoId, decision.optionIndex) }
-            is SimDecision.OptionalCost -> {
-                runCatching { harness.respondToOptionalCost(decision.ctoId) }
-                    .onFailure {
-                        log.warn(
-                            "respondCastingTimeOptions: ctoId={} failed ({}), falling back to passPriority",
-                            decision.ctoId,
-                            it::class.simpleName,
-                        )
-                        onOptionalCostFallback(it)
-                        harness.passPriority()
-                    }
-                SimSubmitResult.Submitted
+            // The harness keeps the opening hand before a policy runs, and the server admits no later mulligan answer.
+            SimDecision.KeepHand -> return SimSubmitResult.NotSubmitted
+            // Leyline sends no SelectCountersReq and has no handler for its answer.
+            is SimDecision.SelectCounters -> return SimSubmitResult.NotSubmitted
+            is SimDecision.PerformAction -> {
+                if (!harness.hasPendingAction()) return SimSubmitResult.NoPending
+                submitEncoded(decision)
             }
-            is SimDecision.CastingTimeX -> submitted { harness.respondToCastingTimeX(decision.ctoId, decision.value) }
-            is SimDecision.ModalChoice -> submitted { harness.respondModalChoice(decision.selectedGrpIds) }
-            is SimDecision.ManaTypeChoices -> submitted { harness.respondToManaTypeChoices(decision.choicesByCtoId) }
-            is SimDecision.NumericInput -> submitted { harness.respondToNumericInput(decision.value) }
-            is SimDecision.CardName -> submitted { harness.respondToCardName(decision.name) }
-            is SimDecision.AssignDamage ->
-                submitted {
-                    harness.assignDamage(
-                        decision.assigners.map { assigner ->
-                            assigner.instanceId to
-                                assigner.assignments.map { assignment ->
-                                    assignment.instanceId to assignment.assignedDamage
-                                }
-                        },
-                    )
-                }
-            SimDecision.DeclareAllAttackers ->
-                submitted {
-                    harness.declareAllAttackers()
-                    harness.submitAttackers()
-                }
-            is SimDecision.DeclareAttackers ->
-                submitted {
-                    if (decision.recipients.isEmpty()) {
-                        harness.declareAttackers(decision.attackerInstanceIds)
-                    } else {
-                        harness.declareAttackers(decision.attackerInstanceIds, decision.recipients)
-                    }
-                }
-            is SimDecision.DeclareBlockers -> submitted { harness.declareBlockers(decision.assignments) }
-            SimDecision.DeclareNoBlockers -> submitted { harness.declareNoBlockers() }
-            SimDecision.SubmitAttackers -> submitted { harness.submitAttackers() }
-            SimDecision.SubmitBlockers -> submitted { harness.submitBlockers() }
-            // Consult-path only; the harness two-round-trip never emits it.
-            is SimDecision.UndeclareBlocker -> SimSubmitResult.NotSubmitted
-            SimDecision.CancelAction -> submitted { harness.cancelAction() }
             SimDecision.PassPriority ->
                 when {
-                    harness.hasPendingAction() -> submitted { harness.passPriority() }
+                    harness.hasPendingAction() -> harness.passPriority(encode(decision).single())
                     // Done in a mana-source payment: Forge pays the rest.
-                    harness.hasManaSourcePayment() -> submitted { harness.respondToPaymentDone() }
-                    else -> SimSubmitResult.NoPending
+                    harness.hasManaSourcePayment() -> harness.submitPaymentResponse(encode(decision).single())
+                    else -> return SimSubmitResult.NoPending
                 }
+            is SimDecision.AutoTapPayment -> harness.submitPaymentResponse(encode(decision).single())
+            is SimDecision.SelectTargets ->
+                harness.submitTargetSelection(encode(decision), encode(SimDecision.SubmitTargets).single())
+            is SimDecision.UnselectTargets -> harness.submitTargetSelection(encode(decision), done = null)
+            SimDecision.SubmitTargets -> harness.submitTargetSelection(emptyList(), encode(decision).single())
+            is SimDecision.DeclareAttackers,
+            SimDecision.DeclareAllAttackers,
+            -> harness.submitDeclaration(encode(decision).single(), encode(SimDecision.SubmitAttackers).single())
+            is SimDecision.DeclareBlockers ->
+                harness.submitDeclaration(encode(decision).single(), encode(SimDecision.SubmitBlockers).single())
+            SimDecision.DeclareNoBlockers -> harness.submitNoBlockers(encode(decision).single())
+            is SimDecision.OptionalCost -> submitOptionalCost(decision)
+            else -> submitEncoded(decision)
         }
-
-    private fun submitPerformAction(action: Action): SimSubmitResult {
-        if (!harness.hasPendingAction()) return SimSubmitResult.NoPending
-        harness.submitAction(action)
         return SimSubmitResult.Submitted
     }
 
-    private fun submitted(block: () -> Unit): SimSubmitResult {
-        block()
-        return SimSubmitResult.Submitted
+    private fun submitOptionalCost(decision: SimDecision.OptionalCost) {
+        runCatching { submitEncoded(decision) }
+            .onFailure {
+                log.warn(
+                    "respondCastingTimeOptions: ctoId={} failed ({}), falling back to passPriority",
+                    decision.ctoId,
+                    it::class.simpleName,
+                )
+                onOptionalCostFallback(it)
+                harness.passPriority()
+            }
     }
+
+    private fun submitEncoded(decision: SimDecision) = encode(decision).forEach(harness::submitGameplayResponse)
+
+    /** The harness stamps the ids of the request it answers at the moment it sends. */
+    private fun encode(decision: SimDecision): List<ClientToGREMessage> =
+        SimDecisionEncoder.encode(decision, ResponseEnvelope(harness.seatId.value))
 
     private companion object {
         val log = LoggerFactory.getLogger(SimDecisionSubmitter::class.java)

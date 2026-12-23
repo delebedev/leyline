@@ -235,6 +235,7 @@ answers a pending prompt, and tears the game down. It is not a persistent twin o
 an active match.
 
 `PromptDecisionAdvisor` owns desired decisions for active and reconstructed
-games. Copilot owns native response realization; simclient owns whole-decision
-submission, retries, fallback policy, and telemetry. Execution hosts retain those
+games, and `SimDecisionEncoder` owns their native messages. Copilot owns stepwise
+delivery; simclient owns whole-decision submission, retries, fallback policy, and
+telemetry. Execution hosts retain those
 responsibilities rather than transferring them to the advisor.
