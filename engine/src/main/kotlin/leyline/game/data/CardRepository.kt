@@ -10,6 +10,7 @@ import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.isManaSymbolToken
 import leyline.bridge.types.manaTokensToPairs
 import leyline.bridge.types.summedByColor
+import leyline.game.codes.KeywordGrpIds
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import kotlin.collections.iterator
 
@@ -273,12 +274,12 @@ object KeywordAbilityIds {
     // Direct ability ids — well-known shared row used verbatim per card.
     const val CONVOKE = 52
     const val DELVE = 67
-    const val HASTE = 9
+    val HASTE = KeywordGrpIds.rowOf("Haste")
     const val WARD_TWO = 141939
 
     /** BaseId shared by every Ward row; each printing's row carries its own cost. */
-    const val WARD = 211
-    const val PROWESS = 137
+    val WARD = KeywordGrpIds.rowOf("Ward")
+    val PROWESS = KeywordGrpIds.rowOf("Prowess")
     const val IMPROVISE = 157
     const val TRAINING = 220
     const val EXERT = 162

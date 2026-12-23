@@ -1,0 +1,23 @@
+name: "Samut, Voice of Dissent"
+grpId: 74074
+titleId: 76830
+abilities:
+  - id: 7
+    textId: 43
+    category: 3
+  - id: 3
+    textId: 22
+    category: 3
+  - id: 15
+    textId: 137
+    category: 3
+  - id: 9
+    textId: 101
+    category: 3
+  - id: 61135
+    textId: 47512
+    category: 3
+  - id: 87982
+    textId: 76832
+    category: 1
+expansionCode: "AKR"

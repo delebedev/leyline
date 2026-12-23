@@ -1,0 +1,8 @@
+name: "Gladecover Scout"
+grpId: 94412
+titleId: 2459
+abilities:
+  - id: 10
+    textId: 29
+    category: 3
+expansionCode: "PIO"

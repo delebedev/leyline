@@ -42,6 +42,8 @@ class EvergreenKeywordsTest :
             assertSoftly {
                 EvergreenKeywords.of(card(86788, 823203)).shouldBeEmpty()
                 EvergreenKeywords.of(card()).shouldBeEmpty()
+                // Protection names no quality on its shared row.
+                EvergreenKeywords.of(card(21)).shouldBeEmpty()
                 // A keyword alongside a card-specific ability keeps only the keyword.
                 EvergreenKeywords.of(card(4173, 6)) shouldBe listOf("First strike")
             }

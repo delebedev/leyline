@@ -1,0 +1,14 @@
+name: "Immerwolf"
+grpId: 86439
+titleId: 865
+abilities:
+  - id: 11
+    textId: 113
+    category: 3
+  - id: 18865
+    textId: 61329
+    category: 3
+  - id: 18866
+    textId: 61330
+    category: 3
+expansionCode: "SIS"

@@ -1,0 +1,14 @@
+name: "Darksteel Colossus"
+grpId: 94099
+titleId: 13492
+abilities:
+  - id: 14
+    textId: 28
+    category: 3
+  - id: 104
+    textId: 97
+    category: 3
+  - id: 6365
+    textId: 292056
+    category: 3
+expansionCode: "FDN"

@@ -1,5 +1,7 @@
 package leyline.game.data
 
+import leyline.game.codes.KeywordGrpIds
+
 /**
  * The keyword a catalog ability row stands for, read from its own id, its base id, or its localization.
  *
@@ -26,8 +28,6 @@ private val KEYWORD_BASE_NAMES: Map<Int, Set<String>> =
     (
         KeywordAbilityIds::class.java.fields
             .filter { it.type == Int::class.javaPrimitiveType }
-            .map { it.getInt(null) to it.name } + (PROTECTION_BASE_ID to "Protection")
+            .map { it.getInt(null) to it.name } + (KeywordGrpIds.rowOf("Protection") to "Protection")
     ).groupBy({ it.first }, { it.second })
         .mapValues { (_, names) -> names.toSet() }
-
-private const val PROTECTION_BASE_ID = 21

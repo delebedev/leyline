@@ -7,7 +7,6 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import leyline.game.codes.KeywordGrpIds
 import leyline.game.seedDiffBaseline
 import leyline.game.snapshot.CombatRole
 import leyline.game.snapshot.EarthbendProjection
@@ -256,19 +255,19 @@ class ObjectMapperSnapshotTest :
             val cardSnap = snap.objects.getValue(forgeCardId)
             val keywords =
                 listOf(
-                    Keyword.getInstance("Hexproof:Blue"),
-                    Keyword.getInstance("Hexproof:Black"),
-                    Keyword.getInstance("Protection:Blue"),
+                    Keyword.getInstance("Hexproof:Blue") to 192,
+                    Keyword.getInstance("Hexproof:Black") to 193,
+                    Keyword.getInstance("Protection:Blue") to 186,
                 )
             val keywordSnapshot =
                 mapOf(
                     instanceId to
-                        keywords.map { keyword ->
+                        keywords.map { (keyword, expectedGrpId) ->
                             EffectTracker.KeywordEntry(
                                 timestamp = 1L,
                                 staticId = 5L,
                                 keyword = keyword.title,
-                                abilityGrpId = KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString()),
+                                abilityGrpId = expectedGrpId,
                             )
                         } + EffectTracker.KeywordEntry(timestamp = 2L, staticId = 6L, keyword = "Flying"),
                 )

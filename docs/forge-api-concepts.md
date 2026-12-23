@@ -193,7 +193,9 @@ and sacrifice trigger use that same identity even after the hand-only grant
 stops applying.
 
 Continuous keyword grants use known keyword identities first, then the Forge
-catalog's generated definition identity. The source card's
+catalog's generated definition identity. `KeywordGrpIds` is the one table of
+those known identities, for printed rows and grants alike; Forge Web generates
+its copy from it. The source card's
 `grantedKeywordAbilityIds` supplies names and reminder text to embedding clients.
 Keyword grants keep a separate persistent row for each recipient so
 recipient and source removal retire the corresponding grant.

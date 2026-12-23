@@ -1,0 +1,8 @@
+name: "Raging Redcap"
+grpId: 93692
+titleId: 414040
+abilities:
+  - id: 3
+    textId: 22
+    category: 3
+expansionCode: "FDN"
