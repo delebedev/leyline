@@ -120,6 +120,24 @@ test-simclient:
 simclient-gate:
     {{_forge_jars_install}} && cd "{{project_dir}}" && SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$(paste -sd, data/simclient/simclient-gate-decks.txt)" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --known-gaps data/simclient/known-annotation-detail-keys.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
 
+# Three small-deck Commander games with a person in every seat, at fixed seeds
+[group('test')]
+simclient-people-gate:
+    {{_forge_jars_install}} && cd "{{project_dir}}" && ./gradlew :engine:simclient --args="--strict --card-catalog forge --people-games data/simclient/people-gate.txt --out-dir {{project_dir}}/engine/build/simclient-people-gate"
+
+# Every <shards>th real-deck game of data/simclient/people-nightly.txt, from line <shard>, at <seed>
+[group('test')]
+simclient-people-nightly seed shard="1" shards="1":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{project_dir}}"
+    {{_forge_jars_install}}
+    out="$PWD/engine/build/simclient-people-nightly"
+    mkdir -p "$out"
+    grep -v '^#' data/simclient/people-nightly.txt | awk -v shard={{shard}} -v shards={{shards}} '(NR - shard) % shards == 0' > "$out/games.txt"
+    echo "Leyline $(git rev-parse HEAD), seed {{seed}}, game lines {{shard}} of {{shards}}"
+    ./gradlew :engine:simclient --args="--strict --card-catalog forge --seeds {{seed}} --people-games $out/games.txt --out-dir $out"
+
 # Plays the fixed-seed matrix (greedy policy, Forge catalog, every data/decks deck,
 # seed 1) on <base> in a temporary worktree and on the working tree, then lists
 # the games whose logs differ with the first differing message of each.

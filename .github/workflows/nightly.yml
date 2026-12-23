@@ -1,0 +1,98 @@
+# Real-deck Commander games between people, some with Forge AI at the table, on new seeds every night.
+# A failed run's summary names each failed game with the revision and the command that replays it.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed of every game; empty takes the run number
+        required: false
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  commander-games:
+    name: Commander games (${{ matrix.shard }} of 4)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+      LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Setup Maven
+        uses: stCarolas/setup-maven@v5
+        with:
+          maven-version: 3.9.9
+
+      - name: Setup just
+        uses: extractions/setup-just@v2
+
+      - name: Read Forge revision
+        id: forge-revision
+        run: echo "sha=$(git rev-parse HEAD:forge)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Forge Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LEYLINE_FORGE_M2_ROOT }}
+          key: forge-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.forge-revision.outputs.sha }}
+
+      - name: Play the games
+        env:
+          SEED: ${{ inputs.seed || github.run_number }}
+        run: |
+          set -o pipefail
+          just simclient-people-nightly "$SEED" ${{ matrix.shard }} 4 2>&1 | tee games.txt
+
+      - name: Name the failed games
+        if: always()
+        run: |
+          {
+            echo "Leyline $(git rev-parse HEAD), games ${{ matrix.shard }} of 4"
+            echo '```'
+            grep -E '^\[people|^  (replay|digest|table|stall|exception|finding):?|^strictFailures|^simclient' games.txt || echo "no game ran; see the log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the games' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commander-games-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: engine/build/simclient-people-nightly/**
+          retention-days: 14

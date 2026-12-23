@@ -361,6 +361,12 @@ silently playing a different game. Every listed offer difference also has a gate
 puzzle row that reaches it on every run. The gate ignores the quarantine file so
 that its decks stay fixed.
 
+`just simclient-people-gate` plays the games in `data/simclient/people-gate.txt` on every pull
+request, in the same CI job: four people with small decks, at fixed seeds. The `Nightly` workflow
+plays the 20 real-deck games of `data/simclient/people-nightly.txt`, some with Forge AI at the
+table, with its run number as the seed. Its summary gives the revision and, for every failed game,
+the line that replays it. `just simclient-people-nightly <seed>` plays them all locally.
+
 The gate decks fit the step's CI time budget. They are the decks that reach every
 prompt kind, GRE prompt type, automatic-answer rule, ability lookup source,
 decision outcome, action type and offer bucket that the whole `data/decks`
