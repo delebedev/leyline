@@ -2160,7 +2160,7 @@ class BundleBuilder(
                 game,
                 counter,
                 routes,
-                intent = ViewerProjectionIntent.of(payCostsSupplements(window)),
+                intent = ViewerProjectionIntent.of(payCostsSupplements(window.promptSource)),
                 updateType = { _, _ -> GameStateUpdate.Send },
             )
         return finishSettledPrompt(
@@ -2171,33 +2171,19 @@ class BundleBuilder(
         )
     }
 
-    /** Prepare, but do not install, the bounded GatherCounters payment window. */
+    /** Prepare, but do not install, one GatherCounters payment window. */
     internal fun prepareGatherCounters(
         game: Game,
         counter: LogicalSequencePlanner,
         window: leyline.bridge.handoff.GatherCountersWindowValue,
         routes: List<ViewerRoute>,
     ): PreparedViewerCut<SettledPromptMaterialization> {
-        val source = window.promptSource
         val frame =
             prepareViewerPromptProjection(
                 game,
                 counter,
                 routes,
-                intent =
-                    ViewerProjectionIntent.of(
-                        listOf(
-                            ProjectionSupplement.PreStackAbility(
-                                forgeAbilityId = source.forgeAbilityId,
-                                sourceForgeCardId = source.sourceForgeCardId,
-                                abilityGrpId = source.abilityGrpId,
-                                sourceCardGrpId = source.sourceCardGrpId,
-                                ownerSeatId = SeatId(source.ownerSeatId),
-                                controllerSeatId = SeatId(source.controllerSeatId),
-                                targetForgeCardIds = source.targetForgeCardIds,
-                            ),
-                        ),
-                    ),
+                intent = ViewerProjectionIntent.of(payCostsSupplements(window.promptSource)),
                 updateType = { _, _ -> GameStateUpdate.Send },
             )
         return finishSettledPrompt(
@@ -2208,8 +2194,8 @@ class BundleBuilder(
         )
     }
 
-    private fun payCostsSupplements(window: leyline.bridge.handoff.OneShotPayCostsWindowValue): List<ProjectionSupplement> =
-        when (val source = window.promptSource) {
+    private fun payCostsSupplements(source: leyline.bridge.handoff.PayCostsPromptSourceValue?): List<ProjectionSupplement> =
+        when (source) {
             is leyline.bridge.handoff.PayCostsPromptSourceValue.StackAbility ->
                 listOf(
                     ProjectionSupplement.PreStackAbility(

@@ -129,6 +129,13 @@ internal sealed interface SimDecision {
         override val kind: String = "effect-cost"
     }
 
+    /** Counters gathered for a PayCostsReq: how many each source gives up. */
+    data class GatherCounters(
+        val amountsByInstanceId: Map<Int, Int>,
+    ) : SimDecision {
+        override val kind: String = "gather-counters"
+    }
+
     /** Counters chosen from a SelectCountersReq: per object and counter type, how many. */
     data class SelectCounters(
         val selections: List<CounterPair>,

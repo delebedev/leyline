@@ -85,7 +85,7 @@ internal class OneShotPayCostsMaterializer {
     ): Prompt =
         promptWithCardId(
             promptId(window),
-            promptSourceId(window, context),
+            context.payCostsSourceId(window.promptSource),
         )
 
     private fun promptId(window: OneShotPayCostsWindowValue): Int =
@@ -113,15 +113,13 @@ internal class OneShotPayCostsMaterializer {
 
     private fun wireMaxSelections(window: OneShotPayCostsWindowValue): Int =
         if (window.tapPayment?.kind == TapPaymentKind.TotalPower) Int.MAX_VALUE else window.maxSelections
-
-    private fun promptSourceId(
-        window: OneShotPayCostsWindowValue,
-        context: SettledPromptMaterializationContext,
-    ): Int =
-        when (val source = window.promptSource) {
-            is PayCostsPromptSourceValue.StackAbility ->
-                context.requiredInstanceId(StackAbilityKey.FromAbility(source.forgeAbilityId), "PayCosts card")
-            is PayCostsPromptSourceValue.StackCard -> context.requiredInstanceId(source.forgeCardId, "PayCosts card")
-            null -> 0
-        }
 }
+
+/** Instance ID of the spell or ability on the stack that [source] pays for; 0 without a source. */
+internal fun SettledPromptMaterializationContext.payCostsSourceId(source: PayCostsPromptSourceValue?): Int =
+    when (source) {
+        is PayCostsPromptSourceValue.StackAbility ->
+            requiredInstanceId(StackAbilityKey.FromAbility(source.forgeAbilityId), "PayCosts card")
+        is PayCostsPromptSourceValue.StackCard -> requiredInstanceId(source.forgeCardId, "PayCosts card")
+        null -> 0
+    }

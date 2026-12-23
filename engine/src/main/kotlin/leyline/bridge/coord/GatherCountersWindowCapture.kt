@@ -5,7 +5,7 @@ import leyline.bridge.handoff.GatherCountersWindowInput
 import leyline.bridge.handoff.GatherCountersWindowValue
 import leyline.bridge.handoff.fallbackRequest
 
-/** Engine-thread capture for the bounded GatherCounters row. */
+/** Engine-thread capture for a GatherCounters payment. */
 internal class GatherCountersWindowCapture(
     private val payCostsCapture: OneShotPayCostsWindowCapture,
 ) {
@@ -24,9 +24,7 @@ internal class GatherCountersWindowCapture(
         }
         val frozenSource =
             payCostsCapture.freezePromptSource(window.fallbackRequest(), window.promptSource, null)
-                ?: error("GatherCounters requires an exact stack ability source")
-        require(frozenSource is leyline.bridge.handoff.PayCostsPromptSourceValue.StackAbility)
-        require(frozenSource.forgeAbilityId == window.promptSource.forgeAbilityId)
+                ?: error("GatherCounters requires an exact stack source")
         val handlesBySourceId =
             window.sources.associate { source ->
                 source.forgeCardId.value to

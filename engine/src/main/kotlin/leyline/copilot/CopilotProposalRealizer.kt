@@ -110,6 +110,11 @@ internal object CopilotProposalRealizer {
             is SimDecision.SelectN -> naming("select_n", decision.selectedInstanceIds)
             is SimDecision.SelectCounters -> naming("select_counters", decision.selections.map { it.instanceId }.distinct())
             is SimDecision.EffectCost -> naming("pay_cost", decision.selectedInstanceIds)
+            is SimDecision.GatherCounters ->
+                naming("gather_counters", decision.amountsByInstanceId.keys.toList()).copy(
+                    distribution =
+                        decision.amountsByInstanceId.map { (instanceId, amount) -> DistributionAmount(instanceId, amount) },
+                )
             is SimDecision.AutoTapPayment -> proposal("auto_tap").copy(ctoId = decision.solutionIndex)
             SimDecision.KeepHand -> proposal("keep_hand")
             is SimDecision.ModalChoice ->

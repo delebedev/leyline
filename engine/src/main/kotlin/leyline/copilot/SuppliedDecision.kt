@@ -77,6 +77,7 @@ internal object SuppliedDecisionMapper {
             "assign_damage" to "per-recipient damage assignments with their bounds",
             "card_name" to "a card name",
             "mulligan" to "a mulligan decision other than keep_hand",
+            "gather_counters" to "how many counters each source gives up",
             "select_counters" to "the counter type and count chosen per object",
         )
 
