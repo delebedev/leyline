@@ -217,6 +217,14 @@ class AnnotationContext(
 
     fun stackEntryIid(entry: StackEntry): InstanceId = stackEntryIid(entry, frameIds)
 
+    /** Use the same stack identity as TargetSpec, including abilities whose host stays on the battlefield. */
+    fun stackEntryIidByAbilityId(forgeAbilityId: Int?): InstanceId? {
+        if (forgeAbilityId == null) return null
+        return snap.stack.entries
+            .singleOrNull { it.forgeAbilityId == forgeAbilityId }
+            ?.let(::stackEntryIid)
+    }
+
     /** Source-card fallback for synthetic events without resolved ability identity. */
     fun abilityGrpIdForSource(cardId: ForgeCardId): Int {
         val bound = snap.boundCards[cardId] ?: return 0
@@ -227,13 +235,22 @@ class AnnotationContext(
         if (spec.promptId == PromptIds.MUTATE_TARGET) 0 else spec.abilityIdentity?.abilityGrpId ?: 0
 
     /** Resolve the stack object for a completed non-spell target group. */
-    fun targetSpecStackAbilityIid(spec: TargetSpec): InstanceId {
+    fun targetSpecStackAbilityIid(spec: TargetSpec): InstanceId? {
         val sourceCardId = ForgeCardId(spec.spellForgeCardId)
-        val abilityGrpId = targetSpecAbilityGrpId(spec)
         val stackEntries = snap.stack.entries.filter { !it.isSpell && it.forgeCardId == sourceCardId }
+        stackEntries.singleOrNull { it.forgeAbilityId == spec.forgeAbilityId }?.let { return stackEntryIid(it) }
+        if (spec.affectees.any { it.stackAbilityId != null }) {
+            // Forge copies an activated ability after payment. Before that point a different
+            // activation of the same ability can already be targeting another stack object.
+            val admitted =
+                events.filterIsInstance<GameEvent.SpellCast>().singleOrNull {
+                    it.isAbility && !it.isTrigger && it.cardId == sourceCardId && it.rootAbilityForgeId == spec.forgeAbilityId
+                } ?: return null
+            return stackEntries.singleOrNull { it.forgeAbilityId == admitted.abilityForgeId }?.let(::stackEntryIid)
+        }
+        val abilityGrpId = targetSpecAbilityGrpId(spec)
         val stackEntry =
-            stackEntries.firstOrNull { spec.forgeAbilityId != 0 && it.forgeAbilityId == spec.forgeAbilityId }
-                ?: stackEntries.firstOrNull { abilityGrpId != 0 && it.grpId == abilityGrpId }
+            stackEntries.firstOrNull { abilityGrpId != 0 && it.grpId == abilityGrpId }
                 ?: stackEntries.singleOrNull()
         val resolvedEvents =
             events

@@ -725,7 +725,7 @@ class GameBridge(
                             spec.spellName,
                             spec.index,
                             spec.affectorInstanceIdAtRecord,
-                            spec.affectees.map { TargetAffectee(it.targetForgeCardId, it.targetSeatId, it.distribution) },
+                            spec.affectees.toList(),
                             spec.isStackAbility,
                             spec.promptId,
                             spec.abilityIdentity,

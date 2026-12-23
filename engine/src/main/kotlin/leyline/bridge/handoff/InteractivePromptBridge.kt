@@ -17,6 +17,7 @@ import leyline.bridge.types.PromptCandidateRefDto
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackTargetAffectee
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -118,9 +119,10 @@ class InteractivePromptBridge(
      * stack-resident-ability iid via [leyline.game.mapping.FrameIdResolver.stackAbilityIid].
      *
      * [abilityIdentity] fixes the definition and client row while the callback
-     * still owns the exact Forge ability. [forgeAbilityId] is the pre-stack
-     * `SpellAbility.id`; stack and resolution state provide the canonical id,
-     * with this value retained as a defensive fallback.
+     * still owns the exact Forge ability. [forgeAbilityId] identifies the
+     * targeting callback or, for an ability targeting a stack object, its
+     * stack entry. Before admission it identifies the root used to match
+     * `SpellCast.rootAbilityForgeId`.
      *
      * [affectorInstanceIdAtRecord] is the spell/ability iid as it stood at
      * record time (after the target group is finalized while the spell is on
@@ -136,19 +138,13 @@ class InteractivePromptBridge(
         val spellName: String,
         val index: Int,
         val affectorInstanceIdAtRecord: Int,
-        val affectees: List<TargetAffectee>,
+        val affectees: List<StackTargetAffectee>,
         val isStackAbility: Boolean = false,
         val promptId: Int? = null,
         val abilityIdentity: ResolvedAbilityIdentity? = null,
-        /** Forge `SpellAbility.id` for the targeting spell/ability. */
+        /** Forge runtime ID used to resolve the owner of this group. */
         val forgeAbilityId: Int = 0,
-    ) {
-        data class TargetAffectee(
-            val targetForgeCardId: Int? = null,
-            val targetSeatId: Int? = null,
-            val distribution: Int? = null,
-        )
-    }
+    )
 
     data class PendingTargetEntry(
         val version: Long,

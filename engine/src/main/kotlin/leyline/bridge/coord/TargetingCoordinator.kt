@@ -55,6 +55,7 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
+import leyline.bridge.types.StackTargetAffectee
 import leyline.bridge.types.toCandidateRefs
 import leyline.game.mapping.ZoneIds
 import org.apache.commons.lang3.tuple.ImmutablePair
@@ -934,18 +935,10 @@ class TargetingCoordinator(
         withDistributions: Boolean = true,
     ): List<DistributionTargetRef> {
         val spellCard = sa.hostCard ?: return emptyList()
-        val targets = sa.targets.targetEntities.toList()
-        if (targets.isEmpty()) return emptyList()
         val groupIndex = targetGroupIndex(sa)
         val isStackAbility = !isSpellTargeting(sa)
-        val affectees =
-            TargetGroupShapes.affectees(sa) { it.ownerSeat().value }.map { affectee ->
-                InteractivePromptBridge.PendingTarget.TargetAffectee(
-                    targetForgeCardId = affectee.cardId,
-                    targetSeatId = affectee.seatId,
-                    distribution = affectee.distribution.takeIf { withDistributions },
-                )
-            }
+        val chosen = TargetGroupShapes.affectees(sa) { it.ownerSeat().value }
+        val affectees = if (withDistributions) chosen else chosen.map { it.copy(distribution = null) }
         if (affectees.isEmpty()) return emptyList()
         // Resolve the spell card's iid here, while the spell is still on the
         // stack. Re-deriving from the live bridge at TargetSpec emission time
@@ -982,12 +975,12 @@ class TargetingCoordinator(
                     } else {
                         abilityIdentity
                     },
-                forgeAbilityId = sa.id,
+                forgeAbilityId = targetOwnerId(sa, isStackAbility, affectees),
             ),
         )
-        return affectees.map { affectee ->
-            affectee.targetForgeCardId?.let { DistributionTargetRef.Card(ForgeCardId(it)) }
-                ?: DistributionTargetRef.Player(SeatId(checkNotNull(affectee.targetSeatId)))
+        return affectees.mapNotNull { affectee ->
+            affectee.cardId?.let { DistributionTargetRef.Card(ForgeCardId(it)) }
+                ?: affectee.seatId?.let { DistributionTargetRef.Player(SeatId(it)) }
         }
     }
 
@@ -996,15 +989,28 @@ class TargetingCoordinator(
         val spellCard = sa.hostCard ?: return
         val groupIndex = targetGroupIndex(sa)
         bridge.removePendingTargetSpecs { spec ->
-            spec.spellForgeCardId == spellCard.id && spec.index == groupIndex && spec.forgeAbilityId == sa.id
+            val ownerId = targetOwnerId(sa, spec.isStackAbility, spec.affectees)
+            spec.spellForgeCardId == spellCard.id && spec.index == groupIndex && spec.forgeAbilityId == ownerId
         }
     }
+
+    /** A stack-targeting subability belongs to its root or to the wrapper already on the stack. */
+    private fun targetOwnerId(
+        sa: SpellAbility,
+        isStackAbility: Boolean,
+        affectees: List<StackTargetAffectee>,
+    ): Int =
+        if (isStackAbility && affectees.any { it.stackAbilityId != null }) {
+            TargetGroupShapes.stackEntryAbilityId(sa.activatingPlayer.game, sa.rootAbility.id) ?: sa.rootAbility.id
+        } else {
+            sa.id
+        }
 
     private fun isSpellTargeting(sa: SpellAbility): Boolean {
         if (isCastingSpell() || sa.rootAbility.isSpell) return true
         val host = sa.hostCard ?: return false
         return sa.activatingPlayer.game.stack.any { entry ->
-            entry.isSpell && (entry.sourceCard?.id == host.id || entry.sourceCard?.name == host.name)
+            entry.isSpell && entry.sourceCard?.id == host.id
         }
     }
 

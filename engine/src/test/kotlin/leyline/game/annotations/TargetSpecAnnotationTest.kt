@@ -10,6 +10,8 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
+import leyline.bridge.types.StackTargetAffectee
+import leyline.game.event.GameEvent
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.StackEntry
 import leyline.game.snapshot.StackSnapshot
@@ -69,7 +71,7 @@ class TargetSpecAnnotationTest :
                     spellName = source.name,
                     index = 1,
                     affectorInstanceIdAtRecord = 0,
-                    affectees = listOf(leyline.game.state.TargetAffectee(null, 2, null)),
+                    affectees = listOf(StackTargetAffectee(seatId = 2)),
                     isStackAbility = true,
                     abilityIdentity =
                         ResolvedAbilityIdentity(
@@ -82,6 +84,55 @@ class TargetSpecAnnotationTest :
 
             ctx.targetSpecStackAbilityIid(spec) shouldBe
                 b.getOrAllocInstanceId(StackAbilityKey.FromAbility(secondAbilityId))
+        }
+
+        test("a second activation targeting a stack object cannot overwrite the first while costs are pending") {
+            val (bridge, _) = startWithBoard { _, _, _ -> }
+            val source = ForgeCardId(20)
+            val first =
+                StackEntry(
+                    forgeCardId = source,
+                    controller = SeatId(1),
+                    owner = SeatId(1),
+                    grpId = 77,
+                    sourceCardGrpId = 1,
+                    isSpell = false,
+                    isActivatedAbility = true,
+                    targets = emptyList(),
+                    forgeAbilityId = 501,
+                )
+            val second = first.copy(forgeAbilityId = 502)
+            val spell = first.copy(forgeCardId = ForgeCardId(21), isSpell = true, isActivatedAbility = false, forgeAbilityId = 503)
+            val pending =
+                leyline.game.state.TargetSpec(
+                    spellForgeCardId = source.value,
+                    spellName = "Vodalian Hexcatcher",
+                    index = 1,
+                    affectorInstanceIdAtRecord = 0,
+                    affectees = listOf(StackTargetAffectee(stackAbilityId = spell.forgeAbilityId)),
+                    isStackAbility = true,
+                    abilityIdentity = ResolvedAbilityIdentity(AbilityDefinitionRef.SpellAbility(1), first.grpId),
+                    forgeAbilityId = 500,
+                    promptId = null,
+                )
+            val before = annotationContext(bridge, GsmSnapshot.forTest(stack = StackSnapshot(listOf(first, spell))))
+            before.targetSpecStackAbilityIid(pending) shouldBe null
+
+            val activation =
+                GameEvent.SpellCast(
+                    cardId = source,
+                    seatId = SeatId(1),
+                    isAbility = true,
+                    rootAbilityForgeId = pending.forgeAbilityId,
+                    abilityForgeId = second.forgeAbilityId,
+                )
+            val admitted =
+                annotationContext(
+                    bridge,
+                    GsmSnapshot.forTest(stack = StackSnapshot(listOf(second, first, spell))),
+                    events = listOf(activation),
+                )
+            admitted.targetSpecStackAbilityIid(pending) shouldBe admitted.stackEntryIid(second)
         }
 
         test("pending target spec emits TargetSpec persistent annotation") {
@@ -103,7 +154,7 @@ class TargetSpecAnnotationTest :
                     spellName = spell.name,
                     affectees =
                         listOf(
-                            InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = creature.id),
+                            StackTargetAffectee(cardId = creature.id),
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),
@@ -150,7 +201,7 @@ class TargetSpecAnnotationTest :
                     spellName = spell.name,
                     affectees =
                         listOf(
-                            InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = creature.id),
+                            StackTargetAffectee(cardId = creature.id),
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),
@@ -231,7 +282,7 @@ class TargetSpecAnnotationTest :
                     spellName = spell.name,
                     affectees =
                         listOf(
-                            InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = creature.id),
+                            StackTargetAffectee(cardId = creature.id),
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),

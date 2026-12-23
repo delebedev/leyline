@@ -182,7 +182,7 @@ activation and the emblem's own abilities.
 | [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `LibraryArrivalShufflePlanner`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
-| [TargetSpec](annotations/TargetSpec.md) | `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
+| [TargetSpec](annotations/TargetSpec.md) | `TargetGroupShapes`, `TargetingCoordinator.recordCompletedTargetSpec`, `TargetingCoordinator.isSpellTargeting` (source card identity), `AnnotationContext.stackEntryIidByAbilityId`, `AnnotationContext.targetSpecStackAbilityIid`, `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit`, `ZoneTransferDetector` (source zone) | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
@@ -2204,12 +2204,14 @@ Accepted, not decisions Leyline makes for the player:
     trigger the player is ordering is announced in Pending; its row first
     appears when the trigger reaches the stack.
   - Owner: `AnnotationPipeline`
-- **`absent`** — [Variants](annotations/TriggeringObject.md#variants), source-and-event-objects and renamed-source branches
+- **`diverges`** — [Variants](annotations/TriggeringObject.md#variants), source-and-event-objects and renamed-source branches
   - Contract: a row can name several objects of the trigger event, and can
     carry `NEW_OBJECT_ID` for a source that changed instance ID.
-  - Leyline: always names exactly one object and never writes
-    `NEW_OBJECT_ID`.
-  - Owner: `AnnotationBuilder.triggeringObject`
+  - Leyline: [ward](mechanics/Ward.md#Ward.triggering-object) names the
+    targeting stack object and the protected permanent when Forge supplies
+    the targeting ability and it is still on the stack. Other triggers name
+    one object. No row carries `NEW_OBJECT_ID`.
+  - Owner: `GameEventCollector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
 
 #### ZoneTransfer
 

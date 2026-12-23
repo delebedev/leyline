@@ -185,6 +185,8 @@ sealed interface GameEvent {
          */
         val triggeringObjectCardId: ForgeCardId? = null,
         val triggeringObjectInstanceId: InstanceId? = null,
+        /** Forge SpellAbility.id of the spell or ability that triggered ward. */
+        val wardTargetingAbilityId: Int? = null,
         /**
          * Source zone (ZoneIds) the ability was activated from. Populated for
          * activated abilities ([isAbility] && ![isTrigger]) so the
