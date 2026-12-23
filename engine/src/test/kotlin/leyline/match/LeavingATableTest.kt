@@ -89,6 +89,19 @@ class LeavingATableTest :
             }
         }
 
+        test("a creature leaves the game with its owner while somebody else controls it") {
+            LeavingTable(leaverCards = "Goblin Piker", hostLand = "Island", hostCards = "Control Magic").use { table ->
+                table.playUntil(1) { it.hasActionsAvailableReq() && 1 in table.controllersOf("Goblin Piker", viewer = 1) }
+                table.inPlay("Control Magic") shouldBe 1
+                table.match.concede(LEAVER)
+                val again = table.askedAgain(1)
+                table.inPlay("Control Magic") shouldBe 0
+                table.answer(1, again)
+                table.shouldGoOnWithout(LEAVER)
+                listOf(1, LEAVER, 3).flatMap { table.controllersOf("Goblin Piker", viewer = it) }.shouldBeEmpty()
+            }
+        }
+
         test("a player holding priority over their own spell still holds it after somebody leaves") {
             LeavingTable(hostCards = "Grizzly Bears").use { table ->
                 val asked = table.playUntil(1) { table.offer(it, "Grizzly Bears") != null }
@@ -246,6 +259,17 @@ private class LeavingTable(
     ) = match.inZone(viewer, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), STACK).isNotEmpty()
 
     fun inPlay(card: String) = match.inZone(1, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), BATTLEFIELD).size
+
+    /** Who [viewer] sees controlling each [card] on the battlefield. */
+    fun controllersOf(
+        card: String,
+        viewer: Int,
+    ): List<Int> {
+        val shown = match.greHistory(viewer).flatMap { it.gameStateMessage.gameObjectsList }.associateBy { it.instanceId }
+        return match
+            .inZone(viewer, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), BATTLEFIELD)
+            .map { shown.getValue(it).controllerSeatId }
+    }
 
     fun isOut(
         viewer: Int,
