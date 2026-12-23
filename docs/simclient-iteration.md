@@ -104,6 +104,43 @@ and the ending. It names a winner only when one player
 is left; `human-out` means the synthetic player lost while others play on. `--variant commander`
 plays ordinary deck rows as two-player Commander.
 
+### Several people at one table
+
+`--people-game` plays one Commander game with an independent synthetic person in every named
+seat. Each connects to the in-process match runtime as a client does, receives only its own
+seat's messages and answers from the advice for its own seat:
+
+```bash
+just simclient --card-catalog forge \
+  --people-game 'seed=5 people=1,2,3 leave=2@12/1 drop=3@8 decks=commander/ghalta-stompy; commander/etali-burn; commander/sheoldred-sacrifice; commander/baneslayer-council'
+```
+
+- `decks` comes last: two to four decks in seat order, by `data/decks` name or `precon:<name>`
+  for a preconstructed deck Forge ships.
+- `people` names the seats with a person, from seat 1 on, and defaults to all of them. The rest are Forge AI.
+- `leave`, `drop` and `rejoin` take `<seat>@<turn>` and happen at that player's first question from
+  the turn on. `/<seat>` waits for another player's question instead. A dropped player without a
+  `rejoin` comes back when the table waits for it.
+- A line without `seed` takes the run's `--seeds`. `--people-games <path>` reads a file of lines.
+
+The game ends with a winner or a draw. `UnfinishedTable` is a finding: the row's `stall` names each
+person with an open question, that question, and where the engine is. Every person's stream is also
+judged alone: the stream checks of a deck row, plus
+
+| Check | Finding |
+| --- | --- |
+| `viewer_identity` | the seat got a card it may not know |
+| `builds_on_received_state` | an update names an earlier state the seat never got |
+| `addressed_to_receiver`, `question_to_one_seat` | a message reached a seat it is not for, or a question went to several |
+| `no_question_when_out`, `silent_while_away` | a player who is out was asked something, or a dropped player still got messages |
+| `game_ends_once`, `same_result_for_all` | a second result, or results that differ |
+| `others_play_on` | a player left and the game ended at once in a draw, with two or more still in it |
+| `event_happened` | a listed event never came due |
+
+Each row prints the line that replays it and a digest of every answer. When every seat is a person,
+the same line gives the same digest. Forge AI in a seat of its own thinks against the clock, so
+those games can differ. Each seat's messages are in `<row>.seat<n>.log`.
+
 Scout mode for broad deck sweeps keeps going after per-game exceptions and writes `completionReason=exception` stats rows. This is the standalone tool default; use `--strict` when a matrix is acting as a regression gate:
 
 ```bash
@@ -298,7 +335,7 @@ not observe. Each line is one sorted gap key followed by its issue,
 `<key> #<issue>`; lines that start with `# ` are comments. A prompt option gap's
 key is `<gap> | <asking Forge code> | <promptType> | <semantic>`, an unnamed
 offer difference uses the card-pool key below, and every other finding starts
-with its kind (`Exception`, `Timeout`, `Validation`, `LogError`,
+with its kind (`Exception`, `Timeout`, `UnfinishedTable`, `Validation`, `LogError`,
 `UnnamedDefaultAnswer`, `AbilityRowMismatch`, `AmbiguousActionCatalog`,
 `OfferFailure`, `AiTimeout`, `AnnotationDetailKey`). Every run writes the keys it observed in that format to
 `gaps.txt` in the output directory, adding to the file a shard or resumed run

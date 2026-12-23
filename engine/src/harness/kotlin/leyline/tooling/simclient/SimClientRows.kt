@@ -50,17 +50,40 @@ data class PuzzleSimClientRow(
     override val opponentRunLabel: String? = null
 }
 
+/** One [PeopleGameSpec] with its decks read, in seat order by name. */
+data class PeopleSimClientRow(
+    val spec: PeopleGameSpec,
+    val decks: List<Pair<String, String>>,
+    override val seed: Long,
+) : SimClientRow {
+    override val name: String = spec.copy(seed = null).toString()
+    override val runKind: String = "people"
+    override val runLabel: String =
+        "people ${spec.people.joinToString("")} ${spec.events.joinToString(" ")} %08x".format(spec.decks.hashCode())
+    override val opponentRunLabel: String? = null
+}
+
 fun expandSimClientRows(config: SimClientConfig): List<SimClientRow> = expandRows(config).filter { row -> includedInShard(config, row) }
 
 fun fileSafeName(value: String): String = value.replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-').ifBlank { "deck" }
 
 private fun expandRows(config: SimClientConfig): List<SimClientRow> {
     val seeds = parseSeeds(config.seedSpec)
+    if (config.peopleGames.isNotEmpty()) return peopleRows(config.peopleGames, seeds)
     val puzzleSpec = config.puzzleSpec
     if (puzzleSpec != null) return puzzleRows(puzzleSpec, seeds)
     val deckRows = if (config.tables.isNotEmpty()) tableRows(config.tables, seeds) else deckRows(config, seeds)
     return deckRows + config.extraPuzzleSpec?.let { puzzleRows(it, seeds) }.orEmpty()
 }
+
+private fun peopleRows(
+    games: List<PeopleGameSpec>,
+    seeds: List<Long>,
+): List<SimClientRow> =
+    games.flatMap { game ->
+        val decks = game.decks.map(::resolveDeck).map { it.name to it.deckList }
+        (game.seed?.let(::listOf) ?: seeds).map { seed -> PeopleSimClientRow(game.copy(seed = seed), decks, seed) }
+    }
 
 private fun tableRows(
     tables: List<List<String>>,
@@ -134,20 +157,37 @@ private fun parseSeeds(spec: String): List<Long> {
     return spec.split(",").map { it.trim().toLong() }
 }
 
+private const val PRECON_PREFIX = "precon:"
+
+/** A `data/decks` deck, or with `precon:` one of the preconstructed Commander decks Forge ships. */
 private fun resolveDeck(name: String): ResolvedDeck =
-    ResolvedDeck(
-        name.removeSuffix(".txt"),
-        readDeck(if (name.endsWith(".txt")) name else "$name.txt"),
-    )
+    if (name.startsWith(PRECON_PREFIX)) {
+        ResolvedDeck(name, readPrecon(name.removePrefix(PRECON_PREFIX)))
+    } else {
+        ResolvedDeck(name.removeSuffix(".txt"), readDeck(if (name.endsWith(".txt")) name else "$name.txt"))
+    }
 
 private data class ResolvedDeck(
     val name: String,
     val deckList: String,
 )
 
+private fun contentRoot(): Path = Path.of(System.getProperty("leyline.content.root", ".")).toAbsolutePath().normalize()
+
+/** The card names and counts of a Forge `.dck` file, as deck text. */
+private fun readPrecon(name: String): String {
+    val path = contentRoot().resolve("forge/forge-gui/res/quest/commanderprecons/$name.dck")
+    require(Files.isRegularFile(path)) { "precon not found: $name in $path" }
+    return Files
+        .readAllLines(path)
+        .dropWhile { !it.equals("[commander]", ignoreCase = true) }
+        .filter { it.isNotBlank() }
+        .joinToString("\n") { if (it.equals("[main]", ignoreCase = true)) "[Deck]" else it.substringBefore('|').removeSuffix("+") }
+        .also { require("[Deck]" in it) { "precon has no commander and main sections: $path" } }
+}
+
 private fun readDeck(name: String): String {
-    val contentRoot = Path.of(System.getProperty("leyline.content.root", ".")).toAbsolutePath().normalize()
-    val path = contentRoot.resolve("data/decks/$name")
+    val path = contentRoot().resolve("data/decks/$name")
     require(Files.isRegularFile(path)) { "deck not found: $name in $path" }
     return Files.readString(path)
 }

@@ -5,6 +5,8 @@ import java.io.File
 
 private const val DEFAULT_DECKS = "forest-only,bears,mono-g-curve,mono-r-burn"
 private const val DEFAULT_SEEDS = "7,13,42,99,314"
+private const val PEOPLE_MAX_TURNS = 200
+private const val PEOPLE_TIMEOUT_SECONDS = 600L
 private const val DEFAULT_QUARANTINE_FILE = "data/simclient/quarantine.txt"
 
 data class SimClientConfig(
@@ -20,6 +22,8 @@ data class SimClientConfig(
     val variant: String? = null,
     /** Commander tables of three or four decks in seat order, each list one table; seat 1 is the synthetic player. */
     val tables: List<List<String>> = emptyList(),
+    /** Commander games with several synthetic people; they replace the deck matrix. */
+    val peopleGames: List<PeopleGameSpec> = emptyList(),
     val maxTurns: Int = 25,
     val gameTimeoutSeconds: Long = 120,
     val outDir: File = File("engine/build/simclient"),
@@ -48,6 +52,14 @@ data class SimClientConfig(
         require(maxTurns > 0) { "--max-turns must be > 0" }
         require(gameTimeoutSeconds > 0) { "--game-timeout-seconds must be > 0" }
     }
+
+    /** People play whole games, so these start from longer limits than a deck row; later options still win. */
+    private fun withPeopleGames(games: List<PeopleGameSpec>) =
+        copy(
+            peopleGames = peopleGames + games,
+            maxTurns = maxOf(maxTurns, PEOPLE_MAX_TURNS),
+            gameTimeoutSeconds = maxOf(gameTimeoutSeconds, PEOPLE_TIMEOUT_SECONDS),
+        )
 
     fun validate() {
         if (shardIndex != null || shardCount != null) {
@@ -111,6 +123,8 @@ data class SimClientConfig(
                                 variant = "commander",
                                 puzzleSpec = null,
                             )
+                        "--people-game" -> config.withPeopleGames(listOf(PeopleGameSpec.parse(value(allowSpaces = true))))
+                        "--people-games" -> config.withPeopleGames(PeopleGameSpec.parseLines(File(value()).readLines()))
                         "--variant" -> config.copy(variant = value())
                         "--max-turns" -> config.copy(maxTurns = value().toInt())
                         "--game-timeout-seconds" -> config.copy(gameTimeoutSeconds = value().toLong())
@@ -165,6 +179,10 @@ data class SimClientConfig(
                   --card-catalog <client|forge>   GRE card identities; defaults to the native client catalog.
                   --variant <commander|brawl>     Match variant of deck rows; decks then need a Commander section.
                   --tables <a,b,c,d;...>        Commander tables in seat order; seat 1 answers, the others are Forge AI.
+                  --people-game '[seed=<n>] [people=1,2] [leave|drop|rejoin=<seat>@<turn>[/<deciding seat>]] decks=<a>; <b>'
+                                                  One Commander game with a synthetic person in each named seat (all by
+                                                  default), the rest Forge AI. Decks are data/decks names or precon:<name>.
+                  --people-games <path>         A file of such lines.
                   --max-turns <n>               Turn cap.
                   --game-timeout-seconds <n>    Per-game wall-clock watchdog.
                   --out-dir <path>              Artifact directory.
@@ -279,7 +297,7 @@ fun isStrictFailure(stats: GameStats): Boolean = strictFindings(stats).isNotEmpt
 
 /**
  * Every finding that fails a strict run, as known-gaps keys: an exception, a wall-clock timeout of
- * [rowLabel], each stream validation check, each logged error type, each route deficit or incomplete audit,
+ * [rowLabel], a people table that stalled or ran out of turns, each stream validation check, each logged error type, each route deficit or incomplete audit,
  * each prompt option gap, each
  * unnamed default answer, each ability row that disagrees with its Forge ability, each action
  * catalog that offered indistinguishable actions, each unnamed offer difference in the card-pool
@@ -309,6 +327,7 @@ fun strictFindings(
                     ),
                 )
             "wall-timeout" -> listOf(key("Timeout", rowLabel))
+            "table-stalled", "table-unfinished" -> listOf(key("UnfinishedTable", stats.completionReason, rowLabel))
             // Exception and timeout rows record their cause as a logged error too.
             else -> stats.errorsByType.keys.map { key("LogError", it) }
         }

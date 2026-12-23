@@ -34,6 +34,8 @@ configuration; do not hardcode local paths.
   canonical enum conversion, metadata sidecars, quarantine details, and optional
   paired-artifact ingestion. `SyntheticArtifactWriter` is the lower-level log
   stream used by that run and by focused writer tests.
+- `PeopleGame` — a table with several people: one player per seat, `PersonView` for what that
+  seat received and its checks, `PeopleTableRuntime` as the only user of the match runtime's API.
 - `GameLogCollector` — per-row warning/error telemetry.
 - `leyline.tooling.headless.MatchFlowHarness` — generic in-process session wiring shared with tests.
 - This harness package — CLI/config, matrix expansion, watchdog, policy telemetry,

@@ -1,0 +1,11 @@
+[Commander]
+1 Baneslayer Angel
+
+[Deck]
+40 Plains
+12 Savannah Lions
+12 Serra Angel
+8 Council's Judgment
+9 Pacifism
+6 Wrath of God
+12 White Knight

@@ -12,6 +12,8 @@ data class GameStats(
     val loserSeat: Int? = null,
     /** Result of a table of three or four; null for a two-player game. */
     val table: TableResult? = null,
+    /** Set when several synthetic people played the game. */
+    val people: PeopleResult? = null,
     val finalLifeBySeat: Map<String, Int> = emptyMap(),
     val finalStatusBySeat: Map<String, String> = emptyMap(),
     val iterations: Int,

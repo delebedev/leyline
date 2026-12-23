@@ -136,6 +136,7 @@ class SimClientRunner internal constructor(
     }
 
     private fun runRow(row: SimClientRow): GameStats {
+        if (row is PeopleSimClientRow) return PeopleGameRunner(config, cardRepo, engineSettings()).run(row)
         val consoleFile = if (config.verbose) null else File(config.outDir, "${row.tag}.console.log")
         val consoleErrors = RowConsoleErrors()
         val table = AtomicReference<TableRecorder?>()
@@ -176,6 +177,7 @@ class SimClientRunner internal constructor(
         table: AtomicReference<TableRecorder?>,
     ): MatchFlowHarness =
         when (row) {
+            is PeopleSimClientRow -> error("a people game runs in PeopleGameRunner")
             is DeckSimClientRow ->
                 MatchFlowHarness(
                     seed = row.seed,
@@ -221,6 +223,7 @@ class SimClientRunner internal constructor(
                 null
             }
         return when (row) {
+            is PeopleSimClientRow -> error("a people game runs in PeopleGameRunner")
             is DeckSimClientRow ->
                 SimClientDriver(
                     harness,
@@ -453,6 +456,13 @@ class SimClientRunner internal constructor(
                 "prompts=${stats.promptHistogram.size} ${aiSummary}$aiTimeoutSummary" +
                 "warns=$warnTotal errs=$errTotal validation=$validationTotal",
         )
+        stats.people?.let { people ->
+            println("  replay: just simclient --card-catalog ${config.cardCatalog.name.lowercase()} --people-game '${people.spec}'")
+            println("  digest=${people.digest} answers=${people.answersBySeat} events=${people.eventsDone}")
+            people.stall?.let { println("  stall: $it") }
+            stats.exceptionMessage?.let { println("  exception: $it at ${stats.exceptionStackTop}") }
+            stats.validationViolations.forEach { println("  finding: $it") }
+        }
         stats.table?.let { table ->
             val seats =
                 table.seats.joinToString {
