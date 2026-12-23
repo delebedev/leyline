@@ -156,8 +156,12 @@ class PeopleGameTest :
             }
         }
 
-        test("a replay line is one shell argument, apostrophes included") {
+        test("a replay line is one shell argument, apostrophes included, and keeps where its seed came from") {
+            fun row(seedIsListed: Boolean) = PeopleSimClientRow(PeopleGameSpec.parse("seed=5 decks=a; b"), emptyList(), 5, seedIsListed)
+
             assertSoftly {
+                row(seedIsListed = true).replayOptions shouldBe "--people-game 'seed=5 people=1,2 decks=a; b'"
+                row(seedIsListed = false).replayOptions shouldBe "--seeds 5 --people-game 'people=1,2 decks=a; b'"
                 shellQuoted("decks=a; b") shouldBe "'decks=a; b'"
                 shellQuoted("decks=precon:Urza's Iron Alliance; b") shouldBe "\"decks=precon:Urza's Iron Alliance; b\""
             }
