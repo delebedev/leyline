@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import leyline.match.isStale
 import leyline.tooling.artifact.SyntheticArtifactSink
 import leyline.tooling.headless.clientMessage
 import leyline.tooling.headless.performAction
@@ -199,6 +200,11 @@ internal class PeopleGame(
         val proposal = table.advice(seat)
         if (proposal.respId != null && proposal.respId != question.msgId) {
             lastAdvice[seat] = "advice is for question ${proposal.respId}"
+            return emptyList()
+        }
+        // Somebody left just now, so the engine withdrew this question and asks again.
+        if (proposal.isStale) {
+            lastAdvice[seat] = proposal.reason.orEmpty()
             return emptyList()
         }
         lastAdvice[seat] = "${proposal.intent} ${proposal.reason.orEmpty()}".trim()

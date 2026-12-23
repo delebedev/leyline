@@ -164,6 +164,11 @@ class GameActionBridge(
         /** Close an unanswered priority window so the engine rechecks the game and asks again. */
         fun withdraw(pending: PendingAction): Boolean = pending.future.complete(ActionSubmission.RuntimeToken(ENGINE_RECHECK_TOKEN))
 
+        /** Atomically keep [withdraw] from closing an open window until [release]. False when it is not open or already held. */
+        fun hold(pending: PendingAction): Boolean
+
+        fun release(pending: PendingAction)
+
         /** Atomically claim timeout for a committed state-only delivery barrier. */
         fun claimSynchronizationTimeout(
             pending: PendingAction,
@@ -294,6 +299,7 @@ class GameActionBridge(
             throw ex
         } finally {
             deadlineMs = null
+            if (action.state.kind == PendingActionKind.PRIORITY) closedPromptGameStateId = action.promptGameStateId
             pending.compareAndSet(action, null)
         }
 
@@ -383,9 +389,36 @@ class GameActionBridge(
         current.windowRuntime.withdraw(current)
     }
 
-    /** A window just opened, or reopened after a cancelled cast: a recheck asked for meanwhile closes it. */
+    /** A window just opened, reopened after a cancelled cast, or was released: a recheck asked for meanwhile closes it. */
     internal fun resumeRecheck() {
         if (recheckRequested) recheckPriority()
+    }
+
+    /** The prompt of the last priority window the engine left; set before [pending] forgets the window. */
+    @Volatile private var closedPromptGameStateId: Int? = null
+
+    /**
+     * Runs [consult] while the engine stays at the priority question of [promptGameStateId], because
+     * advice reads Forge's game and briefly puts an AI in this player's seat. A recheck asked for
+     * meanwhile happens once [consult] returns or throws. Null when the engine has left that question
+     * before or after. A question inside a resolving effect has no priority window and no recheck
+     * closes it, so [consult] just runs.
+     */
+    internal fun <T : Any> whileAsked(
+        promptGameStateId: Int,
+        consult: () -> T,
+    ): T? {
+        val asked = pending.get()?.takeIf { it.state.kind == PendingActionKind.PRIORITY && it.promptGameStateId == promptGameStateId }
+        if (asked == null) return if (promptGameStateId == closedPromptGameStateId) null else consult()
+        if (!asked.windowRuntime.hold(asked)) return null
+        val advice =
+            try {
+                consult()
+            } finally {
+                asked.windowRuntime.release(asked)
+                resumeRecheck()
+            }
+        return advice.takeUnless { asked.future.isDone }
     }
 
     /** The engine is about to recheck the game for this player. */

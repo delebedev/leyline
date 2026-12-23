@@ -28,6 +28,10 @@ class TestActionWindowRuntime(
     ): PlayerAction =
         if (submission.token == GameActionBridge.ENGINE_PASS_TOKEN) PlayerAction.PassPriority else resolveAction(submission.token)
 
+    override fun hold(pending: GameActionBridge.PendingAction): Boolean = isVisible(pending.actionId)
+
+    override fun release(pending: GameActionBridge.PendingAction) = Unit
+
     override fun close(
         pending: GameActionBridge.PendingAction,
         reason: GameActionBridge.WindowCloseReason,

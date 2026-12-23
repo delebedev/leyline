@@ -40,6 +40,10 @@ internal class CoordinatorActionWindowBridge(
 
     override fun withdraw(pending: GameActionBridge.PendingAction): Boolean = runtime.withdraw(pending)
 
+    override fun hold(pending: GameActionBridge.PendingAction): Boolean = runtime.hold(pending)
+
+    override fun release(pending: GameActionBridge.PendingAction) = runtime.release(pending)
+
     override fun claimSynchronizationTimeout(
         pending: GameActionBridge.PendingAction,
         cause: TimeoutException,
