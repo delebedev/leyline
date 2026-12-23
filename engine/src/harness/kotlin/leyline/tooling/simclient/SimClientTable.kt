@@ -7,7 +7,10 @@ import forge.game.player.Player
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 
-/** One seat of a Commander table when the run ended. [outOnTurn] and [lossReason] are Forge's own, null while the seat is alive. */
+/**
+ * One seat of a Commander table when the run ended, null [outOnTurn] while it is alive. A deck table reads Forge's players;
+ * a people game reads what the players were sent, which gives no [lossReason].
+ */
 data class TableSeat(
     val seat: Int,
     val deck: String,
@@ -26,7 +29,9 @@ data class TableRequest(
 /**
  * How a table of three or four ended. [ending] is `winner` or `draw` only when Forge finished the
  * game, `human-out` when the synthetic player lost while others play on, and otherwise the runner's
- * reason for stopping, such as `max-turns`, `turn-stall` or `exception`.
+ * reason for stopping, such as `max-turns`, `turn-stall` or `exception`. A people game takes these from
+ * the result its players got: `human-out` once every person has lost, `table-stalled` or
+ * `table-unfinished` when it stopped, and no [lastRequest].
  */
 data class TableResult(
     val ending: String,

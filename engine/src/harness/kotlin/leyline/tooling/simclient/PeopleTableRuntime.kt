@@ -51,6 +51,8 @@ internal interface PeopleTable : AutoCloseable {
         message: ClientToGREMessage,
     )
 
+    fun engineThread(): Thread?
+
     /** Where the engine thread is right now, innermost call first. */
     fun enginePosition(): String
 }
@@ -159,18 +161,18 @@ internal class PeopleTableRuntime(
             .toByteArray(),
     )
 
+    /** One game runs at a time, so the only live engine thread is this match's. */
+    override fun engineThread(): Thread? = Thread.getAllStackTraces().keys.firstOrNull { it.name.startsWith("Game loop") }
+
     override fun enginePosition(): String =
-        Thread
-            .getAllStackTraces()
-            .filterKeys { it.name.startsWith("Game loop") }
-            .entries
-            .joinToString(" | ") { (thread, stack) ->
+        engineThread()
+            ?.let { thread ->
                 "${thread.name}: " +
-                    stack
+                    thread.stackTrace
                         .filter { it.className.startsWith("forge.") || it.className.startsWith("leyline.") }
                         .take(ENGINE_FRAMES)
                         .joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-            }.ifEmpty { "no engine thread" }
+            } ?: "no engine thread"
 
     override fun close() = handle.close()
 

@@ -1,5 +1,8 @@
 package leyline.tooling.simclient
 
+/** [line] as one shell argument. The simclient recipe passes no escapes on, so a line with an apostrophe goes in double quotes. */
+internal fun shellQuoted(line: String): String = if ('\'' in line) "\"$line\"" else "'$line'"
+
 /** What one person does at a turn other than play. */
 enum class SeatEventKind {
     /** Concedes for good. */
@@ -46,6 +49,9 @@ data class PeopleGameSpec(
         require(people.all { it in 1..decks.size }) { "people $people sit outside the ${decks.size} seats" }
         events.forEach { event ->
             require(event.seat in people) { "$event names a seat that is not a person" }
+            require(
+                event.seat != 1 || event.kind == SeatEventKind.Leave,
+            ) { "$event: seat 1 hosts the match and cannot lose its connection" }
             require(event.whileAsked == null || (event.whileAsked in people && event.whileAsked != event.seat)) {
                 "$event needs another person to be deciding"
             }

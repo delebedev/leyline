@@ -457,7 +457,11 @@ class SimClientRunner internal constructor(
                 "warns=$warnTotal errs=$errTotal validation=$validationTotal",
         )
         stats.people?.let { people ->
-            println("  replay: just simclient --card-catalog ${config.cardCatalog.name.lowercase()} --people-game '${people.spec}'")
+            println(
+                "  replay: just simclient --card-catalog ${config.cardCatalog.name.lowercase()} --people-game ${shellQuoted(
+                    people.spec.toString(),
+                )}",
+            )
             println("  digest=${people.digest} answers=${people.answersBySeat} events=${people.eventsDone}")
             people.stall?.let { println("  stall: $it") }
             stats.exceptionMessage?.let { println("  exception: $it at ${stats.exceptionStackTop}") }
@@ -467,7 +471,7 @@ class SimClientRunner internal constructor(
             val seats =
                 table.seats.joinToString {
                     "${it.seat} ${it.deck} ${it.outOnTurn?.let { turn ->
-                        "out turn $turn ${it.lossReason}"
+                        listOfNotNull("out turn $turn", it.lossReason).joinToString(" ")
                     } ?: "life ${it.life}"}"
                 }
             println("  table: ${table.ending}${table.winnerSeat?.let { " seat $it" }.orEmpty()} turn=${table.turn} [$seats]")

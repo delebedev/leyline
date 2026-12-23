@@ -21,12 +21,15 @@ internal class PeopleGameRunner(
     fun run(row: PeopleSimClientRow): GameStats {
         val console = if (config.verbose) null else File(config.outDir, "${row.tag}.console.log")
         val consoleErrors = RowConsoleErrors()
-        val stats = SimClientLogging.withRowStdio(console, consoleErrors) { consoleErrors.addTo(play(row)) }
+        val stats = SimClientLogging.withRowStdio(console, consoleErrors) { consoleErrors.addTo(play(row, consoleErrors)) }
         File(config.outDir, "${row.tag}.stats.json").writeText(statsToJson(row, stats, SimClientPolicyMode.ForgeAi))
         return stats
     }
 
-    private fun play(row: PeopleSimClientRow): GameStats {
+    private fun play(
+        row: PeopleSimClientRow,
+        consoleErrors: RowConsoleErrors,
+    ): GameStats {
         val collector = GameLogCollector().apply { start() }
         val aiTimeouts = AiTimeoutCounter().apply { start() }
         val started = System.nanoTime()
@@ -39,7 +42,7 @@ internal class PeopleGameRunner(
                     row.seed,
                     engineSettings,
                     cardRepository,
-                ).use { table -> playAt(table, row) }
+                ).use { table -> playAt(table, row, consoleErrors) }
             } catch (failure: IllegalArgumentException) {
                 if (!config.continueOnException) throw failure
                 val none = PeopleResult(row.spec, "", emptyMap(), emptyList(), emptyMap(), stall = null)
@@ -63,11 +66,19 @@ internal class PeopleGameRunner(
     private fun playAt(
         table: PeopleTable,
         row: PeopleSimClientRow,
+        consoleErrors: RowConsoleErrors,
     ): GameStats {
         val logs = row.spec.people.associateWith { seat -> openLog(row, seat) }
         val views = row.spec.people.associateWith { PersonView(it, cardRepository) }
         val game = PeopleGame(row.spec, row.decks.map { it.first }, table, views, logs, config.maxTurns)
-        val executor = Executors.newSingleThreadExecutor { Thread(it, "simclient-${row.tag}").apply { isDaemon = true } }
+        val executor =
+            Executors.newSingleThreadExecutor {
+                Thread(it, "simclient-${row.tag}").apply {
+                    isDaemon = true
+                    consoleErrors.runnerThread = this
+                }
+            }
+        consoleErrors.gameThread = table::engineThread
         return try {
             executor.submit(game::play).get(config.gameTimeoutSeconds, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {

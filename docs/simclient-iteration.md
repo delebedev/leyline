@@ -120,21 +120,24 @@ just simclient --card-catalog forge \
 - `people` names the seats with a person, from seat 1 on, and defaults to all of them. The rest are Forge AI.
 - `leave`, `drop` and `rejoin` take `<seat>@<turn>` and happen at that player's first question from
   the turn on. `/<seat>` waits for another player's question instead. A dropped player without a
-  `rejoin` comes back when the table waits for it.
+  `rejoin` comes back when the table waits for it. Seat 1 hosts the match, so it can only leave.
 - A line without `seed` takes the run's `--seeds`. `--people-games <path>` reads a file of lines.
 
-The game ends with a winner or a draw. `UnfinishedTable` is a finding: the row's `stall` names each
+The game ends with a winner, a draw, or `human-out`: every person has lost and only AI seats remain.
+`UnfinishedTable` is a finding: the row's `stall` names each
 person with an open question, that question, and where the engine is. Every person's stream is also
-judged alone: the stream checks of a deck row, plus
+judged alone by the stream checks of a deck row, without `library_knowledge` (nothing checks what a seat
+is told about its own library), plus
 
 | Check | Finding |
 | --- | --- |
-| `viewer_identity` | the seat got a card it may not know |
-| `builds_on_received_state` | an update names an earlier state the seat never got |
+| `viewer_identity` | the seat got a hidden card of another player |
+| `prev_state_received` | an update does not continue the last state the seat got |
 | `addressed_to_receiver`, `question_to_one_seat` | a message reached a seat it is not for, or a question went to several |
 | `no_question_when_out`, `silent_while_away` | a player who is out was asked something, or a dropped player still got messages |
 | `game_ends_once`, `same_result_for_all` | a second result, or results that differ |
-| `others_play_on` | a player left and the game ended at once in a draw, with two or more still in it |
+| `ends_without_winner` | no winner was named while a person was still in the game |
+| `draw_by_rules` | a draw while two or more players were still alive |
 | `event_happened` | a listed event never came due |
 
 Each row prints the line that replays it and a digest of every answer. When every seat is a person,

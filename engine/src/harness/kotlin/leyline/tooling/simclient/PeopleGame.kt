@@ -12,6 +12,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomStateType
 import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
+import wotc.mtgo.gre.external.messaging.Messages.ResultType
 import java.util.HexFormat
 
 /** What the run of one [PeopleGameSpec] showed. [stall] names each waiting person, the open question and the engine's position. */
@@ -72,7 +73,13 @@ internal class PeopleGame(
             if (turn > maxTurns) return stopped("table-unfinished")
             if (answersThisTurn > ANSWERS_PER_TURN) return stopped("table-stalled")
         }
-        ending = if (views.values.first().result == 0) "draw" else "winner"
+        val first = views.values.first()
+        ending =
+            when {
+                first.drawn -> "draw"
+                first.result == 0 -> "human-out"
+                else -> "winner"
+            }
         return finish()
     }
 
@@ -87,11 +94,9 @@ internal class PeopleGame(
         if (message.hasMatchGameRoomStateChangedEvent()) {
             val room = message.matchGameRoomStateChangedEvent.gameRoomInfo
             if (room.stateType == MatchGameRoomStateType.MatchCompleted) {
-                view.receiveResult(
-                    room.finalMatchResult.resultListList
-                        .first()
-                        .winningTeamId,
-                )
+                room.finalMatchResult.resultListList
+                    .first()
+                    .let { view.receiveResult(it.winningTeamId, isDraw = it.result == ResultType.Draw_a544) }
             }
             return
         }
@@ -124,6 +129,8 @@ internal class PeopleGame(
                     left[event.seat] = turn
                     views.getValue(event.seat).answered()
                     done(event.toString())
+                    // Only a connected player can concede.
+                    if (event.seat in away) rejoin(event.seat)
                     table.concede(event.seat)
                 }
                 SeatEventKind.Drop -> {
@@ -250,7 +257,7 @@ internal class PeopleGame(
         table.close()
         // Whatever was still on its way belongs to the game too: a second result, or a question after the end.
         while (true) take(table.nextFrame(0) ?: break)
-        if (ending in setOf("winner", "draw")) checkEnding()
+        if (ending in FINISHED) checkEnding()
         return stats(ending)
     }
 
@@ -259,19 +266,37 @@ internal class PeopleGame(
         views.values.filter { it.result != expected }.forEach {
             it.report("same_result_for_all", "got team ${it.result}, seat ${views.keys.first()} got $expected")
         }
-        val out = views.values.flatMap { it.outOnTurn.keys } + left.keys
-        val stillIn = (1..decks.size) - out.toSet()
-        if (ending == "draw" && stillIn.size > 1) {
-            left.filterValues { it == turn }.keys.forEach { seat ->
-                views.getValue(seat).report("others_play_on", "seat $seat left in turn $turn and the game ended for seats $stillIn too")
-            }
-        }
+        if (ending == "draw") checkDraw()
+        if (ending == "human-out") checkNoWinner()
         pendingEvents.forEach { views.getValue(it.seat).report("event_happened", "$it never came due in $turn turns") }
+    }
+
+    /** Without a person left the table ends though AI seats could play on, and no seat has won. */
+    private fun checkNoWinner() {
+        val out = views.values.flatMap { it.outOnTurn.keys } + left.keys
+        views.filterKeys { it !in out }.forEach { (seat, view) ->
+            view.report("ends_without_winner", "the game named no winner in turn $turn while seat $seat was still in it")
+        }
+    }
+
+    /** The rules draw a game when everyone still in it loses at once. Any other draw is a game cut short. */
+    private fun checkDraw() {
+        val latest = views.values.maxBy { it.turnInfo.turnNumber }
+        val out = views.values.flatMap { it.outOnTurn.keys } + left.keys
+        val stillIn = (1..decks.size).filter { it !in out && (latest.life[it] ?: 0) > 0 }
+        if (stillIn.size > 1) {
+            val leavers = left.filterValues { it == turn }.keys
+            views.values.first().report(
+                "draw_by_rules",
+                "a draw in turn $turn with seats $stillIn still alive" +
+                    if (leavers.isEmpty()) "" else ", when seat ${leavers.joinToString()} left",
+            )
+        }
     }
 
     fun stats(reason: String): GameStats {
         val all = views.values
-        val finished = reason in setOf("winner", "draw")
+        val finished = reason in FINISHED
         val winner = all.first().result?.takeIf { finished && it > 0 }
         val latest = all.maxBy { it.turnInfo.turnNumber }
         return GameStats(
@@ -311,6 +336,7 @@ internal class PeopleGame(
         val PASS = performAction { actionType = ActionType.Pass }
         const val DIGEST_PRIME = 1_099_511_628_211L
         const val RUNNING = "running"
+        val FINISHED = setOf("winner", "draw", "human-out")
 
         /** A real turn stays far below this, so more is one question asked again and again. */
         const val ANSWERS_PER_TURN = 1_000

@@ -327,7 +327,8 @@ fun strictFindings(
                     ),
                 )
             "wall-timeout" -> listOf(key("Timeout", rowLabel))
-            "table-stalled", "table-unfinished" -> listOf(key("UnfinishedTable", stats.completionReason, rowLabel))
+            "table-stalled", "table-unfinished" ->
+                listOf(key("UnfinishedTable", stats.completionReason, rowLabel)) + stats.errorsByType.keys.map { key("LogError", it) }
             // Exception and timeout rows record their cause as a logged error too.
             else -> stats.errorsByType.keys.map { key("LogError", it) }
         }

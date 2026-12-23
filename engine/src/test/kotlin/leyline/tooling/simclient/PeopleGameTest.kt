@@ -16,6 +16,8 @@ import leyline.copilot.CopilotProposal
 import leyline.game.InMemoryCardRepository
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.*
+import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
+import wotc.mtgo.gre.external.messaging.Messages.ResultType
 
 class PeopleGameTest :
     FunSpec({
@@ -43,6 +45,7 @@ class PeopleGameTest :
                 "leave=2@4/2 decks=a; b",
                 "rejoin=2@4 decks=a; b",
                 "quit=2@4 decks=a; b",
+                "drop=1@4 decks=a; b",
             )) {
                 shouldThrow<IllegalArgumentException> { PeopleGameSpec.parse(line) }
             }
@@ -78,6 +81,8 @@ class PeopleGameTest :
                 stall shouldContain "seat 2 has open SelectTargetsReq msgId=6"
                 stall shouldContain "no idea"
                 stall shouldContain "engine waits in the script"
+                strictFindings(stats.copy(errorsByType = mapOf("Boom" to 1))) shouldBe
+                    listOf("UnfinishedTable | table-stalled", "LogError | Boom")
             }
         }
 
@@ -107,10 +112,64 @@ class PeopleGameTest :
             }
         }
 
-        test("a game that ends for everybody because one of three left is a finding") {
-            fun findings(line: String): Set<String> {
+        test("a dropped player stays away until its rejoin, its leave, or the table needs it") {
+            fun play(
+                line: String,
+                sentWhileAway: Boolean = false,
+            ): Pair<ScriptedTable, GameStats> {
                 val table = ScriptedTable()
-                table.onConnect = { seat -> if (seat == 2) table.deliver(1, full(1, 1, turn = 4), ask(1, msgId = 7)) }
+                table.onConnect = { seat ->
+                    if (seat == 3) table.deliver(1, full(1, 1, turn = 4), ask(1, msgId = 7))
+                }
+                table.onAnswer = { _, answer ->
+                    if (answer.respId == 7) {
+                        if (sentWhileAway) table.deliver(2, full(2, 2, turn = 4))
+                        table.deliver(1, full(2, 1, turn = 5), ask(1, msgId = 8))
+                    } else if ("rejoin" in line || "leave" in line) {
+                        (1..3).forEach { table.end(it, winner = 1) }
+                    }
+                }
+                val start = table.onConnect
+                table.onConnect = { seat ->
+                    start(seat)
+                    if (seat == 2 && table.answered.size == 2) (1..3).forEach { table.end(it, winner = 1) }
+                }
+                return table to table.game("$line decks=a; b; c").play()
+            }
+            val gone = listOf("connect 1", "connect 2", "connect 3", "disconnect 2")
+
+            assertSoftly {
+                val (rejoins, rejoined) = play("drop=2@4/1 rejoin=2@5")
+                rejoins.calls shouldBe gone + listOf("answer 1", "connect 2", "answer 1")
+                rejoined.people?.eventsDone shouldBe listOf("drop=2@4/1", "rejoined=2@5")
+                rejoined.validationViolations.shouldBeEmpty()
+
+                val (leaves, _) = play("drop=2@4/1 leave=2@4/1")
+                leaves.calls shouldBe gone + listOf("connect 2", "concede 2", "answer 1", "answer 1")
+
+                val (waits, waited) = play("drop=2@4/1")
+                waits.calls shouldBe gone + listOf("answer 1", "answer 1", "connect 2")
+                waited.validationViolations.shouldBeEmpty()
+
+                val (_, sentTo) = play("drop=2@4/1", sentWhileAway = true)
+                sentTo.validationViolationsByCheck.keys shouldBe setOf("silent_while_away")
+            }
+        }
+
+        test("a replay line is one shell argument, apostrophes included") {
+            assertSoftly {
+                shellQuoted("decks=a; b") shouldBe "'decks=a; b'"
+                shellQuoted("decks=precon:Urza's Iron Alliance; b") shouldBe "\"decks=precon:Urza's Iron Alliance; b\""
+            }
+        }
+
+        test("a draw is a finding unless everyone still in the game lost at once") {
+            fun findings(
+                line: String,
+                life: Int,
+            ): Set<String> {
+                val table = ScriptedTable()
+                table.onConnect = { seat -> if (seat == 2) table.deliver(1, full(1, 1, turn = 4, life = life), ask(1, msgId = 7)) }
                 table.onAnswer = { _, _ -> (1..3).forEach { table.end(it, winner = 0) } }
                 return table
                     .game(line)
@@ -119,8 +178,30 @@ class PeopleGameTest :
             }
 
             assertSoftly {
-                findings("leave=2@4/1 decks=a; b; c") shouldBe setOf("others_play_on")
-                findings("decks=a; b; c") shouldBe emptySet()
+                findings("leave=2@4/1 decks=a; b; c", life = 20) shouldBe setOf("draw_by_rules")
+                findings("decks=a; b; c", life = 20) shouldBe setOf("draw_by_rules")
+                findings("decks=a; b; c", life = 0) shouldBe emptySet()
+            }
+        }
+
+        test("a game without a winner that is no draw ends only when every person is out") {
+            fun findings(line: String): Set<String> {
+                val table = ScriptedTable()
+                table.onConnect = { seat ->
+                    if (seat == 2) {
+                        table.deliver(1, full(1, 1, turn = 4), ask(1, msgId = 7))
+                        (1..2).forEach { table.end(it, winner = 0, result = ResultType.WinLoss) }
+                    }
+                }
+                return table
+                    .game(line)
+                    .play()
+                    .validationViolationsByCheck.keys
+            }
+
+            assertSoftly {
+                findings("people=1,2 leave=2@4/1 leave=1@4 decks=a; b; c") shouldBe emptySet()
+                findings("people=1,2 leave=2@4/1 decks=a; b; c") shouldBe setOf("ends_without_winner")
             }
         }
 
@@ -189,7 +270,7 @@ class PeopleGameTest :
             assertSoftly {
                 findings(full(1, 1), diff(2, 1), ask(1, 3)).shouldBeEmpty()
                 findings(leaked) shouldContainKey "viewer_identity"
-                findings(full(1, 1), diff(3, 2)) shouldContainKey "builds_on_received_state"
+                findings(full(1, 1), diff(3, 2)) shouldContainKey "prev_state_received"
                 findings(ask(2, 1)) shouldContainKey "addressed_to_receiver"
                 findings(ask(1, 1).toBuilder().addSystemSeatIds(2).build()) shouldContainKey "question_to_one_seat"
                 findings(gone, ask(1, 2)) shouldContainKey "no_question_when_out"
@@ -241,12 +322,15 @@ private class ScriptedTable : PeopleTable {
     fun end(
         seat: Int,
         winner: Int,
+        result: ResultType = if (winner == 0) ResultType.Draw_a544 else ResultType.WinLoss,
     ) {
         val room =
             MatchGameRoomInfo
                 .newBuilder()
                 .setStateType(MatchGameRoomStateType.MatchCompleted)
-                .setFinalMatchResult(FinalMatchResult.newBuilder().addResultList(ResultSpec.newBuilder().setWinningTeamId(winner)))
+                .setFinalMatchResult(
+                    FinalMatchResult.newBuilder().addResultList(ResultSpec.newBuilder().setWinningTeamId(winner).setResult(result)),
+                )
         val event = MatchGameRoomStateChangedEvent.newBuilder().setGameRoomInfo(room)
         send(seat, MatchServiceToClientMessage.newBuilder().setMatchGameRoomStateChangedEvent(event).build())
     }
@@ -286,6 +370,8 @@ private class ScriptedTable : PeopleTable {
         answered += seat to message.respId
         onAnswer(seat, message)
     }
+
+    override fun engineThread(): Thread? = null
 
     override fun enginePosition() = "engine waits in the script"
 
@@ -329,7 +415,25 @@ private fun full(
     gsId: Int,
     seat: Int,
     turn: Int = 1,
-): GREToClientMessage = state(GameStateMessage.newBuilder().setType(GameStateType.Full).setGameStateId(gsId), turn, seat)
+    life: Int = 20,
+): GREToClientMessage =
+    state(
+        GameStateMessage
+            .newBuilder()
+            .setType(GameStateType.Full)
+            .setGameStateId(gsId)
+            .addAllPlayers(
+                (1..3).map {
+                    PlayerInfo
+                        .newBuilder()
+                        .setSystemSeatNumber(it)
+                        .setLifeTotal(life)
+                        .build()
+                },
+            ),
+        turn,
+        seat,
+    )
 
 private fun diff(
     gsId: Int,

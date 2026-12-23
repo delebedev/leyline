@@ -10,7 +10,7 @@ data class GameStats(
     val gameOver: Boolean,
     val winnerSeat: Int? = null,
     val loserSeat: Int? = null,
-    /** Result of a table of three or four; null for a two-player game. */
+    /** Result of a table of three or four, or of any people game; null for an ordinary two-player row. */
     val table: TableResult? = null,
     /** Set when several synthetic people played the game. */
     val people: PeopleResult? = null,
