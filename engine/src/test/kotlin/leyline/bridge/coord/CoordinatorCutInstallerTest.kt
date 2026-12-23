@@ -27,6 +27,7 @@ import leyline.game.bundle.LogicalSequenceState
 import leyline.game.state.ProjectionState
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import leyline.testkit.withoutStateLinks
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /**
@@ -333,7 +334,7 @@ class CoordinatorCutInstallerTest :
                     .shouldNotBeNull()
                     .interaction
                     .shouldBeInstanceOf<CardSelectWindowValue>()
-                committed.pendingPromptCut.shouldNotBeNull().messages shouldBe retained
+                committed.pendingPromptCut.shouldNotBeNull().messages shouldBe retained.withoutStateLinks()
                 installed.revision shouldBe prior.revision + 1
                 installed.sequence.currentGsId shouldBeGreaterThan prior.sequence.currentGsId
                 installed.sequence.currentMsgId shouldBeGreaterThan prior.sequence.currentMsgId

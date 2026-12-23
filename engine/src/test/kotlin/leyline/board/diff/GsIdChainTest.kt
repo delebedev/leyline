@@ -15,12 +15,11 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 /**
  * Validates gsId chain **semantics** beyond structural invariants.
  *
- * Hard checks (gsId monotonicity, uniqueness, and no self-reference) are
- * automatic via [ValidatingMessageSink]. Prev-known and msgId checks remain
- * opt-in diagnostics for focused shape tests.
+ * Hard checks (gsId monotonicity, uniqueness, no self-reference, and links to
+ * the last received state) are automatic via [ValidatingMessageSink].
  *
- * What remains here: scenario-specific contracts about pendingMessageCount,
- * phase transition bundle structure, and cross-bundle chain continuity.
+ * What remains here: scenario-specific contracts about pendingMessageCount and
+ * phase transition bundle structure.
  *
  * Uses [startWithBoard] (~0.01s) — all checks are on synchronous diff builders.
  */
@@ -70,12 +69,10 @@ class GsIdChainTest :
                 gsms[0].update shouldBe GameStateUpdate.SendHiFi
                 gsms[0].pendingMessageCount shouldBe 0
 
-                // msg2 (echo) chains from msg1, no pendingMessageCount
-                gsms[1].prevGameStateId shouldBe gsms[0].gameStateId
+                // msg2 (echo) carries no pendingMessageCount
                 gsms[1].pendingMessageCount shouldBe 0
 
-                // msg3 (commit) chains from echo and is the real pending signal
-                gsms[2].prevGameStateId shouldBe gsms[1].gameStateId
+                // msg3 (commit) is the real pending signal
                 gsms[2].update shouldBe GameStateUpdate.SendAndRecord
                 gsms[2].pendingMessageCount shouldBe 1
             }

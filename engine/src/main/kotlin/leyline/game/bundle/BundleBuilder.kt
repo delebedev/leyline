@@ -155,7 +155,7 @@ class BundleBuilder(
         val intent: ViewerProjectionIntent,
         val contentMsgId: Int,
         val coinFlipMsgIds: List<Int>,
-        val echoLink: LogicalSequencePlanner.GameStateLink?,
+        val echoGsId: Int?,
         val echoMsgId: Int?,
         val lifeTotals: Map<Int, Int> = emptyMap(),
     )
@@ -610,9 +610,9 @@ class BundleBuilder(
                 updateType = ::resolveFrameUpdateType,
             )
         val contentMsgId = counter.nextMsgId()
-        val echoLink = counter.nextGameStateLink().takeIf { phaseTransition }
+        val echoGsId = counter.nextGsId().takeIf { phaseTransition }
         val echoMsgId = counter.nextMsgId().takeIf { phaseTransition }
-        val commitLink = counter.nextGameStateLink().takeIf { phaseTransition }
+        val commitGsId = counter.nextGsId().takeIf { phaseTransition }
         val commitMsgId = counter.nextMsgId().takeIf { phaseTransition }
         val outputs =
             routes.mapIndexed { index, route ->
@@ -625,9 +625,9 @@ class BundleBuilder(
                         builder.phaseTransitionStateMessages(
                             state,
                             contentMsgId,
-                            checkNotNull(echoLink),
+                            checkNotNull(echoGsId),
                             checkNotNull(echoMsgId),
-                            checkNotNull(commitLink),
+                            checkNotNull(commitGsId),
                             checkNotNull(commitMsgId),
                         )
                     } else {
@@ -645,9 +645,9 @@ class BundleBuilder(
     private fun phaseTransitionStateMessages(
         state: GameStateMessage,
         contentMsgId: Int,
-        echoLink: LogicalSequencePlanner.GameStateLink,
+        echoGsId: Int,
         echoMsgId: Int,
-        commitLink: LogicalSequencePlanner.GameStateLink,
+        commitGsId: Int,
         commitMsgId: Int,
     ): List<GREToClientMessage> {
         val contentAnnotations = applicablePhaseTransitionAnnotations(state)
@@ -663,16 +663,14 @@ class BundleBuilder(
             GameStateMessage
                 .newBuilder()
                 .setType(GameStateType.Diff)
-                .setGameStateId(echoLink.gsId)
-                .setPrevGameStateId(state.gameStateId)
+                .setGameStateId(echoGsId)
                 .setUpdate(GameStateUpdate.SendHiFi)
         if (state.hasTurnInfo()) echoStateBuilder.setTurnInfo(state.turnInfo)
         val commitStateBuilder =
             GameStateMessage
                 .newBuilder()
                 .setType(GameStateType.Diff)
-                .setGameStateId(commitLink.gsId)
-                .setPrevGameStateId(echoLink.gsId)
+                .setGameStateId(commitGsId)
                 .addAllTimers(PlayerMapper.buildTimers(bridge.seatIds.map { it.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
         if (state.hasTurnInfo()) commitStateBuilder.setTurnInfo(state.turnInfo)
@@ -680,10 +678,10 @@ class BundleBuilder(
             makeGRE(GREMessageType.GameStateMessage_695e, state.gameStateId, contentMsgId) {
                 it.gameStateMessage = contentState
             },
-            makeGRE(GREMessageType.GameStateMessage_695e, echoLink.gsId, echoMsgId) {
+            makeGRE(GREMessageType.GameStateMessage_695e, echoGsId, echoMsgId) {
                 it.gameStateMessage = echoStateBuilder.build()
             },
-            makeGRE(GREMessageType.GameStateMessage_695e, commitLink.gsId, commitMsgId) {
+            makeGRE(GREMessageType.GameStateMessage_695e, commitGsId, commitMsgId) {
                 it.gameStateMessage = commitStateBuilder.build()
             },
         )
@@ -767,14 +765,14 @@ class BundleBuilder(
                     frame.events.events
                         .filterIsInstance<GameEvent.CoinFlipped>()
                         .map { counter.nextMsgId() }
-                val echoLink = if (spec.echo) counter.nextGameStateLink() else null
+                val echoGsId = if (spec.echo) counter.nextGsId() else null
                 val echoMsgId = if (spec.echo) counter.nextMsgId() else null
                 PlaybackFrameCut(
                     frame = frame,
                     intent = ViewerProjectionIntent.of(supplements),
                     contentMsgId = contentMsgId,
                     coinFlipMsgIds = coinFlipMsgIds,
-                    echoLink = echoLink,
+                    echoGsId = echoGsId,
                     echoMsgId = echoMsgId,
                     lifeTotals = spec.lifeTotals.toMap(),
                 )
@@ -856,8 +854,8 @@ class BundleBuilder(
                     }
                 val prompts = builder.coinFlipPromptMessages(state.events.events, state.gameStateId, frame.coinFlipMsgIds)
                 val echo =
-                    frame.echoLink?.let { link ->
-                        builder.buildEchoDiffGsm(link, checkNotNull(frame.echoMsgId), GameStateUpdate.SendHiFi, state.gameStateId)
+                    frame.echoGsId?.let { echoGsId ->
+                        builder.buildEchoDiffGsm(echoGsId, checkNotNull(frame.echoMsgId), GameStateUpdate.SendHiFi)
                     }
                 batches.getValue(viewer.seatId) += (listOf(content) + prompts + listOfNotNull(echo)).withLifeTotals(frame.lifeTotals)
             }
@@ -1052,16 +1050,16 @@ class BundleBuilder(
         stateMessages: List<GREToClientMessage>,
     ): BlockingInteractionMaterializer.Prepared {
         val tentative = transition.nextState.copy(revision = transition.expectedRevision)
-        val link = counter.nextGameStateLink()
+        val gameStateId = counter.nextGsId()
         val (bundle, next) =
             bridge.editProjection(tentative) { editor ->
-                val snap = compiled.projectionSnapshot.withGameStateId(link.gsId)
+                val snap = compiled.projectionSnapshot.withGameStateId(gameStateId)
                 val actions = ActionMapper.buildFromSnapshot(seatId, snap, bridge, compiled.output.activationOccurrences)
                 blockingInteractions.commanderOptional(
                     stateMessages,
                     snap,
                     actions,
-                    link,
+                    gameStateId,
                     counter,
                     interaction,
                     context,
@@ -1086,7 +1084,7 @@ class BundleBuilder(
                 it.gameStateMessage = gsm
             },
         ) + coinFlipPromptMessages(events, gsm.gameStateId, counter) +
-            listOf(buildEchoDiffGsm(counter, gsm.update, previousGsId = gsm.gameStateId))
+            listOf(buildEchoDiffGsm(counter, gsm.update))
 
     internal fun commanderPromptCleanup(
         game: Game,
@@ -1095,14 +1093,14 @@ class BundleBuilder(
         beforeMaterialization: (() -> Unit)? = null,
     ): BlockingInteractionMaterializer.Prepared {
         val prior = bridge.projectionStateSnapshot()
-        val link = counter.nextGameStateLink()
+        val gameStateId = counter.nextGsId()
         beforeMaterialization?.invoke()
         val (snap, frameProjection) =
-            bridge.editProjection(prior) { GsmSnapshot.capture(game, bridge, matchId, link.gsId) }
+            bridge.editProjection(prior) { GsmSnapshot.capture(game, bridge, matchId, gameStateId) }
         return blockingInteractions.commanderCleanup(
             frameProjection.copy(revision = prior.revision),
             snap,
-            link,
+            gameStateId,
             counter,
             context,
         )
@@ -1247,7 +1245,6 @@ class BundleBuilder(
         snapshot: GsmSnapshot? = null,
         viewerPriorPhase: PhaseSnapshot? = null,
     ): PhaseTransitionResult {
-        val prevGs = counter.currentGsId()
         val nextGs = counter.nextGsId()
         val snap = snapshot?.withGameStateId(nextGs) ?: GsmSnapshot.capture(game, bridge, matchId, nextGs)
 
@@ -1265,7 +1262,6 @@ class BundleBuilder(
         val gs1 =
             GsmBuilder.buildTransitionState(
                 nextGs,
-                prevGameStateId = prevGs,
                 matchId,
                 bridge,
                 frame,
@@ -1281,14 +1277,12 @@ class BundleBuilder(
             }
 
         // Message 2: SendHiFi echo (turnInfo + actions, no annotations)
-        val msg1GsId = nextGs
         val echoGs = counter.nextGsId()
         val echoBuilder =
             GameStateMessage
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(echoGs)
-                .setPrevGameStateId(msg1GsId)
                 .setTurnInfo(frame.turnInfo())
                 .setUpdate(GameStateUpdate.SendHiFi)
         embedActions(echoBuilder, actions, seatId, pending = false)
@@ -1304,7 +1298,6 @@ class BundleBuilder(
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(commitGs)
-                .setPrevGameStateId(echoGs)
                 .setTurnInfo(frame.turnInfo())
                 .addAllTimers(PlayerMapper.buildTimers(snap.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
@@ -1553,7 +1546,6 @@ class BundleBuilder(
                         .setType(GameStateType.Diff)
                         .setGameStateId(nextGs)
                         .addAllGameObjects(objects)
-                        .setPrevGameStateId(nextGs - 1)
                         .setUpdate(GameStateUpdate.SendAndRecord)
                 embedActions(gsmBuilder, presentationActions, seatId, pending = false)
 
@@ -2430,12 +2422,6 @@ class BundleBuilder(
                     }
                 routes.map { route ->
                     val (viewer, builder) = route
-                    val previousGsId =
-                        priorProjection.viewerCursors[viewer.seatId]
-                            ?.fullState
-                            ?.gameStateId
-                            ?.takeIf { bridge.humanVsHuman }
-                            ?: ids.previousGsId
                     ViewerBatches(
                         viewer.seatId,
                         listOf(
@@ -2443,7 +2429,7 @@ class BundleBuilder(
                                 .buildGameOverBundle(
                                     result,
                                     winningTeam,
-                                    ids.copy(previousGsId = previousGsId),
+                                    ids,
                                     snapshot,
                                     reason,
                                     losingPlayerSeatId,
@@ -2458,7 +2444,6 @@ class BundleBuilder(
     }
 
     private data class GameOverIds(
-        val previousGsId: Int,
         val firstGsId: Int,
         val secondGsId: Int,
         val thirdGsId: Int,
@@ -2469,12 +2454,10 @@ class BundleBuilder(
     )
 
     private fun allocateGameOverIds(counter: LogicalSequencePlanner): GameOverIds {
-        val previous = counter.currentGsId()
         val firstGsId = counter.nextGsId()
         val secondGsId = counter.nextGsId()
         val thirdGsId = counter.nextGsId()
         return GameOverIds(
-            previous,
             firstGsId,
             secondGsId,
             thirdGsId,
@@ -2496,8 +2479,6 @@ class BundleBuilder(
         lossReason: AnnotationLossReason,
         persistentLoss: AnnotationInfo?,
     ): BundleResult {
-        val prevGsId = ids.previousGsId
-
         // Shared GameInfo fields matching initial state projection.
         fun baseGameInfo() =
             GameInfo
@@ -2547,7 +2528,6 @@ class BundleBuilder(
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(gs1Id)
-                .setPrevGameStateId(prevGsId)
                 .setGameInfo(gs1Info)
                 .setUpdate(GameStateUpdate.SendAndRecord)
         // Teams with PendingLoss for losing team
@@ -2592,7 +2572,6 @@ class BundleBuilder(
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(gs2Id)
-                .setPrevGameStateId(gs1Id)
                 .setGameInfo(gs2Info)
                 .setUpdate(GameStateUpdate.SendAndRecord)
 
@@ -2603,7 +2582,6 @@ class BundleBuilder(
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(gs3Id)
-                .setPrevGameStateId(gs2Id)
                 .setPendingMessageCount(1)
                 .setUpdate(GameStateUpdate.SendAndRecord)
 
@@ -2707,27 +2685,22 @@ class BundleBuilder(
     fun buildEchoDiffGsm(
         counter: LogicalSequencePlanner,
         updateType: GameStateUpdate = GameStateUpdate.Send,
-        previousGsId: Int? = null,
-    ): GREToClientMessage = buildEchoDiffGsm(counter.nextGameStateLink(), counter.nextMsgId(), updateType, previousGsId)
+    ): GREToClientMessage = buildEchoDiffGsm(counter.nextGsId(), counter.nextMsgId(), updateType)
 
     private fun buildEchoDiffGsm(
-        link: LogicalSequencePlanner.GameStateLink,
+        gameStateId: Int,
         msgId: Int,
         updateType: GameStateUpdate,
-        previousGsId: Int? = null,
-    ): GREToClientMessage {
-        val prev = previousGsId ?: link.prevGsId
-        return makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, msgId) {
+    ): GREToClientMessage =
+        makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, msgId) {
             it.gameStateMessage =
                 GameStateMessage
                     .newBuilder()
                     .setType(GameStateType.Diff)
-                    .setGameStateId(link.gsId)
-                    .setPrevGameStateId(prev)
+                    .setGameStateId(gameStateId)
                     .setUpdate(updateType)
                     .build()
         }
-    }
 
     /** Build a single GRE message. */
 

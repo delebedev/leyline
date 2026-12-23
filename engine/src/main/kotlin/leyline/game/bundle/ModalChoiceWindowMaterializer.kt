@@ -114,19 +114,18 @@ internal class ModalChoiceWindowMaterializer(
         abilityInstanceId: Int,
         stack: List<Int>,
     ): GREToClientMessage {
-        val link = counter.nextGameStateLink()
+        val gameStateId = counter.nextGsId()
         return GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.GameStateMessage_695e)
-            .setGameStateId(link.gsId)
+            .setGameStateId(gameStateId)
             .setMsgId(counter.nextMsgId())
             .addSystemSeatIds(seatId)
             .setGameStateMessage(
                 GameStateMessage
                     .newBuilder()
                     .setType(wotc.mtgo.gre.external.messaging.Messages.GameStateType.Diff)
-                    .setGameStateId(link.gsId)
-                    .setPrevGameStateId(link.prevGsId)
+                    .setGameStateId(gameStateId)
                     .setUpdate(GameStateUpdate.Send)
                     .addDiffDeletedInstanceIds(abilityInstanceId)
                     .addZones(

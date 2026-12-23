@@ -31,13 +31,10 @@ internal class StaticChoiceWindowMaterializer {
             } else {
                 buildRequest(window, context, presentation)
             }
-        val predecessor = context.sequence.lastGameStateGsId()
         val state =
             context.gameState
                 .toBuilder()
-                .apply {
-                    if (predecessor in 1 until context.gameStateId) prevGameStateId = predecessor
-                }.setPendingMessageCount(1)
+                .setPendingMessageCount(1)
                 .build()
         val messages =
             listOf(

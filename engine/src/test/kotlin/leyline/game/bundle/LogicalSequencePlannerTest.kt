@@ -35,27 +35,6 @@ class LogicalSequencePlannerTest :
             }
         }
 
-        test("nextGameStateLink allocates gsId with a lower predecessor") {
-            val c = LogicalSequencePlanner(initialGsId = 10)
-            val link = c.nextGameStateLink()
-
-            assertSoftly {
-                link.gsId shouldBe 11
-                link.prevGsId shouldBe 10
-                c.currentGsId() shouldBe 11
-            }
-        }
-
-        test("nextGameStateLink prefers last emitted GameStateMessage") {
-            val c = LogicalSequencePlanner(LogicalSequenceState(currentGsId = 20, lastGameStateGsId = 12))
-            val link = c.nextGameStateLink()
-
-            assertSoftly {
-                link.gsId shouldBe 21
-                link.prevGsId shouldBe 12
-            }
-        }
-
         test("a discarded planner consumes no committed identifiers or output order") {
             val committed = LogicalSequenceState(currentGsId = 3, currentMsgId = 7, committedOutputOrdinal = 4)
             val abandoned = LogicalSequencePlanner(committed)
@@ -97,7 +76,6 @@ class LogicalSequencePlannerTest :
                 planner.allocateOutputOrdinal() shouldBe 10
                 planner.snapshot().lastPromptGsId shouldBe 8
                 planner.snapshot().lastPromptMsgId shouldBe 12
-                planner.lastGameStateGsId() shouldBe 7
             }
         }
     })

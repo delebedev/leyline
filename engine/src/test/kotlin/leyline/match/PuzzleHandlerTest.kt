@@ -285,7 +285,6 @@ class PuzzleHandlerTest :
                     installed.sequence.currentMsgId shouldBeGreaterThan prior.sequence.currentMsgId
                     installed.sequence.lastPromptGsId shouldBeGreaterThan prior.sequence.lastPromptGsId
                     installed.sequence.lastPromptMsgId shouldBeGreaterThan prior.sequence.lastPromptMsgId
-                    installed.sequence.lastGameStateGsId shouldBeGreaterThan prior.sequence.lastGameStateGsId
                     installed.sequence.committedOutputOrdinal shouldBeGreaterThan prior.sequence.committedOutputOrdinal
                     installed.limboInstanceIds shouldNotContain 991
                     installed.protoZones.keys shouldNotContain 991

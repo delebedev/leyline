@@ -21,7 +21,7 @@ class SettledPromptMaterializationTest :
 
             val message = context.message(GREMessageType.SelectNreq) {}
             val prepared = context.prepared(listOf(message), awaitedRequest = message)
-            context.sequence.nextGameStateLink()
+            context.sequence.nextGsId()
             val nextGameState = context.atCurrentGameState()
 
             assertSoftly {

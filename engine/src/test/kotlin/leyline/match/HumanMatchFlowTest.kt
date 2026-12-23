@@ -3,6 +3,7 @@ package leyline.match
 import com.google.protobuf.ByteString
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
@@ -12,9 +13,13 @@ import leyline.config.EngineSettings
 import leyline.config.RuntimeMatchConfig
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
+import leyline.game.bundle.InvariantCheck
+import leyline.game.bundle.InvariantChecker
+import leyline.game.bundle.InvariantSelection
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
+import leyline.testkit.selectNResp
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.io.File
 import java.util.UUID
@@ -283,6 +288,35 @@ class HumanMatchFlowTest :
             }
         }
 
+        test("a choice each player makes in turn never links to the other's private state") {
+            // protocol: Messages.prev-last-received
+            HumanMatchFixture("60 Forest", "30 Mountain\n30 Tremble", dieRollWinner = 1).use { match ->
+                match.keepBoth()
+                val tremble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Tremble"))
+                val guestChoice = match.castGuestSpell(tremble) { it.hasSelectNReq() }
+                match.reply(2, guestChoice, selectNResp(listOf(guestChoice.selectNReq.idsList.first())))
+                val (_, hostChoice) = match.awaitGre(1) { it.hasSelectNReq() }
+                match.reply(1, hostChoice, selectNResp(listOf(hostChoice.selectNReq.idsList.first())))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                match.brokenStateLinks().shouldBeEmpty()
+            }
+        }
+
+        test("states keep naming ones their recipient received through combat, instants, choices and a rejoin") {
+            val host = "[Commander]\n1 Ghalta, Primal Hunger\n[Deck]\n39 Forest\n30 Grizzly Bears\n30 Craw Wurm"
+            val guest = "[Commander]\n1 Etali, Primal Storm\n[Deck]\n39 Mountain\n20 Lightning Bolt\n20 Goblin Piker\n20 Hill Giant"
+            val seeds = System.getenv("LEYLINE_TWO_PLAYER_TEST_SEEDS")?.toInt() ?: 1
+            repeat(seeds) { seed ->
+                HumanMatchFixture(host, guest, "commander", seed.toLong(), dieRollWinner = seed % 2 + 1).use { match ->
+                    match.playOn(untilTurn = 8)
+                    match.detachGuest()
+                    match.connect(2)
+                    match.playOn(untilTurn = 16)
+                    match.turn() shouldBeGreaterThan 8
+                }
+            }
+        }
+
         test("both human seats play lands and the other seat cannot answer their action prompt") {
             HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
                 match.keepBoth()
@@ -341,6 +375,10 @@ private class HumanMatchFixture(
     private val requestId = AtomicInteger()
     private val output = LinkedBlockingQueue<Pair<Int, MatchServiceToClientMessage>>()
     private val history = CopyOnWriteArrayList<Pair<Int, MatchServiceToClientMessage>>()
+    private val stateLinks =
+        (1..2).associateWith {
+            InvariantChecker(InvariantSelection.only("previous-state links per recipient", InvariantCheck.PrevStateReceived))
+        }
     private val handle =
         InProcessMatchRuntime(
             EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000),
@@ -373,6 +411,9 @@ private class HumanMatchFixture(
     ) {
         val message = MatchServiceToClientMessage.parseFrom(bytes)
         check(message.greToClientEvent.greToClientMessagesList.all { it.systemSeatIdsList.isEmpty() || seat in it.systemSeatIdsList })
+        stateLinks.getValue(seat).let { links ->
+            synchronized(links) { links.processAll(message.greToClientEvent.greToClientMessagesList) }
+        }
         val item = seat to message
         history += item
         output.add(item)
@@ -542,6 +583,53 @@ private class HumanMatchFixture(
         error("Seat 2 never received the decision for grpId $grpId")
     }
 
+    /**
+     * Plays until a turn starts or the game ends: the guest follows its Copilot, the host plays lands and
+     * creatures and declares no combat.
+     */
+    fun playOn(untilTurn: Int) {
+        while (turn() < untilTurn) {
+            val (seat, message) = output.poll(10, TimeUnit.SECONDS) ?: error("The game stopped on turn ${turn()}: ${recent()}")
+            val room = message.matchGameRoomStateChangedEvent.gameRoomInfo
+            if (room.stateType == MatchGameRoomStateType.MatchCompleted) return
+            message.greToClientEvent.greToClientMessagesList.forEach { gre -> if (seat == 1) answerAsHost(gre) else answerAsGuest(gre) }
+        }
+    }
+
+    fun turn() = (1..2).maxOf { seat -> greHistory(seat).maxOfOrNull { it.gameStateMessage.turnInfo.turnNumber } ?: 0 }
+
+    private fun recent() =
+        history.takeLast(8).map { (seat, sent) -> seat to sent.greToClientEvent.greToClientMessagesList.map { "${it.type}#${it.msgId}" } }
+
+    private fun answerAsHost(gre: GREToClientMessage) {
+        val answer =
+            when {
+                gre.hasMulliganReq() -> keepHand()
+                gre.hasDeclareAttackersReq() -> clientMessage(ClientMessageType.SubmitAttackersReq)
+                gre.hasDeclareBlockersReq() -> clientMessage(ClientMessageType.SubmitBlockersReq)
+                gre.hasActionsAvailableReq() -> {
+                    val actions = gre.actionsAvailableReq.actionsList
+                    val action =
+                        actions.firstOrNull { it.actionType == ActionType.Play_add3 }
+                            ?: actions.firstOrNull { it.actionType == ActionType.Cast && it.hasAutoTapSolution() }
+                    action?.let(::performAction) ?: performAction { actionType = ActionType.Pass }
+                }
+                else -> return
+            }
+        reply(1, gre, answer)
+    }
+
+    private fun answerAsGuest(gre: GREToClientMessage) {
+        if (gre.hasMulliganReq()) return reply(2, gre, keepHand())
+        val proposal = handle.guestCopilotProposal()
+        if (proposal.respId != gre.msgId) return
+        when {
+            proposal.responses.isNotEmpty() ->
+                proposal.responses.forEach { hex -> sendGre(2, ClientToGREMessage.parseFrom(hex.hexToByteArray())) }
+            gre.hasActionsAvailableReq() -> reply(2, gre, performAction { actionType = ActionType.Pass })
+        }
+    }
+
     fun completedOutcomes(): Map<Int, Int> =
         history
             .filter { (_, message) ->
@@ -584,5 +672,13 @@ private class HumanMatchFixture(
             .setPayload(payload)
             .build()
 
-    override fun close() = handle.close()
+    /** Closes the match, then requires that every state either seat received names one it had received before. */
+    override fun close() {
+        handle.close()
+        val broken = brokenStateLinks()
+        check(broken.isEmpty()) { "Broken state links: $broken" }
+    }
+
+    fun brokenStateLinks() =
+        stateLinks.flatMap { (seat, links) -> synchronized(links) { links.violations.map { "seat $seat gsId=${it.gsId} ${it.message}" } } }
 }

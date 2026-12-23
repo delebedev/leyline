@@ -25,6 +25,7 @@ import leyline.match.GreMessageSink
 import leyline.match.drainOneCoordinatorBarrier
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import leyline.testkit.withoutStateLinks
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -183,7 +184,7 @@ class MatchRevealChoiceInteractionFailureTest :
                     .shouldNotBeNull()
                     .interaction
                     .shouldBeInstanceOf<RevealChoiceWindowValue>()
-                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe attempted.get()
+                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe attempted.get().withoutStateLinks()
                 attempted.get().any { it.hasSelectNReq() } shouldBe true
                 finished.await(3, TimeUnit.SECONDS) shouldBe true
                 engineFailure.get() shouldBe terminal
@@ -258,7 +259,7 @@ class MatchRevealChoiceInteractionFailureTest :
                     .shouldNotBeNull()
                     .interaction
                     .shouldBeInstanceOf<RevealChoiceWindowValue>()
-                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe committed
+                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe committed.withoutStateLinks()
                 responseFailure.get() shouldBe terminal
                 engineFailure.get() shouldBe terminal
                 board.bridge

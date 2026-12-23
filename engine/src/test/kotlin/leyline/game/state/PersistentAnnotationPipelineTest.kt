@@ -79,6 +79,7 @@ class PersistentAnnotationPipelineTest :
                         gsm =
                             GameStateMessage
                                 .newBuilder()
+                                .setPrevGameStateId(1)
                                 .setType(GameStateType.Diff)
                                 .setGameStateId(2)
                                 .addAllPersistentAnnotations(batch.allAnnotations)
