@@ -138,6 +138,7 @@ class SimClientRunner internal constructor(
     private fun runRow(row: SimClientRow): GameStats {
         val consoleFile = if (config.verbose) null else File(config.outDir, "${row.tag}.console.log")
         val consoleErrors = RowConsoleErrors()
+        val table = AtomicReference<TableRecorder?>()
         val stats =
             SimClientLogging.withRowStdio(consoleFile, consoleErrors) {
                 val result =
@@ -152,11 +153,13 @@ class SimClientRunner internal constructor(
                                 runKind = row.runKind,
                                 deckOverlay = (row as? DeckSimClientRow)?.overlay,
                                 opponentDeckOverlay = (row as? DeckSimClientRow)?.opponentOverlay,
+                                moreDeckOverlays = (row as? DeckSimClientRow)?.moreOverlays.orEmpty(),
+                                table = table,
                             ),
                         consoleErrors = consoleErrors,
-                        createHarness = { createHarness(row) },
+                        createHarness = { createHarness(row, table) },
                         runGame = { harness, playerLog, aiTimeouts ->
-                            gameOverride?.invoke(harness) ?: createDriver(row, harness, playerLog, aiTimeouts).runOneGame()
+                            gameOverride?.invoke(harness) ?: createDriver(row, harness, playerLog, aiTimeouts, table).runOneGame()
                         },
                     )
                 consoleErrors.addTo(result)
@@ -168,13 +171,24 @@ class SimClientRunner internal constructor(
     private fun engineSettings(): EngineSettings =
         MatchFlowHarness.headlessEngineSettings().let { it.copy(dev = it.dev.copy(offerDiff = config.offerDiff)) }
 
-    private fun createHarness(row: SimClientRow): MatchFlowHarness =
+    private fun createHarness(
+        row: SimClientRow,
+        table: AtomicReference<TableRecorder?>,
+    ): MatchFlowHarness =
         when (row) {
             is DeckSimClientRow ->
                 MatchFlowHarness(
                     seed = row.seed,
                     deckList = row.deckList,
                     opponentDeckList = row.opponentDeckList,
+                    variant = config.variant,
+                    moreAiDecks = row.moreDecks.map { it.second },
+                    onGameBound = { game, bridge ->
+                        if (row.moreDecks.isNotEmpty()) {
+                            val decks = listOf(row.name, row.opponentName.orEmpty()) + row.moreDecks.map { it.first }
+                            table.set(TableRecorder(game, bridge, decks))
+                        }
+                    },
                     validation = InvariantSelection.protocolFacts(),
                     validationStrict = false,
                     cardRepositoryOverride = cardRepo,
@@ -198,6 +212,7 @@ class SimClientRunner internal constructor(
         harness: MatchFlowHarness,
         playerLog: SyntheticArtifactSink,
         aiTimeouts: AiTimeoutCounter,
+        table: AtomicReference<TableRecorder?>,
     ): SimClientDriver {
         val forgeAi =
             if (config.policy == SimClientPolicyMode.ForgeAi || config.policy == SimClientPolicyMode.ShadowAi) {
@@ -217,6 +232,7 @@ class SimClientRunner internal constructor(
                     snapshotShadow = config.policy == SimClientPolicyMode.SnapshotShadow,
                     snapshotConsult = config.policy == SimClientPolicyMode.Snapshot,
                     aiTimeouts = aiTimeouts,
+                    table = table::get,
                 )
             is PuzzleSimClientRow ->
                 SimClientDriver(
@@ -253,7 +269,8 @@ class SimClientRunner internal constructor(
                     SyntheticArtifactQuarantine(
                         deck = run.deckOverlay?.toSyntheticArtifactSide(),
                         opponentDeck = run.opponentDeckOverlay?.toSyntheticArtifactSide(),
-                    ).takeUnless { it.deck == null && it.opponentDeck == null },
+                        moreDecks = run.moreDeckOverlays.map { it?.toSyntheticArtifactSide() }.takeIf { it.any { side -> side != null } },
+                    ).takeUnless { it.deck == null && it.opponentDeck == null && it.moreDecks == null },
             )
         // owned here so failed and timed-out rows keep their AI timeout counts
         val aiTimeouts = AiTimeoutCounter().apply { start() }
@@ -302,14 +319,19 @@ class SimClientRunner internal constructor(
             try {
                 future.get(timeoutMs, TimeUnit.MILLISECONDS)
             } catch (_: TimeoutException) {
-                val statsAtTimeout = timeoutStats(harnessRef.get(), timeoutMs).copy(aiTimeoutsByDecision = aiTimeouts.counts())
+                val statsAtTimeout =
+                    timeoutStats(
+                        harnessRef.get(),
+                        run.table.get(),
+                        timeoutMs,
+                    ).copy(aiTimeoutsByDecision = aiTimeouts.counts())
                 future.cancel(true)
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtTimeout
             } catch (e: ExecutionException) {
                 if (!config.continueOnException) throw e
                 val statsAtException =
-                    exceptionStats(harnessRef.get(), (System.nanoTime() - t0) / 1_000_000, e)
+                    exceptionStats(harnessRef.get(), run.table.get(), (System.nanoTime() - t0) / 1_000_000, e)
                         .copy(aiTimeoutsByDecision = aiTimeouts.counts())
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtException
@@ -326,17 +348,21 @@ class SimClientRunner internal constructor(
         if (quarantine.isEmpty) return row
         val overlay = overlayDeck(row.deckList, quarantine, config.excludePolicy, cardRepo)
         val opponentOverlay = row.opponentDeckList?.let { overlayDeck(it, quarantine, config.excludePolicy, cardRepo) }
-        if (overlay.skipped || opponentOverlay?.skipped == true) return null
+        val moreOverlays = row.moreDecks.map { overlayDeck(it.second, quarantine, config.excludePolicy, cardRepo) }
+        if (overlay.skipped || opponentOverlay?.skipped == true || moreOverlays.any { it.skipped }) return null
         return row.copy(
             deckList = overlay.deckList,
             opponentDeckList = opponentOverlay?.deckList ?: row.opponentDeckList,
             overlay = overlay.report ?: row.overlay,
             opponentOverlay = opponentOverlay?.report ?: row.opponentOverlay,
+            moreDecks = row.moreDecks.zip(moreOverlays) { deck, result -> deck.first to result.deckList },
+            moreOverlays = moreOverlays.map { it.report },
         )
     }
 
     private fun timeoutStats(
         harness: MatchFlowHarness?,
+        table: TableRecorder?,
         timeoutMs: Long,
     ): GameStats {
         val messages = runCatching { harness?.allMessages?.toList().orEmpty() }.getOrDefault(emptyList())
@@ -352,6 +378,7 @@ class SimClientRunner internal constructor(
             durationMs = timeoutMs,
             errorsByType = mapOf(TimeoutException::class.qualifiedName.orEmpty() to 1),
             completionReason = "wall-timeout",
+            table = runCatching { table?.result("wall-timeout") }.getOrNull(),
             offeredWhileUnsureByCard = affordability?.offeredWhileUnsureByCard.orEmpty(),
             offeredThenPaymentFailedByCard = affordability?.offeredThenPaymentFailedByCard.orEmpty(),
             offerDiff = offerDiffSnapshot(harness),
@@ -360,6 +387,7 @@ class SimClientRunner internal constructor(
 
     private fun exceptionStats(
         harness: MatchFlowHarness?,
+        table: TableRecorder?,
         elapsedMs: Long,
         throwable: Throwable,
     ): GameStats {
@@ -380,6 +408,7 @@ class SimClientRunner internal constructor(
             exceptionMessage = "${cause::class.qualifiedName}: ${cause.message}",
             exceptionStackTop = stackTop,
             completionReason = "exception",
+            table = runCatching { table?.result("exception") }.getOrNull(),
             offeredWhileUnsureByCard = affordability?.offeredWhileUnsureByCard.orEmpty(),
             offeredThenPaymentFailedByCard = affordability?.offeredThenPaymentFailedByCard.orEmpty(),
             offerDiff = offerDiffSnapshot(harness),
@@ -424,6 +453,15 @@ class SimClientRunner internal constructor(
                 "prompts=${stats.promptHistogram.size} ${aiSummary}$aiTimeoutSummary" +
                 "warns=$warnTotal errs=$errTotal validation=$validationTotal",
         )
+        stats.table?.let { table ->
+            val seats =
+                table.seats.joinToString {
+                    "${it.seat} ${it.deck} ${it.outOnTurn?.let { turn ->
+                        "out turn $turn ${it.lossReason}"
+                    } ?: "life ${it.life}"}"
+                }
+            println("  table: ${table.ending}${table.winnerSeat?.let { " seat $it" }.orEmpty()} turn=${table.turn} [$seats]")
+        }
     }
 
     private fun printAggregate(result: SimClientRunResult) {
@@ -585,6 +623,8 @@ private data class TimedRunContext(
     val runKind: String,
     val deckOverlay: DeckOverlayReport?,
     val opponentDeckOverlay: DeckOverlayReport?,
+    val moreDeckOverlays: List<DeckOverlayReport?>,
+    val table: AtomicReference<TableRecorder?>,
 )
 
 internal fun isSimClientGameLogFile(file: File): Boolean = file.extension == "log" && !file.name.endsWith(".console.log")

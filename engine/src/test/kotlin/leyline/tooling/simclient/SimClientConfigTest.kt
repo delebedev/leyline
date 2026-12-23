@@ -1,6 +1,7 @@
 package leyline.tooling.simclient
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
@@ -25,6 +26,16 @@ class SimClientConfigTest :
 
             failureClass(stats) shouldBe "natural"
             isStrictFailure(stats) shouldBe true
+        }
+
+        test("--tables keeps every lineup in seat order as Commander and refuses two decks") {
+            val config = requireNotNull(SimClientConfig.parse(listOf("--tables", "a, b,c,d;d,c,b"), emptyMap()))
+
+            assertSoftly {
+                config.tables shouldBe listOf(listOf("a", "b", "c", "d"), listOf("d", "c", "b"))
+                config.variant shouldBe "commander"
+            }
+            shouldThrow<IllegalArgumentException> { SimClientConfig.parse(listOf("--tables", "a,b"), emptyMap()) }
         }
     })
 

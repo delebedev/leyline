@@ -88,6 +88,22 @@ SIMCLIENT_GAME_TIMEOUT_SECONDS=900 \
 just simclient --decks 'Control Sample' --seeds 1..5
 ```
 
+A Commander table of three or four decks, in seat order. Seat 1 is the synthetic
+player, the others are Forge AIs; separate tables with `;`:
+
+```bash
+SIMCLIENT_POLICY=forge-ai \
+SIMCLIENT_MAX_TURNS=160 \
+SIMCLIENT_GAME_TIMEOUT_SECONDS=900 \
+just simclient --tables 'Deck A,Deck B,Deck C,Deck D' --seeds 1,2 --card-catalog forge
+```
+
+Each table's stats row has a `table` object: who went out on which turn and why, the last
+request to the synthetic player in seat 1 with the seats it was addressed to and the answer,
+and the ending. It names a winner only when one player
+is left; `human-out` means the synthetic player lost while others play on. `--variant commander`
+plays ordinary deck rows as two-player Commander.
+
 Scout mode for broad deck sweeps keeps going after per-game exceptions and writes `completionReason=exception` stats rows. This is the standalone tool default; use `--strict` when a matrix is acting as a regression gate:
 
 ```bash
@@ -123,7 +139,9 @@ card name or numeric grpId per line. The default policy is `replace-basic`: remo
 matching deck entries in memory and replace their count with the deck's most
 common basic land. Use `SIMCLIENT_EXCLUDE_POLICY=skip-deck` or
 `--exclude-policy skip-deck` when you want a clean sweep that omits any deck row
-touching quarantined cards.
+touching quarantined cards. A deck whose commander is quarantined is skipped under
+either policy, because a basic land cannot replace it, and one skipped deck skips its
+whole table.
 
 ## Autoplay Failure Compression
 
@@ -231,7 +249,8 @@ Start with these fields in `*.stats.json`:
   runner or game loop also count as strict findings, even when the game finishes naturally.
 - `aiTimeoutsByDecision`: Forge AI searches that ran past their time limit, by decision.
 - `exceptionMessage`, `exceptionStackTop`: root cause when scout mode converted a crash into a stats row.
-- `deckOverlay`, `opponentDeckOverlay`: in-memory quarantine applied to a deck row.
+- `deckOverlay`, `opponentDeckOverlay`, `moreDeckOverlays`: in-memory quarantine applied to a
+  deck row; the last lists seats 3 and 4 of a table.
 - `offerDiff`: each published priority window compared with Forge's ability
   enumeration (`leyline.bridge.OfferDiff`). Findings are grouped by bucket,
   card, zone and Forge API type, with the number of windows each appeared in:

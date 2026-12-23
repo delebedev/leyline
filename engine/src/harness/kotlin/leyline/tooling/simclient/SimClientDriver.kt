@@ -46,6 +46,8 @@ class SimClientDriver(
      * the driver counts this game itself.
      */
     private val aiTimeouts: AiTimeoutCounter? = null,
+    /** Result reader of a Commander table, available once connected; null for a two-player game. */
+    private val table: () -> TableRecorder? = { null },
 ) {
     private val logger = LoggerFactory.getLogger(SimClientDriver::class.java)
     private val snapshotProbe: SnapshotShadowProbe? = if (snapshotShadow) SnapshotShadowProbe(harness) else null
@@ -201,6 +203,7 @@ class SimClientDriver(
         val promptStats = promptLedger.stats()
         val attemptStats = attemptLedger.stats()
         val outcome = finalOutcome()
+        val endedTable = table()?.result(completionReason)
         val affordability = harness.bridge.affordabilityDiagnostics.snapshot()
         snapshotProbe?.logSummary("turn=${currentTurnOrNull() ?: lastTurn},reason=$completionReason")
         val semanticAgreement =
@@ -219,8 +222,9 @@ class SimClientDriver(
         return GameStats(
             turn = currentTurnOrNull() ?: lastTurn,
             gameOver = harness.isGameOver() || sawTerminalIntermission,
-            winnerSeat = outcome.winnerSeat,
-            loserSeat = outcome.loserSeat,
+            winnerSeat = if (endedTable == null) outcome.winnerSeat else endedTable.winnerSeat,
+            loserSeat = if (endedTable == null) outcome.loserSeat else null,
+            table = endedTable,
             finalLifeBySeat = outcome.lifeBySeat,
             finalStatusBySeat = outcome.statusBySeat,
             iterations = iter,
@@ -439,6 +443,8 @@ class SimClientDriver(
             key = prompt.type.name,
             elapsedMs = elapsedMsSince(policyT0),
         )
+        val askedSeats = prompt.msg.systemSeatIdsList.toList()
+        table()?.lastRequest = TableRequest(prompt.type.name, askedSeats, null)
         val submitT0 = System.nanoTime()
         var submitResult = submitter.submit(response.value)
         if (snapshotResponse != null && submitResult == SimSubmitResult.NotSubmitted) {
@@ -449,6 +455,9 @@ class SimClientDriver(
         val decision = (response.value as? SimPromptResponseValue.Decision)?.decision
         val submittedAction = (decision as? SimDecision.PerformAction)?.action
         val decisionKind = "$decisionPrefix${response.value.kind}"
+        if (submitResult == SimSubmitResult.Submitted) {
+            table()?.lastRequest = TableRequest(prompt.type.name, askedSeats, decisionKind)
+        }
         promptProgress.record(
             prompt = prompt,
             decisionKind = decisionKind,

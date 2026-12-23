@@ -47,6 +47,7 @@ fun quarantineSpec(config: SimClientConfig): QuarantineSpec {
     return QuarantineSpec(entries, names, grpIds)
 }
 
+/** A deck whose commander is quarantined is skipped under either policy: a basic land cannot replace it. */
 fun overlayDeck(
     deckList: String,
     spec: QuarantineSpec,
@@ -57,6 +58,7 @@ fun overlayDeck(
     val entries = parseDeckEntries(deckList)
     val kept = mutableListOf<DeckEntry>()
     val removed = mutableListOf<DeckOverlayRemoval>()
+    var commanderRemoved = false
     for (entry in entries) {
         val cardName = entry.cardName
         val grpId = cardRepository?.findGrpIdByNameAnyFace(cardName)
@@ -64,39 +66,53 @@ fun overlayDeck(
         val grpMatches = grpId != null && grpId in spec.grpIds
         if (nameMatches || grpMatches) {
             removed += DeckOverlayRemoval(cardName, entry.count, grpId, if (grpMatches) "grpId" else "name")
+            commanderRemoved = commanderRemoved || entry.commander
         } else {
             kept += entry
         }
     }
     if (removed.isEmpty()) return DeckOverlayResult(deckList, report = null)
     val reportWithoutReplacement = DeckOverlayReport(policy, removed)
-    if (policy == SimClientExcludePolicy.SkipDeck) return DeckOverlayResult(deckList, reportWithoutReplacement, skipped = true)
+    if (policy == SimClientExcludePolicy.SkipDeck || commanderRemoved) {
+        return DeckOverlayResult(deckList, reportWithoutReplacement, skipped = true)
+    }
     val replacement = mostCommonBasic(kept) ?: "Forest"
     val replacementCount = removed.sumOf { it.count }
     val out = kept.toMutableList()
     out += DeckEntry(replacementCount, replacement)
     return DeckOverlayResult(
-        deckList = out.joinToString("\n") { "${it.count} ${it.name}" },
+        deckList = deckText(out),
         report = DeckOverlayReport(policy, removed, replacement),
     )
+}
+
+private fun deckText(entries: List<DeckEntry>): String {
+    fun lines(section: List<DeckEntry>) = section.joinToString("\n") { "${it.count} ${it.name}" }
+    val (commanders, main) = entries.partition { it.commander }
+    return if (commanders.isEmpty()) lines(main) else "Commander\n${lines(commanders)}\n\nDeck\n${lines(main)}"
 }
 
 private data class DeckEntry(
     val count: Int,
     val name: String,
+    val commander: Boolean = false,
 ) {
     val cardName: String = stripArenaDeckSuffix(name)
 }
 
 private fun parseDeckEntries(deckList: String): List<DeckEntry> =
     buildList {
+        var commander = false
         for (rawLine in deckList.lineSequence()) {
             val line = rawLine.substringBefore("#").trim()
             if (line.isEmpty()) continue
-            if (line.equals("Deck", ignoreCase = true)) continue
             if (line.equals("Sideboard", ignoreCase = true)) break
-            val count = line.substringBefore(' ').toIntOrNull() ?: continue
-            add(DeckEntry(count, line.substringAfter(' ').trim()))
+            val count = line.substringBefore(' ').toIntOrNull()
+            if (count == null) {
+                commander = line.trim('[', ']').equals("Commander", ignoreCase = true)
+                continue
+            }
+            add(DeckEntry(count, line.substringAfter(' ').trim(), commander))
         }
     }
 

@@ -92,6 +92,49 @@ class SimClientE2ETest :
             }
         }
 
+        test("a table stopped at its turn cap reports the cap, not the runner's own concession") {
+            val decks =
+                listOf(
+                    "Isamaru, Hound of Konda" to "Plains",
+                    "Talrand, Sky Summoner" to "Island",
+                    "Krenko, Mob Boss" to "Mountain",
+                    "Ghalta, Primal Hunger" to "Forest",
+                ).map { (commander, land) -> commander to "Commander\n1 $commander\n\nDeck\n99 $land" }
+            var recorder: TableRecorder? = null
+            val harness =
+                MatchFlowHarness(
+                    seed = 7L,
+                    deckList = decks[0].second,
+                    opponentDeckList = decks[1].second,
+                    variant = "commander",
+                    moreAiDecks = decks.drop(2).map { it.second },
+                    onGameBound = { game, bridge -> recorder = TableRecorder(game, bridge, decks.map { it.first }) },
+                    responseMode = HeadlessResponseMode.PolicyVisible,
+                )
+            val writer = Files.createTempFile("simclient-table-", ".log").toFile().bufferedWriter()
+            try {
+                val stats =
+                    SimClientDriver(
+                        harness = harness,
+                        log = SyntheticArtifactWriter(out = writer, matchId = "simclient-table"),
+                        maxTurns = 4,
+                        table = { recorder },
+                    ).runOneGame()
+                val table = checkNotNull(stats.table)
+                assertSoftly {
+                    table.ending shouldBe "max-turns"
+                    listOf(table.winnerSeat, stats.winnerSeat, stats.loserSeat) shouldBe listOf(null, null, null)
+                    stats.cleanupConcede shouldBe true
+                    table.seats.map { it.outOnTurn to it.lossReason } shouldBe List(4) { null to null }
+                    table.lastRequest?.askedSeats shouldBe listOf(1)
+                    table.lastRequest?.answer shouldNotBe null
+                }
+            } finally {
+                writer.close()
+                runCatching { harness.shutdown() }
+            }
+        }
+
         test("the policy takes an opening-hand battlefield put and leaves nothing for the default once it is taken") {
             // Seed 1 deals one Leyline Axe.
             val harness =

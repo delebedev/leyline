@@ -15,6 +15,9 @@ fun statsToJson(
         if (row is DeckSimClientRow) {
             append("\"deckOverlay\":${overlayToJson(row.overlay)},")
             append("\"opponentDeckOverlay\":${overlayToJson(row.opponentOverlay)},")
+            if (row.moreOverlays.isNotEmpty()) {
+                append("\"moreDeckOverlays\":${row.moreOverlays.joinToString(",", "[", "]", transform = ::overlayToJson)},")
+            }
         }
         append("\"seed\":${row.seed},")
         append("\"policy\":${simJsonString(policy.serializedName())},")
@@ -24,6 +27,7 @@ fun statsToJson(
         append("\"gameOver\":${stats.gameOver},")
         append("\"winnerSeat\":${stats.winnerSeat ?: "null"},")
         append("\"loserSeat\":${stats.loserSeat ?: "null"},")
+        stats.table?.let { append("\"table\":${tableToJson(it)},") }
         append("\"finalLifeBySeat\":${mapToJson(stats.finalLifeBySeat)},")
         append("\"finalStatusBySeat\":${stringMapToJson(stats.finalStatusBySeat)},")
         append("\"completionReason\":${simJsonString(stats.completionReason)},")

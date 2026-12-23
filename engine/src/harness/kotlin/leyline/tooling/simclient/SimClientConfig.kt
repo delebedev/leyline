@@ -16,6 +16,10 @@ data class SimClientConfig(
     val extraPuzzleSpec: String? = null,
     val policy: SimClientPolicyMode = SimClientPolicyMode.Greedy,
     val cardCatalog: SimClientCardCatalog = SimClientCardCatalog.Client,
+    /** Match variant of deck rows, such as `commander`; null plays an ordinary constructed game. */
+    val variant: String? = null,
+    /** Commander tables of three or four decks in seat order, each list one table; seat 1 is the synthetic player. */
+    val tables: List<List<String>> = emptyList(),
     val maxTurns: Int = 25,
     val gameTimeoutSeconds: Long = 120,
     val outDir: File = File("engine/build/simclient"),
@@ -39,6 +43,8 @@ data class SimClientConfig(
     val knownGapsFiles: List<File> = emptyList(),
 ) {
     init {
+        require(variant == null || variant in setOf("commander", "brawl")) { "unknown --variant: $variant" }
+        require(tables.all { it.size in 3..4 }) { "--tables needs three or four decks per table" }
         require(maxTurns > 0) { "--max-turns must be > 0" }
         require(gameTimeoutSeconds > 0) { "--game-timeout-seconds must be > 0" }
     }
@@ -99,6 +105,13 @@ data class SimClientConfig(
                         "--also-puzzles" -> config.copy(extraPuzzleSpec = value(allowSpaces = true))
                         "--policy" -> config.copy(policy = SimClientPolicyMode.parse(value()))
                         "--card-catalog" -> config.copy(cardCatalog = SimClientCardCatalog.parse(value()))
+                        "--tables" ->
+                            config.copy(
+                                tables = value(allowSpaces = true).split(";").map { table -> table.split(",").map { it.trim() } },
+                                variant = "commander",
+                                puzzleSpec = null,
+                            )
+                        "--variant" -> config.copy(variant = value())
                         "--max-turns" -> config.copy(maxTurns = value().toInt())
                         "--game-timeout-seconds" -> config.copy(gameTimeoutSeconds = value().toLong())
                         "--out-dir" -> config.copy(outDir = File(value()))
@@ -150,6 +163,8 @@ data class SimClientConfig(
                   --policy <greedy|forge-ai|shadow-ai|snapshot-shadow|snapshot>
                                                   snapshot drives reconstructed-state proposals; snapshot-shadow compares.
                   --card-catalog <client|forge>   GRE card identities; defaults to the native client catalog.
+                  --variant <commander|brawl>     Match variant of deck rows; decks then need a Commander section.
+                  --tables <a,b,c,d;...>        Commander tables in seat order; seat 1 answers, the others are Forge AI.
                   --max-turns <n>               Turn cap.
                   --game-timeout-seconds <n>    Per-game wall-clock watchdog.
                   --out-dir <path>              Artifact directory.

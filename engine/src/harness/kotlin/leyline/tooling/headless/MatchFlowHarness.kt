@@ -55,6 +55,10 @@ class MatchFlowHarness(
     private val validationStrict: Boolean = true,
     private val engineSettings: EngineSettings = headlessEngineSettings(),
     private val variant: String? = null,
+    /** Forge AI deck lists for seats 3 and 4 of a Commander table. */
+    private val moreAiDecks: List<String> = emptyList(),
+    /** Called once the match has its game, before the opening hand is kept. */
+    private val onGameBound: (Game, GameBridge) -> Unit = { _, _ -> },
     /**
      * Bypass the YAML-fixture-backed [TestCardRegistry] when set. The harness
      * walks the deck list, asks Forge to load each card by name (failing
@@ -227,10 +231,12 @@ class MatchFlowHarness(
         val runtimeConfigs = runtimeConfigs(puzzle = null)
         localOutput = SinkMatchOutput(effectiveSink)
         localConnection = newConnection(repo, runtimeConfigs, localOutput)
-        familiarConnection = newConnection(repo, runtimeConfigs, SinkMatchOutput(ListMessageSink()))
+        // A table has one viewer: no familiar connects for its AI seats.
+        familiarConnection =
+            if (moreAiDecks.isEmpty()) newConnection(repo, runtimeConfigs, SinkMatchOutput(ListMessageSink())) else null
 
         authenticateAndConnect(localConnection, seatId.value, "headless-player")
-        authenticateAndConnect(checkNotNull(familiarConnection), opponentSeatId.value, "headless-player_Familiar")
+        familiarConnection?.let { authenticateAndConnect(it, opponentSeatId.value, "headless-player_Familiar") }
         bindEngineHandles()
         if (aiScript != null) installScriptedAi(aiScript)
         prioritySettings?.let { bridge.priorityPolicy.submit(it) }
@@ -398,6 +404,7 @@ class MatchFlowHarness(
                     seat1 = DeckSource.ForgeText(deckList ?: DEFAULT_DECK.trimIndent()),
                     seat2 = opponentDeckList?.let(DeckSource::ForgeText),
                     gameVariant = variant,
+                    additionalAiDecks = moreAiDecks.map(DeckSource::ForgeText),
                     puzzleDefinition = puzzle,
                 ),
             )
@@ -478,16 +485,19 @@ class MatchFlowHarness(
             sink.libraryKnowledge = LibraryKnowledgeRecorder(seatId).also { it.install(bridge) }
         }
         cacheSeatPlayers()
+        onGameBound(gameRef, bridge)
     }
 
     private fun cardRepositoryForConstructedDecks(): CardRepository {
         if (cardRepositoryOverride != null) {
             ensureForgeKnowsDeck(deckList)
             ensureForgeKnowsDeck(opponentDeckList)
+            moreAiDecks.forEach { ensureForgeKnowsDeck(it) }
         } else {
             TestCardRegistry.ensureRegistered()
             if (deckList != null) TestCardRegistry.ensureDeckRegistered(deckList)
             if (opponentDeckList != null) TestCardRegistry.ensureDeckRegistered(opponentDeckList)
+            moreAiDecks.forEach { TestCardRegistry.ensureDeckRegistered(it) }
         }
         return cardRepository
     }

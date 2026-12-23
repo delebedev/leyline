@@ -33,6 +33,8 @@ data class SyntheticArtifactIdentity(
 data class SyntheticArtifactQuarantine(
     val deck: SyntheticArtifactQuarantineSide? = null,
     val opponentDeck: SyntheticArtifactQuarantineSide? = null,
+    /** Seats 3 and 4 of a table; null for a two-player game. */
+    val moreDecks: List<SyntheticArtifactQuarantineSide?>? = null,
 )
 
 @Serializable
