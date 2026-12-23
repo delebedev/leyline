@@ -4,6 +4,7 @@ import forge.ai.AiCostDecision
 import forge.ai.ComputerUtilCard
 import forge.ai.ComputerUtilCost
 import forge.ai.PlayerControllerAi
+import forge.ai.SpellApiToAi
 import forge.ai.simulation.GameStateEvaluator
 import forge.card.ColorSet
 import forge.card.MagicColor
@@ -18,6 +19,7 @@ import forge.game.card.CardCollection
 import forge.game.card.CardLists
 import forge.game.combat.Combat
 import forge.game.cost.Cost
+import forge.game.cost.CostDiscard
 import forge.game.cost.CostExile
 import forge.game.cost.CostPart
 import forge.game.cost.CostRemoveAnyCounter
@@ -35,6 +37,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.spellability.TargetChoices
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
+import forge.util.collect.FCollection
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.handoff.OneShotPayCostsWindowKind
@@ -55,9 +58,11 @@ import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
+import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
 @Suppress("ReturnCount")
@@ -504,22 +509,94 @@ class ForgeAiPolicy(
             override fun map(o: GameObject): GameObject = o
         }
 
+    /**
+     * Forge AI's cards for a selection from one hand; null when it was not asked or gave no usable answer.
+     * A discard that may be left empty is a cost of `maxSel` cards that choosing nothing backs out of, so
+     * Forge AI is asked for that many. Two kinds are a choice instead: an "unless" cost, which Forge AI may
+     * decline, and an effect that lets the player discard fewer. Empty means Forge AI chose no card.
+     */
     fun chooseSelectN(req: SelectNReq): List<Int>? {
-        val count = selectNCount(req)
-        if (count <= 0) return emptyList()
+        val min = selectNCount(req)
+        val mayBeEmpty = min == 0
+        if (mayBeEmpty && !isDiscardPayment(req)) return null
         val candidates = req.idsList.mapNotNull { cardForInstance(it) }
         if (candidates.size != req.idsList.size || candidates.any { it.zone?.zoneType != ZoneType.Hand }) return null
         val targetPlayer = candidates.firstOrNull()?.owner ?: return null
         if (candidates.any { it.owner != targetPlayer }) return null
-        val sourceSa = cardForInstance(req.sourceId)?.spellAbilities?.firstOrNull()
-        val validCards = CardCollection(candidates)
+
+        val paying =
+            game()
+                .costPaymentStack
+                .peek()
+                ?.payment
+                ?.ability
+        val steps = if (mayBeEmpty && paying == null) resolvingSteps(req.sourceId) else emptyList()
+        val unless = steps.firstNotNullOfOrNull { step -> unlessDiscardCost(step)?.let { step to it } }
+        val willing = unless == null || (willPayUnless(unless.first, unless.second) ?: return null)
+        if (!willing) return emptyList()
+        val effect =
+            steps
+                .firstOrNull { it.api == ApiType.Discard && (it.hasParam("AnyNumber") || it.hasParam("Optional")) }
+                .takeIf { unless == null }
+        val range =
+            when {
+                effect != null -> 0..req.maxSel
+                mayBeEmpty -> req.maxSel..req.maxSel
+                else -> min..min
+            }
+        val sourceSa = effect ?: paying ?: cardForInstance(req.sourceId)?.spellAbilities?.firstOrNull()
         val chosen =
             askAi("chooseCardsToDiscardFrom") {
-                aiController.chooseCardsToDiscardFrom(targetPlayer, sourceSa, validCards, count, count, null)
+                aiController.chooseCardsToDiscardFrom(targetPlayer, sourceSa, CardCollection(candidates), range.first, range.last, null)
             } ?: return null
         val chosenIds = chosen.map { instanceIdForCard(it) }.filter { it != 0 }
-        return chosenIds.takeIf { it.size >= count }?.take(count)
+        return chosenIds.takeIf { it.size >= range.first }?.take(range.last)
     }
+
+    private fun isDiscardPayment(req: SelectNReq): Boolean =
+        req.context == SelectionContext.Discard_a163 && req.optionContext == OptionContext.Payment && req.maxSel > 0
+
+    /**
+     * The steps of the ability resolving behind a prompt from [sourceId]. A rebuilt board has no spells on its
+     * stack and may miss an ability, so there the source card's own abilities stand in, unless one of them has a
+     * discard in its cost: then the prompt pays that.
+     */
+    private fun resolvingSteps(sourceId: Int): List<SpellAbility> {
+        fun stepsOf(root: SpellAbility?) = generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }.toList()
+
+        val stack = game().stack
+        if (!SnapshotStackImport.isHydrated(game())) return stepsOf(stack.firstOrNull()?.spellAbility)
+        val card = cardForInstance(sourceId) ?: return stepsOf(stackAbilityFor(sourceId))
+        stack.firstOrNull { it.spellAbility.hostCard == card }?.let { return stepsOf(it.spellAbility) }
+        val roots = card.spellAbilities + card.triggers.mapNotNull { it.ensureAbility() }
+        if (roots.any { root ->
+                root.payCosts
+                    ?.costParts
+                    .orEmpty()
+                    .any { it is CostDiscard }
+            }
+        ) {
+            return emptyList()
+        }
+        return roots.flatMap { stepsOf(it.copy(card, card.controller, false, true)) }
+    }
+
+    /** Whether Forge AI would pay [cost]; null when it could not be asked. */
+    private fun willPayUnless(
+        step: SpellAbility,
+        cost: Cost,
+    ): Boolean? {
+        // A rebuilt board does not hold the spell being countered, and Forge AI declines to save a missing one.
+        if (step.api == ApiType.Counter && SnapshotStackImport.isHydrated(game())) return null
+        return askAi("willPayUnlessCost") {
+            SpellApiToAi.Converter.get(step).willPayUnlessCost(seatPlayer, step, cost, false, FCollection(seatPlayer))
+        }
+    }
+
+    private fun unlessDiscardCost(step: SpellAbility): Cost? = unlessCost(step)?.takeIf { cost -> cost.costParts.any { it is CostDiscard } }
+
+    /** An "unless" cost may name a value Forge resolves before parsing, which is not a cost here. */
+    private fun unlessCost(step: SpellAbility): Cost? = step.getParam("UnlessCost")?.let { runCatching { Cost(it, false) }.getOrNull() }
 
     /**
      * An optional action an automated answer declines: a combat damage question without a prompt whose source
@@ -814,8 +891,7 @@ class ForgeAiPolicy(
         offered: Set<Int>,
     ): Pair<SpellAbility, Cost>? =
         generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }.firstNotNullOfOrNull { sa ->
-            // An "unless" cost may name a value Forge resolves before parsing, which is not a cost here.
-            listOfNotNull(sa.payCosts, sa.getParam("UnlessCost")?.let { runCatching { Cost(it, false) }.getOrNull() })
+            listOfNotNull(sa.payCosts, unlessCost(sa))
                 .firstOrNull { cost -> cost.costParts.any { removesOffered(it, offered) } }
                 ?.let { sa to it }
         }
@@ -1254,6 +1330,14 @@ class ForgeAiPolicy(
             if (hasGreen()) StaticChoiceIds.colorIdForMask(MagicColor.GREEN)?.let(::add)
         }
 
+    /** Whether Forge AI was asked anything since [clearAsked], also when it threw. */
+    internal var asked = false
+        private set
+
+    internal fun clearAsked() {
+        asked = false
+    }
+
     private var askAiDepth = 0
 
     private fun <T> askAi(
@@ -1266,6 +1350,7 @@ class ForgeAiPolicy(
         var result: T? = null
         var threw: Throwable? = null
         if (askAiDepth == 0) seatPlayer.addController(Long.MAX_VALUE, seatPlayer, aiController, false)
+        asked = true
         askAiDepth += 1
         try {
             result = block()

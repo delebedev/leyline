@@ -68,6 +68,24 @@ nonbasic land.
 
 `card_name` has no supplied form.
 
+## Discards
+
+A discard request (`SelectNReq` with the discard context) with no minimum may
+be left empty, but what empty means depends on what asked for it.
+
+- A cost, such as Psychic Frog's or Twinned Vision's flashback: empty backs
+  out of the cost. The consult names as many cards as the cost needs, chosen by
+  Forge AI.
+- An "unless" cost, such as Painful Quandary's: Forge AI is first asked whether
+  it would pay. A rebuilt board does not hold the spell a counter effect is
+  about, so there Forge AI is not asked.
+- An effect that lets the player discard fewer, such as Rites of Spring: Forge
+  AI picks between none and all.
+
+When Forge AI chooses no card, `targets` is empty and `reason` starts with
+`declined:`. When a selection is left empty without asking Forge AI, `reason`
+starts with `unconsidered:`.
+
 ## `POST /api/copilot-realize`
 
 The body is a `SuppliedDecision`: an `intent` plus the fields that intent

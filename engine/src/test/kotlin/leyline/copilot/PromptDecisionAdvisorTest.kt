@@ -76,6 +76,16 @@ class PromptDecisionAdvisorTest :
             }
         }
 
+        test("a consult that fails before Forge AI is asked does not report it as asked") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("no game") }, leyline.bridge.types.SeatId(1)))
+            val prompt = GREToClientMessage.newBuilder().setType(GREMessageType.DeclareAttackersReq_695e).build()
+            val failed = advisor.decide(prompt).shouldBeInstanceOf<PromptDecisionResult.Unavailable>()
+            assertSoftly {
+                failed.reason shouldBe PromptUnavailableReason.ConsultFailed
+                failed.forgeAiAttempted shouldBe false
+            }
+        }
+
         test("an optional request defaults to yes") {
             val prompt =
                 GREToClientMessage
@@ -240,7 +250,7 @@ class PromptDecisionAdvisorTest :
 
             val chosen = advisor.decide(prompt).shouldBeInstanceOf<PromptDecisionResult.Chosen>()
             chosen.source shouldBe PromptDecisionSource.Default
-            chosen.forgeAiAttempted shouldBe true
+            chosen.forgeAiAttempted shouldBe false
             chosen.decision shouldBe SimDecision.EffectCost(listOf(226))
         }
 
