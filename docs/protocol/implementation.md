@@ -1147,7 +1147,8 @@ that is not free. An unanswered request declines every optional cost.
 - **`compat`** — [DeclareAttackersReq.resp-auto](prompts/DeclareAttackersReq.md#DeclareAttackersReq.resp-auto), no recipient named
   - Contract: `autoDeclare=true` names its `autoDeclareDamageRecipient`.
   - Leyline: without one, attacks the only opponent, or the only player the
-    request offered; when there is a choice it refuses the response.
+    request offered if every attacker may attack them; otherwise it refuses
+    the response.
   - Owner: `RuntimeCombatWindow`
 - **`diverges`** — [DeclareAttackersReq.must-attack-rows](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-rows)
   - Contract: before any declaration, `attackers` holds only the creatures

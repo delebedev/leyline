@@ -24,7 +24,7 @@ internal class RuntimeCombatWindow(
     private val blockerByInstanceId: Map<Int, ForgeCardId>,
     private val targetCardByInstanceId: Map<Int, ForgeCardId>,
     private val playerBySeatId: Map<Int, ForgePlayerId>,
-    /** Whom an attack naming nobody attacks: the only opponent, or the only player offered; null when there is a choice. */
+    /** Whom an attack naming nobody attacks: the only opponent, or the one player offered to every attacker; else null. */
     private val defaultDefender: ForgePlayerId?,
     /** How many attackers each offered blocker may block, as the request published it; absent means one. */
     private val maxAttackersByBlocker: Map<Int, Int> = emptyMap(),
