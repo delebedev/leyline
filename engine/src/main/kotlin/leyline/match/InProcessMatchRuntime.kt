@@ -95,13 +95,20 @@ internal fun staleCopilotProposal(
 internal val CopilotProposal.isStale: Boolean get() = reason.orEmpty().startsWith(STALE_PROMPT)
 
 /** Owns one in-process engine lifecycle per launched handle. */
-class InProcessMatchRuntime(
+class InProcessMatchRuntime internal constructor(
     private val engineSettings: EngineSettings,
     private val coordinator: MatchCoordinator,
     private val cardRepository: CardRepository,
     puzzlesDir: File,
-    private val newRegistry: () -> MatchRegistry = ::MatchRegistry,
+    private val newRegistry: () -> MatchRegistry,
 ) : MatchRuntime {
+    constructor(
+        engineSettings: EngineSettings,
+        coordinator: MatchCoordinator,
+        cardRepository: CardRepository,
+        puzzlesDir: File,
+    ) : this(engineSettings, coordinator, cardRepository, puzzlesDir, ::MatchRegistry)
+
     private val runtimeMatchConfigs = RuntimeMatchConfigRegistry()
     private val launchOwners = ConcurrentHashMap<String, Any>()
     private val puzzleLibrary = PuzzleLibrary(puzzlesDir)

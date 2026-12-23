@@ -299,7 +299,7 @@ class GameActionBridge(
             throw ex
         } finally {
             deadlineMs = null
-            if (action.state.kind == PendingActionKind.PRIORITY) closedPromptGameStateId = action.promptGameStateId
+            rememberClosed(action)
             pending.compareAndSet(action, null)
         }
 
@@ -310,6 +310,7 @@ class GameActionBridge(
         try {
             AwaitedSubmission(departure.await(action.future, effectiveTimeout), WindowCloseReason.Answered)
         } catch (_: TimeoutException) {
+            rememberClosed(action)
             when {
                 departure.left -> handleDeparture(action)
                 effectiveTimeout != null -> handleActionTimeout(action, effectiveTimeout)
@@ -394,8 +395,13 @@ class GameActionBridge(
         if (recheckRequested) recheckPriority()
     }
 
-    /** The prompt of the last priority window the engine left; set before [pending] forgets the window. */
+    /** The prompt of the last priority window the engine left. */
     @Volatile private var closedPromptGameStateId: Int? = null
+
+    /** Called before [pending] forgets the window, and before a timeout or departure makes the runtime forget its prompt. */
+    private fun rememberClosed(action: PendingAction) {
+        if (action.state.kind == PendingActionKind.PRIORITY) action.promptGameStateId?.let { closedPromptGameStateId = it }
+    }
 
     /**
      * Runs [consult] while the engine stays at the priority question of [promptGameStateId], because
@@ -403,6 +409,9 @@ class GameActionBridge(
      * meanwhile happens once [consult] returns or throws. Null when the engine has left that question
      * before or after. A question inside a resolving effect has no priority window and no recheck
      * closes it, so [consult] just runs.
+     *
+     * Only a recheck waits. The question's own time limit, or its player leaving, still ends it
+     * during [consult].
      */
     internal fun <T : Any> whileAsked(
         promptGameStateId: Int,
