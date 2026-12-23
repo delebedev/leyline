@@ -120,6 +120,8 @@ internal fun SettledPromptMaterializationContext.payCostsSourceId(source: PayCos
     when (source) {
         is PayCostsPromptSourceValue.StackAbility ->
             requiredInstanceId(StackAbilityKey.FromAbility(source.forgeAbilityId), "PayCosts card")
+        is PayCostsPromptSourceValue.PlacedAbility ->
+            requiredInstanceId(StackAbilityKey.FromAbility(source.forgeAbilityId), "PayCosts card")
         is PayCostsPromptSourceValue.StackCard -> requiredInstanceId(source.forgeCardId, "PayCosts card")
         null -> 0
     }

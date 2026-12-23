@@ -33,6 +33,12 @@ sealed interface PayCostsPromptSourceValue {
         val targetForgeCardIds: List<ForgeCardId>,
     ) : PayCostsPromptSourceValue
 
+    /** An ability Forge already has on the stack, such as a resolving trigger: its stack entry describes it. */
+    data class PlacedAbility(
+        val forgeAbilityId: Int,
+        override val sourceForgeCardId: ForgeCardId,
+    ) : PayCostsPromptSourceValue
+
     data class StackCard(
         val forgeCardId: ForgeCardId,
     ) : PayCostsPromptSourceValue {

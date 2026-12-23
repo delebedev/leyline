@@ -195,6 +195,12 @@ internal object DefaultDecisions {
         return SimDecision.GatherCounters(amounts).takeIf { remaining == 0 && amounts.isNotEmpty() }
     }
 
+    /** The gathered counters when only one split is legal: a single source, or every counter on offer. */
+    fun forcedGatherCounters(msg: GREToClientMessage): SimDecision.GatherCounters? {
+        val req = msg.payCostsReq.effectCostReq.gatherReq
+        return gatherCounters(msg)?.takeIf { req.sourcesCount == 1 || req.sourcesList.sumOf { it.maxAmount } == req.amountToGather }
+    }
+
     /**
      * The fewest counters a `SelectCountersReq` accepts, taken from its pairs in order: a legal
      * answer that weighs nothing about the game. None when the request accepts none; null when it

@@ -2208,6 +2208,7 @@ class BundleBuilder(
                         targetForgeCardIds = source.targetForgeCardIds,
                     ),
                 )
+            is leyline.bridge.handoff.PayCostsPromptSourceValue.PlacedAbility,
             is leyline.bridge.handoff.PayCostsPromptSourceValue.StackCard,
             null,
             -> emptyList()
