@@ -101,12 +101,17 @@ internal class HumanMatchFixture(
 
     /** The question the last [playUntil] stopped at, until somebody answers it. */
     private var open: Pair<Int, GREToClientMessage>? = null
+    private val registry = MatchRegistry()
+
+    /** The running game itself, for what no player's messages can cause or show. */
+    val bridge get() = checkNotNull(registry.getMatch(matchId)).bridge
     private val handle =
         InProcessMatchRuntime(
             EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000),
             MatchCoordinator.NOOP,
             TestCardRegistry.repo,
             File("data/puzzles"),
+            newRegistry = { registry },
         ).launch(
             if (twoPersonHost) {
                 MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onSeat2Frame = { record(2, it) })

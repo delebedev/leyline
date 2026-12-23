@@ -83,13 +83,32 @@ internal fun unavailableCopilotProposal(
         reason = reason,
     )
 
+private const val STALE_PROMPT = "stale prompt: "
+
+/** No advice, because the engine is no longer waiting for an answer to [prompt]; what it asks next is a new prompt. */
+internal fun staleCopilotProposal(
+    reason: String,
+    prompt: wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage,
+    seat: Int,
+): CopilotProposal = unavailableCopilotProposal(STALE_PROMPT + reason, prompt, seat)
+
+internal val CopilotProposal.isStale: Boolean get() = reason.orEmpty().startsWith(STALE_PROMPT)
+
 /** Owns one in-process engine lifecycle per launched handle. */
-class InProcessMatchRuntime(
+class InProcessMatchRuntime internal constructor(
     private val engineSettings: EngineSettings,
     private val coordinator: MatchCoordinator,
     private val cardRepository: CardRepository,
     puzzlesDir: File,
+    private val newRegistry: () -> MatchRegistry,
 ) : MatchRuntime {
+    constructor(
+        engineSettings: EngineSettings,
+        coordinator: MatchCoordinator,
+        cardRepository: CardRepository,
+        puzzlesDir: File,
+    ) : this(engineSettings, coordinator, cardRepository, puzzlesDir, ::MatchRegistry)
+
     private val runtimeMatchConfigs = RuntimeMatchConfigRegistry()
     private val launchOwners = ConcurrentHashMap<String, Any>()
     private val puzzleLibrary = PuzzleLibrary(puzzlesDir)
@@ -120,7 +139,7 @@ class InProcessMatchRuntime(
         private val lock = Any()
         private val receiveProbe = MatchReceiveProbe()
         override val receiveDiagnostic get() = receiveProbe.snapshot()
-        private val registry = MatchRegistry()
+        private val registry = newRegistry()
         private var closed = false
 
         private fun openConnection(

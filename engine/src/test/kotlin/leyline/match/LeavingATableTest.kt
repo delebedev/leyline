@@ -1,21 +1,32 @@
 package leyline.match
 
+import forge.ai.PlayerControllerAi
+import forge.card.mana.ManaCost
+import forge.game.player.Player
+import forge.game.spellability.AbilityStatic
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.nondeterministic.eventually
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.game.mapping.ZoneIds.STACK
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
 private const val LEAVER = 2
@@ -99,6 +110,65 @@ class LeavingATableTest :
                 table.answer(1, again)
                 table.shouldGoOnWithout(LEAVER)
                 listOf(1, LEAVER, 3).flatMap { table.controllersOf("Goblin Piker", viewer = it) }.shouldBeEmpty()
+            }
+        }
+
+        test("a player who leaves during another's advice is gone once that advice is done") {
+            LeavingTable(hostCards = "Grizzly Bears").use { table ->
+                table.playUntil(1) { table.offer(it, "Grizzly Bears") != null }
+                val stillAsked = AtomicReference<Boolean>()
+                table.whenConsidered { player ->
+                    if (player.controller is PlayerControllerAi && stillAsked.get() == null) {
+                        table.match.bridge.leaveTable(SeatId(LEAVER))
+                        stillAsked.set(
+                            table.match.bridge
+                                .actionBridge(SeatId(1))
+                                .getPending() != null,
+                        )
+                    }
+                }
+                val advice = table.match.copilotProposal(1)
+                val again = table.askedAgain(1)
+                assertSoftly {
+                    withClue("the engine waited for the advice") { stillAsked.get() shouldBe true }
+                    advice.isStale shouldBe true
+                    table.isOut(viewer = 1, seat = LEAVER) shouldBe true
+                    withClue("nobody acted for the player") { table.offer(again, "Grizzly Bears") shouldNotBe null }
+                }
+                table.answer(1, again)
+                table.shouldGoOnWithout(LEAVER)
+            }
+        }
+
+        test("a question withdrawn because somebody left gets no advice while the engine works on") {
+            LeavingTable(hostCards = "Grizzly Bears").use { table ->
+                table.playUntil(1) { table.offer(it, "Grizzly Bears") != null }
+                val engine = checkNotNull(table.match.bridge.gameLoopControllerForTest()).getEngineThread()
+                val advised = CountDownLatch(1)
+                table.whenConsidered { player ->
+                    if (Thread.currentThread() == engine && player.controller !is PlayerControllerAi) advised.await(5, TimeUnit.SECONDS)
+                }
+                table.match.concede(LEAVER)
+                val advice = table.match.copilotProposal(1)
+                advised.countDown()
+                advice.isStale shouldBe true
+                table.answer(1, table.askedAgain(1))
+                table.shouldGoOnWithout(LEAVER)
+            }
+        }
+
+        test("advice that fails lets the table go on after somebody left") {
+            LeavingTable().use { table ->
+                val asked = table.playUntil(1) { it.hasActionsAvailableReq() }
+                val question = table.match.bridge.actionBridge(SeatId(1))
+                shouldThrow<IllegalStateException> {
+                    question.whileAsked(asked.gameStateId) {
+                        table.match.concede(LEAVER)
+                        error("the advice failed")
+                    }
+                }
+                table.answer(1, table.askedAgain(1))
+                table.shouldGoOnWithout(LEAVER)
             }
         }
 
@@ -246,6 +316,22 @@ private class LeavingTable(
             people = people,
         )
     private val remaining = people.toMutableSet()
+
+    /** Runs [action] whenever somebody works out what seat 1 can play, on the thread that does. */
+    fun whenConsidered(action: (Player) -> Unit) {
+        val player = checkNotNull(match.bridge.getPlayer(SeatId(1)))
+        val card = player.getCardsIn(ZoneType.Hand).first()
+        card.addSpellAbility(
+            object : AbilityStatic(card, ManaCost.ZERO) {
+                override fun canPlay(): Boolean {
+                    action(player)
+                    return false
+                }
+
+                override fun resolve() = error("never playable")
+            },
+        )
+    }
 
     fun activePlayer(): Int =
         match

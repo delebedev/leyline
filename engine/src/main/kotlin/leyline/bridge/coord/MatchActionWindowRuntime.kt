@@ -36,6 +36,9 @@ internal class MatchActionWindowRuntime(
     private val actionWindows = ConcurrentHashMap<String, RuntimeActionWindow>()
     private var nextActionToken = 1L
 
+    /** Windows [withdraw] must not close because advice about them is being worked out; guarded by the feed lock. */
+    private val heldWindows = mutableSetOf<String>()
+
     internal var beforeEnqueue: (() -> Unit)? = null
     internal var beforeInstall: (() -> Unit)? = null
     internal var afterInstall: (() -> Unit)? = null
@@ -151,8 +154,16 @@ internal class MatchActionWindowRuntime(
             }
         }
 
+    internal fun hold(pending: GameActionBridge.PendingAction): Boolean =
+        synchronized(owner.feedLock) { isVisible(pending.actionId) && !pending.future.isDone && heldWindows.add(pending.actionId) }
+
+    internal fun release(pending: GameActionBridge.PendingAction) {
+        synchronized(owner.feedLock) { heldWindows -= pending.actionId }
+    }
+
     internal fun withdraw(pending: GameActionBridge.PendingAction): Boolean =
         synchronized(owner.feedLock) {
+            if (pending.actionId in heldWindows) return false
             val window = actionWindows[pending.actionId]?.takeIf { it.status == ActionWindowStatus.Published } ?: return false
             val token = GameActionBridge.ActionSubmission.RuntimeToken(GameActionBridge.ENGINE_RECHECK_TOKEN)
             pending.future.complete(token).also { if (it) window.status = ActionWindowStatus.Completed }

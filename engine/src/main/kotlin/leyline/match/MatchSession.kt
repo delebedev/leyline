@@ -124,22 +124,16 @@ class MatchSession(
                 lastPrompt
                     ?: return@synchronized unavailableCopilotProposal("match has no pending prompt", seat = seatId.value)
             if (!isOutstandingCopilotPrompt(prompt)) {
-                return@synchronized unavailableCopilotProposal(
-                    "stale prompt: pending prompt is no longer outstanding",
-                    prompt,
-                    seatId.value,
-                )
+                return@synchronized staleCopilotProposal("pending prompt is no longer outstanding", prompt, seatId.value)
             }
-            val proposal = consult(prompt)
-            if (!isOutstandingCopilotPrompt(prompt)) {
-                unavailableCopilotProposal(
-                    "stale prompt: pending prompt changed during copilot consultation",
-                    prompt,
-                    seatId.value,
-                )
-            } else {
-                proposal
-            }
+            val proposal =
+                if (prompt.hasActionsAvailableReq()) {
+                    gameBridge.actionBridge(seatId).whileAsked(prompt.gameStateId) { consult(prompt) }
+                } else {
+                    consult(prompt)
+                }
+            proposal?.takeIf { isOutstandingCopilotPrompt(prompt) }
+                ?: staleCopilotProposal("pending prompt was withdrawn or changed", prompt, seatId.value)
         }
 
     private fun isOutstandingCopilotPrompt(prompt: GREToClientMessage): Boolean {

@@ -15,6 +15,7 @@ import leyline.UnitTag
 import leyline.copilot.CopilotProposal
 import leyline.game.InMemoryCardRepository
 import leyline.game.mapping.ZoneIds
+import leyline.match.staleCopilotProposal
 import wotc.mtgo.gre.external.messaging.Messages.*
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
 import wotc.mtgo.gre.external.messaging.Messages.ResultType
@@ -109,6 +110,27 @@ class PeopleGameTest :
             assertSoftly {
                 table.calls shouldContainExactly listOf("connect 1", "connect 2", "connect 3", "concede 2", "answer 1")
                 stats.people?.eventsDone shouldBe listOf("leave=2@4/1")
+            }
+        }
+
+        test("a question the engine withdrew gets no answer, and the one that replaces it does") {
+            val table = ScriptedTable()
+            table.onConnect = { seat -> if (seat == 3) table.deliver(1, full(1, 1, turn = 4), ask(1, msgId = 7)) }
+            table.advise = { seat, question ->
+                if (question.msgId == 7) {
+                    table.deliver(1, full(2, 1, turn = 4), ask(1, msgId = 8))
+                    staleCopilotProposal("withdrawn", question, seat)
+                } else {
+                    pass(question)
+                }
+            }
+            table.onAnswer = { _, _ -> (1..3).forEach { table.end(it, winner = 1) } }
+
+            val stats = table.game("leave=2@4/1 decks=a; b; c").play()
+
+            assertSoftly {
+                table.answered shouldBe listOf(1 to 8)
+                stats.people?.unadvised shouldBe emptyMap()
             }
         }
 

@@ -66,7 +66,16 @@ prompt while Forge AI inspects the game. Each session shares one serialized
 proposal service with autonomous delivery because both temporarily use the same
 Forge controller slot. The caller checks the prompt identity again after the
 consult and returns an unavailable proposal if it changed. This path never
-holds `feedLock` and never submits a response.
+holds `feedLock` during the consult and never submits a response.
+
+A player leaving can close another player's open priority window from outside,
+which would set the engine going in the middle of a consult.
+`GameActionBridge.whileAsked` therefore holds the window for the consult: a
+withdrawal meanwhile is refused and stays requested, and the release repeats it,
+also when the consult throws. Nobody blocks on the hold. It refuses only a
+withdrawal: the window's own time limit, or its player leaving, can still release
+the engine during a consult. A priority prompt whose
+window is no longer open gets no consult, and the proposal says it is stale.
 
 ## Initial handoff readiness
 

@@ -2,6 +2,7 @@ package leyline.bridge.handoff
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
@@ -35,6 +36,9 @@ private class FakeActionWindowRuntime(
 
     @Volatile private var publishedActionId: String? = null
 
+    /** The coordinator drops a window as soon as a timeout or departure claims it. */
+    @Volatile private var forgotten = false
+
     override fun publish(pending: PendingAction) {
         onPublish(pending)
         visibleActionId = pending.actionId
@@ -52,7 +56,7 @@ private class FakeActionWindowRuntime(
 
     override fun isPublished(actionId: String): Boolean = publishedActionId == actionId
 
-    override fun promptGameStateId(actionId: String): Int? = boundPromptGameStateId
+    override fun promptGameStateId(actionId: String): Int? = boundPromptGameStateId.takeUnless { forgotten }
 
     override fun resolve(
         pending: PendingAction,
@@ -63,6 +67,10 @@ private class FakeActionWindowRuntime(
         } else {
             onResolve(pending)
         }
+
+    override fun hold(pending: PendingAction): Boolean = isVisible(pending.actionId)
+
+    override fun release(pending: PendingAction) = Unit
 
     override fun close(
         pending: PendingAction,
@@ -75,7 +83,18 @@ private class FakeActionWindowRuntime(
     override fun claimTimeout(
         pending: PendingAction,
         cause: TimeoutException,
-    ): Boolean = onClaimTimeout?.invoke(pending, cause) ?: super.claimTimeout(pending, cause)
+    ): Boolean {
+        forgotten = true
+        return onClaimTimeout?.invoke(pending, cause) ?: super.claimTimeout(pending, cause)
+    }
+
+    override fun claimDeparture(
+        pending: PendingAction,
+        cause: TimeoutException,
+    ): Boolean {
+        forgotten = true
+        return super.claimDeparture(pending, cause)
+    }
 }
 
 private fun pollForPending(bridge: GameActionBridge): PendingAction {
@@ -137,6 +156,48 @@ class GameActionBridgeTest :
                 result.get() shouldBe PlayerAction.PassPriority
                 runtime.closes.shouldContainExactly(WindowCloseReason.Answered)
                 bridge.getPending().shouldBeNull()
+            }
+        }
+
+        test("advice for a question runs unless the engine has left that question") {
+            val published = CountDownLatch(1)
+            val runtime =
+                FakeActionWindowRuntime(
+                    boundPromptGameStateId = 12,
+                    onPublish = { published.countDown() },
+                    onResolve = { PlayerAction.EndTurn },
+                )
+            val bridge = GameActionBridge(timeoutMs = 5_000, windowRuntime = runtime)
+            val engine = Thread { bridge.awaitAction(state) }.also { it.start() }
+            published.await(2, TimeUnit.SECONDS) shouldBe true
+            val pending = pollForPending(bridge)
+            val whileOpen = bridge.whileAsked(12) { "advice" }
+            bridge.submitRuntimeToken(pending.actionId, 7) shouldBe true
+            engine.join(2_000)
+
+            assertSoftly {
+                whileOpen shouldBe "advice"
+                bridge.whileAsked(12) { "advice" }.shouldBeNull()
+                withClue("an offer to cast inside a resolving effect has no priority window") {
+                    bridge.whileAsked(13) { "advice" } shouldBe "advice"
+                }
+            }
+        }
+
+        listOf<Pair<String, (SeatDeparture) -> Unit>>(
+            "its time ran out" to {},
+            "its player left" to SeatDeparture::leave,
+        ).forEach { (why, end) ->
+            test("a question gets no advice once $why") {
+                val departure = SeatDeparture()
+                val runtime = FakeActionWindowRuntime(boundPromptGameStateId = 12)
+                val bridge = GameActionBridge(timeoutMs = 200, windowRuntime = runtime, departure = departure)
+                val engine = Thread { runCatching { bridge.awaitAction(state) } }.also { it.start() }
+                pollForPending(bridge)
+                end(departure)
+                engine.join(2_000)
+
+                bridge.whileAsked(12) { "advice" }.shouldBeNull()
             }
         }
 
