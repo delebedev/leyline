@@ -79,7 +79,7 @@ class CommanderPodSessionTest :
                     """
                     ActivePlayer=Human
                     ActivePhase=Main1
-                    humanbattlefield=Grizzly Bears|SummonSick:False
+                    humanbattlefield=Grizzly Bears
                     aibattlefield=Blazing Archon
                     p2battlefield=Blazing Archon
                     """,

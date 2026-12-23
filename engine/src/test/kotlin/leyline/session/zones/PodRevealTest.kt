@@ -110,6 +110,30 @@ class PodRevealTest :
         }
 
         session(
+            "a card found and revealed from the top of a library names every other player and stays known",
+            puzzle =
+                podBoard(
+                    """
+                    humanhand=Commune with Nature
+                    humanbattlefield=Forest
+                    humanlibrary=Grizzly Bears;Forest;Forest;Forest;Forest;Forest
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            castSpellUntilSelectNReq("Commune with Nature")
+            val start = messageSnapshot()
+            respondToSelectN(listOf(instanceIdOf("Grizzly Bears", human, ZoneType.Library)))
+            passUntilResolved()
+            val states = messagesSince(start).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+            val shown = states.flatMap { it.gameObjectsList }.filter { it.type == GameObjectType.RevealedCard }
+            assertSoftly {
+                shown.map { it.viewersList }.distinct() shouldBe listOf(listOf(2, 3, 4))
+                states.rows().flatMap { it.typeList }.toSet() shouldBe revealRows
+            }
+        }
+
+        session(
             "a Lesson fetched from the sideboard is revealed to every other player",
             puzzle =
                 podBoard(

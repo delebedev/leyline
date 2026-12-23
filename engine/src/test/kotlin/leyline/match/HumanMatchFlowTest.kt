@@ -151,7 +151,7 @@ class HumanMatchFlowTest :
             HumanMatchFixture("60 Forest", "30 Mountain\n30 Pithing Needle", dieRollWinner = 2).use { match ->
                 match.keepBoth()
                 val needle = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Pithing Needle"))
-                val name = match.castGuestSpell(needle) { it.hasStringInputReq() }
+                val name = match.castSpell(2, needle) { it.hasStringInputReq() }
                 match.reply(2, name, nameCard("no such card"))
                 val (_, retry) = match.awaitGre(2) { it.hasStringInputReq() }
                 retry.msgId shouldBeGreaterThan name.msgId
@@ -169,7 +169,7 @@ class HumanMatchFlowTest :
             HumanMatchFixture("60 Forest", "30 Island\n30 Opt", dieRollWinner = 2).use { match ->
                 match.keepBoth()
                 val opt = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Opt"))
-                val scry = match.castGuestSpell(opt) { it.hasGroupReq() }
+                val scry = match.castSpell(2, opt) { it.hasGroupReq() }
                 val hiddenCard = scry.groupReq.instanceIdsList.single()
                 val hiddenGrpId =
                     match
@@ -289,7 +289,7 @@ class HumanMatchFlowTest :
             HumanMatchFixture("60 Forest", "30 Mountain\n30 Tremble", dieRollWinner = 1).use { match ->
                 match.keepBoth()
                 val tremble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Tremble"))
-                val guestChoice = match.castGuestSpell(tremble) { it.hasSelectNReq() }
+                val guestChoice = match.castSpell(2, tremble) { it.hasSelectNReq() }
                 match.reply(2, guestChoice, selectNResp(listOf(guestChoice.selectNReq.idsList.first())))
                 val (_, hostChoice) = match.awaitGre(1) { it.hasSelectNReq() }
                 match.reply(1, hostChoice, selectNResp(listOf(hostChoice.selectNReq.idsList.first())))
@@ -299,17 +299,17 @@ class HumanMatchFlowTest :
         }
 
         test("a card one player searches for is revealed to the other in the state that moves it") {
-            HumanMatchFixture("60 Forest", "30 Forest\n30 Lay of the Land", dieRollWinner = 1).use { match ->
+            HumanMatchFixture("30 Forest\n30 Lay of the Land", "60 Forest", dieRollWinner = 1).use { match ->
                 match.keepBoth()
                 val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Lay of the Land"))
-                val search = match.castGuestSpell(spell) { it.hasSearchReq() }
-                match.reply(2, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
+                val search = match.castSpell(1, spell) { it.hasSearchReq() }
+                match.reply(1, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
                 match.awaitGre { it.hasActionsAvailableReq() }
                 val moves =
-                    match.greHistory(1).map { it.gameStateMessage }.filter { state ->
+                    match.greHistory(2).map { it.gameStateMessage }.filter { state ->
                         state.annotationsList.any {
                             AnnotationType.ZoneTransfer_af5a in it.typeList &&
-                                it.detailInt("zone_src") == ZoneIds.P2_LIBRARY &&
+                                it.detailInt("zone_src") == ZoneIds.P1_LIBRARY &&
                                 it.detailString("category") == "Put"
                         }
                     }
@@ -580,7 +580,8 @@ private class HumanMatchFixture(
         }
     }
 
-    fun castGuestSpell(
+    fun castSpell(
+        caster: Int,
         grpId: Int,
         decision: (GREToClientMessage) -> Boolean,
     ): GREToClientMessage {
@@ -589,7 +590,7 @@ private class HumanMatchFixture(
             val (seat, prompt) = awaitGre { it.hasActionsAvailableReq() || decision(it) }
             if (decision(prompt)) {
                 cast shouldBe true
-                seat shouldBe 2
+                seat shouldBe caster
                 return prompt
             }
             val actions = prompt.actionsAvailableReq.actionsList
@@ -597,7 +598,7 @@ private class HumanMatchFixture(
             val play = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
             when {
                 spell != null && !cast -> {
-                    seat shouldBe 2
+                    seat shouldBe caster
                     reply(seat, prompt, performAction(spell))
                     cast = true
                 }
@@ -605,7 +606,7 @@ private class HumanMatchFixture(
                 else -> reply(seat, prompt, performAction { actionType = ActionType.Pass })
             }
         }
-        error("Seat 2 never received the decision for grpId $grpId")
+        error("Seat $caster never received the decision for grpId $grpId")
     }
 
     /**
