@@ -394,7 +394,7 @@ object ObjectMapper {
                 .setOthersideGrpId(cardSnap.othersideGrpId)
                 .applyFieldsFromSnapshot(cardSnap, parentLinkage)
         earthbend?.let { earthbend ->
-            if (builder.uniqueAbilitiesList.none { it.grpId == earthbend.hasteAbilityGrpId }) {
+            if (builder.uniqueAbilitiesList.none { it.id == earthbend.uniqueAbilityId }) {
                 builder.addUniqueAbilities(
                     UniqueAbilityInfo
                         .newBuilder()

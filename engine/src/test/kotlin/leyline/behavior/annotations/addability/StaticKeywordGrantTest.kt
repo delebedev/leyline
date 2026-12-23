@@ -88,7 +88,7 @@ class StaticKeywordGrantTest :
                 accumulator.objects
                     .getValue(cloudshredderIid)
                     .uniqueAbilitiesList
-                    .map { it.grpId } shouldContainAll listOf(7, 8)
+                    .map { it.grpId } shouldContainAll listOf(8, 9)
             }
         }
 
@@ -121,14 +121,14 @@ class StaticKeywordGrantTest :
                         .getValue(sentinelIid)
                         .uniqueAbilitiesList
                         .map { it.grpId }
-                        .filter { it in listOf(7, 8) } shouldBe listOf(7)
+                        .filter { it in listOf(8, 9) } shouldBe listOf(9)
                 }
             }
             assertSoftly {
                 accumulator.objects
                     .getValue(sentinelIid)
                     .uniqueAbilitiesList
-                    .filter { it.grpId in listOf(7, 8) }
+                    .filter { it.grpId in listOf(8, 9) }
                     .shouldBeEmpty()
                 hawk.hasKeyword("Flying").shouldBeTrue()
             }

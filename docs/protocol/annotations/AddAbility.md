@@ -33,7 +33,7 @@ no effect identity.
 |---|---|
 | `affectorId` | The object that supplies the grant, such as the Aura, the Equipment or the permanent with the static ability. |
 | `affectedIds` | The objects that receive the ability. |
-| `grpid` | The granted ability's definition. |
+| `grpid` | The granted ability's definition. A granted keyword without a cost or number uses the same shared row as a card that prints it: haste is 9 and hexproof is 10 either way. |
 | `UniqueAbilityId` | The ability slot the grant occupies on the receiving object. |
 | `originalAbilityObjectZcid` | The instance ID of the object the granting ability belongs to; it equals `affectorId` on ordinary grants. |
 | `sourceAbilityGRPID` | When present, the definition of the ability that produced the grant. |

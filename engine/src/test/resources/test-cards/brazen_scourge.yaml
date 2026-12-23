@@ -1,0 +1,8 @@
+name: "Brazen Scourge"
+grpId: 93904
+titleId: 51216
+abilities:
+  - id: 9
+    textId: 101
+    category: 3
+expansionCode: "FDN"

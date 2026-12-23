@@ -1,0 +1,8 @@
+name: "Underdark Basilisk"
+grpId: 77313
+titleId: 499083
+abilities:
+  - id: 1
+    textId: 100
+    category: 3
+expansionCode: "AFR"

@@ -6,12 +6,12 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
-import leyline.game.codes.KeywordGrpIds
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
-private val FLYING = checkNotNull(KeywordGrpIds.forKeyword("Flying"))
+/** The row every card that prints flying carries. */
+private const val FLYING = 8
 
 /**
  * A keyword counter's grant names, in its row's `UniqueAbilityId`, the creature's `uniqueAbilities` slot for
