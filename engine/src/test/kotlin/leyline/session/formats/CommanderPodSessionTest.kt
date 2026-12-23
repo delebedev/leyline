@@ -8,6 +8,9 @@ import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.clientMessage
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
+import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersResp
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 private fun podCombatBoard(state: String) =
@@ -68,6 +71,34 @@ class CommanderPodSessionTest :
                 bridge.getPlayer(SeatId(4))?.life shouldBe 3
                 game().isGameOver shouldBe false
             }
+        }
+        session(
+            "attack all without a named defender goes at the only one offered",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Grizzly Bears|SummonSick:False
+                    aibattlefield=Blazing Archon
+                    p2battlefield=Blazing Archon
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val start = messageSnapshot()
+            send(
+                submitWithGsId(
+                    clientMessage(ClientMessageType.DeclareAttackersResp_097b) {
+                        setDeclareAttackersResp(DeclareAttackersResp.newBuilder().setAutoDeclare(true))
+                    },
+                ),
+            )
+            val echo = messagesSince(start).last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            echo.attackersList.map { it.selectedDamageRecipient.playerSystemSeatId } shouldBe listOf(4)
+            submitAttackers()
+            passUntil(maxPasses = 10) { checkNotNull(bridge.getPlayer(SeatId(4))).life == 18 } shouldBe true
         }
         session(
             "a human blocker is offered only the attacker coming at their planeswalker",

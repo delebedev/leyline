@@ -239,13 +239,9 @@ class TargetingCoordinator(
         if (!isLearn || chosen !is Card || !chosen.isInZone(ZoneType.Sideboard)) return
 
         val ownerSeat = chosen.owner.ownerSeat()
-        bridge.recordReveal(
-            listOf(ForgeCardId(chosen.id)),
-            ownerSeat,
-            opposingSeat(ownerSeat),
-            RevealZone.SIDEBOARD,
-            sourceId,
-        )
+        chosen.game.players.map { it.ownerSeat() }.filter { it != ownerSeat }.forEach { viewer ->
+            bridge.recordReveal(listOf(ForgeCardId(chosen.id)), ownerSeat, viewer, RevealZone.SIDEBOARD, sourceId)
+        }
     }
 
     private fun <T : GameEntity> chooseMutateTopCard(
@@ -716,8 +712,6 @@ class TargetingCoordinator(
         val handIds = owner.getZone(ZoneType.Hand).cards.map { ForgeCardId(it.id) }
         return handIds.isNotEmpty() && cardIds.size == handIds.size && cardIds.toSet() == handIds.toSet()
     }
-
-    private fun opposingSeat(ownerSeat: SeatId): SeatId = if (ownerSeat == seating.humanSeat) seating.familiarSeat else seating.humanSeat
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     private fun revealZone(zone: ZoneType): RevealZone? =

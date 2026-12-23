@@ -42,7 +42,7 @@ class CopilotProposalRealizerResponseTest :
             respId: Int = 0,
         ) = decode(
             CopilotProposalRealizer
-                .realize(decision, GREMessageType.PromptReq, seat, gsId = gsId, respId = respId)
+                .realize(decision, GREMessageType.PromptReq, seat, gsId = gsId, respId = respId, opponentSeat = 2)
                 .responses
                 .single(),
         )

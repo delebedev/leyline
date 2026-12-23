@@ -57,7 +57,7 @@ internal fun resolveAttackDefender(
             val playerDefender = game.getPlayer(defender.playerId.value)
             if (playerDefender != null && playerDefender.isOpponentOf(attackingPlayer)) playerDefender else null
         }
-        null -> attackingPlayer.opponents.firstOrNull()
+        null -> attackingPlayer.opponents.singleOrNull()
     }
 
 /**

@@ -230,7 +230,6 @@ class PriorityLoopCoordinator(
                     val defender =
                         action.defenderByAttacker[cardId]?.let { resolveAttackDefender(game, attacker, it) }
                             ?: fallbackDefender
-                            ?: combat.defenders.firstOrNull()
                             ?: continue
                     combat.addAttacker(card, defender)
                 }

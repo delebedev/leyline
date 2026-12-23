@@ -1237,6 +1237,9 @@ class MatchFlowHarness(
      */
     fun declareAllAttackers() = combatDriver.declareAllAttackers()
 
+    /** Whom an attack goes at when the caller names nobody. */
+    internal fun defaultOpponentSeat(): Int = combatDriver.defaultOpponentSeat()
+
     /**
      * Declare blockers with assignments using two-phase Arena protocol:
      * 1. Send [DeclareBlockersResp] with assignments (iterative update)

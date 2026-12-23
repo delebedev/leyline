@@ -2005,8 +2005,14 @@ object StateMapper {
                                     other.sourceCardId == event.sourceCardId &&
                                     card in other.cardIds
                             }.mapTo(mutableSetOf()) { it.viewerSeatId }
-                    // A hand is already known to its owner. An omitted library owner may
-                    // still have an unknown top card; keep that disclosure to the actual recipients.
+                    // A hand and a sideboard are already known to their owner, and so is a card that has
+                    // reached the owner's hand. An omitted library owner may still have an unknown top
+                    // card; keep that disclosure to the actual recipients.
+                    if (event.sourceZone == RevealZone.SIDEBOARD ||
+                        card in snap.zones[ZoneIds.handOf(event.ownerSeatId)]?.contents.orEmpty()
+                    ) {
+                        recipients.add(event.ownerSeatId)
+                    }
                     if (event.sourceZone == RevealZone.HAND) {
                         recipients.add(event.ownerSeatId)
                         // A chooser who sees the hand through their prompt gets no separate reveal callback.

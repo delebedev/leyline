@@ -61,11 +61,12 @@ internal object CopilotProposalRealizer {
         resolve: EntityResolver = EntityResolver { instanceId -> EntityRef(instanceId) },
         gsId: Int = 0,
         respId: Int = 0,
+        opponentSeat: Int? = null,
     ): CopilotProposal =
         refusal(decision)?.let { unrealizable(promptType, seat, it) }
             ?: withResponses(
                 describe(decision, promptType, seat, resolve),
-                SimDecisionEncoder.encode(decision, ResponseEnvelope(seat, gsId, respId)),
+                SimDecisionEncoder.encode(decision, ResponseEnvelope(seat, gsId, respId, opponentSeat)),
             )
 
     /** Why [decision] is never proposed, though it has an encoding; null for every other decision. */

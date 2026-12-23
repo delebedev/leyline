@@ -123,6 +123,9 @@ class RuntimeCombatWindowTest :
                     .values
                     .map { it.damageRecipient.playerSystemSeatId }
                     .distinct() shouldBe listOf(2)
+                handles(defaultDefender = null)
+                    .nextAttackers(DeclarationAnswer.Attackers.of(emptyList(), autoDeclare = true))
+                    .shouldBeNull()
             }
         }
 
@@ -143,13 +146,14 @@ class RuntimeCombatWindowTest :
         private fun handles(
             attackOptions: Map<Int, Set<Int>> = mapOf(101 to setOf(0, 7), 102 to setOf(0)),
             maxAttackersByBlocker: Map<Int, Int> = emptyMap(),
+            defaultDefender: ForgePlayerId? = ForgePlayerId(200),
         ) = RuntimeCombatWindow(
             attackerByInstanceId = mapOf(101 to ForgeCardId(11), 102 to ForgeCardId(12)),
             legalAlternativesByAttacker = attackOptions,
             blockerByInstanceId = mapOf(201 to ForgeCardId(21)),
             targetCardByInstanceId = mapOf(301 to ForgeCardId(31)),
             playerBySeatId = mapOf(1 to ForgePlayerId(100), 2 to ForgePlayerId(200)),
-            defaultDefender = ForgePlayerId(200),
+            defaultDefender = defaultDefender,
             maxAttackersByBlocker = maxAttackersByBlocker,
         )
     }

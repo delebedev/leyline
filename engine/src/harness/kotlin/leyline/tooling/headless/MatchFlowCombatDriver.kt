@@ -2,7 +2,6 @@ package leyline.tooling.headless
 
 import forge.game.zone.ZoneType
 import leyline.bridge.types.SeatId
-import leyline.bridge.types.opponent
 import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
@@ -106,7 +105,7 @@ internal class MatchFlowCombatDriver(
 
     fun declareAllAttackers() {
         submit(
-            submitWithGsId(declareAttackersResp(autoDeclare = true, autoDeclareTarget = 2)),
+            submitWithGsId(declareAttackersResp(autoDeclare = true, autoDeclareTarget = defaultOpponentSeat())),
             "attacker selection",
         )
     }
@@ -184,12 +183,19 @@ internal class MatchFlowCombatDriver(
         completeWhen: () -> Boolean = { false },
     ): Boolean = submitAndAwaitPromptOperation(message, description, predicate, completeWhen)
 
+    /** Whom an attack goes at when the caller names nobody: the next player still in the game. */
+    fun defaultOpponentSeat(): Int {
+        val bridge = bridge()
+        val attacker = checkNotNull(bridge.getPlayer(seatId))
+        return checkNotNull(attacker.opponents.firstOrNull()?.let(bridge::seatOf)).value
+    }
+
     private fun defaultDamageRecipients(attackerInstanceIds: List<Int>): Map<Int, DamageRecipient> =
         attackerInstanceIds.associateWith {
             DamageRecipient
                 .newBuilder()
                 .setType(wotc.mtgo.gre.external.messaging.Messages.DamageRecType.Player_a0e5)
-                .setPlayerSystemSeatId(seatId.opponent.value)
+                .setPlayerSystemSeatId(defaultOpponentSeat())
                 .build()
         }
 }

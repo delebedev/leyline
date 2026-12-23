@@ -52,11 +52,13 @@ import wotc.mtgo.gre.external.messaging.Messages.Target
 import wotc.mtgo.gre.external.messaging.Messages.TargetSelection
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
-/** The ids a response repeats: the answering [seat], and the prompt's game state and message. */
+/** What a response takes from its host: the answering [seat], and the prompt's game state and message. */
 internal data class ResponseEnvelope(
     val seat: Int,
     val gsId: Int = 0,
     val respId: Int = 0,
+    /** Whom an attack without a recipient of its own attacks; null when there is no such player. */
+    val opponentSeat: Int? = null,
 )
 
 /**
@@ -179,14 +181,14 @@ internal object SimDecisionEncoder {
                     )
                 }
             is SimDecision.DeclareAttackers ->
-                one(ClientMessageType.DeclareAttackersResp_097b) { setDeclareAttackersResp(attackersResp(decision, envelope.seat)) }
+                one(ClientMessageType.DeclareAttackersResp_097b) { setDeclareAttackersResp(attackersResp(decision, envelope)) }
             SimDecision.DeclareAllAttackers ->
                 one(ClientMessageType.DeclareAttackersResp_097b) {
                     setDeclareAttackersResp(
                         DeclareAttackersResp
                             .newBuilder()
                             .setAutoDeclare(true)
-                            .setAutoDeclareDamageRecipient(duelOpponent(envelope.seat)),
+                            .setAutoDeclareDamageRecipient(defaultRecipient(envelope)),
                     )
                 }
             is SimDecision.DeclareBlockers ->
@@ -398,16 +400,16 @@ internal object SimDecisionEncoder {
             }
         }
 
-    private fun duelOpponent(seat: Int): DamageRecipient =
+    private fun defaultRecipient(envelope: ResponseEnvelope): DamageRecipient =
         DamageRecipient
             .newBuilder()
             .setType(DamageRecType.Player_a0e5)
-            .setPlayerSystemSeatId(if (seat == 1) 2 else 1)
+            .setPlayerSystemSeatId(checkNotNull(envelope.opponentSeat) { "An attack must name whom it attacks" })
             .build()
 
     private fun attackersResp(
         decision: SimDecision.DeclareAttackers,
-        seat: Int,
+        envelope: ResponseEnvelope,
     ): DeclareAttackersResp =
         DeclareAttackersResp
             .newBuilder()
@@ -417,7 +419,7 @@ internal object SimDecisionEncoder {
                         Attacker
                             .newBuilder()
                             .setAttackerInstanceId(attackerId)
-                            .setSelectedDamageRecipient(decision.recipients[attackerId] ?: duelOpponent(seat)),
+                            .setSelectedDamageRecipient(decision.recipients[attackerId] ?: defaultRecipient(envelope)),
                     )
                 }
             }.build()

@@ -430,7 +430,7 @@ internal class MatchCutCoordinator(
         synchronized(feedLock) {
             ensureOpen()
             val feed = feed(seatId)
-            val events = bridge.closeBundleFrame(seatId.value).openingHandActions()
+            val events = bridge.closeBundleFrame().openingHandActions()
             feed.requestedCut = null
             if (events.events.isNotEmpty()) {
                 installPlaybackCut(
@@ -455,7 +455,7 @@ internal class MatchCutCoordinator(
                 if (request.boundary != boundary) return
                 val events =
                     try {
-                        bridge.closeBundleFrame(seatId.value)
+                        bridge.closeBundleFrame()
                     } catch (ex: Exception) {
                         failPlayback(ex, diagnostic = MaterializationDiagnostic(request, null))
                     }

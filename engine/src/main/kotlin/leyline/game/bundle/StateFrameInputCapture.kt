@@ -107,7 +107,7 @@ internal class StateFrameInputCapture(
         val priorProjection = priorProjectionOverride ?: bridge.projectionStateSnapshot()
         val closedEvents =
             when (events) {
-                Events.CloseBundleFrame -> bridge.closeBundleFrame(viewingSeatId)
+                Events.CloseBundleFrame -> bridge.closeBundleFrame()
                 is Events.Supplied -> events.log
             }
         // Invalidate before reading state so the snapshot's grant identities and the

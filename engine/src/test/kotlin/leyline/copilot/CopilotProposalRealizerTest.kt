@@ -303,6 +303,7 @@ class CopilotProposalRealizerTest :
                     GREMessageType.DeclareAttackersReq_695e,
                     seat = 1,
                     resolve,
+                    opponentSeat = 2,
                 )
             p.intent shouldBe "attack"
             p.targets.map { it.instanceId } shouldBe listOf(51, 52)
@@ -357,11 +358,11 @@ class CopilotProposalRealizerTest :
             assertSoftly {
                 expected.keys.map { it.javaClass }.toSet() shouldBe types
                 for ((decision, type) in expected) {
-                    val messages = SimDecisionEncoder.encode(decision, ResponseEnvelope(seat = 1, gsId = 5, respId = 6))
+                    val messages = SimDecisionEncoder.encode(decision, ResponseEnvelope(seat = 1, gsId = 5, respId = 6, opponentSeat = 2))
                     withClue(decision.kind) { messages.map { it.type } shouldBe listOf(type) }
                 }
                 expected.keys
-                    .map { CopilotProposalRealizer.realize(it, GREMessageType.PromptReq, seat = 1, resolve) }
+                    .map { CopilotProposalRealizer.realize(it, GREMessageType.PromptReq, seat = 1, resolve, opponentSeat = 2) }
                     .filter { it.responses.isEmpty() }
                     .map { it.reason } shouldBe listOf("declare-all-attackers names no attackers to propose")
             }

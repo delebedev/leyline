@@ -19,7 +19,10 @@ import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
+import leyline.testkit.detailInt
+import leyline.testkit.detailString
 import leyline.testkit.performAction
+import leyline.testkit.searchResp
 import leyline.testkit.selectNResp
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.io.File
@@ -292,6 +295,29 @@ class HumanMatchFlowTest :
                 match.reply(1, hostChoice, selectNResp(listOf(hostChoice.selectNReq.idsList.first())))
                 match.awaitGre { it.hasActionsAvailableReq() }
                 match.brokenStateLinks().shouldBeEmpty()
+            }
+        }
+
+        test("a card one player searches for is revealed to the other in the state that moves it") {
+            HumanMatchFixture("60 Forest", "30 Forest\n30 Lay of the Land", dieRollWinner = 1).use { match ->
+                match.keepBoth()
+                val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Lay of the Land"))
+                val search = match.castGuestSpell(spell) { it.hasSearchReq() }
+                match.reply(2, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                val moves =
+                    match.greHistory(1).map { it.gameStateMessage }.filter { state ->
+                        state.annotationsList.any {
+                            AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                                it.detailInt("zone_src") == ZoneIds.P2_LIBRARY &&
+                                it.detailString("category") == "Put"
+                        }
+                    }
+                assertSoftly {
+                    moves.size shouldBe 1
+                    moves.flatMap { it.persistentAnnotationsList }.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe
+                        true
+                }
             }
         }
 

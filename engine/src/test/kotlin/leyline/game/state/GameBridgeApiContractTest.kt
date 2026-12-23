@@ -24,7 +24,7 @@ class GameBridgeApiContractTest :
             }
         }
 
-        test("reveal draining is seat-aware and seat zero drains remaining queues") {
+        test("draining reveals takes every seat's queue once") {
             val bridge = GameBridge(cardRepository = InMemoryCardRepository())
             bridge.configureSyntheticSeat(SeatId(2))
 
@@ -36,9 +36,8 @@ class GameBridgeApiContractTest :
                 .recordReveal(listOf(ForgeCardId(202)), ownerSeatId = SeatId(1), viewerSeatId = SeatId(2))
 
             assertSoftly {
-                bridge.drainReveals(1).map { it.viewerSeatId } shouldBe listOf(SeatId(1))
-                bridge.drainReveals(0).map { it.viewerSeatId } shouldBe listOf(SeatId(2))
-                bridge.drainReveals(0) shouldBe emptyList()
+                bridge.drainReveals().map { it.viewerSeatId } shouldBe listOf(SeatId(1), SeatId(2))
+                bridge.drainReveals() shouldBe emptyList()
             }
         }
 
