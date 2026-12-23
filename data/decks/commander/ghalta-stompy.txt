@@ -1,0 +1,11 @@
+[Commander]
+1 Ghalta, Primal Hunger
+
+[Deck]
+40 Forest
+12 Llanowar Elves
+12 Grizzly Bears
+12 Craw Wurm
+8 Giant Growth
+8 Colossal Dreadmaw
+7 Rampant Growth

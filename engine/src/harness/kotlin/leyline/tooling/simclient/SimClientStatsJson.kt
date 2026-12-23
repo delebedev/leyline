@@ -28,6 +28,7 @@ fun statsToJson(
         append("\"winnerSeat\":${stats.winnerSeat ?: "null"},")
         append("\"loserSeat\":${stats.loserSeat ?: "null"},")
         stats.table?.let { append("\"table\":${tableToJson(it)},") }
+        stats.people?.let { append("\"people\":${peopleToJson(it)},") }
         append("\"finalLifeBySeat\":${mapToJson(stats.finalLifeBySeat)},")
         append("\"finalStatusBySeat\":${stringMapToJson(stats.finalStatusBySeat)},")
         append("\"completionReason\":${simJsonString(stats.completionReason)},")
@@ -119,7 +120,7 @@ fun failureClass(stats: GameStats): String =
     }
 
 private val unresolvedCompletionReasons =
-    setOf("turn-stall", "no-progress", "iter-cap", "max-turns", "cleanup")
+    setOf("turn-stall", "no-progress", "iter-cap", "max-turns", "cleanup", "table-stalled", "table-unfinished")
 
 fun simJsonString(s: String): String =
     buildString {
