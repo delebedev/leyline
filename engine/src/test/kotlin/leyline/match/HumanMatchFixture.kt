@@ -205,22 +205,13 @@ internal class HumanMatchFixture(
         seat: Int,
         grpId: Int,
         zoneId: Int,
-    ): List<Int> {
-        val states = greHistory(seat).map { it.gameStateMessage }
-        val known =
-            states
-                .flatMap { it.gameObjectsList }
-                .filter { it.grpId == grpId }
-                .map { it.instanceId }
-                .toSet()
-        val contents =
-            states
-                .flatMap { it.zonesList }
-                .lastOrNull { it.zoneId == zoneId }
+    ): List<Int> =
+        view(seat).let { view ->
+            view.zones[zoneId]
                 ?.objectInstanceIdsList
                 .orEmpty()
-        return contents.filter { it in known }
-    }
+                .filter { view.objects[it]?.grpId == grpId }
+        }
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history

@@ -210,6 +210,8 @@ class TablePositionsTest :
                     withClue("control ends with the turn") { handSeenBy(1).distinct() shouldBe listOf(0) }
                     handSeenBy(3).distinct() shouldBe listOf(swamp)
                 }
+                val (next, _) = match.playUntil(NOTHING) { seat, _ -> activePlayer(seat) == 3 }
+                withClue("seat 3 decides its next turn itself") { next shouldBe 3 }
             }
         }
     }) {
@@ -240,13 +242,7 @@ class TablePositionsTest :
             viewer: Int,
             owner: Int,
             grpId: Int,
-        ): List<Int> =
-            view(viewer).let { view ->
-                view.zones[ZoneIds.BATTLEFIELD]
-                    ?.objectInstanceIdsList
-                    .orEmpty()
-                    .filter { id -> view.objects[id]?.let { it.grpId == grpId && it.controllerSeatId == owner } == true }
-            }
+        ): List<Int> = inZone(viewer, grpId, ZoneIds.BATTLEFIELD).filter { view(viewer).objects[it]?.controllerSeatId == owner }
 
         /** Life of seats 1 to 4, as [viewer] sees it. */
         fun HumanMatchFixture.lifeTotals(viewer: Int): List<Int> =
