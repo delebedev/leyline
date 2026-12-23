@@ -462,7 +462,7 @@ class GameBridge(
     fun allSeatIds(): Set<Int> = promptBridges.keys
 
     /** All protocol seat IDs for players in the current game. */
-    fun gameSeatIds(): Set<Int> = players.keys.takeIf { it.isNotEmpty() } ?: promptBridges.keys
+    val seatIds: List<SeatId> get() = players.keys.sorted().map(::SeatId)
 
     /** Parameterized accessor — throws if seat not populated. */
     fun mulliganBridge(seatId: SeatId): MulliganBridge =
@@ -1077,17 +1077,17 @@ class GameBridge(
 
     private fun registerHumanController(g: Game) {
         val human = g.players.firstOrNull { it.lobbyPlayer !is LobbyPlayerAi } ?: return
-        val aiPlayer = g.players.first { it.lobbyPlayer is LobbyPlayerAi }
-        priorityPolicy.installPhaseStops(human.id, aiPlayer.id)
+        val opponents = g.players.filter { it.lobbyPlayer is LobbyPlayerAi }
+        priorityPolicy.installPhaseStops(human.id, opponents.map { it.id }.toSet())
         val controller =
             BridgedPlayerController(
                 game = g,
                 player = human,
                 lobbyPlayer = human.lobbyPlayer,
-                bridge = promptBridge(SeatId(1)),
+                bridge = promptBridge(seating.humanSeat),
                 seating = seating,
-                actionBridge = actionBridge(SeatId(1)),
-                mulliganBridge = mulliganBridge(SeatId(1)),
+                actionBridge = actionBridge(seating.humanSeat),
+                mulliganBridge = mulliganBridge(seating.humanSeat),
                 priorityPolicy = priorityPolicy,
                 runtimeHorizonMode = runtimeHorizonMode,
                 interactionRuntime = cutCoordinator,
@@ -1097,16 +1097,18 @@ class GameBridge(
             )
         humanController = controller
         human.dangerouslySetController(controller)
-        aiPlayer.dangerouslySetController(
-            RevealTrackingAiController(
-                g,
-                aiPlayer,
-                promptBridge(seating.humanSeat),
-                seating.familiarSeat,
-                seating,
-                onCardCopyCreated = ::publishCardCopyCreated,
-            ),
-        )
+        for (aiPlayer in opponents) {
+            aiPlayer.dangerouslySetController(
+                RevealTrackingAiController(
+                    g,
+                    aiPlayer,
+                    promptBridge(seating.humanSeat),
+                    seating.seatOf(aiPlayer),
+                    seating,
+                    onCardCopyCreated = ::publishCardCopyCreated,
+                ),
+            )
+        }
     }
 
     /**
@@ -1153,24 +1155,22 @@ class GameBridge(
         deck1: DeckSource,
         deck2: DeckSource,
         variant: String? = null,
+    ) = start(seed, listOf(deck1, deck2), variant)
+
+    fun start(
+        seed: Long?,
+        decks: List<DeckSource>,
+        variant: String?,
     ) {
-        log.info("GameBridge: waiting for the card database")
+        require(decks.size in 2..4 && (decks.size == 2 || variant.equals("commander", ignoreCase = true)))
         ForgeCatalog.awaitLoaded()
         seedRandom(seed)
-        val realizedDeck1 = DeckLoader.load(deck1, cardRepository::findNameByGrpId)
-        val realizedDeck2 = DeckLoader.load(deck2, cardRepository::findNameByGrpId)
-        log.info(
-            "GameBridge: parsed decks (seat1={} cards, seat2={} cards)",
-            realizedDeck1.main.countAll(),
-            realizedDeck2.main.countAll(),
-        )
-
+        val realized = decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }
         val g =
             if (variant != null && isCommanderVariantName(variant)) {
-                log.info("GameBridge: creating commander-variant game (variant={})", variant)
-                ForgeGames.createCommanderGame(realizedDeck1, realizedDeck2, variant)
+                ForgeGames.createCommanderGame(realized, variant)
             } else {
-                ForgeGames.createConstructedGame(realizedDeck1, realizedDeck2)
+                ForgeGames.createConstructedGame(realized[0], realized[1])
             }
         game = g
         applyAiTimeout(g)
@@ -1180,12 +1180,9 @@ class GameBridge(
         // Wire the interactive seat and retain native AI decisions with reveal observation.
         registerHumanController(g)
 
-        cutCoordinator.registerViewers(
-            listOf(
-                ProjectionViewer(seating.humanSeat, ProjectionViewerRole.Player),
-                ProjectionViewer(seating.humanSeat.opponent, ProjectionViewerRole.Observer),
-            ),
-        )
+        val viewers = mutableListOf(ProjectionViewer(seating.humanSeat, ProjectionViewerRole.Player))
+        if (decks.size == 2) viewers.add(ProjectionViewer(seating.familiarSeat, ProjectionViewerRole.Observer))
+        cutCoordinator.registerViewers(viewers)
         registerPlaybackPipeline(g, seating.humanSeat, captureLocalActions = false)
         log.info("GameBridge: registered playback pipeline for seat 1")
 
@@ -1492,7 +1489,7 @@ class GameBridge(
     /** Build identities that may execute before the next client action projection. */
     internal fun prewarmAbilityRegistries(snapshot: GsmSnapshot) {
         val immediateActionSources =
-            listOf(ZoneIds.BATTLEFIELD, ZoneIds.P1_HAND, ZoneIds.P2_HAND)
+            (listOf(ZoneIds.BATTLEFIELD) + ZoneIds.hands)
                 .flatMap { snapshot.zones[it]?.contents.orEmpty() }
                 .toSet()
         for (forgeCardId in immediateActionSources) {
@@ -1554,7 +1551,7 @@ class GameBridge(
             loopController?.throwIfFailed()
             if (actionBridge.getPending() != null) return true
             val g = game
-            if (g == null || g.isGameOver) return false
+            if (g == null || g.isGameOver || cutCoordinator.committedGameOverOutcome() != null) return false
             val remaining = deadline - System.currentTimeMillis()
             if (remaining <= 0) return false
             prioritySignal.awaitSignal(remaining)
@@ -1573,7 +1570,7 @@ class GameBridge(
             loopController?.throwIfFailed()
             if (stopped) return false
             val g = game
-            if (g != null && g.isGameOver) return false
+            if (g?.isGameOver == true || cutCoordinator.committedGameOverOutcome() != null) return false
             val pending = actionBridge.getPending()
             if (humanVsHuman && cutCoordinator.hasCommittedBatches(seatId)) return true
             if ((pending != null && pending.actionId != ignoredActionId) || hasPendingNonActionInteraction()) return true
@@ -1613,7 +1610,7 @@ class GameBridge(
             }
             // Check conditions first (handles already-pending case)
             val g = game
-            if (g != null && g.isGameOver) {
+            if (g?.isGameOver == true || cutCoordinator.committedGameOverOutcome() != null) {
                 log.info("GameBridge: game over detected while waiting for priority")
                 return false
             }
@@ -1757,7 +1754,8 @@ class GameBridge(
         seedRandom(seed)
         configureInteractiveSeat(controlledSeat)
 
-        val g = ForgeGames.createPuzzleGame(controlledSeat)
+        val playerCount = (puzzle as? leyline.game.generator.PuzzleSource.TablePuzzle)?.playerCount ?: 2
+        val g = ForgeGames.createPuzzleGame(controlledSeat, playerCount)
         game = g
         applyAiTimeout(g)
         populateSeatMap(g)
@@ -1775,8 +1773,7 @@ class GameBridge(
         // state is applied (commanders are placed by GameState.applyToGame).
         val hasCommander = g.players.any { it.commanders.isNotEmpty() }
         if (hasCommander) {
-            g.rules.addAppliedVariant(GameType.Brawl)
-            log.info("GameBridge: puzzle has commander — applied Brawl variant")
+            g.rules.addAppliedVariant(if (playerCount == 2) GameType.Brawl else GameType.Commander)
         }
 
         // Finalize: set age=Play, position at MAIN1 turn 1
@@ -1803,39 +1800,16 @@ class GameBridge(
         // Wire PlayerController for the controlled seat — same as constructed
         // but no mulligan bridge needed (autoKeep=true, unused).
         val human = g.players.first { it.lobbyPlayer !is LobbyPlayerAi }
-        val aiPlayer = g.players.first { it.lobbyPlayer is LobbyPlayerAi }
-        priorityPolicy.installPhaseStops(human.id, aiPlayer.id)
         if (aiControllerFactory == null) {
-            val controller =
-                BridgedPlayerController(
-                    game = g,
-                    player = human,
-                    lobbyPlayer = human.lobbyPlayer,
-                    bridge = promptBridge(controlledSeat),
-                    seating = seating,
-                    actionBridge = actionBridge(controlledSeat),
-                    mulliganBridge = mulliganBridge(controlledSeat),
-                    priorityPolicy = priorityPolicy,
-                    runtimeHorizonMode = runtimeHorizonMode,
-                    interactionRuntime = cutCoordinator,
-                    onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
-                    affordabilityDiagnostics = affordabilityDiagnostics,
-                    onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(controlledSeat) },
-                )
-            humanController = controller
-            human.dangerouslySetController(controller)
-            // The opponent's controller matches a constructed match, so its reveals and pile choices reach the player.
-            aiPlayer.dangerouslySetController(
-                RevealTrackingAiController(
-                    g,
-                    aiPlayer,
-                    promptBridge(controlledSeat),
-                    seating.familiarSeat,
-                    seating,
-                    onCardCopyCreated = ::publishCardCopyCreated,
-                ),
-            )
+            registerHumanController(g)
         } else {
+            priorityPolicy.installPhaseStops(
+                human.id,
+                g.players
+                    .filter { it != human }
+                    .map { it.id }
+                    .toSet(),
+            )
             human.dangerouslySetController(aiControllerFactory(g, human))
         }
 
@@ -1980,7 +1954,7 @@ class GameBridge(
         puzzle: Puzzle,
         game: Game,
     ) {
-        val method = puzzle.javaClass.superclass.getDeclaredMethod("applyGameOnThread", Game::class.java)
+        val method = forge.game.GameState::class.java.getDeclaredMethod("applyGameOnThread", Game::class.java)
         method.isAccessible = true
         val application =
             FutureTask {
@@ -2138,9 +2112,9 @@ class GameBridge(
             ZoneIds.BATTLEFIELD -> ZoneType.Battlefield
             ZoneIds.EXILE -> ZoneType.Exile
             ZoneIds.COMMAND -> ZoneType.Command
-            ZoneIds.P1_HAND, ZoneIds.P2_HAND -> ZoneType.Hand
-            ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY -> ZoneType.Library
-            ZoneIds.P1_GRAVEYARD, ZoneIds.P2_GRAVEYARD -> ZoneType.Graveyard
+            in ZoneIds.hands -> ZoneType.Hand
+            in ZoneIds.libraries -> ZoneType.Library
+            in ZoneIds.graveyards -> ZoneType.Graveyard
             else -> null
         }
     }

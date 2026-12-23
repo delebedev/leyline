@@ -11,7 +11,6 @@ import leyline.bridge.handoff.OpeningHandAnswer
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
-import leyline.bridge.types.opponent
 import leyline.game.PendingPromptCut
 import leyline.game.bundle.BlockingInteractionMaterializer
 import leyline.game.bundle.BundleBuilder
@@ -195,10 +194,14 @@ internal class MatchBlockingInteractionRuntime(
             damageCache.clear()
         }
         val cards = (listOf(attacker) + blockers + listOfNotNull(defender as? Card)).associateBy { ForgeCardId(it.id) }
+        val defendingPlayer =
+            defender as? forge.game.player.Player ?: attacker.game.phaseHandler.combat
+                ?.getDefenderPlayerByAttacker(attacker)
+        val addressedInteraction = interaction.withDefenderSeat(owner.bridge.seatOf(defendingPlayer)?.value)
         val lethal = blockers.associate { ForgeCardId(it.id) to it.getExcessDamageValue(interaction.hasDeathtouch) }
         val pending =
-            publish(interaction, cards) { feed, _, planner ->
-                feed.builder.damageInteractionBundle(planner, interaction, lethal)
+            publish(addressedInteraction, cards) { feed, _, planner ->
+                feed.builder.damageInteractionBundle(planner, addressedInteraction, lethal)
             }
         return try {
             val answer = await(pending, timeoutMs) as Answer.Damage
@@ -544,7 +547,7 @@ internal class MatchBlockingInteractionRuntime(
                                         slot.minDamage,
                                         slot.maxDamage,
                                         // A player slot; the asker's own seat when a blocker divides as it chooses.
-                                        if (slot.instanceId in setOf(runtimeSeat.value, runtimeSeat.opponent.value)) {
+                                        if (owner.bridge.seatIds.any { it.value == slot.instanceId }) {
                                             null
                                         } else {
                                             checkNotNull(

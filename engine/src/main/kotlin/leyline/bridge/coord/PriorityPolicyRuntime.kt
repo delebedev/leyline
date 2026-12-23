@@ -65,7 +65,7 @@ class PriorityPolicyRuntime(
     private var settings = defaultSettings()
     private var settingsChanged = false
     private var humanPlayerId: Int? = null
-    private var opponentPlayerId: Int? = null
+    private var opponentPlayerIds: Set<Int> = emptySet()
     private var lastObservation: PriorityWindowObservation? = null
 
     private data class StopKey(
@@ -89,10 +89,15 @@ class PriorityPolicyRuntime(
     fun installPhaseStops(
         humanPlayerId: Int,
         opponentPlayerId: Int,
+    ) = installPhaseStops(humanPlayerId, setOf(opponentPlayerId))
+
+    fun installPhaseStops(
+        humanPlayerId: Int,
+        opponentPlayerIds: Set<Int>,
     ) {
         synchronized(stateLock) {
             this.humanPlayerId = humanPlayerId
-            this.opponentPlayerId = opponentPlayerId
+            this.opponentPlayerIds = opponentPlayerIds
             if (lastObservation != null) {
                 settings =
                     settings
@@ -127,7 +132,7 @@ class PriorityPolicyRuntime(
                     humanPlayerId
                 ) {
                     SettingScope.Team_ac6e
-                } else if (playerId == opponentPlayerId) {
+                } else if (playerId in opponentPlayerIds) {
                     SettingScope.Opponents
                 } else {
                     null

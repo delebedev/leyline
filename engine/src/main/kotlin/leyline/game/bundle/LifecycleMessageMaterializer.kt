@@ -274,7 +274,7 @@ object LifecycleMessageMaterializer {
     ): ViewerLifecycleMessages {
         require(viewers.isNotEmpty()) { "Initial lifecycle requires a viewer roster" }
         val connectMsgId = planner.nextMsgId()
-        val dieRollMsgId = planner.nextMsgId()
+        val dieRollMsgId = if (bridge.seatIds.size > 2) null else planner.nextMsgId()
         val gameStateMsgId = planner.nextMsgId()
         val hasStartingPlayerDecision =
             includeStartingPlayerPrompt && !bridge.humanVsHuman && viewers.any { it.role == ProjectionViewerRole.Player }
@@ -316,7 +316,7 @@ object LifecycleMessageMaterializer {
                             ) {
                                 add(buildConnectResp(connectMsgId, seatId, deck, bridge.priorityPolicy(seatId).currentSettings()))
                             }
-                            add(buildDieRollResults(dieRollMsgId, dieRollWinner, bridge.dieRoll))
+                            dieRollMsgId?.let { add(buildDieRollResults(it, dieRollWinner, bridge.dieRoll)) }
                             add(
                                 GREToClientMessage
                                     .newBuilder()
@@ -395,7 +395,8 @@ object LifecycleMessageMaterializer {
             bridge.editProjection(prior) { editor ->
                 val dealSnapshot = GsmSnapshot.capture(checkNotNull(bridge.getGame()), bridge, "", 0)
                 val redrawCardIds =
-                    listOf(ZoneIds.P1_HAND, ZoneIds.P1_LIBRARY, ZoneIds.P2_HAND, ZoneIds.P2_LIBRARY)
+                    dealSnapshot.seats
+                        .flatMap { listOf(ZoneIds.handOf(it.seatId), ZoneIds.libraryOf(it.seatId)) }
                         .flatMap { dealSnapshot.zones[it]?.contents.orEmpty() }
                         .toSet()
                 val deletedIds =
@@ -556,11 +557,16 @@ object LifecycleMessageMaterializer {
             .newBuilder()
             .setType(GameStateType.Diff)
             .setGameStateId(gameStateId)
-            .addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
-            .setTurnInfo(TurnInfo.newBuilder().setActivePlayer(2).setDecisionPlayer(1))
-            .setPendingMessageCount(2)
+            .apply {
+                val turn = TurnInfo.newBuilder().setDecisionPlayer(1)
+                if (snapshot.seats.size == 2) {
+                    addPlayers(PlayerMapper.buildFromSnapshot(snapshot, 2))
+                    turn.activePlayer = 2
+                }
+                setTurnInfo(turn)
+            }.setPendingMessageCount(if (snapshot.seats.size == 2) 2 else 1)
             .setPrevGameStateId(gameStateId - 1)
-            .addAllTimers(PlayerMapper.buildTimers())
+            .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
             .setUpdate(GameStateUpdate.SendAndRecord)
             .build()
 
@@ -584,37 +590,41 @@ object LifecycleMessageMaterializer {
                 .setGameStateMessage(gsm)
                 .build()
 
-        // 2) PromptReq: "who's going first" notification (promptId=37, PlayerId→seat 2)
+        // 2) PromptReq: "who's going first" notification
         val grePrompt =
-            GREToClientMessage
-                .newBuilder()
-                .setType(GREMessageType.PromptReq)
-                .addSystemSeatIds(2)
-                .addSystemSeatIds(1)
-                .setMsgId(msgId++)
-                .setGameStateId(gameStateId)
-                .setPrompt(
-                    Prompt
-                        .newBuilder()
-                        .setPromptId(PromptIds.STARTING_PLAYER)
-                        .addParameters(
-                            PromptParameter
-                                .newBuilder()
-                                .setParameterName("PlayerId")
-                                .setType(ParameterType.Reference_a14a)
-                                .setReference(
-                                    Reference
-                                        .newBuilder()
-                                        .setType(ReferenceType.PlayerSeatId)
-                                        .setId(2),
-                                ),
-                        ),
-                ).build()
+            if (bridge.seatIds.size == 2) {
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.PromptReq)
+                    .addSystemSeatIds(2)
+                    .addSystemSeatIds(1)
+                    .setMsgId(msgId++)
+                    .setGameStateId(gameStateId)
+                    .setPrompt(
+                        Prompt
+                            .newBuilder()
+                            .setPromptId(PromptIds.STARTING_PLAYER)
+                            .addParameters(
+                                PromptParameter
+                                    .newBuilder()
+                                    .setParameterName("PlayerId")
+                                    .setType(ParameterType.Reference_a14a)
+                                    .setReference(
+                                        Reference
+                                            .newBuilder()
+                                            .setType(ReferenceType.PlayerSeatId)
+                                            .setId(gsm.turnInfo.activePlayer),
+                                    ),
+                            ),
+                    ).build()
+            } else {
+                null
+            }
 
         // 3) MulliganReq for seat 1
         val greMull = GsmBuilder.buildMulliganReq(bridge, msgId++, gameStateId, 1, numCards = numCards, mulliganCount = mulliganCount)
 
-        return LifecycleMessages(listOf(greGsm, grePrompt, greMull), msgId, transition)
+        return LifecycleMessages(listOfNotNull(greGsm, grePrompt, greMull), msgId, transition)
     }
 
     /**
@@ -739,7 +749,7 @@ object LifecycleMessageMaterializer {
         bridge: GameBridge,
     ) {
         seedProtoZones(editor, gsm)
-        listOf(ZoneIds.P1_HAND, ZoneIds.P2_HAND).forEach { handZoneId ->
+        ZoneIds.hands.forEach { handZoneId ->
             snapshot.zones[handZoneId]?.contents.orEmpty().forEach { forgeCardId ->
                 editor.protoZones[bridge.getOrAllocInstanceId(forgeCardId).value] = handZoneId
             }

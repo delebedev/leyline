@@ -5,7 +5,6 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.ProjectionKey
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
-import leyline.bridge.types.opponent
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.snapshot.EarthbendProjection
@@ -54,7 +53,9 @@ object ZoneMapper {
         revealedCardIds: Set<ForgeCardId> = emptySet(),
         previousSnapshot: GsmSnapshot? = null,
         lookedAtLibraryCards: Set<ForgeCardId> = emptySet(),
+        revealChooser: Int? = null,
     ) {
+        val revealAudience = revealChooser?.takeIf { lookHand }?.let(::setOf) ?: snap.seats.mapTo(mutableSetOf()) { it.seatId.value }
         val canSeeHand = viewingSeatId == 0 || viewingSeatId == seatId.value || revealHand
         val handVisibility = if (revealHand && !lookHand) Visibility.Public else Visibility.Private
         val handBuilder =
@@ -64,7 +65,7 @@ object ZoneMapper {
                 .setType(ZoneType.Hand)
                 .setOwnerSeatId(seatId.value)
                 .setVisibility(handVisibility)
-                .addAllViewers(handZoneViewers(seatId, snap, revealHand))
+                .addAllViewers(handZoneViewers(seatId, snap, revealHand, revealChooser.takeIf { lookHand }))
         for (fid in snap.zones[handZoneId]?.contents ?: emptyList()) {
             val instanceId = instanceIdLookup(fid).value
             handBuilder.addObjectInstanceIds(instanceId)
@@ -75,7 +76,7 @@ object ZoneMapper {
                     .mapTo(linkedSetOf()) { it.value }
             // A partial reveal exposes only the supplied cards: the prompt addresses them by real
             // instance id, so each choosable card needs an object while the rest of the hand stays hidden.
-            val revealViewers = if (revealHand || fid in revealedCardIds) setOf(seatId.opponent.value) else emptySet()
+            val revealViewers = if (revealHand || fid in revealedCardIds) revealAudience else emptySet()
             val permittedViewers = inspectionViewers + seatId.value + revealViewers
             if (canSeeHand || viewingSeatId in inspectionViewers || fid in revealedCardIds) {
                 addPlayerCardObjects(
@@ -243,10 +244,13 @@ object ZoneMapper {
         seatId: SeatId,
         snap: GsmSnapshot,
         revealHand: Boolean,
+        privateViewer: Int? = null,
     ): Set<Int> =
         buildSet {
             add(seatId.value)
-            if (revealHand) add(seatId.opponent.value)
+            if (revealHand) {
+                if (privateViewer != null) add(privateViewer) else snap.seats.forEach { add(it.seatId.value) }
+            }
             snap.seats
                 .firstOrNull { it.seatId == seatId }
                 ?.controllingSeat
@@ -584,20 +588,13 @@ object ZoneMapper {
      * newest-first for the client while all engine-side ordering stays intact.
      */
     internal fun clientOrderedZone(zone: ZoneInfo): ZoneInfo {
-        if (zone.zoneId !in clientNewestFirstZoneIds) return zone
+        if (zone.type != ZoneType.Exile && zone.type != ZoneType.Graveyard) return zone
         return zone
             .toBuilder()
             .clearObjectInstanceIds()
             .addAllObjectInstanceIds(zone.objectInstanceIdsList.reversed())
             .build()
     }
-
-    private val clientNewestFirstZoneIds =
-        setOf(
-            ZoneIds.EXILE,
-            ZoneIds.P1_GRAVEYARD,
-            ZoneIds.P2_GRAVEYARD,
-        )
 
     /** Private zone with viewers=[ownerSeatId] (hand, sideboard). */
     internal fun makePrivateZone(
@@ -613,20 +610,4 @@ object ZoneMapper {
             .setVisibility(Visibility.Private)
             .addViewers(ownerSeatId)
             .build()
-
-    /** Returns the hand zone ID of the opponent, or 0 if viewingSeatId is 0 (no filtering). */
-    internal fun opponentHandZone(viewingSeatId: Int): Int =
-        when (viewingSeatId) {
-            1 -> ZoneIds.P2_HAND
-            2 -> ZoneIds.P1_HAND
-            else -> 0
-        }
-
-    /** Returns the sideboard zone ID of the opponent, or 0 if viewingSeatId is 0 (no filtering). */
-    internal fun opponentSideboardZone(viewingSeatId: Int): Int =
-        when (viewingSeatId) {
-            1 -> ZoneIds.P2_SIDEBOARD
-            2 -> ZoneIds.P1_SIDEBOARD
-            else -> 0
-        }
 }

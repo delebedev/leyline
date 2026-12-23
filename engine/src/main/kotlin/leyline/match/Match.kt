@@ -44,8 +44,14 @@ class Match(
         deck1: DeckSource,
         deck2: DeckSource,
         variant: String? = null,
+    ) = start(seed, listOf(deck1, deck2), variant)
+
+    fun start(
+        seed: Long?,
+        decks: List<DeckSource>,
+        variant: String?,
     ) = startOwned {
-        bridge.start(seed, deck1, deck2, variant)
+        bridge.start(seed, decks, variant)
         markStarted()
     }
 

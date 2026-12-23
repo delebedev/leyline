@@ -254,7 +254,14 @@ internal class SimDecisionSubmitter(
                     harness.declareAllAttackers()
                     harness.submitAttackers()
                 }
-            is SimDecision.DeclareAttackers -> submitted { harness.declareAttackers(decision.attackerInstanceIds) }
+            is SimDecision.DeclareAttackers ->
+                submitted {
+                    if (decision.recipients.isEmpty()) {
+                        harness.declareAttackers(decision.attackerInstanceIds)
+                    } else {
+                        harness.declareAttackers(decision.attackerInstanceIds, decision.recipients)
+                    }
+                }
             is SimDecision.DeclareBlockers -> submitted { harness.declareBlockers(decision.assignments) }
             SimDecision.DeclareNoBlockers -> submitted { harness.declareNoBlockers() }
             SimDecision.SubmitAttackers -> submitted { harness.submitAttackers() }

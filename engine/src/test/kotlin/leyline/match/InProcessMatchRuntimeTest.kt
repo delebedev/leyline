@@ -1,6 +1,7 @@
 package leyline.match
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
@@ -14,11 +15,14 @@ import leyline.config.PuzzleDefinition
 import leyline.config.RuntimeMatchConfig
 import leyline.copilot.CombatDamageAssignment
 import leyline.copilot.CombatDamageRecipient
+import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AuthenticateRequest
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -27,18 +31,147 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessage
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.MatchServiceToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
+import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
 
 class InProcessMatchRuntimeTest :
     FunSpec({
         tags(IntegrationTag)
 
         beforeSpec { GameBootstrap.initializeCardDatabase(quiet = true) }
+
+        test("a solo Commander table deals four registered decks and requests one human mulligan") {
+            val config = commanderPod("pod")
+            val frames = CopyOnWriteArrayList<ByteArray>()
+            val handle = catalogRuntime().launch(MatchRuntimeLaunch(config, frames::add))
+            try {
+                handle.receive(auth("pod-player_Familiar"))
+                handle.receive(connect("pod"))
+                frames.greMessages() shouldBe emptyList()
+                handle.receive(auth("pod-player"))
+                handle.receive(connect("another-table"))
+                for (aiSeat in 2..4) handle.receive(connect("pod", aiSeat))
+                frames.greMessages() shouldBe emptyList()
+                handle.receive(connect("pod"))
+                val messages = frames.toList().greMessages()
+                messages.any { it.hasDieRollResultsResp() } shouldBe false
+                messages.single { it.hasMulliganReq() }.systemSeatIdsList shouldBe listOf(1)
+                val players = messages.map { it.gameStateMessage.playersList }.maxBy { it.size }
+                players.map { it.systemSeatNumber }.sorted() shouldBe listOf(1, 2, 3, 4)
+                players.map { it.lifeTotal }.distinct() shouldBe listOf(40)
+                val deal =
+                    messages.map { it.gameStateMessage }.single { state ->
+                        state.playersList.any { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
+                    }
+                val hands = deal.zonesList.filter { it.type == ZoneType.Hand }.associateBy { it.ownerSeatId }
+                val handCards = hands.values.flatMap { it.objectInstanceIdsList }
+                val initial =
+                    messages
+                        .first {
+                            it.gameStateMessage.zonesList.any { zone ->
+                                zone.type == ZoneType.Library
+                            }
+                        }.gameStateMessage
+                val undealt = initial.zonesList.filter { it.type == ZoneType.Library }.associateBy { it.ownerSeatId }
+                val libraries = deal.zonesList.filter { it.type == ZoneType.Library }.associateBy { it.ownerSeatId }
+                val cards = ForgeCardRepository.open()
+                val commanders =
+                    messages
+                        .flatMap { it.gameStateMessage.gameObjectsList }
+                        .filter { it.zoneId == ZoneIds.COMMAND }
+                        .associate { it.ownerSeatId to cards.findNameByGrpId(it.grpId) }
+                assertSoftly {
+                    deal.playersList
+                        .filter { it.pendingMessageType == ClientMessageType.MulliganResp_097b }
+                        .map { it.systemSeatNumber } shouldBe listOf(1)
+                    hands.keys shouldBe setOf(1, 2, 3, 4)
+                    hands.values.map { it.objectInstanceIdsCount }.toSet() shouldBe setOf(7)
+                    handCards.toSet().size shouldBe 28
+                    for ((seat, hand) in hands) {
+                        val remaining = libraries.getValue(seat).objectInstanceIdsList
+                        remaining.size shouldBe 92
+                        (remaining + hand.objectInstanceIdsList).toSet() shouldBe undealt.getValue(seat).objectInstanceIdsList.toSet()
+                    }
+                    val visible = deal.gameObjectsList.filter { it.instanceId in handCards }
+                    visible.map { it.instanceId }.toSet() shouldBe hands.getValue(1).objectInstanceIdsList.toSet()
+                    visible.map { cards.findNameByGrpId(it.grpId) }.toSet() shouldBe setOf("Plains")
+                    commanders shouldBe
+                        mapOf(
+                            1 to "Isamaru, Hound of Konda",
+                            2 to "Talrand, Sky Summoner",
+                            3 to "Krenko, Mob Boss",
+                            4 to "Ghalta, Primal Hunger",
+                        )
+                }
+                handle.receive(concede(3))
+                handle.result.toCompletableFuture().isDone shouldBe false
+                handle.receive(concede())
+                val result = handle.result.toCompletableFuture().get(5, TimeUnit.SECONDS)
+                assertSoftly {
+                    result.won shouldBe false
+                    result.winningTeam shouldBe 0
+                    frames
+                        .greMessages()
+                        .last { it.hasIntermissionReq() }
+                        .intermissionReq.result.winningTeamId shouldBe 0
+                }
+            } finally {
+                handle.close()
+            }
+        }
+
+        test("an AI-first pod announces the active player only after the opening hand") {
+            val frames = CopyOnWriteArrayList<ByteArray>()
+            val handle = catalogRuntime().launch(MatchRuntimeLaunch(commanderPod("pod-turn"), frames::add))
+            try {
+                handle.receive(auth("pod-player"))
+                handle.receive(connect("pod-turn"))
+                val beforeKeep = frames.greMessages()
+                val prompt = beforeKeep.single { it.hasMulliganReq() }
+                assertSoftly {
+                    beforeKeep.any { it.prompt.promptId == PromptIds.STARTING_PLAYER } shouldBe false
+                    beforeKeep.any { it.gameStateMessage.turnInfo.activePlayer != 0 } shouldBe false
+                    beforeKeep
+                        .flatMap { it.gameStateMessage.annotationsList }
+                        .any { AnnotationType.NewTurnStarted in it.typeList } shouldBe false
+                }
+                val keep =
+                    ClientToGREMessage
+                        .newBuilder()
+                        .setType(ClientMessageType.MulliganResp_097b)
+                        .setSystemSeatId(1)
+                        .setGameStateId(prompt.gameStateId)
+                        .setRespId(prompt.msgId)
+                        .setMulliganResp(MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand))
+                        .build()
+                handle.receive(
+                    ClientToMatchServiceMessage
+                        .newBuilder()
+                        .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToGremessage)
+                        .setPayload(keep.toByteString())
+                        .build()
+                        .toByteArray(),
+                )
+                eventually(10.seconds) {
+                    val firstTurn =
+                        frames
+                            .greMessages()
+                            .map { it.gameStateMessage.turnInfo }
+                            .firstOrNull { it.turnNumber == 1 && it.activePlayer > 0 }
+                    listOf(2, 3, 4) shouldContain (firstTurn?.activePlayer ?: 0)
+                }
+            } finally {
+                handle.close()
+            }
+        }
 
         test("host presentation remains match-local across puzzle reconnect and GRE serialization") {
             for (presentation in CostChoicePresentation.entries) {
@@ -403,6 +536,17 @@ private fun runtime() =
         java.io.File("data/puzzles"),
     )
 
+private fun commanderPod(matchId: String): RuntimeMatchConfig {
+    val decks =
+        listOf(
+            "Isamaru, Hound of Konda" to "Plains",
+            "Talrand, Sky Summoner" to "Island",
+            "Krenko, Mob Boss" to "Mountain",
+            "Ghalta, Primal Hunger" to "Forest",
+        ).map { (commander, land) -> DeckSource.ForgeText("[Commander]\n1 $commander\n[Deck]\n99 $land") }
+    return RuntimeMatchConfig(matchId, decks[0], decks[1], "commander", additionalAiDecks = decks.drop(2))
+}
+
 private fun catalogRuntime(presentation: CostChoicePresentation = CostChoicePresentation.Native) =
     InProcessMatchRuntime(
         EngineSettings(
@@ -430,7 +574,10 @@ private fun auth(clientId: String): ByteArray =
         ).build()
         .toByteArray()
 
-private fun connect(matchId: String): ByteArray =
+private fun connect(
+    matchId: String,
+    seat: Int = 1,
+): ByteArray =
     ClientToMatchServiceMessage
         .newBuilder()
         .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToMatchDoorConnectRequest_f487)
@@ -441,7 +588,7 @@ private fun connect(matchId: String): ByteArray =
                 .setClientToGreMessageBytes(
                     ClientToGREMessage
                         .newBuilder()
-                        .setSystemSeatId(1)
+                        .setSystemSeatId(seat)
                         .setType(ClientMessageType.ConnectReq_097b)
                         .build()
                         .toByteString(),
@@ -450,14 +597,14 @@ private fun connect(matchId: String): ByteArray =
         ).build()
         .toByteArray()
 
-private fun concede(): ByteArray =
+private fun concede(seat: Int = 1): ByteArray =
     ClientToMatchServiceMessage
         .newBuilder()
         .setClientToMatchServiceMessageType(ClientToMatchServiceMessageType.ClientToGremessage)
         .setPayload(
             ClientToGREMessage
                 .newBuilder()
-                .setSystemSeatId(1)
+                .setSystemSeatId(seat)
                 .setType(ClientMessageType.ConcedeReq_097b)
                 .build()
                 .toByteString(),

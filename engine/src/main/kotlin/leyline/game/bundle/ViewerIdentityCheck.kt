@@ -344,7 +344,7 @@ internal class ViewerIdentityCheck(
 
         /** Library, hand and sideboard zone ids, to their owning seat. */
         val HIDDEN_ZONE_OWNERS =
-            listOf(1, 2)
+            (1..4)
                 .flatMap { seat -> listOf(ZoneIds.libraryOf(seat), ZoneIds.handOf(seat), ZoneIds.sideboardOf(seat)).map { it to seat } }
                 .toMap()
     }

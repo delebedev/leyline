@@ -61,7 +61,7 @@ internal object MutateSnapshotSupport {
     ): List<Card> =
         buildList {
             addAll(game.getCardsIn(ForgeZoneType.Merged))
-            for (seatNum in listOf(1, 2)) {
+            for (seatNum in bridge.seatIds.map { it.value }) {
                 val player = bridge.getPlayer(SeatId(seatNum)) ?: continue
                 player.getZone(ForgeZoneType.Merged)?.cards?.let(::addAll)
             }

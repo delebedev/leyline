@@ -5,6 +5,7 @@ import forge.game.card.CounterEnumType
 import forge.game.event.*
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
+import leyline.bridge.coord.GameLoopController
 import leyline.bridge.types.SeatId
 import leyline.game.event.combatDamageFact
 import leyline.game.state.GameBridge
@@ -199,11 +200,16 @@ class GamePlayback(
         val awaitStateEffects =
             stateBasedActionsPendingThisStep && game?.stack?.isEmpty == true && bridge.eventCollector?.hasEvents() == true
         stateBasedActionsPendingThisStep = false
+        if (bridge.cutCoordinator.committedGameOverOutcome() != null) return
         if (game?.isGameOver == true) {
             // Concession can stop the loop before Forge commits an outcome.
             if (!bridge.humanVsHuman || game.outcome != null) {
                 bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
             }
+        } else if (bridge.seating.playerSeats.size > 2 && bridge.getPlayer(viewerSeat)?.hasLost() == true) {
+            bridge.cutCoordinator.gameOver.publishViewerLoss(viewerSeat)
+            // End on the engine thread at the Forge step boundary. Teardown can now join from the viewer thread.
+            throw GameLoopController.SoloViewerEliminated()
         } else if (!awaitStateEffects && game?.stack?.hasSimultaneousStackEntries() != true) {
             // Pending triggers settle before priority. Their next prompt or priority
             // publication includes the mutation that created them in the same frame.

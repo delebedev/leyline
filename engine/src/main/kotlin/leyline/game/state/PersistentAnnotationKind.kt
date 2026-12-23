@@ -368,7 +368,7 @@ data object CommanderDesignationKind : PersistentAnnotationKind {
     override fun identityKey(ann: AnnotationInfo): Any {
         val affected = firstAffectedId(ann)
         val grpId = int32Detail(ann, DetailKeys.GRPID) ?: 0
-        return if (ann.affectorId in 1..2 && affected == ann.affectorId) {
+        return if (ann.affectorId in 1..4 && affected == ann.affectorId) {
             "player" to (ann.affectorId to grpId)
         } else {
             "object" to affected

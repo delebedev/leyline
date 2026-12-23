@@ -3,6 +3,7 @@ package leyline.copilot
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -274,6 +275,7 @@ internal sealed interface SimDecision {
 
     data class DeclareAttackers(
         val attackerInstanceIds: List<Int>,
+        val recipients: Map<Int, DamageRecipient> = emptyMap(),
     ) : SimDecision {
         override val kind: String = "declare-attackers"
     }

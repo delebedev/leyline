@@ -13,6 +13,7 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.coord.acceptSettled
 import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.types.SeatId
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.FixturePinned
 import leyline.testkit.SessionTest
 import leyline.testkit.after
@@ -167,6 +168,50 @@ class DiscardInteractionTest :
                     .filter { it.name == "Divination" }
             discarded shouldHaveSize 1
             response.messages.persistentAnnotationsOfType(AnnotationType.DisplayCardUnderCard) shouldHaveSize 0
+        }
+
+        session(
+            "Duress reveals the whole hand publicly throughout a four-seat choice",
+            puzzle =
+                """
+                [metadata]
+                Name:Choose from an opponent's hand
+                Players:4
+                Goal:Win
+                Turns:3
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=40
+                AILife=40
+                p2life=40
+                p3life=40
+                humanhand=Duress
+                humanbattlefield=Swamp
+                humanlibrary=Swamp;Swamp;Swamp
+                aihand=Divination;Walking Corpse;Swamp
+                ailibrary=Island;Island;Island
+                p2library=Forest;Forest;Forest
+                p3library=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellUntilSelectTargetsReq("Duress")
+            selectTargets(listOf(2))
+            passUntil(maxPasses = 10) { allMessages.any { it.hasSelectNReq() } } shouldBe true
+
+            fun verifyPublicHand() {
+                val proxies = accumulator.objects.values.filter { it.type == GameObjectType.RevealedCard }
+                assertSoftly {
+                    proxies shouldHaveSize 3
+                    proxies.forEach { it.visibility shouldBe Visibility.Public }
+                    accumulator.zones.getValue(ZoneIds.P2_HAND).visibility shouldBe Visibility.Public
+                }
+            }
+            verifyPublicHand()
+            publishFullState()
+            verifyPublicHand()
         }
 
         session(

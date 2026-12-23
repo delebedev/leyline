@@ -10,14 +10,14 @@ object HandshakeMessages {
         val seatId: Int,
     )
 
-    /** Both connections receive the same authenticated human roster. */
+    /** A local table publishes the same ordered roster to its viewers. */
     fun roomState(
         matchId: String,
         eventId: String,
         players: List<RoomPlayer>,
     ): MatchServiceToClientMessage {
-        require(players.map { it.seatId }.toSet() == setOf(1, 2) && players.size == 2)
-        val config = humanRoomConfig(matchId, eventId, players)
+        require(players.size >= 2 && players.map { it.seatId }.toSet() == (1..players.size).toSet())
+        val config = rosterRoomConfig(matchId, eventId, players)
         val roster = config.reservedPlayersList
         return wrapRoomState(
             MatchGameRoomInfo
@@ -65,13 +65,13 @@ object HandshakeMessages {
             MatchGameRoomInfo
                 .newBuilder()
                 .setGameRoomConfig(
-                    if (players.isEmpty()) buildRoomConfig(matchId, playerId) else humanRoomConfig(matchId, eventId, players),
+                    if (players.isEmpty()) buildRoomConfig(matchId, playerId) else rosterRoomConfig(matchId, eventId, players),
                 ).setStateType(MatchGameRoomStateType.MatchCompleted)
                 .setFinalMatchResult(result)
         return wrapRoomState(roomInfo)
     }
 
-    private fun humanRoomConfig(
+    private fun rosterRoomConfig(
         matchId: String,
         eventId: String,
         players: List<RoomPlayer>,

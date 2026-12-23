@@ -22,6 +22,7 @@ object LinkedFaceCompanionProjector {
         frameIds: FrameIdResolver,
         prev: GsmSnapshot?,
         revealedHandSeat: Int? = null,
+        privateViewer: Int? = null,
     ): TransferResult {
         val parents = transferResult.patchedObjects.toMutableList()
         val transientHiddenFamilyIds = mutableSetOf<Int>()
@@ -41,6 +42,7 @@ object LinkedFaceCompanionProjector {
                             snap,
                             prev,
                             revealedHandSeat,
+                            privateViewer,
                         )?.also { transferredParent ->
                             parents.add(transferredParent)
                             transientHiddenFamilyIds.add(transferredParent.instanceId)
@@ -97,6 +99,7 @@ object LinkedFaceCompanionProjector {
         snap: GsmSnapshot,
         prev: GsmSnapshot?,
         revealedHandSeat: Int?,
+        privateViewer: Int?,
     ) = transferResult.transfers
         .firstOrNull { transfer -> transfer.forgeCardId == bound.forgeCardId && transfer.newId == parentIid }
         ?.let { transfer ->
@@ -114,14 +117,14 @@ object LinkedFaceCompanionProjector {
             // Face-down exile counts only as a source: a card entering it is projected with the shared zones.
             val owner = bound.snapshot.owner
             val sourceViewers =
-                hiddenZoneViewers(transfer.srcZoneId, owner, snap, revealedHandSeat)
+                hiddenZoneViewers(transfer.srcZoneId, owner, snap, revealedHandSeat, privateViewer)
                     ?: prev
                         ?.objects
                         ?.get(bound.forgeCardId)
                         ?.takeIf { transfer.srcZoneId == ZoneIds.EXILE && it.isFaceDownInExile }
                         ?.mayLookSeatIds
                         ?.mapTo(mutableSetOf()) { it.value }
-            val viewers = listOfNotNull(sourceViewers, hiddenZoneViewers(transfer.destZoneId, owner, snap, revealedHandSeat))
+            val viewers = listOfNotNull(sourceViewers, hiddenZoneViewers(transfer.destZoneId, owner, snap, revealedHandSeat, privateViewer))
             if (viewers.isEmpty()) parent else parent.privateTo(viewers.flatten().toSet())
         }
 
@@ -131,9 +134,13 @@ object LinkedFaceCompanionProjector {
         owner: SeatId,
         snap: GsmSnapshot,
         revealedHandSeat: Int?,
+        privateViewer: Int?,
     ): Set<Int>? =
         when (zoneId) {
-            ZoneIds.handOf(owner) -> ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value)
+            ZoneIds.handOf(
+                owner,
+            ),
+            -> ZoneMapper.handZoneViewers(owner, snap, revealHand = revealedHandSeat == owner.value, privateViewer = privateViewer)
             ZoneIds.libraryOf(owner), ZoneIds.sideboardOf(owner) -> setOf(owner.value)
             else -> null
         }
@@ -156,8 +163,8 @@ object LinkedFaceCompanionProjector {
                         .firstOrNull { bound.forgeCardId in it.contents }
                         ?.id
                 when (zoneId) {
-                    ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY -> false
-                    ZoneIds.P1_HAND, ZoneIds.P2_HAND, ZoneIds.P1_SIDEBOARD, ZoneIds.P2_SIDEBOARD ->
+                    in ZoneIds.libraries -> false
+                    in ZoneIds.hands, in ZoneIds.sideboards ->
                         viewingSeatId == 0 || viewingSeatId == bound.snapshot.owner.value
                     else -> true
                 }
@@ -169,7 +176,7 @@ object LinkedFaceCompanionProjector {
                         ?.id
                 bound.linkedFaces.asSequence().mapNotNull { face ->
                     val surrogate = FrameIdResolver.linkedFaceCompanionForgeId(parentIid, face.role)
-                    if (zoneId == ZoneIds.P1_LIBRARY || zoneId == ZoneIds.P2_LIBRARY) {
+                    if (zoneId in ZoneIds.libraries) {
                         editor.identities.peek(surrogate)?.value
                     } else {
                         editor.identities.getOrAlloc(surrogate).value

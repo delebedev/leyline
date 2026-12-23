@@ -350,7 +350,7 @@ internal class BlockingInteractionMaterializer(
                 .setPrevGameStateId(link.prevGsId)
                 .setPendingMessageCount(1)
                 .setTurnInfo(GsmFrame.from(snapshot).turnInfo())
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.Send)
         val cardId = interaction.sourceId ?: error("Commander optional interaction requires a source")
         // A commander that died or was sacrificed is already published in the graveyard by the state before the
@@ -595,9 +595,9 @@ internal class BlockingInteractionMaterializer(
             ZoneIds.BATTLEFIELD -> ZoneType.Battlefield
             ZoneIds.EXILE -> ZoneType.Exile
             ZoneIds.COMMAND -> ZoneType.Command
-            ZoneIds.P1_HAND, ZoneIds.P2_HAND -> ZoneType.Hand
-            ZoneIds.P1_LIBRARY, ZoneIds.P2_LIBRARY -> ZoneType.Library
-            ZoneIds.P1_GRAVEYARD, ZoneIds.P2_GRAVEYARD -> ZoneType.Graveyard
+            in ZoneIds.hands -> ZoneType.Hand
+            in ZoneIds.libraries -> ZoneType.Library
+            in ZoneIds.graveyards -> ZoneType.Graveyard
             else -> ZoneType.Limbo
         }
 
@@ -659,15 +659,14 @@ private fun blockerDivision(
         assignments += last.toBuilder().setAssignedDamage(last.assignedDamage + remaining).build()
         remaining = 0
     }
-    val defenderInstanceId =
-        interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: seat.opponent.value
+    val defendingSeat = interaction.defenderSeatId ?: seat.opponent.value
     // As though unblocked: the attacked player or permanent can take all of it, proposed only as trample
     // excess. With no blockers left and no trample, the proposal (declining) assigns no damage.
     if (interaction.canIgnoreBlockers) {
         assignments +=
             DamageAssignment
                 .newBuilder()
-                .setInstanceId(defenderInstanceId)
+                .setInstanceId(interaction.defenderCardId?.let { editor.identities.getOrAlloc(it).value } ?: defendingSeat)
                 .setMaxDamage(interaction.damageDealt)
                 .setAssignedDamage(if (interaction.hasTrample) remaining else 0)
                 .build()
@@ -675,7 +674,7 @@ private fun blockerDivision(
         assignments +=
             DamageAssignment
                 .newBuilder()
-                .setInstanceId(seat.opponent.value)
+                .setInstanceId(defendingSeat)
                 .setMaxDamage(remaining)
                 .setAssignedDamage(remaining)
                 .build()
@@ -708,11 +707,11 @@ private fun dividedAsChosen(
                 .setAssignedDamage(assigned)
                 .build()
         }
-    val player = if (interaction.defenderIsAsker) seat else seat.opponent
+    val player = interaction.defenderSeatId ?: if (interaction.defenderIsAsker) seat.value else seat.opponent.value
     return creatures +
         DamageAssignment
             .newBuilder()
-            .setInstanceId(player.value)
+            .setInstanceId(player)
             .setMaxDamage(interaction.damageDealt)
             .setAssignedDamage(if (interaction.defenderIsAsker) remaining else interaction.damageDealt)
             .build()

@@ -373,7 +373,7 @@ class InvariantChecker(
                     .firstOrNull { it.key == DetailKeys.SOURCE_ZONE }
                     ?.valueInt32List
                     ?.singleOrNull() ?: continue
-            if (zone !in ZoneIds.REVEALED_P1..ZoneIds.P2_SIDEBOARD) {
+            if (zone !in ZoneIds.REVEALED_P1..ZoneIds.sideboardOf(4)) {
                 record(
                     gsm.gameStateId,
                     InvariantCheck.TriggeringObjectZone.id,

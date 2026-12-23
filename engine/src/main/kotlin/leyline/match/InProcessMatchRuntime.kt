@@ -10,6 +10,7 @@ import leyline.copilot.CopilotProposal
 import leyline.domain.service.MatchCoordinator
 import leyline.game.data.CardRepository
 import leyline.game.generator.PuzzleLibrary
+import leyline.game.generator.PuzzleSource
 import leyline.infra.MatchOutput
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessage
@@ -88,11 +89,16 @@ class InProcessMatchRuntime(
 
     override fun launch(launch: MatchRuntimeLaunch): MatchRuntimeHandle {
         require(launch.config.humanVsHuman == (launch.onSeat2Frame != null)) { "Two human seats require two frame sinks" }
+        val tableSize =
+            with(launch.config) {
+                val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
+                definition?.let(PuzzleSource::playerCount) ?: (2 + additionalAiDecks.size)
+            }
         val response = runtimeMatchConfigs.configure(launch.config)
         val owner = Any()
         launchOwners[response.matchId] = owner
         val result = CompletableFuture<MatchResultObservation>()
-        return Handle(response, result, launch, owner)
+        return Handle(response, result, launch, owner, tableSize)
     }
 
     private inner class Handle(
@@ -100,6 +106,7 @@ class InProcessMatchRuntime(
         override val result: CompletableFuture<MatchResultObservation>,
         private val launch: MatchRuntimeLaunch,
         private val owner: Any,
+        private val tableSize: Int,
     ) : MatchRuntimeHandle {
         private val lock = Any()
         private val receiveProbe = MatchReceiveProbe()
@@ -120,6 +127,7 @@ class InProcessMatchRuntime(
             runtimeMatchConfigs = runtimeMatchConfigs,
             resultObserver = { if (seat != SeatId(2)) result.complete(it) },
             boundSeat = seat,
+            tableSize = tableSize,
             boundMatchId = response.matchId.takeIf { seat != null },
         )
 
@@ -133,7 +141,7 @@ class InProcessMatchRuntime(
 
                 override fun close() = MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { launch.onClosed() }
             },
-            SeatId(seat).takeIf { launch.config.humanVsHuman },
+            SeatId(seat).takeIf { launch.config.humanVsHuman || tableSize > 2 },
         )
 
         private val connection = playerConnection(1, launch.onFrame)
@@ -166,7 +174,7 @@ class InProcessMatchRuntime(
                         if (closed) return@inPhase
                         runCatching {
                             MatchReceiveProbe.inPhase(MatchReceivePhase.ActionProcessing) { player.receive(inbound) }
-                            if (guestConnection == null) {
+                            if (guestConnection == null && tableSize == 2) {
                                 MatchReceiveProbe.inPhase(MatchReceivePhase.Companion) { companionSeat.follow(inbound) }
                             }
                         }.onFailure { error ->
@@ -232,7 +240,7 @@ class InProcessMatchRuntime(
             val config = runtimeMatchConfigs.get(matchId)
             val puzzle = !config?.puzzle.isNullOrBlank() || config?.puzzleDefinition != null
             val spectating = config?.spectatorMode ?: engineSettings.spectatorMode
-            return !puzzle && !spectating
+            return !puzzle && !spectating && config?.additionalAiDecks.isNullOrEmpty()
         }
 
         private fun removeConfig() {

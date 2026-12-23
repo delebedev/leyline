@@ -296,7 +296,7 @@ object ZoneTransferDetector {
                 // foretell action, not a generic Exile. Forge fires no card-specific
                 // event for this — we detect it via the post-transfer card state.
                 val isHandToExile =
-                    (prevZone == ZoneIds.P1_HAND || prevZone == ZoneIds.P2_HAND) &&
+                    (prevZone in ZoneIds.hands) &&
                         obj.zoneId == ZoneIds.EXILE
                 val category =
                     if (isHandToExile && forgeCardId != null && isForetoldLookup(forgeCardId)) {
@@ -1038,8 +1038,8 @@ object ZoneTransferDetector {
         destZone: Int,
     ): TransferCategory =
         when {
-            srcZone != ZoneIds.STACK && (destZone == ZoneIds.P1_LIBRARY || destZone == ZoneIds.P2_LIBRARY) -> TransferCategory.Put
-            srcZone == ZoneIds.P1_HAND || srcZone == ZoneIds.P2_HAND ->
+            srcZone != ZoneIds.STACK && (destZone in ZoneIds.libraries) -> TransferCategory.Put
+            srcZone in ZoneIds.hands ->
                 when (destZone) {
                     ZoneIds.STACK -> TransferCategory.CastSpell
                     ZoneIds.BATTLEFIELD -> TransferCategory.PlayLand
@@ -1048,29 +1048,29 @@ object ZoneTransferDetector {
             srcZone == ZoneIds.STACK && destZone == ZoneIds.BATTLEFIELD -> TransferCategory.Resolve
             srcZone == ZoneIds.BATTLEFIELD ->
                 when (destZone) {
-                    ZoneIds.P1_GRAVEYARD, ZoneIds.P2_GRAVEYARD -> TransferCategory.Destroy
+                    in ZoneIds.graveyards -> TransferCategory.Destroy
                     ZoneIds.EXILE -> TransferCategory.Exile
                     else -> TransferCategory.ZoneTransfer
                 }
-            srcZone == ZoneIds.P1_LIBRARY || srcZone == ZoneIds.P2_LIBRARY ->
+            srcZone in ZoneIds.libraries ->
                 when (destZone) {
                     ZoneIds.BATTLEFIELD -> TransferCategory.Search
                     else -> TransferCategory.ZoneTransfer
                 }
-            srcZone == ZoneIds.P1_SIDEBOARD || srcZone == ZoneIds.P2_SIDEBOARD ->
+            srcZone in ZoneIds.sideboards ->
                 when (destZone) {
-                    ZoneIds.P1_HAND, ZoneIds.P2_HAND -> TransferCategory.Put
+                    in ZoneIds.hands -> TransferCategory.Put
                     else -> TransferCategory.ZoneTransfer
                 }
-            srcZone == ZoneIds.P1_GRAVEYARD || srcZone == ZoneIds.P2_GRAVEYARD ->
+            srcZone in ZoneIds.graveyards ->
                 when (destZone) {
-                    ZoneIds.P1_HAND, ZoneIds.P2_HAND, ZoneIds.BATTLEFIELD -> TransferCategory.Return
+                    in ZoneIds.hands, ZoneIds.BATTLEFIELD -> TransferCategory.Return
                     ZoneIds.EXILE -> TransferCategory.Exile
                     else -> TransferCategory.ZoneTransfer
                 }
             srcZone == ZoneIds.EXILE ->
                 when (destZone) {
-                    ZoneIds.P1_HAND, ZoneIds.P2_HAND, ZoneIds.BATTLEFIELD -> TransferCategory.Return
+                    in ZoneIds.hands, ZoneIds.BATTLEFIELD -> TransferCategory.Return
                     ZoneIds.STACK -> TransferCategory.CastSpell
                     else -> TransferCategory.ZoneTransfer
                 }
@@ -1151,7 +1151,7 @@ object ZoneTransferDetector {
         forgeCardId: ForgeCardId?,
         ledgerIntents: List<ZoneMoveIntent>,
     ): Boolean {
-        val handToExile = (prevZone == ZoneIds.P1_HAND || prevZone == ZoneIds.P2_HAND) && obj.zoneId == ZoneIds.EXILE
+        val handToExile = (prevZone in ZoneIds.hands) && obj.zoneId == ZoneIds.EXILE
         if (!handToExile || forgeCardId == null || !obj.hasParadigmAbility()) return false
         val cardMoves = ledgerIntents.filter { it.move.cardId == forgeCardId }
         return cardMoves.any { it.move.from == Zone.Hand && it.move.to == Zone.Stack && it.category == TransferCategory.CastSpell } &&
@@ -1349,8 +1349,8 @@ object ZoneTransferDetector {
         destZone: Int,
     ): Boolean {
         val handToLibrary =
-            (prevZone == ZoneIds.P1_HAND || prevZone == ZoneIds.P2_HAND) &&
-                (destZone == ZoneIds.P1_LIBRARY || destZone == ZoneIds.P2_LIBRARY)
+            (prevZone in ZoneIds.hands) &&
+                (destZone in ZoneIds.libraries)
         if (!handToLibrary) return false
         val cardMoves = ledgerIntents.filter { it.move.cardId == forgeCardId }
         return cardMoves.any { it.move.from == Zone.Hand && it.move.to == Zone.Stack && it.category == TransferCategory.CastSpell } &&
@@ -1379,12 +1379,7 @@ object ZoneTransferDetector {
                 )
         }
 
-    private fun ownerSeatIdForZone(zoneId: Int): Int? =
-        when (zoneId) {
-            ZoneIds.P1_HAND, ZoneIds.P1_LIBRARY, ZoneIds.P1_GRAVEYARD, ZoneIds.P1_SIDEBOARD, ZoneIds.REVEALED_P1 -> 1
-            ZoneIds.P2_HAND, ZoneIds.P2_LIBRARY, ZoneIds.P2_GRAVEYARD, ZoneIds.P2_SIDEBOARD, ZoneIds.REVEALED_P2 -> 2
-            else -> null
-        }
+    private fun ownerSeatIdForZone(zoneId: Int): Int? = ZoneIds.ownerOf(zoneId)
 
     private inline fun <T> MutableList<T>.removeFirstOrNull(predicate: (T) -> Boolean): T? {
         val index = indexOfFirst(predicate)

@@ -32,7 +32,7 @@ internal class MatchLifecycleRuntime(
 
     fun hasInitialPublication(): Boolean = synchronized(owner.feedLock) { initialPublication != null }
 
-    private var familiarStartupClaimed = false
+    private var soloStartupClaimed = false
     private var currentKeepRequest: GREToClientMessage? = null
     private var currentMulliganBatch: List<GREToClientMessage>? = null
     internal var beforeRedrawInstall: (() -> Unit)? = null
@@ -204,13 +204,13 @@ internal class MatchLifecycleRuntime(
         }
     }
 
-    /** Claim the automatic Familiar startup transition once both match seats are connected. */
-    fun claimFamiliarStartup(): Boolean =
+    /** Claim initial solo deal and mulligan delivery once the expected viewers have connected. */
+    fun claimSoloStartup(): Boolean =
         synchronized(owner.feedLock) {
-            if (familiarStartupClaimed) {
+            if (soloStartupClaimed) {
                 false
             } else {
-                familiarStartupClaimed = true
+                soloStartupClaimed = true
                 true
             }
         }

@@ -5,6 +5,7 @@ import leyline.game.annotations.AnnotationBuilder
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.PromptIds
+import leyline.game.mapping.StateZoneProjection
 import leyline.game.mapping.ZoneIds
 import leyline.game.mapping.ZoneMapper
 import leyline.game.snapshot.GsmSnapshot
@@ -95,7 +96,7 @@ object GsmBuilder {
 
     /**
      * Build a DealHand GSM (Diff) for a seat at mulligan time.
-     * Shows both players' hand/library zones with card objects for the target seat's hand.
+     * Shows every player's hand/library zones with card objects for the target seat's hand.
      */
     fun buildDealHand(
         bridge: GameBridge,
@@ -104,63 +105,36 @@ object GsmBuilder {
         snap: GsmSnapshot,
         diffDeletedInstanceIds: List<Int> = emptyList(),
     ): GameStateMessage {
-        val human = bridge.getPlayer(SeatId(1))
-        val ai = bridge.getPlayer(SeatId(2))
-
         val zones = mutableListOf<ZoneInfo>()
         val gameObjects = mutableListOf<GameObjectInfo>()
 
-        // Both seats' hand + library only (client expects no graveyard at deal-hand).
-        // gyZoneId=null omits the graveyard zone — protocol shape requires exactly 4 zones here.
-        // Only include GameObjectInfo for the viewing seat's hand — opponent's hand
-        // cards appear in objectInstanceIds (for count) but render face-down.
-        if (human != null) {
+        for ((seat) in snap.seats) {
             ZoneMapper.addPlayerZonesFromSnapshot(
-                SeatId(1),
+                seat,
                 snap,
                 bridge.stateProjectionEnvironment,
                 bridge::getOrAllocInstanceId,
                 zones,
                 gameObjects,
-                ZoneIds.P1_HAND,
-                ZoneIds.P1_LIBRARY,
-                viewingSeatId = seatId,
-            )
-        }
-        if (ai != null) {
-            ZoneMapper.addPlayerZonesFromSnapshot(
-                SeatId(2),
-                snap,
-                bridge.stateProjectionEnvironment,
-                bridge::getOrAllocInstanceId,
-                zones,
-                gameObjects,
-                ZoneIds.P2_HAND,
-                ZoneIds.P2_LIBRARY,
+                ZoneIds.handOf(seat),
+                ZoneIds.libraryOf(seat),
                 viewingSeatId = seatId,
             )
         }
 
-        // Players — both have pendingMessageType: MulliganResp during mulligan
-        val player1 =
-            PlayerMapper
-                .buildFromSnapshot(snap, 1)
-                .toBuilder()
-                .setPendingMessageType(ClientMessageType.MulliganResp_097b)
-                .build()
-        val player2 =
-            PlayerMapper
-                .buildFromSnapshot(snap, 2)
-                .toBuilder()
-                .setPendingMessageType(ClientMessageType.MulliganResp_097b)
-                .build()
+        val players =
+            snap.seats.map { seat ->
+                val player = PlayerMapper.buildFromSnapshot(snap, seat.seatId.value)
+                if (snap.seats.size <= 2 || seat.seatId.value == seatId) {
+                    player.toBuilder().setPendingMessageType(ClientMessageType.MulliganResp_097b).build()
+                } else {
+                    player
+                }
+            }
 
-        // activePlayer=2 (seat 2 won die roll in template), decisionPlayer=2
-        val turnInfo =
-            TurnInfo
-                .newBuilder()
-                .setActivePlayer(2)
-                .setDecisionPlayer(2)
+        val duel = snap.seats.size == 2
+        val turnInfo = TurnInfo.newBuilder().setDecisionPlayer(if (duel) 2 else seatId)
+        if (duel) turnInfo.activePlayer = 2
 
         // Build actions for the viewing seat's opening hand (Cast/Play from hand)
         val actions =
@@ -175,20 +149,23 @@ object GsmBuilder {
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(gameStateId)
-                .addPlayers(player1)
-                .addPlayers(player2)
+                .addAllPlayers(players)
                 .setTurnInfo(turnInfo)
                 .addAllZones(zones.sortedBy { it.zoneId })
                 .addAllGameObjects(gameObjects)
                 .addAllDiffDeletedInstanceIds(diffDeletedInstanceIds)
-                .addAnnotations(
-                    AnnotationInfo
-                        .newBuilder()
-                        .setId(49)
-                        .setAffectorId(2)
-                        .addAffectedIds(2)
-                        .addType(AnnotationType.NewTurnStarted),
-                ).setPrevGameStateId(gameStateId - 1)
+                .apply {
+                    if (duel) {
+                        addAnnotations(
+                            AnnotationInfo
+                                .newBuilder()
+                                .setId(49)
+                                .setAffectorId(2)
+                                .addAffectedIds(2)
+                                .addType(AnnotationType.NewTurnStarted),
+                        )
+                    }
+                }.setPrevGameStateId(gameStateId - 1)
                 .setUpdate(GameStateUpdate.SendAndRecord)
 
         // Embed stripped actions matching expected deal-hand shape
@@ -347,6 +324,8 @@ object GsmBuilder {
                 .setFreeMulliganCount(freeMulliganCount)
                 .setDeckConstraintInfo(deckConstraints)
 
+        if (isBrawl && snap.seats.size > 2) StateZoneProjection.configureCommanderPod(gameInfo)
+
         // protocol: ChooseStartingPlayerReq.pending-type: only the deciding player has a pending
         // ChooseStartingPlayerResp during the two-seat handshake.
         fun withPendingDecision(player: PlayerInfo): PlayerInfo =
@@ -355,13 +334,13 @@ object GsmBuilder {
             } else {
                 player
             }
-        val player1 = withPendingDecision(PlayerMapper.buildFromSnapshot(snap, 1))
-        val player2 = withPendingDecision(PlayerMapper.buildFromSnapshot(snap, 2))
+        val players = snap.seats.map { withPendingDecision(PlayerMapper.buildFromSnapshot(snap, it.seatId.value)) }
 
         val zones = mutableListOf<ZoneInfo>()
-        // Shared zones (9)
-        zones.add(ZoneMapper.makeZone(ZoneIds.REVEALED_P1, ZoneType.Revealed, 1, Visibility.Public))
-        zones.add(ZoneMapper.makeZone(ZoneIds.REVEALED_P2, ZoneType.Revealed, 2, Visibility.Public))
+        // Revealed zones and shared zones
+        for (seat in snap.seats) {
+            zones.add(ZoneMapper.makeZone(ZoneIds.revealedOf(seat.seatId), ZoneType.Revealed, seat.seatId.value, Visibility.Public))
+        }
         zones.add(ZoneMapper.makeZone(ZoneIds.SUPPRESSED, ZoneType.Suppressed, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.PENDING, ZoneType.Pending, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.COMMAND, ZoneType.Command, 0, Visibility.Public))
@@ -369,7 +348,7 @@ object GsmBuilder {
         zones.add(ZoneMapper.makeZone(ZoneIds.BATTLEFIELD, ZoneType.Battlefield, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.EXILE, ZoneType.Exile, 0, Visibility.Public))
         zones.add(ZoneMapper.makeZone(ZoneIds.LIMBO, ZoneType.Limbo, 0, Visibility.Public))
-        // Per-player zones (4 each = 8)
+        // Four personal zones per seat
         addInitialPlayerZones(snap, bridge, zones, viewingSeatId)
 
         // Brawl: populate zone 26 with commander cards as full game objects.
@@ -395,23 +374,11 @@ object GsmBuilder {
                 .setGameInfo(gameInfo)
                 // Full-state consumers require TurnInfo even before any turn or decision begins.
                 .setTurnInfo(TurnInfo.newBuilder())
-                .addTeams(
-                    TeamInfo
-                        .newBuilder()
-                        .setId(1)
-                        .addPlayerIds(1)
-                        .setStatus(TeamStatus.InGame_a458),
-                ).addTeams(
-                    TeamInfo
-                        .newBuilder()
-                        .setId(2)
-                        .addPlayerIds(2)
-                        .setStatus(TeamStatus.InGame_a458),
-                ).addPlayers(player1)
-                .addPlayers(player2)
+                .addAllTeams(snap.seats.map(PlayerMapper::buildTeam))
+                .addAllPlayers(players)
                 .addAllZones(zones.sortedBy { it.zoneId })
                 .addAllGameObjects(gameObjects)
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(snap.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
         if (includeStartingPlayerDecision) builder.setTurnInfo(TurnInfo.newBuilder().setDecisionPlayer(startingPlayerDecider))
         if (pendingMessageCount > 0) builder.setPendingMessageCount(pendingMessageCount)
@@ -424,29 +391,16 @@ object GsmBuilder {
         zones: MutableList<ZoneInfo>,
         viewingSeatId: Int,
     ) {
-        if (bridge.getPlayer(SeatId(1)) != null) {
+        for ((seat) in snap.seats) {
             ZoneMapper.addInitialPlayerZonesFromSnapshot(
-                SeatId(1),
+                seat,
                 snap,
                 bridge::getOrAllocInstanceId,
                 zones,
-                ZoneIds.P1_HAND,
-                ZoneIds.P1_LIBRARY,
-                ZoneIds.P1_GRAVEYARD,
-                ZoneIds.P1_SIDEBOARD,
-                viewingSeatId,
-            )
-        }
-        if (bridge.getPlayer(SeatId(2)) != null) {
-            ZoneMapper.addInitialPlayerZonesFromSnapshot(
-                SeatId(2),
-                snap,
-                bridge::getOrAllocInstanceId,
-                zones,
-                ZoneIds.P2_HAND,
-                ZoneIds.P2_LIBRARY,
-                ZoneIds.P2_GRAVEYARD,
-                ZoneIds.P2_SIDEBOARD,
+                ZoneIds.handOf(seat),
+                ZoneIds.libraryOf(seat),
+                ZoneIds.graveyardOf(seat),
+                ZoneIds.sideboardOf(seat),
                 viewingSeatId,
             )
         }
@@ -480,9 +434,8 @@ object GsmBuilder {
                 .setGameStateId(gameStateId)
                 .setPrevGameStateId(prevGameStateId)
                 .setTurnInfo(frame.turnInfo())
-                .addPlayers(PlayerMapper.buildFromSnapshot(snap, 1))
-                .addPlayers(PlayerMapper.buildFromSnapshot(snap, 2))
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllPlayers(snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) })
+                .addAllTimers(PlayerMapper.buildTimers(snap.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.SendHiFi)
         if (announceStep) builder.addAnnotations(frame.phaseAnnotation { bridge.nextAnnotationId() })
 

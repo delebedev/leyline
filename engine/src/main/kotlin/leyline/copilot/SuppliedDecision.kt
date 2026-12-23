@@ -2,6 +2,8 @@ package leyline.copilot
 
 import kotlinx.serialization.Serializable
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
+import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -15,7 +17,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
  * [intent] takes the proposal's verbs. Every id is a bare instance id
  * unless named otherwise, where the proposal reports an `EntityRef`; fields
  * outside this class are rejected. `auto_tap` reads the solution index from
- * [ctoId], as the proposal reports it.
+ * [ctoId], as the proposal reports it. `attack` names attackers in [targets]
+ * and can specify their offered player or permanent in [attackRecipients].
  */
 @Serializable
 data class SuppliedDecision(
@@ -38,6 +41,7 @@ data class SuppliedDecision(
     val replacementEffectId: Int? = null,
     /** For an action offered at priority: true keeps priority after it, as `autoPassPriority=No`. */
     val holdPriority: Boolean? = null,
+    val attackRecipients: List<AttackRecipient> = emptyList(),
 )
 
 @Serializable
@@ -131,7 +135,7 @@ internal object SuppliedDecisionMapper {
             "choose_starting_player" -> SuppliedMapping.StartingPlayer
             "target" -> targets(supplied, prompt)
             "submit_targets" -> decision(SimDecision.SubmitTargets)
-            "attack" -> decision(SimDecision.DeclareAttackers(supplied.targets))
+            "attack" -> attackers(supplied, prompt.declareAttackersReq)
             "submit_attackers" -> decision(SimDecision.SubmitAttackers)
             "block" -> blocks(supplied)
             "submit_blockers" -> decision(SimDecision.SubmitBlockers)
@@ -200,6 +204,27 @@ internal object SuppliedDecisionMapper {
             prompt.selectTargetsReq.targetsList.singleOrNull()
                 ?: return inexpressible("prompt has ${prompt.selectTargetsReq.targetsCount} target groups; supply targetGroups")
         return decision(SimDecision.SelectTargets(mapOf(group.targetIdx to supplied.targets)))
+    }
+
+    private fun attackers(
+        supplied: SuppliedDecision,
+        request: DeclareAttackersReq,
+    ): SuppliedMapping {
+        val committed = CombatDeclarationDiff.committedRecipients(request)
+        val recipients = mutableMapOf<Int, DamageRecipient>()
+        for ((attackerId, recipientId) in supplied.attackRecipients) {
+            if (attackerId !in supplied.targets) return inexpressible("Defender supplied for unselected attacker $attackerId")
+            if (attackerId in recipients) return inexpressible("Multiple defenders supplied for $attackerId")
+            val selected = committed[attackerId]
+            if (selected != null && selected.recipientId != recipientId) {
+                return inexpressible("Defender $recipientId differs from the committed defender for $attackerId")
+            }
+            recipients[attackerId] =
+                selected
+                    ?: request.offeredRecipients(attackerId).singleOrNull { it.recipientId == recipientId }
+                    ?: return inexpressible("Defender $recipientId is unavailable for $attackerId")
+        }
+        return decision(SimDecision.DeclareAttackers(supplied.targets, recipients))
     }
 
     private fun blocks(supplied: SuppliedDecision): SuppliedMapping {

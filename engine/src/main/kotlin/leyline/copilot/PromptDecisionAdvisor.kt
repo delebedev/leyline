@@ -188,7 +188,7 @@ internal class PromptDecisionAdvisor(
                 )
 
             GREMessageType.DeclareAttackersReq_695e ->
-                forgeAi.chooseAttackers()?.let { forgeChosen(SimDecision.DeclareAttackers(it)) }
+                forgeAi.chooseAttackers(prompt.declareAttackersReq)?.let(::forgeChosen)
                     ?: unavailable(
                         PromptUnavailableReason.NoForgeChoice,
                         "Forge AI declared no attackers",
@@ -584,13 +584,11 @@ internal object PromptDecisionValidator {
                 prompt.hasDeclareAttackersReq() &&
                     decision.attackerInstanceIds.isNotEmpty() &&
                     decision.attackerInstanceIds.distinct().size == decision.attackerInstanceIds.size &&
-                    // The response names the opponent as recipient, so the row must offer a player.
+                    decision.attackerInstanceIds.containsAll(decision.recipients.keys) &&
                     decision.attackerInstanceIds.all { id ->
-                        (prompt.declareAttackersReq.attackersList + prompt.declareAttackersReq.qualifiedAttackersList)
-                            .any { row ->
-                                row.attackerInstanceId == id &&
-                                    row.legalDamageRecipientsList.any { it.type == DamageRecType.Player_a0e5 }
-                            }
+                        prompt.declareAttackersReq.offeredRecipients(id).any { offered ->
+                            decision.recipients[id]?.let { it == offered } ?: (offered.type == DamageRecType.Player_a0e5)
+                        }
                     }
             SimDecision.SubmitAttackers ->
                 prompt.hasDeclareAttackersReq() &&

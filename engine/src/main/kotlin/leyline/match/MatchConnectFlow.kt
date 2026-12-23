@@ -26,7 +26,7 @@ internal class MatchConnectFlow(
     private val createSpectatorSession: (GameBridge) -> SpectatorSession,
     private val sendRoomState: () -> Unit,
     private val sendInitialBundle: () -> Unit,
-    private val resolveSeatDecks: () -> Pair<DeckSource, DeckSource>,
+    private val resolveSeatDecks: () -> List<DeckSource>,
     private val resolveGameVariant: () -> String?,
     private val resolveSeed: () -> Long?,
     private val isSpectatorMode: () -> Boolean,
@@ -84,23 +84,22 @@ internal class MatchConnectFlow(
                     if (isHumanVsHuman()) {
                         newMatch.startHumanVsHuman(
                             seed = resolveSeed(),
-                            deck1 = decks.first,
-                            deck2 = decks.second,
+                            deck1 = decks[0],
+                            deck2 = decks[1],
                             variant = gameVariant,
                         )
                     } else if (isSpectatorMode()) {
                         newMatch.startAiVsAi(
                             seed = resolveSeed(),
-                            deck1 = decks.first,
-                            deck2 = decks.second,
+                            deck1 = decks[0],
+                            deck2 = decks[1],
                             variant = gameVariant,
                             beforeStart = newMatch.observerStart::holdGame,
                         )
                     } else {
                         newMatch.start(
                             seed = resolveSeed(),
-                            deck1 = decks.first,
-                            deck2 = decks.second,
+                            decks = decks,
                             variant = gameVariant,
                         )
                     }

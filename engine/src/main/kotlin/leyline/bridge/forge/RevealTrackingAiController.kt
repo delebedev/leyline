@@ -71,7 +71,8 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        val ownerSeat = trackedGame.players.firstOrNull { owner.isLobbyPlayer(it.lobbyPlayer) }?.let(seating::seatOf) ?: return
+        val ownerSeat =
+            seating.playerSeats[owner.id] ?: trackedGame.players.firstOrNull { it.id == owner.id }?.let(seating::seatOf) ?: return
         record(cards.map { ForgeCardId(it.id) }, zone, ownerSeat)
     }
 

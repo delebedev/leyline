@@ -223,13 +223,13 @@ object ZoneMoveLedger {
 
 private fun Zone.matchesProtocolZone(zoneId: Int): Boolean =
     when (this) {
-        Zone.Hand -> zoneId == ZoneIds.P1_HAND || zoneId == ZoneIds.P2_HAND
-        Zone.Library -> zoneId == ZoneIds.P1_LIBRARY || zoneId == ZoneIds.P2_LIBRARY
-        Zone.Graveyard -> zoneId == ZoneIds.P1_GRAVEYARD || zoneId == ZoneIds.P2_GRAVEYARD
+        Zone.Hand -> zoneId in ZoneIds.hands
+        Zone.Library -> zoneId in ZoneIds.libraries
+        Zone.Graveyard -> zoneId in ZoneIds.graveyards
         Zone.Battlefield -> zoneId == ZoneIds.BATTLEFIELD
         Zone.Exile -> zoneId == ZoneIds.EXILE
         Zone.Stack -> zoneId == ZoneIds.STACK
         Zone.Command -> zoneId == ZoneIds.COMMAND
-        Zone.Sideboard -> zoneId == ZoneIds.P1_SIDEBOARD || zoneId == ZoneIds.P2_SIDEBOARD
+        Zone.Sideboard -> zoneId in ZoneIds.sideboards
         Zone.Other -> false
     }

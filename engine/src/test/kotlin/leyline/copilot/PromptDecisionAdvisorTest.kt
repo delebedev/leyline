@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.londonMulligan
 import leyline.testkit.piles
@@ -50,6 +51,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 class PromptDecisionAdvisorTest :
     FunSpec({
         tags(UnitTag)
+
+        beforeSpec { ForgeCatalog.initializeLocalization() }
 
         test("a trigger order is answered with the automatic order, without consulting Forge AI") {
             val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))

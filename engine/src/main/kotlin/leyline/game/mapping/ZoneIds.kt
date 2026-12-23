@@ -25,13 +25,27 @@ object ZoneIds {
     const val P2_GRAVEYARD = 37
     const val P2_SIDEBOARD = 38
 
-    fun handOf(seatId: Int): Int = if (seatId == 1) P1_HAND else P2_HAND
+    private val supportedSeats = 1..4
+    val hands = supportedSeats.map(::handOf).toSet()
+    val libraries = supportedSeats.map(::libraryOf).toSet()
+    val graveyards = supportedSeats.map(::graveyardOf).toSet()
+    val sideboards = supportedSeats.map(::sideboardOf).toSet()
+    val revealed = supportedSeats.map(::revealedOf).toSet()
 
-    fun libraryOf(seatId: Int): Int = if (seatId == 1) P1_LIBRARY else P2_LIBRARY
+    fun ownerOf(zoneId: Int): Int? =
+        when (zoneId) {
+            in P1_HAND..sideboardOf(supportedSeats.last) -> 1 + (zoneId - P1_HAND) / 4
+            in revealed -> 1 + zoneId - REVEALED_P1
+            else -> null
+        }
 
-    fun graveyardOf(seatId: Int): Int = if (seatId == 1) P1_GRAVEYARD else P2_GRAVEYARD
+    fun handOf(seatId: Int): Int = P1_HAND + 4 * (seatId - 1)
 
-    fun sideboardOf(seatId: Int): Int = if (seatId == 1) P1_SIDEBOARD else P2_SIDEBOARD
+    fun libraryOf(seatId: Int): Int = P1_LIBRARY + 4 * (seatId - 1)
+
+    fun graveyardOf(seatId: Int): Int = P1_GRAVEYARD + 4 * (seatId - 1)
+
+    fun sideboardOf(seatId: Int): Int = P1_SIDEBOARD + 4 * (seatId - 1)
 
     fun handOf(seat: SeatId): Int = handOf(seat.value)
 
@@ -41,7 +55,7 @@ object ZoneIds {
 
     fun sideboardOf(seat: SeatId): Int = sideboardOf(seat.value)
 
-    fun revealedOf(seatId: Int): Int = if (seatId == 1) REVEALED_P1 else REVEALED_P2
+    fun revealedOf(seatId: Int): Int = REVEALED_P1 + seatId - 1
 
     fun revealedOf(seat: SeatId): Int = revealedOf(seat.value)
 

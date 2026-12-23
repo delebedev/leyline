@@ -35,13 +35,5 @@ object OpponentKnowledgeTracker {
         return state.known.values.toList() to state
     }
 
-    private val hiddenZoneIds =
-        setOf(
-            ZoneIds.P1_HAND,
-            ZoneIds.P2_HAND,
-            ZoneIds.P1_LIBRARY,
-            ZoneIds.P2_LIBRARY,
-            ZoneIds.P1_SIDEBOARD,
-            ZoneIds.P2_SIDEBOARD,
-        )
+    private val hiddenZoneIds = ZoneIds.hands + ZoneIds.libraries + ZoneIds.sideboards
 }

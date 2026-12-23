@@ -93,29 +93,24 @@ object ForgeGames {
         return game
     }
 
-    fun createPuzzleGame(controlledSeat: SeatId = SeatId(1)): Game {
+    fun createPuzzleGame(
+        controlledSeat: SeatId = SeatId(1),
+        playerCount: Int = 2,
+    ): Game {
         ForgeCatalog.initializeLocalization()
-        require(controlledSeat.value in 1..2) { "Puzzle controlled seat must be 1 or 2" }
-        val players = mutableListOf<RegisteredPlayer>()
-        val deck = Deck()
-
-        val human =
-            RegisteredPlayer(deck)
-                .setPlayer(humanLobbyPlayer())
-        human.startingHand = 0
-
-        val ai =
-            RegisteredPlayer(deck)
-                .setPlayer(LobbyPlayerAi("AI", null))
-        ai.startingHand = 0
-
-        if (controlledSeat.value == 1) {
-            players.add(human)
-            players.add(ai)
-        } else {
-            players.add(ai)
-            players.add(human)
-        }
+        require(controlledSeat.value in 1..playerCount)
+        val players =
+            (1..playerCount).map { seat ->
+                val player =
+                    if (seat ==
+                        controlledSeat.value
+                    ) {
+                        humanLobbyPlayer()
+                    } else {
+                        LobbyPlayerAi(if (playerCount == 2) "AI" else "AI $seat", null)
+                    }
+                RegisteredPlayer(Deck()).setPlayer(player).also { it.startingHand = 0 }
+            }
 
         val rules = GameRules(GameType.Puzzle)
         val match = Match(rules, players, "Forge Web")
@@ -190,30 +185,24 @@ object ForgeGames {
     }
 
     fun createCommanderGame(
-        humanDeck: Deck,
-        aiDeck: Deck,
+        decks: List<Deck>,
         variant: String = "commander",
     ): Game {
         ForgeCatalog.initializeLocalization()
 
         val gameType = resolveCommanderVariant(variant)
-        val isBrawl = gameType == GameType.Brawl
-        val players = mutableListOf<RegisteredPlayer>()
-
-        val human =
-            RegisteredPlayer
-                .forCommander(humanDeck)
-                .setPlayer(humanLobbyPlayer())
-        if (isBrawl) human.startingLife = BRAWL_STARTING_LIFE
-        players.add(human)
-
-        val ai =
-            RegisteredPlayer
-                .forCommander(aiDeck)
-                .setPlayer(LobbyPlayerAi("AI", null))
-        if (isBrawl) ai.startingLife = BRAWL_STARTING_LIFE
-        players.add(ai)
-
+        val players =
+            decks.mapIndexed { index, deck ->
+                val lobby =
+                    when {
+                        index == 0 -> humanLobbyPlayer()
+                        decks.size == 2 -> LobbyPlayerAi("AI", null)
+                        else -> LobbyPlayerAi("AI $index", null)
+                    }
+                RegisteredPlayer.forCommander(deck).setPlayer(lobby).also {
+                    if (gameType == GameType.Brawl) it.startingLife = BRAWL_STARTING_LIFE
+                }
+            }
         val rules = GameRules(gameType)
         rules.addAppliedVariant(gameType)
         // This local Commander flow grants a free first redraw; generic two-player Commander does not.

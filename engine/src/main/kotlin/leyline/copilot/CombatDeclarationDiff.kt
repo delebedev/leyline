@@ -1,8 +1,25 @@
 package leyline.copilot
 
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
+
+internal val DamageRecipient.recipientId: Int?
+    get() =
+        when (type) {
+            DamageRecType.Player_a0e5 -> playerSystemSeatId
+            DamageRecType.PlanesWalker -> planeswalkerInstanceId
+            else -> null
+        }
+
+/** Both declaration lists can contain the same offer. Keep the engine's complete recipient. */
+internal fun DeclareAttackersReq.offeredRecipients(attackerId: Int): List<DamageRecipient> =
+    (attackersList + qualifiedAttackersList)
+        .filter { it.attackerInstanceId == attackerId }
+        .flatMap { it.legalDamageRecipientsList }
+        .distinct()
 
 /**
  * One step of iterative combat declaration: compare the committed set the
@@ -43,12 +60,13 @@ internal object CombatDeclarationDiff {
     fun requiredAttackers(req: DeclareAttackersReq): Set<Int> =
         req.attackersList.filter { it.mustAttack }.mapTo(linkedSetOf()) { it.attackerInstanceId }
 
-    /** Committed attacker instanceIds as reflected by the (re-)prompt. */
-    fun committedAttackers(req: DeclareAttackersReq): Set<Int> =
+    /** Each attacker's defender in the echoed declaration. */
+    fun committedRecipients(req: DeclareAttackersReq): Map<Int, DamageRecipient> =
         req.attackersList
             .filter { it.hasSelectedDamageRecipient() }
-            .map { it.attackerInstanceId }
-            .toSet()
+            .associate { it.attackerInstanceId to it.selectedDamageRecipient }
+
+    fun committedAttackers(req: DeclareAttackersReq): Set<Int> = committedRecipients(req).keys
 
     /** Committed blocker→attacker assignments as reflected by the (re-)prompt. */
     fun committedBlocks(req: DeclareBlockersReq): Map<Int, Int> =

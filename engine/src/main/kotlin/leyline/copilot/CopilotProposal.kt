@@ -42,6 +42,8 @@ data class CopilotProposal(
     val groupAssignments: List<GroupAssignment> = emptyList(),
     /** Per-assigner recipient damage carried by `assign_damage`. */
     val combatDamageAssignments: List<CombatDamageAssignment> = emptyList(),
+    /** The offered player seat or permanent chosen as each attacker's defender. */
+    val attackRecipients: List<AttackRecipient> = emptyList(),
     /** Blocker→attacker assignments for `block`. */
     val blocks: List<BlockAssignment> = emptyList(),
     /** Chosen modal grpIds for `modal`. */
@@ -81,6 +83,12 @@ data class EntityRef(
     val grpId: Int? = null,
     val zone: String? = null,
     val ownerSeat: Int? = null,
+)
+
+@Serializable
+data class AttackRecipient(
+    val attackerId: Int,
+    val recipientId: Int,
 )
 
 @Serializable

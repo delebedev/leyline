@@ -6,6 +6,7 @@ import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -267,6 +268,27 @@ class CopilotProposalService(
                 committed = CombatDeclarationDiff.committedAttackers(req),
                 desired = CombatDeclarationDiff.plannedAttackers(req, decision.attackerInstanceIds.toSet()),
             )
+        if (step is SimDecision.DeclareAttackers) {
+            val attackerId = step.attackerInstanceIds.single()
+            val offered = req.offeredRecipients(attackerId)
+            // A duel may send only qualified attacker IDs; its sole opposing player is implicit.
+            if (offered.isEmpty() && decision.recipients[attackerId] == null && bridge.seatIds.size == 2) {
+                return proposalFor(step, prompt)
+            }
+            val recipient =
+                decision.recipients[attackerId]
+                    ?: offered.singleOrNull { it.type == DamageRecType.Player_a0e5 }
+                    ?: offered.singleOrNull()
+                    ?: return CopilotProposalRealizer.unrealizable(
+                        prompt.type,
+                        seatId.value,
+                        "Attack needs an offered defender for $attackerId",
+                    )
+            if (recipient !in offered) {
+                return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "Defender is unavailable for $attackerId")
+            }
+            return proposalFor(step.copy(recipients = mapOf(attackerId to recipient)), prompt)
+        }
         return proposalFor(step, prompt)
     }
 
@@ -404,7 +426,7 @@ class CopilotProposalService(
 
     private fun ownerSeatOf(card: Card): Int? {
         val owner = card.owner ?: return null
-        return (1..2).firstOrNull { bridge.getPlayer(SeatId(it)) == owner }
+        return bridge.seatOf(owner)?.value
     }
 
     companion object {

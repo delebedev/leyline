@@ -2,7 +2,6 @@ package leyline.game.mapping
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
-import leyline.bridge.types.SeatId
 import leyline.game.snapshot.EarthbendProjection
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.EffectTracker
@@ -43,6 +42,7 @@ object StateZoneProjection {
     fun buildGameInfo(
         matchId: String,
         config: MatchProjectionConfig,
+        seatCount: Int = 2,
     ): GameInfo {
         val isBrawl = config.isBrawlOrCommander
         val builder =
@@ -68,13 +68,23 @@ object StateZoneProjection {
                     .setMaxCommanderSize(1),
             )
         }
+        if (isBrawl && seatCount > 2) configureCommanderPod(builder)
         return builder.build()
     }
 
-    fun hasSeat(
-        snap: GsmSnapshot,
-        seatId: SeatId,
-    ): Boolean = snap.seats.any { it.seatId == seatId }
+    fun configureCommanderPod(info: GameInfo.Builder) {
+        info.type = GameType.MultiPlayer
+        info.variant = GameVariant.Commander
+        info.deckConstraintInfo =
+            DeckConstraintInfo
+                .newBuilder()
+                .setMinDeckSize(98)
+                .setMaxDeckSize(99)
+                .setMaxSideboardSize(1)
+                .setMinCommanderSize(1)
+                .setMaxCommanderSize(2)
+                .build()
+    }
 
     fun projectSharedZone(
         snap: GsmSnapshot,

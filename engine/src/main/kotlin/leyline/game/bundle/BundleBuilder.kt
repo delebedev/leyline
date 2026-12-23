@@ -48,6 +48,7 @@ import leyline.game.mapping.PromptIds
 import leyline.game.mapping.StateFrameInput
 import leyline.game.mapping.StateMapper
 import leyline.game.mapping.StateProjectionCompiler
+import leyline.game.mapping.StateZoneProjection
 import leyline.game.mapping.ViewerProjectionIntent
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.BoundCard
@@ -672,7 +673,7 @@ class BundleBuilder(
                 .setType(GameStateType.Diff)
                 .setGameStateId(commitLink.gsId)
                 .setPrevGameStateId(echoLink.gsId)
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(bridge.seatIds.map { it.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
         if (state.hasTurnInfo()) commitStateBuilder.setTurnInfo(state.turnInfo)
         return listOf(
@@ -1305,7 +1306,7 @@ class BundleBuilder(
                 .setGameStateId(commitGs)
                 .setPrevGameStateId(echoGs)
                 .setTurnInfo(frame.turnInfo())
-                .addAllTimers(PlayerMapper.buildTimers())
+                .addAllTimers(PlayerMapper.buildTimers(snap.seats.map { it.seatId.value }))
                 .setUpdate(GameStateUpdate.SendAndRecord)
         embedActions(commitBuilder, actions, seatId, pending = includePriorityPrompt)
         val msg3 =
@@ -2509,7 +2510,6 @@ class BundleBuilder(
         persistentLoss: AnnotationInfo?,
     ): BundleResult {
         val prevGsId = ids.previousGsId
-        val losingTeam = if (winningTeam == 1) 2 else 1
 
         // Shared GameInfo fields matching initial state projection.
         fun baseGameInfo() =
@@ -2529,7 +2529,9 @@ class BundleBuilder(
                         .setMinDeckSize(60)
                         .setMaxDeckSize(250)
                         .setMaxSideboardSize(15),
-                )
+                ).also { info ->
+                    if (bridge.seatIds.size > 2 && bridge.isBrawlOrCommander) StateZoneProjection.configureCommanderPod(info)
+                }
 
         val gameResult =
             ResultSpec
@@ -2566,7 +2568,7 @@ class BundleBuilder(
             gs1.addTeams(
                 TeamInfo
                     .newBuilder()
-                    .setId(losingTeam)
+                    .setId(losingPlayerSeatId)
                     .addPlayerIds(losingPlayerSeatId)
                     .setStatus(TeamStatus.PendingLoss_a458),
             )
@@ -2581,7 +2583,7 @@ class BundleBuilder(
             gs1.addPlayers(loserInfo)
         }
         // Timers — inactivity timer on gs1
-        gs1.addAllTimers(PlayerMapper.buildTimers())
+        gs1.addAllTimers(PlayerMapper.buildTimers(bridge.seatIds.map { it.value }))
         // LossOfGame annotation
         if (losingPlayerSeatId != 0) {
             if (persistentLoss != null) {

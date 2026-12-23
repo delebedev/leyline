@@ -302,12 +302,9 @@ internal class TargetingWindowCapture(
                 ?: 0
         }
 
-    private fun cardOwnerSeat(cardId: ForgeCardId): SeatId =
-        owner.bridge.findCard(cardId)?.owner?.let { cardOwner ->
-            if (cardOwner == owner.bridge.getPlayer(SeatId(1))) SeatId(1) else SeatId(2)
-        } ?: runtimeSeat
+    private fun cardOwnerSeat(cardId: ForgeCardId): SeatId = owner.bridge.seatOf(owner.bridge.findCard(cardId)?.owner) ?: runtimeSeat
 
-    private fun playerSeat(entityId: Int): SeatId? = listOf(SeatId(1), SeatId(2)).firstOrNull { owner.bridge.getPlayer(it)?.id == entityId }
+    private fun playerSeat(entityId: Int): SeatId? = owner.bridge.seatIds.firstOrNull { owner.bridge.getPlayer(it)?.id == entityId }
 
     private fun zoneId(
         zone: String?,

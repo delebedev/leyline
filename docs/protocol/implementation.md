@@ -62,7 +62,7 @@ Rows are grouped by family and sorted by entity name.
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [Omen](object_types/Omen.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
-| [RevealedCard](object_types/RevealedCard.md) | `ObjectMapper.buildRevealedCardProxy`, `RevealStateContributor`, `StateMapper`, `ZoneTransferDetector` (view changes do not move cards) | `partial` |
+| [RevealedCard](object_types/RevealedCard.md) | `ObjectMapper.buildRevealedCardProxy`, `RevealStateContributor`, `StateMapper.recipientScopedReveals` (viewer and surviving recipients), `ZoneTransferDetector` (view changes do not move cards) | `partial` |
 | [RoomLeft](object_types/RoomLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [RoomRight](object_types/RoomRight.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitLeft](object_types/SplitLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -113,8 +113,8 @@ activation and the emblem's own abilities.
 | [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
-| [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `MulliganHandler` | `partial` |
-| [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq`, `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler` | `partial` |
+| [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `GsmBuilder.buildDealHand` (human pending seats), `MulliganHandler` | `partial` |
+| [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq` (legal recipients per attacker), `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler`, `ForgeAiPolicy.chooseAttackers`, `SuppliedDecisionMapper.attackers` (offered recipients for advised and supplied attacks) | `partial` |
 | [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
 | [DistributionReq](prompts/DistributionReq.md) | `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime` | `partial` |
 | [GroupReq](prompts/GroupReq.md) | `GroupingWindowMaterializer`, `MatchGroupingInteractionRuntime`, `GsmBuilder.buildGroupReq`, `MulliganHandler.onGroupResp`, `MatchLifecycleRuntime.publishHumanMulliganPrompt` | `partial` |
@@ -2568,6 +2568,21 @@ Accepted, not decisions Leyline makes for the player:
 Shapes Leyline emits that no protocol page defines. They are normative for
 Leyline's heads only. A reviewer checks a change against the description here,
 not against a protocol page.
+
+### Solo four-seat Commander
+
+One human occupies seat 1; Forge controls seats 2–4. The opening snapshot deals a hand to each seat and sends one mulligan request to the human. The first active player and turn come from Forge when play begins.
+
+| Seat | Revealed zone | Hand | Library | Graveyard | Sideboard |
+|---|---:|---:|---:|---:|---:|
+| 1 | 18 | 31 | 32 | 33 | 34 |
+| 2 | 19 | 35 | 36 | 37 | 38 |
+| 3 | 20 | 39 | 40 | 41 | 42 |
+| 4 | 21 | 43 | 44 | 45 | 46 |
+
+Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. The player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. A solo loss or concession can end the human session before Forge has a winning team. In that case `IntermissionReq.result` reports `WinLoss` with `winningTeamId = 0`.
+
+The defender on each attack is its chosen player or permanent. Blocker offers follow Forge's defending-player and per-creature restrictions. In an ordinary trample division the overflow slot names the defending player's seat. The as-though-unblocked choice can instead name the attacked permanent. See [DeclareBlockersReq](prompts/DeclareBlockersReq.md) and [AssignDamageReq](prompts/AssignDamageReq.md).
 
 ### Forge-text choice labels
 

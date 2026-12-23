@@ -59,6 +59,7 @@ use it to encode a step they have already chosen.
 ```json
 {"intent": "cast", "card": 312}
 {"intent": "target", "targets": [318]}
+{"intent": "attack", "targets": [305], "attackRecipients": [{"attackerId": 305, "recipientId": 4}]}
 {"intent": "block", "blocks": [{"blocker": 305, "attacker": 318}]}
 ```
 
@@ -68,7 +69,7 @@ use it to encode a step they have already chosen.
 | `perform` on a mana payment | `card` of one offered payment action, such as a convoke or waterbend creature, optional `abilityGrpId` |
 | `pass`, `cancel`, `keep_hand`, `choose_starting_player` | none |
 | `target` | `targetGroups` keyed by `targetIdx`, or `targets` for a single target group |
-| `attack` | `targets` (attacker ids) |
+| `attack` | `targets` (attacker ids), optional `attackRecipients` (one offered defender per listed attacker) |
 | `block` | `blocks`; empty means no blockers |
 | `submit_targets`, `submit_attackers`, `submit_blockers` | none |
 | `select_n`, `pay_cost`, `search`, `order` | `targets` |
@@ -95,6 +96,15 @@ path refuses target groups, targets, attackers and blocks the prompt does
 not offer instead of dropping them. A block plan is declared once: on the
 re-prompt that carries committed blocks, only the same plan realizes, as
 the submit step.
+
+An attack proposal reports Forge's chosen defenders in `attackRecipients`.
+Use the same pairs in a supplied attack. Each `recipientId` is a player seat
+or a permanent instance id offered for that attacker. If several opponents
+can be attacked, specify which one. In a duel, omitting the pair still
+chooses the opposing player when available. Supply a planeswalker's
+instance id to attack it instead. Once the prompt echoes an attack, omit
+its pair or repeat the same defender. A different defender for that
+attacker makes the supplied plan `unrealizable` before the next step.
 
 The endpoint holds the session lock and realizes only while the prompt is
 outstanding, the same check `MatchSession.copilotProposal` applies. A prompt that has been answered or replaced
