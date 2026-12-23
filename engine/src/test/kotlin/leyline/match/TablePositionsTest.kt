@@ -302,14 +302,22 @@ class TablePositionsTest :
 
         fun HumanMatchFixture.activePlayer(viewer: Int) = view(viewer).turnInfo?.activePlayer
 
-        /** The turns of [nextTurns] follow, each decided by its own player, and [leaver] is asked nothing. */
+        /** The turns of [nextTurns] follow, each decided by its own player; [leaver] is asked nothing, and nobody decides for them. */
         suspend fun HumanMatchFixture.shouldGoOnWithout(
             leaver: Int,
             nextTurns: List<Int>,
         ) {
             for (player in nextTurns) {
-                playUntil(NOTHING) { seat, _ ->
+                playUntil(NOTHING) { seat, gre ->
                     withClue("asked in the turn of seat ${activePlayer(seat)}") { seat shouldNotBe leaver }
+                    if (activePlayer(seat) == leaver) {
+                        withClue("in the leaver's turn seat $seat only gets priority, with its own cards") {
+                            gre.hasActionsAvailableReq() shouldBe true
+                            gre.actionsAvailableReq.actionsList
+                                .mapNotNull { view(seat).objects[it.instanceId]?.ownerSeatId }
+                                .filter { it != seat } shouldBe emptyList()
+                        }
+                    }
                     activePlayer(seat) == player && seat == player
                 }
             }
