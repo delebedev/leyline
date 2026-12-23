@@ -116,7 +116,9 @@ object TargetSpecContributor : AnnotationContributor {
                     InstanceId(spec.affectorInstanceIdAtRecord)
                 } else if (spec.isStackAbility) {
                     if (spec.forgeAbilityId != 0) {
-                        ctx.targetSpecStackAbilityIid(spec)
+                        // A pre-cost activation without a stack owner is published from its
+                        // admitted snapshot if payment completes.
+                        ctx.targetSpecStackAbilityIid(spec) ?: return@mapNotNull null
                     } else {
                         DevCheck.fail {
                             "PendingTarget for ${spec.spellName} marked isStackAbility but missing forgeAbilityId; " +

@@ -55,6 +55,7 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.RevealZone
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
+import leyline.bridge.types.StackTargetAffectee
 import leyline.bridge.types.toCandidateRefs
 import leyline.game.mapping.ZoneIds
 import org.apache.commons.lang3.tuple.ImmutablePair
@@ -974,7 +975,7 @@ class TargetingCoordinator(
                     } else {
                         abilityIdentity
                     },
-                forgeAbilityId = sa.id,
+                forgeAbilityId = targetOwnerId(sa, isStackAbility, affectees),
             ),
         )
         return affectees.mapNotNull { affectee ->
@@ -988,9 +989,17 @@ class TargetingCoordinator(
         val spellCard = sa.hostCard ?: return
         val groupIndex = targetGroupIndex(sa)
         bridge.removePendingTargetSpecs { spec ->
-            spec.spellForgeCardId == spellCard.id && spec.index == groupIndex && spec.forgeAbilityId == sa.id
+            val ownerId = targetOwnerId(sa, spec.isStackAbility, spec.affectees)
+            spec.spellForgeCardId == spellCard.id && spec.index == groupIndex && spec.forgeAbilityId == ownerId
         }
     }
+
+    /** A stack-targeting subability belongs to the root activation Forge admits after payment. */
+    private fun targetOwnerId(
+        sa: SpellAbility,
+        isStackAbility: Boolean,
+        affectees: List<StackTargetAffectee>,
+    ): Int = if (isStackAbility && affectees.any { it.stackAbilityId != null }) sa.rootAbility.id else sa.id
 
     private fun isSpellTargeting(sa: SpellAbility): Boolean {
         if (isCastingSpell() || sa.rootAbility.isSpell) return true
