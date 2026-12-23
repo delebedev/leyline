@@ -246,10 +246,13 @@ internal class RuntimeCombatWindow(
                 attackersReq
                     ?.attackersList
                     .orEmpty()
-                    .flatMap { it.legalDamageRecipientsList }
-                    .filter { it.type == DamageRecType.Player_a0e5 }
-                    .distinct()
+                    .groupBy { it.attackerInstanceId }
+                    .values
+                    .map { options ->
+                        options.flatMap { it.legalDamageRecipientsList }.filter { it.type == DamageRecType.Player_a0e5 }.toSet()
+                    }.distinct()
                     .singleOrNull()
+                    ?.singleOrNull()
                     ?.let { players[it.playerSystemSeatId] }
             val onlyOpponent =
                 game.phaseHandler.playerTurn

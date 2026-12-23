@@ -1,6 +1,7 @@
 package leyline.session.formats
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
@@ -111,6 +112,35 @@ class CommanderPodSessionTest :
             submitAttackers()
             passUntil(maxPasses = 30) { turn() > 1 }
             (2..4).map { checkNotNull(bridge.getPlayer(SeatId(it))).life } shouldBe listOf(20, 20, 20)
+        }
+        session(
+            "attack all without a named defender is refused when an attacker may not attack the only player offered",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Wind Drake;Grizzly Bears
+                    aibattlefield=Blazing Archon
+                    p2battlefield=Blazing Archon
+                    p3battlefield=Form of the Dragon;Liliana of the Veil|Counters:LOYALTY=3
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val offered =
+                allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList.map { row ->
+                    row.legalDamageRecipientsList.map { it.playerSystemSeatId }.filter { it != 0 }
+                }
+            offered shouldContainExactlyInAnyOrder listOf(listOf(4), emptyList())
+            val start = messageSnapshot()
+            send(submitWithGsId(declareAttackersResp(autoDeclare = true)))
+            drainSink()
+            messagesSince(start)
+                .filter { it.hasDeclareAttackersReq() }
+                .flatMap { it.declareAttackersReq.attackersList }
+                .none { it.hasSelectedDamageRecipient() } shouldBe true
         }
         session(
             "a human blocker is offered only the attacker coming at their planeswalker",
