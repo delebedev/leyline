@@ -60,7 +60,8 @@ class RevealingWindTest :
         }
 
         // One look covers face-down creatures of both players, the human's first. The AI also
-        // controls one the human owns, which only the AI may look at until the effect asks.
+        // controls one the human owns, which only the AI may look at until the effect asks. The
+        // looks happen while a spell that looks is resolving next.
         for (aiLooks in listOf(true, false)) {
             val looker = if (aiLooks) "AI" else "person"
             session(
@@ -73,16 +74,18 @@ class RevealingWindTest :
                     ActivePhase=Main1
                     HumanLife=20
                     AILife=20
-                    humanbattlefield=Plains|FaceDown
+                    humanhand=Revealing Wind
+                    humanbattlefield=Plains|FaceDown;Forest;Forest;Forest
                     humanlibrary=Island;Island;Island
                     aibattlefield=Grey Host Reinforcements|FaceDown;Centaur Courser|Owner:Human|FaceDown:Manifested
                     ailibrary=Forest;Forest;Forest;Forest
                     """.trimIndent(),
             ) {
-                val mine = human.getZone(ZoneType.Battlefield).cards.single()
+                val mine = human.getZone(ZoneType.Battlefield).cards.single { it.isFaceDown }
                 val theirs = ai.getZone(ZoneType.Battlefield).cards
                 val theirGrpIds =
                     listOf("Grey Host Reinforcements", "Centaur Courser").map { bridge.cardRepository.findGrpIdByName(it)!! }
+                castSpellByName("Revealing Wind") shouldBe true
                 val start = allMessages.size
 
                 val controller = if (aiLooks) ai.controller else human.controller
@@ -100,5 +103,35 @@ class RevealingWindTest :
                 // Only the person's own look tells them what the AI's face-down creatures are.
                 shown shouldBe if (aiLooks) emptySet() else theirGrpIds.toSet()
             }
+        }
+
+        // Forge shows a mandatory reveal to everyone but the card's owner, here the AI alone.
+        session(
+            "a mandatory reveal of a card the person owns and the AI controls reaches the person",
+            fullControl = true,
+            forgeCatalog = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanlibrary=Island;Island;Island
+                aibattlefield=Lightning Bolt|Owner:Human|FaceDown:Manifested
+                ailibrary=Forest;Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            val stolen = ai.getZone(ZoneType.Battlefield).cards.single()
+            val start = allMessages.size
+
+            game().action.reveal(CardCollection(listOf(stolen)), human, true)
+            passPriority()
+
+            val boltGrpId = bridge.cardRepository.findGrpIdByName("Lightning Bolt")!!
+            allMessages
+                .drop(start)
+                .filter { it.hasGameStateMessage() }
+                .flatMap { it.gameStateMessage.gameObjectsList }
+                .any { it.grpId == boltGrpId } shouldBe true
         }
     })

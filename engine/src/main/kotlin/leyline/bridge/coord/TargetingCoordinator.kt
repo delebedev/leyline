@@ -655,13 +655,14 @@ class TargetingCoordinator(
         zone: ZoneType,
         owner: Player,
         lookOnly: Boolean = false,
+        look: Boolean = false,
     ) {
         if (cards.isEmpty()) return
         val cardIds = cards.map { ForgeCardId(it.id) }
         bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = owner.ownerSeat()
         // One effect can show cards of several players while [owner] names only the first card's.
-        cards.groupBy { RevealKnowledge.knower(it, zone) }.forEach { (knower, known) ->
+        cards.groupBy { RevealKnowledge.knower(it, zone, look) }.forEach { (knower, known) ->
             recordOwnedReveal(known.map { ForgeCardId(it.id) }, knower.ownerSeat(), zone, lookOnly)
         }
         if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, owner)) {
@@ -675,13 +676,14 @@ class TargetingCoordinator(
         owner: PlayerView,
         players: Iterable<Player>,
         lookOnly: Boolean = false,
+        look: Boolean = false,
     ) {
         if (cards.isEmpty()) return
         val ownerPlayer = players.firstOrNull { owner.id == it.id } ?: return
         val cardIds = cards.map { ForgeCardId(it.id) }
         bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = ownerPlayer.ownerSeat()
-        cards.groupBy { RevealKnowledge.knowerId(it, zone) ?: owner.id }.forEach { (knowerId, known) ->
+        cards.groupBy { RevealKnowledge.knowerId(it, zone, look) ?: owner.id }.forEach { (knowerId, known) ->
             val knower = players.firstOrNull { knowerId == it.id } ?: return@forEach
             recordOwnedReveal(known.map { ForgeCardId(it.id) }, knower.ownerSeat(), zone, lookOnly)
         }

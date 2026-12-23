@@ -62,7 +62,7 @@ class RevealTrackingAiController(
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
         // One effect can show cards of several players while [owner] names only the first card's.
-        cards.groupBy { RevealKnowledge.knower(it, zone) }.forEach { (knower, known) ->
+        cards.groupBy { RevealKnowledge.knower(it, zone, resolvingLook()) }.forEach { (knower, known) ->
             record(known.map { ForgeCardId(it.id) }, zone, seating.seatOf(knower))
         }
     }
@@ -75,7 +75,7 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        cards.groupBy { RevealKnowledge.knowerId(it, zone) ?: owner.id }.forEach { (knowerId, known) ->
+        cards.groupBy { RevealKnowledge.knowerId(it, zone, resolvingLook()) ?: owner.id }.forEach { (knowerId, known) ->
             val knowerSeat =
                 seating.playerSeats[knowerId] ?: trackedGame.players.firstOrNull { it.id == knowerId }?.let(seating::seatOf)
             if (knowerSeat != null) record(known.map { ForgeCardId(it.id) }, zone, knowerSeat)
@@ -129,6 +129,8 @@ class RevealTrackingAiController(
         super.notifyOfValue(saSource, realtedTarget, value)
         promptBridge.recordAnnouncedChoice(player, saSource, realtedTarget, value, seating)
     }
+
+    private fun resolvingLook(): Boolean = RevealKnowledge.isLook(trackedGame.stack.firstOrNull()?.spellAbility)
 
     private fun record(
         cardIds: List<ForgeCardId>,
