@@ -259,6 +259,18 @@ class CopilotProposalRealizerTest :
             p.responseIds shouldBe listOf(300, 361)
         }
 
+        test("gathered counters keep the amount per source") {
+            val p =
+                CopilotProposalRealizer.realize(
+                    SimDecision.GatherCounters(linkedMapOf(300 to 3, 361 to 1)),
+                    GREMessageType.PayCostsReq_695e,
+                    seat = 1,
+                    resolve,
+                )
+            p.intent shouldBe "gather_counters"
+            p.distribution shouldBe listOf(DistributionAmount(300, 3), DistributionAmount(361, 1))
+        }
+
         test("casting-time X retains ctoId and numeric value") {
             val p =
                 CopilotProposalRealizer.realize(
@@ -310,6 +322,7 @@ class CopilotProposalRealizerTest :
                     SimDecision.SelectN(listOf(1)) to ClientMessageType.SelectNresp,
                     SimDecision.SelectCounters(emptyList()) to ClientMessageType.SelectCountersResp_097b,
                     SimDecision.EffectCost(listOf(1)) to ClientMessageType.EffectCostResp_097b,
+                    SimDecision.GatherCounters(mapOf(1 to 2)) to ClientMessageType.EffectCostResp_097b,
                     SimDecision.AutoTapPayment(0) to ClientMessageType.PerformAutoTapActionsResp_097b,
                     SimDecision.KeepHand to ClientMessageType.MulliganResp_097b,
                     SimDecision.ModalChoice(1, listOf(2)) to ClientMessageType.CastingTimeOptionsResp_097b,

@@ -136,7 +136,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot) | `implemented` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `KeywordGrpIds` (a keyword's shared row) | `partial` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
@@ -173,7 +173,7 @@ activation and the emblem's own abilities.
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
 | [PredictedDirectDamage](annotations/PredictedDirectDamage.md) | `AnnotationBuilder.predictedDirectDamage`, `PredictedDirectDamageContributor`, `PredictedDirectDamageKind`, `PredictedDamage` (marked ability and Forge's NumDmg amount, read with the stack) | `implemented` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
-| [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
+| [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `KeywordGrpIds` (the row a lost keyword removes), `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `SnapshotCapture.captureStack` (executing ability), `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
@@ -1442,6 +1442,18 @@ that is not free. An unanswered request declines every optional cost.
     sacrifice or graveyard-exile cost, the parameter names the card the
     ability belongs to. Spells and tap payments name the right object.
   - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`
+- **`compat`** — [Counter gathering](prompts/PayCostsReq.md#counter-gathering), amounts, spells and mixed kinds
+  - Contract: the request is grounded for two +1/+1 counters paid for an
+    ability. The response gives an amount per source and names no counter
+    kind; how a kind is chosen is an
+    [open point](prompts/PayCostsReq.md#open-points).
+  - Leyline: sends the same request for every other amount and counter kind
+    and for spells, with the spell as `destinationId`. A cost of X counters
+    asks for X first and then sends the exact amount. When the cost accepts
+    any kind, asks for one counter's kind at a time with a `SelectNReq`, which
+    cannot be cancelled, while the source still holds several kinds and more
+    counters than it still owes.
+  - Owner: `CostDecision`
 - **`partial`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
   [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), "you may pay" triggers
   - Contract: an optional mana payment while an ability resolves ("unless
@@ -1725,6 +1737,19 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: deletes the row and creates a new one when the value changes,
     for example for `Threshold`, `Delirium` and `LifeGainedThisTurn`.
   - Owner: `AbilityWordActiveKind`
+
+#### AddAbility
+
+- **`absent`** — [Fields](annotations/AddAbility.md#fields), `grpid` of a granted keyword outside the common set
+  - Contract: the grant uses the shared row of a card that prints the
+    keyword.
+  - Leyline: does so for deathtouch, double strike, first strike, flying,
+    haste, hexproof, indestructible, lifelink, menace, protection, reach,
+    trample and vigilance. A grant of shroud, defender, flash, fear,
+    intimidate, wither, infect, prowess or skulk sends no `AddAbility` row.
+    With the Forge catalog, such a grant from a static ability instead uses
+    the row the catalog generates for the keyword.
+  - Owner: `KeywordGrpIds`, `CardRepository.findGrantedKeywordAbilityGrpId`
 
 #### CardRevealed
 

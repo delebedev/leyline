@@ -25,7 +25,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostType
 import java.util.concurrent.CompletableFuture
 
-/** Match-scoped lifecycle for Select and the bounded GatherCounters PayCosts windows. */
+/** Match-scoped lifecycle for Select and GatherCounters PayCosts windows. */
 internal class MatchOneShotPayCostsRuntime(
     private val owner: MatchCutCoordinator,
     settled: SettledPromptOwner,

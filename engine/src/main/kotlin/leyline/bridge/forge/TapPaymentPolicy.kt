@@ -15,6 +15,26 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import org.slf4j.LoggerFactory
 
+/** The stack object a PayCosts request pays for: the spell itself, or the ability under [forgeAbilityId]. */
+internal fun payCostsPromptSource(
+    ability: SpellAbility,
+    resolveIdentity: (SpellAbility) -> ResolvedAbilityIdentity?,
+    forgeAbilityId: Int,
+): PayCostsPromptSourceInput {
+    val root = ability.rootAbility
+    if (root.isSpell) return PayCostsPromptSourceInput.StackCard(ForgeCardId(root.hostCard.id))
+    return PayCostsPromptSourceInput.StackAbility(
+        forgeAbilityId = forgeAbilityId,
+        sourceForgeCardId = ForgeCardId(root.hostCard.id),
+        abilityIdentity = resolveIdentity(root),
+        targetForgeCardIds =
+            root.targets
+                ?.targetCards
+                .orEmpty()
+                .map { ForgeCardId(it.id) },
+    )
+}
+
 /** Grounded tap-payment routing facts derived from one exact Forge callback. */
 internal object TapPaymentPolicy {
     data class Plan(
@@ -64,23 +84,7 @@ internal object TapPaymentPolicy {
         val descriptor =
             TapPaymentDescriptor.grounded(kind, required)
                 ?: return auditResidual(kind, required, ability)
-        val root = ability.rootAbility
-        val source =
-            if (root.isSpell) {
-                PayCostsPromptSourceInput.StackCard(ForgeCardId(root.hostCard.id))
-            } else {
-                PayCostsPromptSourceInput.StackAbility(
-                    forgeAbilityId = forgeAbilityId,
-                    sourceForgeCardId = ForgeCardId(root.hostCard.id),
-                    abilityIdentity = resolveIdentity(root),
-                    targetForgeCardIds =
-                        root.targets
-                            ?.targetCards
-                            .orEmpty()
-                            .map { ForgeCardId(it.id) },
-                )
-            }
-        return Plan(descriptor, source)
+        return Plan(descriptor, payCostsPromptSource(ability, resolveIdentity, forgeAbilityId))
     }
 
     private fun auditResidual(

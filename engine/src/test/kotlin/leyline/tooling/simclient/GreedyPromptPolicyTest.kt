@@ -56,6 +56,25 @@ class GreedyPromptPolicyTest :
             return GreedyPromptPolicy(this).respondToPrompt(prompt, ActionAttemptLedger { 1 }).value
         }
 
+        test("a counter cost gathers its amount across the sources") {
+            val msg =
+                GREToClientMessage
+                    .newBuilder()
+                    .setMsgId(1)
+                    .setGameStateId(1)
+                    .setType(GREMessageType.PayCostsReq_695e)
+                    .apply {
+                        payCostsReqBuilder.effectCostReqBuilder.gatherReqBuilder.apply {
+                            amountToGather = 4
+                            addSourcesBuilder().setSourceId(300).setMaxAmount(3)
+                            addSourcesBuilder().setSourceId(361).setMaxAmount(2)
+                        }
+                    }.build()
+
+            MatchFlowHarness().answer(msg) shouldBe
+                SimPromptResponseValue.Decision(SimDecision.GatherCounters(mapOf(300 to 3, 361 to 1)))
+        }
+
         fun optional(
             msgId: Int,
             source: Int = 77,

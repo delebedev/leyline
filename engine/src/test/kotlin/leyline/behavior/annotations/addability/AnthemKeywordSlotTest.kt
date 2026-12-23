@@ -6,12 +6,12 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
-import leyline.game.codes.KeywordGrpIds
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
-private val HASTE = checkNotNull(KeywordGrpIds.forKeyword("Haste"))
+/** The row every card that prints haste carries. */
+private const val HASTE = 9
 
 /** A static keyword grant's row names each recipient's own `uniqueAbilities` slot for the keyword. */
 // protocol: AddAbility.unique-ability-slot

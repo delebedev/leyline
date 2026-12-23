@@ -241,12 +241,12 @@ class KeywordGrantAnnotationTest :
                 EffectTracker().diffKeywords(
                     mapOf(
                         100 to
-                            keywords.map { (keyword, _) ->
+                            keywords.map { (keyword, expectedGrpId) ->
                                 EffectTracker.KeywordEntry(
                                     timestamp = 1L,
                                     staticId = 5L,
                                     keyword = keyword.title,
-                                    abilityGrpId = KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString()),
+                                    abilityGrpId = expectedGrpId,
                                 )
                             } +
                             EffectTracker.KeywordEntry(
@@ -270,7 +270,7 @@ class KeywordGrantAnnotationTest :
             persistent
                 .filter { it.typeList.contains(AnnotationType.AddAbility_af5a) }
                 .map { it.detailUint(DetailKeys.GRPID) }
-                .sorted() shouldBe listOf(2, 185, 186, 187, 188, 189, 191, 192, 193, 194, 195)
+                .sorted() shouldBe listOf(10, 185, 186, 187, 188, 189, 191, 192, 193, 194, 195)
         }
     })
 

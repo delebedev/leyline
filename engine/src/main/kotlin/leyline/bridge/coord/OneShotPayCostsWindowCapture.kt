@@ -151,11 +151,19 @@ internal class OneShotPayCostsWindowCapture(
         request: PromptRequest,
         input: PayCostsPromptSourceInput?,
         fallbackCardId: ForgeCardId?,
-    ): PayCostsPromptSourceValue? =
-        when (input) {
+    ): PayCostsPromptSourceValue? {
+        return when (input) {
             is PayCostsPromptSourceInput.StackAbility -> {
-                val source = owner.bridge.findCard(input.sourceForgeCardId) ?: error("PayCosts ability source is unavailable")
                 val abilityGrpId = input.abilityIdentity?.abilityGrpId ?: 0
+                // The live source of a placed ability can have changed controller or ceased to exist.
+                val game = owner.bridge.getGame() ?: error("Game unavailable")
+                if (game.stack.any { it.spellAbility.id == input.forgeAbilityId }) {
+                    if (abilityGrpId == 0) {
+                        owner.bridge.promptBridge(seatId).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
+                    }
+                    return PayCostsPromptSourceValue.PlacedAbility(input.forgeAbilityId, input.sourceForgeCardId)
+                }
+                val source = owner.bridge.findCard(input.sourceForgeCardId) ?: error("PayCosts ability source is unavailable")
                 val sourceCardGrpId = owner.bridge.cardGrpId(source) ?: 0
                 if (abilityGrpId == 0 || sourceCardGrpId == 0) {
                     owner.bridge.promptBridge(seatId).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
@@ -173,4 +181,5 @@ internal class OneShotPayCostsWindowCapture(
             is PayCostsPromptSourceInput.StackCard -> PayCostsPromptSourceValue.StackCard(input.forgeCardId)
             null -> fallbackCardId?.let(PayCostsPromptSourceValue::StackCard)
         }
+    }
 }

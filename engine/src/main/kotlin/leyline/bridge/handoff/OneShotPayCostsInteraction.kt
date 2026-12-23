@@ -20,10 +20,12 @@ sealed interface PayCostsPromptSourceInput {
 
 /** Value-only stack identity frozen for a PayCosts prompt. */
 sealed interface PayCostsPromptSourceValue {
+    val sourceForgeCardId: ForgeCardId
+
     /** [abilityGrpId] and [sourceCardGrpId] are 0 when the card catalog has no row. */
     data class StackAbility(
         val forgeAbilityId: Int,
-        val sourceForgeCardId: ForgeCardId,
+        override val sourceForgeCardId: ForgeCardId,
         val abilityGrpId: Int,
         val sourceCardGrpId: Int,
         val ownerSeatId: Int,
@@ -31,9 +33,17 @@ sealed interface PayCostsPromptSourceValue {
         val targetForgeCardIds: List<ForgeCardId>,
     ) : PayCostsPromptSourceValue
 
+    /** An ability Forge already has on the stack, such as a resolving trigger: its stack entry describes it. */
+    data class PlacedAbility(
+        val forgeAbilityId: Int,
+        override val sourceForgeCardId: ForgeCardId,
+    ) : PayCostsPromptSourceValue
+
     data class StackCard(
         val forgeCardId: ForgeCardId,
-    ) : PayCostsPromptSourceValue
+    ) : PayCostsPromptSourceValue {
+        override val sourceForgeCardId: ForgeCardId get() = forgeCardId
+    }
 }
 
 /** One immutable option in a coordinator-owned one-shot PayCosts window. */
@@ -56,9 +66,11 @@ data class OneShotPayCostsWindowValue(
     val defaultOptionIndex: Int,
 )
 
-/** Counter family admitted by the grounded GatherCounters payment row. */
+/** Counter kinds the prompt names; [OTHER] covers every other kind and costs that accept any kind. */
 enum class GatherCounterType {
     P1P1,
+    LOYALTY,
+    OTHER,
 }
 
 /** Immutable source capacity frozen while Forge still owns the payment callback. */
@@ -69,22 +81,22 @@ data class GatherCountersSourceValue(
 
 /** Engine callback facts before stack-source metadata is resolved for projection. */
 data class GatherCountersWindowInput(
-    val promptSource: PayCostsPromptSourceInput.StackAbility,
+    val promptSource: PayCostsPromptSourceInput,
     val sources: List<GatherCountersSourceValue>,
     val amountToGather: Int,
     val counterType: GatherCounterType,
 )
 
-/** Immutable materialization input for the bounded GatherCounters payment row. */
+/** Immutable materialization input for a GatherCounters payment. */
 data class GatherCountersWindowValue(
-    val promptSource: PayCostsPromptSourceValue.StackAbility,
+    val promptSource: PayCostsPromptSourceValue,
     val sources: List<GatherCountersSourceValue>,
     val amountToGather: Int,
     val counterType: GatherCounterType,
 ) {
     init {
-        require(amountToGather == 2) { "Only the grounded two-counter GatherCounters row is supported" }
-        require(counterType == GatherCounterType.P1P1) { "Only +1/+1 GatherCounters are supported" }
+        // The client reads an amount of zero as "any number of counters".
+        require(amountToGather > 0) { "GatherCounters requires a positive amount" }
         require(sources.isNotEmpty()) { "GatherCounters requires at least one source" }
         require(sources.distinctBy { it.forgeCardId }.size == sources.size) {
             "GatherCounters sources require unique Forge card ids"

@@ -6,11 +6,14 @@ import forge.game.card.CounterEnumType
 import forge.game.card.CounterType
 import forge.game.combat.CombatUtil
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
+import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
@@ -198,7 +201,71 @@ class AbilityRemovalProjectionTest :
                 CombatUtil.canBlock(hawk, atraxa) shouldBe false
             }
         }
+
+        for ((cardName, lost, kept) in listOf(
+            Triple("Sylvan Caryatid", "Hexproof", "Defender" to 2),
+            Triple("Samut, Voice of Dissent", "Haste", "Flash" to 7),
+            Triple("Immerwolf", "Indestructible", "Intimidate" to 11),
+        )) {
+            test("$cardName losing $lost keeps its printed ${kept.first} row") {
+                val board = startPuzzleAtMain1(printedKeywordPuzzle(cardName))
+                board.gameStart()
+                val card = board.human.battlefield.card(cardName)
+                val printed = board.printedRows(card)
+                val removed =
+                    board.snapshotDiff(checkSba = true) {
+                        card.addChangedCardKeywords(null, listOf(lost), false, board.game.nextTimestamp, null)
+                    }
+                val lostRows = printed.filter { it == PRINTED_ROWS.getValue(lost).second }
+                val removedRows =
+                    removed.persistentAnnotationsList
+                        .filter { AnnotationType.RemoveAbility in it.typeList }
+                        .flatMap { it.detailsList.first().valueInt32List }
+                assertSoftly {
+                    printed shouldContain kept.second
+                    card.hasKeyword(lost) shouldBe false
+                    card.hasKeyword(kept.first) shouldBe true
+                    board.projected(card).uniqueAbilitiesList.map { it.grpId } shouldBe printed - lostRows.toSet()
+                    removedRows shouldBe lostRows
+                }
+            }
+        }
+
+        test("granted keywords carry the row of a card that prints them") {
+            val board = startPuzzleAtMain1(printedKeywordPuzzle("Grizzly Bears;" + PRINTED_ROWS.values.joinToString(";") { it.first }))
+            board.gameStart()
+            val bears = board.human.battlefield.card("Grizzly Bears")
+            val granted =
+                board.snapshotDiff(checkSba = true) {
+                    bears.addChangedCardKeywords(PRINTED_ROWS.keys.toList(), null, false, board.game.nextTimestamp, null)
+                }
+            val rows = PRINTED_ROWS.values.map { it.second }
+            assertSoftly {
+                for ((keyword, printing) in PRINTED_ROWS) {
+                    val card = board.human.battlefield.card(printing.first)
+                    withClue(keyword) {
+                        card.hasKeyword(keyword) shouldBe true
+                        board.printedRows(card) shouldContain printing.second
+                    }
+                }
+                board.projected(bears).uniqueAbilitiesList.map { it.grpId } shouldContainExactlyInAnyOrder rows
+                granted.persistentAnnotationsList
+                    .filter { AnnotationType.AddAbility_af5a in it.typeList && board.iid(bears) in it.affectedIdsList }
+                    .flatMap { row -> row.detailsList.single { it.key == DetailKeys.GRPID }.valueInt32List } shouldContainExactlyInAnyOrder
+                    rows
+            }
+        }
     })
+
+/** Forge keyword name to a card that prints it and the row that card carries in its fixture. */
+private val PRINTED_ROWS =
+    mapOf(
+        "Deathtouch" to ("Underdark Basilisk" to 1),
+        "Double Strike" to ("Raging Redcap" to 3),
+        "Haste" to ("Brazen Scourge" to 9),
+        "Hexproof" to ("Gladecover Scout" to 10),
+        "Indestructible" to ("Darksteel Colossus" to 104),
+    )
 
 private const val FLYING_GRP_ID = 8
 
@@ -236,6 +303,23 @@ private fun List<AnnotationInfo>.created(effectId: Int): Int =
 
 private fun List<AnnotationInfo>.destroyed(effectId: Int): Int =
     count { AnnotationType.LayeredEffectDestroyed in it.typeList && effectId in it.affectedIdsList }
+
+private fun printedKeywordPuzzle(cards: String) =
+    """
+    [metadata]
+    Name:Printed Keyword Rows
+    Goal:Demo
+    Turns:3
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    removesummoningsickness=true
+    humanbattlefield=$cards
+    humanlibrary=Plains;Plains
+    ailibrary=Forest;Forest
+    """
 
 private const val SLUDGE_PUZZLE = """
     [metadata]

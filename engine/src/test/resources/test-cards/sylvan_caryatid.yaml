@@ -1,0 +1,15 @@
+name: "Sylvan Caryatid"
+grpId: 94435
+titleId: 43586
+abilities:
+  - id: 2
+    textId: 109
+    category: 3
+  - id: 10
+    textId: 29
+    category: 3
+  - id: 1055
+    textId: 227440
+    category: 1
+    subCategory: 1
+expansionCode: "PIO"

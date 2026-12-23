@@ -28,7 +28,6 @@ internal fun GatherCountersWindowInput.firstFitResult(
     val handlesById = candidateHandles.associateBy { it.id }
     if (handlesById.size != candidateHandles.size ||
         amountToGather <= 0 ||
-        counterType != GatherCounterType.P1P1 ||
         sources.isEmpty() ||
         sources.distinctBy { it.forgeCardId }.size != sources.size
     ) {
