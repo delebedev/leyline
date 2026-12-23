@@ -11,11 +11,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.bridge.types.SeatId
-import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
-import leyline.testkit.TestCardRegistry
-import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
@@ -56,28 +53,6 @@ class DiscardCostConsultTest :
                     minSel shouldBe 0
                 }
             }
-        }
-
-        /** The same prompt answered against the running game and against a board rebuilt from its state. */
-        fun MatchFlowHarness.consult(
-            source: String,
-            prompt: GREToClientMessage,
-        ): CopilotProposal {
-            if (source == "live") return CopilotProposalService(bridge, SeatId(1)).propose(prompt)
-            val snapshot = GsmSnapshot.capture(game(), bridge, "consult", 0)
-            val gsm = StateMapper.buildFromSnapshot(snapshot, 0, "consult", bridge, viewingSeatId = 1).gsm
-            return SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo).proposal
-        }
-
-        fun MatchFlowHarness.deliver(proposal: CopilotProposal) {
-            val bytes =
-                proposal.responses
-                    .single()
-                    .chunked(2)
-                    .map { it.toInt(16).toByte() }
-                    .toByteArray()
-            send(ClientToGREMessage.parseFrom(bytes))
-            drainSink()
         }
 
         fun MatchFlowHarness.advise(prompt: GREToClientMessage) =
@@ -228,6 +203,196 @@ class DiscardCostConsultTest :
                     proposal.targets.shouldBeEmpty()
                     proposal.reason.shouldNotBeNull() shouldStartWith "declined:"
                 }
+            }
+        }
+
+        session(
+            "an unless cost inside a repeated effect may be declined",
+            puzzle =
+                """
+                ActivePlayer=AI
+                ActivePhase=Untap
+                HumanLife=20
+                AILife=20
+                humanhand=Hill Giant;Craw Wurm
+                aibattlefield=Court of Ambition
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val prompt = discardPrompt()
+            assertSoftly {
+                for (source in listOf("live", "snapshot")) {
+                    val proposal = consult(source, prompt)
+                    proposal.targets.shouldBeEmpty()
+                    proposal.reason.shouldNotBeNull() shouldStartWith "declined:"
+                }
+            }
+        }
+
+        session(
+            "a repeated effect that discards any number is not a cost to pay in full",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island
+                humanhand=Flux;Hill Giant;Craw Wurm
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Flux") shouldBe true
+            val prompt = discardPrompt()
+            assertSoftly {
+                for (source in listOf("live", "snapshot")) {
+                    val proposal = consult(source, prompt)
+                    proposal.targets.shouldBeEmpty()
+                    proposal.reason.shouldNotBeNull() shouldStartWith "declined:"
+                }
+            }
+        }
+
+        session(
+            "a chosen mode that discards up to two cards is not a cost to pay in full",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Mountain;Mountain
+                humanhand=Cathartic Pyre;Hill Giant;Craw Wurm
+                aibattlefield=Grizzly Bears
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Cathartic Pyre") shouldBe true
+            val modes = allMessages.last { it.hasCastingTimeOptionsReq() }.castingTimeOptionsReq.castingTimeOptionReqList
+            respondModalChoice(
+                listOf(
+                    modes
+                        .single { it.hasModalReq() }
+                        .modalReq.modalOptionsList[1]
+                        .grpId,
+                ),
+            )
+            val prompt = discardPrompt()
+            assertSoftly {
+                for (source in listOf("live", "snapshot")) {
+                    val proposal = consult(source, prompt)
+                    proposal.targets.shouldBeEmpty()
+                    proposal.reason.shouldNotBeNull() shouldStartWith "declined:"
+                }
+            }
+        }
+
+        session(
+            "Forge AI discards some cards to an effect, and only offered ones",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Mountain;Mountain;Mountain;Lotus Petal
+                humanhand=Illuminate History;Hill Giant;Lightning Bolt
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Illuminate History") shouldBe true
+            val prompt = discardPrompt()
+            assertSoftly {
+                for (source in listOf("live", "snapshot")) {
+                    val proposal = consult(source, prompt)
+                    proposal.targets.map { it.name } shouldBe listOf("Hill Giant")
+                    proposal.reason.shouldBeNull()
+                }
+            }
+        }
+
+        session(
+            "an optional discard in a replacement effect is answered by Forge AI",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Mox Diamond;Mountain;Hill Giant
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Mox Diamond") shouldBe true
+            val prompt = discardPrompt()
+            assertSoftly {
+                for (source in listOf("live", "snapshot")) {
+                    val proposal = consult(source, prompt)
+                    proposal.targets.map { it.name } shouldBe listOf("Mountain")
+                    proposal.reason.shouldBeNull()
+                }
+            }
+        }
+
+        session(
+            "Forge AI does not pay to counter the seat's own spell",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+                humanhand=Phantasmagorian;Hill Giant;Craw Wurm;Grizzly Bears;Mountain
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Phantasmagorian") shouldBe true
+            val prompt = discardPrompt()
+            assertSoftly {
+                val live = consult("live", prompt)
+                live.targets.shouldBeEmpty()
+                live.reason.shouldNotBeNull() shouldStartWith "declined:"
+                // A rebuilt board cannot tell, as it does not hold the spell.
+                consult("snapshot", prompt).reason.shouldNotBeNull() shouldStartWith "unconsidered:"
+            }
+        }
+
+        session(
+            "a cost of three cards is paid in full",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humangraveyard=Phantasmagorian
+                humanhand=Hill Giant;Craw Wurm;Grizzly Bears;Mountain
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            activateAbilityFromGraveyard("Phantasmagorian") shouldBe true
+            val proposal = consult("live", discardPrompt())
+            proposal.targets.size shouldBe 3
+            deliver(proposal)
+            passUntil(maxPasses = 4) { human.getZone(ZoneType.Hand).cards.any { it.name == "Phantasmagorian" } }
+            assertSoftly {
+                human.getZone(ZoneType.Hand).size() shouldBe 2
+                human.getZone(ZoneType.Graveyard).size() shouldBe 3
             }
         }
     })

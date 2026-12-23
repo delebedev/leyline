@@ -78,13 +78,15 @@ be left empty, but what empty means depends on what asked for it.
   Forge AI.
 - An "unless" cost, such as Painful Quandary's: Forge AI is first asked whether
   it would pay. A rebuilt board does not hold the spell a counter effect is
-  about, so there Forge AI is not asked.
+  about, so there Forge AI is not asked. A cost the player already picked from
+  several options is paid.
 - An effect that lets the player discard fewer, such as Rites of Spring: Forge
   AI picks between none and all.
 
 When Forge AI chooses no card, `targets` is empty and `reason` starts with
 `declined:`. When a selection is left empty without asking Forge AI, `reason`
-starts with `unconsidered:`.
+starts with `unconsidered:`. That is also the answer when several parts of the
+card could have asked for the discard.
 
 ## `POST /api/copilot-realize`
 
