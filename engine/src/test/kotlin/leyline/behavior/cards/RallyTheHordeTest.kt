@@ -1,6 +1,7 @@
 package leyline.behavior.cards
 
 import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
@@ -38,9 +39,11 @@ class RallyTheHordeTest :
                 castSpellByName("Rally the Horde") shouldBe true
                 passUntilResolved()
 
-                "Rally the Horde" should beInGraveyardOf(human)
-                human.getZone(ZoneType.Battlefield).cards.count { it.isToken } shouldBe case.warriors
-                human.getZone(ZoneType.Library).size() shouldBe case.cardsLeft
+                assertSoftly {
+                    "Rally the Horde" should beInGraveyardOf(human)
+                    human.getZone(ZoneType.Battlefield).cards.count { it.isToken } shouldBe case.warriors
+                    human.getZone(ZoneType.Library).size() shouldBe case.cardsLeft
+                }
             }
         }
     })
