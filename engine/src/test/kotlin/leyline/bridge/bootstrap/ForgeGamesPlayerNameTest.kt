@@ -15,7 +15,7 @@ class ForgeGamesPlayerNameTest :
         test("the human player keeps a name, so protection from a chosen player parses") {
             val bridge = GameBridge(cardRepository = TestCardRegistry.repo)
             useBridge(bridge)
-            val game = ForgeGames.createConstructedGame(Deck(), Deck())
+            val game = ForgeGames.createDeckGame(listOf(Deck(), Deck()))
             bridge.wrapGame(game)
             val (human, ai) = game.players
 

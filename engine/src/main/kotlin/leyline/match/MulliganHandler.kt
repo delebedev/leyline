@@ -40,12 +40,11 @@ class MulliganHandler(
     private val matchId get() = matchIdProvider()
     private val seatId: SeatId get() = seatIdProvider()
 
-    /** Release the engine only after both independent player sessions have initial state. */
+    /** Release the engine only after every person's session has initial state. */
     fun startPlayersIfReady() {
         val bridge = registry.getMatch(matchId)?.bridge ?: return
-        if (!bridge.humanVsHuman) return
-        val bothAttached = listOf(SeatId(1), SeatId(2)).all { registry.getConnection(matchId, it)?.session is MatchSession }
-        if (!bothAttached) return
+        if (!bridge.sharedTable) return
+        if (!bridge.people.all { registry.getConnection(matchId, it)?.session is MatchSession }) return
         bridge.releaseHumanStartup()
     }
 
@@ -98,7 +97,7 @@ class MulliganHandler(
         if (!bridge.isInteractiveSeat(seatId)) return // Familiar — no action
 
         val decision = greMsg.mulliganResp.decision
-        if (bridge.humanVsHuman) {
+        if (bridge.sharedTable) {
             when (decision) {
                 MulliganOption.AcceptHand -> bridge.submitKeep(seatId)
                 MulliganOption.Mulligan -> bridge.submitMull(seatId)
@@ -162,7 +161,7 @@ class MulliganHandler(
         }
         val tuckCards = tuckIds.map { eligible.getValue(it) }
         if (!bridge.submitTuck(seatId, tuckCards)) return
-        if (!bridge.humanVsHuman) s.onMulliganKeep()
+        if (!bridge.sharedTable) s.onMulliganKeep()
     }
 
     /** Failed pre-game completion releases the existing match owner, outside sessionLock. */

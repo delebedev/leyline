@@ -911,15 +911,17 @@ grouped by family, then by entity.
 
 ### Prompt exceptions
 
-#### Embedded two-human games
+#### Embedded games between people
 
 - The embedded runtime directs each choice to the connected seat that owns it.
-  The other seat receives its own projected state and retains visibility of
-  its own private cards. Reconnect republishes the seat's pending decision
+  Every other person receives their own projected state and retains visibility of
+  their own private cards. Reconnect republishes the seat's pending decision
   under fresh response identifiers.
 - `MatchLifecycleRuntime.publishHumanMulliganPrompt` publishes each human
   keep, redraw and London tuck as Forge requests it. The die-roll winner
-  starts automatically. The two-human path omits `ChooseStartingPlayerReq`.
+  starts automatically: `DieRollResultsResp` lists every seat, AI included, and
+  `ChooseStartingPlayerReq` is omitted. A table of one person and several AI
+  sends no die roll, because Forge draws its first player.
 
 #### ActionsAvailableReq
 

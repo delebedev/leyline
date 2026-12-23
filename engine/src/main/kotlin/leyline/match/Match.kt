@@ -1,5 +1,6 @@
 package leyline.match
 
+import leyline.bridge.types.SeatId
 import leyline.domain.deck.DeckSource
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
@@ -50,8 +51,9 @@ class Match(
         seed: Long?,
         decks: List<DeckSource>,
         variant: String?,
+        people: Set<SeatId> = setOf(SeatId(1)),
     ) = startOwned {
-        bridge.start(seed, decks, variant)
+        bridge.start(seed, decks, variant, people)
         markStarted()
     }
 
@@ -80,18 +82,6 @@ class Match(
             if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
         } finally {
             if (interrupted) Thread.currentThread().interrupt()
-        }
-    }
-
-    fun startHumanVsHuman(
-        seed: Long? = null,
-        deck1: DeckSource,
-        deck2: DeckSource,
-        variant: String? = null,
-    ) {
-        startOwned {
-            bridge.startHumanVsHuman(seed, deck1, deck2, variant)
-            markStarted()
         }
     }
 

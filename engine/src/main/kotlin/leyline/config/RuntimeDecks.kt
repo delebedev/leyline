@@ -20,27 +20,26 @@ data class RuntimeMatchConfig(
     /** Inline challenge definition, resolved before the match loading seam. */
     val puzzleDefinition: PuzzleDefinition? = null,
     val spectatorMode: Boolean? = null,
-    /** Both seats are independently controlled by players. */
+    /** Seats 1 and 2 are people. Hosts that seat more people name them in [people]. */
     val humanVsHuman: Boolean = false,
-    /** Additional AI seats in registration order for a solo Commander table. */
+    /** Decks of seats 3 and 4 of a Commander table. Their seats are AI unless [people] names them. */
     val additionalAiDecks: List<DeckSource> = emptyList(),
+    /** Seats played by people, always including seat 1; the rest are AI. */
+    val people: Set<Int> = if (humanVsHuman) setOf(1, 2) else setOf(1),
 ) {
     init {
         require(seed == null || seed >= 0) { "seed must be non-negative, got $seed" }
-        require(!humanVsHuman || (seat1 != null && seat2 != null && spectatorMode != true && puzzle == null && puzzleDefinition == null)) {
-            "Two-human matches require both decks and cannot be puzzles or spectator games"
-        }
+        val everySeatHasADeck =
+            seat1 != null && seat2 != null && spectatorMode != true && puzzle == null && puzzleDefinition == null
         require(additionalAiDecks.size <= 2) { "A match supports at most four seats" }
-        if (additionalAiDecks.isNotEmpty()) {
-            require(
-                seat1 != null &&
-                    seat2 != null &&
-                    gameVariant?.trim()?.equals("commander", ignoreCase = true) == true &&
-                    !humanVsHuman &&
-                    spectatorMode != true &&
-                    puzzle == null &&
-                    puzzleDefinition == null,
-            ) { "Additional decks require a solo Commander match with a deck for every seat" }
+        require(1 in people && people.all { it in 1..(2 + additionalAiDecks.size) } && (!humanVsHuman || 2 in people)) {
+            "People $people do not fit the seats of this match"
+        }
+        require(people.size == 1 || everySeatHasADeck) {
+            "Matches between people require a deck for every seat and cannot be puzzles or spectator games"
+        }
+        require(additionalAiDecks.isEmpty() || (everySeatHasADeck && gameVariant?.trim().equals("commander", ignoreCase = true))) {
+            "Additional decks require a Commander match with a deck for every seat"
         }
         require(puzzle == null || puzzleDefinition == null) { "puzzle and puzzleDefinition are mutually exclusive" }
         val identity = puzzle?.trim()?.removeSuffix(".pzl")

@@ -78,7 +78,7 @@ internal class MatchReconnectRuntime(
                     seatId = seatId,
                     prompt = it,
                     handInstanceIds = handInstanceIds,
-                    keepRequest = currentKeepRequest.takeUnless { owner.bridge.humanVsHuman },
+                    keepRequest = currentKeepRequest.takeUnless { owner.bridge.sharedTable },
                 )
             } ?: prompt?.request ?: horizon?.decisionMessage
         val gsm =
@@ -120,7 +120,7 @@ internal class MatchReconnectRuntime(
                     )
                 }
             }
-        if (owner.bridge.humanVsHuman) feed.queue.clear()
+        if (owner.bridge.sharedTable) feed.queue.clear()
         owner.cutInstaller.install(
             feed,
             PreparedCut.prepare(prior, planner, messages, transition, closesPlaybackFrame = false),
@@ -128,7 +128,7 @@ internal class MatchReconnectRuntime(
             onInstalled = {
                 prompt?.let { pending -> pending.bindLocked(messages.last(), messages) }
                 horizon?.let { owner.actions.bindReconnectHorizon(it, gameStateId, messages) }
-                if (mulliganPrompt != null && !owner.bridge.humanVsHuman) {
+                if (mulliganPrompt != null && !owner.bridge.sharedTable) {
                     onSoloMulliganReissued(messages)
                 }
             },

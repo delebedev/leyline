@@ -203,10 +203,10 @@ class GamePlayback(
         if (bridge.cutCoordinator.committedGameOverOutcome() != null) return
         if (game?.isGameOver == true) {
             // Concession can stop the loop before Forge commits an outcome.
-            if (!bridge.humanVsHuman || game.outcome != null) {
+            if (!bridge.sharedTable || game.outcome != null) {
                 bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
             }
-        } else if (bridge.seating.playerSeats.size > 2 && bridge.getPlayer(viewerSeat)?.hasLost() == true) {
+        } else if (!bridge.sharedTable && bridge.seating.playerSeats.size > 2 && bridge.getPlayer(viewerSeat)?.hasLost() == true) {
             bridge.cutCoordinator.gameOver.publishViewerLoss(viewerSeat)
             // End on the engine thread at the Forge step boundary. Teardown can now join from the viewer thread.
             throw GameLoopController.SoloViewerEliminated()

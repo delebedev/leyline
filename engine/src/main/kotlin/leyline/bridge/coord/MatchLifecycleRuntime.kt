@@ -120,9 +120,9 @@ internal class MatchLifecycleRuntime(
                 val mulliganPrompt =
                     seatId
                         .takeUnless { isTerminal }
-                        ?.takeIf { owner.bridge.humanVsHuman || (it == owner.humanSeat && currentKeepRequest != null) }
+                        ?.takeIf { owner.bridge.sharedTable || (it == owner.humanSeat && currentKeepRequest != null) }
                         ?.let { owner.bridge.mulliganBridge(it).pendingPrompt() }
-                        ?.takeUnless { owner.bridge.humanVsHuman && it.sequence != humanMulliganSequences[seatId] }
+                        ?.takeUnless { owner.bridge.sharedTable && it.sequence != humanMulliganSequences[seatId] }
                 val hasProgressed =
                     owner.bridge
                         .projectionStateSnapshot()

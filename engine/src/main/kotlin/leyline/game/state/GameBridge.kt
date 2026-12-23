@@ -48,7 +48,6 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 import leyline.bridge.types.StackAbilityKey
-import leyline.bridge.types.opponent
 import leyline.config.EngineSettings
 import leyline.domain.deck.DeckSource
 import leyline.game.GamePlayback
@@ -141,15 +140,23 @@ class GameBridge(
 
     fun priorityPolicy(seatId: SeatId): PriorityPolicyRuntime = seatPriorityPolicies[seatId] ?: priorityPolicy
 
-    var humanVsHuman: Boolean = false
-        private set
+    private var sharedSeats: Set<SeatId> = emptySet()
+
+    /** Seats played by people; the rest are played by Forge's AI. */
+    val people: Set<SeatId> get() = sharedSeats.ifEmpty { setOf(seating.humanSeat) }
+
+    /**
+     * More than one person plays. Each has their own prompts, priority policy and connection, and the
+     * game waits for whoever must answer without a time limit.
+     */
+    val sharedTable: Boolean get() = sharedSeats.isNotEmpty()
     private val playersReady = java.util.concurrent.CountDownLatch(1)
 
     fun releaseHumanStartup() = playersReady.countDown()
 
     internal fun stopForConcession() = loopController?.shutdown()
 
-    fun isInteractiveSeat(seatId: SeatId): Boolean = humanVsHuman || seatId == seating.humanSeat
+    fun isInteractiveSeat(seatId: SeatId): Boolean = seatId in people
 
     /** Offers made on uncertain affordability and offered actions whose payment failed. */
     val affordabilityDiagnostics = AffordabilityDiagnostics()
@@ -391,7 +398,7 @@ class GameBridge(
      * fixes the winner; the values are still drawn.
      */
     val dieRoll: DieRoll by lazy {
-        DieRoll.draw(matchSeed?.let(::Random) ?: Random(), engineSettings.dieRollWinner)
+        DieRoll.draw(matchSeed?.let(::Random) ?: Random(), engineSettings.dieRollWinner, seats = seatIds.size.coerceAtLeast(2))
     }
 
     /** Seat that won [dieRoll]. */
@@ -410,13 +417,13 @@ class GameBridge(
     private fun configureInteractiveSeat(seatId: SeatId) {
         actionBridges[seatId.value] =
             GameActionBridge(
-                timeoutMs = if (humanVsHuman) null else engineSettings.bridgeTimeoutMs,
+                timeoutMs = if (sharedTable) null else engineSettings.bridgeTimeoutMs,
                 prioritySignal = prioritySignal,
                 windowRuntime = cutCoordinator.actionWindowRuntime(seatId),
             )
         promptBridges[seatId.value] =
             InteractivePromptBridge(
-                timeoutMs = if (humanVsHuman) null else engineSettings.promptFailsafeMs,
+                timeoutMs = if (sharedTable) null else engineSettings.promptFailsafeMs,
                 prioritySignal = prioritySignal,
             ).also {
                 it.forgeIidResolver = ::getOrAllocInstanceId
@@ -434,7 +441,7 @@ class GameBridge(
             }
         mulliganBridges[seatId.value] =
             MulliganBridge(
-                autoKeep = engineSettings.skipMulligan && !humanVsHuman,
+                autoKeep = engineSettings.skipMulligan && !sharedTable,
             )
     }
 
@@ -557,7 +564,7 @@ class GameBridge(
     internal fun gameLoopControllerForTest(): GameLoopController? = loopController
 
     internal fun acknowledgePlaybackFrame(seatId: SeatId) {
-        playbackFor(if (humanVsHuman) SeatId(1) else seatId)?.onFrameCommitted()
+        playbackFor(if (sharedTable) SeatId(1) else seatId)?.onFrameCommitted()
     }
 
     @VisibleForTesting
@@ -1048,7 +1055,7 @@ class GameBridge(
         // Register the bridged controller exactly as the started-game paths
         // do — a wrapped game whose cost calculations reach the default
         // controller would block on desktop input machinery.
-        registerHumanController(g)
+        registerControllers(g)
         val collector = GameEventCollector(this)
         eventCollector = collector
         g.subscribeToEvents(collector)
@@ -1075,29 +1082,13 @@ class GameBridge(
         }
     }
 
-    private fun registerHumanController(g: Game) {
-        val human = g.players.firstOrNull { it.lobbyPlayer !is LobbyPlayerAi } ?: return
-        val opponents = g.players.filter { it.lobbyPlayer is LobbyPlayerAi }
-        priorityPolicy.installPhaseStops(human.id, opponents.map { it.id }.toSet())
-        val controller =
-            BridgedPlayerController(
-                game = g,
-                player = human,
-                lobbyPlayer = human.lobbyPlayer,
-                bridge = promptBridge(seating.humanSeat),
-                seating = seating,
-                actionBridge = actionBridge(seating.humanSeat),
-                mulliganBridge = mulliganBridge(seating.humanSeat),
-                priorityPolicy = priorityPolicy,
-                runtimeHorizonMode = runtimeHorizonMode,
-                interactionRuntime = cutCoordinator,
-                onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
-                affordabilityDiagnostics = affordabilityDiagnostics,
-                onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(seating.humanSeat) },
-            )
-        humanController = controller
-        human.dangerouslySetController(controller)
-        for (aiPlayer in opponents) {
+    /** Gives every seat its controller: people answer through their seat's bridges, the rest are Forge's AI. */
+    private fun registerControllers(g: Game) {
+        if (g.players.all { it.lobbyPlayer is LobbyPlayerAi }) return
+        // A solo game leaves the first player to Forge; at a shared table the die roll decides it.
+        val startingPlayer = if (sharedTable) ({ checkNotNull(getPlayer(SeatId(dieRollWinner))) }) else null
+        people.forEach { registerPerson(g, it, startingPlayer) }
+        for (aiPlayer in g.players.filter { it.lobbyPlayer is LobbyPlayerAi }) {
             aiPlayer.dangerouslySetController(
                 RevealTrackingAiController(
                     g,
@@ -1106,8 +1097,51 @@ class GameBridge(
                     seating.seatOf(aiPlayer),
                     seating,
                     onCardCopyCreated = ::publishCardCopyCreated,
+                    startingPlayer = startingPlayer,
                 ),
             )
+        }
+    }
+
+    private fun registerPerson(
+        g: Game,
+        seat: SeatId,
+        startingPlayer: (() -> Player)?,
+    ) {
+        val player = checkNotNull(getPlayer(seat))
+        val policy =
+            if (seat == seating.humanSeat) priorityPolicy else seatPriorityPolicies.getOrPut(seat) { PriorityPolicyRuntime(matchId) }
+        policy.installPhaseStops(
+            player.id,
+            g.players
+                .filter { it != player }
+                .map { it.id }
+                .toSet(),
+        )
+        val controller =
+            BridgedPlayerController(
+                game = g,
+                player = player,
+                lobbyPlayer = player.lobbyPlayer,
+                bridge = promptBridge(seat),
+                seating = seating,
+                actionBridge = actionBridge(seat),
+                mulliganBridge = mulliganBridge(seat),
+                priorityPolicy = policy,
+                runtimeHorizonMode = runtimeHorizonMode,
+                interactionRuntime = if (sharedTable) cutCoordinator.promptRuntimes(seat).blocking else cutCoordinator,
+                startingPlayer = startingPlayer,
+                onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
+                affordabilityDiagnostics = affordabilityDiagnostics,
+                onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(seat) },
+            )
+        if (seat == seating.humanSeat) humanController = controller
+        player.dangerouslySetController(controller)
+        if (!sharedTable) return
+        promptBridge(seat).runtimeBindings = cutCoordinator.promptRuntimes(seat).bindings(seat)
+        mulliganBridge(seat).onPrompt = { prompt ->
+            playersReady.await()
+            cutCoordinator.lifecycle.publishHumanMulliganPrompt(seat, prompt)
         }
     }
 
@@ -1157,32 +1191,38 @@ class GameBridge(
         variant: String? = null,
     ) = start(seed, listOf(deck1, deck2), variant)
 
+    /**
+     * Starts one rules engine for a table with one deck per seat. The seats in [people] answer for
+     * themselves and the rest are Forge's AI.
+     *
+     * With one person this returns at their first decision. With more it returns once somebody's opening
+     * hand is ready; nobody is asked until every person has their first view ([releaseHumanStartup]).
+     */
     fun start(
         seed: Long?,
         decks: List<DeckSource>,
         variant: String?,
+        people: Set<SeatId> = setOf(SeatId(1)),
     ) {
         require(decks.size in 2..4 && (decks.size == 2 || variant.equals("commander", ignoreCase = true)))
+        require(SeatId(1) in people && people.all { it.value in 1..decks.size }) { "People $people do not fit ${decks.size} seats" }
         ForgeCatalog.awaitLoaded()
         seedRandom(seed)
-        val realized = decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }
-        val g =
-            if (variant != null && isCommanderVariantName(variant)) {
-                ForgeGames.createCommanderGame(realized, variant)
-            } else {
-                ForgeGames.createConstructedGame(realized[0], realized[1])
-            }
+        if (people.size > 1) {
+            sharedSeats = people
+            people.forEach(::configureInteractiveSeat)
+        }
+        val g = ForgeGames.createDeckGame(decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }, variant, people)
         game = g
         applyAiTimeout(g)
 
         populateSeatMap(g)
+        registerControllers(g)
 
-        // Wire the interactive seat and retain native AI decisions with reveal observation.
-        registerHumanController(g)
-
-        val viewers = mutableListOf(ProjectionViewer(seating.humanSeat, ProjectionViewerRole.Player))
-        if (decks.size == 2) viewers.add(ProjectionViewer(seating.familiarSeat, ProjectionViewerRole.Observer))
+        val viewers = people.mapTo(mutableListOf()) { ProjectionViewer(it, ProjectionViewerRole.Player) }
+        if (!sharedTable && decks.size == 2) viewers.add(ProjectionViewer(seating.familiarSeat, ProjectionViewerRole.Observer))
         cutCoordinator.registerViewers(viewers)
+        // One collector and playback journal own the shared Forge event stream.
         registerPlaybackPipeline(g, seating.humanSeat, captureLocalActions = false)
         log.info("GameBridge: registered playback pipeline for seat 1")
 
@@ -1198,7 +1238,9 @@ class GameBridge(
         loop.start()
         loop.awaitStarted()
 
-        if (engineSettings.skipMulligan) {
+        if (sharedTable) {
+            awaitAnyMulliganPrompt(loop)
+        } else if (engineSettings.skipMulligan) {
             log.info("GameBridge: skipMulligan — engine auto-kept, waiting for priority")
             awaitPriority()
             log.info("GameBridge: engine reached priority after auto-keep")
@@ -1209,75 +1251,11 @@ class GameBridge(
         }
     }
 
-    /** One rules engine with independent interactive state for each of the two players. */
-    fun startHumanVsHuman(
-        seed: Long? = null,
-        deck1: DeckSource,
-        deck2: DeckSource,
-        variant: String? = null,
-    ) {
-        humanVsHuman = true
-        ForgeCatalog.awaitLoaded()
-        seedRandom(seed)
-        val seats = listOf(SeatId(1), SeatId(2))
-        seats.forEach(::configureInteractiveSeat)
-        val g =
-            ForgeGames.createHumanVsHumanGame(
-                DeckLoader.load(deck1, cardRepository::findNameByGrpId),
-                DeckLoader.load(deck2, cardRepository::findNameByGrpId),
-                variant,
-            )
-        game = g
-        populateSeatMap(g)
-        seats.forEach { seat ->
-            val player = checkNotNull(getPlayer(seat))
-            val other = checkNotNull(getPlayer(seat.opponent))
-            val policy = PriorityPolicyRuntime(matchId).also { it.installPhaseStops(player.id, other.id) }
-            seatPriorityPolicies[seat] = policy
-            val controller =
-                BridgedPlayerController(
-                    game = g,
-                    player = player,
-                    lobbyPlayer = player.lobbyPlayer,
-                    bridge = promptBridge(seat),
-                    seating = seating,
-                    actionBridge = actionBridge(seat),
-                    mulliganBridge = mulliganBridge(seat),
-                    priorityPolicy = policy,
-                    runtimeHorizonMode = runtimeHorizonMode,
-                    interactionRuntime = cutCoordinator.promptRuntimes(seat).blocking,
-                    viewerSeatId = seat,
-                    startingPlayer = { checkNotNull(getPlayer(SeatId(dieRollWinner))) },
-                    onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
-                    affordabilityDiagnostics = affordabilityDiagnostics,
-                    onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(seat) },
-                )
-            player.dangerouslySetController(controller)
-            if (seat == seating.humanSeat) humanController = controller
-            promptBridge(seat).runtimeBindings = cutCoordinator.promptRuntimes(seat).bindings(seat)
-            mulliganBridge(seat).onPrompt = { prompt ->
-                playersReady.await()
-                cutCoordinator.lifecycle.publishHumanMulliganPrompt(seat, prompt)
-            }
-        }
-        cutCoordinator.registerViewers(seats.map { ProjectionViewer(it, ProjectionViewerRole.Player) })
-        // One collector and playback journal own the shared Forge event stream.
-        registerPlaybackPipeline(g, SeatId(1), captureLocalActions = false)
-        val loop =
-            GameLoopController(
-                g,
-                actionBridges.values.toList(),
-                promptBridges.values.toList(),
-                mulliganBridges.values.toList(),
-                prioritySignal,
-            )
-        loopController = loop
-        loop.start()
-        loop.awaitStarted()
+    private fun awaitAnyMulliganPrompt(loop: GameLoopController) {
         val deadline = System.currentTimeMillis() + engineSettings.mulliganWaitMs
-        while (seats.none { mulliganBridge(it).pendingPrompt() != null }) {
+        while (people.none { mulliganBridge(it).pendingPrompt() != null }) {
             loop.throwIfFailed()
-            check(System.currentTimeMillis() < deadline) { "Two-player game did not reach its initial mulligan" }
+            check(System.currentTimeMillis() < deadline) { "The game did not reach its first mulligan" }
             Thread.sleep(POLL_INTERVAL_MS)
         }
     }
@@ -1572,7 +1550,7 @@ class GameBridge(
             val g = game
             if (g?.isGameOver == true || cutCoordinator.committedGameOverOutcome() != null) return false
             val pending = actionBridge.getPending()
-            if (humanVsHuman && cutCoordinator.hasCommittedBatches(seatId)) return true
+            if (sharedTable && cutCoordinator.hasCommittedBatches(seatId)) return true
             if ((pending != null && pending.actionId != ignoredActionId) || hasPendingNonActionInteraction()) return true
             val remaining = deadline - System.currentTimeMillis()
             if (remaining <= 0) return false
@@ -1656,7 +1634,7 @@ class GameBridge(
     /** Submit a mulligan, waiting for the redraw horizon in a solo game. */
     fun submitMull(seatId: SeatId): Boolean {
         log.info("GameBridge: seat {} mulligans", seatId.value)
-        if (humanVsHuman) return mulliganBridge(seatId).submitMull()
+        if (sharedTable) return mulliganBridge(seatId).submitMull()
         if (seatId == seating.humanSeat) {
             // Capture current prompt sequence BEFORE submitting —
             // avoids race where we see the stale WaitingKeep from the current round.
@@ -1801,7 +1779,7 @@ class GameBridge(
         // but no mulligan bridge needed (autoKeep=true, unused).
         val human = g.players.first { it.lobbyPlayer !is LobbyPlayerAi }
         if (aiControllerFactory == null) {
-            registerHumanController(g)
+            registerControllers(g)
         } else {
             priorityPolicy.installPhaseStops(
                 human.id,

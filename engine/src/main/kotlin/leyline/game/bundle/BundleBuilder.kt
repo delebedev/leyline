@@ -2434,7 +2434,7 @@ class BundleBuilder(
                         priorProjection.viewerCursors[viewer.seatId]
                             ?.fullState
                             ?.gameStateId
-                            ?.takeIf { bridge.humanVsHuman }
+                            ?.takeIf { bridge.sharedTable }
                             ?: ids.previousGsId
                     ViewerBatches(
                         viewer.seatId,

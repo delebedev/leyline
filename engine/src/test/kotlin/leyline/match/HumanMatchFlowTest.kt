@@ -2,6 +2,7 @@ package leyline.match
 
 import com.google.protobuf.ByteString
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
@@ -34,7 +35,7 @@ class HumanMatchFlowTest :
 
         test("two human clients receive distinct private hands and independent mulligans") {
             HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
-                val mulliganSeats = match.keepBoth()
+                val mulliganSeats = match.keepAll()
                 val forest = TestCardRegistry.repo.findGrpIdByName("Forest")!!
                 val mountain = TestCardRegistry.repo.findGrpIdByName("Mountain")!!
                 val firstCards = match.greHistory(1).flatMap { it.gameStateMessage.gameObjectsList }
@@ -56,16 +57,77 @@ class HumanMatchFlowTest :
             }
         }
 
+        listOf(
+            Triple(setOf(1, 2, 3, 4), 4, "four people"),
+            Triple(setOf(1, 2, 3), 4, "three people and an AI that starts"),
+            Triple(setOf(1, 3), 3, "two people and two AI"),
+        ).forEach { (people, first, table) ->
+            test("a Commander table of $table gives each person their own hand and starts with the die-roll winner") {
+                commanderTable(people, dieRollWinner = first).use { match ->
+                    // One person redraws while the others wait; everybody then keeps their own hand.
+                    val redrawer = people.last()
+                    val asked = mutableListOf<Int>()
+                    repeat(people.size + 1) {
+                        val (seat, prompt) = match.awaitGre { it.hasMulliganReq() }
+                        val redraw = seat == redrawer && seat !in asked
+                        match.reply(seat, prompt, if (redraw) redrawHand() else keepHand())
+                        asked += seat
+                    }
+                    val (_, firstDecision) = match.awaitGre { it.hasActionsAvailableReq() }
+                    val lands = TABLE_LANDS.map { TestCardRegistry.repo.findGrpIdByName(it)!! }
+                    assertSoftly {
+                        asked.groupingBy { it }.eachCount() shouldBe people.associateWith { if (it == redrawer) 2 else 1 }
+                        for (seat in people) {
+                            val gres = match.greHistory(seat)
+                            val seen = gres.flatMap { it.gameStateMessage.gameObjectsList }.map { it.grpId }.toSet()
+                            (lands[seat - 1] in seen) shouldBe true
+                            withClue("private cards of other people seen by seat $seat") {
+                                (people - seat).filter { lands[it - 1] in seen } shouldBe emptyList()
+                            }
+                            val rolls = gres.single { it.hasDieRollResultsResp() }.dieRollResultsResp.playerDieRollsList
+                            rolls.map { it.systemSeatId } shouldBe listOf(1, 2, 3, 4)
+                            rolls.maxBy { it.rollValue }.systemSeatId shouldBe first
+                            gres
+                                .map { it.gameStateMessage.turnInfo }
+                                .first { it.turnNumber == 1 && it.activePlayer != 0 }
+                                .activePlayer shouldBe first
+                        }
+                        firstDecision.actionsAvailableReq.actionsCount shouldBeGreaterThan 0
+                    }
+                }
+            }
+        }
+
+        test("a guest beyond seat 2 gets advice for its own seat and rejoins with its own open question") {
+            commanderTable(setOf(1, 2, 3), dieRollWinner = 3).use { match ->
+                match.keepAll()
+                val (_, asked) = match.awaitGre(3) { it.hasActionsAvailableReq() }
+                match.copilotProposal(3).respId shouldBe asked.msgId
+                match.copilotProposal(4).intent shouldBe "unrealizable"
+                match.detachGuest(3)
+                match.connect(3)
+                val (_, reissued) = match.awaitGre(3) { it.hasActionsAvailableReq() }
+                val state = match.greHistory(3).last { it.gameStateMessage.type == GameStateType.Full }
+                assertSoftly {
+                    state.msgId shouldBeGreaterThan asked.msgId
+                    state.gameStateMessage.playersCount shouldBe 4
+                    reissued.msgId shouldBeGreaterThan asked.msgId
+                }
+                match.reply(3, reissued, performAction { actionType = ActionType.Pass })
+                match.awaitGre { it.hasActionsAvailableReq() && it.msgId > reissued.msgId }
+            }
+        }
+
         test("the guest's Copilot advice for its opening-hand actions takes its own default put") {
             HumanMatchFixture("60 Forest", "60 Leyline Axe").use { match ->
-                match.keepBoth()
+                match.keepAll()
                 val (_, request) =
                     match.awaitGre(2) { gre ->
                         gre.hasActionsAvailableReq() &&
                             gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
                     }
                 val put = request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction }
-                val proposal = match.guestCopilotProposal()
+                val proposal = match.copilotProposal(2)
                 assertSoftly {
                     proposal.intent shouldBe "perform"
                     proposal.abilityGrpId shouldBe put.abilityGrpId
@@ -105,7 +167,7 @@ class HumanMatchFlowTest :
                     hostStateIds += state.gameStateId
                 }
                 match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
-                match.awaitBothCompleted()
+                match.awaitAllCompleted()
             }
         }
 
@@ -115,7 +177,7 @@ class HumanMatchFlowTest :
                 match.detachGuest()
                 match.sendGre(1, clientMessage(ClientMessageType.ConcedeReq_097b))
                 match.connect(2)
-                match.awaitBothCompleted(expectedWinner = 2)
+                match.awaitAllCompleted(expectedWinner = 2)
                 match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
                 assertSoftly {
                     match.completedOutcomes() shouldBe mapOf(1 to 2, 2 to 2)
@@ -139,7 +201,7 @@ class HumanMatchFlowTest :
                 val (_, hostKeep) = match.awaitGre(1) { it.hasMulliganReq() }
                 match.reply(1, hostKeep, keepHand())
                 match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
-                match.awaitBothCompleted(expectedWinner = 1)
+                match.awaitAllCompleted(expectedWinner = 1)
                 for (seat in 1..2) {
                     match.greHistory(seat).last().hasIntermissionReq() shouldBe true
                 }
@@ -148,7 +210,7 @@ class HumanMatchFlowTest :
 
         test("the guest can correct a card name and resolve the resulting effect") {
             HumanMatchFixture("60 Forest", "30 Mountain\n30 Pithing Needle", dieRollWinner = 2).use { match ->
-                match.keepBoth()
+                match.keepAll()
                 val needle = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Pithing Needle"))
                 val name = match.castGuestSpell(needle) { it.hasStringInputReq() }
                 match.reply(2, name, nameCard("no such card"))
@@ -166,7 +228,7 @@ class HumanMatchFlowTest :
 
         test("the guest receives a fresh scry request after an invalid answer") {
             HumanMatchFixture("60 Forest", "30 Island\n30 Opt", dieRollWinner = 2).use { match ->
-                match.keepBoth()
+                match.keepAll()
                 val opt = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Opt"))
                 val scry = match.castGuestSpell(opt) { it.hasGroupReq() }
                 val hiddenCard = scry.groupReq.instanceIdsList.single()
@@ -230,7 +292,7 @@ class HumanMatchFlowTest :
                     val starter = seed % 2 + 1
                     HumanMatchFixture(forestDeck, mountainDeck, variant, seed.toLong(), starter).use { match ->
                         assertSoftly {
-                            match.keepBoth() shouldBe setOf(1, 2)
+                            match.keepAll() shouldBe setOf(1, 2)
                             match.greHistory(starter).first { it.hasMulliganReq() }.systemSeatIdsList shouldBe listOf(starter)
                             match
                                 .greHistory(starter)
@@ -265,7 +327,7 @@ class HumanMatchFlowTest :
                         }
                         val loser = seed % 2 + 1
                         match.sendGre(loser, clientMessage(ClientMessageType.ConcedeReq_097b))
-                        match.awaitBothCompleted(expectedWinner = 3 - loser)
+                        match.awaitAllCompleted(expectedWinner = 3 - loser)
                         val hiddenCards = listOf("Mountain", "Forest")
                         for (seat in 1..2) {
                             val hiddenGrpId = TestCardRegistry.repo.findGrpIdByName(hiddenCards[seat - 1])
@@ -285,7 +347,7 @@ class HumanMatchFlowTest :
 
         test("both human seats play lands and the other seat cannot answer their action prompt") {
             HumanMatchFixture("60 Forest", "60 Mountain").use { match ->
-                match.keepBoth()
+                match.keepAll()
                 val played = mutableSetOf<Int>()
                 var checkedWrongSeat = false
                 repeat(40) {
@@ -314,14 +376,39 @@ class HumanMatchFlowTest :
                     checkedWrongSeat shouldBe true
                 }
                 match.sendGre(1, clientMessage(ClientMessageType.ConcedeReq_097b))
-                match.awaitBothCompleted()
+                match.awaitAllCompleted()
             }
         }
     })
 
+/** A Commander deck whose basic land tells its owner's private cards from everybody else's. */
+private fun landDeck(
+    commander: String,
+    land: String,
+) = "[Commander]\n1 $commander\n[Deck]\n99 $land"
+
+private val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
+
+private fun commanderTable(
+    people: Set<Int>,
+    dieRollWinner: Int,
+) = HumanMatchFixture(
+    landDeck("Ghalta, Primal Hunger", TABLE_LANDS[0]),
+    landDeck("Etali, Primal Storm", TABLE_LANDS[1]),
+    variant = "commander",
+    dieRollWinner = dieRollWinner,
+    moreDecks = listOf(landDeck("Sheoldred, Whispering One", TABLE_LANDS[2]), landDeck("Isamaru, Hound of Konda", TABLE_LANDS[3])),
+    people = people,
+)
+
 private fun nameCard(name: String) =
     clientMessage(ClientMessageType.StringInputResp_097b) {
         stringInputResp = StringInputResp.newBuilder().setInputValue(name).build()
+    }
+
+private fun redrawHand() =
+    clientMessage(ClientMessageType.MulliganResp_097b) {
+        mulliganResp = MulliganResp.newBuilder().setDecision(MulliganOption.Mulligan).build()
     }
 
 private fun keepHand() =
@@ -329,13 +416,15 @@ private fun keepHand() =
         mulliganResp = MulliganResp.newBuilder().setDecision(MulliganOption.AcceptHand).build()
     }
 
-/** Two independent players connected through the production byte runtime. */
+/** Independent players connected through the production byte runtime. */
 private class HumanMatchFixture(
     deck1: String,
     deck2: String,
     variant: String? = null,
     seed: Long = 42,
     dieRollWinner: Int = 1,
+    moreDecks: List<String> = emptyList(),
+    private val people: Set<Int> = setOf(1, 2),
 ) : AutoCloseable {
     private val matchId = UUID.randomUUID().toString()
     private val requestId = AtomicInteger()
@@ -349,18 +438,24 @@ private class HumanMatchFixture(
             File("data/puzzles"),
         ).launch(
             MatchRuntimeLaunch(
-                RuntimeMatchConfig(matchId, DeckSource.ForgeText(deck1), DeckSource.ForgeText(deck2), variant, seed, humanVsHuman = true),
+                RuntimeMatchConfig(
+                    matchId,
+                    DeckSource.ForgeText(deck1),
+                    DeckSource.ForgeText(deck2),
+                    variant,
+                    seed,
+                    additionalAiDecks = moreDecks.map { DeckSource.ForgeText(it) },
+                    people = people,
+                ),
                 onFrame = { record(1, it) },
-                onSeat2Frame = { record(2, it) },
+                onGuestFrame = ::record,
             ),
         )
 
     init {
-        TestCardRegistry.ensureDeckRegistered(deck1)
-        TestCardRegistry.ensureDeckRegistered(deck2)
+        (listOf(deck1, deck2) + moreDecks).forEach(TestCardRegistry::ensureDeckRegistered)
         try {
-            connect(1)
-            connect(2)
+            people.forEach(::connect)
         } catch (failure: Throwable) {
             close()
             throw failure
@@ -430,18 +525,18 @@ private class HumanMatchFixture(
         )
     }
 
-    fun detachGuest() = handle.detachSeat(2)
+    fun detachGuest(seat: Int = 2) = handle.detachSeat(seat)
 
-    fun guestCopilotProposal() = handle.guestCopilotProposal()
+    fun copilotProposal(seat: Int) = handle.copilotProposal(seat)
 
     fun greHistory(seat: Int): List<GREToClientMessage> =
         history
             .filter { it.first == seat }
             .flatMap { it.second.greToClientEvent.greToClientMessagesList }
 
-    fun keepBoth(): Set<Int> {
+    fun keepAll(): Set<Int> {
         val kept = mutableSetOf<Int>()
-        repeat(2) {
+        repeat(people.size) {
             val (seat, prompt) = awaitGre { it.hasMulliganReq() }
             reply(
                 seat,
@@ -553,10 +648,10 @@ private class HumanMatchFixture(
                         .winningTeamId
             }
 
-    fun awaitBothCompleted(expectedWinner: Int? = null) {
+    fun awaitAllCompleted(expectedWinner: Int? = null) {
         val completed = mutableSetOf<Int>()
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (completed.size < 2) {
+        while (completed.size < people.size) {
             val left = deadline - System.nanoTime()
             check(left > 0) { "Only seats $completed received match completion" }
             val item = output.poll(left, TimeUnit.NANOSECONDS) ?: error("Missing terminal room output")
@@ -570,7 +665,7 @@ private class HumanMatchFixture(
                 completed += item.first
             }
         }
-        completed shouldBe setOf(1, 2)
+        completed shouldBe people
     }
 
     private fun service(

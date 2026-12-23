@@ -142,7 +142,7 @@ class LeylineConfigResolverTest :
 
             test("invalid active combination fails startup") {
                 val dir = tmpDir()
-                val file = writeToml(dir, "[engine]\ndie_roll_winner = 3\n")
+                val file = writeToml(dir, "[engine]\ndie_roll_winner = 5\n")
                 shouldThrow<ConfigException> { resolver(dir).resolve(file) }
             }
 
