@@ -556,7 +556,7 @@ class ForgeAiPolicy(
         /** Paid in full; choosing nothing backs out of it. */
         data object InFull : DiscardAsk
 
-        /** An "unless" cost, which Forge AI may decline. */
+        /** A cost paid while an ability resolves, such as an "unless" or echo cost, which Forge AI may decline. */
         data class Unless(
             val step: SpellAbility,
             val cost: Cost,
@@ -571,7 +571,7 @@ class ForgeAiPolicy(
     /**
      * What asks behind a prompt from [sourceId] while no cost is being paid on the board: a step of the resolving
      * ability, else of one of the source card's own. A rebuilt board does not know that a cost is being paid, so
-     * there it is one when no step asks. Null when several could be behind the prompt.
+     * there it is one when no step asks. Null when several could be behind the prompt, or none on the running game.
      */
     private fun discardAsk(sourceId: Int): DiscardAsk? {
         val hydrated = SnapshotStackImport.isHydrated(game())
@@ -637,8 +637,14 @@ class ForgeAiPolicy(
         }
     }
 
-    /** An "unless" cost may name a value Forge resolves before parsing, which is not a cost here. */
-    private fun unlessCost(step: SpellAbility): Cost? = step.getParam("UnlessCost")?.let { runCatching { Cost(it, false) }.getOrNull() }
+    /**
+     * What Forge asks a player to pay while [step] resolves: an "unless" cost, or an echo or upkeep cost, which
+     * Forge keeps on the sacrifice. It may name a value Forge resolves before parsing, which is not a cost here.
+     */
+    private fun unlessCost(step: SpellAbility): Cost? =
+        listOf("UnlessCost", "Echo", "CumulativeUpkeep")
+            .firstNotNullOfOrNull(step::getParam)
+            ?.let { runCatching { Cost(it, false) }.getOrNull() }
 
     /**
      * An optional action an automated answer declines: a combat damage question without a prompt whose source

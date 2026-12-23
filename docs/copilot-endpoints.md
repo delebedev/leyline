@@ -76,10 +76,10 @@ be left empty, but what empty means depends on what asked for it.
 - A cost, such as Psychic Frog's or Twinned Vision's flashback: empty backs
   out of the cost. The consult names as many cards as the cost needs, chosen by
   Forge AI.
-- An "unless" cost, such as Painful Quandary's: Forge AI is first asked whether
-  it would pay. A rebuilt board does not hold the spell a counter effect is
-  about, so there Forge AI is not asked. A cost the player already picked from
-  several options is paid.
+- An "unless", echo or cumulative upkeep cost, such as Painful Quandary's:
+  Forge AI is first asked whether it would pay. A rebuilt board does not hold
+  the spell a counter effect is about, so there Forge AI is not asked. A cost
+  the player already picked from several options is paid.
 - An effect that lets the player discard fewer, such as Rites of Spring: Forge
   AI picks between none and all.
 

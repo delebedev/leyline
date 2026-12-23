@@ -386,13 +386,52 @@ class DiscardCostConsultTest :
             fullControl = true,
         ) {
             activateAbilityFromGraveyard("Phantasmagorian") shouldBe true
-            val proposal = consult("live", discardPrompt())
-            proposal.targets.size shouldBe 3
+            val prompt = discardPrompt()
+            val proposal = consult("live", prompt)
+            assertSoftly {
+                proposal.targets.size shouldBe 3
+                // The rebuilt board cannot tell this cost from the cast trigger's.
+                val rebuilt = consult("snapshot", prompt)
+                rebuilt.targets.shouldBeEmpty()
+                rebuilt.reason.shouldNotBeNull() shouldStartWith "unconsidered:"
+            }
             deliver(proposal)
             passUntil(maxPasses = 4) { human.getZone(ZoneType.Hand).cards.any { it.name == "Phantasmagorian" } }
             assertSoftly {
                 human.getZone(ZoneType.Hand).size() shouldBe 2
                 human.getZone(ZoneType.Graveyard).size() shouldBe 3
+            }
+        }
+
+        for (creature in listOf("Rakdos Headliner", "Vexing Sphinx")) {
+            session(
+                "$creature is kept by discarding the card Forge AI names",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Untap
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=$creature
+                    humanhand=Hill Giant;Craw Wurm
+                    humanlibrary=Mountain;Mountain;Mountain
+                    ailibrary=Mountain;Mountain;Mountain
+                    """.trimIndent(),
+                fullControl = true,
+            ) {
+                val prompt = discardPrompt()
+                val proposals = listOf("live", "snapshot").map { consult(it, prompt) }
+                assertSoftly {
+                    for (proposal in proposals) {
+                        proposal.targets.single().instanceId shouldBeIn prompt.selectNReq.idsList
+                        proposal.reason.shouldBeNull()
+                    }
+                }
+                deliver(proposals.first())
+                assertSoftly {
+                    human.getZone(ZoneType.Battlefield).cards.map { it.name } shouldBe listOf(creature)
+                    human.getZone(ZoneType.Graveyard).size() shouldBe 1
+                }
             }
         }
     })
