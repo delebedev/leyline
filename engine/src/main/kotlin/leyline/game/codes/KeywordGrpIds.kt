@@ -28,8 +28,8 @@ object KeywordGrpIds {
         )
 
     /**
-     * Keywords named on printed rows only; [forKeyword] does not resolve them, so a grant falls to the granting
-     * card's own row. Annihilator, Ward and Toxic are the bases of numbered or costed rows, never a grant's own row.
+     * Keywords named on printed rows only; [forKeyword] does not resolve them, so a grant has no shared row
+     * here. Annihilator, Ward and Toxic are the bases of numbered or costed rows, never a grant's own row.
      */
     private val printedOnly =
         mapOf(

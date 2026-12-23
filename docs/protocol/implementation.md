@@ -1728,15 +1728,16 @@ Accepted, not decisions Leyline makes for the player:
 
 #### AddAbility
 
-- **`missing`** — [Fields](annotations/AddAbility.md#fields), `grpid` of a granted keyword outside the common set
+- **`absent`** — [Fields](annotations/AddAbility.md#fields), `grpid` of a granted keyword outside the common set
   - Contract: the grant uses the shared row of a card that prints the
     keyword.
   - Leyline: does so for deathtouch, double strike, first strike, flying,
     haste, hexproof, indestructible, lifelink, menace, protection, reach,
     trample and vigilance. A grant of shroud, defender, flash, fear,
-    intimidate, wither, infect, prowess or skulk uses the granting card's
-    own row when it has one; otherwise the `AddAbility` row is not sent.
-  - Owner: `KeywordGrpIds`
+    intimidate, wither, infect, prowess or skulk sends no `AddAbility` row.
+    With the Forge catalog, such a grant from a static ability instead uses
+    the row the catalog generates for the keyword.
+  - Owner: `KeywordGrpIds`, `CardRepository.findGrantedKeywordAbilityGrpId`
 
 #### CardRevealed
 
