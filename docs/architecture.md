@@ -112,9 +112,9 @@ session entry is serialized separately from publication and projection commit.
 
 `MatchRegistry.Registration` owns the current session for one seat attachment.
 Connections observe that registration rather than retaining independent session
-ownership. A reconnect installs a fresh registration. In the embedded two-human
-mode, each input and output stream is bound to one seat. Both streams share
-one Forge game and committed projection history. [ADR 0022](decisions/0022-two-human-runtime-seats.md)
+ownership. A reconnect installs a fresh registration. When several people
+play one embedded match, each input and output stream is bound to one seat. All
+streams share one Forge game and committed projection history. [ADR 0022](decisions/0022-two-human-runtime-seats.md)
 defines the seat and attachment boundary.
 
 ```mermaid

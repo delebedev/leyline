@@ -42,8 +42,9 @@ class EngineSettingsTest :
             shouldThrow<IllegalArgumentException> { EngineSettings(aiTimeoutSeconds = 0).validate() }
         }
 
-        test("die roll winner must be seat 1 or 2") {
-            shouldThrow<IllegalArgumentException> { EngineSettings(dieRollWinner = 3).validate() }
+        test("die roll winner must be a seat") {
+            EngineSettings(dieRollWinner = 4).validate()
+            shouldThrow<IllegalArgumentException> { EngineSettings(dieRollWinner = 5).validate() }
         }
 
         test("ai speed must be non-negative") {

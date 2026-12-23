@@ -169,7 +169,7 @@ object LifecycleMessageMaterializer {
      * Seat 2: DieRollResults + GameState
      * The die-roll winner's bundle also ends with ChooseStartingPlayerReq.
      *
-     * @param dieRollWinner which seat wins the die roll and decides who starts (1 or 2, default 2)
+     * @param dieRollWinner which seat wins the die roll and decides who starts (default 2)
      */
     internal fun initialBundle(
         seatId: SeatId,
@@ -189,7 +189,7 @@ object LifecycleMessageMaterializer {
         // receives ConnectResp. This literal is NOT a role check; it reflects the
         // match-handshake sequence, independent of which seat is human-controlled.
         // Role-scoped decisions use `Seating` (see `GameBridge.seating`).
-        if (seatId == SeatId(1) || bridge.humanVsHuman) {
+        if (seatId == SeatId(1) || bridge.sharedTable) {
             // ConnectResp with deck + default settings
             messages.add(buildConnectResp(msgId++, seatId, deckMessage, bridge.priorityPolicy(seatId).currentSettings()))
         }
@@ -272,10 +272,11 @@ object LifecycleMessageMaterializer {
     ): ViewerLifecycleMessages {
         require(viewers.isNotEmpty()) { "Initial lifecycle requires a viewer roster" }
         val connectMsgId = planner.nextMsgId()
-        val dieRollMsgId = if (bridge.seatIds.size > 2) null else planner.nextMsgId()
+        // At a solo table of more than two, Forge draws the first player itself and no roll decides it.
+        val dieRollMsgId = if (bridge.seatIds.size > 2 && !bridge.sharedTable) null else planner.nextMsgId()
         val gameStateMsgId = planner.nextMsgId()
         val hasStartingPlayerDecision =
-            includeStartingPlayerPrompt && !bridge.humanVsHuman && viewers.any { it.role == ProjectionViewerRole.Player }
+            includeStartingPlayerPrompt && !bridge.sharedTable && viewers.any { it.role == ProjectionViewerRole.Player }
         val hasStartingPlayerRequest =
             hasStartingPlayerDecision &&
                 viewers.any { it.seatId == SeatId(dieRollWinner) && it.role == ProjectionViewerRole.Player }
@@ -310,7 +311,7 @@ object LifecycleMessageMaterializer {
                         buildList {
                             if (seatId ==
                                 SeatId(1) ||
-                                bridge.humanVsHuman
+                                bridge.sharedTable
                             ) {
                                 add(buildConnectResp(connectMsgId, seatId, deck, bridge.priorityPolicy(seatId).currentSettings()))
                             }
@@ -772,25 +773,31 @@ object LifecycleMessageMaterializer {
             }
         }
 
-    /** DieRollResults: [winner] shows the higher of [roll]'s values. Every viewer sees the same values. */
+    /** DieRollResults: [winner] shows the highest of [roll]'s values. Every viewer sees the same values. */
     private fun buildDieRollResults(
         msgId: Int,
         winner: Int,
         roll: DieRoll,
     ): GREToClientMessage {
-        val seat1Roll = if (winner == 1) roll.high else roll.low
-        val seat2Roll = if (winner == 2) roll.high else roll.low
+        val others = (1..roll.lower.size + 1).filter { it != winner }
+        val rolls = (others.zip(roll.lower) + (winner to roll.high)).sortedBy { it.first }
         return GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.DieRollResultsResp_695e)
-            .addSystemSeatIds(winner)
-            .addSystemSeatIds(if (winner == 1) 2 else 1)
+            .addAllSystemSeatIds(listOf(winner) + others)
             .setMsgId(msgId)
             .setDieRollResultsResp(
                 DieRollResultsResp
                     .newBuilder()
-                    .addPlayerDieRolls(PlayerDieRoll.newBuilder().setSystemSeatId(1).setRollValue(seat1Roll))
-                    .addPlayerDieRolls(PlayerDieRoll.newBuilder().setSystemSeatId(2).setRollValue(seat2Roll)),
+                    .addAllPlayerDieRolls(
+                        rolls.map { (seat, value) ->
+                            PlayerDieRoll
+                                .newBuilder()
+                                .setSystemSeatId(seat)
+                                .setRollValue(value)
+                                .build()
+                        },
+                    ),
             ).build()
     }
 

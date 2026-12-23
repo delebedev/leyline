@@ -126,96 +126,39 @@ object ForgeGames {
         return game
     }
 
-    fun createHumanVsHumanGame(
-        deck1: Deck,
-        deck2: Deck,
-        variant: String?,
+    /**
+     * Creates a deck game with one player per deck in seat order; the seats in [people] get a human
+     * controller, the rest Forge's AI. A Commander-family [variant] applies its rules, anything else is Constructed.
+     *
+     * Zones are populated by the engine via [Match.startGame] when
+     * [leyline.bridge.coord.GameLoopController.start] is called.
+     */
+    fun createDeckGame(
+        decks: List<Deck>,
+        variant: String? = null,
+        people: Set<SeatId> = setOf(SeatId(1)),
     ): Game {
         ForgeCatalog.initializeLocalization()
         val gameType = variant?.takeIf(::isCommanderVariant)?.let(::resolveCommanderVariant) ?: GameType.Constructed
         val rules = GameRules(gameType)
         if (gameType != GameType.Constructed) rules.addAppliedVariant(gameType)
-        if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
-        val players =
-            listOf(deck1, deck2).mapIndexed { index, deck ->
-                val registration = if (gameType == GameType.Constructed) RegisteredPlayer(deck) else RegisteredPlayer.forCommander(deck)
-                if (gameType == GameType.Brawl) registration.startingLife = BRAWL_STARTING_LIFE
-                registration.setPlayer(humanLobbyPlayer("Player ${index + 1}"))
-            }
-        val game = Game(players, rules, Match(rules, players, "Forge Web"))
-        game.players.forEach { (it.controller as PlayerControllerHuman).gui = headlessGuiGame() }
-        return game
-    }
-
-    /**
-     * Create a constructed game (human vs AI) with decks on [RegisteredPlayer].
-     *
-     * Zones are populated by the engine via [Match.startGame] when
-     * [leyline.bridge.coord.GameLoopController.start] is called.
-     */
-    fun createConstructedGame(
-        humanDeck: Deck,
-        aiDeck: Deck,
-    ): Game {
-        ForgeCatalog.initializeLocalization()
-
-        val players = mutableListOf<RegisteredPlayer>()
-
-        val human =
-            RegisteredPlayer(humanDeck)
-                .setPlayer(humanLobbyPlayer())
-        players.add(human)
-
-        val ai =
-            RegisteredPlayer(aiDeck)
-                .setPlayer(LobbyPlayerAi("AI", null))
-        players.add(ai)
-
-        val rules = GameRules(GameType.Constructed)
-        val match = Match(rules, players, "Forge Web")
-        val game = Game(players, rules, match)
-
-        // Attach headless GUI to human controller (same as puzzle flow)
-        val humanController = game.players.firstOrNull()?.controller
-        if (humanController is PlayerControllerHuman && humanController.gui == null) {
-            humanController.gui = headlessGuiGame()
-        }
-
-        return game
-    }
-
-    fun createCommanderGame(
-        decks: List<Deck>,
-        variant: String = "commander",
-    ): Game {
-        ForgeCatalog.initializeLocalization()
-
-        val gameType = resolveCommanderVariant(variant)
-        val players =
-            decks.mapIndexed { index, deck ->
-                val lobby =
-                    when {
-                        index == 0 -> humanLobbyPlayer()
-                        decks.size == 2 -> LobbyPlayerAi("AI", null)
-                        else -> LobbyPlayerAi("AI $index", null)
-                    }
-                RegisteredPlayer.forCommander(deck).setPlayer(lobby).also {
-                    if (gameType == GameType.Brawl) it.startingLife = BRAWL_STARTING_LIFE
-                }
-            }
-        val rules = GameRules(gameType)
-        rules.addAppliedVariant(gameType)
         // This local Commander flow grants a free first redraw; generic two-player Commander does not.
         if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
-        val match = Match(rules, players, "Forge Web")
-        val game = Game(players, rules, match)
-
-        // Attach headless GUI to human controller
-        val humanController = game.players.firstOrNull()?.controller
-        if (humanController is PlayerControllerHuman && humanController.gui == null) {
-            humanController.gui = headlessGuiGame()
-        }
-
+        var aiCount = 0
+        val players =
+            decks.mapIndexed { index, deck ->
+                val registration = if (gameType == GameType.Constructed) RegisteredPlayer(deck) else RegisteredPlayer.forCommander(deck)
+                if (gameType == GameType.Brawl) registration.startingLife = BRAWL_STARTING_LIFE
+                registration.setPlayer(
+                    when {
+                        SeatId(index + 1) in people -> if (people.size == 1) humanLobbyPlayer() else humanLobbyPlayer("Player ${index + 1}")
+                        decks.size == 2 -> LobbyPlayerAi("AI", null)
+                        else -> LobbyPlayerAi("AI ${++aiCount}", null)
+                    },
+                )
+            }
+        val game = Game(players, rules, Match(rules, players, "Forge Web"))
+        game.players.forEach { (it.controller as? PlayerControllerHuman)?.gui = headlessGuiGame() }
         return game
     }
 

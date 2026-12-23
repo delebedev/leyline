@@ -58,7 +58,7 @@ class MatchSession(
 
     private val autopush: leyline.copilot.CopilotAutopush? by lazy {
         val dev = gameBridge.engineSettings.dev
-        if (dev.copilotAutopush && !gameBridge.humanVsHuman) {
+        if (dev.copilotAutopush && !gameBridge.sharedTable) {
             leyline.copilot.CopilotAutopush(gameBridge, seatId, dev.copilotBridgeUrl, service = copilotProposalService)
         } else {
             null
@@ -356,7 +356,7 @@ class MatchSession(
                 synchronized(gameBridge.cutCoordinator.feedLock) {
                     val target = lastPrompt?.takeIf { it.hasSelectTargetsReq() }
                     val isPeerResponse =
-                        gameBridge.humanVsHuman &&
+                        gameBridge.sharedTable &&
                             greMsg.type in CORRELATED_CLIENT_MESSAGE_TYPES &&
                             lastPrompt?.msgId != greMsg.respId
                     if (isPeerResponse ||
@@ -423,7 +423,7 @@ class MatchSession(
      */
     override fun onCancelAction(greMsg: ClientToGREMessage): Unit =
         synchronized(sessionLock) {
-            if (gameBridge.humanVsHuman &&
+            if (gameBridge.sharedTable &&
                 (lastPrompt == null || lastPrompt?.msgId != gameBridge.committedSequence().lastPromptMsgId)
             ) {
                 gameBridge.cutCoordinator.publishIllegalRequest(seatId, greMsg, FailureReason.ReqRespMismatch)
@@ -444,7 +444,7 @@ class MatchSession(
     /** Handle concede: send game-over sequence, then route through centralized teardown. */
     override fun onConcede() =
         synchronized(sessionLock) {
-            if (gameBridge.humanVsHuman) gameBridge.stopForConcession()
+            if (gameBridge.sharedTable) gameBridge.stopForConcession()
             gameBridge.cutCoordinator.publishConcession(seatId)
             sendGameOver()
         }
@@ -555,7 +555,7 @@ class MatchSession(
         }
 
         // A detached guest can still reconnect to this outcome until the runtime closes.
-        if (bridge.humanVsHuman) return
+        if (bridge.sharedTable) return
 
         registry.teardownMatch(
             matchId = matchId,
