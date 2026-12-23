@@ -155,25 +155,28 @@ object ActionMapper {
             builder.addInactiveActions(buildPlayLandAction(instanceId, cardSnap.grpId, canPlay = false))
         }
 
-        // Hand cards: non-land spells (Cast before Activate_add3 — client uses
-        // emission order for text assignment), then CastAdventure per card.
+        // Hand cards: spells (Cast before Activate_add3 — client uses emission
+        // order for text assignment), then CastAdventure per card. A land has no
+        // Cast of its own, only its Adventure half.
         for (fid in hand) {
             val cardSnap = snap.objects[fid] ?: continue
-            if (cardSnap.isLand) continue
+            if (cardSnap.isLand && !cardSnap.isAdventureCard) continue
             val forgeCard = bridge.findCard(fid) ?: continue
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             val grpId = cardSnap.grpId
-            val castable = getAllCastableAbilities(forgeCard, player, checkTiming = false)
-            builder.addActions(
-                buildNaiveCastAction(
-                    card = forgeCard,
-                    sa = choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository),
-                    instanceId = instanceId,
-                    grpId = grpId,
-                    player = player,
-                    cardData = snap.boundCards[fid]?.data,
-                ),
-            )
+            if (!cardSnap.isLand) {
+                val castable = getAllCastableAbilities(forgeCard, player, checkTiming = false)
+                builder.addActions(
+                    buildNaiveCastAction(
+                        card = forgeCard,
+                        sa = choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository),
+                        instanceId = instanceId,
+                        grpId = grpId,
+                        player = player,
+                        cardData = snap.boundCards[fid]?.data,
+                    ),
+                )
+            }
             if (cardSnap.isAdventureCard) {
                 val adventureSa = forgeCard.getState(CardStateName.Secondary)?.nonManaAbilities?.firstOrNull()
                 val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = false) }
@@ -500,10 +503,9 @@ object ActionMapper {
             }
         }
 
-        // --- Hand: non-land spells (Cast + CastAdventure) ---
+        // --- Hand: spells (Cast + CastAdventure), including what Forge lets a land card be cast as ---
         for (fid in hand) {
             val cardSnap = snap.objects[fid] ?: continue
-            if (cardSnap.isLand) continue
             val player = bridge.getPlayer(SeatId(seatId)) ?: continue
             val forgeCard = bridge.findCard(fid) ?: continue
             // Room spells in hand use the door-cast actions.
@@ -541,7 +543,8 @@ object ActionMapper {
                 }
                 continue
             }
-            val sa = choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository)
+            // A land is played, never cast as itself: its casts are an Adventure half or a face-down cast.
+            val sa = if (cardSnap.isLand) null else choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository)
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             // Adventure and Omen faces are offered whether or not the card itself can be cast or paid for.
             val addLinkedFaceCasts = {

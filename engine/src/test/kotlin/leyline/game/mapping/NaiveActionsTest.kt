@@ -129,6 +129,25 @@ class NaiveActionsTest :
             req.inactiveActionsList.map { it.actionType } shouldBe listOf(ActionType.Play_add3)
         }
 
+        test("a land with an Adventure half lists an inactive Play and its CastAdventure, never a Cast") {
+            val (bridge, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Lindblum, Industrial Regency", human, ZoneType.Hand)
+                }
+
+            val snap =
+                leyline.game.snapshot.SnapshotCapture
+                    .run(game, bridge, "test", 0)
+            val req = ActionMapper.buildNaiveActionsFromSnapshot(1, snap, bridge)
+
+            assertSoftly {
+                req.inactiveActionsList.map { it.actionType } shouldBe listOf(ActionType.Play_add3)
+                req.actionsList.map { it.actionType } shouldBe
+                    listOf(ActionType.CastAdventure, ActionType.Pass, ActionType.FloatMana)
+                req.actionsList.first() should haveManaCost(generic = 2, red = 1)
+            }
+        }
+
         test("naive cast shows printed cost with no graveyard reducer") {
             var crabId = 0
             val (bridge, game, _) =
