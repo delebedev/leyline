@@ -58,7 +58,9 @@ timer message delivered before it. A `UIMessage` can omit `msgId`.
 | `actions` | Board-wide action affordability; see Action rails. |
 | `timers` | Timer pool; see [timers](timers.md). |
 
-State IDs form one chain across regular and queued messages.
+State IDs form one chain across regular and queued messages. The chain belongs
+to the recipient: a state sent only to somebody else takes an ID too, so IDs can
+skip, but `prevGameStateId` never names a state this recipient was not sent.
 
 ## Update and snapshot
 
@@ -149,6 +151,10 @@ seat's behalf, so the client can reconcile an action it did not submit.
   regular or queued, `MUST` carry a `gameStateId` greater than that of every
   earlier GSM on the stream, and `MUST NOT` carry a `prevGameStateId` equal to
   its own `gameStateId`.
+- <a id="Messages.prev-last-received"></a>**Messages.prev-last-received.** A
+  regular `Diff` GSM `MUST` name in `prevGameStateId` the last GSM its own
+  recipient was sent. The `Full` GSM of an opening or a reconnection carries no
+  `prevGameStateId` and starts the chain over.
 - <a id="Messages.msgid-unique"></a>**Messages.msgid-unique.** A message
   sent to a seat with a `msgId` `MUST NOT` repeat the `msgId` of any earlier
   message sent to that seat.

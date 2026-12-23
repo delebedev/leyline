@@ -326,6 +326,7 @@ object AnnotationPipeline {
                         abilityInstanceId = InstanceId(a.abilityInstanceId),
                         sourceCardInstanceId = InstanceId(a.triggeringObjectInstanceId ?: a.sourceCardInstanceId),
                         sourceZone = a.triggeringObjectZoneId.takeIf { it != 0 } ?: sourceZone,
+                        wardTargetingIid = ctx?.stackEntryIidByAbilityId(a.wardTargetingAbilityId),
                     ),
                 )
             }
@@ -765,6 +766,7 @@ object AnnotationPipeline {
                         abilityInstanceId = InstanceId(abilityIid),
                         sourceCardInstanceId = InstanceId(triggeringObjectIid),
                         sourceZone = triggeringObjectZone,
+                        wardTargetingIid = ctx.stackEntryIidByAbilityId(cast.wardTargetingAbilityId),
                     ),
                 )
             }

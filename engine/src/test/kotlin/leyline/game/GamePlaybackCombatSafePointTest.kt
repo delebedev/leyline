@@ -22,6 +22,7 @@ import leyline.game.state.ProjectionViewerRole
 import leyline.game.state.StaleProjectionTransitionException
 import leyline.testkit.BoardTest
 import leyline.testkit.humanPlayer
+import leyline.testkit.withoutStateLinks
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -124,8 +125,6 @@ class GamePlaybackCombatSafePointTest :
                         expectedFirstGs + 5,
                     )
                 contents.map { it.gameStateId } shouldBe listOf(expectedFirstGs, expectedFirstGs + 2, expectedFirstGs + 4)
-                contents.drop(1).map { it.prevGameStateId } shouldBe contents.dropLast(1).map { it.gameStateId }
-                echoes.map { it.prevGameStateId } shouldBe contents.map { it.gameStateId }
                 echoes.map { it.gameStateId } shouldBe listOf(expectedFirstGs + 1, expectedFirstGs + 3, expectedFirstGs + 5)
                 messages.filter { it.hasGameStateMessage() }.all { it.gameStateId == it.gameStateMessage.gameStateId } shouldBe true
                 batches
@@ -203,7 +202,7 @@ class GamePlaybackCombatSafePointTest :
             assertPreInstallFailure(fixture, thrown, before, checkQueue = false)
             assertSoftly {
                 thrown.cause?.message shouldBe "second batch failed"
-                remaining shouldBe listOf(checkNotNull(preexisting))
+                remaining.map { it.withoutStateLinks() } shouldBe listOf(checkNotNull(preexisting))
             }
         }
 

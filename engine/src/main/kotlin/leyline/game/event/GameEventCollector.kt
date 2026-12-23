@@ -573,6 +573,12 @@ class GameEventCollector(
                 paradigmSourceCardId = paradigmSourceCardId,
                 triggeringObjectCardId = triggeringObjectCardId,
                 triggeringObjectInstanceId = triggeringObjectInstanceId,
+                wardTargetingAbilityId =
+                    if (isTrigger && eventSa?.trigger?.keyword?.keyword == Keyword.WARD) {
+                        (eventSa.getTriggeringObject(AbilityKey.SourceSA) as? SpellAbility)?.id
+                    } else {
+                        null
+                    },
                 activationZoneId = activationZoneId,
                 kickerAbilityGrpId = castingTimeOptionState.kickerAbilityGrpId,
                 additionalCostGrpId = castingTimeOptionState.additionalCostGrpId,

@@ -3,7 +3,7 @@
 # protocol: ZoneTransfer.post-transfer-id, ZoneTransfer.single-object, ObjectIdChanged.precedes-transfer
 # protocol: ObjectIdChanged.resolve-elsewhere-renames, IdentityAndZones.resolve-renames
 # protocol: AnnotationOrdering.resolution-bracket, ResolutionComplete.before-resolve-transfer
-# protocol: SelectTargetsReq.bounds
+# protocol: SelectTargetsReq.bounds, TargetSpec.persistent, TargetSpec.request-group, TargetSpec.one-row-per-group
 name: Counterspell priority response and ordinary retirement
 scenario: {suite: core-actions, id: counterspell-response}
 frames:
@@ -62,6 +62,20 @@ frames:
         where: {fields: {details.actionType: [1]}}
         fields: {details.actionType: [1], details.abilityGrpId: [0], affectorId: 1}
         equals: {affectedIds: cast-reallocated.details.new_id}
+  - id: submitted
+    events:
+      - id: confirmed
+        type: TargetSpec
+        lane: persistent
+        op: create
+        keys: [abilityGrpId, index, promptId, promptParameters]
+        fields: {affectedIds.length: 1}
+        equals:
+          affectorId: targets.raw.selectTargetsReq.sourceId
+          "affectedIds[0]": target.affectorId
+          "details.index[0]": "targets.raw.selectTargetsReq.targets[0].targetIdx"
+          "details.promptId[0]": "targets.raw.selectTargetsReq.targets[0].prompt.promptId"
+          "details.abilityGrpId[0]": "targets.raw.selectTargetsReq.targets[0].targetingAbilityGrpId"
   - id: resolution
     events:
       - id: started
@@ -94,7 +108,23 @@ frames:
         lane: transient
         fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [33]}
         equals: {affectedIds: resolved-reallocated.details.new_id}
+      - id: target-retired
+        type: TargetSpec
+        lane: persistent
+        op: delete
+        sameRow: confirmed
+        equals: {affectorId: confirmed.affectorId}
+windows:
+  - id: target-holds
+    holds: confirmed
+    until: target-retired
 counts:
+  - match: {type: TargetSpec, lane: persistent, op: create, fields: {affectedIds: [1]}, equals: {affectorId: target.affectorId}}
+    exactly: 1
+  - match: {type: TargetSpec, lane: persistent, op: create, equals: {affectorId: confirmed.affectorId}}
+    exactly: 1
+  - match: {type: TargetSpec, lane: persistent, op: delete, sameRow: confirmed}
+    exactly: 1
   - match: {type: ZoneTransfer, lane: transient, fields: {details.category: [Countered]}}
     exactly: 1
   - match: {type: DamageDealt, lane: transient}

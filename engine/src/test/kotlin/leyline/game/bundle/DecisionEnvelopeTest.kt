@@ -25,7 +25,7 @@ class DecisionEnvelopeTest :
                     .setGameStateMessage(
                         GameStateMessage
                             .newBuilder()
-                            .setType(GameStateType.Diff)
+                            .setType(GameStateType.Full)
                             .setGameStateId(1)
                             .setUpdate(update)
                             .setPendingMessageCount(pending),

@@ -34,6 +34,7 @@ class InvariantChecker(
 
     private val accumulator = RuntimeAccumulator()
     private val seenGsIds = mutableSetOf<Int>()
+    private var lastReceivedGsId = 0
     private var highWaterGsId = 0
     private val seenMsgIds = mutableMapOf<Pair<Int, Int>, GREMessageType>()
     private var messageIndex = 0
@@ -153,6 +154,7 @@ class InvariantChecker(
         seatState.seed(gsm, seatIds)
         val gsId = gsm.gameStateId
         seenGsIds.add(gsId)
+        lastReceivedGsId = gsId
         if (gsId > highWaterGsId) highWaterGsId = gsId
     }
 
@@ -270,8 +272,28 @@ class InvariantChecker(
         if (selection.includes(InvariantCheck.GsIdNoSelfRef) && prev == gsId) {
             record(gsm.gameStateId, "gsid_self_ref", "Self-referential gsId: gameStateId=${gsm.gameStateId} == prevGameStateId")
         }
+        checkPrevStateReceived(gsm)
         highWaterGsId = maxOf(highWaterGsId, gsId)
         seenGsIds.add(gsId)
+    }
+
+    /** A regular state continues from the last one received; a `Full` starts over. Undo rewinds, so it may name an older one. */
+    private fun checkPrevStateReceived(gsm: GameStateMessage) {
+        val prev = gsm.prevGameStateId
+        val expected = if (gsm.type == GameStateType.Full) 0 else lastReceivedGsId
+        if (
+            selection.includes(InvariantCheck.PrevStateReceived) &&
+            gsm.update != GameStateUpdate.Undo &&
+            prev != expected &&
+            prev != gsm.gameStateId
+        ) {
+            record(
+                gsm.gameStateId,
+                InvariantCheck.PrevStateReceived.id,
+                "prevGameStateId=$prev, but this recipient's previous state is $expected",
+            )
+        }
+        lastReceivedGsId = gsm.gameStateId
     }
 
     /** Packet-local identity conflicts only; cross-message updates and baselines remain legal. */

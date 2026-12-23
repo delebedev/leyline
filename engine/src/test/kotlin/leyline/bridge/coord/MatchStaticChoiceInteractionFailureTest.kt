@@ -17,6 +17,7 @@ import leyline.bridge.types.StaticChoiceIds
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import leyline.testkit.withoutStateLinks
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -166,7 +167,7 @@ class MatchStaticChoiceInteractionFailureTest :
                     .shouldNotBeNull()
                     .interaction
                     .shouldBeInstanceOf<StaticChoiceWindowValue>()
-                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe committed
+                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe committed.withoutStateLinks()
                 responseFailure.get() shouldBe terminal
                 engineFailure.get() shouldBe terminal
                 board.bridge

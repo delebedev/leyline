@@ -431,8 +431,6 @@ class BundleBuilderTest :
                 }
                 prepared.bundle.actionOffers.count { it.action.actionType == Messages.ActionType.Activate_add3 } shouldBe 2
                 messages.first().gameStateMessage.gameObjectsCount shouldBeGreaterThan 0
-                val gsms = messages.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
-                gsms.zipWithNext().forEach { (previous, next) -> next.prevGameStateId shouldBe previous.gameStateId }
             }
             board.bridge.commitProjection(checkNotNull(prepared.transition))
         }
@@ -965,19 +963,6 @@ class BundleBuilderTest :
             action.actionType shouldBe Messages.ActionType.Pass
         }
 
-        test("echo diff prevGsId uses last emitted GSM instead of gsId adjacency") {
-            val counter =
-                LogicalSequencePlanner(LogicalSequenceState(currentGsId = 7, currentMsgId = 0, lastGameStateGsId = 7))
-            counter.nextGsId() // prompt-only interleave
-
-            val echo = pureBB().buildEchoDiffGsm(counter)
-
-            assertSoftly {
-                echo.gameStateMessage.gameStateId shouldBe 9
-                echo.gameStateMessage.prevGameStateId shouldBe 7
-            }
-        }
-
         test("gameOverBundle produces 3 GSM diffs + IntermissionReq") {
             val counter = LogicalSequencePlanner(initialGsId = 10, initialMsgId = 0)
             val result =
@@ -1039,23 +1024,6 @@ class BundleBuilderTest :
                     gsId shouldBeGreaterThan prevGsId
                     prevGsId = gsId
                 }
-            }
-        }
-
-        test("gameOverBundle prevGameStateId chains correctly") {
-            val counter = LogicalSequencePlanner(initialGsId = 10, initialMsgId = 0)
-            val result =
-                pureBB().gameOverBundle(
-                    winningTeam = 2,
-                    counter = counter,
-                )
-
-            val gsms = result.messages.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
-            assertSoftly {
-                gsms.size shouldBe 3
-                gsms[0].prevGameStateId shouldBe 10
-                gsms[1].prevGameStateId shouldBe gsms[0].gameStateId
-                gsms[2].prevGameStateId shouldBe gsms[1].gameStateId
             }
         }
 
@@ -1337,14 +1305,12 @@ class BundleBuilderTest :
 
             val first = builder.compilePlaybackCut(cut)
             val retry = builder.compilePlaybackCut(cut)
-            val gsms = first.batches.map { it.first().gameStateMessage }
 
             assertSoftly {
                 first.batches.map { batch -> batch.map { it.toByteArray().toList() } } shouldBe
                     retry.batches.map { batch -> batch.map { it.toByteArray().toList() } }
                 first.transition shouldBe retry.transition
                 first.batches shouldHaveSize 2
-                gsms[1].prevGameStateId shouldBe gsms[0].gameStateId
                 first.transition.expectedRevision shouldBe prior.revision
                 first.transition.nextState.revision shouldBe prior.revision + 1
                 b.projectionStateSnapshot() shouldBe afterMaterialize

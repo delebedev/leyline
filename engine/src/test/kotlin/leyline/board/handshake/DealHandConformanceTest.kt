@@ -52,7 +52,6 @@ class DealHandConformanceTest :
                 gsm.type shouldBe GameStateType.Diff
                 gsm.update shouldBe GameStateUpdate.SendAndRecord
                 gsm.gameStateId shouldBe 2
-                gsm.prevGameStateId shouldBe 1
                 gsm.zonesCount shouldBe 4
                 gsm.gameObjectsCount shouldBeGreaterThan 0
             }
@@ -115,7 +114,6 @@ class DealHandConformanceTest :
                 gsm.gameObjectsCount shouldBe 0
                 gsm.turnInfo.decisionPlayer shouldBe 1
                 gsm.pendingMessageCount shouldBe 2
-                gsm.prevGameStateId shouldBe 2
             }
 
             val prompt = messages[1]

@@ -165,8 +165,7 @@ object GsmBuilder {
                                 .addType(AnnotationType.NewTurnStarted),
                         )
                     }
-                }.setPrevGameStateId(gameStateId - 1)
-                .setUpdate(GameStateUpdate.SendAndRecord)
+                }.setUpdate(GameStateUpdate.SendAndRecord)
 
         // Embed stripped actions matching expected deal-hand shape
         for (action in actions.actionsList) {
@@ -417,7 +416,6 @@ object GsmBuilder {
      */
     fun buildTransitionState(
         gameStateId: Int,
-        prevGameStateId: Int,
         matchId: String,
         bridge: GameBridge,
         frame: GsmFrame,
@@ -432,7 +430,6 @@ object GsmBuilder {
                 .newBuilder()
                 .setType(GameStateType.Diff)
                 .setGameStateId(gameStateId)
-                .setPrevGameStateId(prevGameStateId)
                 .setTurnInfo(frame.turnInfo())
                 .addAllPlayers(snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) })
                 .addAllTimers(PlayerMapper.buildTimers(snap.seats.map { it.seatId.value }))

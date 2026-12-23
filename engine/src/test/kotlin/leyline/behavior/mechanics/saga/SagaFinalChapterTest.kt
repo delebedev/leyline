@@ -11,6 +11,7 @@ import leyline.testkit.allAnnotations
 import leyline.testkit.allGameObjects
 import leyline.testkit.detail
 import leyline.testkit.gameStateMessages
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
@@ -121,7 +122,12 @@ class SagaFinalChapterTest :
                     .last { it.type == GameObjectType.Ability && it.parentId == sagaIid }
             castSpellByName("Stifle").shouldBeTrue()
             passUntil(maxPasses = 10) { bridge.cutCoordinator.targeting.current() != null }.shouldBeTrue()
+            val stifle = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq.sourceId
             selectTargets(listOf(chapter.instanceId))
+            allMessages
+                .persistentAnnotationsOfType(AnnotationType.TargetSpec)
+                .single { it.affectorId == stifle }
+                .affectedIdsList shouldBe listOf(chapter.instanceId)
             passUntil(maxPasses = 15) {
                 human
                     .getZone(ZoneType.Graveyard)

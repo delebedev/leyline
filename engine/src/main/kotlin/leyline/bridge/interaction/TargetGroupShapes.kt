@@ -1,8 +1,10 @@
 package leyline.bridge.interaction
 
+import forge.game.Game
 import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
+import forge.game.trigger.WrappedAbility
 import leyline.bridge.types.AbilityKeywordFamily
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.StackTargetAffectee
@@ -19,6 +21,18 @@ import leyline.game.mapping.PromptIds
  * targets Forge chose without a client prompt.
  */
 object TargetGroupShapes {
+    /** Finds the stack entry whose underlying root owns this targeting callback. */
+    fun stackEntryAbilityId(
+        game: Game,
+        rootAbilityId: Int,
+    ): Int? =
+        game.stack
+            .firstOrNull { entry ->
+                val ability = entry.spellAbility
+                ((ability as? WrappedAbility)?.wrappedAbility ?: ability).rootAbility.id == rootAbilityId
+            }?.spellAbility
+            ?.id
+
     /** 1-based position of [sa]'s target group within its root ability chain. */
     fun groupIndex(sa: SpellAbility): Int {
         var index = 0
@@ -36,10 +50,11 @@ object TargetGroupShapes {
         sa: SpellAbility,
         seatOf: (Player) -> Int?,
     ): List<StackTargetAffectee> =
-        sa.targets.targetEntities.mapNotNull { target ->
+        sa.targets.mapNotNull { target ->
             when (target) {
                 is Card -> StackTargetAffectee(cardId = target.id, distribution = sa.getDividedValue(target))
                 is Player -> seatOf(target)?.let { StackTargetAffectee(seatId = it, distribution = sa.getDividedValue(target)) }
+                is SpellAbility -> StackTargetAffectee(stackAbilityId = target.id)
                 else -> null
             }
         }

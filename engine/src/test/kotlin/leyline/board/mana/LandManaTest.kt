@@ -105,8 +105,6 @@ class LandManaTest :
                 uat.affectedIdsList.shouldContain(newId)
                 uat.detailInt("actionType") shouldBe ActionType.Play_add3.number
 
-                gsm.prevGameStateId shouldBe gsm.gameStateId - 1
-
                 val entered = gsm.persistentAnnotation(AnnotationType.EnteredZoneThisTurn)
                 entered.affectedIdsList.shouldContain(newId)
 

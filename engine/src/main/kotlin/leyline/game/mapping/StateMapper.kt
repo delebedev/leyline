@@ -809,7 +809,6 @@ object StateMapper {
                 updateType,
                 actions,
                 actingSeat,
-                prev?.gameStateId,
             )
 
         holderBatch.removed.forEach(editor.delayedTriggerHolders::remove)
@@ -1492,7 +1491,6 @@ object StateMapper {
                 .addAllDiffDeletedPersistentAnnotationIds(fullResult.output.persistentBatch.deletedIds)
                 .addAllTimers(PlayerMapper.buildTimers(current.playersList.map { it.systemSeatNumber }))
                 .setUpdate(updateType)
-                .setPrevGameStateId(prev.gameStateId)
 
         if (includeTurnInfo) builder.setTurnInfo(current.turnInfo)
         if (includePlayers) builder.addAllPlayers(current.playersList)
@@ -1528,19 +1526,9 @@ object StateMapper {
             }
         }
 
-        val built = builder.build()
-        if (built.gameStateId != 0 && built.gameStateId == built.prevGameStateId) {
-            log.error(
-                "SELF-REF gsId={} prev.gsId={} param={} caller={}",
-                built.gameStateId,
-                prev.gameStateId,
-                gameStateId,
-                Thread.currentThread().stackTrace[2].let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" },
-            )
-        }
         val draft =
             Draft(
-                gsm = built,
+                gsm = builder.build(),
                 projectionSnapshot = projectedCur,
                 output = fullResult.output,
                 firstAnnotationId = fullResult.firstAnnotationId,
@@ -1676,7 +1664,6 @@ object StateMapper {
         updateType: GameStateUpdate,
         actions: ActionsAvailableReq?,
         prioritySeat: Int,
-        prevGsId: Int?,
     ): GameStateMessage {
         val effectiveTurnInfo =
             if (combatResult.hasCombatDamage) {
@@ -1704,9 +1691,6 @@ object StateMapper {
                 .addAllPersistentAnnotations(remaining.persistent)
                 .addAllTimers(PlayerMapper.buildTimers(players.map { it.systemSeatNumber }))
                 .setUpdate(updateType)
-        if (prevGsId != null && prevGsId > 0) {
-            builder.setPrevGameStateId(prevGsId)
-        }
 
         if (actions != null) {
             for (action in actions.actionsList) {

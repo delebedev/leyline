@@ -52,6 +52,7 @@ internal class MatchCutCoordinator(
         val seatId: SeatId,
         val builder: BundleBuilder,
         val queue: ArrayDeque<CommittedOutputBatch> = ArrayDeque(),
+        val stateChain: RecipientStateChain = RecipientStateChain(),
         var requestedCut: PlaybackCutRequest? = null,
         var pendingCut: PendingCut? = null,
         var beforeBatchEnqueue: ((Int, List<GREToClientMessage>) -> Unit)? = null,
@@ -539,13 +540,15 @@ internal class MatchCutCoordinator(
         synchronized(feedLock) { feeds[seatId]?.requestedCut = null }
     }
 
+    /** Takes [seatId]'s committed output for delivery; its states are linked here, in the order that seat receives them. */
     fun drain(
         seatId: SeatId,
         beforeMsgId: Int? = null,
         maxGsId: Int = 0,
     ): List<List<GREToClientMessage>> =
         synchronized(feedLock) {
-            val queue = feeds[seatId]?.queue ?: return emptyList()
+            val feed = feeds[seatId] ?: return emptyList()
+            val queue = feed.queue
             buildList {
                 while (true) {
                     val batch = queue.firstOrNull() ?: break
@@ -558,7 +561,7 @@ internal class MatchCutCoordinator(
                             break
                         }
                     }
-                    add(queue.removeFirstOrNull()?.messages ?: break)
+                    add(feed.stateChain.link(queue.removeFirstOrNull()?.messages ?: break))
                 }
             }
         }

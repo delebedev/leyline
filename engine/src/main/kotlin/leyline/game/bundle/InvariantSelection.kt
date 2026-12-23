@@ -10,6 +10,9 @@ enum class InvariantCheck(
     GsIdMonotonicity("gsid_monotonicity"),
     GsIdUnique("gsid_unique"),
     GsIdNoSelfRef("gsid_self_ref"),
+
+    /** A state names the last state this recipient received; an opening or rejoin `Full` names none. */
+    PrevStateReceived("prev_state_received"),
     AnnotationOrdering("annotation_ordering"),
     PhaseFirst("phase_first"),
     PhaseStepOnce("phase_step_once"),

@@ -10,8 +10,13 @@ import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.after
+import leyline.testkit.detailInt
+import leyline.testkit.firstGameObjectByIid
 import leyline.testkit.gameStateMessages
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import forge.game.zone.ZoneType as ForgeZoneType
 
@@ -66,6 +71,110 @@ class StackTargetingInteractionTest :
                     .selectTargetsReq
                     .sourceId
             return cardByIid(sourceId)?.name
+        }
+
+        session(
+            "Counterspell can target the lower of two Lightning Bolts",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Lightning Bolt;Lightning Bolt;Counterspell
+                humanbattlefield=Mountain;Mountain;Island;Island
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Plains;Plains;Plains
+                """,
+        ) {
+            castSpellByName("Lightning Bolt").shouldBeTrue()
+            selectTargets(listOf(HUMAN_SEAT))
+            castSpellByName("Lightning Bolt").shouldBeTrue()
+            selectTargets(listOf(OPPONENT_SEAT))
+            val bolt = bridge.instanceId(game().stack.last().sourceCard)
+            val newerBolt = bridge.instanceId(game().stack.first().sourceCard)
+            castSpellByName("Counterspell").shouldBeTrue()
+            latestTargetCandidateIds().toSet() shouldBe setOf(bolt, newerBolt)
+            val request = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
+            val selection = request.targetsList.single()
+            selectTargets(listOf(bolt))
+            hasPendingAction().shouldBeTrue()
+
+            // protocol: TargetSpec.persistent, TargetSpec.request-group, TargetSpec.one-row-per-group
+            val targets = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec)
+            targets.first { it.affectorId == bolt }.affectedIdsList shouldBe listOf(HUMAN_SEAT)
+            val counter = targets.single { it.affectorId == request.sourceId }
+            assertSoftly {
+                counter.affectedIdsList shouldBe listOf(bolt)
+                counter.detailInt("index") shouldBe selection.targetIdx
+                counter.detailInt("promptId") shouldBe selection.prompt.promptId
+                counter.detailInt("abilityGrpId") shouldBe selection.targetingAbilityGrpId
+                allMessages.gameStateMessages().none { counter.id in it.diffDeletedPersistentAnnotationIdsList }.shouldBeTrue()
+            }
+
+            passUntilResolved()
+            val retired = allMessages.gameStateMessages().single { counter.id in it.diffDeletedPersistentAnnotationIdsList }
+            assertSoftly {
+                retired.annotationsList
+                    .any {
+                        AnnotationType.ResolutionComplete in it.typeList && it.affectorId == counter.affectorId
+                    }.shouldBeTrue()
+                human.life shouldBe 20
+                ai.life shouldBe 17
+            }
+        }
+
+        session(
+            "a stack target belongs to the paid activation when another spell shares its source name",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Lightning Bolt;Vodalian Hexcatcher
+                humanbattlefield=Vodalian Hexcatcher;Merfolk Trickster;Mountain;Island;Island
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Plains;Plains;Plains
+                """,
+        ) {
+            val permanent = human.battlefield.iid("Vodalian Hexcatcher")
+            val sacrifice = human.battlefield.iid("Merfolk Trickster")
+            castSpellByName("Lightning Bolt").shouldBeTrue()
+            selectTargets(listOf(OPPONENT_SEAT))
+            assertSoftly {
+                castSpellByName("Vodalian Hexcatcher").shouldBeTrue()
+                game().stackZone.size() shouldBe 2
+                activateAbility("Vodalian Hexcatcher").shouldBeTrue()
+            }
+            val bolt = latestTargetIidByCardName("Lightning Bolt")
+            val request = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
+            val group = request.targetsList.single()
+            val submitted = after { selectTargets(listOf(bolt)) }
+            submitted.expectOnePayCostsReq()
+            // protocol: TargetSpec.persistent, TargetSpec.request-group, TargetSpec.one-row-per-group
+            submitted.messages
+                .persistentAnnotationsOfType(AnnotationType.TargetSpec)
+                .filter { bolt in it.affectedIdsList }
+                .map { it.affectorId } shouldBe listOf(request.sourceId)
+
+            respondToEffectCost(listOf(sacrifice))
+            val target =
+                allMessages
+                    .persistentAnnotationsOfType(AnnotationType.TargetSpec)
+                    .last { bolt in it.affectedIdsList }
+            val activation = checkNotNull(allMessages.firstGameObjectByIid(target.affectorId))
+            assertSoftly {
+                activation.type shouldBe GameObjectType.Ability
+                activation.zoneId shouldBe ZoneIds.STACK
+                activation.parentId shouldBe permanent
+                target.affectorId shouldBe request.sourceId
+                target.affectedIdsList shouldBe listOf(bolt)
+                target.detailInt("index") shouldBe group.targetIdx
+                target.detailInt("promptId") shouldBe group.prompt.promptId
+            }
         }
 
         session(

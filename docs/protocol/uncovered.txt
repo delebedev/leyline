@@ -430,7 +430,6 @@ Suspected.no-detail
 SyntheticEvent.one-per-combat-loss
 TargetSpec.distribution-same-row
 TargetSpec.distributions-aligned
-TargetSpec.request-group
 Teamwork.decline
 Teamwork.payment-card-id
 Teamwork.payment-prompt
@@ -455,8 +454,6 @@ Unearth.return-transfer
 Ward.cost-ability
 Ward.tax-object
 Ward.trigger-controller
-Ward.trigger-source
-Ward.triggering-object
 Warp.exile-category
 Warp.hand-accepted
 Warp.pending-exile

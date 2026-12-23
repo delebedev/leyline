@@ -21,6 +21,7 @@ import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.event.ZoneMove
 import leyline.game.state.GameBridge
+import leyline.testkit.withoutStateLinks
 import wotc.mtgo.gre.external.messaging.Messages.*
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -54,8 +55,7 @@ class GamePlaybackTest :
                     GameStateMessage
                         .newBuilder()
                         .setType(GameStateType.Diff)
-                        .setGameStateId(gsId)
-                        .setPrevGameStateId((gsId - 1).coerceAtLeast(0)),
+                        .setGameStateId(gsId),
                 ).build()
 
         fun playbackBridge(playback: GamePlayback): GameBridge {
@@ -157,8 +157,8 @@ class GamePlaybackTest :
             playbackBridge(playback).cutCoordinator.enqueueCommittedBatchForTest(SeatId(1), olderGsLaterMsg)
             playbackBridge(playback).cutCoordinator.enqueueCommittedBatchForTest(SeatId(1), newerGsLaterMsg)
 
-            playback.drainQueueBeforeMsgId(msgId = 755, maxGsId = 578) shouldBe listOf(olderGsLaterMsg)
-            playback.drainQueue() shouldBe listOf(newerGsLaterMsg)
+            playback.drainQueueBeforeMsgId(msgId = 755, maxGsId = 578).map { it.withoutStateLinks() } shouldBe listOf(olderGsLaterMsg)
+            playback.drainQueue().map { it.withoutStateLinks() } shouldBe listOf(newerGsLaterMsg)
         }
 
         test("drain before outbound leaves future gameStateId queued") {

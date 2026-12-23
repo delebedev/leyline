@@ -13,18 +13,14 @@ import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 /**
- * Validates gsId chain **semantics** beyond structural invariants.
+ * Checks the update modes and pending counts of the states a bundle holds.
  *
- * Hard checks (gsId monotonicity, uniqueness, and no self-reference) are
- * automatic via [ValidatingMessageSink]. Prev-known and msgId checks remain
- * opt-in diagnostics for focused shape tests.
- *
- * What remains here: scenario-specific contracts about pendingMessageCount,
- * phase transition bundle structure, and cross-bundle chain continuity.
+ * Hard checks (gsId monotonicity, uniqueness, no self-reference, and links to
+ * the last received state) are automatic via [ValidatingMessageSink].
  *
  * Uses [startWithBoard] (~0.01s) — all checks are on synchronous diff builders.
  */
-class GsIdChainTest :
+class BundleStateShapeTest :
     BoardTest({
 
         test("postAction GSM has pendingMessageCount=1 (AAR follows)") {
@@ -47,7 +43,7 @@ class GsIdChainTest :
             gsm.pendingMessageCount shouldBe 1
         }
 
-        test("phaseTransitionDiff produces 5 messages with correct echo chain") {
+        test("phaseTransitionDiff sends HiFi, echo and commit states, and only the commit has a pending message") {
             val board =
                 startWithBoard { _, human, _ ->
                     addCard("Plains", human, ZoneType.Hand)
@@ -70,12 +66,10 @@ class GsIdChainTest :
                 gsms[0].update shouldBe GameStateUpdate.SendHiFi
                 gsms[0].pendingMessageCount shouldBe 0
 
-                // msg2 (echo) chains from msg1, no pendingMessageCount
-                gsms[1].prevGameStateId shouldBe gsms[0].gameStateId
+                // msg2 (echo) carries no pendingMessageCount
                 gsms[1].pendingMessageCount shouldBe 0
 
-                // msg3 (commit) chains from echo and is the real pending signal
-                gsms[2].prevGameStateId shouldBe gsms[1].gameStateId
+                // msg3 (commit) is the real pending signal
                 gsms[2].update shouldBe GameStateUpdate.SendAndRecord
                 gsms[2].pendingMessageCount shouldBe 1
             }

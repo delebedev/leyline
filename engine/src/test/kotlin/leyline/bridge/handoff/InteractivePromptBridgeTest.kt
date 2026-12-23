@@ -15,6 +15,7 @@ import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PrioritySignal
 import leyline.bridge.types.ResolvedAbilityIdentity
+import leyline.bridge.types.StackTargetAffectee
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
@@ -247,7 +248,7 @@ class InteractivePromptBridgeTest :
                     spellName = "Murder",
                     index = 1,
                     affectorInstanceIdAtRecord = 10,
-                    affectees = listOf(InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = 2)),
+                    affectees = listOf(StackTargetAffectee(cardId = 2)),
                 )
             bridge.addPendingTargetSpec(target)
             val observed = bridge.snapshotPendingTargetSpecEntries().single()

@@ -80,6 +80,7 @@ data class StackAbilityAppearance(
     val activationZoneId: Int = 0,
     val triggeringObjectInstanceId: Int? = null,
     val triggeringObjectZoneId: Int = 0,
+    val wardTargetingAbilityId: Int? = null,
     val voidTrigger: Boolean = false,
     /** A triggered ability being ordered; its TriggeringObject follows when it reaches the stack. */
     val inPending: Boolean = false,
@@ -1507,6 +1508,7 @@ object ZoneTransferDetector {
                     activationZoneId = activationZone,
                     triggeringObjectInstanceId = triggeringObjectIid,
                     triggeringObjectZoneId = triggeringObjectZone,
+                    wardTargetingAbilityId = matchingCast?.wardTargetingAbilityId,
                     voidTrigger = matchingCast?.voidTrigger == true,
                     inPending = obj.zoneId == ZoneIds.PENDING,
                 ),

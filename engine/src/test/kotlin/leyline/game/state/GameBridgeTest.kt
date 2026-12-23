@@ -423,7 +423,6 @@ class GameBridgeTest :
                 compiled.update shouldBe Messages.GameStateUpdate.SendAndRecord
                 result.messages.first().type shouldBe Messages.GREMessageType.GameStateMessage_695e
                 compiled.gameStateId shouldBe 11
-                messages.first().gameStateMessage.prevGameStateId shouldBe compiled.gameStateId
             }
 
             // The compiled source state precedes the five-message phase presentation.
@@ -621,7 +620,6 @@ class GameBridgeTest :
                 result.messages.first().type shouldBe Messages.GREMessageType.GameStateMessage_695e
                 compiled.gameStateId shouldBe 11
                 messages.size shouldBe 5
-                messages.first().gameStateMessage.prevGameStateId shouldBe compiled.gameStateId
 
                 // Message 1: SendHiFi with PhaseOrStepModified annotations
                 val gs1 = messages[0].gameStateMessage
