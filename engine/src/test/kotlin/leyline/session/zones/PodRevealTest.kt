@@ -74,7 +74,11 @@ class PodRevealTest :
 
             assertSoftly {
                 learner.flatMap { it.gameObjectsList }.map { it.grpId } shouldContain grpId
-                for ((clue, states) in listOf("in the frame" to other, "later" to otherLater, "host" to allMessages.map { it.gameStateMessage })) {
+                for ((clue, states) in listOf(
+                    "in the frame" to other,
+                    "later" to otherLater,
+                    "host" to allMessages.map { it.gameStateMessage },
+                )) {
                     withClue(clue) {
                         states.isEmpty() shouldBe false
                         states.flatMap { it.gameObjectsList }.filter { it.grpId == grpId }.shouldBeEmpty()

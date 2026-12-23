@@ -95,6 +95,10 @@ class CommanderPodSessionTest :
                     },
                 ),
             )
+            allMessages.addAll(sink.messages)
+            allRawMessages.addAll(sink.rawMessages)
+            accumulator.processAll(sink.messages)
+            sink.clear()
             val echo = messagesSince(start).last { it.hasDeclareAttackersReq() }.declareAttackersReq
             echo.attackersList.map { it.selectedDamageRecipient.playerSystemSeatId } shouldBe listOf(4)
             submitAttackers()
