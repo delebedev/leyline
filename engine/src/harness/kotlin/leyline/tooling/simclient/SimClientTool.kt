@@ -153,6 +153,7 @@ class SimClientRunner internal constructor(
                                 runKind = row.runKind,
                                 deckOverlay = (row as? DeckSimClientRow)?.overlay,
                                 opponentDeckOverlay = (row as? DeckSimClientRow)?.opponentOverlay,
+                                moreDeckOverlays = (row as? DeckSimClientRow)?.moreOverlays.orEmpty(),
                                 table = table,
                             ),
                         consoleErrors = consoleErrors,
@@ -268,7 +269,8 @@ class SimClientRunner internal constructor(
                     SyntheticArtifactQuarantine(
                         deck = run.deckOverlay?.toSyntheticArtifactSide(),
                         opponentDeck = run.opponentDeckOverlay?.toSyntheticArtifactSide(),
-                    ).takeUnless { it.deck == null && it.opponentDeck == null },
+                        moreDecks = run.moreDeckOverlays.map { it?.toSyntheticArtifactSide() }.takeIf { it.any { side -> side != null } },
+                    ).takeUnless { it.deck == null && it.opponentDeck == null && it.moreDecks == null },
             )
         // owned here so failed and timed-out rows keep their AI timeout counts
         val aiTimeouts = AiTimeoutCounter().apply { start() }
@@ -621,6 +623,7 @@ private data class TimedRunContext(
     val runKind: String,
     val deckOverlay: DeckOverlayReport?,
     val opponentDeckOverlay: DeckOverlayReport?,
+    val moreDeckOverlays: List<DeckOverlayReport?>,
     val table: AtomicReference<TableRecorder?>,
 )
 

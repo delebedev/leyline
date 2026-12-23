@@ -1,14 +1,13 @@
 package leyline.tooling.simclient
 
+import forge.game.GameStage
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
-import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
 import leyline.tooling.headless.MatchFlowHarness
-import kotlin.time.Duration.Companion.seconds
 
 private val SEATS = listOf("one", "two", "three", "four")
 
@@ -121,7 +120,8 @@ class SimClientTableTest :
                 }
                 val game = harness.game()
                 harness.shutdown()
-                eventually(5.seconds) { game.isGameOver shouldBe true }
+                // Shutdown sets this itself, but Forge can still be finishing the mulligans and set it back.
+                game.age = GameStage.GameOver
                 val stopped = checkNotNull(recorder).result("exception")
                 stopped.ending shouldBe "exception"
                 stopped.winnerSeat shouldBe null

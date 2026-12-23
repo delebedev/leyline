@@ -313,6 +313,33 @@ class SimClientRunnerTest :
                 listOf("deck" to "bears-vs-forest-only", "puzzle" to null)
         }
 
+        test("a played table row carries its result, deck names and quarantine into its files") {
+            val outDir = Files.createTempDirectory("simclient-runner-table-result").toFile()
+            val decks = listOf("forest-only", "bears", "Brawl Arabella")
+            val result =
+                SimClientRunner(
+                    SimClientConfig(
+                        tables = listOf(decks),
+                        variant = "commander",
+                        seedSpec = "1",
+                        maxTurns = 1,
+                        outDir = outDir,
+                        cardCatalog = SimClientCardCatalog.Forge,
+                        excludeCards = "Helpful Hunter",
+                        excludeCardsFile = null,
+                    ),
+                ).run().rows.single()
+            val table = checkNotNull(result.stats.table)
+            assertSoftly {
+                table.ending shouldBe "max-turns"
+                table.seats.map { it.deck } shouldBe decks
+                result.stats.winnerSeat shouldBe null
+                Files.readString(outDir.resolve("${result.row.tag}.stats.json").toPath()) shouldContain
+                    "\"table\":{\"ending\":\"max-turns\""
+                Files.readString(outDir.resolve("${result.row.tag}.meta.json").toPath()) shouldContain "\"moreDecks\""
+            }
+        }
+
         test("the quarantine reaches the third and fourth deck of a table") {
             registerRunnerCards()
 

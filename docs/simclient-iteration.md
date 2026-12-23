@@ -139,7 +139,9 @@ card name or numeric grpId per line. The default policy is `replace-basic`: remo
 matching deck entries in memory and replace their count with the deck's most
 common basic land. Use `SIMCLIENT_EXCLUDE_POLICY=skip-deck` or
 `--exclude-policy skip-deck` when you want a clean sweep that omits any deck row
-touching quarantined cards.
+touching quarantined cards. A deck whose commander is quarantined is skipped under
+either policy, because a basic land cannot replace it, and one skipped deck skips its
+whole table.
 
 ## Autoplay Failure Compression
 
