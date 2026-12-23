@@ -48,6 +48,8 @@ class PriorityLoopCoordinator(
     private val runtimeHorizonMode: RuntimeHorizonMode,
     private val smartPhaseSkip: Boolean,
     private val spellExecutor: SpellExecutor,
+    /** Concedes for the players who left the table; true when Forge still has to remove one. */
+    private val concedeLeavers: () -> Boolean,
     interactionRuntime: BlockingInteractionRuntime,
     promptDeadlines: Boolean,
 ) {
@@ -68,6 +70,7 @@ class PriorityLoopCoordinator(
      * (CR 117.5), instead of when the player next passes.
      */
     fun chooseSpellAbility(): List<SpellAbility>? {
+        if (leaverConceded()) return emptyList()
         val handler = game.phaseHandler
 
         if (actionBridge.autoPassUntilEndOfTurn) {
@@ -138,8 +141,9 @@ class PriorityLoopCoordinator(
         when (action) {
             is PlayerAction.PassPriority -> {
                 priorityPolicy.actionCompleted(true)
-                return null
+                return if (concedeLeavers()) emptyList() else null
             }
+            is PlayerAction.Recheck -> return emptyList()
             is PlayerAction.EndTurn -> {
                 priorityPolicy.actionCompleted(true)
                 priorityPolicy.requestTurnYield(handler.turn)
@@ -235,9 +239,22 @@ class PriorityLoopCoordinator(
                     combat.addAttacker(card, defender)
                 }
             }
-            is PlayerAction.PassPriority -> {}
+            is PlayerAction.PassPriority -> if (actionBridge.playerLeft) declareRequiredAttackers(combat)
             else -> {}
         }
+    }
+
+    /** True when somebody who left just conceded: Forge has to check state-based actions before anyone acts. */
+    private fun leaverConceded(): Boolean {
+        actionBridge.recheckStarted()
+        return concedeLeavers()
+    }
+
+    /** Forge asks again until the declaration is legal, so one for a player who left meets every attack requirement. */
+    private fun declareRequiredAttackers(combat: Combat) {
+        if (CombatUtil.validateAttackers(combat)) return
+        combat.attackConstraints.legalAttackers.left
+            .forEach(combat::addAttacker)
     }
 
     fun enlistAttackers(attackers: List<Card>): List<Card> = consumeAttackAlternative(attackers, KeywordAbilityIds.ENLIST)

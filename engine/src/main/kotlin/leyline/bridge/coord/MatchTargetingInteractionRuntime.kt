@@ -206,6 +206,7 @@ internal class MatchTargetingInteractionRuntime(
                                 deadlineNanos = timeoutMs?.let { System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(it) },
                                 nextDeliveryToken = nextDeliveryToken::incrementAndGet,
                                 replyOf = TargetingCommand::reply,
+                                departure = owner.bridge.departure(runtimeSeat),
                             ),
                         published = published,
                         request = promptRequest(prepared.player.bundle.messages, runtimeSeat),

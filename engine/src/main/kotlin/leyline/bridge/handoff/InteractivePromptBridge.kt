@@ -36,10 +36,16 @@ internal fun refuseStrictPrompt(message: String): Nothing = throw StrictPromptRe
  * synchronously; client-visible windows never share a generic pending slot.
  */
 class InteractivePromptBridge(
-    private val timeoutMs: Long? = DEFAULT_TIMEOUT_MS,
+    timeoutMs: Long? = DEFAULT_TIMEOUT_MS,
     private val prioritySignal: PrioritySignal? = null,
     private val strict: Boolean = DevCheck.strict,
+    private val departure: SeatDeparture = SeatDeparture(),
 ) {
+    private val configuredTimeoutMs = timeoutMs
+
+    /** Null waits without a deadline; zero asks nothing and takes the default, as for a player who left the game. */
+    val timeoutMs: Long? get() = if (departure.left) 0L else configuredTimeoutMs
+
     /**
      * Forge-id → leyline iid lookup. Set by [leyline.game.state.GameBridge]
      * after construction (the bridge is created before its owning GameBridge
@@ -92,7 +98,7 @@ class InteractivePromptBridge(
 
     private val modalChoiceAdapter =
         ModalChoicePromptAdapter(
-            timeoutMs = timeoutMs,
+            timeout = { this.timeoutMs },
             strict = strict,
             isGameLoopThread = ::isGameLoopThread,
             runtime = { runtimeBindings.modalChoice },
@@ -102,7 +108,7 @@ class InteractivePromptBridge(
         )
 
     /** The optional costs of a spell cast while another spell or ability resolves. */
-    internal val resolutionCastCosts = ResolutionCastCostPromptAdapter(this, timeoutMs, prioritySignal, ::record)
+    internal val resolutionCastCosts = ResolutionCastCostPromptAdapter(this, { this.timeoutMs }, prioritySignal, ::record)
 
     /**
      * Typed per-seat journal of prompt side-effects. Coordinators record
@@ -174,8 +180,6 @@ class InteractivePromptBridge(
         private const val HISTORY_CAP = 100
         private val log = LoggerFactory.getLogger(InteractivePromptBridge::class.java)
     }
-
-    fun getTimeoutMs(): Long? = timeoutMs
 
     // ── Call history ────────────────────────────────────────────────────────
     // Records every requestChoice invocation with its outcome. The engine
@@ -796,10 +800,7 @@ class InteractivePromptBridge(
         return null
     }
 
-    private fun isGameLoopThread(): Boolean {
-        val engineThread = diagnosticThread ?: return true
-        return Thread.currentThread() == engineThread
-    }
+    private fun isGameLoopThread(): Boolean = diagnosticThread.let { it == null || it == Thread.currentThread() }
 
     fun resolveAbilityIdentity(ability: SpellAbility): ResolvedAbilityIdentity? = abilityIdentityResolver?.invoke(ability)
 

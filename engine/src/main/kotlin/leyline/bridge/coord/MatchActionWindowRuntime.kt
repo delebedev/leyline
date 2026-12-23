@@ -141,6 +141,23 @@ internal class MatchActionWindowRuntime(
         }
     }
 
+    internal fun claimDeparture(
+        pending: GameActionBridge.PendingAction,
+        cause: TimeoutException,
+    ): Boolean =
+        synchronized(owner.feedLock) {
+            pending.future.completeExceptionally(cause).also { claimed ->
+                if (claimed) actionWindows.remove(pending.actionId)?.selections?.clear()
+            }
+        }
+
+    internal fun withdraw(pending: GameActionBridge.PendingAction): Boolean =
+        synchronized(owner.feedLock) {
+            val window = actionWindows[pending.actionId]?.takeIf { it.status == ActionWindowStatus.Published } ?: return false
+            val token = GameActionBridge.ActionSubmission.RuntimeToken(GameActionBridge.ENGINE_RECHECK_TOKEN)
+            pending.future.complete(token).also { if (it) window.status = ActionWindowStatus.Completed }
+        }
+
     internal fun claimSynchronizationTimeout(
         pending: GameActionBridge.PendingAction,
         cause: TimeoutException,
@@ -675,6 +692,7 @@ internal class MatchActionWindowRuntime(
     ): PlayerAction? =
         synchronized(owner.feedLock) {
             if (submission.token == GameActionBridge.ENGINE_PASS_TOKEN) return PlayerAction.PassPriority
+            if (submission.token == GameActionBridge.ENGINE_RECHECK_TOKEN) return PlayerAction.Recheck
             val selection = actionWindows[pending.actionId]?.selections?.remove(submission.token) ?: return null
             val command = selection.offer.command
             if (command is PlayerAction.CastSpell) {

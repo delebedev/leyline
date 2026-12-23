@@ -37,6 +37,7 @@ import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.MulliganBridge
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.handoff.RuntimeHorizonMode
+import leyline.bridge.handoff.SeatDeparture
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
@@ -76,6 +77,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import java.lang.reflect.InvocationTargetException
 import java.security.SecureRandom
 import java.util.Random
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeoutException
@@ -154,6 +156,34 @@ class GameBridge(
     fun releaseHumanStartup() = playersReady.countDown()
 
     internal fun stopForConcession() = loopController?.shutdown()
+
+    private val departures = ConcurrentHashMap<SeatId, SeatDeparture>()
+
+    internal fun departure(seatId: SeatId): SeatDeparture = departures.computeIfAbsent(seatId) { SeatDeparture() }
+
+    /**
+     * [seatId]'s player leaves for good and the others play on. An open question to them ends now;
+     * a player who holds priority is asked again, once Forge has removed the leaver.
+     */
+    internal fun leaveTable(seatId: SeatId) {
+        departure(seatId).leave()
+        (people - seatId).forEach { actionBridge(it).recheckPriority() }
+    }
+
+    /**
+     * Concede for the players who left. Runs on the engine thread between two actions, so no
+     * resolving effect meets a player who lost halfway; Forge's next state-based check removes them.
+     */
+    internal fun concedeLeavers(): Boolean {
+        val leavers =
+            departures
+                .filterValues { it.left }
+                .keys
+                .mapNotNull(::getPlayer)
+                .filterNot { it.hasLost() }
+        leavers.forEach { it.concede() }
+        return leavers.isNotEmpty()
+    }
 
     fun isInteractiveSeat(seatId: SeatId): Boolean = seatId in people
 
@@ -424,11 +454,13 @@ class GameBridge(
                 timeoutMs = if (sharedTable) null else engineSettings.bridgeTimeoutMs,
                 prioritySignal = prioritySignal,
                 windowRuntime = cutCoordinator.actionWindowRuntime(seatId),
+                departure = departure(seatId),
             )
         promptBridges[seatId.value] =
             InteractivePromptBridge(
                 timeoutMs = if (sharedTable) null else engineSettings.promptFailsafeMs,
                 prioritySignal = prioritySignal,
+                departure = departure(seatId),
             ).also {
                 it.forgeIidResolver = ::getOrAllocInstanceId
                 it.trackedZoneResolver = ::trackedZoneFor
@@ -446,6 +478,7 @@ class GameBridge(
         mulliganBridges[seatId.value] =
             MulliganBridge(
                 autoKeep = engineSettings.skipMulligan && !sharedTable,
+                departure = departure(seatId),
             )
     }
 
@@ -607,7 +640,10 @@ class GameBridge(
         game.subscribeToEvents(collector)
         val playback = registerPlayback(game, seatId, captureLocalActions)
         game.phaseHandler.setMainGameLoopStartedHook(playback::onMainGameLoopStarted)
-        game.phaseHandler.setMainLoopStepCompletionHook(playback::onMainLoopStepCompleted)
+        game.phaseHandler.setMainLoopStepCompletionHook {
+            playback.onMainLoopStepCompleted()
+            concedeLeavers()
+        }
         game.phaseHandler.setAttackersDeclaredCompletionHook(playback::onAttackersDeclaredCompleted)
         game.phaseHandler.setBlockersDeclaredCompletionHook(playback::onBlockersDeclaredCompleted)
         game.phaseHandler.setCombatEndedCompletionHook(playback::onCombatEndedCompleted)
@@ -1135,6 +1171,7 @@ class GameBridge(
                 runtimeHorizonMode = runtimeHorizonMode,
                 interactionRuntime = if (sharedTable) cutCoordinator.promptRuntimes(seat).blocking else cutCoordinator,
                 startingPlayer = startingPlayer,
+                concedeLeavers = ::concedeLeavers,
                 onCompanionToHand = { eventCollector?.recordCompanionToHand(it) },
                 affordabilityDiagnostics = affordabilityDiagnostics,
                 onManaPaymentFailed = { cutCoordinator.publishUnpayableCost(seat) },

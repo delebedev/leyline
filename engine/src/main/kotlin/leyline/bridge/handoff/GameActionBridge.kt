@@ -11,7 +11,6 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -30,10 +29,14 @@ class GameActionBridge(
     @Volatile private var timeoutMs: Long? = DEFAULT_TIMEOUT_MS,
     val prioritySignal: PrioritySignal? = null,
     private val windowRuntime: ActionWindowRuntime? = null,
+    private val departure: SeatDeparture = SeatDeparture(),
 ) {
     companion object {
         const val DEFAULT_TIMEOUT_MS = 30_000L
         internal const val ENGINE_PASS_TOKEN = 0L
+        internal const val ENGINE_RECHECK_TOKEN = -1L
+        private val ENGINE_PASS =
+            AwaitedSubmission(ActionSubmission.RuntimeToken(ENGINE_PASS_TOKEN), WindowCloseReason.TimedOut)
         private val log = LoggerFactory.getLogger(GameActionBridge::class.java)
     }
 
@@ -104,7 +107,7 @@ class GameActionBridge(
     )
 
     sealed interface ActionSubmission {
-        /** Token [ENGINE_PASS_TOKEN] is reserved for an engine-only pass. */
+        /** [ENGINE_PASS_TOKEN] and [ENGINE_RECHECK_TOKEN] are reserved for the engine; no client answer carries them. */
         data class RuntimeToken(
             val token: Long,
         ) : ActionSubmission
@@ -148,6 +151,18 @@ class GameActionBridge(
             pending: PendingAction,
             cause: TimeoutException,
         ): Boolean = pending.future.completeExceptionally(cause)
+
+        /**
+         * Atomically retire the window of a player who left the game. Unlike a timeout this also
+         * retires a window whose answer is still being completed, such as a cast waiting for its costs.
+         */
+        fun claimDeparture(
+            pending: PendingAction,
+            cause: TimeoutException,
+        ): Boolean = pending.future.completeExceptionally(cause)
+
+        /** Close an unanswered priority window so the engine rechecks the game and asks again. */
+        fun withdraw(pending: PendingAction): Boolean = pending.future.complete(ActionSubmission.RuntimeToken(ENGINE_RECHECK_TOKEN))
 
         /** Atomically claim timeout for a committed state-only delivery barrier. */
         fun claimSynchronizationTimeout(
@@ -219,7 +234,7 @@ class GameActionBridge(
         priorityCandidates: PriorityActionCandidates? = null,
     ): PlayerAction {
         val configuredTimeoutMs = timeoutMs
-        if (configuredTimeoutMs == 0L) {
+        if (configuredTimeoutMs == 0L || playerLeft) {
             return PlayerAction.PassPriority
         }
 
@@ -244,6 +259,7 @@ class GameActionBridge(
             throw ex
         }
         prioritySignal?.signal()
+        if (recheckRequested) recheckPriority()
 
         val effectiveTimeout = if (paused) null else configuredTimeoutMs
         deadlineMs = effectiveTimeout?.let { System.currentTimeMillis() + it }
@@ -269,11 +285,7 @@ class GameActionBridge(
         effectiveTimeout: Long?,
     ): AwaitedSubmission =
         try {
-            if (effectiveTimeout == null) {
-                AwaitedSubmission(action.future.get(), WindowCloseReason.Answered)
-            } else {
-                awaitTimedSubmission(action, effectiveTimeout)
-            }
+            awaitUntilTimeoutOrDeparture(action, effectiveTimeout)
         } catch (ex: ExecutionException) {
             action.windowRuntime.close(action, WindowCloseReason.Failed)
             throw ex.cause ?: ex
@@ -285,17 +297,45 @@ class GameActionBridge(
             pending.compareAndSet(action, null)
         }
 
-    private fun awaitTimedSubmission(
+    private fun awaitUntilTimeoutOrDeparture(
         action: PendingAction,
-        effectiveTimeout: Long,
+        effectiveTimeout: Long?,
     ): AwaitedSubmission =
         try {
-            AwaitedSubmission(
-                action.future.get(effectiveTimeout, TimeUnit.MILLISECONDS),
-                WindowCloseReason.Answered,
-            )
+            AwaitedSubmission(departure.await(action.future, effectiveTimeout), WindowCloseReason.Answered)
         } catch (_: TimeoutException) {
-            handleActionTimeout(action, effectiveTimeout)
+            when {
+                departure.left -> handleDeparture(action)
+                effectiveTimeout != null -> handleActionTimeout(action, effectiveTimeout)
+                else -> error("An action window without a deadline timed out")
+            }
+        }
+
+    /** A delivery barrier asks the player nothing, so it completes; any other window passes for them. */
+    private fun handleDeparture(action: PendingAction): AwaitedSubmission {
+        val claimed =
+            if (action.state.kind == PendingActionKind.SYNC_ONLY) {
+                check(
+                    action.windowRuntime.completeSynchronization(action) || action.future.isDone,
+                ) { "The delivery barrier is already gone" }
+                false
+            } else {
+                action.windowRuntime.claimDeparture(action, TimeoutException("The player left the game"))
+            }
+        if (!claimed) return settledSubmission(action)
+        log.info("The player asked for {} left the game", action.state.phase)
+        return ENGINE_PASS
+    }
+
+    private fun settledSubmission(action: PendingAction): AwaitedSubmission =
+        try {
+            AwaitedSubmission(action.future.getNow(null) ?: action.future.get(), WindowCloseReason.Answered)
+        } catch (ex: Exception) {
+            throw when (ex) {
+                is ExecutionException -> ex.cause ?: ex
+                is java.util.concurrent.CompletionException -> ex.cause ?: ex
+                else -> ex
+            }
         }
 
     private fun handleActionTimeout(
@@ -309,17 +349,7 @@ class GameActionBridge(
             } else {
                 action.windowRuntime.claimTimeout(action, timeout)
             }
-        if (!claimed) {
-            return try {
-                AwaitedSubmission(action.future.getNow(null) ?: action.future.get(), WindowCloseReason.Answered)
-            } catch (ex: Exception) {
-                throw when (ex) {
-                    is ExecutionException -> ex.cause ?: ex
-                    is java.util.concurrent.CompletionException -> ex.cause ?: ex
-                    else -> ex
-                }
-            }
-        }
+        if (!claimed) return settledSubmission(action)
         if (action.state.kind == PendingActionKind.SYNC_ONLY) {
             throw timeout
         }
@@ -336,10 +366,26 @@ class GameActionBridge(
             )
         log.warn("Action timed out, auto-passing\n{}", diagnostic)
         DevCheck.failOnAutoPass { "Action timed out after ${effectiveTimeout}ms" }
-        return AwaitedSubmission(
-            ActionSubmission.RuntimeToken(ENGINE_PASS_TOKEN),
-            WindowCloseReason.TimedOut,
-        )
+        return ENGINE_PASS
+    }
+
+    internal val playerLeft: Boolean get() = departure.left
+
+    @Volatile private var recheckRequested = false
+
+    /**
+     * Closes this player's priority window without an action, now or as soon as one opens; the
+     * engine rechecks the game and asks again. An answer already being completed stands.
+     */
+    internal fun recheckPriority() {
+        recheckRequested = true
+        val current = pending.get()?.takeIf { it.state.kind == PendingActionKind.PRIORITY } ?: return
+        current.windowRuntime.withdraw(current)
+    }
+
+    /** The engine is about to recheck the game for this player. */
+    internal fun recheckStarted() {
+        recheckRequested = false
     }
 
     /** Complete the exact pending window with a coordinator-owned runtime token. */

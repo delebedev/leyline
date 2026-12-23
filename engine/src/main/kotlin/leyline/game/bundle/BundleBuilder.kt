@@ -986,9 +986,10 @@ class BundleBuilder(
             val content = player.bundle.messages.first { it.hasGameStateMessage() }
             return PreparedViewerCut(
                 player,
-                routes.map { route ->
-                    val messages = if (route.viewer.seatId.value == seatId) player.bundle.messages else listOf(content)
-                    ViewerBatches(route.viewer.seatId, listOf(messages))
+                routes.map { (viewer) ->
+                    val own = viewer.seatId.value == seatId
+                    val messages = if (own) player.bundle.messages else listOf(content.withoutRequest(viewer.seatId))
+                    ViewerBatches(viewer.seatId, listOf(messages))
                 },
                 checkNotNull(player.transition),
                 player.closesPlaybackFrame,
@@ -1040,6 +1041,14 @@ class BundleBuilder(
         interaction: BlockingInteraction.Optional,
     ): BlockingInteractionMaterializer.Prepared =
         blockingInteractions.generalOptional(bridge.projectionStateSnapshot(), counter, interaction)
+
+    /** The state that introduces another player's request, for a [viewer] to whom no request follows. */
+    private fun GREToClientMessage.withoutRequest(viewer: SeatId): GREToClientMessage =
+        toBuilder()
+            .clearSystemSeatIds()
+            .addSystemSeatIds(viewer.value)
+            .apply { gameStateMessageBuilder.clearPendingMessageCount() }
+            .build()
 
     private fun commanderOptionalInteractionBundle(
         compiled: StateProjectionCompiler.Result,

@@ -129,6 +129,7 @@ internal class MatchManaSourcePaymentRuntime(
                             deadlineNanos = timeoutMs?.let { System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(it) },
                             nextDeliveryToken = nextDeliveryToken::incrementAndGet,
                             replyOf = Command::reply,
+                            departure = owner.bridge.departure(runtimeSeat),
                         ),
                     value = initial.value,
                     published = publication.published,
