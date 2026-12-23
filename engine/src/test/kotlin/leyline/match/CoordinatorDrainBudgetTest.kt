@@ -709,6 +709,9 @@ class CoordinatorDrainBudgetTest :
                 val sent = CopyOnWriteArrayList<GREToClientMessage>()
                 val sentAtRelease = AtomicInteger()
                 val released = CountDownLatch(1)
+                val sendStarted = CountDownLatch(1)
+                val allowSend = CountDownLatch(1)
+                val drainFailure = AtomicReference<Throwable>()
                 val engine =
                     Thread {
                         runCatching {
@@ -720,6 +723,8 @@ class CoordinatorDrainBudgetTest :
                 val sink =
                     object : MessageSink {
                         override fun send(messages: List<GREToClientMessage>) {
+                            sendStarted.countDown()
+                            check(allowSend.await(10, TimeUnit.SECONDS))
                             sent += messages
                         }
 
@@ -732,30 +737,69 @@ class CoordinatorDrainBudgetTest :
                         paceDelayMs = 0,
                     )
                 val observer = MatchRuntimeDeliveryObserver(session, SeatId(1), MatchRuntimeDeliveryGeneration())
+                val drain =
+                    Thread {
+                        runCatching {
+                            synchronized(session.connection.sessionLock) {
+                                // The stop is published after the drain looked for one and before it takes the batches.
+                                drainCoordinatorBarrier(session, bridge, SeatId(1), beforeDrain = {
+                                    engine.start()
+                                    bridge.awaitPriorityWithTimeout(5_000) shouldBe true
+                                })
+                            }
+                        }.onFailure(drainFailure::set)
+                    }
                 try {
-                    // The stop is published after the drain looked for one and before it takes the batches.
-                    drainCoordinatorBarrier(session, bridge, SeatId(1), beforeDrain = {
-                        engine.start()
-                        bridge.awaitPriorityWithTimeout(5_000) shouldBe true
-                    })
+                    drain.start()
+                    sendStarted.await(10, TimeUnit.SECONDS) shouldBe true
                     assertSoftly {
                         releasableSynchronization(bridge, SeatId(1)) shouldNotBe null
                         bridge.cutCoordinator.hasCommittedBatches(SeatId(1)) shouldBe false
-                        sent.shouldNotBeEmpty()
                     }
 
                     observer.start()
 
+                    released.await(250, TimeUnit.MILLISECONDS) shouldBe false
+                    allowSend.countDown()
                     assertSoftly {
                         released.await(5, TimeUnit.SECONDS) shouldBe true
+                        sent.shouldNotBeEmpty()
                         sentAtRelease.get() shouldBe sent.size
+                        drainFailure.get() shouldBe null
                         bridge.cutCoordinator.failure() shouldBe null
                     }
                 } finally {
+                    allowSend.countDown()
                     observer.stop()
                     runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                    drain.join(1_000)
                     engine.join(1_000)
                 }
+            }
+        }
+
+        test("a stop left pending at game over is not releasable") {
+            val bridge = startWithBoard { _, _, _ -> }.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            val engine =
+                Thread {
+                    runCatching { bridge.actionBridge(SeatId(1)).awaitAction(syncState()) }
+                }.also { it.start() }
+            try {
+                bridge.awaitPriorityWithTimeout(5_000) shouldBe true
+                releasableSynchronization(bridge, SeatId(1)) shouldNotBe null
+
+                bridge.cutCoordinator.publishConcession(SeatId(1))
+                drainCoordinatorBarrier(DrainBudgetSink(), bridge, SeatId(1))
+
+                assertSoftly {
+                    bridge.cutCoordinator.hasCommittedBatches(SeatId(1)) shouldBe false
+                    bridge.actionBridge(SeatId(1)).getPending() shouldNotBe null
+                    releasableSynchronization(bridge, SeatId(1)) shouldBe null
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
             }
         }
     })
