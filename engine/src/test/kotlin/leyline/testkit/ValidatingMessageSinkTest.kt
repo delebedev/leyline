@@ -98,9 +98,9 @@ class ValidatingMessageSinkTest :
             val row = annotation(42, AnnotationType.DamagedThisTurn)
             val malformed =
                 listOf(
-                    gsm(1).toBuilder().addAllPersistentAnnotations(listOf(row, row)).build(),
-                    gsm(1).toBuilder().addAllDiffDeletedPersistentAnnotationIds(listOf(42, 42)).build(),
-                    gsm(1)
+                    gsm(1, type = GameStateType.Full).toBuilder().addAllPersistentAnnotations(listOf(row, row)).build(),
+                    gsm(1, type = GameStateType.Full).toBuilder().addAllDiffDeletedPersistentAnnotationIds(listOf(42, 42)).build(),
+                    gsm(1, type = GameStateType.Full)
                         .toBuilder()
                         .addPersistentAnnotations(row)
                         .addDiffDeletedPersistentAnnotationIds(42)
@@ -209,7 +209,7 @@ class ValidatingMessageSinkTest :
             val sink = lenientSink()
 
             val gsm1 = gsm(gsId = 5, type = GameStateType.Full)
-            val gsm2 = gsm(gsId = 3) // violation: 3 < 5
+            val gsm2 = gsm(gsId = 3, prevGsId = 5) // violation: 3 < 5
 
             sink.send(listOf(greMessage(msgId = 1, gsm = gsm1)))
             sink.send(listOf(greMessage(msgId = 2, gsm = gsm2)))

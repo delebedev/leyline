@@ -8,7 +8,6 @@ data class LogicalSequenceState(
     val currentMsgId: Int = 1,
     val lastPromptGsId: Int = 0,
     val lastPromptMsgId: Int = 0,
-    val lastGameStateGsId: Int = 0,
     val committedOutputOrdinal: Long = 0,
 )
 
@@ -27,28 +26,15 @@ class LogicalSequencePlanner(
         initialMsgId: Int = 1,
     ) : this(LogicalSequenceState(currentGsId = initialGsId, currentMsgId = initialMsgId))
 
-    data class GameStateLink(
-        val gsId: Int,
-        val prevGsId: Int,
-    )
-
     private var state = initial
 
     fun nextGsId(): Int = (state.currentGsId + 1).also { state = state.copy(currentGsId = it) }
-
-    fun nextGameStateLink(): GameStateLink {
-        val next = nextGsId()
-        val previous = state.lastGameStateGsId.takeIf { it in 1 until next } ?: (next - 1).coerceAtLeast(0)
-        return GameStateLink(next, previous)
-    }
 
     fun nextMsgId(): Int = (state.currentMsgId + 1).also { state = state.copy(currentMsgId = it) }
 
     fun currentGsId(): Int = state.currentGsId
 
     fun currentMsgId(): Int = state.currentMsgId
-
-    fun lastGameStateGsId(): Int = state.lastGameStateGsId
 
     fun setGsId(value: Int) {
         state = state.copy(currentGsId = value)
@@ -59,9 +45,6 @@ class LogicalSequencePlanner(
     }
 
     fun observe(message: GREToClientMessage) {
-        if (message.hasGameStateMessage()) {
-            state = state.copy(lastGameStateGsId = maxOf(state.lastGameStateGsId, message.gameStateMessage.gameStateId))
-        }
         if (message.type in PROMPT_GRE_TYPES) {
             state =
                 state.copy(

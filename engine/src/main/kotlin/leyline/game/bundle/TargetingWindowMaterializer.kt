@@ -66,25 +66,24 @@ internal class TargetingWindowMaterializer(
         selectedOptionIndices: Set<Int>,
         legalOptionIndices: Set<Int>,
     ): Prepared {
-        val link = counter.nextGameStateLink()
+        val gameStateId = counter.nextGsId()
         val echo =
             GameStateMessage
                 .newBuilder()
                 .setType(GameStateType.Diff)
-                .setGameStateId(link.gsId)
-                .setPrevGameStateId(link.prevGsId)
+                .setGameStateId(gameStateId)
                 .setUpdate(GameStateUpdate.Send)
                 .build()
         val req = selectTargetsReq(window, projection, selectedOptionIndices, legalOptionIndices)
         return Prepared(
             BundleBuilder.BundleResult(
                 listOf(
-                    makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
                         it.gameStateMessage = echo
                     },
-                    promptMessage(link.gsId, counter.nextMsgId(), req, window.allowCancel),
+                    promptMessage(gameStateId, counter.nextMsgId(), req, window.allowCancel),
                 ),
-                actionGameStateId = link.gsId,
+                actionGameStateId = gameStateId,
             ),
             transition = null,
         )

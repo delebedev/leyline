@@ -180,11 +180,42 @@ class InvariantCheckerTest :
                     gsm(index + 1, emptyList())
                         .toBuilder()
                         .setType(if (index == 0) GameStateType.Full else GameStateType.Diff)
+                        .setPrevGameStateId(index)
                         .addPersistentAnnotations(row)
                         .build()
                 checker.process(greMessage(index + 1, packet))
             }
             checker.violations.shouldBeEmpty()
+        }
+
+        test("a state must name the last one this recipient received since its opening") {
+            // protocol: Messages.prev-last-received
+            fun states(vararg links: Pair<Int, Int>) =
+                checkerFor("state links", InvariantCheck.PrevStateReceived)
+                    .apply {
+                        for ((index, link) in links.withIndex()) {
+                            val (id, previous) = link
+                            val type = if (previous == 0) GameStateType.Full else GameStateType.Diff
+                            process(
+                                greMessage(
+                                    index + 1,
+                                    gsm(id, emptyList())
+                                        .toBuilder()
+                                        .setType(type)
+                                        .setPrevGameStateId(previous)
+                                        .build(),
+                                ),
+                            )
+                        }
+                    }.violations
+                    .map { it.gsId }
+
+            assertSoftly {
+                states(1 to 0, 2 to 1, 5 to 2).shouldBeEmpty()
+                states(1 to 0, 2 to 1, 5 to 4) shouldBe listOf(5)
+                states(1 to 0, 2 to 1, 3 to 2, 4 to 1) shouldBe listOf(4)
+                states(1 to 0, 2 to 1, 6 to 0, 7 to 6, 8 to 2) shouldBe listOf(8)
+            }
         }
 
         test("Full seed and Undo baselines permit restored persistent rows") {
@@ -204,6 +235,7 @@ class InvariantCheckerTest :
                     gsm(2, emptyList())
                         .toBuilder()
                         .setType(GameStateType.Diff)
+                        .setPrevGameStateId(1)
                         .addDiffDeletedPersistentAnnotationIds(42)
                         .build(),
                 ),
@@ -230,6 +262,7 @@ class InvariantCheckerTest :
                     gsm(5, emptyList())
                         .toBuilder()
                         .setType(GameStateType.Diff)
+                        .setPrevGameStateId(4)
                         .addPersistentAnnotations(persistentRow)
                         .build(),
                 ),

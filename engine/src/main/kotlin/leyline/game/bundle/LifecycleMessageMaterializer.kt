@@ -66,12 +66,10 @@ object LifecycleMessageMaterializer {
                     }
                 viewers.map { viewer ->
                     val chooser = viewer.seatId == seatId
-                    val previousState = checkNotNull(editor.viewerCursors[viewer.seatId]?.fullState)
                     val state =
                         GsmBuilder
                             .buildDealHand(bridge, gameStateId, viewer.seatId.value, snapshot, deleted)
                             .toBuilder()
-                            .setPrevGameStateId(previousState.gameStateId)
                             .setTurnInfo(TurnInfo.newBuilder().setActivePlayer(bridge.dieRollWinner).setDecisionPlayer(seatId.value))
                             .setPendingMessageCount(if (chooser) 1 else 0)
                             .build()
@@ -565,7 +563,6 @@ object LifecycleMessageMaterializer {
                 }
                 setTurnInfo(turn)
             }.setPendingMessageCount(if (snapshot.seats.size == 2) 2 else 1)
-            .setPrevGameStateId(gameStateId - 1)
             .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
             .setUpdate(GameStateUpdate.SendAndRecord)
             .build()

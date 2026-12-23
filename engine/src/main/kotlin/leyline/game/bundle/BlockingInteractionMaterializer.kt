@@ -80,18 +80,18 @@ internal class BlockingInteractionMaterializer(
             val promptCardId = interaction.promptCardId?.let { editor.identities.getOrAlloc(it).value }
             val optional = optionalMessage(abilityId ?: sourceId, promptCardId)
             val prompt = optionalPrompt(interaction, sourceId, promptCardId)
-            val link = counter.nextGameStateLink()
-            val pending = pendingRequestState(link)
+            val gameStateId = counter.nextGsId()
+            val pending = pendingRequestState(gameStateId)
             BundleBuilder.BundleResult(
                 listOf(
-                    makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) { it.gameStateMessage = pending },
-                    makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) { it.gameStateMessage = pending },
+                    makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
                         it.optionalActionMessage = optional
                         prompt?.let { p -> it.prompt = p }
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),
-                actionGameStateId = link.gsId,
+                actionGameStateId = gameStateId,
             )
         }
     }
@@ -103,19 +103,19 @@ internal class BlockingInteractionMaterializer(
         offers: List<OpeningHandOffer>,
     ): Prepared =
         editProjection(prior) { editor ->
-            val link = counter.nextGameStateLink()
+            val gameStateId = counter.nextGsId()
             val state =
-                makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
+                makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
                     it.gameStateMessage =
-                        pendingRequestState(link)
+                        pendingRequestState(gameStateId)
                 }
             val request =
                 makeGRE(
                     GREMessageType.ActionsAvailableReq_695e,
-                    link.gsId,
+                    gameStateId,
                     counter.nextMsgId(),
                 ) { it.setOpeningHandActions(offers, editor) }
-            BundleBuilder.BundleResult(listOf(state, request), actionGameStateId = link.gsId)
+            BundleBuilder.BundleResult(listOf(state, request), actionGameStateId = gameStateId)
         }
 
     fun etbPayLifeOptional(
@@ -143,9 +143,9 @@ internal class BlockingInteractionMaterializer(
                     activeAnnotations = editor.persistentAnnotations.activeAnnotations + (persistentId to replacement),
                     nextPersistentId = persistentId + 1,
                 )
-            val link = counter.nextGameStateLink()
+            val gameStateId = counter.nextGsId()
             val pending =
-                pendingRequestState(link)
+                pendingRequestState(gameStateId)
                     .toBuilder()
                     .setUpdate(GameStateUpdate.Send)
                     .addGameObjects(
@@ -169,16 +169,16 @@ internal class BlockingInteractionMaterializer(
                     .build()
             BundleBuilder.BundleResult(
                 listOf(
-                    makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
                         it.gameStateMessage = pending
                     },
-                    makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
                         it.optionalActionMessage = optional
                         it.prompt = prompt
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),
-                actionGameStateId = link.gsId,
+                actionGameStateId = gameStateId,
             )
         }
 
@@ -194,7 +194,7 @@ internal class BlockingInteractionMaterializer(
                     ?.value
             }
                 ?: error("Optional interaction requires a source")
-        val link = counter.nextGameStateLink()
+        val gameStateId = counter.nextGsId()
         interaction.freeCast?.let { freeCast ->
             val alternativeSourceZcid =
                 transition.nextState.identities.keyToInstanceId[freeCast.alternativeSourceForgeCardId]
@@ -237,16 +237,16 @@ internal class BlockingInteractionMaterializer(
                 BundleBuilder.BundleResult(
                     stateMessages +
                         listOf(
-                            makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                                it.gameStateMessage = pendingRequestState(link)
+                            makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
+                                it.gameStateMessage = pendingRequestState(gameStateId)
                             },
-                            makeGRE(GREMessageType.ActionsAvailableReq_695e, link.gsId, counter.nextMsgId()) {
+                            makeGRE(GREMessageType.ActionsAvailableReq_695e, gameStateId, counter.nextMsgId()) {
                                 it.actionsAvailableReq = actions.build()
                                 it.prompt = prompt.build()
                                 it.allowCancel = AllowCancel.No_a526
                             },
                         ),
-                    actionGameStateId = link.gsId,
+                    actionGameStateId = gameStateId,
                 ),
                 transition,
                 closesPlaybackFrame = true,
@@ -272,16 +272,16 @@ internal class BlockingInteractionMaterializer(
             BundleBuilder.BundleResult(
                 stateMessages +
                     listOf(
-                        makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                            it.gameStateMessage = pendingRequestState(link)
+                        makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
+                            it.gameStateMessage = pendingRequestState(gameStateId)
                         },
-                        makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
+                        makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
                             it.optionalActionMessage = optional
                             prompt?.let { p -> it.prompt = p }
                             it.allowCancel = AllowCancel.No_a526
                         },
                     ),
-                actionGameStateId = link.gsId,
+                actionGameStateId = gameStateId,
             ),
             transition,
             closesPlaybackFrame = true,
@@ -335,7 +335,7 @@ internal class BlockingInteractionMaterializer(
         stateMessages: List<GREToClientMessage>,
         snapshot: GsmSnapshot,
         actions: ActionsAvailableReq,
-        link: LogicalSequencePlanner.GameStateLink,
+        gameStateId: Int,
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Optional,
         context: CommanderReturnPromptContext,
@@ -346,8 +346,7 @@ internal class BlockingInteractionMaterializer(
             GameStateMessage
                 .newBuilder()
                 .setType(GameStateType.Diff)
-                .setGameStateId(link.gsId)
-                .setPrevGameStateId(link.prevGsId)
+                .setGameStateId(gameStateId)
                 .setPendingMessageCount(1)
                 .setTurnInfo(GsmFrame.from(snapshot).turnInfo())
                 .addAllTimers(PlayerMapper.buildTimers(snapshot.seats.map { it.seatId.value }))
@@ -391,23 +390,23 @@ internal class BlockingInteractionMaterializer(
         return BundleBuilder.BundleResult(
             stateMessages +
                 listOf(
-                    makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
                         it.gameStateMessage = gsm
                     },
-                    makeGRE(GREMessageType.OptionalActionMessage_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
                         it.optionalActionMessage = optional
                         it.prompt = prompt
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),
-            actionGameStateId = link.gsId,
+            actionGameStateId = gameStateId,
         )
     }
 
     fun commanderCleanup(
         prior: ProjectionState,
         snapshot: GsmSnapshot,
-        link: LogicalSequencePlanner.GameStateLink,
+        gameStateId: Int,
         counter: LogicalSequencePlanner,
         context: CommanderReturnPromptContext,
     ): Prepared =
@@ -430,8 +429,7 @@ internal class BlockingInteractionMaterializer(
                 GameStateMessage
                     .newBuilder()
                     .setType(GameStateType.Diff)
-                    .setGameStateId(link.gsId)
-                    .setPrevGameStateId(link.prevGsId)
+                    .setGameStateId(gameStateId)
                     .setUpdate(GameStateUpdate.Send)
                     .apply { if (shown) addDiffDeletedInstanceIds(context.promptInstanceId) }
                     .addZones(zoneInfo)
@@ -440,8 +438,8 @@ internal class BlockingInteractionMaterializer(
                 SeatId(seatId),
             ) { _, cursor -> cursor.copy(fullState = cursor.fullState?.applyDiff(cleanup)) }
             BundleBuilder.BundleResult(
-                listOf(makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) { it.gameStateMessage = cleanup }),
-                actionGameStateId = link.gsId,
+                listOf(makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) { it.gameStateMessage = cleanup }),
+                actionGameStateId = gameStateId,
             )
         }
 
@@ -459,19 +457,19 @@ internal class BlockingInteractionMaterializer(
                 interaction.sourceAbilityIds.firstNotNullOfOrNull {
                     editor.identities.peek(StackAbilityKey.FromAbility(it))?.value
                 } ?: cardId
-            val link = counter.nextGameStateLink()
+            val gameStateId = counter.nextGsId()
             BundleBuilder.BundleResult(
                 listOf(
-                    makeGRE(GREMessageType.GameStateMessage_695e, link.gsId, counter.nextMsgId()) {
-                        it.gameStateMessage = pendingRequestState(link)
+                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
+                        it.gameStateMessage = pendingRequestState(gameStateId)
                     },
-                    makeGRE(GREMessageType.NumericInputReq_695e, link.gsId, counter.nextMsgId()) {
+                    makeGRE(GREMessageType.NumericInputReq_695e, gameStateId, counter.nextMsgId()) {
                         it.numericInputReq = numericInputReq(interaction, sourceId)
                         it.prompt = numericInputPrompt(interaction, cardId)
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),
-                actionGameStateId = link.gsId,
+                actionGameStateId = gameStateId,
             )
         }
 
@@ -730,12 +728,11 @@ private fun editProjection(
 }
 
 /** The state diff that precedes a request in its batch. */
-private fun pendingRequestState(link: LogicalSequencePlanner.GameStateLink): GameStateMessage =
+private fun pendingRequestState(gameStateId: Int): GameStateMessage =
     GameStateMessage
         .newBuilder()
         .setType(GameStateType.Diff)
-        .setGameStateId(link.gsId)
-        .setPrevGameStateId(link.prevGsId)
+        .setGameStateId(gameStateId)
         .setPendingMessageCount(1)
         .setUpdate(GameStateUpdate.SendAndRecord)
         .build()

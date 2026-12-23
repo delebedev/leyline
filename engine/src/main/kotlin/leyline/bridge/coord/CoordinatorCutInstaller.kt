@@ -39,9 +39,6 @@ internal data class PreparedCut(
             check(sequence.currentMsgId >= prior.sequence.currentMsgId) { "Prepared msgId cannot rewind committed sequence" }
             check(sequence.lastPromptGsId >= prior.sequence.lastPromptGsId) { "Prepared prompt gsId cannot rewind committed horizon" }
             check(sequence.lastPromptMsgId >= prior.sequence.lastPromptMsgId) { "Prepared prompt msgId cannot rewind committed horizon" }
-            check(sequence.lastGameStateGsId >= prior.sequence.lastGameStateGsId) {
-                "Prepared game-state gsId cannot rewind committed horizon"
-            }
             check(ordinal == prior.sequence.committedOutputOrdinal + 1) { "Prepared output order must follow committed order" }
             val transition =
                 ProjectionTransition(

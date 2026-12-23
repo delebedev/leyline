@@ -32,13 +32,12 @@ internal object CardNameInteractionMaterializer {
         parameter("choiceKind", "cardName")
         parameter("instruction", interaction.instruction)
         interaction.validationMessage?.let { parameter("validationError", it) }
-        val link = counter.nextGameStateLink()
+        val gameStateId = counter.nextGsId()
         val pending =
             GameStateMessage
                 .newBuilder()
                 .setType(GameStateType.Diff)
-                .setGameStateId(link.gsId)
-                .setPrevGameStateId(link.prevGsId)
+                .setGameStateId(gameStateId)
                 .setPendingMessageCount(1)
                 .setUpdate(GameStateUpdate.SendAndRecord)
                 .build()
@@ -47,7 +46,7 @@ internal object CardNameInteractionMaterializer {
                 .newBuilder()
                 .setType(GREMessageType.GameStateMessage_695e)
                 .addSystemSeatIds(seatId)
-                .setGameStateId(link.gsId)
+                .setGameStateId(gameStateId)
                 .setMsgId(counter.nextMsgId())
                 .setGameStateMessage(pending)
                 .build()
@@ -56,7 +55,7 @@ internal object CardNameInteractionMaterializer {
                 .newBuilder()
                 .setType(GREMessageType.StringInputReq_695e)
                 .addSystemSeatIds(seatId)
-                .setGameStateId(link.gsId)
+                .setGameStateId(gameStateId)
                 .setMsgId(counter.nextMsgId())
                 .setStringInputReq(StringInputReq.newBuilder().setSourceId(sourceId))
                 .setPrompt(prompt)
@@ -65,7 +64,7 @@ internal object CardNameInteractionMaterializer {
         val next = editor.freeze()
         val transition = if (next.copy(revision = prior.revision) != prior) ProjectionTransition(prior.revision, next) else null
         return BlockingInteractionMaterializer.Prepared(
-            BundleBuilder.BundleResult(listOf(state, request), actionGameStateId = link.gsId),
+            BundleBuilder.BundleResult(listOf(state, request), actionGameStateId = gameStateId),
             transition,
         )
     }

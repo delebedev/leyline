@@ -24,6 +24,7 @@ import leyline.bridge.types.SeatId
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import leyline.testkit.withoutStateLinks
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -226,7 +227,7 @@ class MatchOneShotPayCostsFailureTest :
                     .shouldNotBeNull()
                     .interaction
                     .shouldBeInstanceOf<OneShotPayCostsWindow>()
-                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe attempted
+                terminal.pendingPromptCut.shouldNotBeNull().messages shouldBe attempted.withoutStateLinks()
                 coordinator.oneShotPayCosts
                     .current()
                     .shouldBeNull()

@@ -22,6 +22,7 @@ import leyline.bridge.types.SeatId
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
+import leyline.testkit.withoutStateLinks
 
 class MatchRevealChoiceInteractionPublicationFailureTest :
     BoardTest({
@@ -165,7 +166,7 @@ class MatchRevealChoiceInteractionPublicationFailureTest :
                     .shouldNotBeNull()
                     .interaction
                     .shouldBeInstanceOf<RevealChoiceWindowValue>()
-                failure.pendingPromptCut.shouldNotBeNull().messages shouldBe retained
+                failure.pendingPromptCut.shouldNotBeNull().messages shouldBe retained.withoutStateLinks()
                 retained.any { it.hasSelectNReq() } shouldBe true
                 board.bridge.projectionStateSnapshot().revision shouldBe prior.revision + 1
                 board.bridge
