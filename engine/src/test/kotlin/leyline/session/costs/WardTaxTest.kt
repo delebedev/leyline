@@ -47,10 +47,12 @@ class WardTaxTest :
             // protocol: Ward.triggering-object, Ward.trigger-source, TriggeringObject.born-with-instance
             val birth = states.first { link in it.persistentAnnotationsList }
             assertSoftly {
-                birth.annotationsList.any {
-                    AnnotationType.AbilityInstanceCreated in it.typeList &&
-                        it.affectorId == permanent && link.affectorId in it.affectedIdsList
-                }.shouldBeTrue()
+                birth.annotationsList
+                    .any {
+                        AnnotationType.AbilityInstanceCreated in it.typeList &&
+                            it.affectorId == permanent &&
+                            link.affectorId in it.affectedIdsList
+                    }.shouldBeTrue()
                 allMessages.firstGameObjectByIid(link.affectorId)?.parentId shouldBe permanent
                 link.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
                 states.flatMap { it.diffDeletedPersistentAnnotationIdsList } shouldNotContain link.id
@@ -61,9 +63,10 @@ class WardTaxTest :
 
         fun MatchFlowHarness.assertWardRetired(link: AnnotationInfo) {
             val retired = allMessages.gameStateMessages().single { link.id in it.diffDeletedPersistentAnnotationIdsList }
-            retired.annotationsList.any {
-                AnnotationType.AbilityInstanceDeleted in it.typeList && link.affectorId in it.affectedIdsList
-            }.shouldBeTrue()
+            retired.annotationsList
+                .any {
+                    AnnotationType.AbilityInstanceDeleted in it.typeList && link.affectorId in it.affectedIdsList
+                }.shouldBeTrue()
         }
 
         fun MatchFlowHarness.tappedLands() =
@@ -155,9 +158,11 @@ class WardTaxTest :
 
             val link = wardLink()
             val source = human.battlefield.iid("Prodigal Pyromancer")
-            allMessages.annotationsOfType(AnnotationType.AbilityInstanceCreated).any {
-                it.affectorId == source && link.affectedIdsList.first() in it.affectedIdsList
-            }.shouldBeTrue()
+            allMessages
+                .annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                .any {
+                    it.affectorId == source && link.affectedIdsList.first() in it.affectedIdsList
+                }.shouldBeTrue()
             respondToOptionalPayment(pay = false)
             assertWardRetired(link)
         }

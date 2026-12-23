@@ -98,9 +98,10 @@ class StackTargetingInteractionTest :
 
             passUntilResolved()
             val retired = allMessages.gameStateMessages().single { counter.id in it.diffDeletedPersistentAnnotationIdsList }
-            retired.annotationsList.any {
-                AnnotationType.ResolutionComplete in it.typeList && it.affectorId == counter.affectorId
-            }.shouldBeTrue()
+            retired.annotationsList
+                .any {
+                    AnnotationType.ResolutionComplete in it.typeList && it.affectorId == counter.affectorId
+                }.shouldBeTrue()
             human.life shouldBe 3
         }
 
