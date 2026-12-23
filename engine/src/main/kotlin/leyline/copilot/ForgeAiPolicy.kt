@@ -69,13 +69,14 @@ import wotc.mtgo.gre.external.messaging.Messages.StaticList
 @Suppress("ReturnCount")
 private fun effectCostContexts(
     bridge: GameBridge,
+    seatId: SeatId,
     seatPlayer: Player,
     msg: GREToClientMessage,
 ): List<Pair<SpellAbility, CostPart>> {
     if (!msg.hasPayCostsReq() || !msg.payCostsReq.hasEffectCostReq()) return emptyList()
     if (msg.payCostsReq.effectCostReq.costSelection.idsCount == 0) return emptyList()
 
-    val published = bridge.currentOneShotPayCostsInteraction()
+    val published = bridge.cutCoordinator.promptRuntimes(seatId).currentOneShotPayCosts()
     if (published?.windowKind == OneShotPayCostsWindowKind.Select) {
         val pendingSa =
             bridge
@@ -217,6 +218,9 @@ class ForgeAiPolicy(
 ) {
     private val bridge: GameBridge
         get() = bridgeSupplier()
+
+    /** The open prompts of the advised seat, never another person's. */
+    private val promptRuntimes get() = bridge.cutCoordinator.promptRuntimes(seatId)
 
     private fun game(): Game = bridge.getGame() ?: error("ForgeAiPolicy: game was not initialised")
 
@@ -992,7 +996,7 @@ class ForgeAiPolicy(
     fun manaPaysRestOf(msg: GREToClientMessage): Boolean =
         msg.hasPayCostsReq() &&
             runCatching {
-                bridge.cutCoordinator.manaSourcePayments
+                promptRuntimes.manaSourcePayments
                     .current()
                     ?.takeIf { it.gameStateId == msg.gameStateId }
                     ?.manaPaysRest == true
@@ -1023,7 +1027,7 @@ class ForgeAiPolicy(
     }
 
     private fun effectCostContexts(msg: GREToClientMessage): List<Pair<SpellAbility, CostPart>> =
-        runCatching { effectCostContexts(bridge, seatPlayer, msg) }.getOrElse { emptyList() }
+        runCatching { effectCostContexts(bridge, seatId, seatPlayer, msg) }.getOrElse { emptyList() }
 
     fun canChooseSelectTargets(msg: GREToClientMessage): Boolean {
         if (!msg.hasSelectTargetsReq()) return false
@@ -1053,7 +1057,7 @@ class ForgeAiPolicy(
         // considered pick survives hydration.
         val sourceId = msg.selectTargetsReq.sourceId
         val sa =
-            bridge.currentTargetingAbility()
+            promptRuntimes.targeting.aiContext()
                 ?: pendingAbility(
                     hydrated = SnapshotStackImport.isHydrated(game()),
                     imported = { stackAbilityFor(sourceId) },
@@ -1202,7 +1206,7 @@ class ForgeAiPolicy(
                 .single()
         val modal = option.modalReq
         val modalGrpIds = modal.modalOptionsList.map { it.grpId }
-        val context = bridge.cutCoordinator.modalChoices.aiContext() ?: return null
+        val context = promptRuntimes.modalChoices.aiContext() ?: return null
         if (context.possibleFullIndices.size != modalGrpIds.size) return null
         val sa = context.sourceAbility
         val possible =

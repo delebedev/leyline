@@ -34,6 +34,8 @@ class RevealTrackingAiController(
     private val viewerSeatId: SeatId,
     private val seating: Seating,
     private val onCardCopyCreated: (Card) -> Unit = {},
+    /** The seat that starts, when the match's die roll decides it; null leaves the choice to Forge's AI. */
+    private val startingPlayer: (() -> Player)? = null,
     private val privateLook: () -> Boolean = {
         SpellAbilityShapes.isPrivateHandLook(trackedGame.stack.firstOrNull()?.spellAbility)
     },
@@ -47,6 +49,8 @@ class RevealTrackingAiController(
             ?.let(::ForgeCardId)
     },
 ) : PlayerControllerAi(trackedGame, player, player.lobbyPlayer) {
+    override fun chooseStartingPlayer(isFirstGame: Boolean): Player = startingPlayer?.invoke() ?: super.chooseStartingPlayer(isFirstGame)
+
     override fun playSaFromPlayEffect(tgtSA: SpellAbility): Boolean {
         // protocol: Paradigm.copy-created
         if (SpellAbilityShapes.isParadigmCopyCast(tgtSA)) tgtSA.hostCard?.let(onCardCopyCreated)

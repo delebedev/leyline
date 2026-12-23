@@ -1,6 +1,7 @@
 package leyline.match
 
 import leyline.bridge.handoff.RuntimeHorizonMode
+import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
@@ -30,7 +31,7 @@ internal class MatchConnectFlow(
     private val resolveGameVariant: () -> String?,
     private val resolveSeed: () -> Long?,
     private val isSpectatorMode: () -> Boolean,
-    private val isHumanVsHuman: () -> Boolean,
+    private val resolvePeople: () -> Set<SeatId>,
     private val onLocalPlayerConnected: (GameBridge) -> Unit,
 ) {
     private val log = LoggerFactory.getLogger(MatchConnectFlow::class.java)
@@ -64,7 +65,7 @@ internal class MatchConnectFlow(
     }
 
     private fun connectConstructed(attempt: ConnectAttempt) {
-        require(!isHumanVsHuman() || !attempt.familiar) { "Two-human matches do not accept Familiar observers" }
+        require(resolvePeople().size == 1 || !attempt.familiar) { "Matches between people do not accept Familiar observers" }
         val gameVariant = resolveGameVariant()
         val match =
             registry.getOrCreateMatch(attempt.matchId) {
@@ -81,14 +82,7 @@ internal class MatchConnectFlow(
                     // bundles. Mirrors the non-spectator flow; avoids two connects
                     // racing to start it.
                     val decks = resolveSeatDecks()
-                    if (isHumanVsHuman()) {
-                        newMatch.startHumanVsHuman(
-                            seed = resolveSeed(),
-                            deck1 = decks[0],
-                            deck2 = decks[1],
-                            variant = gameVariant,
-                        )
-                    } else if (isSpectatorMode()) {
+                    if (isSpectatorMode()) {
                         newMatch.startAiVsAi(
                             seed = resolveSeed(),
                             deck1 = decks[0],
@@ -101,6 +95,7 @@ internal class MatchConnectFlow(
                             seed = resolveSeed(),
                             decks = decks,
                             variant = gameVariant,
+                            people = resolvePeople(),
                         )
                     }
                 }

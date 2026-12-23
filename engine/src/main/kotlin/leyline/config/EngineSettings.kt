@@ -37,7 +37,7 @@ data class EngineSettings(
     val mulliganWaitMs: Long = 45_000L,
     /** RNG seed for deterministic shuffles. Null = random each game. */
     val seed: Long? = null,
-    /** Seat that wins the die roll and goes first (1 = human, 2 = AI). Null = random. */
+    /** Seat from 1 to 4 that wins the die roll and goes first. Null, or a seat the match does not have = random. */
     @SerialName("die_roll_winner")
     val dieRollWinner: Int? = null,
     /** Skip the mulligan phase — auto-keep the opening hand. */
@@ -80,7 +80,7 @@ data class EngineSettings(
         aiTimeoutSeconds?.let { require(it > 0) { "engine.ai_timeout_seconds must be positive when set, got $it" } }
         require(mulliganWaitMs > 0) { "engine.mulligan_wait_ms must be positive, got $mulliganWaitMs" }
         seed?.let { require(it >= 0) { "engine.seed must be non-negative, got $it" } }
-        dieRollWinner?.let { require(it in 1..2) { "engine.die_roll_winner must be 1 or 2, got $it" } }
+        dieRollWinner?.let { require(it in 1..4) { "engine.die_roll_winner must be a seat from 1 to 4, got $it" } }
         require(aiSpeed >= 0.0) { "engine.ai_speed must be non-negative, got $aiSpeed" }
         dev.validate()
     }

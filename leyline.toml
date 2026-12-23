@@ -55,8 +55,8 @@
 # RNG seed for deterministic shuffles. Unset = random each game.
 # seed = 2
 
-# Which seat wins the die roll and goes first (1 = human, 2 = AI).
-# Unset = random (default).
+# Which seat, 1 to 4, wins the die roll and goes first (1 = the first person).
+# Unset, or a seat the match does not have = random (default).
 # die_roll_winner = 1
 
 # Skip mulligan phase — auto-keep opening hand to speed up playtesting.

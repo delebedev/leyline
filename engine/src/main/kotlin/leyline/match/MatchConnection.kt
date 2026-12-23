@@ -161,7 +161,7 @@ class MatchConnection(
             resolveGameVariant = ::resolveGameVariant,
             resolveSeed = { runtimeMatchSeed(resolveRuntimeMatchConfig(), engineSettings.seed) },
             isSpectatorMode = ::isSpectatorMode,
-            isHumanVsHuman = { boundSeat != null && tableSize == 2 },
+            resolvePeople = ::resolvePeople,
             onLocalPlayerConnected = ::onLocalPlayerConnected,
         )
 
@@ -175,6 +175,11 @@ class MatchConnection(
         runtimeMatchConfigs?.get(matchId)?.puzzleDefinition ?: puzzleDefinition()
 
     private fun resolveRuntimeMatchConfig(): RuntimeMatchConfig? = runtimeMatchConfigs?.get(matchId)
+
+    private fun resolvePeople(): Set<SeatId> =
+        resolveRuntimeMatchConfig()?.people.orEmpty().mapTo(mutableSetOf(), ::SeatId).ifEmpty {
+            setOf(SeatId(1))
+        }
 
     private fun isSpectatorMode(): Boolean = isSpectatorMode(matchId)
 
@@ -231,7 +236,7 @@ class MatchConnection(
         val authReq = decode { AuthenticateRequest.parseFrom(msg.payload) } ?: return
         val hs = requireHandshaking()
         hs.clientId = authReq.clientId.ifEmpty { "leyline-player-${hs.seatId}" }
-        hs.isFamiliar = (boundSeat == null || tableSize > 2) && hs.clientId.endsWith("_Familiar")
+        hs.isFamiliar = resolvePeople().size == 1 && hs.clientId.endsWith("_Familiar")
         boundSeat?.let { hs.clientId = playerId(it) }
         val playerName = authReq.playerName.ifEmpty { "Player" }
         log.info("Match Door: auth familiar={}", isFamiliar)
@@ -479,7 +484,7 @@ class MatchConnection(
         val bridge = registry.getMatch(matchId)?.bridge ?: return
         val lastPrompt = (activeSession as? MatchSession)?.lastPromptMessage()
         val failure =
-            if (bridge.humanVsHuman && lastPrompt?.msgId != greMsg.respId) {
+            if (bridge.sharedTable && lastPrompt?.msgId != greMsg.respId) {
                 FailureReason.ReqRespMismatch
             } else {
                 ResponseEnvelopeGuard.mismatchReason(greMsg, bridge.committedSequence(), bridge.responseAcceptance)
@@ -565,7 +570,7 @@ class MatchConnection(
         )
         s.deliverLifecycle(bridge)
         Tap.outboundTemplate("initial_bundle", matchId = matchId, seat = seatId)
-        if (boundSeat != null && tableSize == 2) {
+        if (bridge.sharedTable) {
             if (bridge.cutCoordinator.committedGameOverOutcome() != null ||
                 bridge
                     .actionBridge(seat)

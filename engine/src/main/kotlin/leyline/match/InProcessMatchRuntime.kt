@@ -24,9 +24,13 @@ private val runtimeLog = LoggerFactory.getLogger("leyline.match.InProcessMatchRu
 
 data class MatchRuntimeLaunch(
     val config: RuntimeMatchConfig,
+    /** Frames for seat 1. */
     val onFrame: (ByteArray) -> Unit,
     val onClosed: () -> Unit = {},
+    /** Frames for a person in seat 2, when no other guest plays. */
     val onSeat2Frame: ((ByteArray) -> Unit)? = null,
+    /** Frames for every person beyond seat 1, with the seat each belongs to. */
+    val onGuestFrame: ((seat: Int, frame: ByteArray) -> Unit)? = onSeat2Frame?.let { sink -> { _, frame -> sink(frame) } },
 )
 
 interface MatchRuntime {
@@ -49,14 +53,17 @@ interface MatchRuntimeHandle {
         receive(payload)
     }
 
-    /** Temporarily stop delivery to the guest. Its next handshake resynchronizes its seat. */
+    /** Temporarily stop delivery to a guest. Its next handshake resynchronizes its seat. */
     fun detachSeat(seat: Int): Unit = throw IllegalArgumentException("Seat $seat cannot detach from this handle")
 
-    /** Read-only advice for this handle's current human-seat prompt. */
+    /** Read-only advice for the current prompt of the person in seat 1. */
     fun copilotProposal(): CopilotProposal = unavailableCopilotProposal("copilot advice is unavailable for this runtime handle")
 
-    /** Read-only advice for the human guest's current prompt in a two-player match. */
-    fun guestCopilotProposal(): CopilotProposal = unavailableCopilotProposal("this runtime handle has no human guest")
+    /** Read-only advice for the current prompt of the person in [seat], at a table of any size. */
+    fun copilotProposal(seat: Int): CopilotProposal = unavailableCopilotProposal("seat $seat has no copilot advice", seat = seat)
+
+    /** Read-only advice for the person in seat 2 of a match between people. */
+    fun guestCopilotProposal(): CopilotProposal = copilotProposal(2)
 
     fun close()
 }
@@ -88,7 +95,9 @@ class InProcessMatchRuntime(
     private val puzzleLibrary = PuzzleLibrary(puzzlesDir)
 
     override fun launch(launch: MatchRuntimeLaunch): MatchRuntimeHandle {
-        require(launch.config.humanVsHuman == (launch.onSeat2Frame != null)) { "Two human seats require two frame sinks" }
+        val guests = launch.config.people - 1
+        require(guests.isEmpty() == (launch.onGuestFrame == null)) { "A match has a guest frame sink exactly when guests play" }
+        require(launch.onSeat2Frame == null || guests == setOf(2)) { "Guests beyond seat 2 require onGuestFrame" }
         val tableSize =
             with(launch.config) {
                 val definition = puzzleDefinition ?: puzzle?.let(puzzleLibrary::find)
@@ -125,7 +134,7 @@ class InProcessMatchRuntime(
             coordinator = coordinator,
             cardRepository = cardRepository,
             runtimeMatchConfigs = runtimeMatchConfigs,
-            resultObserver = { if (seat != SeatId(2)) result.complete(it) },
+            resultObserver = { if (seat == null || seat == SeatId(1)) result.complete(it) },
             boundSeat = seat,
             tableSize = tableSize,
             boundMatchId = response.matchId.takeIf { seat != null },
@@ -141,17 +150,20 @@ class InProcessMatchRuntime(
 
                 override fun close() = MatchReceiveProbe.inPhase(MatchReceivePhase.OutputDelivery) { launch.onClosed() }
             },
-            SeatId(seat).takeIf { launch.config.humanVsHuman || tableSize > 2 },
+            SeatId(seat).takeIf { launch.config.people.size > 1 || tableSize > 2 },
         )
 
         private val connection = playerConnection(1, launch.onFrame)
-        private val guestConnection = launch.onSeat2Frame?.let { playerConnection(2, it) }
+        private val guests =
+            (launch.config.people - 1).associateWith { seat ->
+                playerConnection(seat) { frame -> checkNotNull(launch.onGuestFrame)(seat, frame) }
+            }
 
         private val companionSeat = RuntimeCompanionSeat({ openConnection(it) }, ::needsCompanionSeat)
 
         init {
             connection.opened()
-            guestConnection?.opened()
+            guests.values.forEach { it.opened() }
         }
 
         override fun receive(payload: ByteArray) = receive(1, payload)
@@ -160,8 +172,7 @@ class InProcessMatchRuntime(
             seat: Int,
             payload: ByteArray,
         ) {
-            require(seat == 1 || (seat == 2 && guestConnection != null)) { "Unavailable match seat: $seat" }
-            val player = if (seat == 1) connection else checkNotNull(guestConnection)
+            val player = requireNotNull(if (seat == 1) connection else guests[seat]) { "Unavailable match seat: $seat" }
             receiveProbe.observe {
                 val inbound =
                     try {
@@ -174,7 +185,7 @@ class InProcessMatchRuntime(
                         if (closed) return@inPhase
                         runCatching {
                             MatchReceiveProbe.inPhase(MatchReceivePhase.ActionProcessing) { player.receive(inbound) }
-                            if (guestConnection == null && tableSize == 2) {
+                            if (guests.isEmpty() && tableSize == 2) {
                                 MatchReceiveProbe.inPhase(MatchReceivePhase.Companion) { companionSeat.follow(inbound) }
                             }
                         }.onFailure { error ->
@@ -192,33 +203,23 @@ class InProcessMatchRuntime(
         }
 
         override fun detachSeat(seat: Int) {
-            require(seat == 2 && guestConnection != null) { "Only a human guest may detach" }
+            val guest = requireNotNull(guests[seat]) { "Only a human guest may detach" }
             synchronized(lock) {
-                if (!closed) guestConnection.pauseDelivery()
+                if (!closed) guest.pauseDelivery()
             }
         }
 
-        override fun copilotProposal(): CopilotProposal =
-            synchronized(lock) {
-                when {
-                    guestConnection != null -> unavailableCopilotProposal("copilot advice is unavailable in two-player matches")
-                    closed -> unavailableCopilotProposal("match runtime handle is closed")
-                    result.isDone -> unavailableCopilotProposal("match runtime handle is terminal")
-                    else ->
-                        registry.activeHumanSession()?.copilotProposal()
-                            ?: unavailableCopilotProposal("match runtime handle is not connected")
-                }
-            }
+        override fun copilotProposal(): CopilotProposal = copilotProposal(1)
 
-        override fun guestCopilotProposal(): CopilotProposal =
+        override fun copilotProposal(seat: Int): CopilotProposal =
             synchronized(lock) {
                 when {
-                    guestConnection == null -> unavailableCopilotProposal("this runtime handle has no human guest")
-                    closed -> unavailableCopilotProposal("match runtime handle is closed")
-                    result.isDone -> unavailableCopilotProposal("match runtime handle is terminal")
+                    seat !in launch.config.people -> super.copilotProposal(seat)
+                    closed -> unavailableCopilotProposal("match runtime handle is closed", seat = seat)
+                    result.isDone -> unavailableCopilotProposal("match runtime handle is terminal", seat = seat)
                     else ->
-                        (registry.getPeer(response.matchId, SeatId(1)) as? MatchSession)?.copilotProposal()
-                            ?: unavailableCopilotProposal("the guest is not connected")
+                        (registry.getConnection(response.matchId, SeatId(seat))?.session as? MatchSession)?.copilotProposal()
+                            ?: unavailableCopilotProposal("seat $seat is not connected", seat = seat)
                 }
             }
 
@@ -226,7 +227,7 @@ class InProcessMatchRuntime(
             synchronized(lock) {
                 if (closed) return
                 closed = true
-                if (guestConnection == null) {
+                if (guests.isEmpty()) {
                     connection.disconnected()
                 } else {
                     registry.teardownMatch(response.matchId, MatchTeardownReason.Disconnect)

@@ -60,7 +60,7 @@ internal class MatchGameOverRuntime(
         )
     }
 
-    /** A solo session ends when its only human is eliminated, even if the game has surviving AIs. */
+    /** A session ends when its last person is eliminated, even if the game has surviving AIs. */
     fun publishViewerLoss(seatId: SeatId) =
         publish(
             seatId,
@@ -108,7 +108,7 @@ internal class MatchGameOverRuntime(
         synchronized(owner.feedLock) {
             owner.ensureOpen()
             committedOutcome?.let { committed ->
-                if (committed != outcome && !owner.bridge.humanVsHuman) {
+                if (committed != outcome && !owner.bridge.sharedTable) {
                     owner.fail(IllegalStateException("Terminal outcome is already committed"))
                 }
                 return
@@ -183,7 +183,7 @@ internal class MatchGameOverRuntime(
                 onInstalled = {
                     committedOutcome = outcome
                     owner.bridge.prioritySignal.signal()
-                    if (owner.bridge.humanVsHuman) {
+                    if (owner.bridge.sharedTable) {
                         terminalReconnect =
                             terminal.viewers.associate { viewer ->
                                 val messages = viewer.batches.flatten()
