@@ -176,6 +176,8 @@ class GameBridge(
      * state-based actions before anything else happens, which removes them.
      */
     internal fun concedeLeavers(): Boolean {
+        // A finished game has its winner; conceding now would take the win away.
+        if (getGame()?.isGameOver == true) return false
         val leavers =
             departures
                 .filterValues { it.left }

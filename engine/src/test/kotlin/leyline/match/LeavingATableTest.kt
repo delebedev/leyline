@@ -1,6 +1,7 @@
 package leyline.match
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -9,11 +10,13 @@ import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.game.mapping.ZoneIds.STACK
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.*
+import kotlin.time.Duration.Companion.seconds
 
 private const val LEAVER = 2
 
@@ -77,10 +80,10 @@ class LeavingATableTest :
 
         test("a spell on the stack leaves the game with the player who cast it") {
             LeavingTable(leaverCards = "Lightning Bolt", hostLand = "Island", hostCards = "Spell Pierce").use { table ->
-                table.playUntil(1) { it.hasActionsAvailableReq() && table.onStack("Lightning Bolt") }
+                table.playUntil(1) { it.hasActionsAvailableReq() && table.onStack(viewer = 1, "Lightning Bolt") }
                 table.match.concede(LEAVER)
                 val again = table.askedAgain(1)
-                table.onStack("Lightning Bolt") shouldBe false
+                table.onStack(viewer = 1, "Lightning Bolt") shouldBe false
                 table.answer(1, again)
                 table.shouldGoOnWithout(LEAVER)
             }
@@ -97,7 +100,7 @@ class LeavingATableTest :
                 val again = table.askedAgain(1)
                 assertSoftly {
                     table.isOut(viewer = 1, seat = LEAVER) shouldBe true
-                    table.onStack("Grizzly Bears") shouldBe true
+                    table.onStack(viewer = 1, "Grizzly Bears") shouldBe true
                 }
                 table.answer(1, again)
                 table.shouldGoOnWithout(LEAVER)
@@ -130,12 +133,35 @@ class LeavingATableTest :
         test("the state before a yes or no question promises its request only to the player who is asked") {
             LeavingTable(leaverLand = "Blood Crypt").use { table ->
                 val question = table.playUntil(LEAVER) { it.hasOptionalActionMessage() }
-                listOf(1, 2, 3).associateWith { seat ->
-                    table.match
-                        .greHistory(seat)
-                        .last { it.hasGameStateMessage() && it.gameStateId <= question.gameStateId }
-                        .gameStateMessage.pendingMessageCount
-                } shouldBe mapOf(1 to 0, 2 to 1, 3 to 0)
+                eventually(5.seconds) {
+                    listOf(1, 2, 3).associateWith { seat ->
+                        table.match
+                            .greHistory(seat)
+                            .filter { it.hasGameStateMessage() && it.gameStateId == question.gameStateId }
+                            .map { it.gameStateMessage.pendingMessageCount }
+                    } shouldBe mapOf(1 to listOf(0), 2 to listOf(1), 3 to listOf(0))
+                }
+            }
+        }
+
+        test("a player who leaves just before the last opponent loses still wins") {
+            val pact = "Pact of the Titan"
+            val cards = "$pact\nMountain"
+            LeavingTable(leaverLand = "Island", hostLand = "Mountain", hostCards = cards, people = setOf(1, 2, 3, 4)).use { table ->
+                table.playUntil(3) { it.hasMulliganReq() }
+                table.match.concede(3)
+                table.match.concede(4)
+                table.shouldGoOnWithout(3, 4)
+                val offered =
+                    table.playUntil(1) {
+                        it.hasActionsAvailableReq() && table.activePlayer() == 1 && table.inPlay("Mountain") >= 5
+                    }
+                table.match.reply(1, offered, performAction(checkNotNull(table.castOf(offered, pact))))
+                val upkeep = table.playUntil(1) { it.hasPayCostsReq() }
+                table.match.concede(LEAVER)
+                table.match.reply(1, upkeep, clientMessage(ClientMessageType.CancelActionReq_097b))
+                table.match.awaitAllCompleted(expectedWinner = LEAVER)
+                table.finalResults() shouldBe table.oneResultEach(ResultReason.Game_ae0a, losingSeat = 1)
             }
         }
 
@@ -214,7 +240,12 @@ private class LeavingTable(
             .map { it.gameStateMessage.turnInfo.activePlayer }
             .lastOrNull { it != 0 } ?: 0
 
-    fun onStack(card: String) = match.inZone(LEAVER, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), STACK).isNotEmpty()
+    fun onStack(
+        viewer: Int,
+        card: String,
+    ) = match.inZone(viewer, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), STACK).isNotEmpty()
+
+    fun inPlay(card: String) = match.inZone(1, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), BATTLEFIELD).size
 
     fun isOut(
         viewer: Int,
@@ -257,14 +288,20 @@ private class LeavingTable(
     /** The next priority question to [seat]. */
     fun askedAgain(seat: Int): GREToClientMessage = match.awaitGre(seat) { it.hasActionsAvailableReq() }.second
 
-    /** The cast of [card] that [question] offers and the player can pay for. */
-    fun offer(
+    /** The cast of [card] that [question] offers. */
+    fun castOf(
         question: GREToClientMessage,
         card: String,
     ): Action? =
         question.actionsAvailableReq.actionsList.firstOrNull {
-            it.actionType == ActionType.Cast && it.hasAutoTapSolution() && it.grpId == TestCardRegistry.repo.findGrpIdByName(card)
+            it.actionType == ActionType.Cast && it.grpId == TestCardRegistry.repo.findGrpIdByName(card)
         }
+
+    /** The cast of [card] that [question] offers and the player's lands can pay for. */
+    fun offer(
+        question: GREToClientMessage,
+        card: String,
+    ): Action? = castOf(question, card)?.takeIf { it.hasAutoTapSolution() }
 
     /** What [finalResults] is when every person received one result. */
     fun oneResultEach(
