@@ -443,9 +443,7 @@ class GameBridge(
         val action: GameActionBridge,
         val prompt: InteractivePromptBridge,
         val mulligan: MulliganBridge,
-    ) {
-        fun drainReveals(): List<InteractivePromptBridge.RevealRecord> = prompt.drainReveals()
-    }
+    )
 
     /** Parameterized accessor — throws if seat not populated. */
     fun actionBridge(seatId: SeatId): GameActionBridge = actionBridges[seatId.value] ?: error("No action bridge for seat ${seatId.value}")

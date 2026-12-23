@@ -8,9 +8,7 @@ import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
-import leyline.testkit.clientMessage
-import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
-import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersResp
+import leyline.testkit.declareAttackersResp
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 private fun podCombatBoard(state: String) =
@@ -82,23 +80,15 @@ class CommanderPodSessionTest :
                     humanbattlefield=Grizzly Bears
                     aibattlefield=Blazing Archon
                     p2battlefield=Blazing Archon
+                    p3battlefield=Liliana of the Veil|Counters:LOYALTY=3
                     """,
                 ),
             fullControl = true,
         ) {
             passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
             val start = messageSnapshot()
-            send(
-                submitWithGsId(
-                    clientMessage(ClientMessageType.DeclareAttackersResp_097b) {
-                        setDeclareAttackersResp(DeclareAttackersResp.newBuilder().setAutoDeclare(true))
-                    },
-                ),
-            )
-            allMessages.addAll(sink.messages)
-            allRawMessages.addAll(sink.rawMessages)
-            accumulator.processAll(sink.messages)
-            sink.clear()
+            send(submitWithGsId(declareAttackersResp(autoDeclare = true)))
+            drainSink()
             val echo = messagesSince(start).last { it.hasDeclareAttackersReq() }.declareAttackersReq
             echo.attackersList.map { it.selectedDamageRecipient.playerSystemSeatId } shouldBe listOf(4)
             submitAttackers()
@@ -117,13 +107,7 @@ class CommanderPodSessionTest :
             fullControl = true,
         ) {
             passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
-            send(
-                submitWithGsId(
-                    clientMessage(ClientMessageType.DeclareAttackersResp_097b) {
-                        setDeclareAttackersResp(DeclareAttackersResp.newBuilder().setAutoDeclare(true))
-                    },
-                ),
-            )
+            send(submitWithGsId(declareAttackersResp(autoDeclare = true)))
             submitAttackers()
             passUntil(maxPasses = 30) { turn() > 1 }
             (2..4).map { checkNotNull(bridge.getPlayer(SeatId(it))).life } shouldBe listOf(20, 20, 20)
