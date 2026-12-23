@@ -4,6 +4,7 @@ import leyline.DevCheck
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.StackTargetAffectee
 import leyline.bridge.types.StackTargetGroup
 import leyline.game.mapping.PromptIds
 import leyline.game.snapshot.StackEntry
@@ -53,12 +54,7 @@ object TargetSpecContributor : AnnotationContributor {
                 val affectorIid = ctx.stackEntryIid(entry)
                 entry.targetGroups.mapNotNull { group ->
                     if ((affectorIid.value to group.index) in published) return@mapNotNull null
-                    val targetIids =
-                        group.affectees.mapNotNull { affectee ->
-                            affectee.cardId?.let { ctx.frameIds.cardIid(ForgeCardId(it)) }
-                                ?: affectee.seatId?.let(::InstanceId)
-                        }
-                    if (targetIids.size != group.affectees.size) return@mapNotNull null
+                    val targetIids = resolveTargets(ctx, group.affectees) ?: return@mapNotNull null
                     val distributions = group.affectees.mapNotNull { it.distribution }
                     AnnotationBuilder.targetSpec(
                         instanceIds = targetIids,
@@ -71,6 +67,20 @@ object TargetSpecContributor : AnnotationContributor {
                     )
                 }
             }
+    }
+
+    /** Keep the whole group in Forge order. A missing stack entry cannot be replaced by its host card. */
+    private fun resolveTargets(
+        ctx: AnnotationContext,
+        affectees: List<StackTargetAffectee>,
+    ): List<InstanceId>? {
+        if (affectees.isEmpty()) return null
+        return affectees.map { target ->
+            target.cardId?.let { ctx.frameIds.cardIid(ForgeCardId(it)) }
+                ?: target.seatId?.let(::InstanceId)
+                ?: ctx.stackEntryIidByAbilityId(target.stackAbilityId)
+                ?: return null
+        }
     }
 
     private fun stackGroupAbilityGrpId(
@@ -123,15 +133,7 @@ object TargetSpecContributor : AnnotationContributor {
                 } else {
                     frameIds.cardIid(ForgeCardId(spec.spellForgeCardId))
                 }
-            val targetIids =
-                spec.affectees.mapNotNull { affectee ->
-                    when {
-                        affectee.targetForgeCardId != null -> frameIds.cardIid(ForgeCardId(affectee.targetForgeCardId))
-                        affectee.targetSeatId != null -> InstanceId(affectee.targetSeatId)
-                        else -> null
-                    }
-                }
-            if (targetIids.isEmpty()) return@mapNotNull null
+            val targetIids = resolveTargets(ctx, spec.affectees) ?: return@mapNotNull null
             val distributions = spec.affectees.mapNotNull { it.distribution }
             val alignedDistributions = distributions.takeIf { it.size == targetIids.size }.orEmpty()
             val abilityGrpId = ctx.targetSpecAbilityGrpId(spec)

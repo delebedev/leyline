@@ -10,6 +10,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
+import leyline.bridge.types.StackTargetAffectee
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.StackEntry
 import leyline.game.snapshot.StackSnapshot
@@ -69,7 +70,7 @@ class TargetSpecAnnotationTest :
                     spellName = source.name,
                     index = 1,
                     affectorInstanceIdAtRecord = 0,
-                    affectees = listOf(leyline.game.state.TargetAffectee(null, 2, null)),
+                    affectees = listOf(StackTargetAffectee(seatId = 2)),
                     isStackAbility = true,
                     abilityIdentity =
                         ResolvedAbilityIdentity(
@@ -103,7 +104,7 @@ class TargetSpecAnnotationTest :
                     spellName = spell.name,
                     affectees =
                         listOf(
-                            InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = creature.id),
+                            StackTargetAffectee(cardId = creature.id),
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),
@@ -150,7 +151,7 @@ class TargetSpecAnnotationTest :
                     spellName = spell.name,
                     affectees =
                         listOf(
-                            InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = creature.id),
+                            StackTargetAffectee(cardId = creature.id),
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),
@@ -231,7 +232,7 @@ class TargetSpecAnnotationTest :
                     spellName = spell.name,
                     affectees =
                         listOf(
-                            InteractivePromptBridge.PendingTarget.TargetAffectee(targetForgeCardId = creature.id),
+                            StackTargetAffectee(cardId = creature.id),
                         ),
                     index = 1,
                     affectorInstanceIdAtRecord = b.instanceId(spell),

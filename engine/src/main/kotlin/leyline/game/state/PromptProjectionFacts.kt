@@ -3,6 +3,7 @@ package leyline.game.state
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.StackTargetAffectee
 
 /** Immutable prompt values materialized for one projection cut. */
 data class PromptProjectionFacts(
@@ -96,17 +97,11 @@ data class TargetSpec(
     val spellName: String,
     val index: Int,
     val affectorInstanceIdAtRecord: Int,
-    val affectees: List<TargetAffectee>,
+    val affectees: List<StackTargetAffectee>,
     val isStackAbility: Boolean,
     val promptId: Int?,
     val abilityIdentity: ResolvedAbilityIdentity?,
     val forgeAbilityId: Int,
-)
-
-data class TargetAffectee(
-    val targetForgeCardId: Int?,
-    val targetSeatId: Int?,
-    val distribution: Int?,
 )
 
 /** Exact versioned journal entries consumed only after transition installation. */

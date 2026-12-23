@@ -218,7 +218,7 @@ class AnnotationContext(
     fun stackEntryIid(entry: StackEntry): InstanceId = stackEntryIid(entry, frameIds)
 
     /** Use the same stack identity as TargetSpec, including abilities whose host stays on the battlefield. */
-    fun wardTargetingIid(forgeAbilityId: Int?): InstanceId? {
+    fun stackEntryIidByAbilityId(forgeAbilityId: Int?): InstanceId? {
         if (forgeAbilityId == null) return null
         return snap.stack.entries.singleOrNull { it.forgeAbilityId == forgeAbilityId }?.let(::stackEntryIid)
     }

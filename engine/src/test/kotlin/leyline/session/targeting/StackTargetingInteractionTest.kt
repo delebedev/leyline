@@ -10,8 +10,11 @@ import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import forge.game.zone.ZoneType as ForgeZoneType
 
@@ -66,6 +69,39 @@ class StackTargetingInteractionTest :
                     .selectTargetsReq
                     .sourceId
             return cardByIid(sourceId)?.name
+        }
+
+        session(
+            "Counterspell targets the same Lightning Bolt that threatens the player until resolution",
+            fullControl = true,
+            puzzleFile = "data/puzzles/counterspell-response.pzl",
+        ) {
+            passUntil { game().stackZone.size() == 1 }.shouldBeTrue()
+            castSpellByName("Counterspell").shouldBeTrue()
+            val bolt = latestTargetIidByCardName("Lightning Bolt")
+            val request = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
+            val selection = request.targetsList.single()
+            selectTargets(listOf(bolt))
+            hasPendingAction().shouldBeTrue()
+
+            // protocol: TargetSpec.persistent, TargetSpec.request-group, TargetSpec.one-row-per-group
+            val targets = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec)
+            targets.first { it.affectorId == bolt }.affectedIdsList shouldBe listOf(HUMAN_SEAT)
+            val counter = targets.single { it.affectorId == request.sourceId }
+            assertSoftly {
+                counter.affectedIdsList shouldBe listOf(bolt)
+                counter.detailInt("index") shouldBe selection.targetIdx
+                counter.detailInt("promptId") shouldBe selection.prompt.promptId
+                counter.detailInt("abilityGrpId") shouldBe selection.targetingAbilityGrpId
+                allMessages.gameStateMessages().none { counter.id in it.diffDeletedPersistentAnnotationIdsList }.shouldBeTrue()
+            }
+
+            passUntilResolved()
+            val retired = allMessages.gameStateMessages().single { counter.id in it.diffDeletedPersistentAnnotationIdsList }
+            retired.annotationsList.any {
+                AnnotationType.ResolutionComplete in it.typeList && it.affectorId == counter.affectorId
+            }.shouldBeTrue()
+            human.life shouldBe 3
         }
 
         session(

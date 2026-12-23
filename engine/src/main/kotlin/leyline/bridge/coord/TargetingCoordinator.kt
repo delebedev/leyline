@@ -934,18 +934,10 @@ class TargetingCoordinator(
         withDistributions: Boolean = true,
     ): List<DistributionTargetRef> {
         val spellCard = sa.hostCard ?: return emptyList()
-        val targets = sa.targets.targetEntities.toList()
-        if (targets.isEmpty()) return emptyList()
         val groupIndex = targetGroupIndex(sa)
         val isStackAbility = !isSpellTargeting(sa)
-        val affectees =
-            TargetGroupShapes.affectees(sa) { it.ownerSeat().value }.map { affectee ->
-                InteractivePromptBridge.PendingTarget.TargetAffectee(
-                    targetForgeCardId = affectee.cardId,
-                    targetSeatId = affectee.seatId,
-                    distribution = affectee.distribution.takeIf { withDistributions },
-                )
-            }
+        val chosen = TargetGroupShapes.affectees(sa) { it.ownerSeat().value }
+        val affectees = if (withDistributions) chosen else chosen.map { it.copy(distribution = null) }
         if (affectees.isEmpty()) return emptyList()
         // Resolve the spell card's iid here, while the spell is still on the
         // stack. Re-deriving from the live bridge at TargetSpec emission time
@@ -985,9 +977,9 @@ class TargetingCoordinator(
                 forgeAbilityId = sa.id,
             ),
         )
-        return affectees.map { affectee ->
-            affectee.targetForgeCardId?.let { DistributionTargetRef.Card(ForgeCardId(it)) }
-                ?: DistributionTargetRef.Player(SeatId(checkNotNull(affectee.targetSeatId)))
+        return affectees.mapNotNull { affectee ->
+            affectee.cardId?.let { DistributionTargetRef.Card(ForgeCardId(it)) }
+                ?: affectee.seatId?.let { DistributionTargetRef.Player(SeatId(it)) }
         }
     }
 

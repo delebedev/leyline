@@ -36,10 +36,11 @@ object TargetGroupShapes {
         sa: SpellAbility,
         seatOf: (Player) -> Int?,
     ): List<StackTargetAffectee> =
-        sa.targets.targetEntities.mapNotNull { target ->
+        sa.targets.mapNotNull { target ->
             when (target) {
                 is Card -> StackTargetAffectee(cardId = target.id, distribution = sa.getDividedValue(target))
                 is Player -> seatOf(target)?.let { StackTargetAffectee(seatId = it, distribution = sa.getDividedValue(target)) }
+                is SpellAbility -> StackTargetAffectee(stackAbilityId = target.id)
                 else -> null
             }
         }
