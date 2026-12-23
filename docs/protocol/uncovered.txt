@@ -456,8 +456,6 @@ Unearth.return-transfer
 Ward.cost-ability
 Ward.tax-object
 Ward.trigger-controller
-Ward.trigger-source
-Ward.triggering-object
 Warp.exile-category
 Warp.hand-accepted
 Warp.pending-exile

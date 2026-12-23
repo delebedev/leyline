@@ -217,6 +217,12 @@ class AnnotationContext(
 
     fun stackEntryIid(entry: StackEntry): InstanceId = stackEntryIid(entry, frameIds)
 
+    /** Use the same stack identity as TargetSpec, including abilities whose host stays on the battlefield. */
+    fun wardTargetingIid(forgeAbilityId: Int?): InstanceId? {
+        if (forgeAbilityId == null) return null
+        return snap.stack.entries.singleOrNull { it.forgeAbilityId == forgeAbilityId }?.let(::stackEntryIid)
+    }
+
     /** Source-card fallback for synthetic events without resolved ability identity. */
     fun abilityGrpIdForSource(cardId: ForgeCardId): Int {
         val bound = snap.boundCards[cardId] ?: return 0

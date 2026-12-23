@@ -1595,21 +1595,19 @@ object AnnotationBuilder {
             .addDetails(int32ListDetail(DetailKeys.COLORS, colors))
             .build()
 
-    /** Persistent annotation linking a triggered ability on the stack back to the
-     *  exact object that caused it. Client draws the source-arrow UI from that
-     *  object to the ability on the stack. Removed when the ability resolves
-     *  or is otherwise removed from the stack.
-     *  Shape: affectorId = stack ability instance, affectedIds = [source card].
-     *  Client annotation type 32 (TriggeringObject). */
+    /** Ward links the targeting stack object and the protected permanent for the trigger's lifetime.
+     *  protocol: Ward.triggering-object, TriggeringObject.persistent */
     fun triggeringObject(
         abilityInstanceId: InstanceId,
         sourceCardInstanceId: InstanceId,
         sourceZone: Int,
+        wardTargetingIid: InstanceId? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
             .addType(AnnotationType.TriggeringObject)
             .setAffectorId(abilityInstanceId.value)
+            .apply { if (wardTargetingIid != null) addAffectedIds(wardTargetingIid.value) }
             .addAffectedIds(sourceCardInstanceId.value)
             .addDetails(int32Detail(DetailKeys.SOURCE_ZONE, sourceZone))
             .build()

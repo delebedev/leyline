@@ -2179,12 +2179,14 @@ Accepted, not decisions Leyline makes for the player:
     trigger the player is ordering is announced in Pending; its row first
     appears when the trigger reaches the stack.
   - Owner: `AnnotationPipeline`
-- **`absent`** — [Variants](annotations/TriggeringObject.md#variants), source-and-event-objects and renamed-source branches
+- **`diverges`** — [Variants](annotations/TriggeringObject.md#variants), source-and-event-objects and renamed-source branches
   - Contract: a row can name several objects of the trigger event, and can
     carry `NEW_OBJECT_ID` for a source that changed instance ID.
-  - Leyline: always names exactly one object and never writes
-    `NEW_OBJECT_ID`.
-  - Owner: `AnnotationBuilder.triggeringObject`
+  - Leyline: [ward](mechanics/Ward.md#Ward.triggering-object) names the
+    targeting stack object and the protected permanent when Forge supplies
+    the targeting ability and it is still on the stack. Other triggers name
+    one object. No row carries `NEW_OBJECT_ID`.
+  - Owner: `GameEventCollector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
 
 #### ZoneTransfer
 
