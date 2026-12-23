@@ -86,7 +86,7 @@ class StateFrameInputCaptureTest :
                     .state.events.events
                     .shouldHaveSize(1)
                 bridge.hasPendingEvents().shouldBeFalse()
-                bridge.closeBundleFrame(1).events.shouldBe(emptyList())
+                bridge.closeBundleFrame().events.shouldBe(emptyList())
             }
         }
     })

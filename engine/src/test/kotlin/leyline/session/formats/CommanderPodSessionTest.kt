@@ -1,6 +1,7 @@
 package leyline.session.formats
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
@@ -8,6 +9,7 @@ import leyline.bridge.types.SeatId
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.declareAttackersResp
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 private fun podCombatBoard(state: String) =
@@ -68,6 +70,77 @@ class CommanderPodSessionTest :
                 bridge.getPlayer(SeatId(4))?.life shouldBe 3
                 game().isGameOver shouldBe false
             }
+        }
+        session(
+            "attack all without a named defender goes at the only one offered",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Grizzly Bears
+                    aibattlefield=Blazing Archon
+                    p2battlefield=Blazing Archon
+                    p3battlefield=Liliana of the Veil|Counters:LOYALTY=3
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val start = messageSnapshot()
+            send(submitWithGsId(declareAttackersResp(autoDeclare = true)))
+            drainSink()
+            val echo = messagesSince(start).last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            echo.attackersList.map { it.selectedDamageRecipient.playerSystemSeatId } shouldBe listOf(4)
+            submitAttackers()
+            passUntil(maxPasses = 10) { checkNotNull(bridge.getPlayer(SeatId(4))).life == 18 } shouldBe true
+        }
+        session(
+            "attack all without a named defender is refused when several are offered",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Grizzly Bears
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            send(submitWithGsId(declareAttackersResp(autoDeclare = true)))
+            submitAttackers()
+            passUntil(maxPasses = 30) { turn() > 1 }
+            (2..4).map { checkNotNull(bridge.getPlayer(SeatId(it))).life } shouldBe listOf(20, 20, 20)
+        }
+        session(
+            "attack all without a named defender is refused when an attacker may not attack the only player offered",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Wind Drake;Grizzly Bears
+                    aibattlefield=Blazing Archon
+                    p2battlefield=Blazing Archon
+                    p3battlefield=Form of the Dragon;Liliana of the Veil|Counters:LOYALTY=3
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val offered =
+                allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList.map { row ->
+                    row.legalDamageRecipientsList.map { it.playerSystemSeatId }.filter { it != 0 }
+                }
+            offered shouldContainExactlyInAnyOrder listOf(listOf(4), emptyList())
+            val start = messageSnapshot()
+            send(submitWithGsId(declareAttackersResp(autoDeclare = true)))
+            drainSink()
+            messagesSince(start)
+                .filter { it.hasDeclareAttackersReq() }
+                .flatMap { it.declareAttackersReq.attackersList }
+                .none { it.hasSelectedDamageRecipient() } shouldBe true
         }
         session(
             "a human blocker is offered only the attacker coming at their planeswalker",

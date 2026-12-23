@@ -548,6 +548,15 @@ grouped by family, then by entity.
     `affectedIds`. The path for a permanent bounced to its owner's hand sets
     both.
   - Owner: `RevealStateContributor`, `AnnotationBuilder.revealedCardCreated`
+- **`compat`** — [RevealedCard](object_types/RevealedCard.md#zone-and-visibility), tables of more than two
+  - Contract: describes a reveal between two players.
+  - Leyline: a card revealed to every other player still in the game is
+    `Public` and lists each of them in `viewers`. A card revealed to only some
+    of them is `Private`, reaches only those players, and leaves no
+    `CardRevealed` or `InstanceRevealedToOpponent` row for anyone. When one
+    opponent is left, a library card shown only to them counts as `Private`:
+    Forge reports a table reveal and a private look the same way.
+  - Owner: `StateMapper.recipientScopedReveals`, `GameBridge.closeBundleFrame`
 
 #### RoomLeft
 
@@ -1135,6 +1144,12 @@ that is not free. An unanswered request declines every optional cost.
     Exert's keyword ability ID, in the Enlist row layout.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
 
+- **`compat`** — [DeclareAttackersReq.resp-auto](prompts/DeclareAttackersReq.md#DeclareAttackersReq.resp-auto), no recipient named
+  - Contract: `autoDeclare=true` names its `autoDeclareDamageRecipient`.
+  - Leyline: without one, attacks the only opponent, or the only player the
+    request offered if every attacker may attack them; otherwise it refuses
+    the response.
+  - Owner: `RuntimeCombatWindow`
 - **`diverges`** — [DeclareAttackersReq.must-attack-rows](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-rows)
   - Contract: before any declaration, `attackers` holds only the creatures
     that must attack, each with `mustAttack`, and `AttackWarnings` names them.

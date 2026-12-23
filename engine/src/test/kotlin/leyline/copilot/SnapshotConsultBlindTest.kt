@@ -134,6 +134,8 @@ class SnapshotConsultBlindTest :
                 .setType(DamageRecType.Player_a0e5)
                 .setPlayerSystemSeatId(2)
 
+        val seat3Recipient = playerRecipient.clone().setPlayerSystemSeatId(3)
+
         val creatureRecipient =
             DamageRecipient
                 .newBuilder()
@@ -407,6 +409,22 @@ class SnapshotConsultBlindTest :
                 ),
             )
 
+        test("a required attack goes at the player the request offers") {
+            val prompt = attackPrompt(attackRow(requiredAttacker, mustAttack = true, recipient = seat3Recipient))
+            val response = SnapshotConsult.consult(unbuildableBoard(), prompt, 1, repo)
+            val bytes =
+                response.blind
+                    .shouldNotBeNull()
+                    .responses
+                    .single()
+                    .chunked(2) { it.toString().toInt(16).toByte() }
+                    .toByteArray()
+            ClientToGREMessage
+                .parseFrom(bytes)
+                .declareAttackersResp.selectedAttackersList
+                .map { it.selectedDamageRecipient.playerSystemSeatId } shouldBe listOf(3)
+        }
+
         for ((boardName, board, reasonPrefix) in listOf(
             Triple("a board that fails hydration", ::unbuildableBoard, "snapshot unavailable: hydration failed at project"),
             Triple("a board verification grades unsafe", ::unverifiableBoard, "snapshot unavailable: attachments:mismatch"),
@@ -477,6 +495,8 @@ class SnapshotConsultBlindTest :
                 "attack requirements the request does not name" to attackPrompt(attackRow(502), requirements = true),
                 "a required attacker that cannot attack a player" to
                     attackPrompt(attackRow(requiredAttacker, mustAttack = true, recipient = creatureRecipient)),
+                "a required attacker offered several players" to
+                    attackPrompt(attackRow(requiredAttacker, mustAttack = true).addLegalDamageRecipients(seat3Recipient)),
                 "a required attack that costs mana" to
                     attackPrompt(attackRow(requiredAttacker, mustAttack = true))
                         .toBuilder()

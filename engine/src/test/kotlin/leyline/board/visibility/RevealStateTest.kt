@@ -318,7 +318,7 @@ class RevealStateTest :
                 ) { sourceCardId }
 
             controller.reveal(CardCollection(listOf(card)), ZoneType.Hand, board.game.humanPlayer, null, true)
-            val record = board.bridge.drainReveals(1).single()
+            val record = board.bridge.drainReveals().single()
 
             assertSoftly {
                 record.forgeCardIds shouldBe listOf(ForgeCardId(card.id))

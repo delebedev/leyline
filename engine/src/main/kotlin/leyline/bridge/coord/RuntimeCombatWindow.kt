@@ -24,6 +24,7 @@ internal class RuntimeCombatWindow(
     private val blockerByInstanceId: Map<Int, ForgeCardId>,
     private val targetCardByInstanceId: Map<Int, ForgeCardId>,
     private val playerBySeatId: Map<Int, ForgePlayerId>,
+    /** Whom an attack naming nobody attacks: the only opponent, or the one player offered to every attacker; else null. */
     private val defaultDefender: ForgePlayerId?,
     /** How many attackers each offered blocker may block, as the request published it; absent means one. */
     private val maxAttackersByBlocker: Map<Int, Int> = emptyMap(),
@@ -241,18 +242,30 @@ internal class RuntimeCombatWindow(
                 owner.bridge.seatIds
                     .mapNotNull { seat -> owner.bridge.getPlayer(seat)?.let { seat.value to ForgePlayerId(it.id) } }
                     .toMap()
-            val active = game.phaseHandler.playerTurn
-            val defaultDefender =
-                active?.let { activePlayer ->
-                    activePlayer.opponents.firstOrNull()?.let { ForgePlayerId(it.id) }
-                }
+            val onlyOffered =
+                attackersReq
+                    ?.attackersList
+                    .orEmpty()
+                    .groupBy { it.attackerInstanceId }
+                    .values
+                    .map { options ->
+                        options.flatMap { it.legalDamageRecipientsList }.filter { it.type == DamageRecType.Player_a0e5 }.toSet()
+                    }.distinct()
+                    .singleOrNull()
+                    ?.singleOrNull()
+                    ?.let { players[it.playerSystemSeatId] }
+            val onlyOpponent =
+                game.phaseHandler.playerTurn
+                    ?.opponents
+                    ?.singleOrNull()
+                    ?.let { ForgePlayerId(it.id) }
             return RuntimeCombatWindow(
                 attackerByInstanceId = attackerIds.associateWith(cardByInstanceId::getValue),
                 legalAlternativesByAttacker = legalAlternatives,
                 blockerByInstanceId = blockerIds.associateWith(cardByInstanceId::getValue),
                 targetCardByInstanceId = targetIds.associateWith(cardByInstanceId::getValue),
                 playerBySeatId = players,
-                defaultDefender = defaultDefender,
+                defaultDefender = onlyOpponent ?: onlyOffered,
                 maxAttackersByBlocker =
                     blockersReq
                         ?.blockersList

@@ -61,16 +61,23 @@ internal object CopilotProposalRealizer {
         resolve: EntityResolver = EntityResolver { instanceId -> EntityRef(instanceId) },
         gsId: Int = 0,
         respId: Int = 0,
+        opponentSeat: Int? = null,
     ): CopilotProposal =
-        refusal(decision)?.let { unrealizable(promptType, seat, it) }
+        refusal(decision, opponentSeat)?.let { unrealizable(promptType, seat, it) }
             ?: withResponses(
                 describe(decision, promptType, seat, resolve),
-                SimDecisionEncoder.encode(decision, ResponseEnvelope(seat, gsId, respId)),
+                SimDecisionEncoder.encode(decision, ResponseEnvelope(seat, gsId, respId, opponentSeat)),
             )
 
     /** Why [decision] is never proposed, though it has an encoding; null for every other decision. */
-    private fun refusal(decision: SimDecision): String? =
+    private fun refusal(
+        decision: SimDecision,
+        opponentSeat: Int?,
+    ): String? =
         when {
+            decision is SimDecision.DeclareAttackers &&
+                opponentSeat == null &&
+                !decision.recipients.keys.containsAll(decision.attackerInstanceIds) -> "attack names no defender"
             // Only simclient's own strategy attacks with everything; a proposal lists its attackers.
             decision == SimDecision.DeclareAllAttackers -> "declare-all-attackers names no attackers to propose"
             // The answer would carry a type that does not match its row.

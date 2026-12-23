@@ -36,8 +36,9 @@ internal val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
 internal fun commanderTable(
     people: Set<Int>,
     dieRollWinner: Int,
+    firstDeck: String = landDeck("Ghalta, Primal Hunger", TABLE_LANDS[0]),
 ) = HumanMatchFixture(
-    landDeck("Ghalta, Primal Hunger", TABLE_LANDS[0]),
+    firstDeck,
     landDeck("Etali, Primal Storm", TABLE_LANDS[1]),
     variant = "commander",
     dieRollWinner = dieRollWinner,
@@ -219,6 +220,9 @@ internal class HumanMatchFixture(
             .filter { it.first == seat }
             .flatMap { it.second.greToClientEvent.greToClientMessagesList }
 
+    fun revealedTo(seat: Int): List<GameObjectInfo> =
+        greHistory(seat).flatMap { it.gameStateMessage.gameObjectsList }.filter { it.type == GameObjectType.RevealedCard }
+
     fun keepAll(): Set<Int> {
         val kept = mutableSetOf<Int>()
         repeat(people.size) {
@@ -294,7 +298,8 @@ internal class HumanMatchFixture(
         }
     }
 
-    fun castGuestSpell(
+    fun castSpell(
+        caster: Int,
         grpId: Int,
         decision: (GREToClientMessage) -> Boolean,
     ): GREToClientMessage {
@@ -303,7 +308,7 @@ internal class HumanMatchFixture(
             val (seat, prompt) = awaitGre { it.hasActionsAvailableReq() || decision(it) }
             if (decision(prompt)) {
                 cast shouldBe true
-                seat shouldBe 2
+                seat shouldBe caster
                 return prompt
             }
             val actions = prompt.actionsAvailableReq.actionsList
@@ -311,7 +316,7 @@ internal class HumanMatchFixture(
             val play = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
             when {
                 spell != null && !cast -> {
-                    seat shouldBe 2
+                    seat shouldBe caster
                     reply(seat, prompt, performAction(spell))
                     cast = true
                 }
@@ -319,7 +324,7 @@ internal class HumanMatchFixture(
                 else -> reply(seat, prompt, performAction { actionType = ActionType.Pass })
             }
         }
-        error("Seat 2 never received the decision for grpId $grpId")
+        error("Seat $caster never received the decision for grpId $grpId")
     }
 
     /**
