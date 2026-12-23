@@ -131,6 +131,39 @@ class CommanderPodSessionTest :
             }
         }
         session(
+            "three encore tokens accept only the one spread that sends each to its own opponent",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humangraveyard=Impulsive Pilferer
+                    humanbattlefield=Mountain;Mountain;Mountain;Mountain
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            activateAbilityFromGraveyard("Impulsive Pilferer") shouldBe true
+            passUntilResolved()
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val rows = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
+            val targets = rows.associate { it.attackerInstanceId to it.legalDamageRecipientsList.single() }
+
+            fun declare(recipients: Map<Int, DamageRecipient>) =
+                toggleAttackers(recipients.keys.toList(), damageRecipients = recipients)
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+            val rotated = declare(targets.keys.zip(targets.values.drop(1) + targets.values.first()).toMap())
+            val spread = declare(targets)
+            assertSoftly {
+                targets.values.map { it.playerSystemSeatId } shouldContainExactlyInAnyOrder listOf(2, 3, 4)
+                rotated.canSubmitAttackers shouldBe false
+                rotated.attackWarningsList.map { it.instanceId } shouldContainExactlyInAnyOrder targets.keys
+                spread.attackWarningsList shouldBe emptyList()
+                spread.canSubmitAttackers shouldBe true
+            }
+        }
+        session(
             "a goaded creature must attack someone other than the player who goaded it",
             puzzle =
                 podCombatBoard(
