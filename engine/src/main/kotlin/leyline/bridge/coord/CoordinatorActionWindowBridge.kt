@@ -33,6 +33,13 @@ internal class CoordinatorActionWindowBridge(
         cause: TimeoutException,
     ): Boolean = runtime.claimTimeout(pending, cause)
 
+    override fun claimDeparture(
+        pending: GameActionBridge.PendingAction,
+        cause: TimeoutException,
+    ): Boolean = runtime.claimDeparture(pending, cause)
+
+    override fun withdraw(pending: GameActionBridge.PendingAction): Boolean = runtime.withdraw(pending)
+
     override fun claimSynchronizationTimeout(
         pending: GameActionBridge.PendingAction,
         cause: TimeoutException,

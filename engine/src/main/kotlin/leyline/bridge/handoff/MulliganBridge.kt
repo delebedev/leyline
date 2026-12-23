@@ -5,6 +5,7 @@ import forge.game.card.CardCollectionView
 import leyline.bridge.types.MulliganPhase
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeoutException
 
 /**
  * CompletableFuture-based bridge for mulligan decisions.
@@ -14,10 +15,11 @@ import java.util.concurrent.CompletableFuture
  * [forge.game.player.PlayerController.tuckCardsViaMulligan], both of which block
  * until the client submits a decision via the Netty handler.
  *
- * For tests, [autoKeep] mode auto-submits keep immediately.
+ * For tests, [autoKeep] mode auto-submits keep immediately. A player who leaves the game keeps too.
  */
 class MulliganBridge(
     private val autoKeep: Boolean = false,
+    private val departure: SeatDeparture = SeatDeparture(),
 ) {
     companion object {
         private val log = LoggerFactory.getLogger(MulliganBridge::class.java)
@@ -106,7 +108,7 @@ class MulliganBridge(
         playerId: Int,
         mulliganCount: Int,
     ): Boolean {
-        if (autoKeep) {
+        if (autoKeep || departure.left) {
             log.debug("MulliganBridge: auto-keep for player {}", playerId)
             return true
         }
@@ -124,7 +126,9 @@ class MulliganBridge(
         log.info("MulliganBridge: awaiting keep/mull for player {} (mulls={})", playerId, mulliganCount)
         return try {
             onPrompt?.invoke(checkNotNull(pendingPrompt()))
-            future.get()
+            departure.await(future, timeoutMs = null)
+        } catch (_: TimeoutException) {
+            true
         } finally {
             synchronized(this) {
                 if ((state as? MulliganState.WaitingKeep)?.future === future) {
@@ -145,7 +149,7 @@ class MulliganBridge(
         count: Int,
         hand: CardCollectionView,
     ): List<Card> {
-        if (autoKeep) {
+        if (autoKeep || departure.left) {
             log.debug("MulliganBridge: auto-tuck {} for player {}", count, playerId)
             return hand.toList().take(count)
         }
@@ -165,7 +169,9 @@ class MulliganBridge(
         log.info("MulliganBridge: awaiting tuck {} cards for player {}", count, playerId)
         return try {
             onPrompt?.invoke(checkNotNull(pendingPrompt()))
-            future.get()
+            departure.await(future, timeoutMs = null)
+        } catch (_: TimeoutException) {
+            hand.toList().take(count)
         } finally {
             synchronized(this) {
                 if ((state as? MulliganState.WaitingTuck)?.future === future) {

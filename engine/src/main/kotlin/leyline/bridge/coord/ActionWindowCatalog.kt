@@ -64,6 +64,7 @@ internal fun GameActionBridge.ActionOffer.sourceCardId() =
         is PlayerAction.ActivateMana -> value.cardId
         is PlayerAction.PlayLand -> value.cardId
         PlayerAction.PassPriority,
+        PlayerAction.Recheck,
         PlayerAction.EndTurn,
         is PlayerAction.DeclareAttackers,
         is PlayerAction.DeclareBlockers,

@@ -243,6 +243,7 @@ class PlayerController(
     private val onCompanionToHand: ((SpellAbility) -> Unit)? = null,
     val smartPhaseSkip: Boolean = true,
     private val interactionRuntime: BlockingInteractionRuntime,
+    private val concedeLeavers: () -> Boolean,
     private val viewerSeatId: SeatId = seating.seatOf(player),
     private val affordabilityDiagnostics: AffordabilityDiagnostics? = null,
     private val onManaPaymentFailed: (() -> Unit)? = null,
@@ -250,7 +251,7 @@ class PlayerController(
 ) : PlayerControllerHuman(game, player, lobbyPlayer),
     OwnerContext {
     /** Optional, numeric and damage prompts have a deadline only when the seat has a prompt failsafe. */
-    private val promptDeadlines = bridge.getTimeoutMs() != null
+    private val promptDeadlines = bridge.timeoutMs != null
     private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime, promptDeadlines)
     private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime, promptDeadlines)
     private val cardNameInputGate = CardNameInputGate(interactionRuntime)
@@ -306,6 +307,7 @@ class PlayerController(
             onCompanionToHand = onCompanionToHand,
             smartPhaseSkip = smartPhaseSkip,
             interactionRuntime = interactionRuntime,
+            concedeLeavers = concedeLeavers,
             viewerSeatId = viewerSeatId,
             affordabilityDiagnostics = affordabilityDiagnostics,
             onManaPaymentFailed = onManaPaymentFailed,
@@ -335,6 +337,7 @@ class PlayerController(
                 runtimeHorizonMode = runtimeHorizonMode,
                 smartPhaseSkip = smartPhaseSkip,
                 spellExecutor = spellExecutor,
+                concedeLeavers = concedeLeavers,
                 interactionRuntime = interactionRuntime,
                 promptDeadlines = promptDeadlines,
             )

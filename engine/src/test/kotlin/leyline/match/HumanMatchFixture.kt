@@ -130,7 +130,9 @@ internal class HumanMatchFixture(
         bytes: ByteArray,
     ) {
         val message = MatchServiceToClientMessage.parseFrom(bytes)
-        check(message.greToClientEvent.greToClientMessagesList.all { it.systemSeatIdsList.isEmpty() || seat in it.systemSeatIdsList })
+        message.greToClientEvent.greToClientMessagesList.forEach {
+            check(it.systemSeatIdsList.isEmpty() || seat in it.systemSeatIdsList) { "Seat $seat received a message for others: $it" }
+        }
         stateLinks.getValue(seat).let { links ->
             synchronized(links) { links.processAll(message.greToClientEvent.greToClientMessagesList) }
         }
@@ -403,6 +405,23 @@ internal class HumanMatchFixture(
                 proposal.responses.forEach { hex -> sendGre(2, ClientToGREMessage.parseFrom(hex.hexToByteArray())) }
             gre.hasActionsAvailableReq() -> reply(2, gre, performAction { actionType = ActionType.Pass })
         }
+    }
+
+    /** Every final result [seat] received, in order. */
+    fun results(seat: Int): List<ResultSpec> =
+        history
+            .filter { (receiver, message) ->
+                receiver == seat &&
+                    message.matchGameRoomStateChangedEvent.gameRoomInfo.stateType == MatchGameRoomStateType.MatchCompleted
+            }.map { (_, message) ->
+                message.matchGameRoomStateChangedEvent.gameRoomInfo.finalMatchResult.resultListList
+                    .first { it.scope == MatchScope.Game_a146 }
+            }
+
+    /** [seat] leaves; whoever was asked something is asked again or no longer has to answer. */
+    fun concede(seat: Int) {
+        open = null
+        sendGre(seat, clientMessage(ClientMessageType.ConcedeReq_097b))
     }
 
     fun completedOutcomes(): Map<Int, Int> =

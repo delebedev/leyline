@@ -7,11 +7,13 @@ import forge.game.card.CardUtil
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
+import java.util.concurrent.TimeoutException
 import java.util.function.Predicate
 
 /**
  * The engine thread resolves only the submitted face, preserving Forge's name predicate.
- * A name has no neutral default, so the prompt waits for the player until the match closes.
+ * A name has no neutral default, so the prompt waits for the player until the match closes; for a
+ * player who leaves the game it takes the first card the effect accepts.
  */
 class CardNameInputGate(
     private val runtime: BlockingInteractionRuntime,
@@ -24,10 +26,10 @@ class CardNameInputGate(
     private var choice: Choice? = null
 
     /**
-     * Forge's card-name validity loop: asks through [await] until the named face's
+     * Forge's card-name validity loop: asks the player until the named face's
      * printing is [valid] for [sa], and a re-ask tells the player why. The printing
      * comes from `StaticData`, not Forge's desktop model, which a core catalog load
-     * never initializes.
+     * never initializes. For a player who left it returns the first printing that is [valid].
      */
     fun chooseValidName(
         sa: SpellAbility,
@@ -39,13 +41,36 @@ class CardNameInputGate(
         val prior = choice
         choice = Choice()
         return try {
-            generateSequence { await(sa, instruction, predicate) }.first { fits(it, sa, valid, player) }.name
+            generateSequence { ask(sa, instruction, predicate) }.first { fits(it, sa, valid, player) }.name
+        } catch (_: TimeoutException) {
+            anyFace(sa, predicate) { fits(it, sa, valid, player) }.name
         } finally {
             choice = prior
         }
     }
 
     fun await(
+        sa: SpellAbility,
+        instruction: String,
+        predicate: Predicate<ICardFace>,
+    ): ICardFace =
+        try {
+            ask(sa, instruction, predicate)
+        } catch (_: TimeoutException) {
+            anyFace(sa, predicate) { true }
+        }
+
+    private fun anyFace(
+        sa: SpellAbility,
+        predicate: Predicate<ICardFace>,
+        accepts: (ICardFace) -> Boolean,
+    ): ICardFace =
+        StaticData
+            .instance()
+            .commonCards.allFaces
+            .firstOrNull { predicate.test(it) && accepts(it) } ?: sa.hostCard.rules.mainPart
+
+    private fun ask(
         sa: SpellAbility,
         instruction: String,
         predicate: Predicate<ICardFace>,

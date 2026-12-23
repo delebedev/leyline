@@ -1,6 +1,7 @@
 package leyline.bridge.coord
 
 import forge.game.player.GameLossReason
+import forge.game.player.Player
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.opponent
 import leyline.game.annotations.AnnotationLossReason
@@ -53,31 +54,35 @@ internal class MatchGameOverRuntime(
             GameOverOutcome(
                 result = if (winningSeat == null) ResultType.Draw_a544 else ResultType.WinLoss,
                 winningTeam = winningSeat?.value ?: 0,
-                reason = ResultReason.Game_ae0a,
+                reason = resultReasonFor(losingPlayer?.second),
                 losingPlayerSeatId = losingPlayer?.first?.value ?: 0,
                 lossReason = annotationLossReasonFor(losingPlayer?.second?.getOutcome()?.lossState),
             ),
         )
     }
 
-    /** A session ends when its last person is eliminated, even if the game has surviving AIs. */
-    fun publishViewerLoss(seatId: SeatId) =
+    /** The match ends when its last person is out, even if AIs play on. The result names that person. */
+    fun publishEveryPersonOut(seatId: SeatId) {
+        val seats = owner.bridge.people.associateBy { owner.bridge.getPlayer(it) }
+        val last =
+            owner.bridge
+                .getGame()
+                ?.lostPlayers
+                ?.lastOrNull { it in seats }
         publish(
             seatId,
             GameOverOutcome(
                 result = ResultType.WinLoss,
                 winningTeam = 0,
-                reason = ResultReason.Game_ae0a,
-                losingPlayerSeatId = seatId.value,
-                lossReason =
-                    annotationLossReasonFor(
-                        owner.bridge
-                            .getPlayer(seatId)
-                            ?.outcome
-                            ?.lossState,
-                    ),
+                reason = resultReasonFor(last),
+                losingPlayerSeatId = seats.getValue(last).value,
+                lossReason = annotationLossReasonFor(last?.outcome?.lossState),
             ),
         )
+    }
+
+    private fun resultReasonFor(loser: Player?): ResultReason =
+        if (loser?.conceded() == true) ResultReason.Concede else ResultReason.Game_ae0a
 
     /** Concession semantics require no live Forge observation. */
     fun publishConcession(seatId: SeatId) =

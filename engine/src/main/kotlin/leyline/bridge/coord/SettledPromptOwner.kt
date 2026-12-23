@@ -15,7 +15,6 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /** One match-scoped owner for every settled prompt slot. */
@@ -191,7 +190,7 @@ internal class SettledPromptOwner(
             beforeTimeoutCompleteLocked: (() -> Unit)? = null,
         ): R =
             try {
-                if (timeoutMs == null) pending.future.get() else pending.future.get(timeoutMs, TimeUnit.MILLISECONDS)
+                owner.bridge.departure(runtimeSeat).await(pending.future, timeoutMs)
             } catch (_: TimeoutException) {
                 beforeTimeoutClaim?.invoke()
                 synchronized(owner.feedLock) {

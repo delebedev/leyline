@@ -115,6 +115,7 @@ private fun coordinator(
         runtimeHorizonMode = RuntimeHorizonMode.Direct,
         smartPhaseSkip = true,
         spellExecutor = SpellExecutor(board.game, board.human, board.bridge.seat(SeatId(1)).prompt),
+        concedeLeavers = { false },
         interactionRuntime = board.bridge.cutCoordinator,
         promptDeadlines = true,
     )

@@ -5,6 +5,7 @@ import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.IntegrationTag
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.TestCardRegistry
@@ -19,6 +20,8 @@ import leyline.testkit.submitTargetsReq
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.PlayerStatus
 import kotlin.time.Duration.Companion.seconds
 
 /** Positions at a table of four people where several of them have to decide. */
@@ -159,59 +162,78 @@ class TablePositionsTest :
         }
 
         test("a person who takes another's turn gets their questions and alone sees their hand") {
-            val taker = deck("19 Mindslaver\n80 Mana Crypt")
-            table(taker, deck("99 Mountain"), deck("99 Swamp"), deck("99 Plains")).use { match ->
-                match.keepAll()
-                val (slaver, crypt, swamp) = listOf("Mindslaver", "Mana Crypt", "Swamp").map(::grpId)
-                val setUp = match.castUpTo(mapOf(crypt to { seat -> if (seat == 1) 5 else 0 }, slaver to { _ -> 1 }))
-                val (_, target) =
-                    match.playUntil({ seat, actions ->
-                        setUp(seat, actions)
-                            ?: actions.firstOrNull { seat == 1 && it.actionType == ActionType.Activate_add3 && it.grpId == slaver }
-                    }) { _, gre -> gre.hasSelectTargetsReq() }
-                match.reply(1, target, selectTargetsResp(listOf(3)))
-                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
-                match.reply(1, chosen, submitTargetsReq())
-
-                fun handSeenBy(viewer: Int): List<Int> =
-                    match.view(viewer).let { view ->
-                        view.zones
-                            .getValue(ZoneIds.handOf(3))
-                            .objectInstanceIdsList
-                            .map { view.objects[it]?.grpId ?: 0 }
-                    }
-
-                fun activePlayer(viewer: Int) = match.view(viewer).turnInfo?.activePlayer
-                match.playUntil(NOTHING) { seat, _ -> activePlayer(seat) == 2 }
-                everybodySees {
-                    activePlayer(1) shouldBe 2
-                    withClue("control starts with the turn") { handSeenBy(1).distinct() shouldBe listOf(0) }
-                }
-
-                val (asked, question) = match.playUntil(NOTHING) { seat, _ -> activePlayer(seat) == 3 }
-                asked shouldBe 1
-                everybodySees {
-                    EVERYBODY.map(::activePlayer) shouldBe listOf(3, 3, 3, 3)
-                    withClue("seats 1 and 3 see the hand, seats 2 and 4 do not") {
-                        EVERYBODY.map { handSeenBy(it).distinct() } shouldBe listOf(swamp, 0, swamp, 0).map(::listOf)
-                    }
-                }
+            controlledTurn { match, question ->
                 val land = question.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Play_add3 }
                 match.reply(1, question, performAction(land))
 
                 val laterAsked = mutableSetOf<Int>()
                 match.playUntil(NOTHING) { seat, _ ->
-                    if (activePlayer(seat) == 3) laterAsked += seat
-                    activePlayer(seat) == 4
+                    if (match.activePlayer(seat) == 3) laterAsked += seat
+                    match.activePlayer(seat) == 4
                 }
                 (3 in laterAsked) shouldBe false
                 everybodySees {
-                    EVERYBODY.map { match.permanents(it, 3, swamp).size } shouldBe listOf(1, 1, 1, 1)
-                    withClue("control ends with the turn") { handSeenBy(1).distinct() shouldBe listOf(0) }
-                    handSeenBy(3).distinct() shouldBe listOf(swamp)
+                    EVERYBODY.map { match.permanents(it, 3, SWAMP).size } shouldBe listOf(1, 1, 1, 1)
+                    withClue("control ends with the turn") { match.handOfSeat3(viewer = 1) shouldBe listOf(0) }
+                    match.handOfSeat3(viewer = 3) shouldBe listOf(SWAMP)
                 }
-                val (next, _) = match.playUntil(NOTHING) { seat, _ -> activePlayer(seat) == 3 }
+                val (next, _) = match.playUntil(NOTHING) { seat, _ -> match.activePlayer(seat) == 3 }
                 withClue("seat 3 decides its next turn itself") { next shouldBe 3 }
+            }
+        }
+
+        test("a player whose controller leaves decides the rest of that turn") {
+            controlledTurn { match, _ ->
+                match.concede(1)
+                val (asked, question) = match.playUntil(NOTHING) { _, _ -> true }
+                asked shouldBe 3
+                match.activePlayer(3) shouldBe 3
+                everybodySees {
+                    withClue("the leaver no longer sees the hand") { match.handOfSeat3(viewer = 1) shouldBe listOf(0) }
+                    match.handOfSeat3(viewer = 3) shouldBe listOf(SWAMP)
+                }
+                val land = question.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Play_add3 }
+                match.reply(3, question, performAction(land))
+                match.shouldGoOnWithout(1, nextTurns = listOf(4, 2, 3))
+                match.permanents(2, 3, SWAMP).size shouldBe 1
+            }
+        }
+
+        test("the turn of a controlled player who leaves goes on without them") {
+            controlledTurn { match, _ ->
+                match.concede(3)
+                match.shouldGoOnWithout(3, nextTurns = listOf(4, 1, 2, 4))
+                withClue("the controller no longer sees the hand") {
+                    match
+                        .view(1)
+                        .objects.values
+                        .filter { it.ownerSeatId == 3 && it.zoneId == ZoneIds.handOf(3) } shouldBe emptyList()
+                }
+            }
+        }
+
+        test("a controller who leaves while choosing the controlled player's discard holds nobody up") {
+            controlledTurn { match, _ ->
+                val (asked, _) = match.playUntil(NOTHING) { _, gre -> gre.hasSelectNReq() }
+                asked shouldBe 1
+                match.activePlayer(1) shouldBe 3
+                match.concede(1)
+                match.shouldGoOnWithout(1, nextTurns = listOf(4, 2, 3))
+                everybodySees {
+                    match.handOfSeat3(viewer = 1) shouldBe listOf(0)
+                    match.handOfSeat3(viewer = 3) shouldBe listOf(SWAMP)
+                }
+            }
+        }
+
+        test("a controlled player who leaves during their discard is gone once it is chosen") {
+            controlledTurn { match, _ ->
+                val (asked, discard) = match.playUntil(NOTHING) { _, gre -> gre.hasSelectNReq() }
+                asked shouldBe 1
+                match.activePlayer(1) shouldBe 3
+                match.concede(3)
+                match.reply(1, discard, selectNResp(discard.selectNReq.idsList.take(discard.selectNReq.minSel)))
+                match.shouldGoOnWithout(3, nextTurns = listOf(4, 1, 2, 4))
             }
         }
     }) {
@@ -234,6 +256,72 @@ class TablePositionsTest :
         )
 
         fun grpId(name: String) = checkNotNull(TestCardRegistry.repo.findGrpIdByName(name)) { name }
+
+        val SWAMP by lazy { grpId("Swamp") }
+
+        /** Seat 1 takes the turn of seat 3 with Mindslaver; [play] starts at the first question of that turn. */
+        suspend fun controlledTurn(play: suspend (HumanMatchFixture, GREToClientMessage) -> Unit) {
+            table(deck("19 Mindslaver\n80 Mana Crypt"), deck("99 Mountain"), deck("99 Swamp"), deck("99 Plains")).use { match ->
+                match.keepAll()
+                val (slaver, crypt) = listOf("Mindslaver", "Mana Crypt").map(::grpId)
+                val setUp = match.castUpTo(mapOf(crypt to { seat -> if (seat == 1) 5 else 0 }, slaver to { _ -> 1 }))
+                val (_, target) =
+                    match.playUntil({ seat, actions ->
+                        setUp(seat, actions)
+                            ?: actions.firstOrNull { seat == 1 && it.actionType == ActionType.Activate_add3 && it.grpId == slaver }
+                    }) { _, gre -> gre.hasSelectTargetsReq() }
+                match.reply(1, target, selectTargetsResp(listOf(3)))
+                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, chosen, submitTargetsReq())
+                match.playUntil(NOTHING) { seat, _ -> match.activePlayer(seat) == 2 }
+                everybodySees {
+                    match.activePlayer(1) shouldBe 2
+                    withClue("control starts with the turn") { match.handOfSeat3(viewer = 1) shouldBe listOf(0) }
+                }
+                val (asked, question) = match.playUntil(NOTHING) { seat, _ -> match.activePlayer(seat) == 3 }
+                asked shouldBe 1
+                everybodySees {
+                    EVERYBODY.map { match.activePlayer(it) } shouldBe listOf(3, 3, 3, 3)
+                    withClue("seats 1 and 3 see the hand, seats 2 and 4 do not") {
+                        EVERYBODY.map { match.handOfSeat3(it) } shouldBe listOf(SWAMP, 0, SWAMP, 0).map(::listOf)
+                    }
+                }
+                play(match, question)
+            }
+        }
+
+        /** The kinds of card [viewer] sees in the hand of seat 3, 0 for a hidden one. */
+        fun HumanMatchFixture.handOfSeat3(viewer: Int): List<Int> =
+            view(viewer).let { view ->
+                view.zones
+                    .getValue(ZoneIds.handOf(3))
+                    .objectInstanceIdsList
+                    .map { view.objects[it]?.grpId ?: 0 }
+                    .distinct()
+            }
+
+        fun HumanMatchFixture.activePlayer(viewer: Int) = view(viewer).turnInfo?.activePlayer
+
+        /** The turns of [nextTurns] follow, each decided by its own player, and [leaver] is asked nothing. */
+        suspend fun HumanMatchFixture.shouldGoOnWithout(
+            leaver: Int,
+            nextTurns: List<Int>,
+        ) {
+            for (player in nextTurns) {
+                playUntil(NOTHING) { seat, _ ->
+                    withClue("asked in the turn of seat ${activePlayer(seat)}") { seat shouldNotBe leaver }
+                    activePlayer(seat) == player && seat == player
+                }
+            }
+            everybodySees {
+                for (viewer in EVERYBODY - leaver) {
+                    withClue("as seat $viewer sees it") {
+                        view(viewer).players.getValue(leaver).status shouldBe PlayerStatus.Removed_a1c6
+                    }
+                }
+                completedOutcomes() shouldBe emptyMap()
+            }
+        }
 
         fun Action.isCast() = actionType == ActionType.Cast
 

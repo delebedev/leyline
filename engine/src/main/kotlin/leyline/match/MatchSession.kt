@@ -441,9 +441,17 @@ class MatchSession(
             awaitHandlerResult(targetingHandler.onCancelAction(greMsg), completedActionId)
         }
 
-    /** Handle concede: send game-over sequence, then route through centralized teardown. */
+    /**
+     * Handle concede. Among more than two players of whom several are people the game goes on: the
+     * player leaves it and keeps receiving it, like one who lost, until its one result. Otherwise
+     * send the game-over sequence, then route through centralized teardown.
+     */
     override fun onConcede() =
         synchronized(sessionLock) {
+            if (gameBridge.sharedTable && gameBridge.seatIds.size > 2) {
+                gameBridge.leaveTable(seatId)
+                return
+            }
             if (gameBridge.sharedTable) gameBridge.stopForConcession()
             gameBridge.cutCoordinator.publishConcession(seatId)
             sendGameOver()

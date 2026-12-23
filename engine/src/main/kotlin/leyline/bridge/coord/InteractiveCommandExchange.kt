@@ -1,9 +1,11 @@
 package leyline.bridge.coord
 
+import leyline.bridge.handoff.SeatDeparture
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** One published re-prompt awaiting client acknowledgement. */
 internal data class CommandDelivery(
@@ -42,8 +44,12 @@ internal class InteractiveCommandExchange<C : Any, R : Any>(
     private val deadlineNanos: Long?,
     private val nextDeliveryToken: () -> Long,
     private val replyOf: (C) -> CompletableFuture<R>,
+    private val departure: SeatDeparture = SeatDeparture(),
 ) {
     private val commands = LinkedBlockingQueue<C>()
+
+    /** Completed once a command is queued after the engine last looked. */
+    @Volatile private var arrival = CompletableFuture<Unit>()
 
     /** The command the engine is currently answering, or null while idle. */
     var inFlight: C? = null
@@ -56,22 +62,34 @@ internal class InteractiveCommandExchange<C : Any, R : Any>(
     /** Accept one correlated command for the engine to answer. */
     fun admitLocked(command: C) {
         inFlight = command
-        commands.offer(command)
+        offer(command)
     }
 
     /** Block the submitting thread until the engine answers [command]. */
     fun awaitReply(command: C): R = unwrapCommandFailure { replyOf(command).get() }
 
     /**
-     * Next command for the engine. When the window deadline passes without one,
-     * [onDeadline] arbitrates: it either claims the timeout or returns a command
-     * that arrived while the claim was being taken.
+     * Next command for the engine. When the window deadline passes without one, or the
+     * player leaves the game, [onDeadline] arbitrates: it either claims the timeout or
+     * returns a command that arrived while the claim was being taken.
      */
     fun next(onDeadline: () -> C): C {
-        val deadline = deadlineNanos ?: return commands.take()
-        val remaining = deadline - System.nanoTime()
-        val command = if (remaining <= 0) null else commands.poll(remaining, TimeUnit.NANOSECONDS)
-        return command ?: onDeadline()
+        while (true) {
+            val remaining = deadlineNanos?.let { TimeUnit.NANOSECONDS.toMillis(it - System.nanoTime()) }
+            if (remaining != null && remaining <= 0) return onDeadline()
+            arrival = CompletableFuture()
+            commands.poll()?.let { return it }
+            try {
+                departure.await(arrival, remaining)
+            } catch (_: TimeoutException) {
+                return onDeadline()
+            }
+        }
+    }
+
+    private fun offer(command: C) {
+        commands.offer(command)
+        arrival.complete(Unit)
     }
 
     /** True when a command arrived after the deadline but before the claim. */
@@ -102,6 +120,6 @@ internal class InteractiveCommandExchange<C : Any, R : Any>(
         delivery?.released?.completeExceptionally(cause)
         inFlight?.let { replyOf(it).completeExceptionally(cause) }
         commands.forEach { replyOf(it).completeExceptionally(cause) }
-        commands.offer(terminal)
+        offer(terminal)
     }
 }

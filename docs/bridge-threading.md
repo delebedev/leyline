@@ -144,6 +144,14 @@ the ordered cut transaction under `sessionLock` then `feedLock`; neither
 advances Forge. These paths are shell integration exceptions to the default
 engine-thread owner.
 
+A concession among more than two players, of whom several are people, publishes
+nothing on the session thread: the others play on. It only marks the seat's
+`SeatDeparture`. That ends the engine's open wait for this player the way its
+timeout would, later questions to them take their unprompted default, and the
+other people's open priority windows close with a recheck. `concedeLeavers` then
+applies the concession on the engine thread between two actions, and Forge's next
+state-based check removes the player.
+
 Every coordinator-backed interaction preserves these rules:
 
 1. Freeze projection values and exact executable handles on the engine thread.
