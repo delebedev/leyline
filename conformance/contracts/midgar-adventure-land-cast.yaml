@@ -1,0 +1,42 @@
+# protocol: CastAdventure.parent-instance, CastAdventure.face-cost, CastAdventure.minimal-fields, CastAdventure.accepted
+name: Midgar Adventure half offered from hand and accepted
+scenario: {suite: mechanics-warmup, id: adventure-land-lifecycle}
+frames:
+  - id: offered
+    events:
+      - id: offered
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: CastAdventure}}
+        fields:
+          raw.actionType: CastAdventure
+          raw.abilityGrpId: 0
+          raw.sourceId: 0
+          raw.alternativeGrpId: 0
+          raw.alternativeSourceZcid: 0
+          raw.manaCost.length: 2
+          "raw.manaCost[0].color[0]": Black
+          "raw.manaCost[0].count": 1
+          "raw.manaCost[1].color[0]": Generic
+          "raw.manaCost[1].count": 2
+  - id: cast
+    events:
+      - id: reallocated
+        type: ObjectIdChanged
+        lane: transient
+        keys: [orig_id, new_id]
+        equals: {"details.orig_id[0]": offered.raw.instanceId}
+      - id: transfer
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [CastSpell], details.zone_src: [31], details.zone_dest: [27]}
+        equals: {affectedIds: reallocated.details.new_id}
+  - id: accepted
+    events:
+      - id: accepted
+        type: UserActionTaken
+        lane: transient
+        where: {fields: {details.actionType: [16]}}
+        fields: {details.actionType: [16], details.abilityGrpId: [0], affectorId: 1}
+        equals: {affectedIds: reallocated.details.new_id}

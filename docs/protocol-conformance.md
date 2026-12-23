@@ -43,6 +43,7 @@ Current contracts cover:
 | `cost-selection-warmup/sacrifice-mana-source` | A mana ability that sacrifices another creature: one activation bracket naming the source, the sacrificed creature's identity change and `Sacrifice` transfer inside it by the activation, the action, two `ManaPaid` rows naming the spell, and the activation's retirement. |
 | `cost-selection-warmup/sacrifice-after-target` | A targeted activated ability's instance named by its target request, kept through a sacrifice cost chosen after the target, and named by the submitted targets and its resolution, with no second instance before it resolves. |
 | `graveyard/disturb-lunarch` | Graveyard cast, back-face resolution, and object identity across death and casting. |
+| `mechanics-warmup/adventure-land-lifecycle` | The Adventure half of a land in hand: the offer names the hand card, costs the Adventure face and carries no ability, source or alternative cost; the accepted cast is recorded as `CastAdventure`. |
 | `mechanics-warmup/omen-lifecycle` | Token creation, library destination after resolution, and object reallocation. |
 | `siege/zendikar-defeat-cast` | Battle identity, Defense counter type and detail types, exact add/remove deltas, the persistent count, and its row's deletion when the last counter goes, with no row counting zero. |
 | `mechanics-protocol/ability-word-delirium-metalcraft` | One seat-named row per name for Delirium and Metalcraft, listing every source card, with no `AbilityGrpId`; Delirium lists the graveyard's card types (a land). |
