@@ -79,8 +79,63 @@ class LeavingATableTest :
             LeavingTable(leaverCards = "Lightning Bolt", hostLand = "Island", hostCards = "Spell Pierce").use { table ->
                 table.playUntil(1) { it.hasActionsAvailableReq() && table.onStack("Lightning Bolt") }
                 table.match.concede(LEAVER)
-                table.shouldGoOnWithout(LEAVER)
+                val again = table.askedAgain(1)
                 table.onStack("Lightning Bolt") shouldBe false
+                table.answer(1, again)
+                table.shouldGoOnWithout(LEAVER)
+            }
+        }
+
+        test("a player holding priority over their own spell still holds it after somebody leaves") {
+            LeavingTable(hostCards = "Grizzly Bears").use { table ->
+                val asked = table.playUntil(1) { table.offer(it, "Grizzly Bears") != null }
+                val cast = performAction(checkNotNull(table.offer(asked, "Grizzly Bears"))).toBuilder()
+                cast.performActionRespBuilder.autoPassPriority = AutoPassPriority.No_a099
+                table.match.reply(1, asked, cast.build())
+                table.askedAgain(1)
+                table.match.concede(LEAVER)
+                val again = table.askedAgain(1)
+                assertSoftly {
+                    table.isOut(viewer = 1, seat = LEAVER) shouldBe true
+                    table.onStack("Grizzly Bears") shouldBe true
+                }
+                table.answer(1, again)
+                table.shouldGoOnWithout(LEAVER)
+            }
+        }
+
+        test("a player who cancels a cast after somebody left is asked again without them") {
+            LeavingTable(hostLand = "Mountain", hostCards = "Goblin Bushwhacker").use { table ->
+                val kicker = table.playUntil(1) { it.hasCastingTimeOptionsReq() }
+                table.match.concede(LEAVER)
+                table.match.reply(1, kicker, clientMessage(ClientMessageType.CancelActionReq_097b))
+                table.askedAgain(1)
+                val again = table.askedAgain(1)
+                table.isOut(viewer = 1, seat = LEAVER) shouldBe true
+                table.answer(1, again)
+                table.shouldGoOnWithout(LEAVER)
+            }
+        }
+
+        test("the turn passes over a player who leaves during the cleanup step before it") {
+            LeavingTable(hostLand = "Craw Wurm").use { table ->
+                val discard = table.playUntil(1) { it.hasSelectNReq() }
+                table.activePlayer() shouldBe 1
+                table.match.concede(LEAVER)
+                table.answer(1, discard)
+                table.shouldGoOnWithout(LEAVER)
+            }
+        }
+
+        test("the state before a yes or no question promises its request only to the player who is asked") {
+            LeavingTable(leaverLand = "Blood Crypt").use { table ->
+                val question = table.playUntil(LEAVER) { it.hasOptionalActionMessage() }
+                listOf(1, 2, 3).associateWith { seat ->
+                    table.match
+                        .greHistory(seat)
+                        .last { it.hasGameStateMessage() && it.gameStateId <= question.gameStateId }
+                        .gameStateMessage.pendingMessageCount
+                } shouldBe mapOf(1 to 0, 2 to 1, 3 to 0)
             }
         }
 
@@ -92,7 +147,7 @@ class LeavingATableTest :
                 table.shouldGoOnWithout(LEAVER, 3)
                 table.match.concede(1)
                 table.match.awaitAllCompleted(expectedWinner = 4)
-                table.finalResults() shouldBe table.everybody(ResultReason.Concede to 1)
+                table.finalResults() shouldBe table.oneResultEach(ResultReason.Concede, losingSeat = 1)
             }
         }
 
@@ -103,7 +158,7 @@ class LeavingATableTest :
                 table.shouldGoOnWithout(1)
                 table.match.concede(LEAVER)
                 table.match.awaitAllCompleted(expectedWinner = 0)
-                table.finalResults() shouldBe table.everybody(ResultReason.Concede to LEAVER)
+                table.finalResults() shouldBe table.oneResultEach(ResultReason.Concede, losingSeat = LEAVER)
             }
         }
 
@@ -115,10 +170,10 @@ class LeavingATableTest :
                 table.match.concede(1)
                 table.match.concede(4)
                 table.match.awaitAllCompleted(expectedWinner = 2)
-                table.finalResults() shouldBe table.everybody(ResultReason.Concede to 4)
+                table.finalResults() shouldBe table.oneResultEach(ResultReason.Concede, losingSeat = 4)
                 withClue("leaving a finished match changes nothing") {
                     table.match.concede(2)
-                    table.finalResults() shouldBe table.everybody(ResultReason.Concede to 4)
+                    table.finalResults() shouldBe table.oneResultEach(ResultReason.Concede, losingSeat = 4)
                 }
             }
         }
@@ -131,6 +186,7 @@ private fun isAnyQuestion(gre: GREToClientMessage) =
         gre.hasPayCostsReq() ||
         gre.hasGroupReq() ||
         gre.hasStringInputReq() ||
+        gre.hasCastingTimeOptionsReq() ||
         gre.hasOptionalActionMessage()
 
 /** A four-seat Commander table whose people play lands, cast what they can and otherwise pass. */
@@ -198,10 +254,26 @@ private class LeavingTable(
         }
     }
 
-    fun <T> everybody(result: T): Map<Int, List<T>> = people.associateWith { listOf(result) }
+    /** The next priority question to [seat]. */
+    fun askedAgain(seat: Int): GREToClientMessage = match.awaitGre(seat) { it.hasActionsAvailableReq() }.second
 
-    /** Per person, every final result they received: its reason and the losing seat it names. */
-    fun finalResults(): Map<Int, List<Pair<ResultReason, Int>>> =
+    /** The cast of [card] that [question] offers and the player can pay for. */
+    fun offer(
+        question: GREToClientMessage,
+        card: String,
+    ): Action? =
+        question.actionsAvailableReq.actionsList.firstOrNull {
+            it.actionType == ActionType.Cast && it.hasAutoTapSolution() && it.grpId == TestCardRegistry.repo.findGrpIdByName(card)
+        }
+
+    /** What [finalResults] is when every person received one result. */
+    fun oneResultEach(
+        reason: ResultReason,
+        losingSeat: Int,
+    ) = people.associateWith { listOf(reason) to listOf(losingSeat) }
+
+    /** Per person, the reason of every match completion they received and every losing seat a final state named. */
+    fun finalResults(): Map<Int, Pair<List<ResultReason>, List<Int>>> =
         people.associateWith { seat ->
             val losers =
                 match
@@ -211,10 +283,10 @@ private class LeavingTable(
                     .flatMap { it.teamsList }
                     .filter { it.status == TeamStatus.PendingLoss_a458 }
                     .map { it.id }
-            match.results(seat).map { it.reason }.zip(losers)
+            match.results(seat).map { it.reason } to losers
         }
 
-    private fun answer(
+    fun answer(
         seat: Int,
         question: GREToClientMessage,
     ) {

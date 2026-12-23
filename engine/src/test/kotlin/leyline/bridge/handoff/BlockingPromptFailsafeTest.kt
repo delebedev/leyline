@@ -189,6 +189,7 @@ class BlockingPromptFailsafeTest :
                 bridge.seating,
                 actionBridge = GameActionBridge(timeoutMs = shortClockMs),
                 interactionRuntime = bridge.cutCoordinator,
+                concedeLeavers = { false },
             )
         }
 

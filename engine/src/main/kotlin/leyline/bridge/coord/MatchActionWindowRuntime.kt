@@ -265,6 +265,7 @@ internal class MatchActionWindowRuntime(
             reopened.selections.clear()
             reopened.status = ActionWindowStatus.Published
             owner.bridge.priorityPolicy(window.seatId).actionCompleted(false)
+            owner.bridge.actionBridge(window.seatId).resumeRecheck()
             true
         }
 

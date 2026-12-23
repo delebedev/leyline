@@ -243,11 +243,11 @@ class PlayerController(
     private val onCompanionToHand: ((SpellAbility) -> Unit)? = null,
     val smartPhaseSkip: Boolean = true,
     private val interactionRuntime: BlockingInteractionRuntime,
+    private val concedeLeavers: () -> Boolean,
     private val viewerSeatId: SeatId = seating.seatOf(player),
     private val affordabilityDiagnostics: AffordabilityDiagnostics? = null,
     private val onManaPaymentFailed: (() -> Unit)? = null,
     private val startingPlayer: (() -> Player)? = null,
-    private val concedeLeavers: () -> Boolean = { false },
 ) : PlayerControllerHuman(game, player, lobbyPlayer),
     OwnerContext {
     /** Optional, numeric and damage prompts have a deadline only when the seat has a prompt failsafe. */
@@ -307,6 +307,7 @@ class PlayerController(
             onCompanionToHand = onCompanionToHand,
             smartPhaseSkip = smartPhaseSkip,
             interactionRuntime = interactionRuntime,
+            concedeLeavers = concedeLeavers,
             viewerSeatId = viewerSeatId,
             affordabilityDiagnostics = affordabilityDiagnostics,
             onManaPaymentFailed = onManaPaymentFailed,

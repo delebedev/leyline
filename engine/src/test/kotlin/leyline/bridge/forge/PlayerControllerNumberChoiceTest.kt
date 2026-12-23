@@ -103,6 +103,7 @@ class PlayerControllerNumberChoiceTest :
                     prompt,
                     board.bridge.seating,
                     interactionRuntime = board.bridge.cutCoordinator,
+                    concedeLeavers = { false },
                 )
             assertSoftly {
                 controller.chooseNumber(source.triggers.first().overridingAbility, "Choose", mutableListOf(5, 1, 3), null) shouldBe 5

@@ -172,7 +172,8 @@ class GameBridge(
 
     /**
      * Concede for the players who left. Runs on the engine thread between two actions, so no
-     * resolving effect meets a player who lost halfway; Forge's next state-based check removes them.
+     * resolving effect meets a player who lost halfway. When this is true the caller has Forge check
+     * state-based actions before anything else happens, which removes them.
      */
     internal fun concedeLeavers(): Boolean {
         val leavers =
@@ -641,8 +642,9 @@ class GameBridge(
         val playback = registerPlayback(game, seatId, captureLocalActions)
         game.phaseHandler.setMainGameLoopStartedHook(playback::onMainGameLoopStarted)
         game.phaseHandler.setMainLoopStepCompletionHook {
+            // Remove a leaver before the next step: Forge's turn change never gets past a player who conceded but is still seated.
+            if (concedeLeavers()) game.action.checkGameOverCondition()
             playback.onMainLoopStepCompleted()
-            concedeLeavers()
         }
         game.phaseHandler.setAttackersDeclaredCompletionHook(playback::onAttackersDeclaredCompleted)
         game.phaseHandler.setBlockersDeclaredCompletionHook(playback::onBlockersDeclaredCompleted)
@@ -2038,6 +2040,7 @@ class GameBridge(
                 actionBridge = tempAction,
                 mulliganBridge = tempMulligan,
                 interactionRuntime = setupBlockingInteractionRuntime,
+                concedeLeavers = { false },
             )
         player.runWithController(
             { runWithTempControllers(players.drop(1), block) },

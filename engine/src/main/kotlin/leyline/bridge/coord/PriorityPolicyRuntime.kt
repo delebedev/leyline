@@ -46,7 +46,7 @@ private enum class PriorityWindowReason(
     FULL_CONTROL(true),
     ACTION_HOLD(true),
     EXPLICIT_STOP(true),
-    MANUAL_MANA(true),
+    ASKED_AGAIN(true),
     TURN_YIELD(false),
     STACK_YIELD(false),
     NO_EXECUTABLE_ACTION(false),
@@ -243,7 +243,7 @@ class PriorityPolicyRuntime(
                     settings.autoPassOption == AutoPassOption.FullControl -> PriorityWindowReason.FULL_CONTROL
                     held -> PriorityWindowReason.ACTION_HOLD
                     forcedStop -> PriorityWindowReason.EXPLICIT_STOP
-                    observation.forceVisible -> PriorityWindowReason.MANUAL_MANA
+                    observation.forceVisible -> PriorityWindowReason.ASKED_AGAIN
                     settings.autoPassOption == AutoPassOption.UnlessOpponentAction -> PriorityWindowReason.TURN_YIELD
                     settings.stackAutoPassOption == AutoPassOption.ResolveAll -> PriorityWindowReason.STACK_YIELD
                     !observation.hasMeaningfulAction -> PriorityWindowReason.NO_EXECUTABLE_ACTION

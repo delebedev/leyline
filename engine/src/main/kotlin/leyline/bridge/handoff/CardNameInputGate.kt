@@ -26,10 +26,10 @@ class CardNameInputGate(
     private var choice: Choice? = null
 
     /**
-     * Forge's card-name validity loop: asks through [await] until the named face's
+     * Forge's card-name validity loop: asks the player until the named face's
      * printing is [valid] for [sa], and a re-ask tells the player why. The printing
      * comes from `StaticData`, not Forge's desktop model, which a core catalog load
-     * never initializes.
+     * never initializes. For a player who left it returns the first printing that is [valid].
      */
     fun chooseValidName(
         sa: SpellAbility,

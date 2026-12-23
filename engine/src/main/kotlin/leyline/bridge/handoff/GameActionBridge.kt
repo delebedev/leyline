@@ -259,7 +259,7 @@ class GameActionBridge(
             throw ex
         }
         prioritySignal?.signal()
-        if (recheckRequested) recheckPriority()
+        resumeRecheck()
 
         val effectiveTimeout = if (paused) null else configuredTimeoutMs
         deadlineMs = effectiveTimeout?.let { System.currentTimeMillis() + it }
@@ -381,6 +381,11 @@ class GameActionBridge(
         recheckRequested = true
         val current = pending.get()?.takeIf { it.state.kind == PendingActionKind.PRIORITY } ?: return
         current.windowRuntime.withdraw(current)
+    }
+
+    /** A window just opened, or reopened after a cancelled cast: a recheck asked for meanwhile closes it. */
+    internal fun resumeRecheck() {
+        if (recheckRequested) recheckPriority()
     }
 
     /** The engine is about to recheck the game for this player. */
