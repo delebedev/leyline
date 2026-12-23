@@ -1442,6 +1442,18 @@ that is not free. An unanswered request declines every optional cost.
     sacrifice or graveyard-exile cost, the parameter names the card the
     ability belongs to. Spells and tap payments name the right object.
   - Owner: `OneShotPayCostsWindowCapture.freezePromptSource`
+- **`compat`** — [Counter gathering](prompts/PayCostsReq.md#counter-gathering), amounts, spells and mixed kinds
+  - Contract: the request is grounded for two +1/+1 counters paid for an
+    ability. The response gives an amount per source and names no counter
+    kind; how a kind is chosen is an
+    [open point](prompts/PayCostsReq.md#open-points).
+  - Leyline: sends the same request for every other amount and counter kind
+    and for spells, with the spell as `destinationId`. A cost of X counters
+    asks for X first and then sends the exact amount. When the cost accepts
+    any kind and a source keeps several after the gathered amount, asks for
+    the kind of each counter from that source with a `SelectNReq`, which
+    cannot be cancelled.
+  - Owner: `CostDecision`
 - **`partial`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
   [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), "you may pay" triggers
   - Contract: an optional mana payment while an ability resolves ("unless

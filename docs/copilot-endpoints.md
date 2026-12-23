@@ -159,5 +159,5 @@ missing field, a prompt type the intent does not answer, an action the
 prompt does not offer, both `targets` and `targetGroups`, a repeated
 distribution instance, an `optional_cost` row that is not an optional
 cost, or an intent with no supplied form (`group`, `assign_damage`,
-`card_name`, `mulligan`, `select_counters`). A body that does not parse as
+`card_name`, `mulligan`, `gather_counters`, `select_counters`). A body that does not parse as
 a `SuppliedDecision` returns `400`.

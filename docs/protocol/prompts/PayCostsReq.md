@@ -20,7 +20,7 @@ Enum values below are written without their type prefix: `Select` is
 |---|---|---|---|
 | Mana payment | `manaCost` present | `11` or `140`, one `Cost` parameter | `PerformAutoTapActionsResp`, or `PerformActionResp` for one payment step |
 | Object-selection cost | `effectCostReq.effectCostType=Select` | Cost-specific, one `CardId` parameter | `EffectCostResp` with `costSelection` |
-| Counter gathering | `effectCostReq.effectCostType=GatherCounters` | Cost-specific, one `CardId` parameter | `EffectCostResp` with `gatherResp` |
+| Counter gathering | `effectCostReq.effectCostType=GatherCounters` | Cost-specific, one `CardId` parameter; a prompt that states the amount adds `Number` | `EffectCostResp` with `gatherResp` |
 
 The prompt ID of an object-selection cost follows the instruction the player
 reads, such as "sacrifice", "tap untapped creatures with total power N" or
@@ -86,8 +86,8 @@ The selection takes one of two forms:
 | `effectCostReq.gatherReq` field | Role |
 |---|---|
 | `sources` | Each permanent that can give counters: `sourceId` and `maxAmount`. |
-| `amountToGather` | The total number of counters to remove. |
-| `destinationId` | The ability on the stack the counters pay for. |
+| `amountToGather` | The exact total number of counters to remove. `0` means any number, so a cost of zero counters has no request. |
+| `destinationId` | The spell or ability on the stack the counters pay for. |
 
 The request does not repeat the counter type; the cost and the sources'
 capacities establish it.
@@ -198,8 +198,8 @@ The response rule shared by every request applies here:
   another request for the same payment; the next GSM `MUST` carry the
   resolving ability's `ResolutionComplete`.
 - <a id="PayCostsReq.gather-shape"></a>**PayCostsReq.gather-shape.**
-  *(provisional)* On the counter-gathering family, grounded for a single
-  counter cost of an ability on the stack, `destinationId` `MUST` be that
+  *(provisional)* On the counter-gathering family, grounded for a cost of two
+  +1/+1 counters of an ability on the stack, `destinationId` `MUST` be that
   ability's instance ID and `paymentActions` `MUST` be empty.
 - <a id="PayCostsReq.gather-resp"></a>**PayCostsReq.gather-resp.**
   *(provisional)* On the counter-gathering family the server `MUST NOT` apply
@@ -232,6 +232,8 @@ The response rule shared by every request applies here:
   paid for?
 - Does counter gathering name the counter type when the sources hold more
   than one kind?
+- For a cost of X counters, is the request sent with the chosen X as
+  `amountToGather`, or with `0` so that the gathered total sets X?
 - Apart from a `respId`, what makes the server reject a `CancelActionReq`
   against a payment with `IllegalRequest`?
 - What does a request with neither `manaCost` nor `effectCostReq`, such as
