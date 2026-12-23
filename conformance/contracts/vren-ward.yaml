@@ -32,10 +32,10 @@ frames:
         lane: persistent
         op: create
         keys: [source_zone]
-        where: {contains: {affectedIds: permanent.affectorId}}
+        where: {equals: {affectorId: "created.affectedIds[0]"}}
         fields: {details.source_zone: [28], affectedIds.length: 2}
         equals: {affectorId: "created.affectedIds[0]"}
-        contains: {affectedIds: "spell.affectedIds[0]"}
+        contains: {affectedIds: permanent.affectorId}
   - id: resolution
     events:
       - id: resolved
@@ -64,7 +64,7 @@ windows:
     holds: source
     until: source-retired
 counts:
-  - match: {type: TriggeringObject, lane: persistent, op: create, sameRow: source}
+  - match: {type: TriggeringObject, lane: persistent, op: create, sameRow: source, contains: {affectedIds: "spell.affectedIds[0]"}}
     exactly: 1
   - match: {type: TriggeringObject, lane: persistent, op: delete, sameRow: source}
     exactly: 1
