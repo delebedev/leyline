@@ -16,6 +16,7 @@ import leyline.domain.service.MatchCoordinator
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantChecker
 import leyline.game.bundle.InvariantSelection
+import leyline.game.mapping.ZoneIds
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
@@ -101,14 +102,6 @@ class HumanMatchFlowTest :
                     match.reply(1, hostPrompt, keepHand())
                 }
                 match.awaitGre { it.hasActionsAvailableReq() }
-                val hostStateIds = mutableSetOf<Int>()
-                match.greHistory(1).filter { it.hasGameStateMessage() }.forEach { gre ->
-                    val state = gre.gameStateMessage
-                    if (state.type == GameStateType.Diff) {
-                        (state.prevGameStateId in hostStateIds) shouldBe true
-                    }
-                    hostStateIds += state.gameStateId
-                }
                 match.sendGre(2, clientMessage(ClientMessageType.ConcedeReq_097b))
                 match.awaitBothCompleted()
             }
@@ -302,9 +295,10 @@ class HumanMatchFlowTest :
             }
         }
 
-        test("states keep naming ones their recipient received through combat, instants, choices and a rejoin") {
+        test("states keep naming the last one their recipient received through combat, instants, choices and a rejoin") {
             val host = "[Commander]\n1 Ghalta, Primal Hunger\n[Deck]\n39 Forest\n30 Grizzly Bears\n30 Craw Wurm"
             val guest = "[Commander]\n1 Etali, Primal Storm\n[Deck]\n39 Mountain\n20 Lightning Bolt\n20 Goblin Piker\n20 Hill Giant"
+            val bolt = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Lightning Bolt"))
             val seeds = System.getenv("LEYLINE_TWO_PLAYER_TEST_SEEDS")?.toInt() ?: 1
             repeat(seeds) { seed ->
                 HumanMatchFixture(host, guest, "commander", seed.toLong(), dieRollWinner = seed % 2 + 1).use { match ->
@@ -312,7 +306,12 @@ class HumanMatchFlowTest :
                     match.detachGuest()
                     match.connect(2)
                     match.playOn(untilTurn = 16)
-                    match.turn() shouldBeGreaterThan 8
+                    val seen = match.greHistory(2).flatMap { it.gameStateMessage.gameObjectsList }
+                    assertSoftly {
+                        match.turn() shouldBeGreaterThan 8
+                        seen.any { it.attackState == AttackState.Attacking } shouldBe true
+                        seen.any { it.zoneId == ZoneIds.STACK && it.grpId == bolt } shouldBe true
+                    }
                 }
             }
         }
@@ -672,7 +671,7 @@ private class HumanMatchFixture(
             .setPayload(payload)
             .build()
 
-    /** Closes the match, then requires that every state either seat received names one it had received before. */
+    /** Closes the match, then requires that every `Diff` state names the last state its seat received. */
     override fun close() {
         handle.close()
         val broken = brokenStateLinks()

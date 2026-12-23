@@ -13,17 +13,14 @@ import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 /**
- * Validates gsId chain **semantics** beyond structural invariants.
+ * Checks the update modes and pending counts of the states a bundle holds.
  *
  * Hard checks (gsId monotonicity, uniqueness, no self-reference, and links to
  * the last received state) are automatic via [ValidatingMessageSink].
  *
- * What remains here: scenario-specific contracts about pendingMessageCount and
- * phase transition bundle structure.
- *
  * Uses [startWithBoard] (~0.01s) — all checks are on synchronous diff builders.
  */
-class GsIdChainTest :
+class BundleStateShapeTest :
     BoardTest({
 
         test("postAction GSM has pendingMessageCount=1 (AAR follows)") {
@@ -46,7 +43,7 @@ class GsIdChainTest :
             gsm.pendingMessageCount shouldBe 1
         }
 
-        test("phaseTransitionDiff produces 5 messages with correct echo chain") {
+        test("phaseTransitionDiff sends HiFi, echo and commit states, and only the commit has a pending message") {
             val board =
                 startWithBoard { _, human, _ ->
                     addCard("Plains", human, ZoneType.Hand)
