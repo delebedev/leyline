@@ -7,12 +7,8 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldStartWith
-import leyline.bridge.types.SeatId
-import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
-import leyline.testkit.TestCardRegistry
-import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /**
@@ -50,33 +46,12 @@ class CardNameConsultTest :
             return allMessages.last { it.hasStringInputReq() }
         }
 
-        /** The same prompt answered against the running game and against a board rebuilt from its state. */
-        fun MatchFlowHarness.consults(prompt: GREToClientMessage): Map<String, CopilotProposal> {
-            val snapshot = GsmSnapshot.capture(game(), bridge, "consult", 0)
-            val gsm = StateMapper.buildFromSnapshot(snapshot, 0, "consult", bridge, viewingSeatId = 1).gsm
-            return mapOf(
-                "live" to CopilotProposalService(bridge, SeatId(1)).propose(prompt),
-                "snapshot" to SnapshotConsult.consult(gsm, prompt, 1, TestCardRegistry.repo).proposal,
-            )
-        }
-
-        fun MatchFlowHarness.deliver(proposal: CopilotProposal) {
-            val bytes =
-                proposal.responses
-                    .single()
-                    .chunked(2)
-                    .map { it.toInt(16).toByte() }
-                    .toByteArray()
-            send(ClientToGREMessage.parseFrom(bytes))
-            drainSink()
-        }
-
         for (source in listOf("live", "snapshot")) {
             session("Cursed Scroll resolves from the $source consult's name", puzzle = cursedScroll, fullControl = true) {
                 activateAbility("Cursed Scroll") shouldBe true
                 selectTargets(listOf(2))
                 val prompt = namePrompt()
-                val proposal = consults(prompt).getValue(source)
+                val proposal = consult(source, prompt)
                 assertSoftly(proposal) {
                     intent shouldBe "card_name"
                     // The only card in hand, so Forge AI's name always matches the reveal.
@@ -95,7 +70,7 @@ class CardNameConsultTest :
 
             session("Alpine Moon enters with the $source consult's nonbasic land", puzzle = alpineMoon, fullControl = true) {
                 castSpellByName("Alpine Moon") shouldBe true
-                val proposal = consults(namePrompt()).getValue(source)
+                val proposal = consult(source, namePrompt())
                 assertSoftly(proposal) {
                     intent shouldBe "card_name"
                     // Forge AI starts from the opponent's nonland cards here, so the name is a fixed one and says so.
@@ -128,7 +103,7 @@ class CardNameConsultTest :
             respondToCardName("Grizzly Bears")
             val prompt = allMessages.last { it.hasStringInputReq() }
             allMessages.count { it.hasStringInputReq() } shouldBe 2
-            deliver(CopilotProposalService(bridge, SeatId(1)).propose(prompt))
+            deliver(consult("live", prompt))
             passUntilResolved()
             assertSoftly {
                 allMessages.count { it.hasStringInputReq() } shouldBe 2
@@ -152,12 +127,13 @@ class CardNameConsultTest :
             fullControl = true,
         ) {
             castSpellByName("Conjurer's Ban") shouldBe true
-            val proposals = consults(namePrompt())
+            val prompt = namePrompt()
+            val rebuilt = consult("snapshot", prompt)
             assertSoftly {
-                proposals.getValue("live").cardName shouldBe "Grizzly Bears"
+                consult("live", prompt).cardName shouldBe "Grizzly Bears"
                 // The rebuilt opponent library is unknown, and its filler shares a name with the Mountain in play.
-                proposals.getValue("snapshot").cardName shouldNotBe SnapshotLibrary.FILLER_CARD
-                proposals.getValue("snapshot").reason.shouldNotBeNull() shouldStartWith "unconsidered:"
+                rebuilt.cardName shouldNotBe SnapshotLibrary.FILLER_CARD
+                rebuilt.reason.shouldNotBeNull() shouldStartWith "unconsidered:"
             }
         }
     })

@@ -35,12 +35,13 @@ internal enum class PromptUnavailableReason {
 }
 
 internal sealed interface PromptDecisionResult {
+    /** Whether Forge AI was asked for this prompt, whatever it answered. */
     val forgeAiAttempted: Boolean
 
     data class Chosen(
         val decision: SimDecision,
         val source: PromptDecisionSource,
-        override val forgeAiAttempted: Boolean = source == PromptDecisionSource.ForgeAi,
+        override val forgeAiAttempted: Boolean = false,
         /** Why this answer is weaker than a considered one, carried to the proposal's reason. */
         val note: String? = null,
     ) : PromptDecisionResult
@@ -68,29 +69,37 @@ internal class PromptDecisionAdvisor(
     fun decide(
         prompt: GREToClientMessage,
         context: PromptDecisionContext = PromptDecisionContext(),
-    ): PromptDecisionResult =
-        try {
-            when (val result = decideSafely(prompt, context)) {
-                is PromptDecisionResult.Chosen ->
-                    if (PromptDecisionValidator.isValid(prompt, result.decision)) {
-                        result
-                    } else {
-                        val chooser = if (result.source == PromptDecisionSource.ForgeAi) "Forge AI's" else "prompt-derived"
-                        PromptDecisionResult.Unavailable(
-                            PromptUnavailableReason.NoForgeChoice,
-                            "$chooser decision did not validate against its legal response domain",
-                            result.forgeAiAttempted,
-                        )
-                    }
-                is PromptDecisionResult.Unavailable -> result
+    ): PromptDecisionResult {
+        forgeAi.clearAsked()
+        val result =
+            try {
+                validated(prompt, decideSafely(prompt, context))
+            } catch (t: Throwable) {
+                unavailable(PromptUnavailableReason.ConsultFailed, "${t::class.simpleName}: ${t.message ?: "no message"}")
             }
-        } catch (t: Throwable) {
-            PromptDecisionResult.Unavailable(
-                reason = PromptUnavailableReason.ConsultFailed,
-                detail = "${t::class.simpleName}: ${t.message ?: "no message"}",
-                forgeAiAttempted = forgeAiAttemptedFor(prompt),
-            )
+        val asked = forgeAi.asked
+        return when (result) {
+            is PromptDecisionResult.Unavailable -> result.copy(forgeAiAttempted = asked)
+            // A choice the policy derived without asking Forge AI is not Forge AI's.
+            is PromptDecisionResult.Chosen ->
+                result.copy(
+                    source = if (asked) result.source else PromptDecisionSource.Default,
+                    forgeAiAttempted = asked,
+                )
         }
+    }
+
+    private fun validated(
+        prompt: GREToClientMessage,
+        result: PromptDecisionResult,
+    ): PromptDecisionResult {
+        if (result !is PromptDecisionResult.Chosen || PromptDecisionValidator.isValid(prompt, result.decision)) return result
+        val chooser = if (result.source == PromptDecisionSource.ForgeAi) "Forge AI's" else "prompt-derived"
+        return unavailable(
+            PromptUnavailableReason.NoForgeChoice,
+            "$chooser decision did not validate against its legal response domain",
+        )
+    }
 
     @Suppress("CyclomaticComplexMethod")
     private fun decideSafely(
@@ -111,32 +120,33 @@ internal class PromptDecisionAdvisor(
                 forgeAi.chooseSelectTargets(prompt)?.let { forgeChosen(SimDecision.SelectTargets(it)) } ?: unavailable(
                     PromptUnavailableReason.NoForgeChoice,
                     "Forge AI returned no grouped target plan",
-                    forgeAiAttempted = true,
                 )
 
             GREMessageType.SelectNreq ->
                 // A trigger order has no Forge AI choice to weigh: the game's own order is the default.
                 DefaultDecisions.automaticTriggerOrder
                     .takeIf { DefaultDecisions.isTriggerOrder(prompt.selectNReq) }
-                    ?.let { defaulted(it, forgeAiAttempted = false) }
-                    ?: forgeAi.chooseSelectN(prompt.selectNReq)?.let { forgeChosen(SimDecision.SelectN(it)) }
+                    ?.let { defaulted(it) }
+                    ?: forgeAi.chooseSelectN(prompt.selectNReq)?.let {
+                        val note = "declined: Forge AI chose no card".takeIf { _ -> it.isEmpty() }
+                        forgeChosen(SimDecision.SelectN(it)).copy(note = note)
+                    }
                     ?: forgeAi.chooseStaticColorSelectN(prompt)?.let { forgeChosen(SimDecision.SelectN(it)) }
                     ?: forgeAi.chooseStaticParitySelectN(prompt)?.let { forgeChosen(SimDecision.SelectN(it)) }
                     ?: DefaultDecisions.staticListFallback(prompt)?.let {
                         PromptDecisionResult.Chosen(
                             SimDecision.SelectN(it),
                             PromptDecisionSource.Default,
-                            forgeAiAttempted = true,
                             note = "unconsidered: a fixed value of ${prompt.selectNReq.staticList.name}; no choice was weighed",
                         )
                     }
-                    ?: defaulted(DefaultDecisions.selectN(prompt), forgeAiAttempted = true)
+                    ?: defaultSelectN(prompt)
 
             GREMessageType.SelectCountersReq_695e -> selectCountersDecision(prompt)
 
             GREMessageType.CastingTimeOptionsReq_695e ->
                 forgeAi.chooseCastingTimeOptions(prompt)?.let(::forgeChosen)
-                    ?: defaulted(DefaultDecisions.castingTimeOptions(prompt), forgeAiAttempted = true)
+                    ?: defaulted(DefaultDecisions.castingTimeOptions(prompt))
 
             GREMessageType.OrderReq_695e -> defaulted(DefaultDecisions.order(prompt))
 
@@ -153,7 +163,7 @@ internal class PromptDecisionAdvisor(
 
             GREMessageType.NumericInputReq_695e ->
                 forgeAi.chooseNumericInput(prompt)?.let { forgeChosen(SimDecision.NumericInput(it)) }
-                    ?: defaulted(DefaultDecisions.numericInput(prompt), forgeAiAttempted = true)
+                    ?: defaulted(DefaultDecisions.numericInput(prompt))
 
             GREMessageType.StringInputReq_695e ->
                 cardNameDecision(prompt)
@@ -182,7 +192,6 @@ internal class PromptDecisionAdvisor(
                     ?: unavailable(
                         PromptUnavailableReason.NoForgeChoice,
                         "Forge AI declared no attackers",
-                        forgeAiAttempted = true,
                     )
 
             GREMessageType.AssignDamageReq_695e -> defaulted(DefaultDecisions.assignDamage(prompt))
@@ -193,13 +202,20 @@ internal class PromptDecisionAdvisor(
                     ?.let { CombatDeclarationDiff.qualifiedDesiredBlocks(prompt.declareBlockersReq, it) }
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
-                    ?: defaulted(SimDecision.DeclareNoBlockers, forgeAiAttempted = true)
+                    ?: defaulted(SimDecision.DeclareNoBlockers)
 
             GREMessageType.OptionalActionMessage_695e ->
                 defaulted(DefaultDecisions.optionalAction(accept = !forgeAi.declinesOptionalAction(prompt)))
 
             else -> unavailable(PromptUnavailableReason.UnsupportedPrompt, "no advisor route for ${prompt.type}")
         }
+
+    private fun defaultSelectN(prompt: GREToClientMessage): PromptDecisionResult.Chosen {
+        val decision = DefaultDecisions.selectN(prompt)
+        val skipsOffer = decision is SimDecision.SelectN && decision.selectedInstanceIds.isEmpty() && prompt.selectNReq.maxSel > 0
+        val note = "unconsidered: nothing selected, as the request allows; no choice was weighed".takeIf { skipsOffer }
+        return defaulted(decision).copy(note = note)
+    }
 
     private fun chooseAar(
         prompt: GREToClientMessage,
@@ -218,7 +234,6 @@ internal class PromptDecisionAdvisor(
             } else {
                 "Forge AI returned no available action"
             },
-            forgeAiAttempted = true,
         )
     }
 
@@ -230,18 +245,15 @@ internal class PromptDecisionAdvisor(
             return defaulted(SimDecision.PassPriority)
         }
         return forgeAi.chooseEffectCostPayment(prompt)?.let { forgeChosen(SimDecision.EffectCost(it)) }
-            ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it, forgeAiAttempted = true) }
+            ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it) }
             ?: unavailable(
                 PromptUnavailableReason.NoForgeChoice,
                 "Forge AI returned no effect-cost selection",
-                forgeAiAttempted = true,
             )
     }
 
-    private fun defaulted(
-        decision: SimDecision,
-        forgeAiAttempted: Boolean = false,
-    ): PromptDecisionResult.Chosen = PromptDecisionResult.Chosen(decision, PromptDecisionSource.Default, forgeAiAttempted)
+    private fun defaulted(decision: SimDecision): PromptDecisionResult.Chosen =
+        PromptDecisionResult.Chosen(decision, PromptDecisionSource.Default)
 
     private fun forgeChosen(decision: SimDecision): PromptDecisionResult.Chosen =
         PromptDecisionResult.Chosen(decision, PromptDecisionSource.ForgeAi)
@@ -249,26 +261,7 @@ internal class PromptDecisionAdvisor(
     private fun unavailable(
         reason: PromptUnavailableReason,
         detail: String,
-        forgeAiAttempted: Boolean = false,
-    ): PromptDecisionResult.Unavailable = PromptDecisionResult.Unavailable(reason, detail, forgeAiAttempted)
-
-    private fun forgeAiAttemptedFor(prompt: GREToClientMessage): Boolean =
-        when (prompt.type) {
-            GREMessageType.ActionsAvailableReq_695e,
-            GREMessageType.SelectTargetsReq_695e,
-            GREMessageType.SelectNreq,
-            GREMessageType.SelectCountersReq_695e,
-            GREMessageType.CastingTimeOptionsReq_695e,
-            GREMessageType.DeclareAttackersReq_695e,
-            GREMessageType.DeclareBlockersReq_695e,
-            -> true
-            GREMessageType.PayCostsReq_695e ->
-                prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0 &&
-                    !(offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt))
-            GREMessageType.GroupReq_695e ->
-                DefaultDecisions.mulliganBottomCount(prompt.groupReq) != null || DefaultDecisions.isPiles(prompt.groupReq)
-            else -> false
-        }
+    ): PromptDecisionResult.Unavailable = PromptDecisionResult.Unavailable(reason, detail)
 
     /** An answer across groups that leaves offered cards behind picked them by request order, so it is marked. */
     private fun groupedSearchDecision(prompt: GREToClientMessage): PromptDecisionResult.Chosen {
@@ -310,7 +303,7 @@ internal class PromptDecisionAdvisor(
         return forgeRows
             ?.takeIf { PromptDecisionValidator.isValid(prompt, it) }
             ?.let(::forgeChosen)
-            ?: PromptDecisionResult.Chosen(defaultRows, PromptDecisionSource.Default, forgeAiAttempted = true, note = note)
+            ?: PromptDecisionResult.Chosen(defaultRows, PromptDecisionSource.Default, note = note)
     }
 
     /**
@@ -321,15 +314,14 @@ internal class PromptDecisionAdvisor(
     private fun cardNameDecision(prompt: GREToClientMessage): PromptDecisionResult {
         fun fixed(
             decision: SimDecision.CardName,
-            attempted: Boolean,
             note: String,
-        ) = PromptDecisionResult.Chosen(decision, PromptDecisionSource.Default, attempted, "unconsidered: a fixed card name; $note")
+        ) = PromptDecisionResult.Chosen(decision, PromptDecisionSource.Default, note = "unconsidered: a fixed card name; $note")
 
         val ask =
             forgeAi.cardNameAsk(prompt)
                 ?: return DefaultDecisions
                     .cardName(prompt)
-                    ?.let { fixed(it, attempted = false, "what the effect accepts could not be read, so it is unchecked") }
+                    ?.let { fixed(it, "what the effect accepts could not be read, so it is unchecked") }
                     ?: unavailable(
                         PromptUnavailableReason.RejectedAttempt,
                         "a card name was rejected and what the effect accepts could not be read",
@@ -337,11 +329,10 @@ internal class PromptDecisionAdvisor(
         return forgeAi.chooseCardName(ask)?.let { forgeChosen(SimDecision.CardName(it)) }
             ?: DefaultDecisions.CARD_NAME_CANDIDATES
                 .firstNotNullOfOrNull(ask::accepted)
-                ?.let { fixed(SimDecision.CardName(it), attempted = true, "no choice was weighed") }
+                ?.let { fixed(SimDecision.CardName(it), "no choice was weighed") }
             ?: unavailable(
                 PromptUnavailableReason.NoForgeChoice,
                 "Forge AI named no card and the effect accepts no fixed name",
-                forgeAiAttempted = true,
             )
     }
 
@@ -352,7 +343,6 @@ internal class PromptDecisionAdvisor(
             return unavailable(
                 PromptUnavailableReason.NoForgeChoice,
                 "Forge AI declines the removal and the request accepts no empty selection",
-                forgeAiAttempted = true,
             )
         }
         // Forge AI's pick is checked too: it is mapped from a counter table the request did not build.
@@ -365,11 +355,10 @@ internal class PromptDecisionAdvisor(
                 PromptDecisionResult.Chosen(
                     it,
                     PromptDecisionSource.Default,
-                    forgeAiAttempted = true,
                     note = "unconsidered: the fewest counters the request accepts; no choice was weighed",
                 )
             }
-            ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no counter selection", forgeAiAttempted = true)
+            ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI returned no counter selection")
     }
 
     companion object {
