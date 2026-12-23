@@ -144,12 +144,7 @@ internal fun drainCoordinatorBarrier(
         remainingMs()
         // An expired limit at game over ends the drain; the game-over cut delivers the rest.
         if (expiredAtGameOver) return outcome
-        val synchronization =
-            bridge
-                .takeIf { it.cutCoordinator.committedGameOverOutcome() == null }
-                ?.actionBridge(seatId)
-                ?.getPending()
-                ?.takeIf { it.state.kind == leyline.bridge.handoff.PendingActionKind.SYNC_ONLY }
+        val synchronization = releasableSynchronization(bridge, seatId)
         val step =
             drainOneCoordinatorBarrier(
                 sink = sink,
@@ -184,6 +179,17 @@ internal fun drainCoordinatorBarrier(
         if (pending?.state?.kind != leyline.bridge.handoff.PendingActionKind.SYNC_ONLY) return outcome
     }
 }
+
+/** The published synchronization stop a drain for [seatId] would release now, if any. */
+internal fun releasableSynchronization(
+    bridge: GameBridge,
+    seatId: SeatId,
+): leyline.bridge.handoff.GameActionBridge.PendingAction? =
+    bridge
+        .takeIf { it.cutCoordinator.committedGameOverOutcome() == null }
+        ?.actionBridge(seatId)
+        ?.getPending()
+        ?.takeIf { it.state.kind == leyline.bridge.handoff.PendingActionKind.SYNC_ONLY }
 
 @org.jetbrains.annotations.VisibleForTesting
 internal fun drainOneCoordinatorBarrier(

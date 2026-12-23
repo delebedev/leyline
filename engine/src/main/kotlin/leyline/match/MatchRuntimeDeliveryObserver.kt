@@ -7,7 +7,8 @@ import org.slf4j.LoggerFactory
  * Owns asynchronous delivery of committed runtime horizons for one connection.
  *
  * The observer never submits an engine action. It only waits for a coordinator
- * feed notification, enters the session delivery boundary, and drains output.
+ * feed notification, enters the session delivery boundary, drains output, and
+ * releases a synchronization stop whose output another drain already sent.
  */
 internal class MatchRuntimeDeliveryObserver(
     private val session: MatchSession,
@@ -49,7 +50,7 @@ internal class MatchRuntimeDeliveryObserver(
     private fun run() {
         while (isCurrent()) {
             val coordinator = session.gameBridge.cutCoordinator
-            if (!coordinator.hasCommittedBatches(seatId)) {
+            if (!hasWork()) {
                 coordinator.deliverySignal.await(1_000)
                 continue
             }
@@ -66,6 +67,16 @@ internal class MatchRuntimeDeliveryObserver(
                 return
             }
         }
+    }
+
+    /**
+     * A drain can take a synchronization stop's batch without having seen the stop, so an empty
+     * feed does not mean the stop was released. The feed is read first: that read waits for a
+     * publication in progress, after which its stop is visible, so no signal is slept through.
+     */
+    private fun hasWork(): Boolean {
+        val bridge = session.gameBridge
+        return bridge.cutCoordinator.hasCommittedBatches(seatId) || releasableSynchronization(bridge, seatId) != null
     }
 
     private fun deliverIfCurrent(): Boolean {

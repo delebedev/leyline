@@ -8,6 +8,8 @@ import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.handoff.PendingActionState
@@ -15,10 +17,15 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.game.PlaybackTerminalFailure
 import leyline.game.state.GameBridge
+import leyline.infra.MessageSink
 import leyline.testkit.BoardTest
+import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.MatchServiceToClientMessage
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -689,6 +696,66 @@ class CoordinatorDrainBudgetTest :
             } finally {
                 runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
                 engine.join(1_000)
+            }
+        }
+
+        for (seats in 2..3) {
+            test("the observer releases a stop whose batch an earlier drain took in a $seats-player game") {
+                val bridge = GameBridge(cardRepository = TestCardRegistry.repo)
+                useBridge(bridge)
+                bridge.wrapGame(ForgeGames.createPuzzleGame(playerCount = seats))
+                bridge.cutCoordinator.registerViewer(SeatId(1))
+                bridge.priorityWaitMs = 100
+                val sent = CopyOnWriteArrayList<GREToClientMessage>()
+                val sentAtRelease = AtomicInteger()
+                val released = CountDownLatch(1)
+                val engine =
+                    Thread {
+                        runCatching {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState())
+                            sentAtRelease.set(sent.size)
+                            released.countDown()
+                        }
+                    }
+                val sink =
+                    object : MessageSink {
+                        override fun send(messages: List<GREToClientMessage>) {
+                            sent += messages
+                        }
+
+                        override fun sendRaw(msg: MatchServiceToClientMessage) = Unit
+                    }
+                val session =
+                    MatchSession(
+                        connection = ConnectionState(seatId = SeatId(1), matchId = "sync-stop", sink = sink, registry = MatchRegistry()),
+                        gameBridge = bridge,
+                        paceDelayMs = 0,
+                    )
+                val observer = MatchRuntimeDeliveryObserver(session, SeatId(1), MatchRuntimeDeliveryGeneration())
+                try {
+                    // The stop is published after the drain looked for one and before it takes the batches.
+                    drainCoordinatorBarrier(session, bridge, SeatId(1), beforeDrain = {
+                        engine.start()
+                        bridge.awaitPriorityWithTimeout(5_000) shouldBe true
+                    })
+                    assertSoftly {
+                        releasableSynchronization(bridge, SeatId(1)) shouldNotBe null
+                        bridge.cutCoordinator.hasCommittedBatches(SeatId(1)) shouldBe false
+                        sent.shouldNotBeEmpty()
+                    }
+
+                    observer.start()
+
+                    assertSoftly {
+                        released.await(5, TimeUnit.SECONDS) shouldBe true
+                        sentAtRelease.get() shouldBe sent.size
+                        bridge.cutCoordinator.failure() shouldBe null
+                    }
+                } finally {
+                    observer.stop()
+                    runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                    engine.join(1_000)
+                }
             }
         }
     })
