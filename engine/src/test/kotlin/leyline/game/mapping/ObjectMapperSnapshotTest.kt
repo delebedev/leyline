@@ -181,6 +181,30 @@ class ObjectMapperSnapshotTest :
             }
         }
 
+        test("earthbend haste keeps its own slot beside another haste grant") {
+            val (b, game, _) = startWithBoard { _, human, _ -> addCard("Forest", human, ZoneType.Battlefield) }
+            val fid =
+                ForgeCardId(
+                    game.humanPlayer.battlefield
+                        .card("Forest")
+                        .id,
+                )
+            val iid = b.getOrAllocInstanceId(fid).value
+            val otherHaste =
+                EffectTracker.KeywordEntry(timestamp = 1L, staticId = 5L, keyword = "Haste", abilityGrpId = 9, uniqueAbilityId = 7014)
+            val projected =
+                ObjectMapper.buildFromSnapshot(
+                    SnapshotCapture.run(game, b, "test", 0).objects.getValue(fid),
+                    iid,
+                    ZoneIds.BATTLEFIELD,
+                    1,
+                    b.cardProto,
+                    keywordSnapshot = mapOf(iid to listOf(otherHaste)),
+                    earthbend = EarthbendProjection(97490, 9, 203),
+                )
+            projected.uniqueAbilitiesList.filter { it.grpId == 9 }.map { it.id } shouldBe listOf(7014, 203)
+        }
+
         test("off-battlefield hand card: snapshot fields are correct") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->

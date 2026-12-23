@@ -136,7 +136,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `KeywordGrpIds` (a keyword's shared row) | `implemented` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `KeywordGrpIds` (a keyword's shared row) | `partial` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
@@ -1725,6 +1725,18 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: deletes the row and creates a new one when the value changes,
     for example for `Threshold`, `Delirium` and `LifeGainedThisTurn`.
   - Owner: `AbilityWordActiveKind`
+
+#### AddAbility
+
+- **`missing`** — [Fields](annotations/AddAbility.md#fields), `grpid` of a granted keyword outside the common set
+  - Contract: the grant uses the shared row of a card that prints the
+    keyword.
+  - Leyline: does so for deathtouch, double strike, first strike, flying,
+    haste, hexproof, indestructible, lifelink, menace, protection, reach,
+    trample and vigilance. A grant of shroud, defender, flash, fear,
+    intimidate, wither, infect, prowess or skulk uses the granting card's
+    own row when it has one; otherwise the `AddAbility` row is not sent.
+  - Owner: `KeywordGrpIds`
 
 #### CardRevealed
 

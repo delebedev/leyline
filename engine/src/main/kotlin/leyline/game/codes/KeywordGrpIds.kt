@@ -1,8 +1,8 @@
 package leyline.game.codes
 
 /**
- * The one table of keywords and the shared ability row each one has, by Forge keyword name. A printed keyword and a
- * grant of it use the same row, so the id read off a card that prints the keyword is also the id of its grant.
+ * The one table of keywords and the shared ability row each one has, by Forge keyword name. A grant of a
+ * keyword in [table] uses the row a card printing it has; [printedOnly] keywords are not resolved for grants.
  * [leyline.game.data.EvergreenKeywords] reads the same entries by id.
  */
 object KeywordGrpIds {

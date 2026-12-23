@@ -274,12 +274,15 @@ object KeywordAbilityIds {
     // Direct ability ids — well-known shared row used verbatim per card.
     const val CONVOKE = 52
     const val DELVE = 67
-    val HASTE = KeywordGrpIds.rowOf("Haste")
+
+    // Ids from KeywordGrpIds are fields, so the by-name lookups over this object still find them.
+    @JvmField val HASTE = KeywordGrpIds.rowOf("Haste")
     const val WARD_TWO = 141939
 
     /** BaseId shared by every Ward row; each printing's row carries its own cost. */
-    val WARD = KeywordGrpIds.rowOf("Ward")
-    val PROWESS = KeywordGrpIds.rowOf("Prowess")
+    @JvmField val WARD = KeywordGrpIds.rowOf("Ward")
+
+    @JvmField val PROWESS = KeywordGrpIds.rowOf("Prowess")
     const val IMPROVISE = 157
     const val TRAINING = 220
     const val EXERT = 162

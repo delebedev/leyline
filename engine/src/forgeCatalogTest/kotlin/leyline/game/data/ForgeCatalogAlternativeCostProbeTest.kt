@@ -3,7 +3,9 @@ package leyline.game.data
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.ForgeCatalogTag
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
@@ -22,6 +24,21 @@ class ForgeCatalogAlternativeCostProbeTest :
         timeout = 600_000L
         beforeSpec { GameBootstrap.initializeCardDatabase(quiet = true) }
         afterEach { TestCardRegistry.repo.registeredCount shouldBe 0 }
+
+        test("printed haste, prowess and ward rows keep their base and are not alternative costs") {
+            val repo = ForgeCardRepository.open()
+
+            fun grpId(name: String) = requireNotNull(repo.findGrpIdByName(name))
+
+            fun bases(name: String) =
+                requireNotNull(repo.findByGrpId(grpId(name))).abilityIds.map { repo.findAbilityInfo(it.first)?.baseId }
+            assertSoftly {
+                bases("Monastery Swiftspear") shouldBe listOf(9, 137)
+                bases("Waterfall Aerialist") shouldContain 211
+                // Prints haste beside its free cast; only the free cast is an alternative cost.
+                repo.findGenericAlternativeCostAbilityGrpId(grpId("Kyren Legate")) shouldNotBe null
+            }
+        }
 
         test("conditional alternative cost is offered and paid when its condition holds") {
             forgeCatalogProbe(
