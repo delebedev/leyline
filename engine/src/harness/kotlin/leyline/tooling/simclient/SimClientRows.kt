@@ -30,10 +30,12 @@ data class DeckSimClientRow(
     val overlay: DeckOverlayReport? = null,
     val opponentOverlay: DeckOverlayReport? = null,
     override val seed: Long,
+    /** Decks of seats 3 and 4, by name. */
+    val moreDecks: List<Pair<String, String>> = emptyList(),
 ) : SimClientRow {
     override val runKind: String = "deck"
     override val runLabel: String = name
-    override val opponentRunLabel: String? = opponentName
+    override val opponentRunLabel: String? = opponentName?.let { (listOf(it) + moreDecks.map { deck -> deck.first }).joinToString("-vs-") }
 }
 
 data class PuzzleSimClientRow(
@@ -54,6 +56,21 @@ private fun expandRows(config: SimClientConfig): List<SimClientRow> {
     val seeds = parseSeeds(config.seedSpec)
     val puzzleSpec = config.puzzleSpec
     if (puzzleSpec != null) return puzzleRows(puzzleSpec, seeds)
+    if (config.tables.isNotEmpty()) {
+        return config.tables.flatMap { names ->
+            val decks = names.map(::resolveDeck)
+            seeds.map { seed ->
+                DeckSimClientRow(
+                    name = decks[0].name,
+                    deckList = decks[0].deckList,
+                    opponentName = decks[1].name,
+                    opponentDeckList = decks[1].deckList,
+                    seed = seed,
+                    moreDecks = decks.drop(2).map { it.name to it.deckList },
+                )
+            }
+        }
+    }
     val opponent = config.opponentDeck?.let { resolveDeck(it) }
     return config.deckSpec
         .split(",")

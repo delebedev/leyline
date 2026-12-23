@@ -24,6 +24,7 @@ fun statsToJson(
         append("\"gameOver\":${stats.gameOver},")
         append("\"winnerSeat\":${stats.winnerSeat ?: "null"},")
         append("\"loserSeat\":${stats.loserSeat ?: "null"},")
+        stats.table?.let { append("\"table\":${tableToJson(it)},") }
         append("\"finalLifeBySeat\":${mapToJson(stats.finalLifeBySeat)},")
         append("\"finalStatusBySeat\":${stringMapToJson(stats.finalStatusBySeat)},")
         append("\"completionReason\":${simJsonString(stats.completionReason)},")

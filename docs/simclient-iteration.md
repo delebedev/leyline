@@ -88,6 +88,21 @@ SIMCLIENT_GAME_TIMEOUT_SECONDS=900 \
 just simclient --decks 'Control Sample' --seeds 1..5
 ```
 
+A Commander table of three or four decks, in seat order. Seat 1 is the synthetic
+player, the others are Forge AIs; separate tables with `;`:
+
+```bash
+SIMCLIENT_POLICY=forge-ai \
+SIMCLIENT_MAX_TURNS=160 \
+SIMCLIENT_GAME_TIMEOUT_SECONDS=900 \
+just simclient --tables 'Deck A,Deck B,Deck C,Deck D' --seeds 1,2 --card-catalog forge
+```
+
+Each table's stats row has a `table` object: who went out on which turn and why, the last
+request and the seat that answered it, and the ending. It names a winner only when one player
+is left; `human-out` means the synthetic player lost while others play on. `--variant commander`
+plays ordinary deck rows as two-player Commander.
+
 Scout mode for broad deck sweeps keeps going after per-game exceptions and writes `completionReason=exception` stats rows. This is the standalone tool default; use `--strict` when a matrix is acting as a regression gate:
 
 ```bash

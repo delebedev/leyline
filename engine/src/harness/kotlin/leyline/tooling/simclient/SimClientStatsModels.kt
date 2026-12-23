@@ -10,6 +10,8 @@ data class GameStats(
     val gameOver: Boolean,
     val winnerSeat: Int? = null,
     val loserSeat: Int? = null,
+    /** Result of a table of three or four; null for a two-player game. */
+    val table: TableResult? = null,
     val finalLifeBySeat: Map<String, Int> = emptyMap(),
     val finalStatusBySeat: Map<String, String> = emptyMap(),
     val iterations: Int,

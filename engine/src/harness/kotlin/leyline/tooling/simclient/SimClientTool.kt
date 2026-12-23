@@ -175,6 +175,9 @@ class SimClientRunner internal constructor(
                     seed = row.seed,
                     deckList = row.deckList,
                     opponentDeckList = row.opponentDeckList,
+                    variant = config.variant,
+                    moreAiDecks = row.moreDecks,
+                    seatNames = listOf(row.name, row.opponentName.orEmpty()),
                     validation = InvariantSelection.protocolFacts(),
                     validationStrict = false,
                     cardRepositoryOverride = cardRepo,
@@ -352,6 +355,7 @@ class SimClientRunner internal constructor(
             durationMs = timeoutMs,
             errorsByType = mapOf(TimeoutException::class.qualifiedName.orEmpty() to 1),
             completionReason = "wall-timeout",
+            table = runCatching { harness?.table?.result("wall-timeout") }.getOrNull(),
             offeredWhileUnsureByCard = affordability?.offeredWhileUnsureByCard.orEmpty(),
             offeredThenPaymentFailedByCard = affordability?.offeredThenPaymentFailedByCard.orEmpty(),
             offerDiff = offerDiffSnapshot(harness),
@@ -380,6 +384,7 @@ class SimClientRunner internal constructor(
             exceptionMessage = "${cause::class.qualifiedName}: ${cause.message}",
             exceptionStackTop = stackTop,
             completionReason = "exception",
+            table = runCatching { harness?.table?.result("exception") }.getOrNull(),
             offeredWhileUnsureByCard = affordability?.offeredWhileUnsureByCard.orEmpty(),
             offeredThenPaymentFailedByCard = affordability?.offeredThenPaymentFailedByCard.orEmpty(),
             offerDiff = offerDiffSnapshot(harness),
@@ -424,6 +429,15 @@ class SimClientRunner internal constructor(
                 "prompts=${stats.promptHistogram.size} ${aiSummary}$aiTimeoutSummary" +
                 "warns=$warnTotal errs=$errTotal validation=$validationTotal",
         )
+        stats.table?.let { table ->
+            val seats =
+                table.seats.joinToString {
+                    "${it.seat} ${it.deck} ${it.outOnTurn?.let { turn ->
+                        "out turn $turn ${it.lossReason}"
+                    } ?: "life ${it.life}"}"
+                }
+            println("  table: ${table.ending}${table.winnerSeat?.let { " seat $it" }.orEmpty()} turn=${table.turn} [$seats]")
+        }
     }
 
     private fun printAggregate(result: SimClientRunResult) {
