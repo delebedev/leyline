@@ -185,12 +185,15 @@ class PeopleGameTest :
         }
 
         test("a game without a winner that is no draw ends only when every person is out") {
-            fun findings(line: String): Set<String> {
+            fun findings(
+                line: String,
+                reason: ResultReason = ResultReason.Concede,
+            ): Set<String> {
                 val table = ScriptedTable()
                 table.onConnect = { seat ->
                     if (seat == 2) {
                         table.deliver(1, full(1, 1, turn = 4), ask(1, msgId = 7))
-                        (1..2).forEach { table.end(it, winner = 0, result = ResultType.WinLoss) }
+                        (1..2).forEach { table.end(it, winner = 0, result = ResultType.WinLoss, reason = reason) }
                     }
                 }
                 return table
@@ -202,6 +205,7 @@ class PeopleGameTest :
             assertSoftly {
                 findings("people=1,2 leave=2@4/1 leave=1@4 decks=a; b; c") shouldBe emptySet()
                 findings("people=1,2 leave=2@4/1 decks=a; b; c") shouldBe setOf("ends_without_winner")
+                findings("people=1,2 leave=2@4/1 decks=a; b; c", ResultReason.Game_ae0a) shouldBe emptySet()
             }
         }
 
@@ -323,13 +327,20 @@ private class ScriptedTable : PeopleTable {
         seat: Int,
         winner: Int,
         result: ResultType = if (winner == 0) ResultType.Draw_a544 else ResultType.WinLoss,
+        reason: ResultReason = ResultReason.Game_ae0a,
     ) {
         val room =
             MatchGameRoomInfo
                 .newBuilder()
                 .setStateType(MatchGameRoomStateType.MatchCompleted)
                 .setFinalMatchResult(
-                    FinalMatchResult.newBuilder().addResultList(ResultSpec.newBuilder().setWinningTeamId(winner).setResult(result)),
+                    FinalMatchResult.newBuilder().addResultList(
+                        ResultSpec
+                            .newBuilder()
+                            .setWinningTeamId(winner)
+                            .setResult(result)
+                            .setReason(reason),
+                    ),
                 )
         val event = MatchGameRoomStateChangedEvent.newBuilder().setGameRoomInfo(room)
         send(seat, MatchServiceToClientMessage.newBuilder().setMatchGameRoomStateChangedEvent(event).build())

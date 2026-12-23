@@ -73,6 +73,9 @@ internal class PeopleTableRuntime(
     private val frames = LinkedBlockingQueue<DeliveredFrame>()
     private val connections = people.associateWith { AtomicInteger() }
 
+    /** One game runs at a time, but the engine thread of a match that timed out can outlive it. */
+    private val earlierThreads = engineThreads()
+
     private val handle =
         InProcessMatchRuntime(engineSettings, MatchCoordinator.NOOP, cardRepository, File("data/puzzles"))
             .launch(launchFor(decks, people, seed))
@@ -161,8 +164,7 @@ internal class PeopleTableRuntime(
             .toByteArray(),
     )
 
-    /** One game runs at a time, so the only live engine thread is this match's. */
-    override fun engineThread(): Thread? = Thread.getAllStackTraces().keys.firstOrNull { it.name.startsWith("Game loop") }
+    override fun engineThread(): Thread? = (engineThreads() - earlierThreads).firstOrNull()
 
     override fun enginePosition(): String =
         engineThread()
@@ -178,5 +180,7 @@ internal class PeopleTableRuntime(
 
     private companion object {
         const val ENGINE_FRAMES = 12
+
+        fun engineThreads(): Set<Thread> = Thread.getAllStackTraces().keys.filterTo(mutableSetOf()) { it.name.startsWith("Game loop") }
     }
 }

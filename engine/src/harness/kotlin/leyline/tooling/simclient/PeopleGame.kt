@@ -12,7 +12,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomStateType
 import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
-import wotc.mtgo.gre.external.messaging.Messages.ResultType
+import wotc.mtgo.gre.external.messaging.Messages.ResultReason
 import java.util.HexFormat
 
 /** What the run of one [PeopleGameSpec] showed. [stall] names each waiting person, the open question and the engine's position. */
@@ -96,7 +96,7 @@ internal class PeopleGame(
             if (room.stateType == MatchGameRoomStateType.MatchCompleted) {
                 room.finalMatchResult.resultListList
                     .first()
-                    .let { view.receiveResult(it.winningTeamId, isDraw = it.result == ResultType.Draw_a544) }
+                    .let { view.receiveResult(it) }
             }
             return
         }
@@ -271,8 +271,12 @@ internal class PeopleGame(
         pendingEvents.forEach { views.getValue(it.seat).report("event_happened", "$it never came due in $turn turns") }
     }
 
-    /** Without a person left the table ends though AI seats could play on, and no seat has won. */
+    /**
+     * Without a person left the table ends though AI seats could play on, and no seat has won. The last
+     * person to lose in play is often never shown as out, so only an ending by concession is judged.
+     */
     private fun checkNoWinner() {
+        if (views.values.none { it.resultReason == ResultReason.Concede }) return
         val out = views.values.flatMap { it.outOnTurn.keys } + left.keys
         views.filterKeys { it !in out }.forEach { (seat, view) ->
             view.report("ends_without_winner", "the game named no winner in turn $turn while seat $seat was still in it")
