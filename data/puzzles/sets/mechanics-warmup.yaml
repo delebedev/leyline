@@ -31,6 +31,27 @@ scenarios:
             - zone_contains: { side: ours, zone: battlefield, card: Ratcatcher Trainee }
             - zone_not_contains: { side: ours, zone: exile, card: Ratcatcher Trainee }
             - stack_empty: true
+  - id: adventure-land-lifecycle
+    puzzle: adventure-land-midgar
+    run: cast Reactor Raid from hand, then play Midgar from exile
+    expect: the land is offered both ways from hand, goes on an adventure, and reaches the battlefield as a land
+    steps:
+      - expect:
+          all:
+            - action: { type: play_land, card: "Midgar, City of Mako" }
+            - action: { type: cast_adventure, card: "Midgar, City of Mako" }
+      - cast_adventure: "Midgar, City of Mako"
+      - optional_action: { accept: false }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: "Midgar, City of Mako" }
+            - stack_empty: true
+      - play_land: "Midgar, City of Mako"
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: "Midgar, City of Mako" }
+            - zone_not_contains: { side: ours, zone: exile, card: "Midgar, City of Mako" }
   - id: commander-adventure-lifecycle
     puzzle: commander-adventure-bofur
     run: cast Concerted Care from the command zone, keep Bofur on an adventure, then cast Bofur from exile

@@ -40,7 +40,6 @@ Cascade.residue
 Cascade.reveal-affector
 Cascade.triggering-object
 Cast.rails-agree
-CastAdventure.accepted
 CastAdventure.no-grp-id
 CastAdventure.request-face
 CastOmen.face-cost

@@ -3,6 +3,7 @@ package leyline.session.mechanics
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.getNonManaActivatedAbilities
@@ -10,7 +11,9 @@ import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
+import leyline.testkit.haveManaCost
 import leyline.testkit.performAction
+import leyline.testkit.shouldHaveNoLostPlays
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
@@ -175,6 +178,51 @@ class DisguiseSessionTest :
                 familiar.netPower shouldBe 1
                 familiar.netToughness shouldBe 1
                 allMessages.any { it.hasSelectTargetsReq() } shouldBe true
+            }
+        }
+
+        for ((name, disguise) in listOf("Zoetic Cavern" to false, "Branch of Vitu-Ghazi" to true)) {
+            session(
+                "$name, a land, is cast face down from hand",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanhand=$name
+                    humanbattlefield=Forest;Forest;Forest;Forest;Forest;Forest
+                    humanlibrary=Plains;Plains;Plains;Plains
+                    ailibrary=Forest;Forest;Forest;Forest
+                    """.trimIndent(),
+                turns = 6,
+                offerDiff = true,
+            ) {
+                val iid = human.hand.iid(name)
+                val offers =
+                    allMessages
+                        .last { it.hasActionsAvailableReq() }
+                        .actionsAvailableReq.actionsList
+                        .filter { it.instanceId == iid }
+                // One land play and one face-down cast; never a cast of the land itself.
+                offers.map { it.actionType } shouldBe listOf(ActionType.Play_add3, ActionType.Cast)
+                val faceDownCast = offers.last()
+                faceDownCast.alternativeGrpId shouldNotBe 0
+                if (disguise) faceDownCast.alternativeGrpId shouldBe KeywordAbilityIds.DISGUISE
+                faceDownCast should haveManaCost(generic = 3)
+                bridge.offerDiffDiagnostics.snapshot().shouldHaveNoLostPlays()
+
+                submitAction(faceDownCast)
+                passUntilResolved()
+                val permanent = human.getZone(ZoneType.Battlefield).cards.single { it.isFaceDown }
+                assertSoftly {
+                    permanent.isCreature shouldBe true
+                    permanent.netPower shouldBe 2
+                    getNonManaActivatedAbilities(permanent, human).count {
+                        if (disguise) it.isDisguiseUp else it.isMorphUp
+                    } shouldBe 1
+                }
+                bridge.offerDiffDiagnostics.snapshot().shouldHaveNoLostPlays()
             }
         }
     })
