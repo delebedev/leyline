@@ -16,6 +16,7 @@ import forge.game.zone.ZoneType
 import forge.util.collect.FCollectionView
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.recordChosenPile
+import leyline.bridge.interaction.RevealKnowledge
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.RevealZone
@@ -60,7 +61,10 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        record(cards.map { ForgeCardId(it.id) }, zone, seating.seatOf(owner))
+        // One effect can show cards of several players while [owner] names only the first card's.
+        cards.groupBy { RevealKnowledge.knower(it, zone, resolvingLook()) }.forEach { (knower, known) ->
+            record(known.map { ForgeCardId(it.id) }, zone, seating.seatOf(knower))
+        }
     }
 
     override fun reveal(
@@ -71,9 +75,11 @@ class RevealTrackingAiController(
         addSuffix: Boolean,
     ) {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix)
-        val ownerSeat =
-            seating.playerSeats[owner.id] ?: trackedGame.players.firstOrNull { it.id == owner.id }?.let(seating::seatOf) ?: return
-        record(cards.map { ForgeCardId(it.id) }, zone, ownerSeat)
+        cards.groupBy { RevealKnowledge.knowerId(it, zone, resolvingLook()) ?: owner.id }.forEach { (knowerId, known) ->
+            val knowerSeat =
+                seating.playerSeats[knowerId] ?: trackedGame.players.firstOrNull { it.id == knowerId }?.let(seating::seatOf)
+            if (knowerSeat != null) record(known.map { ForgeCardId(it.id) }, zone, knowerSeat)
+        }
     }
 
     override fun chooseCardsPile(
@@ -123,6 +129,8 @@ class RevealTrackingAiController(
         super.notifyOfValue(saSource, realtedTarget, value)
         promptBridge.recordAnnouncedChoice(player, saSource, realtedTarget, value, seating)
     }
+
+    private fun resolvingLook(): Boolean = RevealKnowledge.isLook(trackedGame.stack.firstOrNull()?.spellAbility)
 
     private fun record(
         cardIds: List<ForgeCardId>,

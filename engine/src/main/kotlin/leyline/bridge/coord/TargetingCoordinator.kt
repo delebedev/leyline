@@ -40,6 +40,7 @@ import leyline.bridge.interaction.ChooseSingleEntityContext
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ChooseSingleEntityRoutePolicy
 import leyline.bridge.interaction.GroupedSearchClassifier
+import leyline.bridge.interaction.RevealKnowledge
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.interaction.UnclassifiedEntityChoicePolicy
@@ -654,19 +655,16 @@ class TargetingCoordinator(
         zone: ZoneType,
         owner: Player,
         lookOnly: Boolean = false,
+        look: Boolean = false,
     ) {
         if (cards.isEmpty()) return
         val cardIds = cards.map { ForgeCardId(it.id) }
         bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = owner.ownerSeat()
-        bridge.recordReveal(
-            cardIds,
-            ownerSeat,
-            viewerSeatId,
-            revealZone(zone),
-            currentSourceEntityId()?.takeIf { it > 0 }?.let(::ForgeCardId),
-            lookOnly,
-        )
+        // One effect can show cards of several players while [owner] names only the first card's.
+        cards.groupBy { RevealKnowledge.knower(it, zone, look) }.forEach { (knower, known) ->
+            recordOwnedReveal(known.map { ForgeCardId(it.id) }, knower.ownerSeat(), zone, lookOnly)
+        }
         if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, owner)) {
             TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
         }
@@ -678,12 +676,28 @@ class TargetingCoordinator(
         owner: PlayerView,
         players: Iterable<Player>,
         lookOnly: Boolean = false,
+        look: Boolean = false,
     ) {
         if (cards.isEmpty()) return
         val ownerPlayer = players.firstOrNull { owner.id == it.id } ?: return
         val cardIds = cards.map { ForgeCardId(it.id) }
         bridge.journal.recordRevealedCards(cardIds)
         val ownerSeat = ownerPlayer.ownerSeat()
+        cards.groupBy { RevealKnowledge.knowerId(it, zone, look) ?: owner.id }.forEach { (knowerId, known) ->
+            val knower = players.firstOrNull { knowerId == it.id } ?: return@forEach
+            recordOwnedReveal(known.map { ForgeCardId(it.id) }, knower.ownerSeat(), zone, lookOnly)
+        }
+        if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, ownerPlayer)) {
+            TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
+        }
+    }
+
+    private fun recordOwnedReveal(
+        cardIds: List<ForgeCardId>,
+        ownerSeat: SeatId,
+        zone: ZoneType,
+        lookOnly: Boolean,
+    ) {
         bridge.recordReveal(
             cardIds,
             ownerSeat,
@@ -692,9 +706,6 @@ class TargetingCoordinator(
             currentSourceEntityId()?.takeIf { it > 0 }?.let(::ForgeCardId),
             lookOnly,
         )
-        if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, ownerPlayer)) {
-            TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
-        }
     }
 
     private fun revealsWholeCurrentHand(

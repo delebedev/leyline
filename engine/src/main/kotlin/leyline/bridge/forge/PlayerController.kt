@@ -108,6 +108,7 @@ import leyline.bridge.interaction.ConfirmActionPlanner
 import leyline.bridge.interaction.ForgeMessages
 import leyline.bridge.interaction.OptionalActionPrompts
 import leyline.bridge.interaction.OptionalReplacementRun
+import leyline.bridge.interaction.RevealKnowledge
 import leyline.bridge.interaction.SearchZoneRun
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.types.ForgeCardId
@@ -435,7 +436,7 @@ class PlayerController(
         messagePrefix: String?,
         addMsgSuffix: Boolean,
     ) {
-        targetingCoordinator.captureReveal(cards, zone, owner, lookOnly = resolvingPrivateLook())
+        targetingCoordinator.captureReveal(cards, zone, owner, lookOnly = resolvingPrivateLook(), look = resolvingLook())
     }
 
     override fun reveal(
@@ -445,8 +446,10 @@ class PlayerController(
         messagePrefix: String?,
         addMsgSuffix: Boolean,
     ) {
-        targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = resolvingPrivateLook())
+        targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = resolvingPrivateLook(), look = resolvingLook())
     }
+
+    private fun resolvingLook(): Boolean = RevealKnowledge.isLook(game.stack.firstOrNull()?.spellAbility)
 
     private fun resolvingPrivateLook(): Boolean = SpellAbilityShapes.isPrivateHandLook(game.stack.firstOrNull()?.spellAbility)
 
