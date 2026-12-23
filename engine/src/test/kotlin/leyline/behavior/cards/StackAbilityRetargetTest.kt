@@ -50,7 +50,7 @@ class StackAbilityRetargetTest :
         fun MatchFlowHarness.retarget(
             abilityIid: Int,
             newTargetIid: Int,
-            assertRetarget: () -> Unit = {},
+            onRetargeted: () -> Unit = {},
         ) {
             val swatStart = messageSnapshot()
             castSpellByName("Deflecting Swat").shouldBeTrue()
@@ -72,7 +72,7 @@ class StackAbilityRetargetTest :
                 .filter { it.type == GameObjectType.Ability && it.instanceId != abilityIid }
                 .map { it.instanceId }
                 .shouldBeEmpty()
-            assertRetarget()
+            onRetargeted()
             passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
         }
 

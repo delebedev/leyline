@@ -115,12 +115,14 @@ class StackTargetingInteractionTest :
 
             passUntilResolved()
             val retired = allMessages.gameStateMessages().single { counter.id in it.diffDeletedPersistentAnnotationIdsList }
-            retired.annotationsList
-                .any {
-                    AnnotationType.ResolutionComplete in it.typeList && it.affectorId == counter.affectorId
-                }.shouldBeTrue()
-            human.life shouldBe 20
-            ai.life shouldBe 17
+            assertSoftly {
+                retired.annotationsList
+                    .any {
+                        AnnotationType.ResolutionComplete in it.typeList && it.affectorId == counter.affectorId
+                    }.shouldBeTrue()
+                human.life shouldBe 20
+                ai.life shouldBe 17
+            }
         }
 
         session(
@@ -142,10 +144,11 @@ class StackTargetingInteractionTest :
             val sacrifice = human.battlefield.iid("Merfolk Trickster")
             castSpellByName("Lightning Bolt").shouldBeTrue()
             selectTargets(listOf(OPPONENT_SEAT))
-            castSpellByName("Vodalian Hexcatcher").shouldBeTrue()
-            game().stackZone.size() shouldBe 2
-
-            activateAbility("Vodalian Hexcatcher").shouldBeTrue()
+            assertSoftly {
+                castSpellByName("Vodalian Hexcatcher").shouldBeTrue()
+                game().stackZone.size() shouldBe 2
+                activateAbility("Vodalian Hexcatcher").shouldBeTrue()
+            }
             val bolt = latestTargetIidByCardName("Lightning Bolt")
             val request = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
             val group = request.targetsList.single()
