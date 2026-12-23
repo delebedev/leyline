@@ -53,7 +53,8 @@ Use this decision rule:
   string interaction resolves only the submitted face through the lazy catalog.
   Unknown, predicate-disallowed and Forge-invalid names re-prompt with validation feedback.
   A name has no neutral default, so the interaction has no deadline: it waits for
-  the player until an answer arrives or the match closes.
+  the player until an answer arrives or the match closes. When the player leaves
+  the game first, the gate takes the first card the effect accepts.
   Forge retains its final card-validity check and exact face semantics. The list
   overload retains the separate dungeon-choice route.
   Reconnect republishes a pending name attempt with fresh response identifiers,

@@ -102,6 +102,8 @@ internal class MatchBlockingInteractionRuntime(
     private var window: Window? = null
     private val damageCache = mutableMapOf<ForgeCardId, DamageAssignmentValue>()
 
+    private val departure get() = owner.bridge.departure(runtimeSeat)
+
     internal var beforeInstall: (() -> Unit)? = null
     internal var afterMaterialization: (() -> Unit)? = null
     internal var beforeTimeoutClaim: (() -> Unit)? = null
@@ -124,6 +126,7 @@ internal class MatchBlockingInteractionRuntime(
         timeoutMs: Long?,
         defaultOnTimeout: Boolean,
     ): Boolean {
+        if (departure.left) return defaultOnTimeout
         val pending =
             publish(interaction, sourceCard = sourceCard) { feed, _, planner ->
                 feed.builder.generalOptionalInteractionBundle(planner, interaction)
@@ -143,8 +146,9 @@ internal class MatchBlockingInteractionRuntime(
 
     override fun publishCardCopyCreated(copy: forge.game.card.Card) = owner.publishCardCopyCreated(copy)
 
-    /** Only an answer or match termination completes the window; reconnect re-serves it meanwhile. */
+    /** An answer, the player leaving or match termination completes the window; reconnect re-serves it meanwhile. */
     override fun awaitCardName(interaction: BlockingInteraction.CardName): String {
+        if (departure.left) throw TimeoutException("The player left the game")
         val pending = publish(interaction) { feed, _, planner -> feed.builder.cardNameInteractionBundle(planner, interaction) }
         return try {
             (await(pending, timeoutMs = null) as Answer.CardName).value
@@ -157,6 +161,7 @@ internal class MatchBlockingInteractionRuntime(
         interaction: BlockingInteraction.Numeric,
         timeoutMs: Long?,
     ): Int {
+        if (departure.left) return interaction.defaultValue
         val pending = publish(interaction) { feed, _, planner -> feed.builder.numericInteractionBundle(planner, interaction) }
         return try {
             (await(pending, timeoutMs) as Answer.Numeric).value
@@ -171,6 +176,7 @@ internal class MatchBlockingInteractionRuntime(
         interaction: BlockingInteraction.OpeningHandActions,
         timeoutMs: Long?,
     ): OpeningHandAnswer {
+        if (departure.left) return interaction.defaultAnswer
         val pending = publish(interaction) { feed, game, planner -> feed.builder.openingHandActionsBundle(game, planner, interaction) }
         return try {
             (await(pending, timeoutMs) as Answer.OpeningHand).answer
@@ -193,6 +199,7 @@ internal class MatchBlockingInteractionRuntime(
             owner.ensureOpen()
             damageCache.clear()
         }
+        if (departure.left) return fallback()
         val cards = (listOf(attacker) + blockers + listOfNotNull(defender as? Card)).associateBy { ForgeCardId(it.id) }
         val defendingPlayer =
             defender as? forge.game.player.Player ?: attacker.game.phaseHandler.combat
@@ -604,7 +611,7 @@ internal class MatchBlockingInteractionRuntime(
         return pending
     }
 
-    /** Waits for [pending]'s answer; a null [timeoutMs] has no deadline. */
+    /** Waits for [pending]'s answer until the player leaves the game; a null [timeoutMs] has no other deadline. */
     private fun await(
         pending: Window,
         timeoutMs: Long?,
@@ -613,17 +620,10 @@ internal class MatchBlockingInteractionRuntime(
             pending.timeoutMs = timeoutMs
             pending.restartDeadline()
         }
-        if (timeoutMs == null) {
-            return try {
-                pending.future.get()
-            } catch (ex: ExecutionException) {
-                throw ex.cause ?: ex
-            }
-        }
         while (true) {
             val answer =
                 try {
-                    pending.future.get(pending.remainingMs(), TimeUnit.MILLISECONDS)
+                    departure.await(pending.future, timeoutMs?.let { pending.remainingMs() })
                 } catch (timeout: TimeoutException) {
                     beforeTimeoutClaim?.invoke()
                     claimTimeout(pending, timeout)
@@ -640,7 +640,7 @@ internal class MatchBlockingInteractionRuntime(
         timeout: TimeoutException,
     ): Answer? =
         synchronized(owner.feedLock) {
-            if (!pending.future.isDone && pending.remainingMs() > 0) return null
+            if (!pending.future.isDone && !departure.left && pending.remainingMs() > 0) return null
             if (pending.future.completeExceptionally(timeout)) {
                 if (window === pending) window = null
                 damageCache.clear()

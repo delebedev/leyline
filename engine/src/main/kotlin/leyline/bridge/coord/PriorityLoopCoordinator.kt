@@ -48,6 +48,8 @@ class PriorityLoopCoordinator(
     private val runtimeHorizonMode: RuntimeHorizonMode,
     private val smartPhaseSkip: Boolean,
     private val spellExecutor: SpellExecutor,
+    /** Concedes for the players who left the table; true when Forge still has to remove one. */
+    private val concedeLeavers: () -> Boolean,
     interactionRuntime: BlockingInteractionRuntime,
     promptDeadlines: Boolean,
 ) {
@@ -55,8 +57,8 @@ class PriorityLoopCoordinator(
     private val damageAssignmentGate = DamageAssignmentGate(actionBridge, interactionRuntime, promptDeadlines)
     private var pendingAttackAlternativeByAttacker: Map<ForgeCardId, Int> = emptyMap()
 
-    /** The player activated a mana ability at their last window; the next one stays visible. */
-    private var forceVisibleAfterMana = false
+    /** The player's last window closed on a mana ability or a recheck, not a pass; the next one stays visible. */
+    private var keepNextVisible = false
     private var submittedCast: Pair<SpellAbility, CastChoices>? = null
 
     /**
@@ -68,6 +70,7 @@ class PriorityLoopCoordinator(
      * (CR 117.5), instead of when the player next passes.
      */
     fun chooseSpellAbility(): List<SpellAbility>? {
+        if (leaverConceded()) return emptyList()
         val handler = game.phaseHandler
 
         if (actionBridge.autoPassUntilEndOfTurn) {
@@ -92,11 +95,11 @@ class PriorityLoopCoordinator(
                     smartPhaseSkip = smartPhaseSkip,
                     promptJustResolved = promptJustResolved,
                     stackEmpty = game.stack.isEmpty,
-                    forceVisible = forceVisibleAfterMana,
+                    forceVisible = keepNextVisible,
                     hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
                 ),
             )
-        forceVisibleAfterMana = false
+        keepNextVisible = false
         val skipped = decision is PriorityWindowDecision.Skip
         if (skipped) {
             priorityPolicy.recordDecision(game, PriorityDecision.Skip(decision.reason))
@@ -138,7 +141,11 @@ class PriorityLoopCoordinator(
         when (action) {
             is PlayerAction.PassPriority -> {
                 priorityPolicy.actionCompleted(true)
-                return null
+                return if (concedeLeavers()) emptyList() else null
+            }
+            is PlayerAction.Recheck -> {
+                keepNextVisible = true
+                return emptyList()
             }
             is PlayerAction.EndTurn -> {
                 priorityPolicy.actionCompleted(true)
@@ -152,24 +159,26 @@ class PriorityLoopCoordinator(
                 action.targets,
                 action.ability,
             )
-            is PlayerAction.ActivateMana -> {
-                val success = spellExecutor.activateMana(action.cardId, action.abilityId, action.selectedColor, action.ability)
-                if (success) {
-                    // CR 117.4: an activated ability is an action, so players must pass in succession again.
-                    // Forge resets its pass sequence only for an ability its own loop plays.
-                    handler.setPriority(player)
-                } else {
-                    log.debug("Mana activation failed for card {}", action.cardId.value)
-                }
-                priorityPolicy.actionCompleted(success)
-                forceVisibleAfterMana = true
-                return emptyList()
-            }
+            is PlayerAction.ActivateMana -> return activateMana(action)
             is PlayerAction.PlayLand -> return spellExecutor.playLand(action.cardId)
             is PlayerAction.DeclareAttackers,
             is PlayerAction.DeclareBlockers,
             -> return null
         }
+    }
+
+    private fun activateMana(action: PlayerAction.ActivateMana): List<SpellAbility> {
+        val success = spellExecutor.activateMana(action.cardId, action.abilityId, action.selectedColor, action.ability)
+        if (success) {
+            // CR 117.4: an activated ability is an action, so players must pass in succession again.
+            // Forge resets its pass sequence only for an ability its own loop plays.
+            game.phaseHandler.setPriority(player)
+        } else {
+            log.debug("Mana activation failed for card {}", action.cardId.value)
+        }
+        priorityPolicy.actionCompleted(success)
+        keepNextVisible = true
+        return emptyList()
     }
 
     private fun submitCast(cast: PlayerAction.CastSpell): List<SpellAbility>? =
@@ -234,9 +243,22 @@ class PriorityLoopCoordinator(
                     combat.addAttacker(card, defender)
                 }
             }
-            is PlayerAction.PassPriority -> {}
+            is PlayerAction.PassPriority -> if (actionBridge.playerLeft) declareRequiredAttackers(combat)
             else -> {}
         }
+    }
+
+    /** True when somebody who left just conceded: Forge has to check state-based actions before anyone acts. */
+    private fun leaverConceded(): Boolean {
+        actionBridge.recheckStarted()
+        return concedeLeavers()
+    }
+
+    /** Forge asks again until the declaration is legal, so one for a player who left meets every attack requirement. */
+    private fun declareRequiredAttackers(combat: Combat) {
+        if (CombatUtil.validateAttackers(combat)) return
+        combat.attackConstraints.legalAttackers.left
+            .forEach(combat::addAttacker)
     }
 
     fun enlistAttackers(attackers: List<Card>): List<Card> = consumeAttackAlternative(attackers, KeywordAbilityIds.ENLIST)

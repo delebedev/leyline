@@ -12,12 +12,16 @@ interface BlockingInteractionRuntime {
      */
     fun publishCardCopyCreated(copy: Card) {}
 
-    /** Waits for the player's name until it arrives or the match closes; there is no deadline. */
+    /**
+     * Waits for the player's name until it arrives or the match closes; there is no deadline.
+     * Throws [java.util.concurrent.TimeoutException] when the player leaves the game first.
+     */
     fun awaitCardName(interaction: BlockingInteraction.CardName): String = error("Card-name input requires an interactive runtime")
 
     /**
      * Waits for the player's answer. A null [timeoutMs] waits until the player answers or
-     * the match closes; otherwise the prompt answers [defaultOnTimeout] at the deadline.
+     * the match closes; otherwise the prompt answers [defaultOnTimeout] at the deadline. A player who
+     * leaves the game gets that default at once.
      * [awaitNumeric] and [awaitDamage] treat [timeoutMs] the same way.
      */
     fun awaitOptional(

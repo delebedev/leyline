@@ -82,6 +82,9 @@ sealed class Target {
 sealed class PlayerAction {
     data object PassPriority : PlayerAction()
 
+    /** No action: Forge checks state-based actions and gives the same player priority again. */
+    data object Recheck : PlayerAction()
+
     data class CastSpell(
         val cardId: ForgeCardId,
         val abilityId: Int? = null,
