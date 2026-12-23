@@ -23,6 +23,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.AutoPassOption
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.SettingsMessage
+import java.util.concurrent.TimeUnit
 
 /**
  * Board-tier test context: the bridge, game, and message counter produced by
@@ -305,6 +306,7 @@ class Board(
             // Board fixtures hold their requested phase for direct inspection and manual prompt publication.
             b.priorityPolicy.submit(SettingsMessage.newBuilder().setAutoPassOption(AutoPassOption.FullControl).build())
             b.startPuzzle(puzzle)
+            awaitEngineParked(b)
 
             val game = b.getGame()!!
             TestCardRegistry.registerPuzzleCards(game)
@@ -313,6 +315,18 @@ class Board(
             }
             b.seedDiffBaseline(game, counter.currentGsId())
             return Board(b, game, counter)
+        }
+
+        /**
+         * A window becomes visible before the engine thread rechecks and signals it. Tests that hide
+         * the window or count signals need both done, so wait until that thread blocks on the answer.
+         */
+        private fun awaitEngineParked(bridge: GameBridge) {
+            val action = bridge.actionBridge(SeatId(SEAT_ID))
+            val giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (action.getPending()?.future?.numberOfDependents == 0 && System.nanoTime() < giveUpAt) {
+                Thread.onSpinWait()
+            }
         }
     }
 }

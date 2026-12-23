@@ -233,8 +233,12 @@ completion hook and delivery observer finish terminal publication.
 The inbound handler drains the horizon released by its accepted response while
 holding `sessionLock`. The connection's delivery observer handles horizons
 published after that handler returns by taking the same lock and using the same
-drain path. The observer consumes only the coordinator delivery notification; it
-does not submit actions or choose progression policy.
+drain path. An empty feed does not mean a stop was released: a drain that looked
+before the stop was published can still take and send its batch. The observer
+therefore also runs the drain while its seat has a published, unreleased
+`SYNC_ONLY` stop and no game-over cut has committed. It consumes only the
+coordinator delivery notification; it does not submit actions or choose
+progression policy.
 
 In-process harness callers may wait for named sink output, but do not wait on an
 engine horizon or consume the observer notification. Pass-driven harness helpers
