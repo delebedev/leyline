@@ -36,7 +36,7 @@ internal class MatchActionWindowRuntime(
     private val actionWindows = ConcurrentHashMap<String, RuntimeActionWindow>()
     private var nextActionToken = 1L
 
-    /** Windows the engine must not leave because advice about them is being worked out; guarded by the feed lock. */
+    /** Windows [withdraw] must not close because advice about them is being worked out; guarded by the feed lock. */
     private val heldWindows = mutableSetOf<String>()
 
     internal var beforeEnqueue: (() -> Unit)? = null

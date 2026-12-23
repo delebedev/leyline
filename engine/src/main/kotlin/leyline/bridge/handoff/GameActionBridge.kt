@@ -404,9 +404,9 @@ class GameActionBridge(
     }
 
     /**
-     * Runs [consult] while the engine stays at the priority question of [promptGameStateId], because
-     * advice reads Forge's game and briefly puts an AI in this player's seat. A recheck asked for
-     * meanwhile happens once [consult] returns or throws. Null when the engine has left that question
+     * Runs [consult] and keeps a recheck from closing the priority question of [promptGameStateId]
+     * meanwhile, because advice reads Forge's game and briefly puts an AI in this player's seat. A
+     * recheck asked for meanwhile happens once [consult] returns or throws. Null when the engine has left that question
      * before or after. A question inside a resolving effect has no priority window and no recheck
      * closes it, so [consult] just runs.
      *
