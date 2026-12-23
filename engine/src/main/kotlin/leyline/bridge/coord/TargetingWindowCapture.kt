@@ -2,12 +2,12 @@ package leyline.bridge.coord
 
 import forge.game.GameEntity
 import forge.game.spellability.SpellAbility
-import forge.game.trigger.WrappedAbility
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.interaction.SpellAbilityShapes
+import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.AbilityKeywordFamily
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PromptCandidateKind
@@ -139,12 +139,7 @@ internal class TargetingWindowCapture(
         if (abilityId == 0) return 0
         return owner.bridge
             .getGame()
-            ?.stack
-            ?.firstOrNull { entry ->
-                val ability = entry.spellAbility
-                ((ability as? WrappedAbility)?.wrappedAbility ?: ability).rootAbility.id == abilityId
-            }?.spellAbility
-            ?.id ?: abilityId
+            ?.let { TargetGroupShapes.stackEntryAbilityId(it, abilityId) } ?: abilityId
     }
 
     /**

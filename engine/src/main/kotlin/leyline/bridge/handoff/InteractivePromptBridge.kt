@@ -119,9 +119,10 @@ class InteractivePromptBridge(
      * stack-resident-ability iid via [leyline.game.mapping.FrameIdResolver.stackAbilityIid].
      *
      * [abilityIdentity] fixes the definition and client row while the callback
-     * still owns the exact Forge ability. [forgeAbilityId] is the pre-stack
-     * `SpellAbility.id`; stack and resolution state provide the canonical id,
-     * with this value retained as a defensive fallback.
+     * still owns the exact Forge ability. [forgeAbilityId] identifies the
+     * targeting callback or, for an ability targeting a stack object, its
+     * stack entry. Before admission it identifies the root used to match
+     * `SpellCast.rootAbilityForgeId`.
      *
      * [affectorInstanceIdAtRecord] is the spell/ability iid as it stood at
      * record time (after the target group is finalized while the spell is on
@@ -141,7 +142,7 @@ class InteractivePromptBridge(
         val isStackAbility: Boolean = false,
         val promptId: Int? = null,
         val abilityIdentity: ResolvedAbilityIdentity? = null,
-        /** Forge `SpellAbility.id` for the targeting spell/ability. */
+        /** Forge runtime ID used to resolve the owner of this group. */
         val forgeAbilityId: Int = 0,
     )
 

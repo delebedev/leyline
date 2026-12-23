@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.*
 import forge.game.zone.ZoneType as ForgeZoneType
 
@@ -49,6 +50,7 @@ class StackAbilityRetargetTest :
         fun MatchFlowHarness.retarget(
             abilityIid: Int,
             newTargetIid: Int,
+            assertRetarget: () -> Unit = {},
         ) {
             val swatStart = messageSnapshot()
             castSpellByName("Deflecting Swat").shouldBeTrue()
@@ -70,6 +72,7 @@ class StackAbilityRetargetTest :
                 .filter { it.type == GameObjectType.Ability && it.instanceId != abilityIid }
                 .map { it.instanceId }
                 .shouldBeEmpty()
+            assertRetarget()
             passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
         }
 
@@ -118,6 +121,39 @@ class StackAbilityRetargetTest :
                 ai.battlefield.card("Grizzly Bears") shouldBe bears
                 ai.graveyard.card("Runeclaw Bear") shouldBe runeclaw
             }
+        }
+
+        session(
+            "a triggered ability updates its existing target row when pointed at another spell",
+            puzzle =
+                puzzle(
+                    humanBattlefield = "Forest;Island;Island",
+                    humanHand = "Shock;Lightning Bolt;Mystic Snake;Deflecting Swat",
+                ),
+            fullControl = true,
+        ) {
+            castSpellByName("Shock").shouldBeTrue()
+            selectTargets(listOf(OPPONENT_SEAT))
+            val shock = bridge.instanceId(game().stack.first().sourceCard)
+            castSpellByName("Lightning Bolt").shouldBeTrue()
+            selectTargets(listOf(OPPONENT_SEAT))
+            val bolt = bridge.instanceId(game().stack.first().sourceCard)
+
+            val snakeStart = messageSnapshot()
+            castSpellByName("Mystic Snake").shouldBeTrue()
+            passUntil(maxPasses = 10) { messagesSince(snakeStart).any { it.hasSelectTargetsReq() } }.shouldBeTrue()
+            selectTargets(listOf(shock))
+            val trigger = lastStackAbilityIid(allMessages)
+
+            fun target() = allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec).last { it.affectorId == trigger }
+            val original = target()
+            original.affectedIdsList shouldBe listOf(shock)
+            retarget(trigger, bolt) {
+                val moved = target()
+                moved.id shouldBe original.id
+                moved.affectedIdsList shouldBe listOf(bolt)
+            }
+            ai.life shouldBe 18
         }
 
         session(

@@ -32,11 +32,10 @@ frames:
         lane: persistent
         op: create
         keys: [source_zone]
+        where: {contains: {affectedIds: permanent.affectorId}}
         fields: {details.source_zone: [28], affectedIds.length: 2}
-        equals:
-          affectorId: "created.affectedIds[0]"
-          "affectedIds[0]": "spell.affectedIds[0]"
-          "affectedIds[1]": permanent.affectorId
+        equals: {affectorId: "created.affectedIds[0]"}
+        contains: {affectedIds: "spell.affectedIds[0]"}
   - id: resolution
     events:
       - id: resolved

@@ -1595,8 +1595,11 @@ object AnnotationBuilder {
             .addDetails(int32ListDetail(DetailKeys.COLORS, colors))
             .build()
 
-    /** Ward links the targeting stack object and the protected permanent for the trigger's lifetime.
-     *  protocol: Ward.triggering-object, TriggeringObject.persistent */
+    /**
+     * Links a triggered ability to its source object for the ability's lifetime.
+     * Ward additionally links the targeting stack object.
+     * protocol: Ward.triggering-object, TriggeringObject.persistent
+     */
     fun triggeringObject(
         abilityInstanceId: InstanceId,
         sourceCardInstanceId: InstanceId,

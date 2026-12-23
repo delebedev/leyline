@@ -994,18 +994,23 @@ class TargetingCoordinator(
         }
     }
 
-    /** A stack-targeting subability belongs to the root activation Forge admits after payment. */
+    /** A stack-targeting subability belongs to its root or to the wrapper already on the stack. */
     private fun targetOwnerId(
         sa: SpellAbility,
         isStackAbility: Boolean,
         affectees: List<StackTargetAffectee>,
-    ): Int = if (isStackAbility && affectees.any { it.stackAbilityId != null }) sa.rootAbility.id else sa.id
+    ): Int =
+        if (isStackAbility && affectees.any { it.stackAbilityId != null }) {
+            TargetGroupShapes.stackEntryAbilityId(sa.activatingPlayer.game, sa.rootAbility.id) ?: sa.rootAbility.id
+        } else {
+            sa.id
+        }
 
     private fun isSpellTargeting(sa: SpellAbility): Boolean {
         if (isCastingSpell() || sa.rootAbility.isSpell) return true
         val host = sa.hostCard ?: return false
         return sa.activatingPlayer.game.stack.any { entry ->
-            entry.isSpell && (entry.sourceCard?.id == host.id || entry.sourceCard?.name == host.name)
+            entry.isSpell && entry.sourceCard?.id == host.id
         }
     }
 

@@ -119,6 +119,8 @@ windows:
     holds: confirmed
     until: target-retired
 counts:
+  - match: {type: TargetSpec, lane: persistent, op: create, fields: {affectedIds: [1]}, equals: {affectorId: target.affectorId}}
+    exactly: 1
   - match: {type: TargetSpec, lane: persistent, op: create, equals: {affectorId: confirmed.affectorId}}
     exactly: 1
   - match: {type: TargetSpec, lane: persistent, op: delete, sameRow: confirmed}

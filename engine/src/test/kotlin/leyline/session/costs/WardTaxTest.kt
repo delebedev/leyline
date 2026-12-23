@@ -6,6 +6,7 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -56,7 +57,7 @@ class WardTaxTest :
                 allMessages.firstGameObjectByIid(link.affectorId)?.parentId shouldBe permanent
                 link.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
                 states.flatMap { it.diffDeletedPersistentAnnotationIdsList } shouldNotContain link.id
-                link.affectedIdsList shouldContainExactly listOf(target.affectorId, permanent)
+                link.affectedIdsList shouldContainExactlyInAnyOrder listOf(target.affectorId, permanent)
             }
             return link
         }
@@ -99,8 +100,14 @@ class WardTaxTest :
 
             val sovereign = ai.battlefield.iid("Sovereign Okinec Ahau")
             val link = wardLink()
+            val boltTarget =
+                allMessages
+                    .persistentAnnotationsOfType(AnnotationType.TargetSpec)
+                    .single { sovereign in it.affectedIdsList && it.affectorId in link.affectedIdsList }
             respondToOptionalPayment(pay = true)
             assertWardRetired(link)
+            val wardRetirement = allMessages.gameStateMessages().single { link.id in it.diffDeletedPersistentAnnotationIdsList }
+            wardRetirement.diffDeletedPersistentAnnotationIdsList shouldNotContain boltTarget.id
 
             val tapped = tappedLands()
             assertSoftly {
