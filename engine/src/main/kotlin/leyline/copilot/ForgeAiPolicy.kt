@@ -635,20 +635,30 @@ class ForgeAiPolicy(
 
     /**
      * Forge AI's card name for [ask], as the card spells it. Null when Forge AI has none: its
-     * last-resort name weighs nothing, and neither does the filler card of a hydrated library.
+     * last-resort name weighs nothing.
      */
     internal fun chooseCardName(ask: CardNameAsk): String? =
-        askAi("chooseCardName") { ask.askForgeAi(aiController) }
-            ?.takeUnless { isLastResort(it) || isLibraryFiller(it) }
+        askAi("chooseCardName") { withoutLibraryFiller { ask.askForgeAi(aiController) } }
+            ?.takeUnless(::isLastResort)
             ?.let(ask::accepted)
 
     /** Forge AI also gives this name when it has none, so it counts only while such a card is in the game. */
     private fun isLastResort(name: String): Boolean = name == FORGE_LAST_RESORT_NAME && game().cardsInGame.none { it.name == name }
 
-    private fun isLibraryFiller(name: String): Boolean =
-        name == SnapshotLibrary.FILLER_CARD &&
-            SnapshotStackImport.isHydrated(game()) &&
-            game().cardsInGame.none { it.name == name && it.zone?.zoneType != ZoneType.Library }
+    /**
+     * Runs [ask] with the filler card out of a hydrated game's libraries, so Forge AI cannot take a
+     * placeholder for a card the player has. A real copy there cannot be told from filler and goes too.
+     */
+    private fun <T> withoutLibraryFiller(ask: () -> T): T {
+        if (!SnapshotStackImport.isHydrated(game())) return ask()
+        val libraries = game().players.map { it.getZone(ZoneType.Library) }.associateWith { it.cards.toList() }
+        libraries.forEach { (zone, cards) -> zone.setCards(cards.filter { it.name != SnapshotLibrary.FILLER_CARD }) }
+        return try {
+            ask()
+        } finally {
+            libraries.forEach { (zone, cards) -> zone.setCards(cards) }
+        }
+    }
 
     /**
      * Forge AI's cards for the London mulligan's bottom group, as instance ids. Null when the

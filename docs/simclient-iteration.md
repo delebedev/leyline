@@ -177,14 +177,13 @@ the advisor returns an unavailable result. Its `aiChoseByPrompt` and
 serializes the position, hydrates an isolated game, consults the same Copilot
 decision service, then passes its desired `SimDecision` directly to
 `SimDecisionSubmitter`. Simclient retains whole-decision submission, retry
-suppression, prompt-complete fallback, and validation. It does not encode and
-decode Copilot-native response bytes.
+suppression and prompt-complete fallback. Both hosts send the messages of
+`SimDecisionEncoder`; Copilot's stepwise delivery is not exercised here.
 
 `snapshot-shadow` compares the active and reconstructed advisors' desired
 decisions semantically. Per-game stats retain fidelity grades, unavailable
 reasons, relevant import findings, semantic agreement counts, and bounded
-mismatch samples. This separates advisor agreement from any host-specific
-native byte realization.
+mismatch samples. It compares decisions, not their encoding or delivery.
 
 Simclient writes per-game artifacts under `engine/build/simclient/`:
 

@@ -72,7 +72,7 @@ class TargetSelectionDiffTest :
             val step = TargetSelectionDiff.step(allTargets, committed = mapOf(1 to emptyList()), desired = mapOf(1 to listOf(282, 283)))
             val sel = step.shouldBeInstanceOf<SimDecision.SelectTargets>()
             sel.targetInstanceIds shouldBe listOf(282)
-            sel.targetIdx shouldBe 1
+            sel.targetGroups.keys shouldBe setOf(1)
         }
 
         test("step submits once committed equals desired") {

@@ -5,6 +5,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldStartWith
 import leyline.bridge.types.SeatId
 import leyline.game.snapshot.GsmSnapshot
@@ -132,6 +133,31 @@ class CardNameConsultTest :
             assertSoftly {
                 allMessages.count { it.hasStringInputReq() } shouldBe 2
                 human.battlefield.card("Alpine Moon").namedCard shouldBe "Mutavault"
+            }
+        }
+
+        session(
+            "Conjurer's Ban on a rebuilt board does not take library filler for a name to ban",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Swamp;Plains;Mountain
+                humanhand=Conjurer's Ban
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Grizzly Bears;Grizzly Bears;Grizzly Bears
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Conjurer's Ban") shouldBe true
+            val proposals = consults(namePrompt())
+            assertSoftly {
+                proposals.getValue("live").cardName shouldBe "Grizzly Bears"
+                // The rebuilt opponent library is unknown, and its filler shares a name with the Mountain in play.
+                proposals.getValue("snapshot").cardName shouldNotBe SnapshotLibrary.FILLER_CARD
+                proposals.getValue("snapshot").reason.shouldNotBeNull() shouldStartWith "unconsidered:"
             }
         }
     })

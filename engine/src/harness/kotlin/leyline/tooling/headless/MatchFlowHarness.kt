@@ -1419,18 +1419,6 @@ class MatchFlowHarness(
         submitPromptResponse(msg, "group response")
     }
 
-    /** Respond to a GroupReq with a complete [GroupResp]. */
-    fun respondToGroupResp(resp: GroupResp) {
-        submitPromptResponse(
-            ClientToGREMessage
-                .newBuilder()
-                .setType(ClientMessageType.GroupResp_097b)
-                .setGroupResp(resp)
-                .build(),
-            "group response",
-        )
-    }
-
     /**
      * Respond to a GroupReq for scry. Places specified instanceIds on the bottom
      * of library. Remaining cards stay on top.

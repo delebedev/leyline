@@ -55,8 +55,9 @@ nonbasic land.
 
 - Forge AI names the card. For some cards it looks at libraries and hands to
   do so, as it does in its own games. A live consult reads the real ones. In a
-  board rebuilt from a snapshot, unknown library cards are filler, or come from
-  the consulting seat's own deck list; a filler name is never the answer.
+  board rebuilt from a snapshot, Forge AI sees only the library cards that the
+  snapshot or the consulting seat's deck list names. Filler cards are taken out
+  for this question, and with them any real Mountain in a library.
 - When Forge AI has no name the effect accepts, the first accepted name from a
   short fixed list is used, and `reason` starts with `unconsidered:`.
 - When what the effect accepts cannot be read, a fixed name is offered unchecked on

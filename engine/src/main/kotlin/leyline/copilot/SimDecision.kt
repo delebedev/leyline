@@ -40,9 +40,6 @@ internal sealed interface SimDecision {
     ) : SimDecision {
         val targetInstanceIds: List<Int> get() = targetGroups.values.flatten()
 
-        /** The group for a one-tap host response. */
-        val targetIdx: Int get() = targetGroups.keys.singleOrNull() ?: 0
-
         override val kind: String = "select-targets"
     }
 
@@ -51,7 +48,6 @@ internal sealed interface SimDecision {
         val targetGroups: TargetGroupSelections,
     ) : SimDecision {
         val targetInstanceIds: List<Int> get() = targetGroups.values.flatten()
-        val targetIdx: Int get() = targetGroups.keys.singleOrNull() ?: 0
 
         override val kind: String = "unselect-targets"
     }
