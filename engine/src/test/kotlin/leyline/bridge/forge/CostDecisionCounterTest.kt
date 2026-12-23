@@ -8,19 +8,12 @@ import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
-import leyline.bridge.NonInteractiveScope
-import leyline.bridge.handoff.CompatibilityCostSelectionResult
-import leyline.bridge.handoff.CompatibilityCostSelectionRuntime
-import leyline.bridge.handoff.PromptRequest
-import leyline.bridge.handoff.PromptSemantic
-import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
-import java.util.concurrent.atomic.AtomicReference
 
-/** CostDecision producer split: the grounded row uses GatherCounters; other shapes stay residual. */
+/** Costs that remove counters from among permanents gather; the rest of the shapes ask nothing. */
 class CostDecisionCounterTest :
     BoardTest({
         data class Fixture(
@@ -68,7 +61,7 @@ class CostDecisionCounterTest :
                 }
         }
 
-        test("Hopeful Initiate amount-two row gathers exact first-fit handles across sources") {
+        test("a counter cost gathers exact first-fit handles across sources") {
             val fx = fixture()
             addCounters(fx)
             val result =
@@ -87,55 +80,23 @@ class CostDecisionCounterTest :
             }
         }
 
-        test("unsupported counter amount remains the residual chooser") {
+        test("an amount of zero pays nothing without asking") {
             val fx = fixture()
             addCounters(fx)
-            val result =
-                NonInteractiveScope.quiet {
-                    fx.decision.visit(
-                        CostRemoveAnyCounter("1", CounterEnumType.P1P1, "Creature", "creature", false),
-                    )
-                }
-            val first = fx.player.getCardsIn(ZoneType.Battlefield).first { it.name == "Hopeful Initiate" }
-            assertSoftly {
-                result!!.counterTable.get(null, first, CounterEnumType.P1P1) shouldBe 1
-                fx.bridge
-                    .promptBridge(SeatId(1))
-                    .history.size shouldBe 1
-            }
+            val result = fx.decision.visit(CostRemoveAnyCounter("0", CounterEnumType.P1P1, "Creature", "creature", false))
+            result!!.counterTable.isEmpty shouldBe true
+            fx.bridge
+                .promptBridge(SeatId(1))
+                .history.size shouldBe 0
         }
 
-        test("residual counter chooser uses compatibility runtime and exact selected handle") {
+        test("a cost on the source itself removes its only kind without asking") {
             val fx = fixture()
             addCounters(fx)
-            val observed = AtomicReference<PromptRequest>()
-            fx.bridge.promptBridge(SeatId(1)).runtimeBindings =
-                leyline.bridge.handoff.PromptRuntimeBindings(
-                    compatibilityCostSelection =
-                        object : CompatibilityCostSelectionRuntime {
-                            override fun awaitSelection(
-                                request: PromptRequest,
-                                candidateHandles: List<forge.game.GameEntity>,
-                                ability: SpellAbility?,
-                                timeoutMs: Long?,
-                            ): CompatibilityCostSelectionResult {
-                                observed.set(request)
-                                return CompatibilityCostSelectionResult(listOf(1), listOf(candidateHandles[1]))
-                            }
-                        },
-                )
-            val result =
-                fx.decision.visit(
-                    CostRemoveAnyCounter("1", CounterEnumType.P1P1, "Creature", "creature", false),
-                )
-            val creatures = fx.player.getCardsIn(ZoneType.Battlefield).filter { it.name == "Hopeful Initiate" }
-            val expected = creatures[1]
-
-            assertSoftly {
-                val request = checkNotNull(observed.get())
-                request.route shouldBe ResolvedPromptRoute.CompatibilityCostSelection(PromptSemantic.Generic)
-                result!!.counterTable.get(null, expected, CounterEnumType.P1P1) shouldBe 1
-                result.counterTable.get(null, creatures[0], CounterEnumType.P1P1) shouldBe 0
-            }
+            val result = fx.decision.visit(CostRemoveAnyCounter("1", null, "CARDNAME", null, false))
+            result!!.counterTable.get(null, fx.source, CounterEnumType.P1P1) shouldBe 1
+            fx.bridge
+                .promptBridge(SeatId(1))
+                .history.size shouldBe 0
         }
     })

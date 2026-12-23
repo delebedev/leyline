@@ -184,7 +184,7 @@ class GatherCountersRuntimeTest :
             assertSoftly {
                 batch.map { it.type } shouldContainExactly
                     listOf(GREMessageType.GameStateMessage_695e, GREMessageType.PayCostsReq_695e)
-                payCostsMessage.prompt.promptId shouldBe PromptIds.GATHER_COUNTERS
+                payCostsMessage.prompt.promptId shouldBe PromptIds.GATHER_TWO_P1P1_COUNTERS
                 payCostsMessage.allowCancel shouldBe AllowCancel.Abort
                 payCostsMessage.allowUndo shouldBe true
                 payCosts.effectCostReq.effectCostType shouldBe EffectCostType.GatherCounters
@@ -269,6 +269,7 @@ class GatherCountersRuntimeTest :
                     }.payCostsReq.effectCostReq.gatherReq.sourcesList
                     .map { it.sourceId }
             val coordinator = board.bridge.cutCoordinator
+            // protocol: PayCostsReq.gather-resp
             assertSoftly {
                 coordinator.acceptSettled(
                     leyline.testkit.effectCostResp(listOf(ids[0], ids[1])),
