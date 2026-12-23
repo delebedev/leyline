@@ -558,7 +558,9 @@ object StateMapper {
                 environment.cardReferences,
                 frameIds,
             )
-        val actingSeat = snap.phase.priorityPlayer?.value ?: 2
+        // A table of more than two has no second seat to stand for "the other player".
+        val withoutPriority = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2
+        val actingSeat = snap.phase.priorityPlayer?.value ?: withoutPriority
         val annotationContext =
             AnnotationContext(
                 editor = editor,
@@ -2005,8 +2007,13 @@ object StateMapper {
                                     other.sourceCardId == event.sourceCardId &&
                                     card in other.cardIds
                             }.mapTo(mutableSetOf()) { it.viewerSeatId }
-                    // A hand is already known to its owner. An omitted library owner may
-                    // still have an unknown top card; keep that disclosure to the actual recipients.
+                    // A hand and a sideboard are already known to their owner, and so is a card that has
+                    // reached the owner's hand.
+                    if (event.sourceZone == RevealZone.SIDEBOARD ||
+                        card in snap.zones[ZoneIds.handOf(event.ownerSeatId)]?.contents.orEmpty()
+                    ) {
+                        recipients.add(event.ownerSeatId)
+                    }
                     if (event.sourceZone == RevealZone.HAND) {
                         recipients.add(event.ownerSeatId)
                         // A chooser who sees the hand through their prompt gets no separate reveal callback.
@@ -2016,7 +2023,10 @@ object StateMapper {
                             }
                         }
                     }
-                    recipients.containsAll(participants)
+                    // Forge skips the owner when it shows a card to the table, and shows a private look to one
+                    // player. With a single opponent left the two look the same; keep that one to its recipient.
+                    val others = participants - event.ownerSeatId
+                    recipients.containsAll(if (others.size > 1) others else participants)
                 }
             buildList {
                 if (broadcast.isNotEmpty()) add(event.copy(cardIds = broadcast))

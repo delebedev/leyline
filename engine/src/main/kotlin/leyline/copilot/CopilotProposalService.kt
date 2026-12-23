@@ -398,6 +398,7 @@ class CopilotProposalService(
             resolve = resolver,
             gsId = prompt.gameStateId,
             respId = prompt.msgId,
+            opponentSeat = bridge.seatIds.singleOrNull { it != seatId }?.value,
         )
 
     private fun stampPrompt(

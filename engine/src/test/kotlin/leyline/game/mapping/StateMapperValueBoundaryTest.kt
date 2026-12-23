@@ -114,13 +114,26 @@ class StateMapperValueBoundaryTest :
             val card = CardSnapshot(ForgeCardId(404), "Library top", 9404, owner, owner)
             val library = ZoneIds.libraryOf(owner)
 
-            fun snapshot(eliminated: Set<Int>) =
-                GsmSnapshot.forTest(
-                    gameStateId = 1,
-                    seats = seats.map { it.copy(eliminated = it.seatId.value in eliminated) },
-                    objects = mapOf(card.forgeCardId to card),
-                    zones = mapOf(library to ZoneSnapshot(library, ZoneType.Library, owner, Visibility.Hidden, listOf(card.forgeCardId))),
-                )
+            fun snapshot(
+                eliminated: Set<Int>,
+                zoneId: Int = library,
+            ) = GsmSnapshot.forTest(
+                gameStateId = 1,
+                seats = seats.map { it.copy(eliminated = it.seatId.value in eliminated) },
+                objects = mapOf(card.forgeCardId to card),
+                zones =
+                    mapOf(
+                        library to ZoneSnapshot(library, ZoneType.Library, owner, Visibility.Hidden, emptyList()),
+                        zoneId to
+                            ZoneSnapshot(
+                                zoneId,
+                                if (zoneId == library) ZoneType.Library else ZoneType.Hand,
+                                owner,
+                                if (zoneId == library) Visibility.Hidden else Visibility.Private,
+                                listOf(card.forgeCardId),
+                            ),
+                    ),
+            )
 
             // Forge calls one controller for an Orcish Spy peek and loops over controllers for a broadcast.
             // The callback itself has no public/private flag for library looks.
@@ -128,15 +141,17 @@ class StateMapperValueBoundaryTest :
                 recipients: List<Int>,
                 viewer: Int,
                 eliminated: Set<Int> = emptySet(),
+                source: RevealZone = RevealZone.LIBRARY,
+                zoneId: Int = library,
             ) = StateProjectionCompiler
                 .compileOneViewer(
                     environment,
-                    valueFrame(snapshot(eliminated), null, AbilityExhaustionFacts()).copy(
+                    valueFrame(snapshot(eliminated, zoneId), null, AbilityExhaustionFacts()).copy(
                         viewingSeatId = viewer,
                         events =
                             FrameEventLog(
                                 recipients.map {
-                                    GameEvent.CardsRevealed(listOf(card.forgeCardId), owner, SeatId(it), RevealZone.LIBRARY)
+                                    GameEvent.CardsRevealed(listOf(card.forgeCardId), owner, SeatId(it), source)
                                 },
                             ),
                     ),
@@ -164,13 +179,23 @@ class StateMapperValueBoundaryTest :
                 survivorBroadcast.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
             }
 
-            // A broadcast can omit the library owner. Each notified survivor sees the card.
-            // The same callbacks can also arise from a restricted revealTo; retain that audience.
-            val nonOwners = listOf(1, 2)
+            // Forge shows a card to the table without notifying its owner; everybody sees it.
             for (viewer in survivors) {
-                val view = render(nonOwners, viewer, eliminated = setOf(3))
-                view.gameObjectsList.any { it.grpId == card.grpId } shouldBe (viewer in nonOwners)
-                view.annotationsList.any { AnnotationType.RevealedCardCreated in it.typeList } shouldBe (viewer in nonOwners)
+                val view = render(listOf(1, 2), viewer, eliminated = setOf(3))
+                view.gameObjectsList.single { it.type == GameObjectType.RevealedCard }.viewersList shouldContainExactly listOf(1, 2)
+                view.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
+            }
+            // With one opponent left, the same callback can be that player's private look.
+            for (viewer in listOf(1, 4)) {
+                val view = render(listOf(1), viewer, eliminated = setOf(2, 3))
+                view.gameObjectsList.any { it.grpId == card.grpId } shouldBe (viewer == 1)
+                view.persistentAnnotationsList.none { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
+            }
+            // Its owner already knows a sideboard card, and a found card that has reached the owner's hand.
+            for (source in listOf(RevealZone.SIDEBOARD, RevealZone.LIBRARY)) {
+                val view = render(listOf(1), 1, eliminated = setOf(2, 3), source = source, zoneId = ZoneIds.handOf(owner))
+                view.gameObjectsList.single { it.type == GameObjectType.RevealedCard }.visibility shouldBe Visibility.Public
+                view.persistentAnnotationsList.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe true
             }
             val unaddressed = render(listOf(2), 1, eliminated = setOf(3))
             unaddressed.gameObjectsList.none { it.grpId == card.grpId } shouldBe true

@@ -17,12 +17,18 @@ import leyline.domain.service.MatchCoordinator
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantChecker
 import leyline.game.bundle.InvariantSelection
+import leyline.game.mapping.ZoneIds
 import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.game.mapping.ZoneIds.STACK
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
+import leyline.testkit.detailInt
+import leyline.testkit.detailString
 import leyline.testkit.performAction
+import leyline.testkit.searchResp
 import leyline.testkit.selectNResp
+import leyline.testkit.selectTargetsResp
+import leyline.testkit.submitTargetsReq
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.io.File
 import java.util.UUID
@@ -292,7 +298,7 @@ class HumanMatchFlowTest :
             HumanMatchFixture("60 Forest", "30 Mountain\n30 Pithing Needle", dieRollWinner = 2).use { match ->
                 match.keepAll()
                 val needle = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Pithing Needle"))
-                val name = match.castGuestSpell(needle) { it.hasStringInputReq() }
+                val name = match.castSpell(2, needle) { it.hasStringInputReq() }
                 match.reply(2, name, nameCard("no such card"))
                 val (_, retry) = match.awaitGre(2) { it.hasStringInputReq() }
                 retry.msgId shouldBeGreaterThan name.msgId
@@ -310,7 +316,7 @@ class HumanMatchFlowTest :
             HumanMatchFixture("60 Forest", "30 Island\n30 Opt", dieRollWinner = 2).use { match ->
                 match.keepAll()
                 val opt = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Opt"))
-                val scry = match.castGuestSpell(opt) { it.hasGroupReq() }
+                val scry = match.castSpell(2, opt) { it.hasGroupReq() }
                 val hiddenCard = scry.groupReq.instanceIdsList.single()
                 val hiddenGrpId =
                     match
@@ -430,12 +436,99 @@ class HumanMatchFlowTest :
             HumanMatchFixture("60 Forest", "30 Mountain\n30 Tremble", dieRollWinner = 1).use { match ->
                 match.keepAll()
                 val tremble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Tremble"))
-                val guestChoice = match.castGuestSpell(tremble) { it.hasSelectNReq() }
+                val guestChoice = match.castSpell(2, tremble) { it.hasSelectNReq() }
                 match.reply(2, guestChoice, selectNResp(listOf(guestChoice.selectNReq.idsList.first())))
                 val (_, hostChoice) = match.awaitGre(1) { it.hasSelectNReq() }
                 match.reply(1, hostChoice, selectNResp(listOf(hostChoice.selectNReq.idsList.first())))
                 match.awaitGre { it.hasActionsAvailableReq() }
                 match.brokenStateLinks().shouldBeEmpty()
+            }
+        }
+
+        test("a card one player reveals from the opening hand is known to the other") {
+            HumanMatchFixture("60 Chancellor of the Forge", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val (_, request) =
+                    match.awaitGre(1) { gre ->
+                        gre.hasActionsAvailableReq() &&
+                            gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.OpeningHandAction }
+                    }
+                val reveal = request.actionsAvailableReq.actionsList.first { it.actionType == ActionType.OpeningHandAction }
+                match.reply(1, request, performAction(reveal))
+                val (_, rest) = match.awaitGre(1) { it.hasActionsAvailableReq() }
+                match.reply(1, rest, performAction { actionType = ActionType.Pass })
+                // The revealed Chancellor makes a Goblin in the first upkeep, which can attack.
+                match.awaitGre(1) { it.hasDeclareAttackersReq() }
+                match.greHistory(2).flatMap { it.gameStateMessage.persistentAnnotationsList }.count {
+                    AnnotationType.InstanceRevealedToOpponent in it.typeList
+                } shouldBe 1
+            }
+        }
+
+        test("a card one player searches for is revealed to the other in the state that moves it") {
+            HumanMatchFixture("30 Forest\n30 Lay of the Land", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Lay of the Land"))
+                val search = match.castSpell(1, spell) { it.hasSearchReq() }
+                match.reply(1, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                val moves =
+                    match.greHistory(2).map { it.gameStateMessage }.filter { state ->
+                        state.annotationsList.any {
+                            AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                                it.detailInt("zone_src") == ZoneIds.P1_LIBRARY &&
+                                it.detailString("category") == "Put"
+                        }
+                    }
+                assertSoftly {
+                    moves.size shouldBe 1
+                    moves.flatMap { it.persistentAnnotationsList }.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe
+                        true
+                }
+            }
+        }
+
+        test("a card one of four people reveals names every other person as viewer") {
+            val searcher = "[Commander]\n1 Ghalta, Primal Hunger\n[Deck]\n40 Forest\n59 Lay of the Land"
+            commanderTable(setOf(1, 2, 3, 4), dieRollWinner = 1, firstDeck = searcher).use { match ->
+                match.keepAll()
+                val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Lay of the Land"))
+                val search = match.castSpell(1, spell) { it.hasSearchReq() }
+                match.reply(1, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                assertSoftly {
+                    for (seat in 2..4) {
+                        withClue("seat $seat") {
+                            match.revealedTo(seat).map { it.viewersList }.distinct() shouldBe listOf(listOf(2, 3, 4))
+                            match.greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList }.any {
+                                AnnotationType.InstanceRevealedToOpponent in it.typeList
+                            } shouldBe true
+                        }
+                    }
+                }
+            }
+        }
+
+        test("a hand one of four people looks at stays unknown to the others") {
+            val looker = "[Commander]\n1 Etali, Primal Storm\n[Deck]\n50 Island\n49 Ingenious Thief"
+            commanderTable(setOf(1, 2, 3, 4), dieRollWinner = 1, firstDeck = looker).use { match ->
+                match.keepAll()
+                val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Ingenious Thief"))
+                val target = match.castSpell(1, spell) { it.hasSelectTargetsReq() }
+                match.reply(1, target, selectTargetsResp(listOf(2)))
+                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, chosen, submitTargetsReq())
+                // Pass until the trigger resolves, then once more so that every seat has the state with the look.
+                do {
+                    val looked = match.revealedTo(1).isNotEmpty()
+                    val (seat, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                    match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                } while (!looked)
+                match.awaitGre { it.hasActionsAvailableReq() || it.hasSelectNReq() }
+                assertSoftly {
+                    match.revealedTo(1).map { it.ownerSeatId }.distinct() shouldBe listOf(2)
+                    (2..4).associateWith { match.revealedTo(it).size } shouldBe mapOf(2 to 0, 3 to 0, 4 to 0)
+                }
             }
         }
 
@@ -512,8 +605,9 @@ private val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
 private fun commanderTable(
     people: Set<Int>,
     dieRollWinner: Int,
+    firstDeck: String = landDeck("Ghalta, Primal Hunger", TABLE_LANDS[0]),
 ) = HumanMatchFixture(
-    landDeck("Ghalta, Primal Hunger", TABLE_LANDS[0]),
+    firstDeck,
     landDeck("Etali, Primal Storm", TABLE_LANDS[1]),
     variant = "commander",
     dieRollWinner = dieRollWinner,
@@ -693,6 +787,9 @@ private class HumanMatchFixture(
             .filter { it.first == seat }
             .flatMap { it.second.greToClientEvent.greToClientMessagesList }
 
+    fun revealedTo(seat: Int): List<GameObjectInfo> =
+        greHistory(seat).flatMap { it.gameStateMessage.gameObjectsList }.filter { it.type == GameObjectType.RevealedCard }
+
     fun keepAll(): Set<Int> {
         val kept = mutableSetOf<Int>()
         repeat(people.size) {
@@ -768,7 +865,8 @@ private class HumanMatchFixture(
         }
     }
 
-    fun castGuestSpell(
+    fun castSpell(
+        caster: Int,
         grpId: Int,
         decision: (GREToClientMessage) -> Boolean,
     ): GREToClientMessage {
@@ -777,7 +875,7 @@ private class HumanMatchFixture(
             val (seat, prompt) = awaitGre { it.hasActionsAvailableReq() || decision(it) }
             if (decision(prompt)) {
                 cast shouldBe true
-                seat shouldBe 2
+                seat shouldBe caster
                 return prompt
             }
             val actions = prompt.actionsAvailableReq.actionsList
@@ -785,7 +883,7 @@ private class HumanMatchFixture(
             val play = actions.firstOrNull { it.actionType == ActionType.Play_add3 }
             when {
                 spell != null && !cast -> {
-                    seat shouldBe 2
+                    seat shouldBe caster
                     reply(seat, prompt, performAction(spell))
                     cast = true
                 }
@@ -793,7 +891,7 @@ private class HumanMatchFixture(
                 else -> reply(seat, prompt, performAction { actionType = ActionType.Pass })
             }
         }
-        error("Seat 2 never received the decision for grpId $grpId")
+        error("Seat $caster never received the decision for grpId $grpId")
     }
 
     /**

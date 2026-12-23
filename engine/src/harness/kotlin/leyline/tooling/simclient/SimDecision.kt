@@ -222,7 +222,17 @@ internal class SimDecisionSubmitter(
 
     /** The harness stamps the ids of the request it answers at the moment it sends. */
     private fun encode(decision: SimDecision): List<ClientToGREMessage> =
-        SimDecisionEncoder.encode(decision, ResponseEnvelope(harness.seatId.value))
+        SimDecisionEncoder.encode(
+            decision,
+            ResponseEnvelope(
+                harness.seatId.value,
+                opponentSeat =
+                    when (decision) {
+                        is SimDecision.DeclareAttackers, SimDecision.DeclareAllAttackers -> harness.defaultOpponentSeat()
+                        else -> null
+                    },
+            ),
+        )
 
     private companion object {
         val log = LoggerFactory.getLogger(SimDecisionSubmitter::class.java)

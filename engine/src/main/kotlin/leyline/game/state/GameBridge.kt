@@ -454,9 +454,7 @@ class GameBridge(
         val action: GameActionBridge,
         val prompt: InteractivePromptBridge,
         val mulligan: MulliganBridge,
-    ) {
-        fun drainReveals(): List<InteractivePromptBridge.RevealRecord> = prompt.drainReveals()
-    }
+    )
 
     /** Parameterized accessor — throws if seat not populated. */
     fun actionBridge(seatId: SeatId): GameActionBridge = actionBridges[seatId.value] ?: error("No action bridge for seat ${seatId.value}")
@@ -499,13 +497,13 @@ class GameBridge(
     @Volatile
     internal var revealObserver: ((InteractivePromptBridge.RevealRecord) -> Unit)? = null
 
-    /** Drain reveal queue(s) for a specific viewer; seat 0 drains all seats. */
-    fun drainReveals(viewingSeatId: Int): List<InteractivePromptBridge.RevealRecord> =
-        if (viewingSeatId == 0) {
-            promptBridges.toSortedMap().values.flatMap { it.drainReveals() }
-        } else {
-            seat(SeatId(viewingSeatId)).drainReveals()
-        }.also { records -> revealObserver?.let(records::forEach) }
+    /** Drain every seat's reveal queue: each record names its own viewer. */
+    fun drainReveals(): List<InteractivePromptBridge.RevealRecord> =
+        promptBridges
+            .toSortedMap()
+            .values
+            .flatMap { it.drainReveals() }
+            .also { records -> revealObserver?.let(records::forEach) }
 
     /**
      * Pre-populate auto-pass bridges for a synthetic seat.
@@ -974,18 +972,17 @@ class GameBridge(
     override fun closeFrame(): FrameEventLog = eventCollector?.closeFrame() ?: FrameEventLog.EMPTY
 
     /**
-     * Close the event frame for one bundle build: collector events + reveal records
-     * for [viewingSeatId] (promoted to [GameEvent.CardsRevealed]). Caller passes
-     * the returned log to [leyline.game.mapping.StateProjectionCompiler].
+     * Close the event frame for one bundle build: collector events + every seat's reveal
+     * records (promoted to [GameEvent.CardsRevealed]). Caller passes the returned log to
+     * [leyline.game.mapping.StateProjectionCompiler].
      *
-     * One close per call; per-seat reveal consumption is seat-scoped. A multi-seat
-     * close (so two per-seat builds of the same snapshot see the same reveals) is
-     * a separate design concern if the pattern ever matters.
+     * One frame is projected for every viewer, and Forge tells each player's controller of a
+     * reveal on its own, so the frame needs all of those records to name each viewer.
      */
-    fun closeBundleFrame(viewingSeatId: Int = 0): FrameEventLog {
+    fun closeBundleFrame(): FrameEventLog {
         val frame = closeFrame()
         val events = frame.events.toMutableList()
-        for (reveal in drainReveals(viewingSeatId)) {
+        for (reveal in drainReveals()) {
             events.add(
                 GameEvent.CardsRevealed(
                     reveal.forgeCardIds,
