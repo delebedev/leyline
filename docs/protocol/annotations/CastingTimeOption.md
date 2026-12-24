@@ -112,5 +112,6 @@ alone.
 - Why do a few rows outlive the spell they describe? Is the row otherwise
   deleted in the GSM where the spell leaves the stack?
 - Which kicked permanents carry the transient Kicker row on resolution?
-- Do `Multikicker`, `Replicate` and the other unlisted types produce rows, and
-  with which keys?
+- Do `Multikicker` and the other unlisted types produce rows, and with which
+  keys? A spell whose replicate cost was paid once carried no row; see
+  [CastingTimeOptionsReq](../prompts/CastingTimeOptionsReq.md#lifecycle).

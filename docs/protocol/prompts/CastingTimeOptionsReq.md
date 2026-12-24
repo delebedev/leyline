@@ -69,6 +69,7 @@ correlated as in [the message stream](../stream/messages.md#Messages.resp-correl
 |---|---|
 | Modes | `castingTimeOptionResp` with `Modal` and `chooseModalResp.grpIds`, the chosen modes. An empty `chooseModalResp` chooses none. A mode chosen more than once is named once per choice. |
 | Optional cost | `castingTimeOptionResp` with the cost row's type and `ctoId` to pay the cost, or with `castingTimeOptionType=Done` alone to decline it. |
+| Repeated cost | `castingTimeOptionResp` with `Replicate`, `ctoId` and `numericInputResp.numericInputValue`, the number of payments. A response without the number is refused, and the request is sent again. |
 | Value of X | `castingTimeOptionResp` with `ChooseX`, `ctoId` and `numericInputResp.numericInputValue`. |
 | Hybrid payment | `castingTimeOptionResps`: one entry per `ManaType` row, each with its `ctoId` and `selectManaTypeResp.manaColor`. |
 | Alternative-cost branch, object choice | `castingTimeOptionResp` with the row's type, `ctoId` and `selectNResp.ids`. |
@@ -88,7 +89,10 @@ abandon the cast or activation, or `UndoReq`.
    costs ([PayCostsReq](PayCostsReq.md)), or another
    `CastingTimeOptionsReq` for the next choice. A paid optional cost or a chosen
    X appears as a persistent `CastingTimeOption` annotation on
-   the stack object; a declined optional cost leaves none.
+   the stack object; a declined optional cost leaves none. A paid replicate cost
+   leaves no such row on the spell. The replicate trigger carries a persistent
+   [AbilityWordActive](../annotations/AbilityWordActive.md) row with
+   `AbilityWordName` `Replicate` and the number of payments in `value`.
 
 ## Contract
 
@@ -168,9 +172,6 @@ abandon the cast or activation, or `UndoReq`.
 
 ## Open points
 
-- How does the answer to a `Replicate` row carry the number of payments? A
-  response that names the row and no number is refused, and the request is sent
-  again.
 - How is a choice whose modes spend a budget, such as a season's paw points,
   presented? The schema has `isWeighted` and a per-option `weight`; no such
   request has been seen. In particular, does `maxSel` on a weighted request
