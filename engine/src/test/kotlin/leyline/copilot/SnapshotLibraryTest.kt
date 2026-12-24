@@ -367,6 +367,52 @@ class SnapshotLibraryTest :
                 .features shouldBe null
         }
 
+        test("the opponent's hand keeps the card the snapshot shows and fills the rest") {
+            val shown =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(302)
+                    .setGrpId(shock)
+                    .setType(GameObjectType.Card)
+                    .setZoneId(35)
+                    .setOwnerSeatId(2)
+                    .setControllerSeatId(2)
+                    .addCardTypes(CardType.Instant)
+            val hand =
+                ZoneInfo
+                    .newBuilder()
+                    .setZoneId(35)
+                    .setType(ZoneType.Hand)
+                    .setOwnerSeatId(2)
+                    .addAllObjectInstanceIds(listOf(301, 302, 303))
+            val board = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+            val hydrated =
+                SnapshotHydration.hydrateWithReport(
+                    board
+                        .toBuilder()
+                        .addZones(hand)
+                        .addGameObjects(shown)
+                        .build(),
+                    1,
+                    TestCardRegistry.repo,
+                )
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                assertSoftly {
+                    game.players[1]
+                        .getZone(ForgeZoneType.Hand)
+                        .cards
+                        .map { it.name } shouldBe listOf(SnapshotLibrary.FILLER_CARD, "Shock", SnapshotLibrary.FILLER_CARD)
+                    hydrated.fidelity.features.single { it.feature == "opponent_hand" }.let {
+                        it.status shouldBe "unknown"
+                        it.count shouldBe 2
+                    }
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("the same game state shuffles the library the same way") {
             val gsm = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
             SnapshotHydration.toPuzzleLines(gsm, 1, TestCardRegistry.repo, deck) shouldBe

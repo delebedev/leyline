@@ -112,7 +112,7 @@ class CardNameConsultTest :
         }
 
         session(
-            "Conjurer's Ban on a rebuilt board does not take library filler for a name to ban",
+            "Conjurer's Ban on a rebuilt board does not take filler for a name to ban",
             puzzle =
                 """
                 ActivePlayer=Human
@@ -122,6 +122,7 @@ class CardNameConsultTest :
                 humanbattlefield=Swamp;Plains;Mountain
                 humanhand=Conjurer's Ban
                 humanlibrary=Swamp;Swamp;Swamp
+                aihand=Hill Giant;Hill Giant
                 ailibrary=Grizzly Bears;Grizzly Bears;Grizzly Bears
                 """.trimIndent(),
             fullControl = true,
@@ -131,7 +132,7 @@ class CardNameConsultTest :
             val rebuilt = consult("snapshot", prompt)
             assertSoftly {
                 consult("live", prompt).cardName shouldBe "Grizzly Bears"
-                // The rebuilt opponent library is unknown, and its filler shares a name with the Mountain in play.
+                // The rebuilt opponent library and hand are unknown, and their filler shares a name with the Mountain in play.
                 rebuilt.cardName shouldNotBe SnapshotLibrary.FILLER_CARD
                 rebuilt.reason.shouldNotBeNull() shouldStartWith "unconsidered:"
             }

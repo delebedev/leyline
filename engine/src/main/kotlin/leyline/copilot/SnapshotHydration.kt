@@ -48,6 +48,8 @@ import forge.game.card.CounterType as ForgeCounterType
  *   of either seat as Forge stack entries ([SnapshotStackImport]); the consult
  *   seat's own in-flight stack cards ride the hand line so target consults can
  *   rebuild their ability
+ * - the opponent's hand: as many cards as it holds, filler except for those
+ *   the snapshot shows
  * - not yet carried: opponent stack cards, triggering objects of stack
  *   abilities, delayed triggers, commander damage, and the commander
  *   status of a card that is face down or under another player's control
@@ -500,7 +502,8 @@ object SnapshotHydration {
             zoneLine("${prefix(seat)}battlefield", battlefield)?.let { lines += it }
         }
 
-        // Hand: only the consulting seat's hand is visible information. The
+        // Hand: only the consulting seat's hand is visible information; the
+        // opponent's is filler up to its size. The consulting
         // seat's own in-flight stack cards ride along in the hand line — a
         // spell awaiting targets is still mid-cast from hand in Forge terms,
         // and carrying it lets target consults rebuild its ability instead of
@@ -512,6 +515,18 @@ object SnapshotHydration {
                         (zoneTypeOf(it) == ZoneType.Stack && it.controllerSeatId == consultSeat)
                 }.mapNotNull(::cardEntry)
         zoneLine("${prefix(consultSeat)}hand", hand)?.let { lines += it }
+
+        // The number of cards in the opponent's hand is public. Those the snapshot shows are placed as they are.
+        var hiddenHandCount = 0
+        for (zone in gsm.zonesList.filter { it.type == ZoneType.Hand && it.ownerSeatId in 1..2 && it.ownerSeatId != consultSeat }) {
+            val shown = objects.filter { it.zoneId == zone.zoneId && !it.isFacedown }.associateBy { it.instanceId }
+            val cards =
+                zone.objectInstanceIdsList.map { id ->
+                    shown[id]?.takeIf { cardRepository.findNameByGrpId(it.grpId) != null }?.let(::cardEntry)
+                        ?: optionSafeName(SnapshotLibrary.FILLER_CARD).also { hiddenHandCount++ }
+                }
+            zoneLine("${prefix(zone.ownerSeatId)}hand", cards)?.let { lines += it }
+        }
 
         for (seat in listOf(1, 2)) {
             val command = objects.filter { it.instanceId in commanders.inCommandZone && it.ownerSeatId == seat }
@@ -558,6 +573,7 @@ object SnapshotHydration {
             dynamicEffectCount = dynamicEffectCount,
             stackCount = stackCount,
             stackAbilityIds = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.instanceId },
+            hiddenHandCount = hiddenHandCount,
             combat = combat,
             exactPhase = SnapshotPhase.of(gsm, activeSeat) != null,
         )
@@ -648,6 +664,12 @@ object SnapshotHydration {
                     if (projection.exactPhase) null else "source phase and step asked as MAIN1",
                 ),
                 SnapshotFidelityFeature("library_order", "unknown", 2, "hidden libraries use filler cards"),
+                SnapshotFidelityFeature(
+                    "opponent_hand",
+                    if (projection.hiddenHandCount == 0) "carried" else "unknown",
+                    projection.hiddenHandCount,
+                    projection.hiddenHandCount.takeIf { it > 0 }?.let { "filler cards for the hidden cards in the opponent's hand" },
+                ),
             )
         return SnapshotFidelityReport(grade = "ungraded", features = features)
     }
@@ -662,6 +684,7 @@ object SnapshotHydration {
         val dynamicEffectCount: Int,
         val stackCount: Int,
         val stackAbilityIds: Set<Int>,
+        val hiddenHandCount: Int,
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
         var clearedNamedCardIds: List<Int> = emptyList(),
         var heldDamageById: Map<Int, Int> = emptyMap(),
