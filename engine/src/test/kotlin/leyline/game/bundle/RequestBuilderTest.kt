@@ -191,7 +191,10 @@ class RequestBuilderTest :
             assertSoftly {
                 board.required(none) shouldBe setOf("Grizzly Bears")
                 board.warned(none) shouldBe setOf("Boggart Brute" to BlockWarningType.MustBeBlocked)
-                board.warned(board.ask("Grizzly Bears" to "Boggart Brute", "Savannah Lions" to "Boggart Brute")) shouldBe emptySet()
+                val both = board.ask("Grizzly Bears" to "Boggart Brute", "Savannah Lions" to "Boggart Brute")
+                board.required(both) shouldBe setOf("Grizzly Bears")
+                both.hasRequirements shouldBe true
+                board.warned(both) shouldBe emptySet()
             }
         }
 
@@ -257,6 +260,24 @@ class RequestBuilderTest :
                 told.warned(told.ask("Savannah Lions" to "Craw Wurm")) shouldBe setOf("Craw Wurm" to BlockWarningType.MustBeBlocked)
                 exactlyOne.warned(exactlyOne.ask()) shouldBe setOf("Nacatl War-Pride" to BlockWarningType.MustBeBlocked)
             }
+        }
+
+        test("a lure that also told one creature to block it still names every creature") {
+            val board = lured("Grizzly Bears", "Savannah Lions")
+            board.card("Grizzly Bears").addMustBlockCard(1L, board.card("Colossal Dreadmaw"))
+            board.warned(board.ask()) shouldBe
+                setOf(
+                    "Colossal Dreadmaw" to BlockWarningType.MustBeBlockedByAll,
+                    "Grizzly Bears" to BlockWarningType.MustBlock,
+                    "Savannah Lions" to BlockWarningType.MustBlock,
+                )
+        }
+
+        test("a lure every creature blocks is not named beside an attacker one of them was told to block") {
+            val board = lured("Grizzly Bears", "Savannah Lions")
+            board.card("Grizzly Bears").addMustBlockCard(1L, board.card("Craw Wurm"))
+            board.warned(board.ask("Grizzly Bears" to "Colossal Dreadmaw", "Savannah Lions" to "Colossal Dreadmaw")) shouldBe
+                setOf("Craw Wurm" to BlockWarningType.MustBeBlocked)
         }
 
         test("a creature that cannot block the lured attacker is not required, and no requirement leaves no mark") {

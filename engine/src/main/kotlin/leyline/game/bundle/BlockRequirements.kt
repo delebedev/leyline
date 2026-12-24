@@ -4,7 +4,6 @@ import forge.game.card.Card
 import forge.game.combat.Combat
 import forge.game.combat.CombatUtil
 import forge.game.player.Player
-import forge.game.staticability.StaticAbilityMustBlock
 import leyline.bridge.coord.addAcceptedBlocks
 import leyline.bridge.coord.copyInSameGame
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
@@ -13,10 +12,10 @@ import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
  * Which of [defender]'s creatures must block, and whom, for a declaration Forge accepts.
  *
  * Forge judges a block on the combat that holds it, so this puts the [selection] of (attacker,
- * blocker) pairs on a copy of [combat] and asks there. Whether the declaration stands is
- * `CombatUtil.validateBlocks`, the check that refuses it on submission; nothing is unmet while
- * that accepts it. Which attacker meets a creature's requirement is found by adding the block
- * and asking Forge again.
+ * blocker) pairs on a copy of [combat] and asks there. As on submission, the declaration stands
+ * when Forge lets the combat hold every selected block and `CombatUtil.validateBlocks` accepts
+ * the result; nothing is unmet then. Which attacker meets a creature's requirement is found by
+ * adding the block and asking Forge again.
  */
 internal class BlockRequirements(
     combat: Combat,
@@ -47,10 +46,12 @@ internal class BlockRequirements(
             creatures.filterTo(mutableSetOf()) { mustStillBlock(it) || it in refused && owesAttacker(it) }
         }
 
-    /** Whether [card] has to block: it still must, or it would have to if it did not block as declared. */
+    /** Whether [card] has to block: it still must, blocks an attacker it was told to, or would have to if it did not block. */
     fun mustBlock(card: Card): Boolean {
         if (card in unmet) return true
-        if (!present || declared.getAttackersBlockedBy(card).isEmpty()) return false
+        val blocked = declared.getAttackersBlockedBy(card)
+        if (!present || blocked.isEmpty()) return false
+        if (card.mustBlockCards.any { it in blocked }) return true
         return without(card) { owesAttacker(card) || mustStillBlock(card) }
     }
 
@@ -61,7 +62,10 @@ internal class BlockRequirements(
      * may block any attacker.
      */
     fun warnings(): List<Warning> {
-        val options = unmet.associateWith { card -> declared.attackers.filter { isMetBy(card, it) } }
+        val options =
+            unmet.associateWith { card ->
+                (declared.attackers - declared.getAttackersBlockedBy(card)).filter { isMetBy(card, it) }
+            }
         val attackers =
             options.values.flatten().distinct().map { attacker ->
                 Warning(attacker, attackerWarning(attacker, options.filterValues { attacker in it }.keys.toList()))
@@ -73,16 +77,15 @@ internal class BlockRequirements(
 
     /**
      * [attacker] binds every one of [blockers] when the last still owes it a block after one other
-     * creature blocks it, and after all the others do. A creature told to block it says nothing
-     * about the rest.
+     * creature blocks it, and after all the others do. The last is never one told to block it,
+     * which says nothing about the rest.
      */
     private fun attackerWarning(
         attacker: Card,
         blockers: List<Card>,
     ): BlockWarningType {
-        val bound = blockers.filter { attacker !in it.mustBlockCards }
-        val last = bound.lastOrNull() ?: return BlockWarningType.MustBeBlocked
-        val others = bound.dropLast(1).filter { declared.getAttackersBlockedBy(it).isEmpty() }
+        val last = blockers.lastOrNull { attacker !in it.mustBlockCards } ?: return BlockWarningType.MustBeBlocked
+        val others = (blockers - last).filter { declared.getAttackersBlockedBy(it).isEmpty() }
         val one = if (declared.getBlockers(attacker).isEmpty()) others.take(1) else emptyList()
         val byAll =
             listOf(one, others).all { joining ->
@@ -119,43 +122,7 @@ internal class BlockRequirements(
     /** Whether some attacker requires [card] to block it, as Forge asks before it lets a creature block another. */
     private fun owesAttacker(card: Card): Boolean = CombatUtil.mustBlockAnAttacker(card, declared, null)
 
-    private fun mustStillBlock(card: Card): Boolean =
-        card.mustBlockCards.any { mustStillBlock(card, it) } || mustBlockAnAttacker(card) || mustBlockAnything(card)
-
-    /** The "must still block" part of `validateBlocks`: [card] was told to block [attacker], and enough others can join. */
-    private fun mustStillBlock(
-        card: Card,
-        attacker: Card,
-    ): Boolean {
-        val blocked = declared.getAttackersBlockedBy(card)
-        if (attacker !in card.mustBlockCards || attacker in blocked || !declared.isAttacking(attacker)) return false
-        if (!CombatUtil.canBlock(attacker, card) || CombatUtil.getBlockCost(card.game, card, attacker) != null) return false
-        val free = freeBlockers()
-        return (CombatUtil.canBlockMoreCreatures(card, blocked) || card in free) &&
-            free.count { it != card && CombatUtil.canBlock(attacker, it) } >= minimumBlockers(attacker) - 1
-    }
-
-    /** Forge reads the free blockers only for a creature told to block a particular attacker. */
-    private fun mustBlockAnAttacker(card: Card): Boolean =
-        CombatUtil.mustBlockAnAttacker(card, declared, if (card.mustBlockCards.isEmpty()) emptyList() else freeBlockers())
-
-    /** The "blocks each combat if able" part of `validateBlocks`. */
-    private fun mustBlockAnything(card: Card): Boolean =
-        declared.getAttackersBlockedBy(card).isEmpty() &&
-            StaticAbilityMustBlock.blocksEachCombatIfAble(card) &&
-            declared.attackers.any {
-                CombatUtil.getBlockCost(card.game, card, it) == null &&
-                    CombatUtil.canBlock(it, card, declared) &&
-                    (
-                        minimumBlockers(it) <= 1 ||
-                            CombatUtil.canBeBlocked(it, freeBlockers() + declared.getBlockers(it), declared)
-                    )
-            }
-
-    /** Creatures whose block can still change; a different set for each state of [declared]. */
-    private fun freeBlockers(): List<Card> = CombatUtil.findFreeBlockers(creatures, declared)
-
-    private fun minimumBlockers(attacker: Card): Int = CombatUtil.getMinNumBlockersForAttacker(attacker, defender)
+    private fun mustStillBlock(card: Card): Boolean = CombatUtil.validateBlockRequirements(declared, defender, listOf(card)) != null
 
     private fun <T> without(
         card: Card,

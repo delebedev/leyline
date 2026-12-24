@@ -657,6 +657,9 @@ class CopilotProposalServiceTest :
 
             CopilotProposalService(harness.bridge, SeatId(1)).propose(unmetWarning).intent shouldBe "unrealizable"
             CopilotProposalService(harness.bridge, SeatId(1)).propose(unmetLure.build()).intent shouldBe "unrealizable"
+            CopilotProposalService(harness.bridge, SeatId(1))
+                .realize(unmetLure.build(), SuppliedDecision(intent = "block"))
+                .intent shouldBe "unrealizable"
             BlindDecisions.decide(unmetLure.build()) shouldBe null
             // No Forge player sits in seat 3, so the advisor has no choice to offer.
             CopilotProposalService(harness.bridge, SeatId(3)).propose(unnamed).intent shouldNotBe "submit_blockers"
