@@ -647,7 +647,7 @@ object ObjectMapper {
 
     /**
      * Overlay live subtypes from [CardSnapshot.liveSubtypeNumbers] when the snapshot carries them
-     * (face-down cards and clones) and they differ from the DB-provided set.
+     * (face-down cards, bestowed cards and clones) and they differ from the DB-provided set.
      */
     private fun GameObjectInfo.Builder.overlaySubtypesFromSnapshot(cardSnap: CardSnapshot) {
         if (cardSnap.liveSubtypeNumbers.isEmpty()) return

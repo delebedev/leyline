@@ -784,9 +784,10 @@ object SnapshotCapture {
             awaitingCastParentInstanceId = awaitingCastParentInstanceId,
             liveCardTypeNumbers = liveTypeNumbers,
             // A copy effect's changes (embalm's Zombie, Phantasmal Image's Illusion) are not on the
-            // copied card's catalog row, so a clone carries its live subtypes too.
+            // copied card's catalog row, so a clone carries its live subtypes too. A bestowed card is an
+            // Aura and has lost its creature subtypes.
             liveSubtypeNumbers =
-                if (card.isFaceDown || card.isCloned) {
+                if (card.isFaceDown || card.isCloned || card.isBestowed) {
                     type.subtypes.mapNotNull {
                         subtypeNumbers[it.filter(Char::isLetterOrDigit).lowercase()]
                     }

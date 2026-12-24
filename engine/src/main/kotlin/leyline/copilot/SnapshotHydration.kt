@@ -205,6 +205,8 @@ object SnapshotHydration {
         val idToCard = idToCardOf(puzzle)
         for (source in gsm.gameObjectsList) {
             val card = idToCard[source.instanceId] ?: continue
+            // Bestowed, a creature card is an Aura until it is unattached; only that state lets it be attached.
+            if (card.isInPlay && card.hasKeyword(Keyword.BESTOW) && SubType.Aura in source.subtypesList) card.animateBestow()
             visibleTypeOf(source)?.let { visibleType ->
                 if (!visibleType.matches(card.type)) {
                     card.addChangedCardTypes(
@@ -399,10 +401,7 @@ object SnapshotHydration {
                 if (script != null) return "T:$script"
             }
             val types =
-                (obj.superTypesList + obj.cardTypesList + obj.subtypesList)
-                    .map { it.name.substringBefore('_') }
-                    .filterNot { it.startsWith("None") }
-                    .ifEmpty { listOf("Creature") }
+                typeNamesOf(obj).ifEmpty { listOf("Creature") }
             val color =
                 obj.colorList
                     .singleOrNull()
@@ -915,12 +914,23 @@ private fun hasCharacteristicMismatch(
         (isCreature(source) && source.hasToughness() && card.netToughness != source.toughness.value)
 }
 
-private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? {
-    val names =
-        (source.superTypesList + source.cardTypesList + source.subtypesList)
+private fun visibleTypeOf(source: GameObjectInfo): ForgeCardType? =
+    typeNamesOf(source).takeIf { it.isNotEmpty() }?.let { ForgeCardType(it, false) }
+
+/** The types of [source] as Forge spells them. */
+private fun typeNamesOf(source: GameObjectInfo): List<String> =
+    (source.superTypesList + source.cardTypesList).map { it.name.substringBefore('_') }.filterNot { it.startsWith("None") } +
+        source.subtypesList
             .map { it.name.substringBefore('_') }
             .filterNot { it.startsWith("None") }
-    return names.takeIf { it.isNotEmpty() }?.let { ForgeCardType(it, false) }
+            .map { forgeSubtypes[it] ?: it }
+
+/** Forge's subtypes that carry a hyphen, apostrophe or space, such as Urza's and Power-Plant, by their name without it. */
+private val forgeSubtypes: Map<String, String> by lazy {
+    ForgeCardType
+        .getSortedSubTypes()
+        .filterNot { name -> name.all(Char::isLetter) }
+        .associateBy { it.filter(Char::isLetter) }
 }
 
 private fun isCreature(source: GameObjectInfo): Boolean =
