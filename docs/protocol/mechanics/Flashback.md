@@ -27,6 +27,10 @@ else any time it would leave the stack (CR 702.34a).
 | Stack marker | [CastingTimeOption](../annotations/CastingTimeOption.md) `type` `13` |
 | Leaving the stack | [ZoneTransfer](../annotations/ZoneTransfer.md) Stack to Exile |
 
+A card given flashback by another object, such as Snapcaster Mage, has no such
+ability of its own; its offer and stack marker name a generated ability,
+described by [DynamicAbility](../annotations/DynamicAbility.md).
+
 ## Cast lifecycle
 
 1. The card in the graveyard is offered as a `Cast` whose `abilityGrpId` and
@@ -79,5 +83,5 @@ card back into the graveyard.
 
 - What `category` does the move to exile carry when a flashback spell is
   countered or otherwise leaves the stack without resolving?
-- Does a flashback cast of a card that gained flashback from another source
-  name that source in `castAbilityGrpId`?
+- When a card has its own flashback and another object also gives it flashback,
+  is it offered once or twice?

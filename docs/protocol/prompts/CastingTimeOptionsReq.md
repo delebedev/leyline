@@ -25,6 +25,7 @@ Enum values below are written without their type prefix: `Modal` is
 | Hybrid payment | One `ManaType` row per hybrid symbol | `selectManaTypeReq` | `23` |
 | Alternative-cost branch | One `ChooseOrCost` row | `selectNReq` over prompt-bound labels | `23` |
 | Object choice while casting | One `Selection` row | `selectNReq` over instance IDs | `23` |
+| [Specialize](../mechanics/Specialize.md) | One `Specialize` row | `selectNReq` | `23` |
 
 The `Done` row of an optional cost stands for casting without that cost. It
 carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
@@ -43,7 +44,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 |---|---|
 | `ctoId` | Identifies the row within the request. Absent on `Done`. |
 | `castingTimeOptionType` | The family of the row. |
-| `affectedId`, `affectorId` | Both the instance ID of the spell or ability being put on the stack. Absent on `Done`. |
+| `affectedId`, `affectorId` | Both the instance ID of the spell or ability being put on the stack. On a `Specialize` row `affectorId` is the creature instead. Absent on `Done`. |
 | `grpId` | The card or ability definition. |
 | `playerIdToPrompt` | The choosing seat. |
 | `isRequired` | `true` on rows that must be answered: `Modal`, `ChooseX`, `ManaType`, `ChooseOrCost`, `Selection` and `Done`. Absent on optional cost rows. |
@@ -97,9 +98,9 @@ abandon the cast or activation, or `UndoReq`.
 ## Contract
 
 - <a id="CastingTimeOptionsReq.affected-object"></a>**CastingTimeOptionsReq.affected-object.**
-  On every row except `Done`, `affectedId` and `affectorId` `MUST` both be the
-  instance ID of the spell or ability being put on the stack, an object
-  published on the stack before the request.
+  On every row except `Done` and `Specialize`, `affectedId` and `affectorId`
+  `MUST` both be the instance ID of the spell or ability being put on the
+  stack, an object published on the stack before the request.
 - <a id="CastingTimeOptionsReq.resolving-object"></a>**CastingTimeOptionsReq.resolving-object.**
   *(provisional: a triggered ability's choice made while it resolves)* A
   choice a triggered ability makes while it resolves, such as Tireless

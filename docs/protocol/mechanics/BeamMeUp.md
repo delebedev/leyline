@@ -34,10 +34,12 @@ so the cast is not offered.
 | Stack marker | [CastingTimeOption](../annotations/CastingTimeOption.md) `type` `13` |
 | Leaving the stack | [ZoneTransfer](../annotations/ZoneTransfer.md) Stack to Exile |
 
-Each card's beam me up cost is its own ability, with the keyword's base
-ability `421` as its base. A card given beam me up by another object has no
-such ability of its own. A card that has beam me up and is also given it can
-be cast through either instance, each at its own cost.
+Each card's beam me up cost is its own ability, with the keyword's base ability
+`421` as its base. A card given beam me up by another object has no such
+ability of its own; its offer and stack marker name a generated ability,
+described by [DynamicAbility](../annotations/DynamicAbility.md). A card that
+has beam me up and is also given it can be cast through either instance, each
+at its own cost.
 
 ## Cast lifecycle
 
@@ -105,9 +107,6 @@ be cast through either instance, each at its own cost.
 - Does the stack spell's `CastingTimeOption` carry `castAbilityGrpId`?
 - Is the creature to return requested before or after the mana payment and
   the spell's targets?
-- What do the offer and `CastingTimeOption` name for a card given beam me up
-  by another object, such as Scotty, Miracle Worker: the granting ability,
-  the keyword's base ability `421`, or something else?
 - When a card has its own beam me up and another object also grants it, is
   it offered once or twice, and through which ability?
 - What `category` does the move to exile carry when the spell resolves, and

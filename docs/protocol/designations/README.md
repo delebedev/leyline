@@ -42,8 +42,8 @@ row. Each page says which transitions it has.
 `DesignationType` is required on every row. Types whose state needs more carry
 one extra key, such as `ActivePlayerSpellCount` for Day and Night,
 `PreparedCopyZcid` for Prepared, `ControllerId` for AnimatedLand and `value` for
-Player Speed; Commander carries four identity and tax keys. A type with no extra
-key carries none, and the state is read from the row's type alone.
+Intensity and Player Speed; Commander carries four identity and tax keys. A type
+with no extra key carries none, and the state is read from the row's type alone.
 
 ## Types
 
@@ -53,6 +53,7 @@ key carries none, and the state is read from the row's type alone.
 | 2 | [Monarch](Monarch.md) | seat | The player who is the monarch. |
 | 10 | [Day](DayNight.md) | game | Day is established; the persistent row carries the active player's current-turn spell count. |
 | 11 | [Night](DayNight.md) | game | Night is established, in the same shape as Day. |
+| 12 | [Intensity](Intensity.md) | card | The current intensity of a card with starting intensity, in every zone. |
 | 14 | [Ring-bearer](../mechanics/TheRingTemptsYou.md) | seat and card | The tempted seat and the creature currently bearing the Ring. |
 | 15 | [Solved](Solved.md) | card | A Case permanent whose solve condition has resolved. |
 | 16 | [Suspected](Suspected.md) | card | A permanent that has menace and cannot block. |

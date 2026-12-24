@@ -22,6 +22,7 @@ effect covers:
 | Single grant | One entry | One object | An Equipment giving its creature first strike. |
 | Packed grant | One entry per granted ability, aligned with `originalAbilityObjectZcid` | One object | An Aura giving flying and first strike. |
 | Shared grant | One entry | Several objects, with one `UniqueAbilityId` entry per object | An anthem giving every creature you control vigilance. |
+| Shared grant of a keyword with a cost | One generated ID per object | Several objects, with one `UniqueAbilityId` entry per object | A permanent giving beam me up to each instant card in a graveyard. |
 
 A keyword counter's grant is a branch of [Counter](Counter.md): its row is
 typed `AddAbility` and `Counter`, carries `count` and `counter_type`, and has
@@ -41,7 +42,9 @@ no effect identity.
 
 ## Identity model
 
-`grpid` and `sourceAbilityGRPID` are card-database identities.
+`grpid` and `sourceAbilityGRPID` are card-database identities, except that a
+given flashback or beam me up has a generated ID in `grpid`, described by
+[DynamicAbility](DynamicAbility.md).
 `UniqueAbilityId` is a per-object ability slot, `originalAbilityObjectZcid` and
 the envelope IDs are instance IDs, and `effect_id` is an effect identity. None
 of these domains is interchangeable with another, even when two values happen
@@ -58,7 +61,7 @@ to be equal.
 ## Sibling shapes
 
 `RemoveAbility` publishes the opposite modification: abilities an effect takes
-away. `DynamicAbility` can accompany a grant when the granted ability needs a
+away. [DynamicAbility](DynamicAbility.md) can accompany a grant when the granted ability needs a
 generated action entry with an explicit cost; it is a separate row, not a
 second copy of the grant. Counters that grant keywords publish the grant on
 their [Counter](Counter.md) row, not on a row of this shape.
