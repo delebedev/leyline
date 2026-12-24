@@ -39,11 +39,11 @@ data class ManaSourcePaymentWindowValue(
     val costBeforePool: List<Pair<List<ManaColor>, Int>> = manaCost,
     /** The player's other mana sources, offered as `Activate_Mana` beside the candidates. */
     val manaAbilities: List<ManaSourcePaymentManaAbilityValue> = emptyList(),
-    /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot. */
+    /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot, and always for waterbend. */
     val autoTapSolution: AutoTapSolution? = null,
     /**
-     * Nothing is left to pay, or [autoTapSolution] pays the rest without tapping a chosen card:
-     * Done completes the payment.
+     * Nothing is left to pay, or Forge can pay the rest with mana without tapping a chosen card:
+     * Done completes the payment. A waterbend payment can have this with no [autoTapSolution].
      */
     val manaPaysRest: Boolean = false,
 )

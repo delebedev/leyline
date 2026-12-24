@@ -5,9 +5,11 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposalService
+import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -110,29 +112,79 @@ class ConvokeCancelTest :
             }
         }
 
+        fun copilotAnswer(harness: MatchFlowHarness): List<ActionType> =
+            CopilotProposalService(harness.bridge, SeatId(1))
+                .propose(harness.allMessages.last { it.hasPayCostsReq() })
+                .responses
+                .single()
+                .chunked(2)
+                .map { it.toInt(16).toByte() }
+                .toByteArray()
+                .let(ClientToGREMessage::parseFrom)
+                .performActionResp.actionsList
+                .map { it.actionType }
+
+        fun MatchFlowHarness.tapped(): List<String> =
+            human
+                .getZone(ZoneType.Battlefield)
+                .cards
+                .filter { it.isTapped }
+                .map { it.name }
+
+        session(
+            "The copilot answers Done when only a Treasure can pay a convoke spell",
+            puzzle = board("Gather Courage", "Savannah Lions;T:c_a_treasure_sac"),
+        ) {
+            castSpellByName("Gather Courage").shouldBeTrue()
+            selectTargets(listOf(human.battlefield.iid("Savannah Lions")))
+            copilotAnswer(this) shouldContainExactly listOf(ActionType.Pass)
+        }
+
+        val koi = "Giant Koi;Coral Merfolk"
+
         session(
             "Cancel takes back a waterbend ability the lands could pay, and the copilot answers Done",
-            puzzle = board("Plains", "Giant Koi;Coral Merfolk;Island;Island;Island"),
+            puzzle = board("Plains", "$koi;Island;Island;Island"),
         ) {
             after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
-            val proposal = CopilotProposalService(bridge, SeatId(1)).propose(allMessages.last { it.hasPayCostsReq() })
-            val answer =
-                proposal.responses
-                    .single()
-                    .chunked(2)
-                    .map { it.toInt(16).toByte() }
-                    .toByteArray()
-                    .let(ClientToGREMessage::parseFrom)
-            answer.performActionResp.actionsList.map { it.actionType } shouldContainExactly listOf(ActionType.Pass)
-
+            copilotAnswer(this) shouldContainExactly listOf(ActionType.Pass)
+            after { respondToMakePayment(human.battlefield.iid("Coral Merfolk")) }.expectOnePayCostsReq()
             cancelAction()
             assertSoftly {
-                human
-                    .getZone(ZoneType.Battlefield)
-                    .cards
-                    .filter { it.isTapped }
-                    .shouldBeEmpty()
+                tapped().shouldBeEmpty()
                 game().stack.isEmpty.shouldBeTrue()
+            }
+        }
+
+        session("Done in a waterbend payment is asked once", puzzle = board("Plains", "$koi;Island;Island;Island")) {
+            after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Coral Merfolk")) }.expectOnePayCostsReq()
+            val start = messageSnapshot()
+            respondToPaymentDone()
+            assertSoftly {
+                messagesSince(start).none { it.hasPayCostsReq() }.shouldBeTrue()
+                tapped() shouldContainExactlyInAnyOrder listOf("Coral Merfolk", "Island", "Island")
+            }
+        }
+
+        session("Cancel with no waterbend candidate left lets the lands pay the rest", puzzle = board("Plains", "$koi;Island")) {
+            after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Coral Merfolk")) }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Giant Koi")) }.expectOnePayCostsReq()
+            cancelAction()
+            tapped() shouldContainExactlyInAnyOrder listOf("Coral Merfolk", "Giant Koi", "Island")
+        }
+
+        session(
+            "The copilot answers Done when floating mana covers a waterbend cost",
+            puzzle = board("Plains", koi, "humanmanapool=U U U"),
+        ) {
+            after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            copilotAnswer(this) shouldContainExactly listOf(ActionType.Pass)
+            respondToPaymentDone()
+            assertSoftly {
+                tapped().shouldBeEmpty()
+                human.manaPool.totalMana() shouldBe 0
             }
         }
     })

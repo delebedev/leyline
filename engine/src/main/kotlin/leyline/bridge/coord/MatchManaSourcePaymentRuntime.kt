@@ -114,7 +114,7 @@ internal class MatchManaSourcePaymentRuntime(
                 owner.failPrompt(ex)
             }
         // Floating mana already pays the whole cost, so nothing is left to choose.
-        if (initial.value.kind in FLOATING_MANA_KINDS && initial.value.manaCost.isEmpty()) return paid(initial.value)
+        if (initial.value.kind in SKIPPED_WHEN_COVERED && initial.value.manaCost.isEmpty()) return paid(initial.value)
         val interactionId = UUID.randomUUID().toString()
         lateinit var pending: Window
         publish(interactionId, initial.value) { publication ->
@@ -319,15 +319,20 @@ internal class MatchManaSourcePaymentRuntime(
     }
 
     /**
-     * Declining an optional payment lets the resolution go on with the cost unpaid. A payment with nothing
-     * left to pay is done, as the client then has nothing but Cancel to send. Any other is abandoned.
+     * Declining an optional payment lets the resolution go on with the cost unpaid. A payment that offers
+     * nothing more to choose is done, as the client then has nothing but Cancel to send: nothing is left to
+     * pay, or a waterbend request, which never lists mana sources, leaves the rest to them. Any other is
+     * abandoned.
      */
     private fun cancel(
         pending: Window,
         command: Command.Cancel,
     ): ManaSourcePaymentResult {
         val value = pending.value
-        val abandoned = value.kind != ManaSourcePaymentKind.OptionalPayment && value.manaCost.isNotEmpty()
+        val done =
+            value.manaCost.isEmpty() ||
+                (value.kind == ManaSourcePaymentKind.Waterbend && value.candidates.isEmpty() && value.manaPaysRest)
+        val abandoned = value.kind != ManaSourcePaymentKind.OptionalPayment && !done
         val result = complete(pending, command, if (abandoned) value.copy(selections = emptyList()) else value)
         return result.copy(declined = value.kind == ManaSourcePaymentKind.OptionalPayment, cancelled = abandoned)
     }
@@ -557,7 +562,10 @@ internal class MatchManaSourcePaymentRuntime(
     }
 
     private companion object {
-        /** The payments floating mana reduces before the player is asked. */
-        val FLOATING_MANA_KINDS = setOf(ManaSourcePaymentKind.Convoke, ManaSourcePaymentKind.Improvise)
+        /**
+         * The payments that end without a request when floating mana covers the whole cost. It covers an
+         * optional payment too, but the player may still decline that one.
+         */
+        val SKIPPED_WHEN_COVERED = setOf(ManaSourcePaymentKind.Convoke, ManaSourcePaymentKind.Improvise)
     }
 }

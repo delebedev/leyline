@@ -165,7 +165,7 @@ Waterbend `PayCostsReq` loops:
 - The engine thread freezes exact candidate handles, shard choices, source, and mana-cost values.
 - Initial state and PayCosts request commit before signalling.
 - MakePayment updates the immutable plan and commits the replacement request before delivery acknowledgement.
-- Pass and Cancel resolve original prompt indices; timeout returns the configured default.
+- Pass resolves original prompt indices. Cancel abandons an unpaid spell or ability with no selection, declines an optional payment, and completes a payment with nothing more to choose. A timeout keeps the selections made, or returns the configured default without any.
 - Convoke and Improvise payment facts are staged by the replacement cut, corrected before engine progression, and retained until stack-exit consumption.
 
 `MatchOneShotPayCostsRuntime` owns Sacrifice, exile-from-grave, return-unblocked-attacker,
@@ -195,7 +195,7 @@ mutable payment maps.
 multiple independent pending slots for the same seat.
 
 Cancel behavior crosses domains. `CancelActionReq` cancels deferred cast
-prompts, finalizes the coordinator-owned partial mana-source selection, or
+prompts, abandons, declines or completes a coordinator-owned mana-source payment, or
 submits empty target lists. Those branches stay explicit at the coordinator boundary.
 
 Convoke and Improvise selection values and payment facts share one coordinator
