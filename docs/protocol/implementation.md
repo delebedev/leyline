@@ -1451,6 +1451,12 @@ that is not free. An unanswered request declines every optional cost.
 
 #### PayCostsReq
 
+- **`absent`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost)
+  - Contract: a mana tax on attacking is asked for as one payment for the
+    whole attack.
+  - Leyline: sends no request and pays the tax by itself; see
+    [DeclareAttackersReq](#declareattackersreq).
+  - Owner: `PlayerController.payCombatCost`
 - **`compat`** — [Mana payment](prompts/PayCostsReq.md#mana-payment) for ordinary mana costs
   - Contract: a mana payment can be a `PayCostsReq` offering mana abilities
     as `Activate_Mana` steps, pool mana and `autoTapActionsReq` solutions,
