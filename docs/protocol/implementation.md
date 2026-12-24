@@ -115,7 +115,7 @@ activation and the emblem's own abilities.
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `GsmBuilder.buildDealHand` (human pending seats), `MulliganHandler` | `partial` |
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq` (legal recipients per attacker), `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler`, `ForgeAiPolicy.chooseAttackers`, `SuppliedDecisionMapper.attackers` (offered recipients for advised and supplied attacks) | `partial` |
-| [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
+| [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
 | [DistributionReq](prompts/DistributionReq.md) | `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime` | `partial` |
 | [GroupReq](prompts/GroupReq.md) | `GroupingWindowMaterializer`, `MatchGroupingInteractionRuntime`, `GsmBuilder.buildGroupReq`, `MulliganHandler.onGroupResp`, `MatchLifecycleRuntime.publishHumanMulliganPrompt` | `partial` |
 | [IntermissionReq](prompts/IntermissionReq.md) | `BundleBuilder.prepareGameOverBundle`, `MatchGameOverRuntime` | `partial` |
@@ -1183,13 +1183,16 @@ that is not free. An unanswered request declines every optional cost.
 
 #### DeclareBlockersReq
 
-- **`diverges`** — [DeclareBlockersReq.must-block-rows](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-rows)
-  - Contract: while an attacker that must be blocked is unblocked, every row
-    that can block it carries `mustBlock`, `hasRequirements` is set, and
-    `blockWarnings` names the attacker as `MustBeBlocked`.
-  - Leyline: never sets `mustBlock` or `hasRequirements`, and raises only
-    `InsufficientBlockers` warnings.
-  - Owner: `RequestBuilder.buildDeclareBlockersReq`
+- **`compat`** — [Open points](prompts/DeclareBlockersReq.md#open-points), a requirement on each creature
+  - Contract: unknown how a request shows an attacker that every able creature
+    must block, or a creature that must block any attacker if able.
+  - Leyline: each such creature's row carries `mustBlock`, also while it blocks
+    as required. While the engine would refuse the declaration,
+    `blockWarnings` names each creature that still has to block as `MustBlock`
+    with `warningPromptId` 125, and the attacker they all must block as
+    `MustBeBlockedByAll` with 121. An attacker that any one creature may block,
+    or only one creature must, is named as `MustBeBlocked` alone.
+  - Owner: `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`
 - **`diverges`** — [DeclareBlockersReq.must-block-submit](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-submit)
   - Contract: a submit that leaves a block requirement unmet is refused with
     `IllegalRequest` and a fresh request.

@@ -5,7 +5,6 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -331,12 +330,12 @@ class CopilotProposalService(
                 desired = desired,
                 required = CombatDeclarationDiff.requiredBlocks(req, desired),
             )
-        // The request drops the warning once the attacker is blocked; a submit now would be refused and asked again.
-        if (step == SimDecision.SubmitBlockers && req.blockWarningsList.any { it.type == BlockWarningType.MustBeBlocked }) {
+        // The request drops the warning once the requirement is met; a submit now would be refused and asked again.
+        if (step == SimDecision.SubmitBlockers && CombatDeclarationDiff.hasUnmetBlockRequirement(req)) {
             return CopilotProposalRealizer.unrealizable(
                 prompt.type,
                 seatId.value,
-                "the prompt still warns an attacker must be blocked and no undeclared row can block it",
+                "the prompt still warns of a required block and no undeclared row can make it",
             )
         }
         return proposalFor(step, prompt)

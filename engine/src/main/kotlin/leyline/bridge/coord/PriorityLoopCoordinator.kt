@@ -298,29 +298,18 @@ class PriorityLoopCoordinator(
                     is PlayerAction.PassPriority -> return
                     else -> continue
                 }
-            val applied = mutableListOf<Pair<Card, Card>>()
-            var pending = assignments.flatMap { (blocker, attackers) -> attackers.map { findCard(game, blocker) to findCard(game, it) } }
-            var validPairs =
-                pending.all { (blocker, attacker) ->
-                    blocker != null && attacker != null && blocker.controller == defender && combat.isAttacking(attacker)
+            val named = assignments.flatMap { (blocker, attackers) -> attackers.map { findCard(game, it) to findCard(game, blocker) } }
+            val pairs =
+                named.mapNotNull { (attacker, blocker) ->
+                    if (blocker?.controller == defender && attacker != null && combat.isAttacking(attacker)) attacker to blocker else null
                 }
-            // Forge checks each block against the ones already made (a creature blocking a Lure
-            // attacker may then block others), so add the pairs it accepts until none is left,
-            // whatever order the player picked them in.
-            while (validPairs && pending.isNotEmpty()) {
-                val (now, later) = pending.partition { (blocker, attacker) -> CombatUtil.canBlock(attacker!!, blocker!!, combat) }
-                if (now.isEmpty()) validPairs = false
-                for ((blocker, attacker) in now) {
-                    combat.addBlocker(attacker!!, blocker!!)
-                    applied.add(attacker to blocker)
-                }
-                pending = later
-            }
+            val refused = if (pairs.size == named.size) combat.addAcceptedBlocks(pairs) else pairs
+            val validPairs = pairs.size == named.size && refused.isEmpty()
             if (validPairs && CombatUtil.validateBlocks(combat, defender) == null) return
 
             // Declaration does not fire block triggers until this callback returns.
             // Undo only this proposal before publishing the next declaration window.
-            for ((attacker, blocker) in applied) combat.removeBlockAssignment(attacker, blocker)
+            for ((attacker, blocker) in pairs - refused.toSet()) combat.removeBlockAssignment(attacker, blocker)
             log.info("declareBlockers: rejected completed declaration for {}", defender.name)
             owner.notifyStateChanged()
         }
@@ -366,3 +355,21 @@ class PriorityLoopCoordinator(
 }
 
 internal enum class PriorityWindowMode { Visible, SyncOnly, Skip }
+
+/**
+ * Adds the (attacker, blocker) [pairs] Forge accepts and returns the ones it refuses.
+ *
+ * Forge checks each block against the ones already made (a creature blocking a Lure attacker may
+ * then block others), so this adds the pairs it accepts until none is left, whatever order the
+ * player picked them in.
+ */
+internal fun Combat.addAcceptedBlocks(pairs: List<Pair<Card, Card>>): List<Pair<Card, Card>> {
+    var pending = pairs
+    while (pending.isNotEmpty()) {
+        val (now, later) = pending.partition { (attacker, blocker) -> CombatUtil.canBlock(attacker, blocker, this) }
+        if (now.isEmpty()) break
+        for ((attacker, blocker) in now) addBlocker(attacker, blocker)
+        pending = later
+    }
+    return pending
+}

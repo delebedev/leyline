@@ -20,7 +20,9 @@ object PromptIds {
     const val DECLARE_ATTACKERS = 6
     const val ORDER_BLOCKERS = 7
     const val INSUFFICIENT_BLOCKERS = 117
+    const val MUST_BE_BLOCKED = 121
     const val MUST_ATTACK = 124
+    const val MUST_BLOCK = 125
     const val ASSIGN_DAMAGE = 8
 
     /** Assign damage for an attacker that can assign it as though it weren't blocked. */
