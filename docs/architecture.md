@@ -85,7 +85,7 @@ The first load wins for the life of the JVM.
 | Load | Reads through | Used by |
 |---|---|---|
 | `GameBootstrap.initializeCardDatabase` | Forge's desktop model (`FModel`) and its preferences | Native server, tests, harness, simclient |
-| `CoreCatalog.initialize` | Forge's core modules, with the values the desktop model takes from Forge's default preferences | Hosts that compile only statically reachable code |
+| `CoreCatalog.initialize` | Forge's core modules, with the values the desktop model takes from Forge's default preferences and `GameBootstrap`'s overrides | Hosts that compile only statically reachable code |
 
 JVM composition roots may call `GameBootstrap.loadCardDatabaseOnDemand` so the
 first catalog reader runs the desktop-model load itself.
