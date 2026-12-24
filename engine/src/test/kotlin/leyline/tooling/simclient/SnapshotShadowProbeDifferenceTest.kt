@@ -1,7 +1,5 @@
 package leyline.tooling.simclient
 
-import forge.card.MagicColor
-import forge.game.mana.Mana
 import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -21,8 +19,6 @@ import leyline.copilot.SimDecision
 import leyline.copilot.SnapshotDecisionConsult
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
-import leyline.testkit.battlefield
-import leyline.testkit.card
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /** What the snapshot-shadow probe keeps as a repeatable difference, and what it calls noise. */
@@ -205,13 +201,13 @@ class SnapshotShadowProbeDifferenceTest :
         session("the board comparison names only the parts that differ", puzzle = playableLand) {
             boardDifferences(priorityPrompt()).shouldBeEmpty()
 
-            val forest = human.battlefield.card("Forest")
-            human.manaPool.addMana(Mana(MagicColor.GREEN, forest, null, human))
+            // An extra land play with no card behind it is in no state message.
+            human.addMaxLandPlays(game().nextTimestamp, 1)
 
             val differences = boardDifferences(priorityPrompt())
             assertSoftly {
-                differences.keys shouldContainExactly setOf("floating mana")
-                differences.getValue("floating mana") shouldContain "-seat 1: 1"
+                differences.keys shouldContainExactly setOf("land drops")
+                differences.getValue("land drops") shouldContain "-seat 1: 0 of 2"
             }
         }
 
