@@ -27,15 +27,11 @@ internal class AttackRequirements(
 
     /**
      * Creatures that must attack because one that does attack brings them along, and do not yet.
-     * An attack at the attacker maximum brings nobody along, so this is empty when the maximum
-     * leaves room for only some of them, or when other creatures could fill it instead.
+     * An attack at the attacker maximum brings nobody along, so a creature the attack can do
+     * without on the way to that maximum is left out.
      */
     private val broughtAlong: Set<Card> =
-        (unmetCompanions(selection) - unmetCompanions(best)).let { companions ->
-            val room = (constraints.globalRestrictions.max ?: Int.MAX_VALUE) - selection.size
-            val others = constraints.requirements.keys.count { it !in selection && it !in companions && freeDefenders(it).isNotEmpty() }
-            if (companions.size <= room && others < room) companions else emptySet()
-        }
+        (unmetCompanions(selection) - unmetCompanions(best)).filterNotTo(mutableSetOf(), ::canBeFilledWithout)
 
     /** Creatures whose own requirement every best attack meets. */
     private val required: Set<Card> =
@@ -62,6 +58,20 @@ internal class AttackRequirements(
             constraints.requirements.keys.any { other ->
                 other !in best && freeDefenders(other).any { isAsGood(others + (other to it)) }
             }
+    }
+
+    /** Whether other creatures can legally join the selection up to the attacker maximum, leaving [card] at home. */
+    private fun canBeFilledWithout(card: Card): Boolean {
+        val max = constraints.globalRestrictions.max ?: return false
+        var attack = selection
+        while (attack.size < max) {
+            attack = constraints.requirements.keys
+                .asSequence()
+                .filter { it != card && it !in attack }
+                .flatMap { other -> freeDefenders(other).asSequence().map { attack + (other to it) } }
+                .firstOrNull { constraints.countViolations(it) >= 0 } ?: return false
+        }
+        return true
     }
 
     private fun isAsGood(attack: Map<Card, GameEntity>): Boolean = constraints.countViolations(attack) in 0..legal.right

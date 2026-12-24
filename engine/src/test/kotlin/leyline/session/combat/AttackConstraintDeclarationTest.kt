@@ -329,6 +329,28 @@ class AttackConstraintDeclarationTest :
         }
 
         session(
+            "a creature brought along is marked when the other one can only attack alone",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Ekundu Cyclops;Grizzly Bears;Master of Cruelties
+                aibattlefield=Crawlspace
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val cyclops = human.battlefield.iid("Ekundu Cyclops")
+            val bearsAlone = selectAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            assertSoftly {
+                bearsAlone.attackersList.filter { it.mustAttack }.map { it.attackerInstanceId } shouldBe listOf(cyclops)
+                bearsAlone.attackWarningsList.map { it.instanceId } shouldBe listOf(cyclops)
+            }
+        }
+
+        session(
             "a creature goaded by the only opponent must attack them",
             fullControl = true,
             puzzle = """
