@@ -667,8 +667,8 @@ class ForgeAiPolicy(
 
     /**
      * What the stack ability named by [msg], else the resolving spell, asks its player: whether to use an optional
-     * trigger or an optional step. Null when it can ask several things, for a payment, which is another question,
-     * and for a card off the stack, which is only offered.
+     * trigger or an optional step. Null when it can ask several things or offers to cast itself, for a payment,
+     * which is another question, and for a card off the stack, which is only offered.
      */
     private fun rebuiltQuestion(msg: GREToClientMessage): ForgeQuestion? {
         if (msg.prompt.promptId == PromptIds.COMMANDER_RETURN_TO_COMMAND) return null
@@ -684,12 +684,12 @@ class ForgeAiPolicy(
                     .filter { it.isSpell }
                     .map { it.copy(card, seatPlayer, false, true) }
         val steps = roots.flatMap(::steps)
-        if (steps.any(::asksSeatToPay)) return null
+        if (steps.any { asksSeatToPay(it) || offersItself(it) }) return null
         val trigger = (onStack as? WrappedAbility)?.takeIf { it.decider == seatPlayer && !it.isMandatory }
         val questions =
             buildList<ForgeQuestion> {
                 if (trigger != null) add { it.confirmTrigger(trigger) }
-                // An offer to cast is put to the player as the cast itself, not as this question.
+                // An offer to cast another card names that card, not this one.
                 for (step in steps.filter { it.api != ApiType.Play }.mapNotNull(::askedAbility)) {
                     // Forge names a mode for other steps too, but of these only its discard AI reads it.
                     val mode = PlayerActionConfirmMode.Random.takeIf { step.api == ApiType.Discard }
@@ -698,6 +698,14 @@ class ForgeAiPolicy(
             }
         return questions.singleOrNull()
     }
+
+    /** Whether [step] offers to cast its own card: that offer names the same card as the question before it. */
+    private fun offersItself(step: SpellAbility): Boolean =
+        step.api == ApiType.Play &&
+            step.hasParam("Optional") &&
+            !step.usesTargeting() &&
+            !step.hasParam("Valid") &&
+            step.getParamOrDefault("Defined", "Self") == "Self"
 
     /** The ability Forge asks its player about before doing [step], or null when it does not ask. */
     private fun askedAbility(step: SpellAbility): SpellAbility? =

@@ -192,6 +192,22 @@ class OptionalActionConsultTest :
         }
 
         session(
+            "a card's offer to cast itself is not answered by the trigger that makes it",
+            forgeCatalog = true,
+            puzzle =
+                board("Flamewake Phoenix;Mountain;Mountain;Mountain;Swamp;Swamp", "Shock", longLibrary) +
+                    "\nhumangraveyard=Syrix, Carrier of the Flame",
+        ) {
+            offer {
+                castSpellByName("Shock") shouldBe true
+                selectTargets(listOf(human.battlefield.iid("Flamewake Phoenix")))
+            }
+            respondToOptionalAction(accept = true, holdNext = true)
+            offers().size shouldBe 2
+            expectDefaultYes(offers().last())
+        }
+
+        session(
             "each player's own offer is weighed by the ability that is repeated",
             forgeCatalog = true,
             puzzle =
