@@ -582,7 +582,9 @@ internal object PromptDecisionValidator {
                         val req = prompt.declareBlockersReq
                         // A requirement no row names cannot be checked from the request.
                         val named = req.blockersList.any { it.mustBlock }
-                        !(req.hasRequirements && !named) && CombatDeclarationDiff.requiredBlocks(req).isEmpty()
+                        !(req.hasRequirements && !named) &&
+                            CombatDeclarationDiff.requiredBlocks(req).isEmpty() &&
+                            !CombatDeclarationDiff.hasUnmetBlockRequirement(req)
                     }
             is SimDecision.EffectCost ->
                 prompt.hasPayCostsReq() &&

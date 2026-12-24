@@ -188,14 +188,74 @@ class RequestBuilderTest :
             val board = attack(listOf("Boggart Brute", "Craw Wurm"), listOf("Grizzly Bears", "Savannah Lions"))
             board.card("Grizzly Bears").addMustBlockCard(1L, board.card("Boggart Brute"))
             val none = board.ask()
-            val joined = board.ask("Savannah Lions" to "Boggart Brute")
-            val both = board.ask("Grizzly Bears" to "Boggart Brute", "Savannah Lions" to "Boggart Brute")
             assertSoftly {
-                listOf(none, joined, both).forEach { board.required(it) shouldBe setOf("Grizzly Bears") }
-                val asked = "Boggart Brute" to BlockWarningType.MustBeBlocked
-                board.warned(none) shouldBe setOf(asked)
-                board.warned(joined) shouldBe setOf(asked, "Boggart Brute" to BlockWarningType.InsufficientBlockers)
-                board.warned(both) shouldBe emptySet()
+                board.required(none) shouldBe setOf("Grizzly Bears")
+                board.warned(none) shouldBe setOf("Boggart Brute" to BlockWarningType.MustBeBlocked)
+                board.warned(board.ask("Grizzly Bears" to "Boggart Brute", "Savannah Lions" to "Boggart Brute")) shouldBe emptySet()
+            }
+        }
+
+        test("a refusal over too few blockers names no creature that Forge does not require") {
+            val board =
+                attack(
+                    listOf("Boggart Brute", "Alley Strangler"),
+                    listOf("Grizzly Bears", "Savannah Lions", "Walking Corpse", "Hill Giant"),
+                )
+            board.card("Grizzly Bears").addMustBlockCard(1L, board.card("Boggart Brute"))
+            val request =
+                board.ask("Savannah Lions" to "Boggart Brute", "Walking Corpse" to "Boggart Brute", "Hill Giant" to "Alley Strangler")
+            assertSoftly {
+                board.required(request) shouldBe emptySet()
+                board.warned(request) shouldBe setOf("Alley Strangler" to BlockWarningType.InsufficientBlockers)
+            }
+        }
+
+        test("a required creature on another attacker is named although every other block stands") {
+            val board =
+                attack(
+                    listOf("Boggart Brute", "Craw Wurm", "Colossal Dreadmaw"),
+                    listOf("Grizzly Bears", "Savannah Lions", "Walking Corpse"),
+                )
+            board.card("Grizzly Bears").addMustBlockCard(1L, board.card("Boggart Brute"))
+            val request =
+                board.ask("Grizzly Bears" to "Craw Wurm", "Savannah Lions" to "Craw Wurm", "Walking Corpse" to "Colossal Dreadmaw")
+            assertSoftly {
+                board.required(request) shouldBe setOf("Grizzly Bears")
+                board.warned(request) shouldBe setOf("Boggart Brute" to BlockWarningType.MustBeBlocked)
+            }
+        }
+
+        test("two attackers that must each be blocked take one creature each") {
+            val board =
+                attack(listOf("Gaea's Protector", "Craw Wurm"), listOf("Grizzly Bears", "Savannah Lions", "Walking Corpse"))
+            board.card("Craw Wurm").addHiddenExtrinsicKeywords(1L, 0L, listOf("CARDNAME must be blocked if able."))
+            val wurm = "Craw Wurm" to BlockWarningType.MustBeBlocked
+            assertSoftly {
+                board.warned(board.ask()) shouldBe setOf("Gaea's Protector" to BlockWarningType.MustBeBlocked, wurm)
+                board.warned(board.ask("Grizzly Bears" to "Gaea's Protector")) shouldBe setOf(wurm)
+                board.warned(board.ask("Grizzly Bears" to "Gaea's Protector", "Savannah Lions" to "Craw Wurm")) shouldBe emptySet()
+            }
+        }
+
+        test("a lure beside an attacker that must be blocked binds every creature only to the lure") {
+            val board = lured("Grizzly Bears", "Savannah Lions")
+            board.card("Craw Wurm").addHiddenExtrinsicKeywords(1L, 0L, listOf("CARDNAME must be blocked if able."))
+            board.warned(board.ask()) shouldBe
+                setOf(
+                    "Colossal Dreadmaw" to BlockWarningType.MustBeBlockedByAll,
+                    "Craw Wurm" to BlockWarningType.MustBeBlocked,
+                    "Grizzly Bears" to BlockWarningType.MustBlock,
+                    "Savannah Lions" to BlockWarningType.MustBlock,
+                )
+        }
+
+        test("an attacker one creature must block is not a lure, whoever else blocks it") {
+            val told = attack(listOf("Craw Wurm"), listOf("Grizzly Bears", "Savannah Lions"))
+            told.card("Grizzly Bears").addMustBlockCard(1L, told.card("Craw Wurm"))
+            val exactlyOne = attack(listOf("Nacatl War-Pride"), listOf("Grizzly Bears", "Savannah Lions", "Walking Corpse"))
+            assertSoftly {
+                told.warned(told.ask("Savannah Lions" to "Craw Wurm")) shouldBe setOf("Craw Wurm" to BlockWarningType.MustBeBlocked)
+                exactlyOne.warned(exactlyOne.ask()) shouldBe setOf("Nacatl War-Pride" to BlockWarningType.MustBeBlocked)
             }
         }
 

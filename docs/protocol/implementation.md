@@ -1193,6 +1193,12 @@ that is not free. An unanswered request declines every optional cost.
     `MustBeBlockedByAll` with 121. An attacker that any one creature may block,
     or only one creature must, is named as `MustBeBlocked` alone.
   - Owner: `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`
+- **`compat`** — [DeclareBlockersReq.must-block-rows](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-rows), an effect that makes one creature block
+  - Contract: every unassigned row that offers an attacker that must be
+    blocked carries `mustBlock`.
+  - Leyline: when an effect tells one creature to block the attacker, only that
+    creature's row carries it, so the player can see which one must block.
+  - Owner: `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`
 - **`diverges`** — [DeclareBlockersReq.must-block-submit](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-submit)
   - Contract: a submit that leaves a block requirement unmet is refused with
     `IllegalRequest` and a fresh request.

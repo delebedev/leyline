@@ -2,6 +2,8 @@ package leyline.bridge.coord
 
 import forge.game.Game
 import forge.game.GameEntity
+import forge.game.GameObject
+import forge.game.IEntityMap
 import forge.game.card.Card
 import forge.game.card.CardCollectionView
 import forge.game.combat.Combat
@@ -372,4 +374,17 @@ internal fun Combat.addAcceptedBlocks(pairs: List<Pair<Card, Card>>): List<Pair<
         pending = later
     }
     return pending
+}
+
+/** A copy to try a declaration on, over the same cards and players. */
+internal fun Combat.copyInSameGame(): Combat {
+    val game = attackingPlayer.game
+    return Combat(
+        this,
+        object : IEntityMap {
+            override fun getGame(): Game = game
+
+            override fun map(o: GameObject?): GameObject? = o
+        },
+    )
 }
