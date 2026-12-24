@@ -7,7 +7,7 @@ entity: prompt/PayCostsReq
 `PayCostsReq` asks a player to pay a cost of a spell or ability that has
 already begun (CR 601.2g–h, CR 602.2b). One request type carries three kinds
 of payment: paying mana, paying a cost by choosing objects (sacrificing,
-tapping, untapping, exiling or returning them), and removing counters from
+discarding, tapping, untapping, exiling or returning them), and removing counters from
 several permanents at once. `payCostsReq` names the kind: a `manaCost` for
 mana, an `effectCostReq` for the others.
 
@@ -74,11 +74,12 @@ objects that can pay the cost. `paymentActions` is empty.
 | `minWeight`, `maxWeight` | The signed 32-bit minimum and maximum. |
 | `validationType` | `NonRepeatable`. |
 
-The selection takes one of two forms:
+The selection takes one of three forms:
 
 | Form | `weights` | `minSel` | `maxSel` | Paid when |
 |---|---|---|---|---|
 | Exact count, such as "sacrifice two creatures" | All `1` | The count | The count | The number of selected objects is the count. |
+| Range, such as [delve](../mechanics/Delve.md) | All `1` | `1` | The most objects that can pay | The number of selected objects is within the bounds *(provisional)*. |
 | Total weight, such as "tap creatures with total power 4" or collect evidence | The power, mana value or other measure of each object | The threshold | `2147483647` | The selected objects' weights add up to at least the threshold. |
 
 ### Counter gathering

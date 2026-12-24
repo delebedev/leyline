@@ -1094,7 +1094,7 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: sends no row for it. Automatic payment pays the symbol with mana
     while the rest of the cost stays payable with mana, and otherwise with 2
     life.
-  - Owner: `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
+  - Owner: `DeferredCastCostPlanMaterializer`, `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it
@@ -2333,6 +2333,13 @@ Accepted, not decisions Leyline makes for the player:
     the spell in `CardId`; choosing none is allowed and pays with mana alone.
     The rest is then paid automatically.
   - Owner: `CostPaymentCoordinator.chooseCardsToDelve`, `OneShotPayCostsMaterializer`
+- **`absent`** — [Payment lifecycle](mechanics/Delve.md#payment-lifecycle), the delve ability
+  - Contract: the payment creates an ability instance with ability `315`,
+    deletes it in the GSM that exiles the cards, and records it with
+    `UserActionTaken` `actionType` `12` before the spell's own row.
+  - Leyline: writes only the `ManaPaid` rows with `substitution_grpid` `67`
+    and the spell's `UserActionTaken`.
+  - Owner: `TransferAnnotations.castSpellEventAnnotations`
 
 #### Discover
 

@@ -49,7 +49,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 | `manaCost` | The cost this row adds or, on `Done`, the cost without it. |
 | `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. `repeatedSelectAllowed` lets the response name a mode more than once (CR 700.2d). A choice whose modes spend a budget, such as a Bloomburrow season's paw points, carries `isWeighted` and a `weight` on each option *(provisional)*. |
 | `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. |
-| `selectManaTypeReq` | `manaColors`, the ways to pay one symbol (for example `ManaColor_TwoGeneric` or a color), and `sourceId`. |
+| `selectManaTypeReq` | `manaColors`, the ways to pay one symbol (for example `ManaColor_TwoGeneric` or a color), and `sourceId`. A hybrid Phyrexian symbol such as `{G/W/P}` has one row listing both colors in printed order, then `ManaColor_Phyrexian`. |
 | `selectNReq` | A [SelectNReq](SelectNReq.md)-shaped selection. `ChooseOrCost` uses `IdType_PromptParameterIndex` with one index per branch. `Selection` uses `SelectionContext_Resolution` with `OptionContext_ActivateCast` over instance IDs. |
 
 ## Candidate identity

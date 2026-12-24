@@ -39,7 +39,6 @@ that flag described under [designations](../designations/README.md).
 | [Cycling](Cycling.md) | Activation from the hand, discard cost | Hand-zone activated ability whose cost discards the card. |
 | Dash | Not yet characterized | Alternative cost that gives haste and returns the permanent to its owner's hand at the next end step. |
 | [Decayed](Decayed.md) | Attack trigger, delayed cleanup, sacrifice | Attack trigger that sacrifices the creature at end of combat. |
-| Delve | Not yet characterized | Exiling graveyard cards to pay generic mana while casting a spell. |
 | [Delve](Delve.md) | Full mana request, graveyard card selection, exile, payment rows | Exiling graveyard cards to pay a spell's generic mana. |
 | [Discover](Discover.md) | Discover ability, cast-permission window, free cast, residue | Keyword action that exiles to a free cast or puts the card into the hand. |
 | [Disguise](Disguise.md) | Face-down cast, face-down state, turning face up | Face-down 2/2 ward cast for `{3}`, turned face up for its disguise cost. |
@@ -67,7 +66,7 @@ that flag described under [designations](../designations/README.md).
 | Infusion | Label row | Ability word for effects conditioned on gaining life this turn; a label-only `AbilityWordActive` `Infusion` row. |
 | [JobSelect](JobSelect.md) | Enters trigger, token, attachment | Creates a Hero token and attaches the Equipment to it. |
 | [JumpStart](JumpStart.md) | Graveyard Cast, CastingTimeOption, discard cost, exile on leaving the stack | Casts an instant or sorcery from the graveyard by discarding a card. |
-| [Learn](Learn.md) | SelectNReq 147/148, Sideboard to Hand | Discards to draw, or puts a Lesson from outside the game into the hand. |
+| [Learn](Learn.md) | SelectNReq 147/148/149, Sideboard to Hand, discard and draw | Discards to draw, or puts a Lesson from outside the game into the hand. |
 | [Madness](Madness.md) | Discard to exile, trigger, staged Cast, CastingTimeOption | Discards a card into exile and lets its owner cast it for its madness cost. |
 | [ManifestDread](ManifestDread.md) | SelectNReq 13125, ManifestLike, FaceDown, turn face up | Manifests one of the top two library cards face down. |
 | [MaxSpeed](MaxSpeed.md) | PlayerSpeed, AddAbility | Grants an ability while its controller's speed is 4. |
