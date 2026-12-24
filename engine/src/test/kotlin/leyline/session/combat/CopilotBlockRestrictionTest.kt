@@ -121,4 +121,36 @@ class CopilotBlockRestrictionTest :
                 walk.committed() shouldBe emptyMap()
             }
         }
+
+        session(
+            "a declared lone block on a menace attacker is taken back when the AI plans none",
+            puzzle = board("Grizzly Bears", "Boggart Brute"),
+            aiScript = attackWith("Boggart Brute"),
+        ) {
+            val walk = BlockWalk(this)
+            toggleBlockers(mapOf(human.battlefield.iid("Grizzly Bears") to ai.battlefield.iid("Boggart Brute")))
+            walk.intents(walk.service::propose) shouldBe listOf("unblock", "block")
+            walk.committed() shouldBe emptyMap()
+        }
+
+        session(
+            "a supplied plan moves a declared creature to another attacker",
+            puzzle = board("Mogg Flunkies;Hill Giant", "Colossal Dreadmaw;Craw Wurm"),
+            aiScript = attackWith("Colossal Dreadmaw", "Craw Wurm"),
+        ) {
+            val walk = BlockWalk(this)
+            val dreadmaw = ai.battlefield.iid("Colossal Dreadmaw")
+            val wurm = ai.battlefield.iid("Craw Wurm")
+            val flunkies = human.battlefield.iid("Mogg Flunkies")
+            val giant = human.battlefield.iid("Hill Giant")
+            assertSoftly {
+                walk.supply(giant to dreadmaw) shouldBe listOf("block", "submit_blockers")
+                walk.supply(giant to wurm, flunkies to dreadmaw) shouldBe listOf("unblock", "block", "submit_blockers")
+                walk.committed() shouldBe mapOf(giant to wurm, flunkies to dreadmaw)
+
+                toggleBlockers(mapOf(giant to wurm))
+                deselectBlocker(giant)
+                walk.intents(walk.service::propose).first() shouldBe "unblock"
+            }
+        }
     })

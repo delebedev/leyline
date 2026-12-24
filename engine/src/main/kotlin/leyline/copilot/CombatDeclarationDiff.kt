@@ -33,7 +33,9 @@ internal fun DeclareAttackersReq.offeredRecipients(attackerId: Int): List<Damage
  * prompt reflects against the AI's desired set and emit the next client
  * message. Attackers are added one at a time and never removed; blockers send
  * the complete desired map once, then add the blocks the request still
- * requires one at a time. Both rules exist because a fresh AI consult against
+ * requires one at a time. Declared blocks are taken back only toward a
+ * supplied plan ([correctionStep]) or when they break a restriction
+ * ([blockToWithdraw]). The adding rules exist because a fresh AI consult against
  * the intermediate combat can reinterpret its own accepted selection.
  *
  * The committed state is read from the prompt itself (stateless): a committed
@@ -210,8 +212,8 @@ internal object CombatDeclarationDiff {
 
     /**
      * Next blocker-declaration step: send the complete desired plan once, then
-     * declare one [required] block at a time, then submit. A committed block is
-     * never reconsidered, so the walk only grows and always reaches Submit.
+     * declare one [required] block at a time, then submit. This step
+     * never reconsiders a committed block, so on its own it always reaches Submit.
      */
     fun blockerStep(
         committed: Map<Int, Int>,

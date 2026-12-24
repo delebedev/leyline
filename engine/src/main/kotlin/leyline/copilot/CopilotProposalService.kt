@@ -132,8 +132,10 @@ class CopilotProposalService(
             }
             is SimDecision.DeclareBlockers -> {
                 val req = prompt.declareBlockersReq
-                val unqualified = decision.assignments - CombatDeclarationDiff.qualifiedDesiredBlocks(req, decision.assignments).keys
                 val committed = suppliedCommittedBlocks(req, decision.assignments.keys)
+                // A committed row need not offer other attackers; the prompt after its block is taken back does.
+                val unqualified =
+                    decision.assignments - CombatDeclarationDiff.qualifiedDesiredBlocks(req, decision.assignments).keys - committed.keys
                 val correction = if (committed.isEmpty()) null else CombatDeclarationDiff.correctionStep(committed, decision.assignments)
                 when {
                     unqualified.isNotEmpty() -> refuse("prompt does not offer blocks $unqualified")
@@ -181,9 +183,11 @@ class CopilotProposalService(
             // prompt's msgId) once none is missing.
             GREMessageType.DeclareAttackersReq_695e -> attackersProposal(prompt)
 
-            // Send the complete blocker plan once, then add the blocks the
-            // prompt still requires one at a time, then submit. A committed
-            // assignment is never reconsidered against a fresh AI plan.
+            // Take back a block that breaks a restriction, send the complete
+            // blocker plan, then add the blocks the prompt still requires one
+            // at a time, then submit. The plan is checked against the
+            // restrictions before it is sent, so no block returns that was
+            // taken back.
             GREMessageType.DeclareBlockersReq_695e -> blockersProposal(prompt)
 
             else -> advisedProposal(prompt)
@@ -287,6 +291,10 @@ class CopilotProposalService(
     }
 
     private fun blockersProposal(prompt: GREToClientMessage): CopilotProposal {
+        // Whatever the AI plans, declared blocks that break a restriction are taken back first.
+        CombatDeclarationDiff.blockToWithdraw(prompt.declareBlockersReq)?.let {
+            return proposalFor(SimDecision.UndeclareBlocker(it), prompt)
+        }
         val result = advisor.decide(prompt)
         if (result is PromptDecisionResult.Unavailable) {
             // The prompt's own requirements and committed blocks still lead to a step when the AI has no choice.
@@ -309,16 +317,14 @@ class CopilotProposalService(
     }
 
     /**
-     * A plan that breaks a restriction gives way to the required blocks alone, and declared blocks
-     * that break one are taken back. The AI would plan the same blocks again, so the plan is
-     * checked before it is declared.
+     * A plan that breaks a restriction gives way to the required blocks alone. The AI would plan
+     * the same blocks again once they are taken back, so the plan is checked before it is declared.
      */
     private fun advisedBlockerStep(
         prompt: GREToClientMessage,
         blockers: SimDecision.DeclareBlockers,
     ): CopilotProposal {
         val req = prompt.declareBlockersReq
-        CombatDeclarationDiff.blockToWithdraw(req)?.let { return proposalFor(SimDecision.UndeclareBlocker(it), prompt) }
         if (CombatDeclarationDiff.committedBlocks(req).isNotEmpty()) return blockerStep(prompt, blockers)
         val planned = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
         return if (standsTogether(planned)) blockerStep(prompt, blockers) else noBlocksProposal(prompt)
