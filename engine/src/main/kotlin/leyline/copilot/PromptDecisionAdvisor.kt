@@ -584,7 +584,7 @@ internal object PromptDecisionValidator {
                         val named = req.blockersList.any { it.mustBlock }
                         !(req.hasRequirements && !named) &&
                             CombatDeclarationDiff.requiredBlocks(req).isEmpty() &&
-                            !CombatDeclarationDiff.hasUnmetBlockRequirement(req)
+                            !CombatDeclarationDiff.warnsOfRefusal(req)
                     }
             is SimDecision.EffectCost ->
                 prompt.hasPayCostsReq() &&

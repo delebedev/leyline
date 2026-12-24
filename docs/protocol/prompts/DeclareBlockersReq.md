@@ -149,4 +149,6 @@ block, so a blocking requirement does not always rule it out.
   `BlockWarningType` does each raise?
 - Is `BlockWarningType_MustBeBlocked` raised when a creature that could
   block the attacker is already blocking another one?
+- Which `BlockWarningType` and `warningPromptId` show a creature that can't
+  block without others, and which a limit on how many creatures may block?
 - How are blocking costs carried in `manaCost`?

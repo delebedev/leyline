@@ -136,9 +136,11 @@ target and combat declarations, the result is the next step toward the
 supplied set, the same diff the AI path uses. Repeat the call after each
 re-prompt until it returns the submit step. Unlike the AI path, the supplied
 path refuses target groups, targets, attackers and blocks the prompt does
-not offer instead of dropping them. A block plan is declared once: on the
-re-prompt that carries committed blocks, only the same plan realizes, as
-the submit step.
+not offer instead of dropping them. A block plan that differs from the
+committed blocks first takes back what it leaves out, one block per step,
+then declares what is missing; an empty plan takes back all of them. Blocks
+the prompt requires stay. While the prompt warns about the declared blocks,
+the same plan does not realize: supply another one.
 
 An attack proposal reports Forge's chosen defenders in `attackRecipients`.
 Use the same pairs in a supplied attack. Each `recipientId` is a player seat

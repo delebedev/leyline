@@ -115,7 +115,7 @@ activation and the emblem's own abilities.
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `GsmBuilder.buildDealHand` (human pending seats), `MulliganHandler` | `partial` |
 | [DeclareAttackersReq](prompts/DeclareAttackersReq.md) | `RequestBuilder.buildDeclareAttackersReq` (legal recipients per attacker), `RuntimeCombatWindow`, `BundleBuilder`, `CombatHandler`, `ForgeAiPolicy.chooseAttackers`, `SuppliedDecisionMapper.attackers` (offered recipients for advised and supplied attacks) | `partial` |
-| [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
+| [DeclareBlockersReq](prompts/DeclareBlockersReq.md) | `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`, `BlockRestrictions`, `RuntimeCombatWindow`, `CombatHandler.onDeclareBlockers` | `partial` |
 | [DistributionReq](prompts/DistributionReq.md) | `DistributionWindowMaterializer`, `MatchDistributionInteractionRuntime` | `partial` |
 | [GroupReq](prompts/GroupReq.md) | `GroupingWindowMaterializer`, `MatchGroupingInteractionRuntime`, `GsmBuilder.buildGroupReq`, `MulliganHandler.onGroupResp`, `MatchLifecycleRuntime.publishHumanMulliganPrompt` | `partial` |
 | [IntermissionReq](prompts/IntermissionReq.md) | `BundleBuilder.prepareGameOverBundle`, `MatchGameOverRuntime` | `partial` |
@@ -1193,6 +1193,15 @@ that is not free. An unanswered request declines every optional cost.
     `MustBeBlockedByAll` with 121. An attacker that any one creature may block,
     or only one creature must, is named as `MustBeBlocked` alone.
   - Owner: `RequestBuilder.buildDeclareBlockersReq`, `BlockRequirements`
+- **`compat`** — [Open points](prompts/DeclareBlockersReq.md#open-points), a restriction on the blockers as a group
+  - Contract: unknown how a request shows a creature that can't block without
+    others, or a limit on how many creatures may block.
+  - Leyline: `hasRestrictions` is set while such a restriction applies. A
+    creature that can't block alone, needs two others or needs one with greater
+    power is named as `CannotBlockAlone` with `warningPromptId` 119 while the
+    declaration lacks them. Over a limit, each creature beyond it is named by a
+    warning with no type and no prompt.
+  - Owner: `RequestBuilder.buildDeclareBlockersReq`, `BlockRestrictions`
 - **`compat`** — [DeclareBlockersReq.must-block-rows](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-rows), an effect that makes one creature block
   - Contract: every unassigned row that offers an attacker that must be
     blocked carries `mustBlock`.

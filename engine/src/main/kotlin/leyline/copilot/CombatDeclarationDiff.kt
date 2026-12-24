@@ -33,7 +33,9 @@ internal fun DeclareAttackersReq.offeredRecipients(attackerId: Int): List<Damage
  * prompt reflects against the AI's desired set and emit the next client
  * message. Attackers are added one at a time and never removed; blockers send
  * the complete desired map once, then add the blocks the request still
- * requires one at a time. Both rules exist because a fresh AI consult against
+ * requires one at a time. Declared blocks are taken back only toward a
+ * supplied plan ([correctionStep]) or when they break a restriction
+ * ([blockToWithdraw]). The adding rules exist because a fresh AI consult against
  * the intermediate combat can reinterpret its own accepted selection.
  *
  * The committed state is read from the prompt itself (stateless): a committed
@@ -108,9 +110,11 @@ internal object CombatDeclarationDiff {
     /** Warnings that name an attacker to block. */
     private val ATTACKER_WARNINGS = setOf(BlockWarningType.MustBeBlocked, BlockWarningType.MustBeBlockedByAll)
 
-    /** Whether the prompt warns of a block requirement that the declaration does not meet. */
-    fun hasUnmetBlockRequirement(req: DeclareBlockersReq): Boolean =
-        req.blockWarningsList.any { it.type in ATTACKER_WARNINGS || it.type == BlockWarningType.MustBlock }
+    /** Warnings of a block that is missing; the others are of blocks that may not stand together. */
+    private val REQUIREMENT_WARNINGS = ATTACKER_WARNINGS + BlockWarningType.MustBlock
+
+    /** Whether the prompt warns that the engine would refuse the declaration, whatever the reason. */
+    fun warnsOfRefusal(req: DeclareBlockersReq): Boolean = req.blockWarningsCount > 0
 
     /**
      * Blocks the prompt still requires: one per unassigned row marked
@@ -182,9 +186,34 @@ internal object CombatDeclarationDiff {
             .mapTo(mutableSetOf()) { it.blockerInstanceId }
 
     /**
+     * Next step that brings the [committed] blocks to a supplied [plan]: take back one block the
+     * plan does not hold, then declare what is missing. Null once they agree.
+     */
+    fun correctionStep(
+        committed: Map<Int, Int>,
+        plan: Map<Int, Int>,
+    ): SimDecision? =
+        committed.entries.firstOrNull { plan[it.key] != it.value }?.let { SimDecision.UndeclareBlocker(it.key) }
+            ?: (plan - committed.keys).takeIf { it.isNotEmpty() }?.let { SimDecision.DeclareBlockers(it) }
+
+    /** Whether the prompt warns that the declared blocks break a restriction, which taking one back can mend. */
+    fun breaksRestriction(req: DeclareBlockersReq): Boolean = req.blockWarningsList.any { it.type !in REQUIREMENT_WARNINGS }
+
+    /**
+     * The next block to take back from a declaration that [breaksRestriction]: one a warning names,
+     * itself or by its attacker, otherwise any. A block the prompt requires stays.
+     */
+    fun blockToWithdraw(req: DeclareBlockersReq): Int? {
+        if (!breaksRestriction(req)) return null
+        val named = req.blockWarningsList.filter { it.type !in REQUIREMENT_WARNINGS }.mapTo(mutableSetOf()) { it.instanceId }
+        val open = committedBlocks(req) - committedRequiredBlockers(req)
+        return (open.entries.firstOrNull { it.key in named || it.value in named } ?: open.entries.firstOrNull())?.key
+    }
+
+    /**
      * Next blocker-declaration step: send the complete desired plan once, then
-     * declare one [required] block at a time, then submit. A committed block is
-     * never reconsidered, so the walk only grows and always reaches Submit.
+     * declare one [required] block at a time, then submit. This step
+     * never reconsiders a committed block, so on its own it always reaches Submit.
      */
     fun blockerStep(
         committed: Map<Int, Int>,

@@ -483,11 +483,6 @@ class CopilotProposalServiceTest :
                         SuppliedDecision(intent = "block", blocks = listOf(SuppliedBlock(200, 101))),
                         "prompt does not offer blocks {200=101}",
                     ),
-                    Triple(
-                        blockers(committed = true),
-                        SuppliedDecision(intent = "block"),
-                        "supplied no blocks but the prompt has committed blocks {200=100}",
-                    ),
                 )
             cases.forEach { (request, supplied, reason) ->
                 val proposal = service.realize(request, supplied)
@@ -496,6 +491,7 @@ class CopilotProposalServiceTest :
                 proposal.responses shouldBe emptyList()
             }
 
+            service.realize(blockers(committed = true), SuppliedDecision(intent = "block")).intent shouldBe "unblock"
             service.realize(targets, SuppliedDecision(intent = "target", targets = listOf(300))).intent shouldBe "target"
             service.realize(attackers, SuppliedDecision(intent = "attack", targets = listOf(100))).intent shouldBe "attack"
             val repeated = listOf(SuppliedBlock(200, 100), SuppliedBlock(200, 100))
