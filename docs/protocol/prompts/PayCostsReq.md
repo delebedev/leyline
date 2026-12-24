@@ -5,11 +5,12 @@ entity: prompt/PayCostsReq
 # PayCostsReq
 
 `PayCostsReq` asks a player to pay a cost of a spell or ability that has
-already begun (CR 601.2g–h, CR 602.2b). One request type carries three kinds
-of payment: paying mana, paying a cost by choosing objects (sacrificing,
-discarding, tapping, untapping, exiling or returning them), and removing counters from
-several permanents at once. `payCostsReq` names the kind: a `manaCost` for
-mana, an `effectCostReq` for the others.
+already begun (CR 601.2g–h, CR 602.2b), or of an attack (CR 508.1j). One
+request type carries three kinds of payment: paying mana, paying a cost by
+choosing objects (sacrificing, discarding, tapping, untapping, exiling or
+returning them), and removing counters from several permanents at once.
+`payCostsReq` names the kind: a `manaCost` for mana, an `effectCostReq` for
+the others.
 
 Enum values below are written without their type prefix: `Select` is
 `EffectCostType_Select`, `Abort` is `AllowCancel_Abort`.
@@ -34,7 +35,7 @@ reads, such as "sacrifice", "tap untapped creatures with total power N" or
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the payment is made against. |
 | `prompt` | Mana: the remaining cost as a mana-symbol string in a `Cost` parameter of `type=NonLocalizedString`, for example `oB`. Other families: a `CardId` parameter naming the spell or ability whose cost is paid. |
-| `allowCancel` | `Abort` when the player may abandon the spell or ability. `Continue` on an optional mana payment asked while a spell or ability resolves; see below. |
+| `allowCancel` | `Abort` when the player may abandon the spell, ability or attack. `Continue` on an optional mana payment asked while a spell or ability resolves; see below. |
 | `allowUndo` | `true` alongside `Abort`. |
 
 ### Mana payment
@@ -58,6 +59,15 @@ control the resolving ability. No yes-or-no
 [OptionalActionMessage](OptionalActionMessage.md) asks first whether to pay:
 paying answers yes, declining answers no. The `Cost` parameter and
 `manaCost` carry the amount to pay, coloured and hybrid symbols included.
+
+### Attack cost
+
+A mana tax on attacking is asked for after the attack is submitted, as one
+mana-payment request with prompt `11`, `allowCancel=Abort` and
+`allowUndo=true`. The `Cost` parameter and `manaCost` carry the total for all
+attackers. `manaCost.abilityGrpId` is the taxing ability; `objectId` is not
+the taxing permanent. Cancelling returns to the declaration; see
+[Attack costs](DeclareAttackersReq.md#attack-costs).
 
 ### Object-selection cost
 
@@ -123,7 +133,8 @@ asks for the same payment.
 
 With `allowCancel=Abort` the client can instead send `CancelActionReq` with
 the request's `gameStateId` and no `respId`. The server abandons the spell or
-ability and returns to priority. A `CancelActionReq` that carries a `respId` is
+ability and returns to priority, or takes back the attack and returns to its
+declaration. A `CancelActionReq` that carries a `respId` is
 answered with `IllegalRequest`, reason `UnexpectedMessageId`, and the request
 is sent again under the next `gameStateId`. An empty or short payment is never
 a cancellation.
@@ -198,6 +209,10 @@ The response rule shared by every request applies here:
   After a declined `allowCancel=Continue` payment, the server `MUST NOT` send
   another request for the same payment; the next GSM `MUST` carry the
   resolving ability's `ResolutionComplete`.
+- <a id="PayCostsReq.attack-cost"></a>**PayCostsReq.attack-cost.**
+  *(provisional)* Grounded for a generic mana tax on each attacker: the
+  payment `MUST` be a mana-payment request with `promptId` `11`,
+  `allowCancel=Abort` and `allowUndo=true` for the total of the attack.
 - <a id="PayCostsReq.gather-shape"></a>**PayCostsReq.gather-shape.**
   *(provisional)* On the counter-gathering family, grounded for a cost of two
   +1/+1 counters of an ability on the stack, `destinationId` `MUST` be that
@@ -230,7 +245,7 @@ The response rule shared by every request applies here:
 - When does a mana payment carry no `autoTapActionsReq`, and how should the
   client pay then?
 - Which object does `manaCost.objectId` name when an ability, not a spell, is
-  paid for?
+  paid for? For an attack cost, is it the attacking player's seat?
 - Does counter gathering name the counter type when the sources hold more
   than one kind?
 - For a cost of X counters, is the request sent with the chosen X as
