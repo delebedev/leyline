@@ -279,6 +279,9 @@ object RequestBuilder {
      *   A blocker's assigned attackers go in `selectedAttackerInstanceIds`; while it may block
      *   more (Forge's block count, see [maxBlockedAttackers]), the other legal attackers stay
      *   in `attackerInstanceIds`.
+     *
+     * Creatures that must block carry `mustBlock`; while Forge would refuse the declaration for
+     * a requirement it does not meet, `blockWarnings` names what is missing ([BlockRequirements]).
      */
     fun buildDeclareBlockersReq(
         game: Game,
@@ -289,6 +292,13 @@ object RequestBuilder {
         val combat = game.phaseHandler.combat ?: return DeclareBlockersReq.getDefaultInstance()
         val builder = DeclareBlockersReq.newBuilder()
         val incoming = combat.attackers.filter { combat.getDefenderPlayerByAttacker(it)?.sharesTeamWith(defender) == true }
+        val creatures = defender.creaturesInPlay.associateBy(bridge::instanceId)
+        val attackers = incoming.associateBy(bridge::instanceId)
+        val selection =
+            blockerAssignments.flatMap { (blocker, attacked) ->
+                attacked.mapNotNull { attacker -> attackers[attacker]?.let { a -> creatures[blocker]?.let { a to it } } }
+            }
+        val requirements = BlockRequirements(combat, defender, selection)
 
         for (card in defender.getZone(ForgeZoneType.Battlefield).cards) {
             if (!card.isCreature) continue
@@ -311,7 +321,20 @@ object RequestBuilder {
             if (assigned.size < maxAttackers) {
                 blocker.addAllAttackerInstanceIds(legalAttackers.map(bridge::instanceId).filter { it !in assigned })
             }
+            if (requirements.mustBlock(card)) {
+                blocker.setMustBlock(true)
+                builder.setHasRequirements(true)
+            }
             builder.addBlockers(blocker)
+        }
+        for ((card, type) in requirements.warnings()) {
+            builder.addBlockWarnings(
+                BlockWarning
+                    .newBuilder()
+                    .setInstanceId(bridge.instanceId(card))
+                    .setType(type)
+                    .setWarningPromptId(if (type == BlockWarningType.MustBlock) PromptIds.MUST_BLOCK else PromptIds.MUST_BE_BLOCKED),
+            )
         }
         val assignedCounts =
             blockerAssignments.values

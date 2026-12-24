@@ -11,7 +11,6 @@ import forge.card.MagicColor
 import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameObject
-import forge.game.IEntityMap
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
@@ -39,6 +38,7 @@ import forge.game.spellability.TargetChoices
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.util.collect.FCollection
+import leyline.bridge.coord.copyInSameGame
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.handoff.OneShotPayCostsWindowKind
@@ -478,7 +478,7 @@ class ForgeAiPolicy(
     private fun liveProbeCombat(): Combat? {
         val combat: Combat = game().combat ?: return null
         if (combat.getAttackers().isEmpty()) return null
-        return Combat(combat, identityEntityMap())
+        return combat.copyInSameGame()
     }
 
     /**
@@ -512,13 +512,6 @@ class ForgeAiPolicy(
         }
         return combat
     }
-
-    private fun identityEntityMap(): IEntityMap =
-        object : IEntityMap {
-            override fun getGame() = game()
-
-            override fun map(o: GameObject): GameObject = o
-        }
 
     /**
      * Forge AI's cards for a selection from one hand; null when it was not asked or gave no usable answer.

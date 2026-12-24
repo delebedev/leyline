@@ -105,6 +105,13 @@ internal object CombatDeclarationDiff {
         desired: Set<Int>,
     ): SimDecision = (desired - committed).firstOrNull()?.let { SimDecision.DeclareAttackers(listOf(it)) } ?: SimDecision.SubmitAttackers
 
+    /** Warnings that name an attacker to block. */
+    private val ATTACKER_WARNINGS = setOf(BlockWarningType.MustBeBlocked, BlockWarningType.MustBeBlockedByAll)
+
+    /** Whether the prompt warns of a block requirement that the declaration does not meet. */
+    fun hasUnmetBlockRequirement(req: DeclareBlockersReq): Boolean =
+        req.blockWarningsList.any { it.type in ATTACKER_WARNINGS || it.type == BlockWarningType.MustBlock }
+
     /**
      * Blocks the prompt still requires: one per unassigned row marked
      * `mustBlock`, blocking the attacker [desired] names for it when the row
@@ -123,7 +130,7 @@ internal object CombatDeclarationDiff {
         desired: Map<Int, Int> = emptyMap(),
     ): Map<Int, Int> {
         val mustBeBlocked =
-            req.blockWarningsList.filter { it.type == BlockWarningType.MustBeBlocked }.mapTo(mutableSetOf()) { it.instanceId }
+            req.blockWarningsList.filter { it.type in ATTACKER_WARNINGS }.mapTo(mutableSetOf()) { it.instanceId }
         val covered = committedBlocks(req).values.toMutableSet()
         val rows = req.blockersList.filter { it.mustBlock && it.selectedAttackerInstanceIdsCount == 0 && it.attackerInstanceIdsCount > 0 }
         val choices = linkedMapOf<Int, Int>()
@@ -153,7 +160,7 @@ internal object CombatDeclarationDiff {
         val committed = committedBlocks(req)
         val unblocked =
             req.blockWarningsList
-                .filter { it.type == BlockWarningType.MustBeBlocked }
+                .filter { it.type in ATTACKER_WARNINGS }
                 .map { it.instanceId }
                 .filter { it !in planned.values && it !in committed.values }
         for (attacker in unblocked) {

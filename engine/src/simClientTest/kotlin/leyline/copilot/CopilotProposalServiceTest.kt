@@ -630,6 +630,14 @@ class CopilotProposalServiceTest :
                             .addBlockWarnings(BlockWarning.newBuilder().setInstanceId(397).setType(BlockWarningType.MustBeBlocked)),
                     )
                 }
+            // The same with 397 a lure, which 381 itself owes a block.
+            val unmetLure = unmetWarning.toBuilder()
+            unmetLure.declareBlockersReqBuilder.getBlockersBuilder(0).mustBlock = true
+            unmetLure.declareBlockersReqBuilder.getBlockWarningsBuilder(0).type = BlockWarningType.MustBeBlockedByAll
+            unmetLure.declareBlockersReqBuilder
+                .addBlockWarningsBuilder()
+                .setInstanceId(381)
+                .type = BlockWarningType.MustBlock
             // A requirement the request names on no row, with a block already committed.
             val unnamed =
                 prompt(GREMessageType.DeclareBlockersReq_695e) {
@@ -648,6 +656,11 @@ class CopilotProposalServiceTest :
                 }
 
             CopilotProposalService(harness.bridge, SeatId(1)).propose(unmetWarning).intent shouldBe "unrealizable"
+            CopilotProposalService(harness.bridge, SeatId(1)).propose(unmetLure.build()).intent shouldBe "unrealizable"
+            CopilotProposalService(harness.bridge, SeatId(1))
+                .realize(unmetLure.build(), SuppliedDecision(intent = "block"))
+                .intent shouldBe "unrealizable"
+            BlindDecisions.decide(unmetLure.build()) shouldBe null
             // No Forge player sits in seat 3, so the advisor has no choice to offer.
             CopilotProposalService(harness.bridge, SeatId(3)).propose(unnamed).intent shouldNotBe "submit_blockers"
         }

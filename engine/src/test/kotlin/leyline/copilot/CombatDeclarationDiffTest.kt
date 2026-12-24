@@ -223,6 +223,21 @@ class CombatDeclarationDiffTest :
             CombatDeclarationDiff.committedRequiredBlockers(req) shouldBe setOf(12)
         }
 
+        test("required blocks send every creature a lure binds at the lured attacker") {
+            val req =
+                DeclareBlockersReq
+                    .newBuilder()
+                    .addBlockers(mustBlock(10, 20, 21))
+                    .addBlockers(mustBlock(11, 20, 21))
+                    .addBlockWarnings(mustBeBlocked.toBuilder().setType(BlockWarningType.MustBeBlockedByAll))
+                    .addBlockWarnings(BlockWarning.newBuilder().setInstanceId(10).setType(BlockWarningType.MustBlock))
+                    .addBlockWarnings(BlockWarning.newBuilder().setInstanceId(11).setType(BlockWarningType.MustBlock))
+                    .build()
+
+            CombatDeclarationDiff.requiredBlocks(req) shouldBe mapOf(10 to 21, 11 to 21)
+            CombatDeclarationDiff.hasUnmetBlockRequirement(req) shouldBe true
+        }
+
         test("required blocks leave the row with one warned attacker its only choice") {
             val warned = { iid: Int ->
                 BlockWarning
