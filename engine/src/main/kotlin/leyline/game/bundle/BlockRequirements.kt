@@ -22,7 +22,7 @@ internal class BlockRequirements(
     private val defender: Player,
     private val selection: List<Pair<Card, Card>>,
 ) {
-    /** A creature named by a block warning: the attacker to block, or the creature that must block. */
+    /** A creature named by a block warning, the attacker to block or one of the blockers. */
     data class Warning(
         val card: Card,
         val type: BlockWarningType,

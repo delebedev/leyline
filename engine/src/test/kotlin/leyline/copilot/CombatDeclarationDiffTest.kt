@@ -235,7 +235,21 @@ class CombatDeclarationDiffTest :
                     .build()
 
             CombatDeclarationDiff.requiredBlocks(req) shouldBe mapOf(10 to 21, 11 to 21)
-            CombatDeclarationDiff.hasUnmetBlockRequirement(req) shouldBe true
+            CombatDeclarationDiff.warnsOfRefusal(req) shouldBe true
+        }
+
+        test("every block warning holds back a submit, also one without a type") {
+            fun warning(type: BlockWarningType) = BlockWarning.newBuilder().setInstanceId(10).setType(type)
+
+            fun request(vararg types: BlockWarningType) =
+                DeclareBlockersReq
+                    .newBuilder()
+                    .apply { types.forEach { addBlockWarnings(warning(it)) } }
+                    .build()
+
+            CombatDeclarationDiff.warnsOfRefusal(request()) shouldBe false
+            CombatDeclarationDiff.warnsOfRefusal(request(BlockWarningType.CannotBlockAlone)) shouldBe true
+            CombatDeclarationDiff.warnsOfRefusal(request(BlockWarningType.None_a071)) shouldBe true
         }
 
         test("required blocks leave the row with one warned attacker its only choice") {

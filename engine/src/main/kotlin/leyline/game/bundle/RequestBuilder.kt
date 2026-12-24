@@ -281,7 +281,8 @@ object RequestBuilder {
      *   in `attackerInstanceIds`.
      *
      * Creatures that must block carry `mustBlock`; while Forge would refuse the declaration for
-     * a requirement it does not meet, `blockWarnings` names what is missing ([BlockRequirements]).
+     * a requirement it does not meet, `blockWarnings` names what is missing ([BlockRequirements]),
+     * and likewise the creatures that break a restriction on the blockers ([BlockRestrictions]).
      */
     fun buildDeclareBlockersReq(
         game: Game,
@@ -299,6 +300,7 @@ object RequestBuilder {
                 attacked.mapNotNull { attacker -> attackers[attacker]?.let { a -> creatures[blocker]?.let { a to it } } }
             }
         val requirements = BlockRequirements(combat, defender, selection)
+        val restrictions = BlockRestrictions(defender, selection.map { (_, blocker) -> blocker }.distinct())
 
         for (card in defender.getZone(ForgeZoneType.Battlefield).cards) {
             if (!card.isCreature) continue
@@ -327,13 +329,14 @@ object RequestBuilder {
             }
             builder.addBlockers(blocker)
         }
-        for ((card, type) in requirements.warnings()) {
+        if (restrictions.present(creatures.values.toList())) builder.setHasRestrictions(true)
+        for ((card, type) in requirements.warnings() + restrictions.warnings()) {
             builder.addBlockWarnings(
                 BlockWarning
                     .newBuilder()
                     .setInstanceId(bridge.instanceId(card))
                     .setType(type)
-                    .setWarningPromptId(if (type == BlockWarningType.MustBlock) PromptIds.MUST_BLOCK else PromptIds.MUST_BE_BLOCKED),
+                    .setWarningPromptId(blockWarningPrompt(type)),
             )
         }
         val assignedCounts =
@@ -368,4 +371,14 @@ object RequestBuilder {
         )
         return builder.build()
     }
+
+    /** The prompt of a warning of [type]; the limit on how many creatures block has none. */
+    private fun blockWarningPrompt(type: BlockWarningType): Int =
+        when (type) {
+            BlockWarningType.InsufficientBlockers -> PromptIds.INSUFFICIENT_BLOCKERS
+            BlockWarningType.CannotBlockAlone -> PromptIds.CANNOT_BLOCK_ALONE
+            BlockWarningType.MustBeBlocked, BlockWarningType.MustBeBlockedByAll -> PromptIds.MUST_BE_BLOCKED
+            BlockWarningType.MustBlock -> PromptIds.MUST_BLOCK
+            BlockWarningType.None_a071, BlockWarningType.UNRECOGNIZED -> 0
+        }
 }

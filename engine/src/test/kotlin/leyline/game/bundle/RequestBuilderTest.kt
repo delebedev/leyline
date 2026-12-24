@@ -280,6 +280,44 @@ class RequestBuilderTest :
                 setOf("Craw Wurm" to BlockWarningType.MustBeBlocked)
         }
 
+        test("a creature that can't block without others is named until the blockers it needs join it") {
+            val board = attack(listOf("Colossal Dreadmaw", "Craw Wurm"), listOf("Mogg Flunkies", "Orcish Conscripts", "Okk", "Hill Giant"))
+
+            fun alone(vararg names: String) = names.mapTo(mutableSetOf()) { it to BlockWarningType.CannotBlockAlone }
+
+            fun blocking(vararg names: String) = board.ask(*names.map { it to "Colossal Dreadmaw" }.toTypedArray())
+            val flunkies = blocking("Mogg Flunkies")
+            assertSoftly {
+                board.ask().hasRestrictions shouldBe true
+                board.warned(board.ask()) shouldBe emptySet()
+                board.warned(flunkies) shouldBe alone("Mogg Flunkies")
+                flunkies.blockWarningsList.single().warningPromptId shouldBe 119
+                board.warned(blocking("Mogg Flunkies", "Hill Giant")) shouldBe emptySet()
+                board.warned(blocking("Orcish Conscripts", "Okk")) shouldBe alone("Orcish Conscripts", "Okk")
+                board.warned(blocking("Orcish Conscripts", "Mogg Flunkies", "Hill Giant")) shouldBe emptySet()
+                board.warned(blocking("Okk", "Hill Giant")) shouldBe alone("Okk")
+            }
+        }
+
+        test("a creature that needs a stronger one beside it is free once that one blocks") {
+            val board = attack(listOf("Colossal Dreadmaw"), listOf("Okk", "Craw Wurm"))
+            board.warned(board.ask("Okk" to "Colossal Dreadmaw", "Craw Wurm" to "Colossal Dreadmaw")) shouldBe emptySet()
+        }
+
+        test("a limit on blockers names each creature over it, on whichever attacker") {
+            val one = attack(listOf("Colossal Dreadmaw", "Craw Wurm"), listOf("Silent Arbiter", "Grizzly Bears", "Hill Giant"))
+            val none = attack(listOf("Colossal Dreadmaw"), listOf("Grizzly Bears", "Hill Giant"))
+            val over = one.ask("Grizzly Bears" to "Colossal Dreadmaw", "Hill Giant" to "Craw Wurm")
+            assertSoftly {
+                one.ask().hasRestrictions shouldBe true
+                one.warned(one.ask("Grizzly Bears" to "Colossal Dreadmaw")) shouldBe emptySet()
+                one.warned(over) shouldBe setOf("Hill Giant" to BlockWarningType.None_a071)
+                over.blockWarningsList.single().warningPromptId shouldBe 0
+                none.ask().hasRestrictions shouldBe false
+                none.warned(none.ask("Grizzly Bears" to "Colossal Dreadmaw", "Hill Giant" to "Colossal Dreadmaw")) shouldBe emptySet()
+            }
+        }
+
         test("a creature that cannot block the lured attacker is not required, and no requirement leaves no mark") {
             val lured =
                 attack(listOf("Air Elemental", "Craw Wurm"), listOf("Grizzly Bears")) {

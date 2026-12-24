@@ -108,9 +108,8 @@ internal object CombatDeclarationDiff {
     /** Warnings that name an attacker to block. */
     private val ATTACKER_WARNINGS = setOf(BlockWarningType.MustBeBlocked, BlockWarningType.MustBeBlockedByAll)
 
-    /** Whether the prompt warns of a block requirement that the declaration does not meet. */
-    fun hasUnmetBlockRequirement(req: DeclareBlockersReq): Boolean =
-        req.blockWarningsList.any { it.type in ATTACKER_WARNINGS || it.type == BlockWarningType.MustBlock }
+    /** Whether the prompt warns that the engine would refuse the declaration, whatever the reason. */
+    fun warnsOfRefusal(req: DeclareBlockersReq): Boolean = req.blockWarningsCount > 0
 
     /**
      * Blocks the prompt still requires: one per unassigned row marked

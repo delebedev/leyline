@@ -330,12 +330,12 @@ class CopilotProposalService(
                 desired = desired,
                 required = CombatDeclarationDiff.requiredBlocks(req, desired),
             )
-        // The request drops the warning once the requirement is met; a submit now would be refused and asked again.
-        if (step == SimDecision.SubmitBlockers && CombatDeclarationDiff.hasUnmetBlockRequirement(req)) {
+        // The request drops its warnings once the declaration is legal; a submit now would be refused and asked again.
+        if (step == SimDecision.SubmitBlockers && CombatDeclarationDiff.warnsOfRefusal(req)) {
             return CopilotProposalRealizer.unrealizable(
                 prompt.type,
                 seatId.value,
-                "the prompt still warns of a required block and no undeclared row can make it",
+                "the prompt still warns about the declared blocks and no required block is left to declare",
             )
         }
         return proposalFor(step, prompt)
@@ -344,7 +344,7 @@ class CopilotProposalService(
     /** No blocks of its own: submit as is, or first declare the blocks the prompt requires. */
     private fun noBlocksProposal(prompt: GREToClientMessage): CopilotProposal {
         val req = prompt.declareBlockersReq
-        val met = CombatDeclarationDiff.requiredBlocks(req).isEmpty() && !CombatDeclarationDiff.hasUnmetBlockRequirement(req)
+        val met = CombatDeclarationDiff.requiredBlocks(req).isEmpty() && !CombatDeclarationDiff.warnsOfRefusal(req)
         return if (met) proposalFor(SimDecision.DeclareNoBlockers, prompt) else blockerStep(prompt, NO_BLOCKS)
     }
 
