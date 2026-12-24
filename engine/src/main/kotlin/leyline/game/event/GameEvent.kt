@@ -121,6 +121,8 @@ sealed interface GameEvent {
         val fromPool: Boolean = false,
         /** A prior activation's published source identity for a residual mana unit. */
         val sourceInstanceId: InstanceId? = null,
+        /** Who activated the mana ability, when known; with assist not always the caster. */
+        val activatingSeat: SeatId? = null,
     )
 
     /** A spell or ability was cast (hand/battlefield → stack).

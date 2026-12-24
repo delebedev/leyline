@@ -377,7 +377,7 @@ object TransferAnnotations {
                         annotations.add(
                             AnnotationBuilder.userActionTaken(
                                 instanceId = manaAbilityIid,
-                                seatId = seatId,
+                                seatId = activatedNow.firstNotNullOfOrNull { it.value.activatingSeat } ?: seatId,
                                 actionType = ActionType.ActivateMana,
                                 abilityGrpId = abilityGrpId,
                             ),
