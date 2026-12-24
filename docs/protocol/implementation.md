@@ -1173,6 +1173,13 @@ that is not free. An unanswered request declines every optional cost.
     Enlist or Exert, so the request shows the selected row beside the
     creature's other rows.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
+- **`diverges`** — [DeclareAttackersReq.total-mana-cost](prompts/DeclareAttackersReq.md#DeclareAttackersReq.total-mana-cost), [DeclareAttackersReq.cost-once](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-once), [DeclareAttackersReq.cost-declined](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-declined)
+  - Contract: the request shows the total attack cost, one `PayCostsReq` asks
+    for it, and cancelling returns to the declaration.
+  - Leyline: always sends one empty `manaCost` entry, pays a mana tax by
+    itself for each creature, and leaves out of the attack a creature it
+    cannot pay for.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payCombatCost`
 - **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), attack alternatives other than Enlist
   - Contract: unknown which `alternativeGrpId` other alternatives use.
   - Leyline: offers Exert as an extra attacker row whose `alternativeGrpId` is
@@ -1458,6 +1465,12 @@ that is not free. An unanswered request declines every optional cost.
 
 #### PayCostsReq
 
+- **`absent`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost)
+  - Contract: a mana tax on attacking is asked for as one payment for the
+    whole attack.
+  - Leyline: sends no request and pays the tax by itself; see
+    [DeclareAttackersReq](#declareattackersreq).
+  - Owner: `PlayerController.payCombatCost`
 - **`compat`** — [Mana payment](prompts/PayCostsReq.md#mana-payment) for ordinary mana costs
   - Contract: a mana payment can be a `PayCostsReq` offering mana abilities
     as `Activate_Mana` steps, pool mana and `autoTapActionsReq` solutions,

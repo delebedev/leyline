@@ -104,6 +104,8 @@ Decayed.holder
 Decayed.sacrifice
 Decayed.trigger
 DeclareAttackersReq.alternative-rows
+DeclareAttackersReq.cost-declined
+DeclareAttackersReq.cost-once
 DeclareAttackersReq.empty-mana-cost
 DeclareAttackersReq.follows-state
 DeclareAttackersReq.must-attack-rows
@@ -112,6 +114,7 @@ DeclareAttackersReq.prompt
 DeclareAttackersReq.recipients
 DeclareAttackersReq.selected-single-row
 DeclareAttackersReq.submit-commits
+DeclareAttackersReq.total-mana-cost
 DeclareBlockersReq.empty-mana-cost
 DeclareBlockersReq.max-attackers
 DeclareBlockersReq.must-block-submit
@@ -335,6 +338,7 @@ Paradigm.copy-targets
 Paradigm.self-exile
 Paradigm.trigger-ability
 Paradigm.trigger-holder
+PayCostsReq.attack-cost
 PayCostsReq.auto-tap-index
 PayCostsReq.cancel-keeps-bounds
 PayCostsReq.follows-state
