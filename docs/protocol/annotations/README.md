@@ -88,6 +88,7 @@ the type's page. Types without a page are described only by their row.
 | [DelayedTriggerAffectees](DelayedTriggerAffectees.md) | persistent | `abilityGrpId` | The objects a delayed triggered ability will act on, such as a card exiled until it returns. |
 | [MultistepEffectStarted](MultistepEffectStarted.md) | transient | `SubCategory` | A multi-step effect such as scry began; `SubCategory` names the effect kind. |
 | [MultistepEffectComplete](MultistepEffectStarted.md#MultistepEffectStarted.completion) | transient | `SubCategory` | The matching multi-step effect finished. |
+| [LoopCount](LoopCount.md) | persistent | `LoopCount`, `LoopLimit` | Which pass a resolving spell or ability that repeats a process is on. |
 | [PredictedDirectDamage](PredictedDirectDamage.md) | persistent | `value` | The damage a variable-damage stack object will deal on resolution, after modifiers such as kicker or X. Self-affecting: the stack object is both affector and affected. |
 | `TurnPermanent` | transient | `turned` | A seat took a special action specific to one permanent. |
 | [CastingTimeOption](CastingTimeOption.md) | both | `type` | How a spell was cast: alternative cost, kicker, additional cost or X. A record of the decision, not the prompt. |
@@ -101,7 +102,7 @@ the type's page. Types without a page are described only by their row.
 | [PlayerSubmittedTargets](PlayerSubmittedTargets.md) | transient | none | A seat finished choosing targets for a stack object. |
 | [ChoiceResult](ChoiceResult.md) | transient | `Choice_Value`, `Choice_Sentiment` | The result of a player choice made during resolution. |
 | [ObjectsSelected](ObjectsSelected.md) | persistent | `playerId` | A seat's selection for a resolving effect took effect, such as a library search; `affectedIds` holds `0` per card from a hidden zone, or a chosen card's earlier instance ID. |
-| `GroupedIds` | persistent | `group_id` | One row per group, such as a pile in a pile split; `affectedIds` are the group's members. |
+| [GroupedIds](GroupedIds.md) | persistent | `group_id` | One row per group, such as a pile in a pile split; `affectedIds` are the group's members. |
 | `SelectNdecoration` | not established | not established | The object set a selection applies to. |
 | `ObjectsToDistinguish` | persistent | none | A source-defined set of objects; the row keeps its `id` while `affectedIds` changes. |
 | [LinkInfo](LinkInfo.md) | persistent | `LinkType` | Links a permanent to a choice or associated object, such as a chosen color or a linked card; `LinkType` selects the kind. |
@@ -127,7 +128,7 @@ the type's page. Types without a page are described only by their row.
 | `ManaDetails` | persistent | none | Riders on mana in a pool, such as spending restrictions or mana that does not empty. |
 | `ColorProduction` | persistent | `colors` | The colors of mana a permanent can produce. |
 | `UseOrCostsManaCost` | persistent | `OrCost` | A card whose cost offers paying mana instead of a non-mana action; `OrCost` is the alternative mana cost as a packed symbol string such as `1B`. |
-| `DynamicAbility` | persistent | `action_cost_string`, `cost`, `base_grpid`, `grpid` | Grants a card a generated action entry with an explicit cost. |
+| [DynamicAbility](DynamicAbility.md) | persistent | `action_cost_string`, `cost`, `base_grpid`, `grpid` | The keyword and cost behind a generated ability ID, for a card that another object gave a keyword such as flashback. |
 | [ModifiedCost](ModifiedCost.md) | persistent | `effect_id` | A continuous effect modified a card's mana cost. |
 
 ### Turn structure
@@ -214,7 +215,7 @@ the type's page. Types without a page are described only by their row.
 
 The schema also defines `ChoosingAttachments`, `CopyException`,
 `CreateAttachment`, `DamageSource`, `GenericRelationship`, `Haunt`,
-`HiddenInformation`, `LinkedDamage`, `LoopCount`, `MultiplayerNumericAid`,
+`HiddenInformation`, `LinkedDamage`, `MultiplayerNumericAid`,
 `PendingEffect`, `ReferencedCardNames`,
 `ReferencedObjects`, `RemainingSelections`, `SuspendLike`,
 `TokenImmediatelyDied` and `Vote`. This reference does

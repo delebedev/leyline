@@ -43,6 +43,7 @@ that flag described under [designations](../designations/README.md).
 | [Discover](Discover.md) | Discover ability, cast-permission window, free cast, residue | Keyword action that exiles to a free cast or puts the card into the hand. |
 | [Disguise](Disguise.md) | Face-down cast, face-down state, turning face up | Face-down 2/2 ward cast for `{3}`, turned face up for its disguise cost. |
 | [Disturb](Disturb.md) | Graveyard cast, back face | Casting a double-faced card transformed from the graveyard. |
+| [DoubleTeam](DoubleTeam.md) | Attack trigger, duplicate in hand, lost keyword | Puts a duplicate of an attacking creature into the hand, once per card. |
 | [Earthbend](Earthbend.md) | Target prompt, layered effects, counters, AnimatedLand | Animates a land its controller controls and refreshes the animation when repeated. |
 | [Emerge](Emerge.md) | Alternative-cost cast, sacrifice cost | Casts a spell for its emerge cost by sacrificing a creature. |
 | [EmpowerJace](EmpowerJace.md) | Token creation, loyalty counters, loyalty activation | Puts loyalty counters on a Jace planeswalker token, creating the token first when there is none. |
@@ -89,6 +90,7 @@ that flag described under [designations](../designations/README.md).
 | [Saddle](Saddle.md) | Activation, total-power helper payment, helper roster | Tap creatures with enough total power to make a Mount saddled this turn; see [Saddled](../designations/Saddled.md). |
 | [SagaChapter](SagaChapter.md) | Lore counters, chapter triggers, final sacrifice | Advance a Saga with lore counters, trigger each chapter, and sacrifice it after the last. |
 | [Sneak](Sneak.md) | Hand alternative cost, return cost | Cast a spell during declare blockers by returning an unblocked attacker; a permanent enters attacking. |
+| [Specialize](Specialize.md) | Activation, color choice in CastingTimeOptionsReq, discard | Turns a creature into one of its five colored versions. |
 | [Spectacle](Spectacle.md) | Alternative-cost cast, condition row | Cast a spell for its spectacle cost after an opponent lost life this turn. |
 | [Spree](Spree.md) | Modal casting-time option with per-mode costs | Choose one or more modes while casting and pay each chosen mode's cost. |
 | [Station](Station.md) | Activation, tap cost, charge counters, striation rows | Tap a creature to add charge counters; striations apply at their charge thresholds. |
