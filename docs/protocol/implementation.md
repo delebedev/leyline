@@ -1159,7 +1159,10 @@ that is not free. An unanswered request declines every optional cost.
     current declaration does not meet. A creature is required when every best
     legal attack meets its requirement, so one that could attack only by
     paying a cost, or that another could replace under an attacker maximum,
-    is neither marked nor named.
+    is neither marked nor named. A creature that must attack because a
+    selected creature attacks (Viashino Bey) is marked, and named, from that
+    selection until it attacks too, unless an attacker maximum could be filled
+    without it. Marks can therefore change between echoes.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`, `AttackRequirements`
 - **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), a requirement about whom to attack
   - Contract: unknown how a request says that a creature must attack one

@@ -15,8 +15,8 @@ import forge.game.combat.CombatUtil
  * players.
  *
  * Several attacks can be equally good, such as either of two creatures that must attack when
- * only one may. Forge returns one of them, so a creature another could stand in for is not
- * named: the player may leave it at home.
+ * only one may. Forge returns one of them, so a creature is not named when an attack without
+ * it, or with another creature in its place, is as good: the player may leave it at home.
  */
 internal class AttackRequirements(
     private val constraints: AttackConstraints,
@@ -27,12 +27,14 @@ internal class AttackRequirements(
 
     /**
      * Creatures that must attack because one that does attack brings them along, and do not yet.
-     * Empty when an attacker maximum leaves room for only some of them.
+     * An attack at the attacker maximum brings nobody along, so this is empty when the maximum
+     * leaves room for only some of them, or when other creatures could fill it instead.
      */
     private val broughtAlong: Set<Card> =
         (unmetCompanions(selection) - unmetCompanions(best)).let { companions ->
-            val max = constraints.globalRestrictions.max ?: Int.MAX_VALUE
-            if (selection.size + companions.size <= max) companions else emptySet()
+            val room = (constraints.globalRestrictions.max ?: Int.MAX_VALUE) - selection.size
+            val others = constraints.requirements.keys.count { it !in selection && it !in companions && freeDefenders(it).isNotEmpty() }
+            if (companions.size <= room && others < room) companions else emptySet()
         }
 
     /** Creatures whose own requirement every best attack meets. */
@@ -53,19 +55,22 @@ internal class AttackRequirements(
             card in broughtAlong || card in required && ownViolations(card, selection[card]) > ownViolations(card, best[card])
         }
 
-    /** Whether an equally good attack has a creature with an unmet requirement in place of [card]. */
+    /** Whether an equally good attack leaves [card] out, or has another creature in its place. */
     private fun canBeReplaced(card: Card): Boolean {
         val others = best - card
-        return constraints.requirements.keys.any { other ->
-            other !in best &&
-                ownViolations(other, null) > 0 &&
-                other.game.combat.defenders.any { defender ->
-                    CombatUtil.canAttack(other, defender) &&
-                        CombatUtil.getAttackCost(other.game, other, defender) == null &&
-                        constraints.countViolations(others + (other to defender)) in 0..legal.right
-                }
-        }
+        return isAsGood(others) ||
+            constraints.requirements.keys.any { other ->
+                other !in best && freeDefenders(other).any { isAsGood(others + (other to it)) }
+            }
     }
+
+    private fun isAsGood(attack: Map<Card, GameEntity>): Boolean = constraints.countViolations(attack) in 0..legal.right
+
+    /** The defenders [card] can attack without paying a cost. */
+    private fun freeDefenders(card: Card): List<GameEntity> =
+        card.game.combat.defenders.filter {
+            CombatUtil.canAttack(card, it) && CombatUtil.getAttackCost(card.game, card, it) == null
+        }
 
     private fun ownViolations(
         card: Card,

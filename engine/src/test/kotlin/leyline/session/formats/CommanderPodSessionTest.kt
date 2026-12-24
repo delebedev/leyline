@@ -190,6 +190,43 @@ class CommanderPodSessionTest :
             }
         }
         session(
+            "a goaded creature is not marked when another attack is as good under an attacker maximum",
+            puzzle =
+                podCombatBoard(
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    humanbattlefield=Grizzly Bears;Savannah Lions
+                    aibattlefield=Silent Arbiter;Trove of Temptation
+                    """,
+                ),
+            fullControl = true,
+        ) {
+            human.battlefield.card("Grizzly Bears").addGoad(game().nextTimestamp, ai)
+            advanceToCombat()
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+
+            fun alone(
+                name: String,
+                seat: Int,
+            ) = human.battlefield.iid(name).let { attacker ->
+                toggleAttackers(listOf(attacker), damageRecipients = mapOf(attacker to playerDamageRecipient(seat)))
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+                    .also { deselectAttackers(listOf(attacker)) }
+            }
+            val bears = alone("Grizzly Bears", 3)
+            val lions = alone("Savannah Lions", 2)
+            assertSoftly {
+                listOf(initial, bears, lions).forEach { request ->
+                    request.attackersList.none { it.mustAttack } shouldBe true
+                    request.attackWarningsList shouldBe emptyList()
+                }
+                bears.canSubmitAttackers shouldBe true
+                lions.canSubmitAttackers shouldBe true
+            }
+        }
+        session(
             "attack all without a named defender goes at the only one offered",
             puzzle =
                 podCombatBoard(

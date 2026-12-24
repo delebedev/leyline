@@ -276,6 +276,59 @@ class AttackConstraintDeclarationTest :
         }
 
         session(
+            "a creature brought along is not marked when another can fill the attacker maximum",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Ekundu Cyclops;Grizzly Bears;Savannah Lions
+                aibattlefield=Crawlspace
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val bears = human.battlefield.iid("Grizzly Bears")
+            val lions = human.battlefield.iid("Savannah Lions")
+            val service = CopilotProposalService(bridge, SeatId(1))
+            val attack = SuppliedDecision("attack", targets = listOf(bears, lions))
+            val bearsAlone = selectAttackers(listOf(bears))
+            val next = service.realize(allMessages.last { it.hasDeclareAttackersReq() }, attack)
+            val both = selectAttackers(listOf(lions))
+            assertSoftly {
+                bearsAlone.attackersList.none { it.mustAttack }.shouldBeTrue()
+                bearsAlone.attackWarningsList.shouldBeEmpty()
+                bearsAlone.canSubmitAttackers.shouldBeFalse()
+                next.targets.map { it.instanceId } shouldBe listOf(lions)
+                both.canSubmitAttackers.shouldBeTrue()
+                service.realize(allMessages.last { it.hasDeclareAttackersReq() }, attack).intent shouldBe "submit_attackers"
+            }
+        }
+
+        session(
+            "a creature brought along is marked when only it can fill the attacker maximum",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Ekundu Cyclops;Grizzly Bears
+                aibattlefield=Crawlspace
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val cyclops = human.battlefield.iid("Ekundu Cyclops")
+            val bearsAlone = selectAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            assertSoftly {
+                bearsAlone.attackersList.filter { it.mustAttack }.map { it.attackerInstanceId } shouldBe listOf(cyclops)
+                bearsAlone.attackWarningsList.map { it.instanceId } shouldBe listOf(cyclops)
+            }
+        }
+
+        session(
             "a creature goaded by the only opponent must attack them",
             fullControl = true,
             puzzle = """
