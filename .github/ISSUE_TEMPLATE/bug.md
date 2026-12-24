@@ -19,6 +19,10 @@ labels: bug
 
 **Owner:** <!-- seam or module --> · **Impact:** <!-- blocks play | wrong game state | cosmetic -->
 
+**Done when**
+- [ ] <!-- the rule, for every case this fix covers, not only the reported card -->
+- [ ] <!-- what must keep working: the nearby cases that are right today -->
+
 <details><summary>Mechanism</summary>
 
 <!-- Suspected path with file or symbol. Say whether it is confirmed or a hypothesis. -->
