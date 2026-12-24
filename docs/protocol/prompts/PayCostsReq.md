@@ -237,5 +237,6 @@ The response rule shared by every request applies here:
   `amountToGather`, or with `0` so that the gathered total sets X?
 - Apart from a `respId`, what makes the server reject a `CancelActionReq`
   against a payment with `IllegalRequest`?
-- What does a request with neither `manaCost` nor `effectCostReq`, such as
-  prompt `94` with no parameters, ask the player to do?
+- A request with prompt `94`, no `manaCost` and no `effectCostReq` is sent when
+  a chosen cost has nothing to pay it with, such as casualty without a
+  creature. Is it sent in any other case?

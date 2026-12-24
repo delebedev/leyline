@@ -1,5 +1,5 @@
 ---
-summary: "MiscContinuousEffect annotation: persistent continuous effect on a player without its own annotation family; maximum-hand-size, additional-land and extra-phase branches, companion types, identities and retirement."
+summary: "MiscContinuousEffect annotation: persistent continuous effect on a player without its own annotation family; maximum-hand-size, additional-land, extra-phase and extra-turn branches, companion types, identities and retirement."
 entity: annotation/MiscContinuousEffect
 ---
 # MiscContinuousEffect
@@ -7,8 +7,8 @@ entity: annotation/MiscContinuousEffect
 ## Meaning
 
 Some continuous effects change a player's rules rather than a card's
-characteristics: no maximum hand size, an additional land play each turn, or
-an additional combat phase. `MiscContinuousEffect` publishes such an effect
+characteristics: no maximum hand size, an additional land play each turn, an
+additional combat phase, or an extra turn. `MiscContinuousEffect` publishes such an effect
 as a persistent row on the player. The branch is selected by which detail
 keys are present.
 
@@ -19,6 +19,7 @@ keys are present.
 | Maximum hand size | `MaxHandSize`, `effect_id` | `LayeredEffect` |
 | Additional land plays | `additional_lands`, `SourceParent`, `grpid`, `QualificationType`, `QualificationSubtype` | [Qualification](Qualification.md) |
 | Extra phase | `extra_phases`, `grpid` | none |
+| Extra turn | `extra_turns` | none |
 
 The branches are separate shapes. A key from one branch is not present, or
 defaulted, on another.
@@ -27,7 +28,7 @@ defaulted, on another.
 
 | Field | Role |
 |---|---|
-| `affectorId` | The source: the permanent with the static ability, or the ability instance on the stack for an extra phase. |
+| `affectorId` | The source: the permanent with the static ability, or the ability instance on the stack for an extra phase. Absent on an extra turn. |
 | `affectedIds` | The seat of the affected player, as a one-element list. |
 | `MaxHandSize` | The maximum hand size. "No maximum hand size" is `2147483647`. |
 | `effect_id` | The effect identity introduced by [LayeredEffectCreated](LayeredEffectCreated.md). |
@@ -36,6 +37,7 @@ defaulted, on another.
 | `grpid` | The ability definition that grants the land play or the extra phase. |
 | `QualificationType`, `QualificationSubtype` | The `Qualification` fields of the land-play permission. |
 | `extra_phases` | The `Phase` value of the additional phase, `3` for combat. |
+| `extra_turns` | The number of extra turns the player will take. |
 
 ## Identity model
 
@@ -55,6 +57,10 @@ defaulted, on another.
    leaves the battlefield. `LayeredEffectDestroyed` for `effect_id` can
    accompany the deletion.
 
+An extra-turn row appears inside the resolution of the effect that grants the
+turn, between its `ResolutionStart` and `ResolutionComplete` in `id` order. It
+is deleted in the first GSM of the extra turn.
+
 ## Sibling shapes
 
 The card-level families, such as [ModifiedType](ModifiedType.md),
@@ -72,9 +78,15 @@ The card-level families, such as [ModifiedType](ModifiedType.md),
 - <a id="MiscContinuousEffect.land-qualification"></a>**MiscContinuousEffect.land-qualification.**
   *(provisional)* A row with `additional_lands` `MUST` also be typed
   `Qualification`, with `SourceParent` equal to `affectorId`.
+- <a id="MiscContinuousEffect.extra-turn"></a>**MiscContinuousEffect.extra-turn.**
+  *(provisional)* A row with `extra_turns` `MUST NOT` carry an `affectorId`,
+  and `MUST` be deleted when the extra turn begins. This is grounded for one
+  extra turn.
 
 ## Open points
 
 - When does a hand-size row end with `LayeredEffectDestroyed`, and when
   without?
-- How are extra turns, and other player-level effects, published?
+- When a player has several extra turns waiting, does one row count down or
+  does each turn have its own?
+- How are other player-level effects published?

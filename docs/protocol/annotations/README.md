@@ -60,8 +60,9 @@ the type's page. Types without a page are described only by their row.
 | [Shuffle](Shuffle.md) | transient | `OldIds`, `NewIds` | A library was shuffled; lists the instance IDs it retired and the fresh IDs that replace them. The lists are not paired. |
 | `ControllerChanged` | both | none | A control-changing effect: a transient row for the change and a persistent row for the ongoing effect, which carries effect identity such as `effect_id`. |
 | [DisplayCardUnderCard](DisplayCardUnderCard.md) | persistent | `Disable`, `TemporaryZoneTransfer` (returning exile) | Relates a card displayed under a host card (`affectorId`) to that host, such as a card exiled by a permanent. `TemporaryZoneTransfer` marks a card that will return. |
-| [PhasedIn](PhasedIn.md) | not established | not established | An object phased in. |
-| [PhasedOut](PhasedOut.md) | not established | not established | An object phased out. |
+| [PermanentRegenerated](PermanentRegenerated.md) | transient | none | A permanent regenerated instead of being destroyed. |
+| [PhasedIn](PhasedIn.md) | transient | none | A permanent phased in. |
+| [PhasedOut](PhasedOut.md) | transient | none | A permanent phased out. |
 | [TemporaryPermanent](TemporaryPermanent.md) | persistent | `AbilityGrpId` | A permanent that a named ability will remove when its effect ends. |
 | [FaceDown](FaceDown.md) | persistent | `REASON`, `abilityGrpId` | An object is face down; `REASON` names the face-down path and `abilityGrpId` its shared mechanic ability. |
 
@@ -105,6 +106,7 @@ the type's page. Types without a page are described only by their row.
 | `ObjectsToDistinguish` | persistent | none | A source-defined set of objects; the row keeps its `id` while `affectedIds` changes. |
 | [LinkInfo](LinkInfo.md) | persistent | `LinkType` | Links a permanent to a choice or associated object, such as a chosen color or a linked card; `LinkType` selects the kind. |
 | [CoinFlip](CoinFlip.md) | transient | `CoinFlipResult` | The result of a coin flip. |
+| [DieRoll](DieRoll.md) | transient | `Result`, `NaturalResult`, `Faces`, `Ignored` | The result of a die roll. |
 
 ### Combat, damage and life
 
@@ -152,9 +154,10 @@ the type's page. Types without a page are described only by their row.
 | [ModifiedPower](ModifiedPower.md) | persistent | none | An object's power is modified; counter-based rows carry `counter_type` and `count`, effect-based rows carry `effect_id`. |
 | [ModifiedToughness](ModifiedPower.md) | persistent | none | An object's toughness is modified, with the same branches as `ModifiedPower`. |
 | `PowerToughnessModCreated` | transient | `power`, `toughness` | A direct power/toughness modification began, such as a +2/+2 pump. |
+| `SwitchPowerToughness` | persistent | `effect_id` | An effect switched an object's power and toughness. It shares its row with `LayeredEffect`, `ModifiedPower` and `ModifiedToughness`. |
 | `SuppressedPowerAndToughness` | persistent | none | An object's ordinary power and toughness are suppressed, optionally replaced by `power` and `toughness`. |
 | [CopiedObject](CopiedObject.md) | persistent | `copyFromGrpid`, `LayeredEffectType`, `effect_id` | An object is a copy of the card definition in `copyFromGrpid`. |
-| [MiscContinuousEffect](MiscContinuousEffect.md) | persistent | `MaxHandSize`, `additional_lands` or `extra_phases` | A continuous effect on a player, such as maximum hand size, additional land plays or an extra combat phase. |
+| [MiscContinuousEffect](MiscContinuousEffect.md) | persistent | `MaxHandSize`, `additional_lands`, `extra_phases` or `extra_turns` | A continuous effect on a player, such as maximum hand size, additional land plays, an extra combat phase or an extra turn. |
 | [Qualification](Qualification.md) | persistent | `SourceParent`, `grpid`, `QualificationSubtype`, `QualificationType` | A restriction or permission on an object, such as "can't block". |
 | `DisqualifiedEffect` | transient | none | A continuous effect stopped applying, for example because its condition is no longer met. |
 
@@ -181,7 +184,9 @@ the type's page. Types without a page are described only by their row.
 | `GamewideHistoryCount` | not established | not established | A game-wide count tracked for a player and the ability that uses it. |
 | `SupplementalText` | persistent | `AbilityWordName`, `value` | A named value associated with a source card and a player. |
 | [AbilityWordActive](AbilityWordActive.md) | both | `AbilityWordName` | An ability word condition or tracked value on an object, such as threshold or raid. `AbilityWordName` is an open set. |
-| [DungeonStatus](DungeonStatus.md) | not established | not established | A player's current dungeon, room and completed dungeons. |
+| [BoonInfo](BoonInfo.md) | persistent | `UsesRemaining`, `TotalUses` | The uses a boon has left. |
+| [RegeneratePending](RegeneratePending.md) | persistent | none | A permanent has a regeneration shield. |
+| [DungeonStatus](DungeonStatus.md) | persistent | `CurrentDungeon`, `CurrentDungeonZCID`, `CurrentRoom`, `AllDungeonsCompleted` | A player's current dungeon, room and completed dungeons. |
 
 ### Designations
 
@@ -207,10 +212,10 @@ the type's page. Types without a page are described only by their row.
 
 ## Types without a description
 
-The schema also defines `BoonInfo`, `ChoosingAttachments`, `CopyException`,
-`CreateAttachment`, `DamageSource`, `DieRoll`, `GenericRelationship`, `Haunt`,
+The schema also defines `ChoosingAttachments`, `CopyException`,
+`CreateAttachment`, `DamageSource`, `GenericRelationship`, `Haunt`,
 `HiddenInformation`, `LinkedDamage`, `LoopCount`, `MultiplayerNumericAid`,
-`PendingEffect`, `PermanentRegenerated`, `ReferencedCardNames`,
-`ReferencedObjects`, `RegeneratePending`, `RemainingSelections`, `SuspendLike`,
-`SwitchPowerToughness`, `TokenImmediatelyDied` and `Vote`. This reference does
+`PendingEffect`, `ReferencedCardNames`,
+`ReferencedObjects`, `RemainingSelections`, `SuspendLike`,
+`TokenImmediatelyDied` and `Vote`. This reference does
 not describe them yet.

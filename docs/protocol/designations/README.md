@@ -27,7 +27,8 @@ Every designation row carries `DesignationType` in its details. The identity
 domain decides which IDs the row names:
 
 - A game-scoped row names `affectedIds` `[0]` and no `affectorId`.
-- A seat-scoped row names the seat in `affectorId` and `affectedIds`.
+- A seat-scoped row names the seat in `affectorId` and `affectedIds`; the
+  persistent row of [Monarch](Monarch.md) has no `affectorId`.
 - A card-scoped row names the card instance. `affectorId` and the first of
   `affectedIds` are the same instance unless a resolving ability is the source
   of the change, and some types add further affected IDs beside it.
@@ -49,6 +50,7 @@ key carries none, and the state is read from the row's type alone.
 | Value | Designation | Domain | Role |
 |---:|---|---|---|
 | 1 | `Commander` | seat and card | A commander's identity and command-zone tax: colour identity, commander `grpId` and cumulative cost increase, on both the seat and the card. |
+| 2 | [Monarch](Monarch.md) | seat | The player who is the monarch. |
 | 10 | [Day](DayNight.md) | game | Day is established; the persistent row carries the active player's current-turn spell count. |
 | 11 | [Night](DayNight.md) | game | Night is established, in the same shape as Day. |
 | 14 | [Ring-bearer](../mechanics/TheRingTemptsYou.md) | seat and card | The tempted seat and the creature currently bearing the Ring. |

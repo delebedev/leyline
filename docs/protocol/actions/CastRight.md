@@ -1,19 +1,20 @@
 ---
-summary: "CastRight action: casting the right half of a split card; the parent-card offer with its half-companion source rail and the accepted action type."
+summary: "CastRight and CastLeft actions: casting one half of a split card; the parent-card offer, the facetId that names the half, the permission pair outside the hand, and the accepted action type."
 entity: action/CastRight
 ---
 # CastRight
 
-`CastRight` offers to cast the right half of a split card. The offer names the
-parent card and identifies the selected half through the `SplitRight` companion,
-so the action type is narrower than an alternative-cost [`Cast`](Cast.md).
+`CastRight` offers to cast the right half of a split card, and `CastLeft` the
+left half. The two are symmetric in every field. The offer names the parent card
+and selects the half through `facetId`, the half's companion, so the action type
+is narrower than an alternative-cost [`Cast`](Cast.md).
 
 ## Meaning and object model
 
 | Stage | Object |
 |---|---|
-| Hand or other zone | Parent split `Card` with `SplitLeft` and `SplitRight` companions. |
-| Offer | `instanceId` is the parent card; `sourceId` is the right-half companion. |
+| Hand, exile or graveyard | Parent split `Card` with `SplitLeft` and `SplitRight` companions. |
+| Offer | `instanceId` is the parent card; `facetId` is the half's companion. |
 | Stack | A `Card` instance carrying the right half's `grpId`. |
 | After resolution | The parent card in its destination zone with a fresh companion pair. |
 
@@ -25,15 +26,15 @@ it.
 
 | Field | Role |
 |---|---|
-| `actionType` | `CastRight`. |
-| `instanceId` | The parent split card. |
-| `sourceId` | The `SplitRight` companion. |
-| `abilityGrpId` | The right half's spell ability. |
-| `manaCost` | The right half's cost. |
+| `actionType` | `CastRight`, or `CastLeft` for the left half. |
+| `instanceId`, `grpId` | The parent split card. |
+| `facetId` | The `SplitRight` companion, or `SplitLeft` for `CastLeft`. |
+| `manaCost` | The half's cost. |
+| `sourceId`, `abilityGrpId` | Only on a cast an effect permits, such as from exile or by aftermath from the graveyard: the object and the ability that give the permission. |
 
-This source rail distinguishes `CastRight` from the parent-card offers that
-carry no companion reference, such as `CastAdventure` and the ordinary
-`CastOmen` branch. `CastLeft` is the sibling type for the other half.
+A split card in hand with both halves castable has two offers, one per half. The
+permission pair is the one [CastOmen](CastOmen.md#CastOmen.permission-pair)
+carries.
 
 ## Lifecycle
 
@@ -42,14 +43,14 @@ carry no companion reference, such as `CastAdventure` and the ordinary
    then a `ZoneTransfer` carrying `category` `CastSpell`.
 3. The stack card carries the selected half's `grpId`. Targeting and payment
    follow the ordinary spell path.
-4. `UserActionTaken` records `actionType` `11`.
+4. `UserActionTaken` records `actionType` `11`, or `10` for the left half.
 
 ## Sibling shapes
 
 | Axis | `CastRight` | `CastMdfc` | `PlayMdfc` | `CastAdventure` |
 |---|---|---|---|---|
 | Action identity | parent split card | parent modal double-faced card | parent modal double-faced card | parent Adventure card |
-| Source rail | right-half companion plus ability | spell-face branch | none | none |
+| Selected half or face | `facetId` names the companion | `grpId` names the spell face | none | none |
 | Cost | right half's cost | selected spell face | none | Adventure face |
 | Accepted `actionType` | `11` | `18` | `19` | `16` |
 
@@ -58,19 +59,19 @@ carry no companion reference, such as `CastAdventure` and the ordinary
 - <a id="CastRight.parent-instance"></a>**CastRight.parent-instance.** The
   offer's `instanceId` `MUST` name the parent split card, and `MUST NOT` name
   either half companion.
-- <a id="CastRight.source-rail"></a>**CastRight.source-rail.** The offer `MUST`
-  carry `sourceId` naming the `SplitRight` companion and `abilityGrpId` naming
-  the right half's spell ability.
+- <a id="CastRight.half"></a>**CastRight.half.** The offer's `facetId` `MUST`
+  name the companion of the offered half, and its `grpId` `MUST` be the parent
+  card's.
+- <a id="CastRight.permission-pair"></a>**CastRight.permission-pair.** An offer
+  from the hand `MUST NOT` carry `sourceId` or `abilityGrpId`. An offer that rests
+  on another object's permission `MUST` carry both.
 - <a id="CastRight.face-cost"></a>**CastRight.face-cost.** The offer's
   `manaCost` `MUST` be the right half's cost.
-- <a id="CastRight.accepted"></a>**CastRight.accepted.** *(provisional)* An
-  accepted `CastRight` `MUST` be recorded by `UserActionTaken` with `actionType`
-  `11`; the accepted row was not isolated with its ability or source fields, so
-  only the action type is stated.
+- <a id="CastRight.accepted"></a>**CastRight.accepted.** An accepted cast from the
+  hand `MUST` be recorded by `UserActionTaken` with `actionType` `11` for the right
+  half and `10` for the left, and `abilityGrpId` `0`.
 
 ## Open points
 
-- Does the accepted row echo the right half's `abilityGrpId` or `sourceId`?
-- Is `CastLeft` symmetric in every field, and does any split card family differ?
+- Does the accepted row of a permitted cast echo the permission's `abilityGrpId`?
 - How is the fused cast of both halves of a split card with Fuse offered?
-- Are half companions projected while the card is in a private zone?

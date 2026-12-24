@@ -16,7 +16,7 @@ identity carries no card characteristics.
 | `grpId`, `overlayGrpId` | `2` for every emblem. |
 | `objectSourceGrpId` | The card definition the emblem came from. |
 | `parentId` | Depends on the creator; see Lifecycle for examples. |
-| `name` | `1`. |
+| `name` | `1`; the [monarch](../designations/Monarch.md) emblem has a localization reference of its own. |
 | `uniqueAbilities[].id` | An ability handle within the emblem. |
 | `uniqueAbilities[].grpId` | The emblem's ability definitions. |
 
@@ -43,7 +43,9 @@ identities describe lineage, not Battlefield membership (CR 114).
 Sephiroth, One-Winged Angel publishes its emblem in the same state as the
 transforming trigger's resolution, and its `parentId` names the transformed
 card. The Ring's emblem is parented to the resolving ability that caused the
-temptation rather than to the originating permanent. That difference does not
+temptation rather than to the originating permanent. The
+monarch emblem is parented the same way, and it changes controller with the
+monarch. That difference does not
 establish a parent convention for other emblem creators.
 
 ## Sibling shapes

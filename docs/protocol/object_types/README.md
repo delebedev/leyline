@@ -14,8 +14,8 @@ sees. The shared identity rules, zone layout and visibility live in
 
 Objects fall into three families:
 
-- **Generic objects** are zone members: cards, tokens, stack abilities and
-  emblems.
+- **Generic objects** are zone members: cards, tokens, stack abilities,
+  emblems and boons.
 - **Protocol utilities** represent transient client concepts: a card being
   revealed, or a trigger waiting to fire.
 - **Card-side companions** represent one face, half or role of a parent card.
@@ -37,7 +37,7 @@ The object type is independent of annotation and mechanic identity.
 | [Adventure](Adventure.md) | card side | The Adventure half of an Adventure card. |
 | [MDFCBack](MDFCBack.md) | card side | The back face of a modal double-faced card. |
 | [DisturbBack](DisturbBack.md) | card side | The back face cast with disturb. |
-| `Boon` | card side | A boon granted by a card. |
+| [Boon](Boon.md) | generic | A boon a player holds in the Command zone. |
 | `PrototypeFacet` | card side | The prototype characteristics of a card. |
 | [RoomLeft](RoomLeft.md), [RoomRight](RoomRight.md) | card side | The doors of a Room. |
 | [Omen](Omen.md) | card side | The Omen half of an Omen card. |

@@ -29,6 +29,7 @@ creature mutates trigger when a spell merges with it (CR 702.140d).
 | Cast offer | [Cast](../actions/Cast.md) |
 | Stack marker | [CastingTimeOption](../annotations/CastingTimeOption.md) `type` `13` |
 | Target | [SelectTargetsReq](../prompts/SelectTargetsReq.md), `TargetSpec` |
+| Top or under | [OptionalActionMessage](../prompts/OptionalActionMessage.md) with `CardMechanicType_Mutate` |
 | Merge | `LayeredEffect`, `LayeredEffectCreated` |
 | Mutate trigger | [Ability](../object_types/Ability.md), [AbilityInstanceCreated](../annotations/AbilityInstanceCreated.md), [TriggeringObject](../annotations/TriggeringObject.md) |
 
@@ -57,7 +58,11 @@ request and the merge effect.
 ## Merge lifecycle
 
 1. The caster decides whether the mutating card goes on top of the target or
-   under it.
+   under it. An [OptionalActionMessage](../prompts/OptionalActionMessage.md)
+   with prompt `143` and `optionalActionTypes` `CardMechanicType_Mutate` asks
+   it, with the spell as `sourceId` and the spell and the target, in that
+   order, as `recipientIds` and as the two `CardId` parameters. Accepting puts
+   the mutating card on top.
 2. The spell leaves the stack with no `ZoneTransfer` to the battlefield. The
    target keeps its instance ID on the battlefield, and the mutating card
    appears as a public object in the Suppressed zone `24`.
@@ -95,13 +100,15 @@ illegal resolves the same way, as an ordinary creature spell.
 - <a id="Mutate.merge-effect"></a>**Mutate.merge-effect.** A successful merge
   `MUST` create a persistent `LayeredEffect` from the mutating card to the
   target with `abilityGrpId` `203` and `isTop` naming the order.
+- <a id="Mutate.order-prompt"></a>**Mutate.order-prompt.** The top-or-under
+  choice `MUST` be an `OptionalActionMessage` with prompt `143` and the hint
+  `CardMechanicType_Mutate`, whose `recipientIds` are the mutating spell and
+  then its target.
 - <a id="Mutate.no-transfer"></a>**Mutate.no-transfer.** A successful merge
   `MUST NOT` publish a `ZoneTransfer` from the Stack for the mutating card,
   and the target `MUST` keep its instance ID.
 
 ## Open points
 
-- Which request asks whether the mutating card goes on top or under, and with
-  which fields?
 - How are the components published when a merged permanent leaves the
   battlefield?

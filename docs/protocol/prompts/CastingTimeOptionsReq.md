@@ -20,6 +20,7 @@ Enum values below are written without their type prefix: `Modal` is
 |---|---|---|---|
 | Modes | One `Modal` row | `modalReq` | `23` |
 | Optional cost | One row of `Kicker`, `AdditionalCost`, `Bargain` or `Casualty`, then a `Done` row | `manaCost` on the cost row | `23` |
+| Repeated cost | One `Replicate` row, then a `Done` row *(provisional: replicate)* | `numericInputReq` | `23` |
 | Value of X | One `ChooseX` row | `numericInputReq` | `51` |
 | Hybrid payment | One `ManaType` row per hybrid symbol | `selectManaTypeReq` | `23` |
 | Alternative-cost branch | One `ChooseOrCost` row | `selectNReq` over prompt-bound labels | `23` |
@@ -48,7 +49,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 | `isRequired` | `true` on rows that must be answered: `Modal`, `ChooseX`, `ManaType`, `ChooseOrCost`, `Selection` and `Done`. Absent on optional cost rows. |
 | `manaCost` | The cost this row adds or, on `Done`, the cost without it. |
 | `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. `repeatedSelectAllowed` lets the response name a mode more than once (CR 700.2d). A choice whose modes spend a budget, such as a Bloomburrow season's paw points, carries `isWeighted` and a `weight` on each option *(provisional)*. |
-| `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. |
+| `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. A `Replicate` row has `numericInputType=ChooseAnyAmount`, `minValue=1`, and a `maxValue` that is not the number of times the player can pay; its row carries `promptId=177` *(provisional)*. |
 | `selectManaTypeReq` | `manaColors`, the ways to pay one symbol (for example `ManaColor_TwoGeneric` or a color), and `sourceId`. A hybrid Phyrexian symbol such as `{G/W/P}` has one row listing both colors in printed order, then `ManaColor_Phyrexian`. |
 | `selectNReq` | A [SelectNReq](SelectNReq.md)-shaped selection. `ChooseOrCost` uses `IdType_PromptParameterIndex` with one index per branch. `Selection` uses `SelectionContext_Resolution` with `OptionContext_ActivateCast` over instance IDs. |
 
@@ -68,6 +69,7 @@ correlated as in [the message stream](../stream/messages.md#Messages.resp-correl
 |---|---|
 | Modes | `castingTimeOptionResp` with `Modal` and `chooseModalResp.grpIds`, the chosen modes. An empty `chooseModalResp` chooses none. A mode chosen more than once is named once per choice. |
 | Optional cost | `castingTimeOptionResp` with the cost row's type and `ctoId` to pay the cost, or with `castingTimeOptionType=Done` alone to decline it. |
+| Repeated cost | `castingTimeOptionResp` with `Replicate`, `ctoId` and `numericInputResp.numericInputValue`, the number of payments. A response without the number is refused, and the request is sent again. |
 | Value of X | `castingTimeOptionResp` with `ChooseX`, `ctoId` and `numericInputResp.numericInputValue`. |
 | Hybrid payment | `castingTimeOptionResps`: one entry per `ManaType` row, each with its `ctoId` and `selectManaTypeResp.manaColor`. |
 | Alternative-cost branch, object choice | `castingTimeOptionResp` with the row's type, `ctoId` and `selectNResp.ids`. |
@@ -87,7 +89,10 @@ abandon the cast or activation, or `UndoReq`.
    costs ([PayCostsReq](PayCostsReq.md)), or another
    `CastingTimeOptionsReq` for the next choice. A paid optional cost or a chosen
    X appears as a persistent `CastingTimeOption` annotation on
-   the stack object; a declined optional cost leaves none.
+   the stack object; a declined optional cost leaves none. A paid replicate cost
+   leaves no such row on the spell. The replicate trigger carries a persistent
+   [AbilityWordActive](../annotations/AbilityWordActive.md) row with
+   `AbilityWordName` `Replicate` and the number of payments in `value`.
 
 ## Contract
 
@@ -111,7 +116,11 @@ abandon the cast or activation, or `UndoReq`.
 - <a id="CastingTimeOptionsReq.cost-type"></a>**CastingTimeOptionsReq.cost-type.**
   An optional cost row `MUST` use the type of its mechanic: `Kicker` for
   kicker, `Bargain` for bargain, `Casualty` for casualty, and
-  `AdditionalCost` for other optional additional costs.
+  `AdditionalCost` for other optional additional costs that are paid at most
+  once.
+- <a id="CastingTimeOptionsReq.repeated-cost"></a>**CastingTimeOptionsReq.repeated-cost.** *(provisional: replicate)*
+  An optional additional cost that can be paid any number of times `MUST` be
+  one `Replicate` row whose `numericInputReq` asks for that number.
 - <a id="CastingTimeOptionsReq.modal-single"></a>**CastingTimeOptionsReq.modal-single.**
   A mode choice `MUST` be a request with exactly one row, of type `Modal`,
   with `isRequired=true` and one `modalOptions` entry per mode that can be
