@@ -667,12 +667,22 @@ class ForgeAiPolicy(
         val req = msg.numericInputReq
         // Not an X: an assist request names another player's spell.
         if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
-        val ability = cardForInstance(req.sourceId)?.castSA ?: return null
-        if (ability.getSVar("X") != "Count\$xPaid" || ability.payCosts?.hasXInAnyCostPart() != true) return null
+        // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
+        val card = cardForInstance(req.sourceId) ?: return null
+        val ability = (card.castSA ?: castableXAbility(card))?.takeIf(::paysX) ?: return null
 
         val min = req.minValue.coerceAtLeast(0)
         return askAi("chooseNumericInput") { choosePayableX(ability, seatPlayer, aiController, min, req.maxValue) }
     }
+
+    private fun paysX(ability: SpellAbility): Boolean =
+        ability.payCosts?.hasXInAnyCostPart() == true && ability.getSVar("X") == "Count\$xPaid"
+
+    /** [card]'s first castable ability with a chosen X in its cost. */
+    private fun castableXAbility(card: Card): SpellAbility? =
+        getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+            .firstOrNull(::paysX)
+            ?.also { it.activatingPlayer = seatPlayer }
 
     fun canChooseStaticColorSelectN(msg: GREToClientMessage): Boolean {
         if (!msg.hasSelectNReq()) return false
@@ -1064,7 +1074,7 @@ class ForgeAiPolicy(
                     hydrated = SnapshotStackImport.isHydrated(game()),
                     imported = { stackAbilityFor(sourceId) },
                     stackTop = { game().stack.firstOrNull()?.spellAbility },
-                    rebuilt = { rebuiltTargetingSa(sourceId) },
+                    rebuilt = { rebuiltTargetingSa(msg.selectTargetsReq) },
                 )
         val preferredIds =
             costTargets
@@ -1149,17 +1159,57 @@ class ForgeAiPolicy(
     }
 
     /**
-     * Rebuild the targeting ability for [sourceId]'s card so target selection
+     * Rebuild the targeting ability for [req]'s source card so target selection
      * can run without a prompt-bound ability. First castable ability that
      * targets wins — refining by abilityGrpId is a later slice for
-     * multi-face/adventure cards.
+     * multi-face/adventure cards. A modal spell targets with its chosen mode.
      */
-    private fun rebuiltTargetingSa(sourceId: Int): SpellAbility? {
-        val card = cardForInstance(sourceId) ?: return null
+    private fun rebuiltTargetingSa(req: SelectTargetsReq): SpellAbility? {
+        val card = cardForInstance(req.sourceId) ?: return null
         // The spell is already being cast, possibly during another ability's resolution: skip timing.
-        val sa = getAllCastableAbilities(card, seatPlayer, checkTiming = false).firstOrNull { it.usesTargeting() } ?: return null
+        val castable = getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+        val sa =
+            castable.firstOrNull { it.usesTargeting() }
+                ?: castable.firstOrNull { it.api == ApiType.Charm }?.let { rebuiltTargetingMode(req, card, it) }
+                ?: return null
         sa.activatingPlayer = seatPlayer
         return sa
+    }
+
+    /**
+     * The mode of [root] that asks for [req]'s targets, chained under a copy of [root] as a chosen
+     * mode is. A request after a single choice names the mode's own row; after several it names the
+     * modal ability's row, and the mode is the one that could target exactly what the request offers.
+     */
+    private fun rebuiltTargetingMode(
+        req: SelectTargetsReq,
+        card: Card,
+        root: SpellAbility,
+    ): SpellAbility? {
+        val group = req.targetsList.firstOrNull { it.selectedTargets < it.minTargets } ?: req.targetsList.lastOrNull() ?: return null
+        val copy = root.copy(card, seatPlayer, false, true)
+        val modes = copy.getAdditionalAbilityList("Choices").orEmpty()
+        val modeGrpIds =
+            bridge
+                .cardGrpId(card)
+                ?.let(bridge.cardRepository::lookupModalOptions)
+                ?.childGrpIds
+                ?.takeIf { it.size == modes.size }
+                .orEmpty()
+        val offered = group.targetsList.mapTo(mutableSetOf()) { it.targetInstanceId }
+        val named = modes.getOrNull(modeGrpIds.indexOf(group.targetingAbilityGrpId))
+        val mode =
+            named
+                // Modes keep their printed order, so the nth target is never asked by an earlier mode than the nth.
+                ?: modes.drop((group.targetIdx - 1).coerceAtLeast(0)).firstOrNull { it.usesTargeting() && candidateIds(it) == offered }
+                ?: return null
+        CharmEffect.chainAbilities(copy, mutableListOf(mode))
+        return generateSequence(copy.subAbility) { it.subAbility }.firstOrNull { it.usesTargeting() }
+    }
+
+    private fun candidateIds(ability: SpellAbility): Set<Int> {
+        ability.activatingPlayer = seatPlayer
+        return ability.targetRestrictions.getAllCandidates(ability, true).mapNotNullTo(mutableSetOf()) { targetInstanceId(it) }
     }
 
     /**
@@ -1260,11 +1310,7 @@ class ForgeAiPolicy(
         if (!isSingleChooseXCto(options)) return null
         val option = options.single()
         val card = cardForInstance(option.affectedId) ?: return null
-        val sa =
-            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
-                .firstOrNull { it.payCosts?.hasXInAnyCostPart() == true && it.getSVar("X") == "Count\$xPaid" }
-                ?: return null
-        sa.activatingPlayer = seatPlayer
+        val sa = castableXAbility(card) ?: return null
         val req = option.numericInputReq
         val min = req.minValue.coerceAtLeast(0)
         val max = ComputerUtilCost.setMaxXValue(sa, seatPlayer, false).coerceAtMost(req.maxValue)

@@ -1,5 +1,7 @@
 package leyline.tooling.simclient
 
+import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.copilot.SnapshotConsult
 import leyline.copilot.SnapshotDecisionConsult
@@ -7,6 +9,7 @@ import leyline.game.event.FrameEventLog
 import leyline.game.projectSnapshotForTest
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.state.GameBridge
+import leyline.game.state.InstanceIdRegistry
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -28,15 +31,31 @@ internal class SnapshotProposalSource(
     fun decide(
         prompt: GREToClientMessage,
         onBoard: (GameBridge) -> Unit = {},
-    ): SnapshotDecisionConsult =
-        SnapshotConsult.decide(
-            currentGsm(),
-            prompt,
+    ): SnapshotDecisionConsult {
+        val (gsm, identities) = currentGsm()
+        return SnapshotConsult.decide(
+            gsm,
+            withProjectedXSource(prompt, identities),
             seat,
             harness.bridge.cardRepository,
             deckCards = deckCards(),
             onBoard = onBoard,
         )
+    }
+
+    /**
+     * X is asked while the client still sees the spell in the zone it is cast from. Forge already
+     * holds it on the stack, so the fresh projection lists it there under a new id.
+     */
+    private fun withProjectedXSource(
+        prompt: GREToClientMessage,
+        identities: InstanceIdRegistry.State,
+    ): GREToClientMessage {
+        if (!prompt.hasNumericInputReq()) return prompt
+        val card = identities.instanceIdToKey[InstanceId(prompt.numericInputReq.sourceId)] as? ForgeCardId ?: return prompt
+        val projected = identities.keyToInstanceId[card] ?: return prompt
+        return prompt.toBuilder().apply { numericInputReqBuilder.sourceId = projected.value }.build()
+    }
 
     /** The seat's registered main deck, one grpId per copy, so the consult rebuilds its library. */
     private fun deckCards(): List<Int>? {
@@ -49,7 +68,7 @@ internal class SnapshotProposalSource(
             ?.filterNotNull()
     }
 
-    private fun currentGsm(): GameStateMessage {
+    private fun currentGsm(): Pair<GameStateMessage, InstanceIdRegistry.State> {
         val game = harness.bridge.getGame() ?: error("no active game")
         val bridge = harness.bridge
         val prior = bridge.projectionStateSnapshot()
@@ -57,15 +76,15 @@ internal class SnapshotProposalSource(
             bridge.editProjection(prior) {
                 GsmSnapshot.capture(game, bridge, "simclient-consult", 0)
             }
-        val gsm =
+        val projected =
             bridge
                 .projectSnapshotForTest(
                     snap = snapshot,
                     viewingSeatId = seat,
                     events = FrameEventLog.EMPTY,
                     projectionState = capturedProjection.copy(revision = prior.revision),
-                ).gsm
-        return withClientStackAbilities(gsm)
+                )
+        return withClientStackAbilities(projected.gsm) to projected.transition.nextState.identities
     }
 
     private fun withClientStackAbilities(gsm: GameStateMessage): GameStateMessage {

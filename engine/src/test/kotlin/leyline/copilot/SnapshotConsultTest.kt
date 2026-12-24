@@ -48,6 +48,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.MulliganReq
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputReq
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.PlayerInfo
@@ -855,6 +856,7 @@ class SnapshotConsultTest :
             listOf(
                 "an optional cost" to ("Kavu Titan" to ::kickerPrompt),
                 "a casting-time X" to ("Blaze" to ::castingTimeXPrompt),
+                "an X asked on its own" to ("Blaze" to ::numericXPrompt),
                 "a sacrifice cost" to ("Bone Splinters" to ::sacrificeCostPrompt),
             )
         for ((label, case) in sorceryRebuilds) {
@@ -1751,6 +1753,23 @@ private fun castingTimeXPrompt(cardId: Int): GREToClientMessage =
             .setCastingTimeOptionType(CastingTimeOptionType.ChooseX_a7b4)
             .setNumericInputReq(NumericInputReq.newBuilder().setMinValue(0).setMaxValue(10)),
     )
+
+/** Seat 1's X for [cardId], asked in its own request while the card is still in hand. */
+private fun numericXPrompt(cardId: Int): GREToClientMessage =
+    GREToClientMessage
+        .newBuilder()
+        .setType(GREMessageType.NumericInputReq_695e)
+        .setGameStateId(88)
+        .setMsgId(95)
+        .addSystemSeatIds(1)
+        .setNumericInputReq(
+            NumericInputReq
+                .newBuilder()
+                .setMinValue(0)
+                .setMaxValue(10)
+                .setSourceId(cardId)
+                .setNumericInputType(NumericInputType.ChooseX_ad80),
+        ).build()
 
 private fun castingTimeOptions(vararg options: CastingTimeOptionReq.Builder): GREToClientMessage =
     GREToClientMessage
