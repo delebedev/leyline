@@ -100,13 +100,13 @@ object RequestBuilder {
             else -> null
         }
 
-    /** The declaration so far, as Forge would see it. A creature that can no longer attack is left out. */
-    private fun committedAttack(
+    /** Whom each committed creature attacks: the chosen recipient, else the first legal one. A creature that can no longer attack is left out. */
+    private fun committedRecipients(
         attacker: Player,
         bridge: GameBridge,
         committedAttackerIds: Set<Int>,
         committedDamageRecipients: Map<Int, DamageRecipient>,
-    ): Map<Card, GameEntity> =
+    ): Map<Card, DamageRecipient> =
         buildMap {
             for (card in attacker.getZone(ForgeZoneType.Battlefield).cards) {
                 val instanceId = bridge.instanceId(card)
@@ -115,7 +115,7 @@ object RequestBuilder {
                     committedDamageRecipients[instanceId]
                         ?: legalAttackDamageRecipients(attacker, card, bridge).firstOrNull()
                         ?: continue
-                attackDefender(attacker, recipient, bridge)?.let { put(card, it) }
+                put(card, recipient)
             }
         }
 
@@ -181,7 +181,11 @@ object RequestBuilder {
                 ?.phaseHandler
                 ?.combat
                 ?.attackConstraints
-        val selection = committedAttack(attacker, bridge, committedAttackerIds, committedDamageRecipients)
+        val selectedRecipients = committedRecipients(attacker, bridge, committedAttackerIds, committedDamageRecipients)
+        val selection =
+            buildMap<Card, GameEntity> {
+                selectedRecipients.forEach { (card, recipient) -> attackDefender(attacker, recipient, bridge)?.let { put(card, it) } }
+            }
         val requirements =
             constraints
                 ?.takeIf { it.hasRequirements(attacker) }
@@ -202,7 +206,6 @@ object RequestBuilder {
             val selectedAlternativeGrpId = committedAttackAlternatives[instanceId] ?: 0
             val legalRecipients = legalAttackDamageRecipients(attacker, card, bridge)
             if (legalRecipients.isEmpty()) continue
-            val selectedRecipient = committedDamageRecipients[instanceId] ?: legalRecipients.first()
             val mustAttack = requirements?.mustAttack(card) == true
             val offeredRecipients =
                 if (mustAttack) {
@@ -216,7 +219,7 @@ object RequestBuilder {
             for (alternative in alternatives) {
                 val option = buildAttackerOption(instanceId, offeredRecipients, alternative).setMustAttack(mustAttack)
                 if (isCommitted && selectedAlternativeGrpId == alternative) {
-                    option.setSelectedDamageRecipient(selectedRecipient)
+                    selectedRecipients[card]?.let(option::setSelectedDamageRecipient)
                 }
                 builder.addAttackers(option)
                 // Qualified options describe legality without echoing the selection.

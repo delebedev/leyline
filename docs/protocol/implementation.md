@@ -1154,8 +1154,12 @@ that is not free. An unanswered request declines every optional cost.
   - Contract: before any declaration, `attackers` holds only the creatures
     that must attack, each with `mustAttack`, and `AttackWarnings` names them.
   - Leyline: lists every creature that can attack from the start, with
-    `mustAttack` on the required ones. `AttackWarnings` names the creatures
-    whose requirement the current declaration does not meet.
+    `mustAttack` on the required ones. While `canSubmitAttackers` is false,
+    `AttackWarnings` names the required creatures whose requirement the
+    current declaration does not meet. A creature is required when every best
+    legal attack meets its requirement, so one that could attack only by
+    paying a cost, or that another could replace under an attacker maximum,
+    is neither marked nor named.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`, `AttackRequirements`
 - **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), a requirement about whom to attack
   - Contract: unknown how a request says that a creature must attack one
@@ -1163,7 +1167,8 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: the `attackers` row of a creature that must attack offers only
     the recipients that meet its requirement; its `qualifiedAttackers` row
     keeps every legal one. `selectedDamageRecipient` may name a recipient
-    outside the offer, and the creature then has an entry in `AttackWarnings`.
+    outside the offer, and the creature then has an entry in `AttackWarnings`
+    while the declaration cannot be submitted.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`, `AttackRequirements`
 
 - **`diverges`** — [DeclareAttackersReq.must-attack-submit](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-submit)

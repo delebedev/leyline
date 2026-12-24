@@ -143,6 +143,13 @@ fun declareAttackersResp(
         )
     }
 
+fun playerDamageRecipient(seatId: Int): DamageRecipient =
+    DamageRecipient
+        .newBuilder()
+        .setType(DamageRecType.Player_a0e5)
+        .setPlayerSystemSeatId(seatId)
+        .build()
+
 fun planeswalkerDamageRecipient(planeswalkerInstanceId: Int): DamageRecipient =
     DamageRecipient
         .newBuilder()

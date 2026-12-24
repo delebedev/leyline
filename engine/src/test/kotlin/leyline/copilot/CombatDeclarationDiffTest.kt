@@ -4,11 +4,11 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import leyline.testkit.playerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarning
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
-import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
@@ -135,17 +135,10 @@ class CombatDeclarationDiffTest :
         }
 
         test("a creature that must attack is offered only the recipients that meet its requirement") {
-            fun recipient(seat: Int) =
-                DamageRecipient
-                    .newBuilder()
-                    .setType(DamageRecType.Player_a0e5)
-                    .setPlayerSystemSeatId(seat)
-                    .build()
-
             fun row(
                 iid: Int,
                 vararg seats: Int,
-            ) = attacker(iid, committed = false).toBuilder().addAllLegalDamageRecipients(seats.map(::recipient))
+            ) = attacker(iid, committed = false).toBuilder().addAllLegalDamageRecipients(seats.map(::playerDamageRecipient))
             val req =
                 DeclareAttackersReq
                     .newBuilder()
@@ -155,8 +148,8 @@ class CombatDeclarationDiffTest :
                     .addQualifiedAttackers(row(511, 2, 3))
                     .build()
 
-            req.offeredRecipients(510) shouldBe listOf(recipient(3))
-            req.offeredRecipients(511) shouldBe listOf(recipient(2), recipient(3))
+            req.offeredRecipients(510) shouldBe listOf(playerDamageRecipient(3))
+            req.offeredRecipients(511) shouldBe listOf(playerDamageRecipient(2), playerDamageRecipient(3))
         }
 
         test("attacker plan keeps a committed creature that must attack") {

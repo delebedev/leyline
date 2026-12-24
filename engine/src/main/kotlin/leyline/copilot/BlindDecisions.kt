@@ -75,8 +75,7 @@ internal object BlindDecisions {
         return step.copy(
             recipients =
                 step.attackerInstanceIds.associateWith { attacker ->
-                    val offered = req.offeredRecipients(attacker)
-                    offered.singleOrNull { it.type == DamageRecType.Player_a0e5 } ?: offered.singleOrNull() ?: return null
+                    req.offeredRecipients(attacker).singleOrNull { it.type == DamageRecType.Player_a0e5 } ?: return null
                 },
         )
     }

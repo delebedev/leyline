@@ -13,8 +13,9 @@ import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beOnBattlefieldOf
 import leyline.testkit.declareAttackersResp
-import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
+import leyline.testkit.playerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
+import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 private fun podCombatBoard(state: String) =
@@ -36,13 +37,6 @@ private fun podCombatBoard(state: String) =
     p2library=Forest;Forest;Forest
     p3library=Forest;Forest;Forest
     """.trimIndent() + "\n" + state.trimIndent()
-
-private fun attackSeat(seat: Int): DamageRecipient =
-    DamageRecipient
-        .newBuilder()
-        .setType(DamageRecType.Player_a0e5)
-        .setPlayerSystemSeatId(seat)
-        .build()
 
 class CommanderPodSessionTest :
     SessionTest({
@@ -109,10 +103,12 @@ class CommanderPodSessionTest :
             val (atSecond, atThird) =
                 listOf(2, 3).map { seat -> required.entries.single { it.value == listOf(seat) }.key }
 
-            fun declare(vararg targets: Pair<Int, Int>) =
-                toggleAttackers(targets.map { it.first }, damageRecipients = targets.associate { it.first to attackSeat(it.second) })
+            fun declare(vararg targets: Pair<Int, Int>): DeclareAttackersReq {
+                val recipients = targets.associate { (attacker, seat) -> attacker to playerDamageRecipient(seat) }
+                return toggleAttackers(recipients.keys.toList(), damageRecipients = recipients)
                     .last { it.hasDeclareAttackersReq() }
                     .declareAttackersReq
+            }
             val sameDefender = declare(atSecond to 3, atThird to 3, bears to 3)
             val met = declare(atSecond to 2)
             assertSoftly {
@@ -180,7 +176,7 @@ class CommanderPodSessionTest :
             val bears = human.battlefield.iid("Grizzly Bears")
             val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
             val met =
-                toggleAttackers(listOf(bears), damageRecipients = mapOf(bears to attackSeat(4)))
+                toggleAttackers(listOf(bears), damageRecipients = mapOf(bears to playerDamageRecipient(4)))
                     .last { it.hasDeclareAttackersReq() }
                     .declareAttackersReq
             assertSoftly {

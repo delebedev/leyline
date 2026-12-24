@@ -1,10 +1,14 @@
 package leyline.session.combat
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
+import leyline.copilot.SuppliedDecision
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
@@ -194,6 +198,80 @@ class AttackConstraintDeclarationTest :
                 initial.attackersList.map { it.mustAttack } shouldBe listOf(false)
                 initial.attackWarningsList.shouldBeEmpty()
                 initial.canSubmitAttackers.shouldBeTrue()
+            }
+        }
+
+        session(
+            "neither of two creatures that must attack is marked when only one may",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Silent Arbiter;Bloodrock Cyclops;Bloodrock Cyclops
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val cyclopes =
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .filter { it.name == "Bloodrock Cyclops" }
+                    .map { bridge.instanceId(it) }
+            val prompt = allMessages.last { it.hasDeclareAttackersReq() }
+            val initial = prompt.declareAttackersReq
+            val service = CopilotProposalService(bridge, SeatId(1))
+            assertSoftly {
+                initial.attackersList.none { it.mustAttack }.shouldBeTrue()
+                initial.attackWarningsList.shouldBeEmpty()
+                initial.canSubmitAttackers.shouldBeFalse()
+                cyclopes.forEach {
+                    service.realize(prompt, SuppliedDecision("attack", targets = listOf(it))).targets.map { ref -> ref.instanceId } shouldBe
+                        listOf(it)
+                }
+            }
+
+            cyclopes.forEach { cyclops ->
+                val alone = selectAttackers(listOf(cyclops))
+                assertSoftly {
+                    alone.attackersList.none { it.mustAttack }.shouldBeTrue()
+                    alone.canSubmitAttackers.shouldBeTrue()
+                    service
+                        .realize(allMessages.last { it.hasDeclareAttackersReq() }, SuppliedDecision("attack", targets = listOf(cyclops)))
+                        .intent shouldBe "submit_attackers"
+                }
+                after { deselectAttackers(listOf(cyclops)) }.expectOneDeclareAttackersReq()
+            }
+        }
+
+        session(
+            "a creature brought along by another attacker is marked until it attacks too",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Viashino Bey;Grizzly Bears
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Mountain;Mountain;Mountain
+                """,
+        ) {
+            advanceToCombat()
+            val bears = human.battlefield.iid("Grizzly Bears")
+            val initial = allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            val beyAlone = selectAttackers(listOf(human.battlefield.iid("Viashino Bey")))
+            val both = selectAttackers(listOf(bears))
+            assertSoftly {
+                initial.attackersList.none { it.mustAttack }.shouldBeTrue()
+                initial.attackWarningsList.shouldBeEmpty()
+                initial.canSubmitAttackers.shouldBeTrue()
+                beyAlone.attackersList.filter { it.mustAttack }.map { it.attackerInstanceId } shouldBe listOf(bears)
+                beyAlone.attackWarningsList.map { it.instanceId } shouldBe listOf(bears)
+                beyAlone.canSubmitAttackers.shouldBeFalse()
+                both.attackWarningsList.shouldBeEmpty()
+                both.canSubmitAttackers.shouldBeTrue()
             }
         }
 

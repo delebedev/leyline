@@ -61,6 +61,8 @@ fun declareAttackersResp(
         autoDeclareTarget = autoDeclareTarget,
     )
 
+fun playerDamageRecipient(seatId: Int): DamageRecipient = leyline.tooling.headless.playerDamageRecipient(seatId)
+
 fun planeswalkerDamageRecipient(planeswalkerInstanceId: Int): DamageRecipient =
     leyline.tooling.headless.planeswalkerDamageRecipient(planeswalkerInstanceId)
 
