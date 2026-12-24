@@ -58,6 +58,23 @@ class CostDecision(
     }
 
     /**
+     * "Exile all cards from your [zone]": Forge confirms a zone that holds other cards through a
+     * desktop input, so the confirmation goes to [PlayerControllerHuman.confirmPayment] instead.
+     * The cards are the ones Forge's own decision pays with.
+     */
+    override fun visit(cost: CostExile): PaymentDecision? {
+        if (cost.type != "All") return super.visit(cost)
+        val cards = CardCollection(if (cost.zoneRestriction != 1) player.game.getCardsIn(cost.from) else player.getCardsIn(cost.from))
+        val prompt =
+            Localizer.getInstance().getMessage(
+                "lblExileNCardsFromYourZone",
+                cards.size,
+                cost.from.first().translatedName,
+            )
+        return if (controller.confirmPayment(cost, prompt, ability)) PaymentDecision.card(cards) else null
+    }
+
+    /**
      * "Remove N counters from among permanents you control" is one GatherCounters request:
      * the player gives an amount per permanent. A cost that names its own source has no
      * permanent to choose, and an amount of zero removes nothing, so neither asks.
