@@ -27,6 +27,10 @@ else any time it would leave the stack (CR 702.34a).
 | Stack marker | [CastingTimeOption](../annotations/CastingTimeOption.md) `type` `13` |
 | Leaving the stack | [ZoneTransfer](../annotations/ZoneTransfer.md) Stack to Exile |
 
+A card given flashback by another object, such as Snapcaster Mage, has no such
+ability of its own; its offer and stack marker name a generated ability,
+described by [DynamicAbility](../annotations/DynamicAbility.md).
+
 ## Cast lifecycle
 
 1. The card in the graveyard is offered as a `Cast` whose `abilityGrpId` and

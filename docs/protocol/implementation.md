@@ -2040,7 +2040,15 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: a flashback given by another card is offered with neither field.
     When the card also has its own flashback, only one of the two is offered
     (#1730).
-  - Owner: `ActionMapper`
+  - Owner: `ActionMapper`, `CastRails`
+- **`diverges`** — [DynamicAbility.offer](annotations/DynamicAbility.md#DynamicAbility.offer),
+  given beam me up
+  - Contract: each card's own generated ability is named in `abilityGrpId` and
+    `alternativeGrpId`, and in the cast marker.
+  - Leyline: `alternativeGrpId` and the marker's `alternateCostGrpId` name the
+    granting card's ability, or `421` when it has no row for it. All cards it
+    gives the keyword to share that ID, and the offer has no `abilityGrpId`.
+  - Owner: `CastRails`, `ActionMapper`
 
 #### EnteredZoneThisTurn
 

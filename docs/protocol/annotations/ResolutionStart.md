@@ -12,7 +12,9 @@ resolve (CR 608.2). The rows that describe its effects follow it, and
 
 ## Variants
 
-One transient row per resolving object. Spells and abilities share the shape.
+One transient row per resolving object, except that a spell or ability that
+repeats a process has one row for each pass; see [LoopCount](LoopCount.md).
+Spells and abilities share the shape.
 Some triggered abilities resolve without the row: the [Cascade](../mechanics/Cascade.md)
 and [Prowess](../mechanics/Prowess.md) triggers carry none.
 

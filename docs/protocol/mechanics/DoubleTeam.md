@@ -24,7 +24,7 @@ no duplicate.
 | Keyword on the card | Keyword ability `253` in the card object's ability list |
 | Attack trigger | [Ability](../object_types/Ability.md) on the stack |
 | Duplicate in hand | A new card object in the controller's hand |
-| Lost keyword | [RemoveAbility](../annotations/RemoveAbility.md) |
+| Lost keyword | Not established; see [Open points](#open-points) |
 
 The card carries `253` from the hand to the battlefield like any other keyword.
 
@@ -46,6 +46,7 @@ The card carries `253` from the hand to the battlefield like any other keyword.
 
 - Which rows bring the duplicate into the hand, and does a zone transfer name
   its source?
-- Is the lost keyword shown by a `RemoveAbility` row, by leaving `253` out of
+- Is the lost keyword shown by a
+  [RemoveAbility](../annotations/RemoveAbility.md) row, by leaving `253` out of
   the card objects, or both?
 - Does the duplicate have the original card's `grpId`?

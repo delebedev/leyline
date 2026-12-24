@@ -24,7 +24,7 @@ permanent and stays with the card in every zone.
 |---|---|
 | Activation | [Activate](../actions/Activate.md) with the card's specialize ability |
 | Color choice | [CastingTimeOptionsReq](../prompts/CastingTimeOptionsReq.md) with a `CastingTimeOptionType_Specialize` row |
-| Discard | [PayCostsReq](../prompts/PayCostsReq.md) |
+| Discard | Not established; see [Open points](#open-points) |
 | New version | The permanent's card object |
 
 Each card's specialize ability has the base ability `254`.
@@ -75,7 +75,8 @@ Each card's specialize ability has the base ability `254`.
 
 ## Open points
 
-- Is the card to discard chosen through `PayCostsReq`, and before or after the
+- Is the card to discard chosen through
+  [PayCostsReq](../prompts/PayCostsReq.md), and before or after the
   mana is paid?
 - How is the change shown when the ability resolves: a new `grpId` on the same
   instance ID, or a new object?

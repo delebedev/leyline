@@ -26,14 +26,14 @@ in a group.
 
 ## Candidate identity
 
-The answer names groups, not cards. `groupId` is the pile's `group_id` from
+The choice is of groups, not cards. `groupId` is the pile's `group_id` from
 [GroupedIds](../annotations/GroupedIds.md) when the pile has such a row. A
 face-down pile lists its members' instance IDs, so the player sees how many
 cards it has; the card objects behind those IDs are not shown.
 
 ## Response
 
-The client answers with the IDs of the chosen groups, correlated as in
+The shape of the answer is an open point. It is correlated as in
 [the message stream](../stream/messages.md#Messages.resp-correlates).
 
 ## Lifecycle
@@ -66,6 +66,7 @@ The client answers with the IDs of the chosen groups, correlated as in
 
 ## Open points
 
+- Which client message and field carry the chosen group IDs?
 - Does an empty pile have a row in `groups`?
 - Is the chosen pile recorded by an annotation before its cards move?
 - Which effects ask for more than one group?
