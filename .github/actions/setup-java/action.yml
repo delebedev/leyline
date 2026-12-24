@@ -1,0 +1,22 @@
+name: Set up Java
+description: Installs one pinned Temurin 21 build for the ARM64 Linux runners, without a version lookup.
+
+runs:
+  using: composite
+  steps:
+    # To move to another build, change the URL and the checksum together. The checksum is never fetched here.
+    - name: Download the JDK
+      shell: bash
+      env:
+        JDK_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz
+        JDK_SHA256: 8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1
+      run: |
+        curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/jdk.tar.gz" "$JDK_URL"
+        echo "$JDK_SHA256  $RUNNER_TEMP/jdk.tar.gz" | sha256sum --check --strict
+
+    - name: Install the JDK
+      uses: actions/setup-java@v4
+      with:
+        distribution: jdkfile
+        jdkFile: ${{ runner.temp }}/jdk.tar.gz
+        java-version: '21'
