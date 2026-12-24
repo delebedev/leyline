@@ -46,11 +46,21 @@ class SimClientDriver(
      * the driver counts this game itself.
      */
     private val aiTimeouts: AiTimeoutCounter? = null,
+    /** Collects the snapshot-shadow differences; owned by the caller for the same reason. */
+    snapshotDifferences: MutableList<SnapshotDifference> = mutableListOf(),
     /** Result reader of a Commander table, available once connected; null for a two-player game. */
     private val table: () -> TableRecorder? = { null },
 ) {
     private val logger = LoggerFactory.getLogger(SimClientDriver::class.java)
-    private val snapshotProbe: SnapshotShadowProbe? = if (snapshotShadow) SnapshotShadowProbe(harness) else null
+    private val snapshotProbe: SnapshotShadowProbe? =
+        if (snapshotShadow) {
+            SnapshotShadowProbe(
+                harness,
+                differences = snapshotDifferences,
+            )
+        } else {
+            null
+        }
     private val snapshotDriver: SnapshotPromptDriver? = if (snapshotConsult) SnapshotPromptDriver(harness) else null
 
     /** Snapshot-shadow fidelity buckets per prompt family; null unless [snapshotShadow] is on. */
@@ -212,6 +222,7 @@ class SimClientDriver(
                 ?.flatMap { (prompt, bucket) ->
                     listOf(
                         "$prompt.match" to bucket.match,
+                        "$prompt.noise" to bucket.noise,
                         "$prompt.mismatch" to bucket.mismatch,
                         "$prompt.uncovered" to bucket.uncovered,
                         "$prompt.bothUnavailable" to bucket.bothUnavailable,
@@ -250,7 +261,7 @@ class SimClientDriver(
             snapshotImportFindings = snapshotDriver?.importFindings() ?: snapshotProbe?.importFindings().orEmpty(),
             snapshotDecisionSources = snapshotDriver?.decisionSources() ?: snapshotProbe?.decisionSources().orEmpty(),
             snapshotSemanticAgreement = semanticAgreement,
-            snapshotSemanticMismatchSamples = snapshotProbe?.mismatchSamples().orEmpty(),
+            snapshotDifferences = snapshotProbe?.differences().orEmpty(),
             aiTimeoutsByDecision = aiTimeoutsByDecision,
             warnsByLogger = logs.warnsByLogger,
             errorsByType = logs.errorsByType,

@@ -1956,7 +1956,9 @@ class GameBridge(
      * Forge runs [forge.game.GameAction.invoke] work inline only on a Forge game thread and
      * queues it on the game-thread pool otherwise; a puzzle's starting mana pool is such work.
      * Application therefore runs on that pool and this call waits for it, so the whole imported
-     * position exists before the runtime loop evaluates the first priority window.
+     * position exists before the runtime loop evaluates the first priority window. The pool
+     * reuses its threads, and each keeps the random stream it was born with, so the task draws
+     * from this match's stream and then gives the thread its own back.
      *
      * An interrupt does not cut application short: the call still waits for the pool task, so
      * no teardown can overlap a half-applied game, then restores the interrupt flag and throws.
@@ -1967,27 +1969,36 @@ class GameBridge(
     ) {
         val method = forge.game.GameState::class.java.getDeclaredMethod("applyGameOnThread", Game::class.java)
         method.isAccessible = true
+        val matchStream = MyRandom.getRandom()
         val application =
             FutureTask {
-                runWithTempControllers(game.players.filter { it.controller is PlayerControllerHuman }) {
-                    try {
-                        method.invoke(puzzle, game)
-                        for (player in game.players) {
-                            for (card in player.getCardsIn(ZoneType.Command).filter {
-                                it.hasKeyword(Keyword.COMPANION) &&
-                                    !it.isCommander
-                            }) {
-                                player.getZone(ZoneType.Command).add(Player.createCompanionEffect(card))
+                val threadStream = MyRandom.getRandom()
+                MyRandom.setRandom(matchStream)
+                try {
+                    runWithTempControllers(game.players.filter { it.controller is PlayerControllerHuman }) {
+                        try {
+                            method.invoke(puzzle, game)
+                            for (player in game.players) {
+                                for (card in player.getCardsIn(ZoneType.Command).filter {
+                                    it.hasKeyword(Keyword.COMPANION) &&
+                                        !it.isCommander
+                                }) {
+                                    player.getZone(ZoneType.Command).add(Player.createCompanionEffect(card))
+                                }
                             }
+                            game.action.checkStaticAbilities(false)
+                        } catch (e: InvocationTargetException) {
+                            throw e.targetException
                         }
-                        game.action.checkStaticAbilities(false)
-                    } catch (e: InvocationTargetException) {
-                        throw e.targetException
                     }
+                } finally {
+                    MyRandom.setRandom(threadStream)
                 }
             }
         ThreadUtil.invokeInGameThread(application)
         awaitPuzzleApplication(application)
+        // The task's restore made the pool thread's stream the one [MyRandom.lastSet] names.
+        MyRandom.setRandom(matchStream)
     }
 
     /** Wait for [application] even across interrupts; then rethrow its failure or the interrupt. */

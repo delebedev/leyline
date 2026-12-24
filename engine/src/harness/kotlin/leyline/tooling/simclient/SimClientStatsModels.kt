@@ -3,7 +3,7 @@ package leyline.tooling.simclient
 import leyline.bridge.OfferDiffDiagnostics
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
-const val STATS_SCHEMA_VERSION = 4
+const val STATS_SCHEMA_VERSION = 5
 
 data class GameStats(
     val turn: Int,
@@ -35,7 +35,8 @@ data class GameStats(
     val snapshotImportFindings: Map<String, Int> = emptyMap(),
     val snapshotDecisionSources: Map<String, Int> = emptyMap(),
     val snapshotSemanticAgreement: Map<String, Int> = emptyMap(),
-    val snapshotSemanticMismatchSamples: Map<String, String> = emptyMap(),
+    /** Prompts a snapshot-shadow row answered differently from the rebuilt board every time. */
+    val snapshotDifferences: List<SnapshotDifference> = emptyList(),
     /** Forge AI searches that ran past their time limit, keyed by decision. */
     val aiTimeoutsByDecision: Map<String, Int> = emptyMap(),
     val warnsByLogger: Map<String, Int> = emptyMap(),

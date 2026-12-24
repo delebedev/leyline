@@ -3,12 +3,15 @@ package leyline.game.state
 import forge.ai.LobbyPlayerAi
 import forge.game.Game
 import forge.gamemodes.puzzle.Puzzle
+import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.testkit.BoardTest
 import leyline.testkit.TestCardRegistry
+import java.util.Random
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,6 +69,20 @@ class GameBridgePuzzleApplicationTest :
             assertSoftly {
                 puzzle.invokeThread.get(5, TimeUnit.SECONDS) shouldBe puzzle.importThread
                 puzzle.manaAtImport shouldBe 5
+            }
+        }
+
+        test("every puzzle import draws from its own match's random stream") {
+            repeat(2) {
+                val puzzle = ImportProbePuzzle()
+                var importStream: Random? = null
+                puzzle.duringImport = { importStream = MyRandom.getRandom() }
+                withPuzzleBridge { it.startStaticPuzzle(puzzle, SeatId(1)) {} }
+
+                assertSoftly {
+                    importStream shouldBeSameInstanceAs MyRandom.getRandom()
+                    MyRandom.lastSet() shouldBeSameInstanceAs MyRandom.getRandom()
+                }
             }
         }
 

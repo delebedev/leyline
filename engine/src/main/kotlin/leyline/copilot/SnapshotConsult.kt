@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.game.data.CardRepository
+import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -20,6 +21,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 object SnapshotConsult {
     private val log = LoggerFactory.getLogger(SnapshotConsult::class.java)
 
+    /** [onBoard] sees the rebuilt game as it stands when Forge AI is about to be asked. */
     internal fun decide(
         gsm: GameStateMessage,
         prompt: GREToClientMessage,
@@ -27,6 +29,7 @@ object SnapshotConsult {
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
         deckCards: List<Int>? = null,
+        onBoard: (GameBridge) -> Unit = {},
     ): SnapshotDecisionConsult {
         val hydrated =
             try {
@@ -43,6 +46,8 @@ object SnapshotConsult {
         val bridge = hydrated.bridge
         val normalizedPrompt = normalizePayCostsSource(gsm, prompt)
         return try {
+            syncLandDrop(bridge, normalizedPrompt, seat)
+            onBoard(bridge)
             val fidelity = hydrated.fidelity.forPrompt(normalizedPrompt)
             if (fidelity.delivery == "unavailable") {
                 return SnapshotDecisionConsult(
@@ -57,7 +62,6 @@ object SnapshotConsult {
                     fidelity,
                 )
             }
-            syncLandDrop(bridge, normalizedPrompt, seat)
             val service = CopilotProposalService(bridge, SeatId(seat))
             SnapshotDecisionConsult(
                 service.decide(normalizedPrompt),
@@ -196,7 +200,7 @@ object SnapshotConsult {
      * a pass. Hydrated-game-only: the bridge is torn down after the consult.
      */
     private fun syncLandDrop(
-        bridge: leyline.game.state.GameBridge,
+        bridge: GameBridge,
         prompt: GREToClientMessage?,
         seat: Int,
     ) {

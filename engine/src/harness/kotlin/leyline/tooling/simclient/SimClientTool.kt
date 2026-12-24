@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import kotlinx.serialization.json.Json
 import leyline.bridge.OfferDiffDiagnostics
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.droppedOptionGapCount
@@ -24,6 +25,7 @@ import leyline.tooling.knowngaps.KnownGapReport
 import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -59,7 +61,7 @@ class SimClientRunner internal constructor(
     private val cardRepositoryOverride: CardRepository? = null,
     private val rowRunnerOverride: ((SimClientRow) -> GameStats)? = null,
     /** Test-only seam: replaces the driver inside the row's timeout and failure handling. */
-    private val gameOverride: ((MatchFlowHarness) -> GameStats)? = null,
+    private val gameOverride: ((MatchFlowHarness, MutableList<SnapshotDifference>) -> GameStats)? = null,
 ) {
     /** Read before any row runs, so an unreadable list fails before the matrix rather than after it. */
     private val knownGapList: KnownGapList? = config.knownGapsFiles.map(KnownGapList::read).reduceOrNull(KnownGapList::plus)
@@ -159,8 +161,9 @@ class SimClientRunner internal constructor(
                             ),
                         consoleErrors = consoleErrors,
                         createHarness = { createHarness(row, table) },
-                        runGame = { harness, playerLog, aiTimeouts ->
-                            gameOverride?.invoke(harness) ?: createDriver(row, harness, playerLog, aiTimeouts, table).runOneGame()
+                        runGame = { harness, playerLog, aiTimeouts, differences ->
+                            gameOverride?.invoke(harness, differences)
+                                ?: createDriver(row, harness, playerLog, aiTimeouts, differences, table).runOneGame()
                         },
                     )
                 consoleErrors.addTo(result)
@@ -214,6 +217,7 @@ class SimClientRunner internal constructor(
         harness: MatchFlowHarness,
         playerLog: SyntheticArtifactSink,
         aiTimeouts: AiTimeoutCounter,
+        differences: MutableList<SnapshotDifference>,
         table: AtomicReference<TableRecorder?>,
     ): SimClientDriver {
         val forgeAi =
@@ -235,6 +239,7 @@ class SimClientRunner internal constructor(
                     snapshotShadow = config.policy == SimClientPolicyMode.SnapshotShadow,
                     snapshotConsult = config.policy == SimClientPolicyMode.Snapshot,
                     aiTimeouts = aiTimeouts,
+                    snapshotDifferences = differences,
                     table = table::get,
                 )
             is PuzzleSimClientRow ->
@@ -249,6 +254,7 @@ class SimClientRunner internal constructor(
                     snapshotShadow = config.policy == SimClientPolicyMode.SnapshotShadow,
                     snapshotConsult = config.policy == SimClientPolicyMode.Snapshot,
                     aiTimeouts = aiTimeouts,
+                    snapshotDifferences = differences,
                 )
         }
     }
@@ -257,7 +263,7 @@ class SimClientRunner internal constructor(
         run: TimedRunContext,
         consoleErrors: RowConsoleErrors,
         createHarness: () -> MatchFlowHarness,
-        runGame: (MatchFlowHarness, SyntheticArtifactSink, AiTimeoutCounter) -> GameStats,
+        runGame: (MatchFlowHarness, SyntheticArtifactSink, AiTimeoutCounter, MutableList<SnapshotDifference>) -> GameStats,
     ): GameStats {
         val matchId = "simclient-${run.tag}"
         val identity =
@@ -275,8 +281,9 @@ class SimClientRunner internal constructor(
                         moreDecks = run.moreDeckOverlays.map { it?.toSyntheticArtifactSide() }.takeIf { it.any { side -> side != null } },
                     ).takeUnless { it.deck == null && it.opponentDeck == null && it.moreDecks == null },
             )
-        // owned here so failed and timed-out rows keep their AI timeout counts
+        // owned here so failed and timed-out rows keep what their game recorded
         val aiTimeouts = AiTimeoutCounter().apply { start() }
+        val differences = CopyOnWriteArrayList<SnapshotDifference>()
         val harnessRef = AtomicReference<MatchFlowHarness?>()
         val timeoutMs = config.gameTimeoutSeconds * 1_000
         val executor =
@@ -302,7 +309,7 @@ class SimClientRunner internal constructor(
                         },
                     )
                 try {
-                    runGame(harness, artifactRun, aiTimeouts)
+                    runGame(harness, artifactRun, aiTimeouts, differences)
                 } finally {
                     runCatching {
                         artifactRun.finish(
@@ -327,7 +334,7 @@ class SimClientRunner internal constructor(
                         harnessRef.get(),
                         run.table.get(),
                         timeoutMs,
-                    ).copy(aiTimeoutsByDecision = aiTimeouts.counts())
+                    ).copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
                 future.cancel(true)
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtTimeout
@@ -335,7 +342,7 @@ class SimClientRunner internal constructor(
                 if (!config.continueOnException) throw e
                 val statsAtException =
                     exceptionStats(harnessRef.get(), run.table.get(), (System.nanoTime() - t0) / 1_000_000, e)
-                        .copy(aiTimeoutsByDecision = aiTimeouts.counts())
+                        .copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtException
             } finally {
@@ -529,6 +536,18 @@ class SimClientRunner internal constructor(
             }} row(s)",
         )
         lookups.ambiguousCatalogs.forEach { (key, count) -> println("  $key = $count") }
+        val differences = snapshotDifferenceTotals(rows)
+        if (config.policy == SimClientPolicyMode.SnapshotShadow) {
+            println(
+                "snapshotDifferences: ${differences.sumOf {
+                    it.count
+                }} in ${rows.count { it.stats.snapshotDifferences.isNotEmpty() }} row(s)",
+            )
+        }
+        differences.forEach { (count, rowCount, sample) ->
+            println("  $count in $rowCount row(s) ${sample.prompt}: ${sample.cause}")
+            println("    e.g. live ${sample.live} snapshot ${sample.snapshot}")
+        }
         if (config.offerDiff) OfferDiffReport.printSummary(OfferDiffReport.totals(rows.map { it.stats }))
     }
 
@@ -547,6 +566,14 @@ class SimClientRunner internal constructor(
             .groupingBy { it.key }
             .fold(0) { total, entry -> total + entry.value }
             .toSortedMap()
+
+    /** Run-wide snapshot-shadow differences per prompt type and cause; the sample is the first one met. */
+    private fun snapshotDifferenceTotals(rows: List<SimClientRowResult>): List<SnapshotDifferenceTotal> =
+        rows
+            .flatMapIndexed { row, result -> result.stats.snapshotDifferences.map { row to it } }
+            .groupBy { (_, difference) -> difference.prompt to difference.cause }
+            .map { (_, entries) -> SnapshotDifferenceTotal(entries.size, entries.distinctBy { it.first }.size, entries.first().second) }
+            .sortedByDescending { it.count }
 
     /** Run-wide prompt option gaps per key; samples come from the first row that hit each key. */
     private fun promptOptionGapTotals(rows: List<SimClientRowResult>): List<PromptOptionGapEntry> =
@@ -587,6 +614,7 @@ class SimClientRunner internal constructor(
                     )
                 }
                 append("\"abilityLookups\":${AbilityLookupTotals.of(result.rows.map { it.stats }).toJson()},")
+                append("\"snapshotDifferences\":${Json.encodeToString(snapshotDifferenceTotals(result.rows))},")
                 if (config.offerDiff) {
                     append("\"offerDiff\":${OfferDiffReport.toJson(OfferDiffReport.totals(result.rows.map { it.stats }))},")
                 }

@@ -3,12 +3,15 @@ package leyline.tooling.simclient
 import forge.util.AITimeoutTracker
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import leyline.SimClientTag
 import leyline.bridge.OfferDiffBucket
 import leyline.bridge.OfferDiffDiagnostics
@@ -81,7 +84,7 @@ class SimClientRunnerTest :
             }
         }
 
-        test("a row that throws keeps the AI timeouts recorded before the failure") {
+        test("a row that throws keeps the AI timeouts and snapshot differences recorded before the failure") {
             registerRunnerCards()
             val outDir = Files.createTempDirectory("simclient-runner-ai-timeout").toFile()
             val result =
@@ -95,7 +98,8 @@ class SimClientRunnerTest :
                         continueOnException = true,
                     ),
                     TestCardRegistry.repo,
-                    gameOverride = {
+                    gameOverride = { _, differences ->
+                        differences += snapshotDifference("types")
                         // a zero limit expires as soon as the session ends
                         val key = AITimeoutTracker.key(9101, 2)
                         AITimeoutTracker.begin(key, 0L, AITimeoutTracker.Decision.BLOCK)
@@ -108,6 +112,7 @@ class SimClientRunnerTest :
             assertSoftly {
                 stats.completionReason shouldBe "exception"
                 stats.aiTimeoutsByDecision shouldBe mapOf("block" to 1)
+                stats.snapshotDifferences shouldBe listOf(snapshotDifference("types"))
             }
         }
 
@@ -127,7 +132,7 @@ class SimClientRunnerTest :
                             excludeCardsFile = null,
                         ),
                         TestCardRegistry.repo,
-                        gameOverride = {
+                        gameOverride = { _, _ ->
                             if (firstRow) {
                                 firstRow = false
                                 val cause = StackOverflowError().apply { stackTrace = emptyArray() }
@@ -175,7 +180,7 @@ class SimClientRunnerTest :
                     },
                     emptyMap(),
                 ) { config ->
-                    SimClientRunner(config, TestCardRegistry.repo) { stats }
+                    SimClientRunner(config, TestCardRegistry.repo) { _, _ -> stats }
                 }
 
             run(strict = true) shouldBe 1
@@ -226,7 +231,7 @@ class SimClientRunnerTest :
                             promptOptionGaps = gaps,
                             offerDiff = OfferDiffDiagnostics.Snapshot(1, offers, emptyMap()),
                         )
-                    SimClientRunner(config, TestCardRegistry.repo) { stats }
+                    SimClientRunner(config, TestCardRegistry.repo) { _, _ -> stats }
                 }
 
             assertSoftly {
@@ -386,7 +391,7 @@ class SimClientRunnerTest :
                 )
             val outDir = Files.createTempDirectory("simclient-runner-affordability").toFile()
             SimClientMain.run(listOf("--decks", "forest-only", "--seeds", "1..2", "--out-dir", outDir.path), emptyMap()) { config ->
-                SimClientRunner(config, TestCardRegistry.repo) { stats }
+                SimClientRunner(config, TestCardRegistry.repo) { _, _ -> stats }
             }
 
             val summary = outDir.resolve("summary.json").readText()
@@ -416,7 +421,53 @@ class SimClientRunnerTest :
                     Json.parseToJsonElement("{\"Savannah Lions (unsure)\":1}")
             }
         }
+
+        test("summary groups snapshot differences by prompt type and cause and counts their rows") {
+            val outDir = Files.createTempDirectory("simclient-runner-differences").toFile()
+            SimClientMain.run(listOf("--decks", "forest-only", "--seeds", "1..2", "--out-dir", outDir.path), emptyMap()) { config ->
+                SimClientRunner(config, TestCardRegistry.repo, rowRunnerOverride = { row ->
+                    val types = snapshotDifference("types")
+                    failureStats().copy(
+                        errorsByType = emptyMap(),
+                        completionReason = "max-turns",
+                        snapshotDifferences =
+                            if (row.seed == 1L) {
+                                listOf(types, types, types.copy(prompt = "SelectNReq"))
+                            } else {
+                                listOf(types, snapshotDifference("counters"))
+                            },
+                    )
+                })
+            }
+
+            Json
+                .parseToJsonElement(outDir.resolve("summary.json").readText())
+                .jsonObject
+                .getValue("snapshotDifferences")
+                .jsonArray
+                .map { it.jsonObject }
+                .map { total ->
+                    val sample = total.getValue("sample").jsonObject
+                    listOf(sample.getValue("prompt"), sample.getValue("cause"), total.getValue("count"), total.getValue("rows"))
+                        .joinToString(" ") { it.jsonPrimitive.content }
+                }.shouldContainExactlyInAnyOrder(
+                    "ActionsAvailableReq types 3 2",
+                    "SelectNReq types 1 1",
+                    "ActionsAvailableReq counters 1 1",
+                )
+        }
     })
+
+private fun snapshotDifference(cause: String) =
+    SnapshotDifference(
+        prompt = "ActionsAvailableReq",
+        cause = cause,
+        turn = 1,
+        gameStateId = 1,
+        live = listOf("pass-priority"),
+        snapshot = listOf("none"),
+        board = emptyMap(),
+    )
 
 private fun registerRunnerCards() {
     TestCardRegistry.ensureDeckRegistered(
