@@ -249,6 +249,7 @@ class CombatDeclarationDiffTest :
 
             CombatDeclarationDiff.warnsOfRefusal(request()) shouldBe false
             CombatDeclarationDiff.warnsOfRefusal(request(BlockWarningType.CannotBlockAlone)) shouldBe true
+            CombatDeclarationDiff.warnsOfRefusal(request(BlockWarningType.InsufficientBlockers)) shouldBe true
             CombatDeclarationDiff.warnsOfRefusal(request(BlockWarningType.None_a071)) shouldBe true
         }
 

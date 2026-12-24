@@ -331,13 +331,7 @@ object RequestBuilder {
         }
         if (restrictions.present(creatures.values.toList())) builder.setHasRestrictions(true)
         for ((card, type) in requirements.warnings() + restrictions.warnings()) {
-            builder.addBlockWarnings(
-                BlockWarning
-                    .newBuilder()
-                    .setInstanceId(bridge.instanceId(card))
-                    .setType(type)
-                    .setWarningPromptId(blockWarningPrompt(type)),
-            )
+            builder.addBlockWarnings(blockWarning(bridge.instanceId(card), type))
         }
         val assignedCounts =
             blockerAssignments.values
@@ -351,13 +345,7 @@ object RequestBuilder {
             val instanceId = bridge.instanceId(attacker)
             val count = assignedCounts[instanceId] ?: 0
             if (count in 1 until minimum) {
-                builder.addBlockWarnings(
-                    BlockWarning
-                        .newBuilder()
-                        .setInstanceId(instanceId)
-                        .setType(BlockWarningType.InsufficientBlockers)
-                        .setWarningPromptId(PromptIds.INSUFFICIENT_BLOCKERS),
-                )
+                builder.addBlockWarnings(blockWarning(instanceId, BlockWarningType.InsufficientBlockers))
             }
         }
         // Conformance: client expects empty manaCost
@@ -371,6 +359,16 @@ object RequestBuilder {
         )
         return builder.build()
     }
+
+    private fun blockWarning(
+        instanceId: Int,
+        type: BlockWarningType,
+    ): BlockWarning.Builder =
+        BlockWarning
+            .newBuilder()
+            .setInstanceId(instanceId)
+            .setType(type)
+            .setWarningPromptId(blockWarningPrompt(type))
 
     /** The prompt of a warning of [type]; the limit on how many creatures block has none. */
     private fun blockWarningPrompt(type: BlockWarningType): Int =

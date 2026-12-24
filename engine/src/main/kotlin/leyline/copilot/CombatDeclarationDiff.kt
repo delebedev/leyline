@@ -108,6 +108,9 @@ internal object CombatDeclarationDiff {
     /** Warnings that name an attacker to block. */
     private val ATTACKER_WARNINGS = setOf(BlockWarningType.MustBeBlocked, BlockWarningType.MustBeBlockedByAll)
 
+    /** Warnings of a block that is missing; the others are of blocks that may not stand together. */
+    private val REQUIREMENT_WARNINGS = ATTACKER_WARNINGS + BlockWarningType.MustBlock
+
     /** Whether the prompt warns that the engine would refuse the declaration, whatever the reason. */
     fun warnsOfRefusal(req: DeclareBlockersReq): Boolean = req.blockWarningsCount > 0
 
@@ -179,6 +182,31 @@ internal object CombatDeclarationDiff {
         req.blockersList
             .filter { it.mustBlock && it.selectedAttackerInstanceIdsCount > 0 }
             .mapTo(mutableSetOf()) { it.blockerInstanceId }
+
+    /**
+     * Next step that brings the [committed] blocks to a supplied [plan]: take back one block the
+     * plan does not hold, then declare what is missing. Null once they agree.
+     */
+    fun correctionStep(
+        committed: Map<Int, Int>,
+        plan: Map<Int, Int>,
+    ): SimDecision? =
+        committed.entries.firstOrNull { plan[it.key] != it.value }?.let { SimDecision.UndeclareBlocker(it.key) }
+            ?: (plan - committed.keys).takeIf { it.isNotEmpty() }?.let { SimDecision.DeclareBlockers(it) }
+
+    /** Whether the prompt warns that the declared blocks break a restriction, which taking one back can mend. */
+    fun breaksRestriction(req: DeclareBlockersReq): Boolean = req.blockWarningsList.any { it.type !in REQUIREMENT_WARNINGS }
+
+    /**
+     * The next block to take back from a declaration that [breaksRestriction]: one a warning names,
+     * itself or by its attacker, otherwise any. A block the prompt requires stays.
+     */
+    fun blockToWithdraw(req: DeclareBlockersReq): Int? {
+        if (!breaksRestriction(req)) return null
+        val named = req.blockWarningsList.filter { it.type !in REQUIREMENT_WARNINGS }.mapTo(mutableSetOf()) { it.instanceId }
+        val open = committedBlocks(req) - committedRequiredBlockers(req)
+        return (open.entries.firstOrNull { it.key in named || it.value in named } ?: open.entries.firstOrNull())?.key
+    }
 
     /**
      * Next blocker-declaration step: send the complete desired plan once, then
