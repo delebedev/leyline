@@ -1,11 +1,14 @@
 package leyline.copilot
 
 import leyline.bridge.types.SeatId
+import leyline.game.codes.DetailKeys
 import leyline.game.state.GameBridge
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaSpecType
+import wotc.mtgo.gre.external.messaging.Messages.SuperType
 
 /** The mana each player has floating, as puzzle lines and in the fidelity report. */
 internal object SnapshotManaPool {
@@ -45,6 +48,16 @@ internal object SnapshotManaPool {
 
     private fun ManaInfo.lasts(): Boolean = specsList.any { it.type == ManaSpecType.DoesNotEmpty }
 
+    /** Whether [this] is snow mana or has a rider, in its specs or its `ManaDetails` row, that the rebuilt mana lacks. */
+    private fun ManaInfo.losesProperties(gsm: GameStateMessage): Boolean =
+        specsList.any { it.type != ManaSpecType.DoesNotEmpty } ||
+            gsm.gameObjectsList.any { it.instanceId == srcInstanceId && SuperType.Snow_a672 in it.superTypesList } ||
+            gsm.persistentAnnotationsList.any { row ->
+                AnnotationType.ManaDetails in row.typeList &&
+                    manaId in row.affectedIdsList &&
+                    row.detailsList.any { it.key != DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY }
+            }
+
     /** Mana absent from a rebuilt pool is `missing`; mana whose other properties are lost is `approximated`. */
     fun fidelity(
         gsm: GameStateMessage,
@@ -52,8 +65,7 @@ internal object SnapshotManaPool {
     ): SnapshotFidelityFeature {
         val expected = gsm.playersList.associate { player -> player.systemSeatNumber to player.manaPoolList.sumOf { it.amount() } }
         val lost = expected.entries.sumOf { (seat, count) -> count - (bridge.getPlayer(SeatId(seat))?.manaPool?.totalMana() ?: 0) }
-        val special =
-            gsm.playersList.flatMap { it.manaPoolList }.any { mana -> mana.specsList.any { it.type != ManaSpecType.DoesNotEmpty } }
+        val special = gsm.playersList.flatMap { it.manaPoolList }.any { it.losesProperties(gsm) }
         val (status, detail) =
             when {
                 lost != 0 -> "missing" to "$lost floating mana not rebuilt"
