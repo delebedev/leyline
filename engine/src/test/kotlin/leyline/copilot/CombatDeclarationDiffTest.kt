@@ -8,6 +8,7 @@ import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarning
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
+import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
@@ -131,6 +132,31 @@ class CombatDeclarationDiffTest :
                 .attackerStep(committed = setOf(510), desired = desired)
                 .shouldBeInstanceOf<SimDecision.DeclareAttackers>()
                 .attackerInstanceIds shouldBe listOf(511)
+        }
+
+        test("a creature that must attack is offered only the recipients that meet its requirement") {
+            fun recipient(seat: Int) =
+                DamageRecipient
+                    .newBuilder()
+                    .setType(DamageRecType.Player_a0e5)
+                    .setPlayerSystemSeatId(seat)
+                    .build()
+
+            fun row(
+                iid: Int,
+                vararg seats: Int,
+            ) = attacker(iid, committed = false).toBuilder().addAllLegalDamageRecipients(seats.map(::recipient))
+            val req =
+                DeclareAttackersReq
+                    .newBuilder()
+                    .addAttackers(row(510, 3).setMustAttack(true))
+                    .addAttackers(row(511, 2, 3))
+                    .addQualifiedAttackers(row(510, 2, 3))
+                    .addQualifiedAttackers(row(511, 2, 3))
+                    .build()
+
+            req.offeredRecipients(510) shouldBe listOf(recipient(3))
+            req.offeredRecipients(511) shouldBe listOf(recipient(2), recipient(3))
         }
 
         test("attacker plan keeps a committed creature that must attack") {
