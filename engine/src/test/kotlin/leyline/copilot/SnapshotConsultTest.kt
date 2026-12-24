@@ -1361,7 +1361,7 @@ class SnapshotConsultTest :
                             ManaInfo
                                 .newBuilder()
                                 .setManaId(1)
-                                .setColor(ManaColor.Red_afc9)
+                                .setColor(ManaColor.AnyColor)
                                 .setCount(1),
                         ),
                     ).build()

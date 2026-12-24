@@ -41,7 +41,7 @@ import forge.game.card.CounterType as ForgeCounterType
  *
  * Fidelity notes (sorcery-speed consults):
  * - carried: zone contents (battlefield/hand/graveyard/exile), commanders with
- *   their earlier casts ([SnapshotCommanders]), tapped,
+ *   their earlier casts ([SnapshotCommanders]), mana pools ([SnapshotManaPool]), tapped,
  *   summoning sickness, counters, marked damage (lethal damage is approximated:
  *   held one below toughness until state-based actions run), attachments, life totals,
  *   combat assignments, turn number, active player, and phase; stack abilities
@@ -49,7 +49,7 @@ import forge.game.card.CounterType as ForgeCounterType
  *   seat's own in-flight stack cards ride the hand line so target consults can
  *   rebuild their ability
  * - not yet carried: opponent stack cards, triggering objects of stack
- *   abilities, mana pools, delayed triggers, commander damage, and the commander
+ *   abilities, delayed triggers, commander damage, and the commander
  *   status of a card that is face down or under another player's control
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
@@ -518,6 +518,8 @@ object SnapshotHydration {
             zoneLine("${prefix(seat)}command", command.mapNotNull(::cardEntry))?.let { lines += it }
         }
 
+        lines += SnapshotManaPool.lines(gsm, ::prefix)
+
         // Graveyards and exile are public information for both seats.
         for (seat in listOf(1, 2)) {
             for ((zoneType, key) in listOf(ZoneType.Graveyard to "graveyard", ZoneType.Exile to "exile")) {
@@ -542,7 +544,6 @@ object SnapshotHydration {
                         it == AnnotationType.LayeredEffect
                 }
             }
-        val manaPoolCount = gsm.playersList.sumOf { it.manaPoolCount }
         val stackCount = objects.count { zoneTypeOf(it) == ZoneType.Stack }
         val combat =
             gsm.turnInfo.phase.name
@@ -555,7 +556,6 @@ object SnapshotHydration {
             unresolvedIds = unresolvedIds,
             commanders = commanders,
             dynamicEffectCount = dynamicEffectCount,
-            manaPoolCount = manaPoolCount,
             stackCount = stackCount,
             stackAbilityIds = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.instanceId },
             combat = combat,
@@ -632,12 +632,7 @@ object SnapshotHydration {
                         "recomputed from Forge card scripts where possible; characteristics are verified separately"
                     },
                 ),
-                SnapshotFidelityFeature(
-                    "mana_pool",
-                    if (projection.manaPoolCount == 0) "carried" else "missing",
-                    projection.manaPoolCount,
-                    projection.manaPoolCount.takeIf { it > 0 }?.let { "floating mana is not projected" },
-                ),
+                SnapshotManaPool.fidelity(gsm, bridge),
                 SnapshotStackImport.fidelity(projection.stackCount, projection.stackAbilityIds, projection.stackImport),
                 SnapshotPlacementCorrections.namedCardFidelity(projection.clearedNamedCardIds),
                 SnapshotFidelityFeature(
@@ -665,7 +660,6 @@ object SnapshotHydration {
         val unresolvedIds: Set<Int>,
         val commanders: SnapshotCommanders,
         val dynamicEffectCount: Int,
-        val manaPoolCount: Int,
         val stackCount: Int,
         val stackAbilityIds: Set<Int>,
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
