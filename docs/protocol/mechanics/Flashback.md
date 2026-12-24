@@ -79,5 +79,5 @@ card back into the graveyard.
 
 - What `category` does the move to exile carry when a flashback spell is
   countered or otherwise leaves the stack without resolving?
-- Does a flashback cast of a card that gained flashback from another source
-  name that source in `castAbilityGrpId`?
+- When a card has its own flashback and another object also gives it flashback,
+  is it offered once or twice?

@@ -99,6 +99,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [AnimatedLand](designations/AnimatedLand.md) | `EarthbendEmitter`, `AnnotationBuilder.manaCreatureDesignation` | `partial` |
 | [DayNight](designations/DayNight.md) | `DayNightDesignationKind`, `AnnotationBuilder.dayNightDesignation`, `AnnotationBuilder.gainDesignationOnGame`, `AnnotationBuilder.loseDesignationOnGame` | `partial` |
+| [Intensity](designations/Intensity.md) | — | `absent` |
 | [Monarch](designations/Monarch.md) | — | `absent` |
 | [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper`, `PlayerSpeedTrigger`, `SnapshotCapture` | `implemented` |
 | [Plotted](designations/Plotted.md) | `CardStateDesignations`, `AnnotationBuilder.plottedDesignation`, `PlottedDesignationKind` | `partial` |
@@ -127,8 +128,10 @@ activation and the emblem's own abilities.
 | [PayCostsReq](prompts/PayCostsReq.md) | `OneShotPayCostsMaterializer`, `OneShotPayCostsWindowCapture`, `ManaSourcePaymentMaterializer`, `GatherCountersWindowMaterializer`, `MatchOneShotPayCostsRuntime` | `partial` |
 | [SearchFromGroupsReq](prompts/SearchFromGroupsReq.md) | `SearchWindowMaterializer`, `MatchSearchInteractionRuntime` | `partial` |
 | [SearchReq](prompts/SearchReq.md) | `SearchWindowMaterializer`, `RequestBuilder.buildSearchRequest`, `MatchSearchInteractionRuntime` | `partial` |
+| [SelectCountersReq](prompts/SelectCountersReq.md) | — | `absent` |
 | [SelectFromGroupsReq](prompts/SelectFromGroupsReq.md) | — | `absent` |
 | [SelectNReq](prompts/SelectNReq.md) | `CardSelectWindowMaterializer`, `StaticChoiceWindowMaterializer`, `RevealChoiceWindowMaterializer`, `SelectNEnvelope`, `SettledPromptOwner` | `partial` |
+| [SelectNgroupReq](prompts/SelectNgroupReq.md) | — | `absent` |
 | [SelectReplacementReq](prompts/SelectReplacementReq.md) | `ReplacementWindowMaterializer`, `MatchReplacementInteractionRuntime` | `partial` |
 | [SelectTargetsReq](prompts/SelectTargetsReq.md) | `BundleBuilder.targetingSupplements`, `TargetingWindowMaterializer`, `TargetingWindowCapture`, `TargetingCoordinator`, `TargetingHandler` | `partial` |
 
@@ -156,12 +159,15 @@ activation and the emblem's own abilities.
 | [DieRoll](annotations/DieRoll.md) | — | `absent` |
 | [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
 | [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `partial` |
+| [DynamicAbility](annotations/DynamicAbility.md) | — | `absent` |
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
+| [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
+| [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
@@ -207,10 +213,8 @@ the table above when its page is written.
 | `CrewedThisTurn` | `AnnotationBuilder.crewedThisTurn` | emitted |
 | `Designation` | `AnnotationBuilder.designation` | emitted |
 | `DisqualifiedEffect` | — | `absent` |
-| `DynamicAbility` | — | `absent` |
 | `GainDesignation` | `AnnotationBuilder.gainDesignation` | emitted |
 | `GamewideHistoryCount` | — | `absent` |
-| `GroupedIds` | — | `absent` |
 | `HighlightReason` | — | `absent` |
 | `LayeredEffectDestroyed` | `AnnotationBuilder.layeredEffectDestroyed` | emitted |
 | `LoseDesignation` | `AnnotationBuilder.loseDesignation` | emitted |
@@ -273,6 +277,7 @@ Leyline cannot play at all is `absent`.
 | [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `ZoneTransferDetector` | `partial` |
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject`, `GameEventCollector` | `partial` |
+| [DoubleTeam](mechanics/DoubleTeam.md) | `AbilityRemoval`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
 | [Emerge](mechanics/Emerge.md) | `CastRails`, `TargetingCoordinator.choosePermanentsToSacrifice` | `partial` |
 | [EmpowerJace](mechanics/EmpowerJace.md) | `GameEventCollector`, `SnapshotCapture`, `StateMapper`, `ObjectMapper.buildFromSnapshot` | `partial` |
@@ -319,6 +324,7 @@ Leyline cannot play at all is `absent`.
 | [Saddle](mechanics/Saddle.md) | `TapPaymentDescriptor`, `OneShotPayCostsMaterializer`, `AnnotationPipeline`, `CardStateDesignations` | `implemented` |
 | [SagaChapter](mechanics/SagaChapter.md) | `AnnotationPipeline` | `implemented` |
 | [Sneak](mechanics/Sneak.md) | `CastRails`, `OneShotPayCostsMaterializer`, `GameEventCollector` | `partial` |
+| [Specialize](mechanics/Specialize.md) | `CostDecision`, `StaticChoiceWindowMaterializer`, `GrpIdResolver` | `partial` |
 | [Spectacle](mechanics/Spectacle.md) | `CastRails`, `GameEventCollector` | `partial` |
 | [Spree](mechanics/Spree.md) | `ModalChoiceWindowMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
 | [Station](mechanics/Station.md) | `OneShotPayCostsMaterializer`, `AbilityWordScanner` | `partial` |
@@ -908,6 +914,14 @@ grouped by family, then by entity.
   - Leyline: sends the outgoing state's `LoseDesignation` beside the incoming
     `GainDesignation`.
   - Owner: `AnnotationBuilder.loseDesignationOnGame`
+
+#### Intensity
+
+- **`absent`** — [Intensity](designations/Intensity.md), the entity
+  - Leyline: publishes no `Designation` or `GainDesignation` row for intensity,
+    so the player cannot see a card's current value. Forge applies the value
+    correctly (#1732).
+  - Owner: `CardStateDesignations`
 
 #### Monarch
 
@@ -1596,6 +1610,15 @@ that is not free. An unanswered request declines every optional cost.
     same zones that finds one card at a time is not covered.
   - Owner: `SearchWindowCapture`, `SearchWindowMaterializer`
 
+#### SelectCountersReq
+
+- **`absent`** — [SelectCountersReq](prompts/SelectCountersReq.md), the entity
+  - Leyline: asks for an optional removal with an `OptionalActionMessage`, then,
+    when the object has more than one kind of counter, with a
+    [named label choice](#named-label-choice) of the kind. The labels are
+    Forge's internal names, such as `M1M1` (#1731).
+  - Owner: `PlayerController`
+
 #### SelectFromGroupsReq
 
 - **`absent`** — [SelectFromGroupsReq](prompts/SelectFromGroupsReq.md), the entity
@@ -1678,6 +1701,13 @@ that is not free. An unanswered request declines every optional cost.
     Bonder Prodigy's added mana when Faeburrow Elder is tapped.
   - Owner: `StaticChoiceWindowMaterializer.buildRequest`,
     `StaticChoiceCoordinator.chooseColor`, `StaticChoiceCoordinator.chooseColors`
+
+#### SelectNgroupReq
+
+- **`absent`** — [SelectNgroupReq](prompts/SelectNgroupReq.md), the entity
+  - Leyline: asks for a pile with a [named label choice](#named-label-choice)
+    whose labels name the face-up cards and count the face-down ones.
+  - Owner: `PlayerController`
 
 #### SelectReplacementReq
 
@@ -1985,6 +2015,20 @@ Accepted, not decisions Leyline makes for the player:
     row per player that has dungeon state.
   - Owner: `DungeonSnapshot`, `AnnotationBuilder.dungeonStatus`
 
+#### DynamicAbility
+
+- **`absent`** — [DynamicAbility](annotations/DynamicAbility.md), the entity
+  - Leyline: publishes no `DynamicAbility` row. A card given flashback or beam
+    me up is offered at the right cost.
+- **`absent`** — [DynamicAbility.offer](annotations/DynamicAbility.md#DynamicAbility.offer),
+  given flashback
+  - Contract: the offer names the generated ability in `abilityGrpId` and
+    `alternativeGrpId`.
+  - Leyline: a flashback given by another card is offered with neither field.
+    When the card also has its own flashback, only one of the two is offered
+    (#1730).
+  - Owner: `ActionMapper`
+
 #### EnteredZoneThisTurn
 
 - **`diverges`** — [EnteredZoneThisTurn.one-row-per-zone](annotations/EnteredZoneThisTurn.md#EnteredZoneThisTurn.one-row-per-zone)
@@ -2029,6 +2073,12 @@ Accepted, not decisions Leyline makes for the player:
     carry the state.
   - Owner: `PersistentFeedBuilder`
 
+#### GroupedIds
+
+- **`absent`** — [GroupedIds](annotations/GroupedIds.md), the entity
+  - Leyline: publishes no `GroupedIds` row, so the piles are not marked on the
+    cards while one is chosen.
+
 #### InstanceRevealedToOpponent
 
 - **`diverges`** — [InstanceRevealedToOpponent.not-library](annotations/InstanceRevealedToOpponent.md#InstanceRevealedToOpponent.not-library) *(provisional statement)*
@@ -2071,6 +2121,12 @@ Accepted, not decisions Leyline makes for the player:
     records no `ChoiceResult` for a type with no list value, so such a
     choice produces the row with no `ChoiceResult`.
   - Owner: `PersistentFeedBuilder`, `MatchStaticChoiceInteractionRuntime`
+
+#### LoopCount
+
+- **`absent`** — [LoopCount](annotations/LoopCount.md), the entity
+  - Leyline: publishes no `LoopCount` row. Forge repeats the process the right
+    number of times.
 
 #### LoyaltyActivationsRemaining
 
@@ -2430,6 +2486,14 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: creates no row for a disturb cast.
   - Owner: `GameEventCollector`
 
+#### DoubleTeam
+
+- **`diverges`** — [Rules grounding](mechanics/DoubleTeam.md#rules-grounding), the lost keyword
+  - Contract: the creature and its duplicate lose double team in every zone.
+  - Leyline: with Arena card data both objects still list `253`, so the client
+    shows the keyword on both. Forge makes no second duplicate (#1733).
+  - Owner: `AbilityRemoval`, `SnapshotCapture`
+
 #### Emerge
 
 - **`diverges`** — [Emerge.sacrifice-choice](mechanics/Emerge.md#Emerge.sacrifice-choice) *(provisional statement)*
@@ -2673,6 +2737,22 @@ Accepted, not decisions Leyline makes for the player:
   - Pinned by: `SneakLifecycleTest`, which asserts the extra
     `castAbilityGrpId` key; update it with the fix.
   - Owner: `GameEventCollector`
+
+#### Specialize
+
+- **`diverges`** — [Specialize.request](mechanics/Specialize.md#Specialize.request) *(provisional statement)*
+  - Contract: the color is chosen in a `CastingTimeOptionsReq` with one
+    `CastingTimeOptionType_Specialize` row.
+  - Leyline: asks for the color with a plain `SelectNReq` over
+    `StaticList_Colors` before the ability goes on the stack, so the request
+    does not name the five versions either
+    ([Specialize.versions](mechanics/Specialize.md#Specialize.versions)).
+  - Owner: `CostDecision`, `StaticChoiceWindowMaterializer`
+- **`diverges`** — [Specialize.payable-colors](mechanics/Specialize.md#Specialize.payable-colors) *(provisional statement)*
+  - Contract: only colors the player has a card to discard for are offered.
+  - Leyline: offers all five colors; choosing one without a card to discard
+    takes the activation back (#1129).
+  - Owner: `CostDecision`
 
 #### Spectacle
 
