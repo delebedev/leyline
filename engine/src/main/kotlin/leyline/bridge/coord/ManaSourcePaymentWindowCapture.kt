@@ -193,9 +193,12 @@ internal class ManaSourcePaymentWindowCapture(
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
         // A waterbend request shows neither floating mana nor a solution, but Done still pays the rest with both.
-        val waterbend = payingAbility?.takeIf { kind == ManaSourcePaymentKind.Waterbend && payer != null && !cost.isNoCost }
-        val poolPaysRest = waterbend != null && wireCost(afterFloatingMana(cost, waterbend, payer!!)).isEmpty()
-        val donePlan = plan ?: waterbend?.let { autoTapSolution(it, payer!!, cost) }
+        val waterbend =
+            payingAbility
+                ?.takeIf { kind == ManaSourcePaymentKind.Waterbend && !cost.isNoCost }
+                ?.let { ability -> payer?.let { ability to it } }
+        val poolPaysRest = waterbend?.let { (ability, player) -> wireCost(afterFloatingMana(cost, ability, player)).isEmpty() } == true
+        val donePlan = plan ?: waterbend?.let { (ability, player) -> autoTapSolution(ability, player, cost) }
         // Forge plans with chosen cards still untapped; a plan that taps one does not survive Done.
         val identities =
             owner.bridge
