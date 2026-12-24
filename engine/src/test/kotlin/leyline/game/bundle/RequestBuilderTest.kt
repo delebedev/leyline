@@ -32,7 +32,11 @@ private class BlockBoard(
     fun warned(request: DeclareBlockersReq): Set<Pair<String, BlockWarningType>> =
         request.blockWarningsList.mapTo(mutableSetOf()) { name(it.instanceId) to it.type }
 
-    private fun name(id: Int): String = (board.human.creaturesInPlay + board.ai.creaturesInPlay).single { board.bridge.instanceId(it) == id }.name
+    private fun name(id: Int): String =
+        (board.human.creaturesInPlay + board.ai.creaturesInPlay)
+            .single {
+                board.bridge.instanceId(it) == id
+            }.name
 }
 
 class RequestBuilderTest :
@@ -170,9 +174,10 @@ class RequestBuilderTest :
         }
 
         test("a creature that cannot block the lured attacker is not required, and no requirement leaves no mark") {
-            val lured = attack(listOf("Air Elemental", "Craw Wurm"), listOf("Grizzly Bears")) {
-                it.addHiddenExtrinsicKeywords(1L, 0L, listOf("All creatures able to block CARDNAME do so."))
-            }
+            val lured =
+                attack(listOf("Air Elemental", "Craw Wurm"), listOf("Grizzly Bears")) {
+                    it.addHiddenExtrinsicKeywords(1L, 0L, listOf("All creatures able to block CARDNAME do so."))
+                }
             val plain = attack(listOf("Craw Wurm"), listOf("Grizzly Bears"))
             assertSoftly {
                 listOf(lured, plain).forEach { board ->
