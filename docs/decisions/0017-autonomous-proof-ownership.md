@@ -43,6 +43,11 @@ response domain of the prompt, from Forge AI or a default alike. Copilot's own
 host choices (the safeguard, the starting player, a distribution) and supplied
 decisions do not pass through it.
 
+The strategy is Forge AI's alone. Copilot rebuilds the board and translates the
+answer; it does not improve on it, because a second strategy would hide faults in
+the rebuilt board and drift from Forge. The main-phase safeguard is the one
+accepted exception.
+
 `SimDecisionEncoder` is the one encoding of a `SimDecision` as native responses.
 Simclient and Copilot both send its messages, so a simclient game tests the
 bytes a consult returns, and an answer added for one host works in the other. A
@@ -66,8 +71,9 @@ current committed prompt and emits one native response at a time.
 Snapshot mode submits the advisor's desired `SimDecision` through simclient's
 whole-decision submitter, with the messages Copilot encodes for the same
 decision. Copilot's stepwise delivery is not exercised there. Snapshot shadow
-compares desired decisions semantically and records structured fidelity,
-unavailable, import-finding, and agreement evidence per game.
+compares desired decisions semantically, asks both sides again when they differ,
+and records every repeatable difference with structured fidelity, unavailable,
+import-finding, and agreement evidence per game.
 
 `leyline.tooling.artifact` owns the neutral synthetic artifact lifecycle:
 ConnectResp framing, GRE envelope serialization, canonical enum conversion,

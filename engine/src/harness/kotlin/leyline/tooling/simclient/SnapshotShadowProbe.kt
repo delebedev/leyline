@@ -1,44 +1,56 @@
 package leyline.tooling.simclient
 
+import forge.util.MyRandom
+import kotlinx.serialization.Serializable
 import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposalService
 import leyline.copilot.PromptDecisionResult
+import leyline.copilot.PromptDecisionSource
 import leyline.copilot.SimDecision
 import leyline.copilot.SnapshotDecisionConsult
 import leyline.tooling.headless.MatchFlowHarness
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import java.util.Random
 
 /**
  * Snapshot-fidelity probe. At each prompt the seat responds to, ask the SAME
- * decision brain ([CopilotProposalService]) twice — once on the active game,
- * once on a fresh game hydrated from its serialized state — and compare the
- * complete desired decisions.
+ * decision brain ([CopilotProposalService]) on the active game and on a fresh
+ * game hydrated from its serialized state, and compare the complete desired
+ * decisions.
  *
- * It never submits and builds the snapshot without frame events. Native response
- * encoding belongs to Copilot and is deliberately outside this semantic probe.
+ * Forge AI decides partly at random, so two answers that differ prove nothing.
+ * Each side is then asked [ASKS] times: a difference is repeatable only when no
+ * answer occurs on both sides. Every repeatable one is kept as a
+ * [SnapshotDifference]; the rest count as noise.
+ *
+ * It never submits, builds the snapshot without frame events, and leaves the
+ * game's random stream where it was, so a run plays the same game whatever the
+ * probe finds. Native response encoding belongs to Copilot and is deliberately
+ * outside this semantic probe.
  *
  * Buckets per prompt family:
  *   - match        — desired decisions are equal
- *   - mismatch     — both chose, but their desired decisions differ
- *   - uncovered    — live chose, snapshot did not (hydration lost the
- *                    ability to answer at all)
+ *   - noise        — they differ, but an answer occurs on both sides
+ *   - mismatch     — repeatable, and the snapshot chose
+ *   - uncovered    — repeatable, and the snapshot did not choose
  *   - bothUnavailable — neither side produced a desired decision
  *   - error        — state rebuild or consult threw
  */
 internal class SnapshotShadowProbe(
     private val harness: MatchFlowHarness,
     private val seat: Int = 1,
+    private val snapshotSource: SnapshotProposalSource = SnapshotProposalSource(harness, seat),
+    private val consult: (GREToClientMessage) -> SnapshotDecisionConsult = snapshotSource::decide,
 ) {
     private val log = LoggerFactory.getLogger(SnapshotShadowProbe::class.java)
     private val liveService by lazy { CopilotProposalService(harness.bridge, SeatId(seat)) }
-    private val snapshotSource = SnapshotProposalSource(harness, seat)
     private val seen = mutableSetOf<Long>()
 
     data class Bucket(
         var probed: Int = 0,
         var match: Int = 0,
+        var noise: Int = 0,
         var mismatch: Int = 0,
         var uncovered: Int = 0,
         var bothUnavailable: Int = 0,
@@ -46,9 +58,7 @@ internal class SnapshotShadowProbe(
     )
 
     private val byPrompt = linkedMapOf<String, Bucket>()
-    private val mismatchSamples = linkedMapOf<String, String>()
-    private val selectTargetsClasses = linkedMapOf<String, Int>()
-    private val selectTargetsClassSamples = linkedMapOf<String, String>()
+    private val differences = mutableListOf<SnapshotDifference>()
     private val fidelityGrades = linkedMapOf<String, Int>()
     private val importFindings = linkedMapOf<String, Int>()
     private val decisionSources = linkedMapOf<String, Int>()
@@ -57,8 +67,8 @@ internal class SnapshotShadowProbe(
     /** Per-prompt-family counts accumulated so far. */
     fun stats(): Map<String, Bucket> = byPrompt.mapValues { it.value.copy() }
 
-    /** First mismatch digest per prompt family. */
-    fun mismatchSamples(): Map<String, String> = mismatchSamples.toMap()
+    /** Every repeatable difference, in game order. */
+    fun differences(): List<SnapshotDifference> = differences.toList()
 
     fun fidelityGrades(): Map<String, Int> = fidelityGrades.toMap()
 
@@ -72,7 +82,16 @@ internal class SnapshotShadowProbe(
     fun observe(prompt: GREToClientMessage) {
         val fingerprint = (prompt.msgId.toLong() shl 32) or (prompt.gameStateId.toLong() and 0xffffffffL)
         if (!seen.add(fingerprint)) return
+        val gameStream = MyRandom.getRandom()
+        MyRandom.setRandom(Random(fingerprint))
+        try {
+            compare(prompt)
+        } finally {
+            MyRandom.setRandom(gameStream)
+        }
+    }
 
+    private fun compare(prompt: GREToClientMessage) {
         val key = prompt.type.name
         val b = byPrompt.getOrPut(key) { Bucket() }
         b.probed++
@@ -84,7 +103,7 @@ internal class SnapshotShadowProbe(
                 return
             }
         val snapshot =
-            runCatching { snapshotSource.decide(prompt) }.getOrElse {
+            runCatching { consult(prompt) }.getOrElse {
                 b.error++
                 unavailableReasons.merge("ConsultFailed", 1, Int::plus)
                 log.debug("shadow snapshot consult failed {}: {}", key, it.message)
@@ -92,28 +111,64 @@ internal class SnapshotShadowProbe(
             }
         recordTelemetry(snapshot)
 
-        val liveDecision = (live as? PromptDecisionResult.Chosen)?.decision
-        val snapshotDecision = (snapshot.result as? PromptDecisionResult.Chosen)?.decision
+        val liveDecision = live.decision()
+        val snapshotDecision = snapshot.result.decision()
+        if (liveDecision == snapshotDecision) {
+            if (liveDecision == null) b.bothUnavailable++ else b.match++
+            return
+        }
+        val liveAnswers = answers(liveDecision) { liveService.decide(prompt) }
+        val snapshotAnswers = answers(snapshotDecision) { consult(prompt).result }
         when {
-            liveDecision == null && snapshotDecision == null -> b.bothUnavailable++
-            snapshotDecision == null -> {
-                b.uncovered++
-                sample(key, prompt, liveDecision, snapshotDecision, "snapshot-uncovered", snapshot.fidelity.grade)
+            liveAnswers.any { it in snapshotAnswers } -> {
+                b.noise++
+                return
             }
-            liveDecision == null -> {
-                b.mismatch++
-                sample(key, prompt, liveDecision, snapshotDecision, "live-uncovered", snapshot.fidelity.grade)
-            }
-            liveDecision == snapshotDecision -> b.match++
-            else -> {
-                b.mismatch++
-                sample(key, prompt, liveDecision, snapshotDecision, "decision-differ", snapshot.fidelity.grade)
-            }
+            snapshotDecision == null -> b.uncovered++
+            else -> b.mismatch++
         }
-        if (prompt.type == GREMessageType.SelectTargetsReq_695e && liveDecision != snapshotDecision) {
-            classifySelectTargets(prompt, liveDecision, snapshotDecision)
-        }
+        val board = runCatching { snapshotSource.boardDifferences() }.getOrElse { mapOf("board not compared" to listOf("${it.message}")) }
+        val difference =
+            SnapshotDifference(
+                prompt = key,
+                cause = (listOfNotNull(answeredHow(live, snapshot.result)) + board.keys).joinToString().ifEmpty { "same board" },
+                turn = runCatching { harness.turn() }.getOrDefault(0),
+                gameStateId = prompt.gameStateId,
+                live = liveAnswers.map(::describe),
+                snapshot = snapshotAnswers.map(::describe),
+                board = board,
+            )
+        differences += difference
+        log.warn("SNAPSHOT-SHADOW difference {}", difference)
     }
+
+    private fun PromptDecisionResult.decision(): SimDecision? = (this as? PromptDecisionResult.Chosen)?.decision
+
+    private fun answers(
+        first: SimDecision?,
+        ask: () -> PromptDecisionResult,
+    ): Set<SimDecision?> = setOf(first) + List(ASKS - 1) { runCatching { ask().decision() }.getOrNull() }
+
+    /** How the snapshot came to its answer, when that already tells it apart from the live one. */
+    private fun answeredHow(
+        live: PromptDecisionResult,
+        snapshot: PromptDecisionResult,
+    ): String? =
+        when (snapshot) {
+            is PromptDecisionResult.Unavailable -> "no answer (${snapshot.reason})"
+            is PromptDecisionResult.Chosen ->
+                "answered by ${snapshot.source}".takeIf {
+                    snapshot.source != PromptDecisionSource.ForgeAi && snapshot.source != (live as? PromptDecisionResult.Chosen)?.source
+                }
+        }
+
+    /** The decision's digest, with card names beside the instance ids it holds. */
+    private fun describe(decision: SimDecision?): String =
+        decision?.auditDigest()?.replace(Regex("\\b\\d+\\b")) { id ->
+            val card = id.value.toIntOrNull()?.let(harness.accumulator.objects::get)
+            val name = card?.let { harness.bridge.cardRepository.findNameByGrpId(it.grpId) }
+            if (name == null) id.value else "${id.value}($name)"
+        } ?: "none"
 
     private fun recordTelemetry(snapshot: SnapshotDecisionConsult) {
         fidelityGrades.merge(snapshot.fidelity.grade, 1, Int::plus)
@@ -122,77 +177,6 @@ internal class SnapshotShadowProbe(
             is PromptDecisionResult.Chosen -> decisionSources.merge(result.source.name, 1, Int::plus)
             is PromptDecisionResult.Unavailable -> unavailableReasons.merge(result.reason.name, 1, Int::plus)
         }
-    }
-
-    /**
-     * Break a SelectTargets divergence into its sub-cause so the aggregate
-     * match rate is not read as one problem when it is several. Buckets:
-     *  - same-ids — one side did not produce a target decision, but neither
-     *    side selected a target id.
-     *  - count-diff — different number of targets (optional decline vs pick,
-     *    or multi-target count mismatch).
-     *  - cross-side — live and snapshot target opposite sides (own vs enemy):
-     *    the fallback's "enemy-first" pick is on the wrong side of the spell.
-     *  - same-side-diff-pick — same side, different object: fallback-vs-Forge's
-     *    considered pick (a quality gap, still legal).
-     *  - player-vs-object — one picks a player/face, the other a permanent.
-     */
-    private fun classifySelectTargets(
-        prompt: GREToClientMessage,
-        live: SimDecision?,
-        snapshot: SimDecision?,
-    ) {
-        val liveIds = (live as? SimDecision.SelectTargets)?.targetInstanceIds.orEmpty()
-        val snapIds = (snapshot as? SimDecision.SelectTargets)?.targetInstanceIds.orEmpty()
-        val cls =
-            when {
-                liveIds == snapIds -> "same-ids"
-                liveIds.size != snapIds.size -> "count-diff(${liveIds.size}->${snapIds.size})"
-                else -> {
-                    val liveSides = liveIds.map { sideOf(it) }
-                    val snapSides = snapIds.map { sideOf(it) }
-                    when {
-                        liveSides.toSet() != snapSides.toSet() -> "cross-side($liveSides->$snapSides)"
-                        else -> "same-side-diff-pick(${liveSides.firstOrNull()})"
-                    }
-                }
-            }
-        selectTargetsClasses.merge(cls, 1) { a, b -> a + b }
-        selectTargetsClassSamples.putIfAbsent(
-            cls,
-            "src=${nameOf(prompt.selectTargetsReq.sourceId)} " +
-                "live=${liveIds.map { "$it:${nameOf(it)}:${sideOf(it)}" }} " +
-                "snap=${snapIds.map { "$it:${nameOf(it)}:${sideOf(it)}" }}",
-        )
-    }
-
-    /** own / enemy / player, relative to the probed seat. */
-    private fun sideOf(instanceId: Int): String {
-        val obj = harness.accumulator.objects[instanceId] ?: return "player"
-        return if (obj.controllerSeatId == seat) "own" else "enemy"
-    }
-
-    private fun nameOf(instanceId: Int): String {
-        val obj = harness.accumulator.objects[instanceId] ?: return "player/face"
-        return runCatching { harness.bridge.cardRepository.findNameByGrpId(obj.grpId) }.getOrNull() ?: "grp:${obj.grpId}"
-    }
-
-    private fun sample(
-        key: String,
-        prompt: GREToClientMessage,
-        live: SimDecision?,
-        snapshot: SimDecision?,
-        reason: String,
-        fidelityGrade: String,
-    ) {
-        val sampleKey = "$key.$reason"
-        if (mismatchSamples.containsKey(sampleKey)) return
-        val turn = runCatching { harness.turn() }.getOrNull()
-        val digest =
-            "reason=$reason turn=$turn gsId=${prompt.gameStateId} fidelity=$fidelityGrade " +
-                "live=${live?.auditDigest() ?: "unavailable"} snapshot=${snapshot?.auditDigest() ?: "unavailable"}"
-        mismatchSamples[sampleKey] = digest
-        log.warn("SNAPSHOT-SHADOW mismatch {} :: {}", sampleKey, digest)
     }
 
     fun logSummary(tag: String) {
@@ -205,7 +189,7 @@ internal class SnapshotShadowProbe(
         val rate = if (covered > 0) 100.0 * match / covered else 0.0
         val perPrompt =
             byPrompt.entries.joinToString(";") { (k, v) ->
-                "$k[p=${v.probed},m=${v.match},x=${v.mismatch},u=${v.uncovered},b=${v.bothUnavailable},e=${v.error}]"
+                "$k[p=${v.probed},m=${v.match},n=${v.noise},x=${v.mismatch},u=${v.uncovered},b=${v.bothUnavailable},e=${v.error}]"
             }
         log.info(
             "SNAPSHOT-SHADOW summary tag={} probed={} match={} mismatch={} uncovered={} decisionMatch%={} :: {}",
@@ -217,16 +201,32 @@ internal class SnapshotShadowProbe(
             "%.1f".format(rate),
             perPrompt,
         )
-        if (selectTargetsClasses.isNotEmpty()) {
-            log.info(
-                "SNAPSHOT-SHADOW selectTargets-classes tag={} :: {} :: samples={}",
-                tag,
-                selectTargetsClasses.entries.joinToString(";") { (k, v) -> "$k=$v" },
-                selectTargetsClassSamples,
-            )
-        }
     }
 
-    /** SelectTargets divergence sub-cause histogram, for classifying the gap. */
-    fun selectTargetsClasses(): Map<String, Int> = selectTargetsClasses.toMap()
+    companion object {
+        /** Times each side is asked before a difference counts as repeatable. */
+        private const val ASKS = 4
+    }
 }
+
+/** A prompt the rebuilt board answers differently from the live game however often both are asked, with what the two boards disagree about. */
+@Serializable
+data class SnapshotDifference(
+    val prompt: String,
+    /** How the snapshot answered and which parts of its board differ: the key the run summary groups by. */
+    val cause: String,
+    val turn: Int,
+    val gameStateId: Int,
+    val live: List<String>,
+    val snapshot: List<String>,
+    /** Per differing part of the board, the entries only one side has: `-` live only, `+` snapshot only. */
+    val board: Map<String, List<String>>,
+)
+
+/** Differences of one prompt type and cause across a run. */
+@Serializable
+data class SnapshotDifferenceTotal(
+    val count: Int,
+    val rows: Int,
+    val sample: SnapshotDifference,
+)

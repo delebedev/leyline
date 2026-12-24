@@ -239,9 +239,16 @@ suppression and prompt-complete fallback. Both hosts send the messages of
 `SimDecisionEncoder`; Copilot's stepwise delivery is not exercised here.
 
 `snapshot-shadow` compares the active and reconstructed advisors' desired
-decisions semantically. Per-game stats retain fidelity grades, unavailable
-reasons, relevant import findings, semantic agreement counts, and bounded
-mismatch samples. It compares decisions, not their encoding or delivery.
+decisions semantically. Forge AI decides partly at random, so on a difference it
+asks each side four times; the difference is repeatable when no answer occurs on
+both sides, and noise otherwise. Per-game stats retain fidelity grades,
+unavailable reasons, relevant import findings, semantic agreement counts, and
+every repeatable difference. The run summary groups those by prompt type and
+cause: how the snapshot answered and which parts of the rebuilt board differ from
+the live one. It compares decisions, not their encoding or delivery.
+
+A listed board part is a lead, not proof: hidden cards differ by design, and
+several parts can differ at once. "same board" means the comparison saw nothing.
 
 Simclient writes per-game artifacts under `engine/build/simclient/`:
 
@@ -278,8 +285,10 @@ Start with these fields in `*.stats.json`:
   prompt-derived defaults, or the narrow Copilot safeguard.
 - `advisorUnavailableByReason`: explicit reasons no desired decision was
   deliverable.
-- `snapshotSemanticAgreement`, `snapshotSemanticMismatchSamples`: active versus
-  reconstructed desired-decision agreement and bounded divergence examples.
+- `snapshotSemanticAgreement`: active versus reconstructed desired-decision
+  agreement per prompt type.
+- `snapshotDifferences`: every repeatable difference, with both sides' answers and
+  the board entries only one side has.
 - `targetChoiceCounts`, `targetChoiceSamples`: repeated target fingerprints.
 - `simFindings`: derived warnings such as repeated target-choice replay suspects.
 - `stalledPrompt`, `stalledFingerprint`: last repeated client-visible prompt.

@@ -1,5 +1,7 @@
 package leyline.tooling.simclient
 
+import kotlinx.serialization.json.Json
+
 fun statsToJson(
     row: SimClientRow,
     stats: GameStats,
@@ -50,7 +52,7 @@ fun statsToJson(
         append("\"snapshotImportFindings\":${mapToJson(stats.snapshotImportFindings)},")
         append("\"snapshotDecisionSources\":${mapToJson(stats.snapshotDecisionSources)},")
         append("\"snapshotSemanticAgreement\":${mapToJson(stats.snapshotSemanticAgreement)},")
-        append("\"snapshotSemanticMismatchSamples\":${stringMapToJson(stats.snapshotSemanticMismatchSamples)},")
+        append("\"snapshotDifferences\":${Json.encodeToString(stats.snapshotDifferences)},")
         append("\"promptHistogram\":$histo,")
         append("\"promptRequestsByKind\":${mapToJson(stats.promptRequestsByKind)},")
         append("\"promptRequestSamplesByKind\":${stringMapToJson(stats.promptRequestSamplesByKind)},")

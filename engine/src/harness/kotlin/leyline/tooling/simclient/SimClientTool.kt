@@ -1,5 +1,6 @@
 package leyline.tooling.simclient
 
+import kotlinx.serialization.json.Json
 import leyline.bridge.OfferDiffDiagnostics
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.handoff.droppedOptionGapCount
@@ -529,6 +530,18 @@ class SimClientRunner internal constructor(
             }} row(s)",
         )
         lookups.ambiguousCatalogs.forEach { (key, count) -> println("  $key = $count") }
+        val differences = snapshotDifferenceTotals(rows)
+        if (config.policy == SimClientPolicyMode.SnapshotShadow) {
+            println(
+                "snapshotDifferences: ${differences.sumOf {
+                    it.count
+                }} in ${rows.count { it.stats.snapshotDifferences.isNotEmpty() }} row(s)",
+            )
+        }
+        differences.forEach { (count, rowCount, sample) ->
+            println("  $count in $rowCount row(s) ${sample.prompt}: ${sample.cause}")
+            println("    e.g. live ${sample.live} snapshot ${sample.snapshot}")
+        }
         if (config.offerDiff) OfferDiffReport.printSummary(OfferDiffReport.totals(rows.map { it.stats }))
     }
 
@@ -547,6 +560,14 @@ class SimClientRunner internal constructor(
             .groupingBy { it.key }
             .fold(0) { total, entry -> total + entry.value }
             .toSortedMap()
+
+    /** Run-wide snapshot-shadow differences per prompt type and cause; the sample is the first one met. */
+    private fun snapshotDifferenceTotals(rows: List<SimClientRowResult>): List<SnapshotDifferenceTotal> =
+        rows
+            .flatMapIndexed { row, result -> result.stats.snapshotDifferences.map { row to it } }
+            .groupBy { (_, difference) -> difference.prompt to difference.cause }
+            .map { (_, entries) -> SnapshotDifferenceTotal(entries.size, entries.distinctBy { it.first }.size, entries.first().second) }
+            .sortedByDescending { it.count }
 
     /** Run-wide prompt option gaps per key; samples come from the first row that hit each key. */
     private fun promptOptionGapTotals(rows: List<SimClientRowResult>): List<PromptOptionGapEntry> =
@@ -587,6 +608,7 @@ class SimClientRunner internal constructor(
                     )
                 }
                 append("\"abilityLookups\":${AbilityLookupTotals.of(result.rows.map { it.stats }).toJson()},")
+                append("\"snapshotDifferences\":${Json.encodeToString(snapshotDifferenceTotals(result.rows))},")
                 if (config.offerDiff) {
                     append("\"offerDiff\":${OfferDiffReport.toJson(OfferDiffReport.totals(result.rows.map { it.stats }))},")
                 }

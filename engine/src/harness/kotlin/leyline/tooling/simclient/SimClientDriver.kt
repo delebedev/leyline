@@ -212,6 +212,7 @@ class SimClientDriver(
                 ?.flatMap { (prompt, bucket) ->
                     listOf(
                         "$prompt.match" to bucket.match,
+                        "$prompt.noise" to bucket.noise,
                         "$prompt.mismatch" to bucket.mismatch,
                         "$prompt.uncovered" to bucket.uncovered,
                         "$prompt.bothUnavailable" to bucket.bothUnavailable,
@@ -250,7 +251,7 @@ class SimClientDriver(
             snapshotImportFindings = snapshotDriver?.importFindings() ?: snapshotProbe?.importFindings().orEmpty(),
             snapshotDecisionSources = snapshotDriver?.decisionSources() ?: snapshotProbe?.decisionSources().orEmpty(),
             snapshotSemanticAgreement = semanticAgreement,
-            snapshotSemanticMismatchSamples = snapshotProbe?.mismatchSamples().orEmpty(),
+            snapshotDifferences = snapshotProbe?.differences().orEmpty(),
             aiTimeoutsByDecision = aiTimeoutsByDecision,
             warnsByLogger = logs.warnsByLogger,
             errorsByType = logs.errorsByType,
