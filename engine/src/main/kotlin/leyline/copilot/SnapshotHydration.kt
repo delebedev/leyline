@@ -351,6 +351,7 @@ object SnapshotHydration {
         fun prefix(seat: Int): String = "p${seat - 1}"
 
         val countersByIid = counterSpecsByInstanceId(gsm)
+        val commanders = SnapshotCommanders.of(gsm)
         val playerSeats = gsm.playersList.mapTo(mutableSetOf()) { it.systemSeatNumber }
         val activeSeat = activeSeatOf(gsm, consultSeat)
         val battlefieldIds =
@@ -457,6 +458,7 @@ object SnapshotHydration {
                 append("|Id:").append(obj.instanceId)
                 if (obj.isTapped) append("|Tapped")
                 if (obj.hasSummoningSickness) append("|SummonSick")
+                append(commanders.puzzleOptions(obj))
                 if (obj.isCombatAttacker(activeSeat)) {
                     append("|Attacking")
                     obj.attackInfo.targetId
@@ -509,6 +511,11 @@ object SnapshotHydration {
                 }.mapNotNull(::cardEntry)
         zoneLine("${prefix(consultSeat)}hand", hand)?.let { lines += it }
 
+        for (seat in listOf(1, 2)) {
+            val command = objects.filter { it.instanceId in commanders.inCommandZone && it.ownerSeatId == seat }
+            zoneLine("${prefix(seat)}command", command.mapNotNull(::cardEntry))?.let { lines += it }
+        }
+
         // Graveyards and exile are public information for both seats.
         for (seat in listOf(1, 2)) {
             for ((zoneType, key) in listOf(ZoneType.Graveyard to "graveyard", ZoneType.Exile to "exile")) {
@@ -544,6 +551,7 @@ object SnapshotHydration {
             allAttachmentTargetsByIid = allAttachmentTargetsByIid,
             attachmentTargetsByIid = attachmentTargetsByIid,
             unresolvedIds = unresolvedIds,
+            commanders = commanders,
             dynamicEffectCount = dynamicEffectCount,
             manaPoolCount = manaPoolCount,
             stackCount = stackCount,
@@ -607,6 +615,7 @@ object SnapshotHydration {
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
                 unnamedExileFeature(gsm, projection.projectedIds),
+                projection.commanders.fidelity(projection.projectedIds, idToCard),
                 SnapshotFidelityFeature(
                     "unresolved_cards",
                     if (projection.unresolvedIds.isEmpty()) "carried" else "missing",
@@ -652,6 +661,7 @@ object SnapshotHydration {
         val allAttachmentTargetsByIid: Map<Int, Int>,
         val attachmentTargetsByIid: Map<Int, Int>,
         val unresolvedIds: Set<Int>,
+        val commanders: SnapshotCommanders,
         val dynamicEffectCount: Int,
         val manaPoolCount: Int,
         val stackCount: Int,
