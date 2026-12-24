@@ -75,6 +75,8 @@ data class ManaSourcePaymentResult(
     val shards: List<ManaSourcePaymentShardValue>,
     /** The player declined an optional payment, or its window timed out. */
     val declined: Boolean = false,
+    /** The player abandoned the spell or ability: nothing is tapped and the cost stays unpaid. */
+    val cancelled: Boolean = false,
 )
 
 data class ManaSourcePaymentShardValue(

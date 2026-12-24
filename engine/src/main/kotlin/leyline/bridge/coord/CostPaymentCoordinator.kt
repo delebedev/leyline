@@ -153,6 +153,7 @@ class CostPaymentCoordinator(
         val request = buildConvokeOrImproviseRequest(sa, manaCost, untappedCards, options, plan)
         val cardList = untappedCards.toList()
         val resolution = bridge.requestManaSourcePayment(request, cardList, sa)
+        cancelledManaPayment = resolution.cancelled
         val selectedCards = resolution.optionIndices.mapNotNull { cardList.getOrNull(it) }
         val exactShards =
             resolution.shards.mapNotNull { selected ->

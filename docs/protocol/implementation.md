@@ -1499,6 +1499,9 @@ that is not free. An unanswered request declines every optional cost.
     is the source's own tap or mana. Forge activates the chosen ability with
     the colour the player picked, and its mana floats; the next request asks for what the
     floating mana leaves, and floating mana that pays the rest ends the
+    payment. A payment that floating mana already covers is not asked for.
+    Cancelling takes the spell back with no candidate tapped, whether or not
+    mana could pay the rest; with nothing left to pay it completes the
     payment. Cancelling after an activation leaves the source tapped and its
     mana floating. When a mana payment fails, automatic or one of those
     families, Leyline rolls the action back, sends `IllegalRequest` reason
@@ -1525,11 +1528,10 @@ that is not free. An unanswered request declines every optional cost.
     client answered no plan whose offered ids repeated and whose step named
     an id no option carried; which of the two it refuses alone is untested.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
-    after `Pass`. When a request has no solution but still offers a convoke
-    or improvise candidate, the copilot answers `Pass` when nothing is left
-    to pay or Forge's plan for the rest taps no card already chosen to
-    convoke or improvise; otherwise it cancels, as before. Waterbend
-    requests carry no solution.
+    after `Pass`. When a request has no solution but still offers a
+    `Make_Payment` candidate, the copilot answers `Pass` when Forge's plan
+    for the rest taps no card already chosen; otherwise it cancels.
+    Waterbend requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
