@@ -678,11 +678,17 @@ class ForgeAiPolicy(
     private fun paysX(ability: SpellAbility): Boolean =
         ability.payCosts?.hasXInAnyCostPart() == true && ability.getSVar("X") == "Count\$xPaid"
 
-    /** [card]'s first castable ability with a chosen X in its cost. */
-    private fun castableXAbility(card: Card): SpellAbility? =
-        getAllCastableAbilities(card, seatPlayer, checkTiming = false)
-            .firstOrNull(::paysX)
-            ?.also { it.activatingPlayer = seatPlayer }
+    /**
+     * [card]'s castable ability with a chosen X in its cost, preferably one for the zone the card is
+     * in: a graveyard cast pays the flashback cost, not the printed one.
+     */
+    private fun castableXAbility(card: Card): SpellAbility? {
+        val payingX =
+            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+                .filter(::paysX)
+                .onEach { it.activatingPlayer = seatPlayer }
+        return payingX.firstOrNull { it.restrictions?.checkZoneRestrictions(card, it) == true } ?: payingX.firstOrNull()
+    }
 
     fun canChooseStaticColorSelectN(msg: GREToClientMessage): Boolean {
         if (!msg.hasSelectNReq()) return false
@@ -1177,9 +1183,10 @@ class ForgeAiPolicy(
     }
 
     /**
-     * The mode of [root] that asks for [req]'s targets, chained under a copy of [root] as a chosen
-     * mode is. A request after a single choice names the mode's own row; after several it names the
-     * modal ability's row, and the mode is the one that could target exactly what the request offers.
+     * The targeting step of [root]'s chosen mode that asks for [req]'s targets. A request after a
+     * single choice names the mode's own row, and its index counts the steps of that mode. After
+     * several choices it names the modal ability's row and the index counts the steps of every chosen
+     * mode, so the step is the first possible one that could target exactly what the request offers.
      */
     private fun rebuiltTargetingMode(
         req: SelectTargetsReq,
@@ -1187,8 +1194,7 @@ class ForgeAiPolicy(
         root: SpellAbility,
     ): SpellAbility? {
         val group = req.targetsList.firstOrNull { it.selectedTargets < it.minTargets } ?: req.targetsList.lastOrNull() ?: return null
-        val copy = root.copy(card, seatPlayer, false, true)
-        val modes = copy.getAdditionalAbilityList("Choices").orEmpty()
+        val modes = root.getAdditionalAbilityList("Choices").orEmpty()
         val modeGrpIds =
             bridge
                 .cardGrpId(card)
@@ -1196,21 +1202,51 @@ class ForgeAiPolicy(
                 ?.childGrpIds
                 ?.takeIf { it.size == modes.size }
                 .orEmpty()
+        val index = (group.targetIdx - 1).coerceAtLeast(0)
+        val named = modeGrpIds.indexOf(group.targetingAbilityGrpId)
+        if (named >= 0) return modeTargetingStep(card, root, named, index)
+
         val offered = group.targetsList.mapTo(mutableSetOf()) { it.targetInstanceId }
-        val named = modes.getOrNull(modeGrpIds.indexOf(group.targetingAbilityGrpId))
-        val mode =
-            named
-                // Modes keep their printed order, so the nth target is never asked by an earlier mode than the nth.
-                ?: modes.drop((group.targetIdx - 1).coerceAtLeast(0)).firstOrNull { it.usesTargeting() && candidateIds(it) == offered }
-                ?: return null
-        CharmEffect.chainAbilities(copy, mutableListOf(mode))
-        return generateSequence(copy.subAbility) { it.subAbility }.firstOrNull { it.usesTargeting() }
+        var stepsBefore = 0
+        for ((mode, ability) in modes.withIndex()) {
+            val steps = targetingSteps(ability).size
+            // Modes keep their printed order. Unless one can be chosen twice, the steps before this
+            // one number at most those of the modes printed before it.
+            val first = if (root.hasParam("CanRepeatModes")) 0 else (index - stepsBefore).coerceAtLeast(0)
+            for (step in first..minOf(index, steps - 1)) {
+                modeTargetingStep(card, root, mode, step)?.takeIf { candidateIds(it) == offered }?.let { return it }
+            }
+            stepsBefore += steps
+        }
+        return null
     }
 
-    private fun candidateIds(ability: SpellAbility): Set<Int> {
-        ability.activatingPlayer = seatPlayer
-        return ability.targetRestrictions.getAllCandidates(ability, true).mapNotNullTo(mutableSetOf()) { targetInstanceId(it) }
+    /**
+     * Targeting step [step] of [root]'s mode [mode], chained under a copy of [root] as a chosen mode
+     * is. Its earlier steps hold the targets Forge's AI picks for them, which a later one can depend on.
+     */
+    private fun modeTargetingStep(
+        card: Card,
+        root: SpellAbility,
+        mode: Int,
+        step: Int,
+    ): SpellAbility? {
+        val copy = root.copy(card, seatPlayer, false, true)
+        val chosen = copy.getAdditionalAbilityList("Choices").orEmpty().getOrNull(mode) ?: return null
+        CharmEffect.chainAbilities(copy, mutableListOf(chosen))
+        val steps = targetingSteps(copy.subAbility).onEach { it.activatingPlayer = seatPlayer }
+        val asked = steps.getOrNull(step) ?: return null
+        for (earlier in steps.take(step)) {
+            if (askAi("chooseTargetsFor") { aiController.chooseTargetsFor(earlier) } != true) return null
+        }
+        return asked
     }
+
+    private fun targetingSteps(mode: SpellAbility?): List<SpellAbility> =
+        generateSequence(mode) { it.subAbility }.filter { it.usesTargeting() }.toList()
+
+    private fun candidateIds(ability: SpellAbility): Set<Int> =
+        ability.targetRestrictions.getAllCandidates(ability).mapNotNullTo(mutableSetOf()) { targetInstanceId(it) }
 
     /**
      * True if [instanceId] is on the opponent's side (fallback-target preference).
