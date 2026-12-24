@@ -121,8 +121,8 @@ data class CardSnapshot(
      */
     val liveCardTypeNumbers: List<Int> = emptyList(),
     /**
-     * Live subtypes, read for face-down cards and clones (whose copy effect can add subtypes
-     * the copied card's catalog row lacks); empty otherwise. Overlaid on the object when they
+     * Live subtypes, read for face-down cards, bestowed cards and clones (whose copy effect can add
+     * subtypes the copied card's catalog row lacks); empty otherwise. Overlaid on the object when they
      * differ from the catalog row.
      */
     val liveSubtypeNumbers: List<Int> = emptyList(),

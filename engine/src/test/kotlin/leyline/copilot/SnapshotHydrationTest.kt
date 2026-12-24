@@ -23,6 +23,7 @@ import leyline.testkit.graveyard
 import leyline.testkit.hand
 import leyline.testkit.planeswalkerDamageRecipient
 import leyline.tooling.headless.cardIn
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackInfo
@@ -2231,6 +2232,28 @@ private val roundTripBoards =
                 val game = bridge.getGame().shouldNotBeNull()
                 repeat(3) { if (!game.stack.isEmpty) passPriority() }
                 cardIn(game.players[0], ForgeZoneType.Battlefield, "Rabbit Battery").isAttachedToEntity.shouldBeTrue()
+            },
+        ),
+        RoundTripBoard(
+            "bestowed creature on a creature",
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanhand=Boon Satyr
+            humanbattlefield=Forest;Forest;Forest;Forest;Forest;Grizzly Bears
+            humanlibrary=Forest;Forest;Forest
+            ailibrary=Forest;Forest;Forest
+            """,
+            reach = {
+                val satyrIid = human.hand.iid("Boon Satyr")
+                val offers = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+                submitAction(offers.single { it.instanceId == satyrIid && it.actionType == ActionType.Cast && it.alternativeGrpId != 0 })
+                selectTargets(listOf(human.battlefield.iid("Grizzly Bears")))
+                val game = bridge.getGame().shouldNotBeNull()
+                repeat(3) { if (!game.stack.isEmpty) passPriority() }
+                cardIn(game.players[0], ForgeZoneType.Battlefield, "Boon Satyr").isBestowed.shouldBeTrue()
             },
         ),
         RoundTripBoard(
