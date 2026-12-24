@@ -22,6 +22,8 @@ internal class SnapshotCommanders private constructor(
         val tax = taxByIid[obj.instanceId] ?: return ""
         // Forge has no commander under another player's control on a line of that player.
         if (obj.controllerSeatId != obj.ownerSeatId) return ""
+        // A face-down card is rebuilt as a token without the card rules a commander needs.
+        if (obj.isFacedown) return ""
         return "|IsCommander" + if (tax > 0) "|CommanderCast:${tax / TAX_PER_CAST}" else ""
     }
 

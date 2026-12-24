@@ -40,7 +40,8 @@ import forge.game.card.CounterType as ForgeCounterType
  * pending prompt in the source game's id space — no translation layer.
  *
  * Fidelity notes (sorcery-speed consults):
- * - carried: zone contents (battlefield/hand/graveyard/exile), tapped,
+ * - carried: zone contents (battlefield/hand/graveyard/exile), commanders with
+ *   their earlier casts ([SnapshotCommanders]), tapped,
  *   summoning sickness, counters, marked damage (lethal damage is approximated:
  *   held one below toughness until state-based actions run), attachments, life totals,
  *   combat assignments, turn number, active player, and phase; stack abilities
@@ -48,7 +49,8 @@ import forge.game.card.CounterType as ForgeCounterType
  *   seat's own in-flight stack cards ride the hand line so target consults can
  *   rebuild their ability
  * - not yet carried: opponent stack cards, triggering objects of stack
- *   abilities, mana pools and delayed triggers
+ *   abilities, mana pools, delayed triggers, commander damage, and the commander
+ *   status of a card that is face down or under another player's control
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
  *   provenance and duration remain approximate

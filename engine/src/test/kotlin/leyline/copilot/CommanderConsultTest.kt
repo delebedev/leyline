@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import forge.ai.ComputerUtilMana
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -80,6 +81,80 @@ class CommanderConsultTest :
                     feature.status shouldBe "carried"
                     feature.count shouldBe 2
                     feature.instanceIds.shouldBeEmpty()
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        for ((lands, payable) in listOf(3 to false, 4 to true)) {
+            session(
+                "a rebuilt commander cast once before is ${if (payable) "" else "not "}payable with $lands lands",
+                puzzle = board("Arabella, Abandoned Doll|IsCommander|CommanderCast:1", lands(lands)),
+                fullControl = true,
+            ) {
+                val hydrated = SnapshotHydration.hydrateWithReport(state(), 1, TestCardRegistry.repo)
+                try {
+                    val player = hydrated.bridge.getPlayer(SeatId(1)).shouldNotBeNull()
+                    val cast =
+                        player.commanders
+                            .single()
+                            .firstSpellAbility
+                            .also { it.activatingPlayer = player }
+                    ComputerUtilMana.canPayManaCost(cast, player, 0, false) shouldBe payable
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        session(
+            "a face-down commander does not stop the consult",
+            puzzle =
+                board("", "${lands(3)};Arcane Signet;Akroma, Angel of Fury|IsCommander|FaceDown")
+                    .replace("humancommand=", "humanhand=Hill Giant"),
+            fullControl = true,
+        ) {
+            val hydrated = SnapshotHydration.hydrateWithReport(state(), 1, TestCardRegistry.repo)
+            try {
+                hydrated.fidelity.features
+                    .single { it.feature == "commanders" }
+                    .status shouldBe "approximated"
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+            consult("snapshot", allMessages.last { it.hasActionsAvailableReq() }).intent shouldBe "cast"
+        }
+
+        session(
+            "a commander under another player's control is not that player's commander",
+            puzzle =
+                board("", "${lands(3)};Arabella, Abandoned Doll|IsCommander")
+                    .replace("humancommand=\n", ""),
+            fullControl = true,
+        ) {
+            val commander =
+                bridge
+                    .getPlayer(SeatId(1))
+                    .shouldNotBeNull()
+                    .commanders
+                    .single()
+            val id = bridge.peekInstanceId(ForgeCardId(commander.id)).shouldNotBeNull().value
+            val stolen =
+                state().toBuilder().also { state ->
+                    state.gameObjectsBuilderList.single { it.instanceId == id }.controllerSeatId = 2
+                }
+            val hydrated = SnapshotHydration.hydrateWithReport(stolen.build(), 1, TestCardRegistry.repo)
+            try {
+                val feature = hydrated.fidelity.features.single { it.feature == "commanders" }
+                assertSoftly {
+                    hydrated.bridge
+                        .getPlayer(SeatId(2))
+                        .shouldNotBeNull()
+                        .commanders
+                        .map { it.name } shouldBe listOf("Isamaru, Hound of Konda")
+                    feature.status shouldBe "approximated"
+                    feature.instanceIds shouldBe listOf(id)
                 }
             } finally {
                 hydrated.bridge.teardownResources()
