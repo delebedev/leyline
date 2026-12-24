@@ -258,6 +258,22 @@ class CostPaymentCoordinator(
             payable && ComputerUtilMana.payManaCost(toPay, ability, player, effect)
         }
 
+    /** The most generic mana, up to [max], that [player] can pay now for the spell [sa] of another player. */
+    fun payableGenericMana(
+        sa: SpellAbility,
+        max: Int,
+    ): Int =
+        (max downTo 1).firstOrNull { amount ->
+            AutomaticPayer.ask(sa, player) { ComputerUtilMana.canPayManaCost(genericMana(amount), sa, player, true) }
+        } ?: 0
+
+    fun payGenericMana(
+        sa: SpellAbility,
+        amount: Int,
+    ): Boolean = AutomaticPayer.pay(player, null) { ComputerUtilMana.payManaCost(genericMana(amount), sa, player, true) }
+
+    private fun genericMana(amount: Int) = ManaCostBeingPaid(ManaCost.get(amount))
+
     private fun applyHybridManaChoices(toPay: ManaCostBeingPaid): LifePayment {
         val choices = bridge.journal.consumeHybridManaStash() ?: return LifePayment()
         return HybridManaChoices.apply(toPay, choices, player.hasKeyword("PayLifeInsteadOf:B"))

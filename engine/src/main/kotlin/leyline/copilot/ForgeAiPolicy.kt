@@ -59,6 +59,7 @@ import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
@@ -664,6 +665,8 @@ class ForgeAiPolicy(
     fun chooseNumericInput(msg: GREToClientMessage): Int? {
         if (!msg.hasNumericInputReq()) return null
         val req = msg.numericInputReq
+        // Not an X: an assist request names another player's spell.
+        if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
         val ability = cardForInstance(req.sourceId)?.castSA ?: return null
         if (ability.getSVar("X") != "Count\$xPaid" || ability.payCosts?.hasXInAnyCostPart() != true) return null
 

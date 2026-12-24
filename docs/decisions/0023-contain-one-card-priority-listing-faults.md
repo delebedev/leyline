@@ -46,6 +46,15 @@ The build sets the JVM property `leyline.faults=throw` on every Gradle test and
 effect: there the exception is rethrown, so a contained fault still fails the
 test or harness run that meets it.
 
+One other fault goes through `FaultContainment.report`: a desktop input that
+Forge opens and no client can answer (#1690). `UnansweredInput` notices it when
+the game thread is about to wait. If the input's Cancel is a refusal, it is
+pressed and the game goes on without the payment or choice. Otherwise the game
+loop ends with an error that names the input, card and ability, because any
+other answer would be a guess at the player's choice. Tests and harness runs
+throw in both cases. `DesktopInputTest` keeps Forge callbacks from reaching
+such an input in the first place.
+
 Only these listings are contained. The other per-object seams in a
 projection are left to fail:
 
@@ -82,4 +91,5 @@ projection are left to fail:
 - A process started without Gradle and without strict mode contains. Local
   servers that should fail loudly set `-Dleyline.faults=throw` or strict mode.
 - `FaultContainment` is the one place to add another seam; each new use needs
-  the same argument that the dropped share is rebuilt at the next pass.
+  the same argument that the dropped share is rebuilt at the next pass, or, as
+  for an unanswered input, that the player could have refused.

@@ -8,7 +8,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 
-/** A life bid (the only interaction with an instruction) is `ChooseAnyAmount`; every other number is `ChooseX`. */
+/** A life bid or an assist payment (the interactions with an instruction) is `ChooseAnyAmount`; every other number is `ChooseX`. */
 internal fun numericInputReq(
     interaction: BlockingInteraction.Numeric,
     sourceId: Int,

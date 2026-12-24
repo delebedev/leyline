@@ -5,7 +5,8 @@ import org.slf4j.LoggerFactory
 /**
  * Keeps one object's fault in a projection that is rebuilt at every pass from ending the game
  * (ADR 0023). A contained fault drops that object's share for the pass and is logged at ERROR,
- * which the server writes to its log and the browser engine to the console.
+ * which the server writes to its log and the browser engine to the console. A desktop input that
+ * Forge opens and nobody can answer is reported the same way.
  *
  * A host that wants to count contained faults sets [reporter]; it hears each one after it is
  * logged. The server leaves it unset.
@@ -48,13 +49,15 @@ object FaultContainment {
             fallback()
         }
 
+    /** Rethrows [error], or logs it with [outcome], what the game does instead, and tells the [reporter]. */
     fun report(
         listing: String,
         card: String,
         error: RuntimeException,
+        outcome: String = "it is left out of this pass",
     ) {
         if (rethrows) throw error
-        log.error("Contained a fault in the {} of {}; it is left out of this pass", listing, card, error)
+        log.error("Contained a fault in the {} of {}; {}", listing, card, outcome, error)
         val fault = ContainedFault(card, listing, error.javaClass.name, error.message)
         try {
             reporter?.invoke(fault)
@@ -79,7 +82,7 @@ object FaultContainment {
 }
 
 /**
- * One contained fault as a host may report it: the card's name, what was being listed, and the
+ * One contained fault as a host may report it: the card's name, what was being listed or asked, and the
  * exception's class and message. It carries no player or game data.
  */
 data class ContainedFault(

@@ -1297,19 +1297,22 @@ that is not free. An unanswered request declines every optional cost.
 - **`diverges`** — [NumericInputReq.effect-amount](prompts/NumericInputReq.md#NumericInputReq.effect-amount) *(provisional statement)*
   - Contract: a number chosen by a resolving effect uses
     `NumericInputType_ChooseAnyAmount` and a prompt specific to the effect.
-  - Leyline: sends a life bid (the opening bid and each raise) as
+  - Leyline: sends a life bid (the opening bid and each raise) and the mana
+    another player pays for a spell with assist as
     `NumericInputType_ChooseAnyAmount` with prompt `51`; every other number,
     including other effect amounts, as `NumericInputType_ChooseX` with prompt
-    `51`. The Arena client titles such a picker with its own text, "Select a
+    `51`. The assist request goes to the helping player while the spell is
+    being paid for, not while it resolves. The Arena client titles such a picker with its own text, "Select a
     value for X." (Expel the Interlopers).
   - Owner: `BlockingInteractionMaterializer.numeric`, `LifeBidding`
 - **`diverges`** — [NumericInputReq.source-card](prompts/NumericInputReq.md#NumericInputReq.source-card)
   - Contract: the outer prompt carries exactly one parameter, the `CardId`.
-  - Leyline: a life bid adds a second parameter, `instruction`
-    (`NonLocalizedString`), that names the life bid and the high bid it
-    raises, for clients that show it. How the Arena client presents this
-    request is unconfirmed.
-  - Owner: `LifeBidding`, `BlockingInteractionMaterializer.numeric`
+  - Leyline: a life bid and an assist payment add a second parameter,
+    `instruction` (`NonLocalizedString`), for clients that show it. It names
+    the life bid and the high bid it raises, or the spell to help pay for.
+    How the Arena client presents this request is unconfirmed.
+  - Owner: `LifeBidding`, `PlayerController.helpPayForAssistSpell`,
+    `BlockingInteractionMaterializer.numeric`
 
 #### OptionalActionMessage
 

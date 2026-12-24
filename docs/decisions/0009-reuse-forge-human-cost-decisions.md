@@ -103,7 +103,9 @@ new generic planner.
 
 - Do not intercept `InputQueue` or adapt concrete `Input` instances. That seam
   is desktop lifecycle plumbing, loses the originating `CostPart` semantics,
-  and does not cover direct GUI calls.
+  and does not cover direct GUI calls. The one exception answers no choice:
+  `UnansweredInput` refuses an input that nobody can answer or ends the game
+  ([ADR 0023](0023-contain-one-card-priority-listing-faults.md)).
 - Do not move protocol types or prompt lifecycle state into Forge.
 - Do not retain mutable `SpellAbility` or card references beyond the synchronous
   choice call.

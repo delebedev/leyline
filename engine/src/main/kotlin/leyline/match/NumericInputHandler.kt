@@ -18,7 +18,7 @@ import wotc.mtgo.gre.external.messaging.Messages.*
  *    engine unblocks → cost/announce resolves with the chosen value.
  *
  * Requests use `stepSize = 1`: `ChooseAnyAmount` for an effect amount that carries an
- * instruction (life bids), `ChooseX_ad80` otherwise. ChooseDieRoll is not emitted.
+ * instruction (life bids, assist), `ChooseX_ad80` otherwise. ChooseDieRoll is not emitted.
  */
 class NumericInputHandler(
     private val ctx: SessionContext,

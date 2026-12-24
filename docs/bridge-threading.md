@@ -388,6 +388,15 @@ projects the engine's `Attacking` or `Blocking` state.
 The supplement is a value owned by the prompt runtime; it is not a
 reason to mutate projection state outside compilation.
 
+## Desktop inputs
+
+Forge's own answer to a callback Leyline does not override can be a desktop
+input, which parks the engine thread until someone clicks. No client can.
+Override the callback, or for a cost its `CostDecision` visitor, so that input
+never opens; `DesktopInputTest` names the callback when one is missing.
+At run time `UnansweredInput` refuses the input or ends the game
+([ADR 0023](decisions/0023-contain-one-card-priority-listing-faults.md)).
+
 ## Receive diagnostics
 
 An in-process handle exposes a read-only diagnostic for its latest receive
