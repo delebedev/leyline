@@ -92,7 +92,7 @@ class ParityGames(
                         gameVariant = game.variant,
                         seed = game.seed,
                         puzzle = game.puzzle,
-                        spectatorMode = game.spectator,
+                        people = if (game.spectator) emptySet() else setOf(1),
                     ),
                     onFrame = frames::add,
                     onClosed = frames::close,

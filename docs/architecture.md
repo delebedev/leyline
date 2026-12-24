@@ -228,6 +228,11 @@ chosen seat, while the other hand retains membership without card identities.
 Seat observers receive no player decision prompts or legal-action windows.
 The public observer role continues to redact both seats’ private objects.
 
+Who plays and which format are separate facts of a launch: `RuntimeMatchConfig.people`
+is empty when the AI plays every seat, and `gameVariant` names the format. A watched
+Commander table seats two to four, and its viewer follows seat 1. The game goes on to
+its own end, because no person's elimination can end it early.
+
 ## Advisory execution
 
 Snapshot consultation imports one serialized state into a disposable Forge game,

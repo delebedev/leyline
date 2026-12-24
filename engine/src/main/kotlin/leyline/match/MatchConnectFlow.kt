@@ -30,7 +30,6 @@ internal class MatchConnectFlow(
     private val resolveSeatDecks: () -> List<DeckSource>,
     private val resolveGameVariant: () -> String?,
     private val resolveSeed: () -> Long?,
-    private val isSpectatorMode: () -> Boolean,
     private val resolvePeople: () -> Set<SeatId>,
     private val onLocalPlayerConnected: (GameBridge) -> Unit,
 ) {
@@ -65,7 +64,8 @@ internal class MatchConnectFlow(
     }
 
     private fun connectConstructed(attempt: ConnectAttempt) {
-        require(resolvePeople().size == 1 || !attempt.familiar) { "Matches between people do not accept Familiar observers" }
+        val people = resolvePeople()
+        require(people.size <= 1 || !attempt.familiar) { "Matches between people do not accept Familiar observers" }
         val gameVariant = resolveGameVariant()
         val match =
             registry.getOrCreateMatch(attempt.matchId) {
@@ -82,11 +82,10 @@ internal class MatchConnectFlow(
                     // bundles. Mirrors the non-spectator flow; avoids two connects
                     // racing to start it.
                     val decks = resolveSeatDecks()
-                    if (isSpectatorMode()) {
+                    if (people.isEmpty()) {
                         newMatch.startAiVsAi(
                             seed = resolveSeed(),
-                            deck1 = decks[0],
-                            deck2 = decks[1],
+                            decks = decks,
                             variant = gameVariant,
                             beforeStart = newMatch.observerStart::holdGame,
                         )
@@ -95,13 +94,13 @@ internal class MatchConnectFlow(
                             seed = resolveSeed(),
                             decks = decks,
                             variant = gameVariant,
-                            people = resolvePeople(),
+                            people = people,
                         )
                     }
                 }
             }
         val bridge = match.bridge
-        if (isSpectatorMode()) {
+        if (people.isEmpty()) {
             connectSpectator(attempt, match)
         } else if (attempt.familiar) {
             createFamiliarSession()

@@ -87,28 +87,13 @@ class Match(
 
     @Synchronized
     fun startAiVsAi(
-        seed: Long? = null,
-        deckList: String? = null,
-        deckList1: String? = null,
-        deckList2: String? = null,
+        seed: Long?,
+        decks: List<DeckSource>,
         variant: String? = null,
         beforeStart: Runnable? = null,
     ) {
         if (stateRef.get() != MatchState.WAITING) return
-        bridge.startAiVsAi(seed, deckList, deckList1, deckList2, variant, beforeStart)
-        markStarted()
-    }
-
-    @Synchronized
-    fun startAiVsAi(
-        seed: Long? = null,
-        deck1: DeckSource,
-        deck2: DeckSource,
-        variant: String? = null,
-        beforeStart: Runnable? = null,
-    ) {
-        if (stateRef.get() != MatchState.WAITING) return
-        bridge.startAiVsAi(seed, deck1, deck2, variant, beforeStart)
+        bridge.startAiVsAi(seed, decks, variant, beforeStart)
         markStarted()
     }
 

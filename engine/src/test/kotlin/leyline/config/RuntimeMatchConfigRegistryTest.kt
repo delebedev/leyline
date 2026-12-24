@@ -1,6 +1,7 @@
 package leyline.config
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -22,7 +23,7 @@ class RuntimeMatchConfigRegistryTest :
                         seat2 = DeckSource.ForgeText("1 Plains"),
                         gameVariant = " brawl ",
                         seed = 42,
-                        spectatorMode = true,
+                        people = emptySet(),
                     ),
                 )
 
@@ -32,7 +33,7 @@ class RuntimeMatchConfigRegistryTest :
                 stored.seat2 shouldBe DeckSource.ForgeText("1 Plains")
                 stored.gameVariant shouldBe "brawl"
                 stored.seed shouldBe 42
-                stored.spectatorMode shouldBe true
+                stored.people shouldBe emptySet()
                 registry.get("web-gre-1") shouldBe stored
                 registry.get(" web-gre-1 ").shouldBeNull()
             }
@@ -60,6 +61,24 @@ class RuntimeMatchConfigRegistryTest :
                 response.config.seat2.shouldBeNull()
                 response.config.puzzle shouldBe "puzzle-name"
                 registry.get("web-gre-2") shouldBe response.config
+            }
+        }
+
+        test("a game nobody plays seats two to four Commander decks, or two in another format") {
+            val deck = DeckSource.ForgeText("1 Plains")
+
+            fun watched(
+                variant: String?,
+                extraSeats: Int,
+            ) = RuntimeMatchConfig("watched", deck, deck, variant, additionalAiDecks = List(extraSeats) { deck }, people = emptySet())
+
+            assertSoftly {
+                for (extraSeats in 0..2) watched("commander", extraSeats).people shouldBe emptySet()
+                watched(null, 0).people shouldBe emptySet()
+                shouldThrow<IllegalArgumentException> { watched(null, 1) }
+                shouldThrow<IllegalArgumentException> { watched("commander", 3) }
+                shouldThrow<IllegalArgumentException> { RuntimeMatchConfig("watched", puzzle = "one", people = emptySet()) }
+                shouldThrow<IllegalArgumentException> { RuntimeMatchConfig("watched", deck, deck, people = setOf(2)) }
             }
         }
 

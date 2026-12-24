@@ -19,24 +19,29 @@ data class RuntimeMatchConfig(
     val puzzle: String? = null,
     /** Inline challenge definition, resolved before the match loading seam. */
     val puzzleDefinition: PuzzleDefinition? = null,
-    val spectatorMode: Boolean? = null,
     /** Seats 1 and 2 are people. Hosts that seat more people name them in [people]. */
     val humanVsHuman: Boolean = false,
-    /** Decks of seats 3 and 4 of a Commander table. Their seats are AI unless [people] names them. */
+    /** Decks of seats 3 and 4 of a Commander table, played or watched. Their seats are AI unless [people] names them. */
     val additionalAiDecks: List<DeckSource> = emptyList(),
-    /** Seats played by people, always including seat 1; the rest are AI. */
+    /**
+     * Seats played by people; the rest are AI. When anyone plays, seat 1 does. Empty is a game only the AI plays,
+     * which the client on seat 1 watches.
+     */
     val people: Set<Int> = if (humanVsHuman) setOf(1, 2) else setOf(1),
 ) {
     init {
         require(seed == null || seed >= 0) { "seed must be non-negative, got $seed" }
-        val everySeatHasADeck =
-            seat1 != null && seat2 != null && spectatorMode != true && puzzle == null && puzzleDefinition == null
+        val isPuzzle = puzzle != null || puzzleDefinition != null
+        val everySeatHasADeck = seat1 != null && seat2 != null && !isPuzzle
         require(additionalAiDecks.size <= 2) { "A match supports at most four seats" }
-        require(1 in people && people.all { it in 1..(2 + additionalAiDecks.size) } && (!humanVsHuman || 2 in people)) {
+        require(
+            (people.isEmpty() || 1 in people) && people.all { it in 1..(2 + additionalAiDecks.size) } && (!humanVsHuman || 2 in people),
+        ) {
             "People $people do not fit the seats of this match"
         }
-        require(people.size == 1 || everySeatHasADeck) {
-            "Matches between people require a deck for every seat and cannot be puzzles or spectator games"
+        require(people.isNotEmpty() || !isPuzzle) { "A puzzle needs someone to play it" }
+        require(people.size <= 1 || everySeatHasADeck) {
+            "Matches between people require a deck for every seat and cannot be puzzles"
         }
         require(additionalAiDecks.isEmpty() || (everySeatHasADeck && gameVariant?.trim().equals("commander", ignoreCase = true))) {
             "Additional decks require a Commander match with a deck for every seat"

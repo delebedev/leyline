@@ -16,6 +16,7 @@ class SpectatorSession(
     val sink: MessageSink,
     val gameBridge: GameBridge,
     val playerId: String = "spectator",
+    private val roomPlayers: List<HandshakeMessages.RoomPlayer> = emptyList(),
     private val peerSession: () -> SpectatorSession? = { null },
 ) : SessionOps {
     private var gameOverSent = false
@@ -98,7 +99,9 @@ class SpectatorSession(
     private fun deliverTerminal(outcome: leyline.bridge.coord.GameOverOutcome) {
         if (gameOverSent) return
         deliverCommitted()
-        sink.sendRaw(HandshakeMessages.matchCompleted(matchId, outcome.winningTeam, playerId, outcome.result, outcome.reason))
+        sink.sendRaw(
+            HandshakeMessages.matchCompleted(matchId, outcome.winningTeam, playerId, outcome.result, outcome.reason, roomPlayers),
+        )
         gameOverSent = true
     }
 }

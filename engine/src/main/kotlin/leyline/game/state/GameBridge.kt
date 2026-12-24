@@ -141,16 +141,17 @@ class GameBridge(
 
     fun priorityPolicy(seatId: SeatId): PriorityPolicyRuntime = seatPriorityPolicies[seatId] ?: priorityPolicy
 
-    private var sharedSeats: Set<SeatId> = emptySet()
+    /** Set where a game names who plays; null leaves the one human seat [seating] found. */
+    private var namedPeople: Set<SeatId>? = null
 
-    /** Seats played by people; the rest are played by Forge's AI. */
-    val people: Set<SeatId> get() = sharedSeats.ifEmpty { setOf(seating.humanSeat) }
+    /** Seats played by people; the rest are played by Forge's AI. Empty when the AI plays every seat. */
+    val people: Set<SeatId> get() = namedPeople ?: setOf(seating.humanSeat)
 
     /**
      * More than one person plays. Each has their own prompts, priority policy and connection, and the
      * game waits for whoever must answer without a time limit.
      */
-    val sharedTable: Boolean get() = sharedSeats.isNotEmpty()
+    val sharedTable: Boolean get() = namedPeople.orEmpty().size > 1
     private val playersReady = java.util.concurrent.CountDownLatch(1)
 
     fun releaseHumanStartup() = playersReady.countDown()
@@ -1246,12 +1247,12 @@ class GameBridge(
         variant: String?,
         people: Set<SeatId> = setOf(SeatId(1)),
     ) {
-        require(decks.size in 2..4 && (decks.size == 2 || variant.equals("commander", ignoreCase = true)))
+        requireTable(decks, variant)
         require(SeatId(1) in people && people.all { it.value in 1..decks.size }) { "People $people do not fit ${decks.size} seats" }
         ForgeCatalog.awaitLoaded()
         seedRandom(seed)
         if (people.size > 1) {
-            sharedSeats = people
+            namedPeople = people
             people.forEach(::configureInteractiveSeat)
         }
         val g = ForgeGames.createDeckGame(decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }, variant, people)
@@ -1293,6 +1294,13 @@ class GameBridge(
         }
     }
 
+    private fun requireTable(
+        decks: List<DeckSource>,
+        variant: String?,
+    ) = require(decks.size in 2..4 && (decks.size == 2 || variant.equals("commander", ignoreCase = true))) {
+        "A match seats two players, or up to four in Commander"
+    }
+
     private fun awaitAnyMulliganPrompt(loop: GameLoopController) {
         val deadline = System.currentTimeMillis() + engineSettings.mulliganWaitMs
         while (people.none { mulliganBridge(it).pendingPrompt() != null }) {
@@ -1320,42 +1328,34 @@ class GameBridge(
         val seat2Str = (deckList2 ?: deckList ?: seat1Str).trimIndent()
         startAiVsAi(
             seed = seed,
-            deck1 = DeckSource.ForgeText(seat1Str),
-            deck2 = DeckSource.ForgeText(seat2Str),
+            decks = listOf(DeckSource.ForgeText(seat1Str), DeckSource.ForgeText(seat2Str)),
             variant = variant,
             beforeStart = beforeStart,
         )
     }
 
     /**
-     * Initialize a native Forge AI-vs-AI game for spectator mode, realizing both decks
-     * through [DeckLoader] before Forge card-lookup-dependent construction runs.
+     * Initialize a native Forge game that only the AI plays, for spectator mode, with one deck per
+     * seat. [DeckLoader] realizes them before Forge card-lookup-dependent construction runs.
      *
-     * No bridged [PlayerController] is installed; both seats keep Forge's AI
-     * controllers. [beforeStart] runs on the game thread before Forge starts the
+     * No bridged [PlayerController] is installed; every seat keeps Forge's AI
+     * controller. [beforeStart] runs on the game thread before Forge starts the
      * game (before any shuffle or draw), giving an observer a fixed point to emit
      * its initial GSM. Forge's start-game hook is deliberately not offered: passing
      * one makes Forge give priority during the first untap, which changes play.
      */
     fun startAiVsAi(
         seed: Long? = null,
-        deck1: DeckSource,
-        deck2: DeckSource,
+        decks: List<DeckSource>,
         variant: String? = null,
         beforeStart: Runnable? = null,
     ) {
+        requireTable(decks, variant)
+        namedPeople = emptySet()
         log.info("GameBridge: initializing AI-vs-AI spectator game")
         ForgeCatalog.awaitLoaded()
         seedRandom(seed)
-        val realizedDeck1 = DeckLoader.load(deck1, cardRepository::findNameByGrpId)
-        val realizedDeck2 = DeckLoader.load(deck2, cardRepository::findNameByGrpId)
-
-        val g =
-            if (variant != null && isCommanderVariantName(variant)) {
-                ForgeGames.createAiVsAiCommanderGame(realizedDeck1, realizedDeck2, variant)
-            } else {
-                ForgeGames.createAiVsAiGame(realizedDeck1, realizedDeck2)
-            }
+        val g = ForgeGames.createDeckGame(decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }, variant, people)
         game = g
         applyAiTimeout(g)
         populateSeatMap(g)
@@ -1373,12 +1373,9 @@ class GameBridge(
             )
         }
 
-        cutCoordinator.registerViewers(
-            listOf(
-                ProjectionViewer(SeatId(1), ProjectionViewerRole.SeatObserver),
-                ProjectionViewer(SeatId(2), ProjectionViewerRole.SeatObserver),
-            ),
-        )
+        // A duel keeps the second channel a Familiar joins; a larger table is watched from seat 1 alone.
+        val watched = if (decks.size == 2) listOf(SeatId(1), SeatId(2)) else listOf(SeatId(1))
+        cutCoordinator.registerViewers(watched.map { ProjectionViewer(it, ProjectionViewerRole.SeatObserver) })
         registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true)
         log.info("GameBridge: registered spectator playback pipeline")
 
@@ -1552,8 +1549,6 @@ class GameBridge(
     private fun isCommanderGame(game: Game): Boolean =
         listOf(GameType.Commander, GameType.Brawl, GameType.Oathbreaker)
             .any { game.rules.gameType == it || game.rules.hasAppliedVariant(it) }
-
-    private fun isCommanderVariantName(variant: String): Boolean = variant.lowercase() in setOf("commander", "brawl", "oathbreaker")
 
     /**
      * Block until the engine reaches a priority stop (via [GameActionBridge]).

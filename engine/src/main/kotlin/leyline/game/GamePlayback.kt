@@ -206,7 +206,7 @@ class GamePlayback(
             if (!bridge.sharedTable || game.outcome != null) {
                 bridge.cutCoordinator.publishGameOverFromEngine(viewerSeat)
             }
-        } else if (game != null && bridge.seating.playerSeats.size > 2 && bridge.people.none { bridge.getPlayer(it) in game.players }) {
+        } else if (game != null && everyPersonIsOut(game)) {
             bridge.cutCoordinator.gameOver.publishEveryPersonOut(viewerSeat)
             // End on the engine thread at the Forge step boundary. Teardown can now join from the viewer thread.
             throw GameLoopController.EveryPersonEliminated()
@@ -215,6 +215,12 @@ class GamePlayback(
             // publication includes the mutation that created them in the same frame.
             bridge.cutCoordinator.flushPlaybackCut(viewerSeat, PlaybackCutBoundary.MainLoopStep)
         }
+    }
+
+    /** A table ends for its viewers with its last person. Where only the AI plays there is none, and the game plays on. */
+    private fun everyPersonIsOut(game: forge.game.Game): Boolean {
+        val people = bridge.people
+        return bridge.seating.playerSeats.size > 2 && people.isNotEmpty() && people.none { bridge.getPlayer(it) in game.players }
     }
 
     fun onAttackersDeclaredCompleted() = bridge.cutCoordinator.flushPlaybackCut(SeatId(seatId), PlaybackCutBoundary.AttackersDeclared)
