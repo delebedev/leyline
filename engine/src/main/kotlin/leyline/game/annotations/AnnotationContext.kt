@@ -129,7 +129,7 @@ class AnnotationContext(
                 }.distinct()
         return TransferAnnotations.SacrificeManaBracket(
             abilityIid = frameIds.manaAbilityIid(source),
-            seatId = units.firstNotNullOfOrNull { it.value.activatingSeat } ?: cast.seatId,
+            seatId = units.firstNotNullOfOrNull { it.value.payingSeat } ?: cast.seatId,
             abilityGrpIds = abilityGrpIds,
             tapsSource = units.any { it.value.tapsSource },
             payment = TransferAnnotations.SacrificeManaPayment(consumerIid, units),

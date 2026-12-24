@@ -105,6 +105,42 @@ class AutomaticManaPaymentTest :
             }
         }
 
+        // protocol: UserActionTaken.seat-affector
+        session(
+            "mana an opponent's Heartbeat of Spring adds to a payment is credited to the caster",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Grizzly Bears
+                humanbattlefield=Forest
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=Heartbeat of Spring
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val forestIid = human.battlefield.iid("Forest")
+            val heartbeatIid = ai.battlefield.iid("Heartbeat of Spring")
+            val messages =
+                after {
+                    castSpellByName("Grizzly Bears").shouldBeTrue()
+                    passUntilResolved()
+                }.messages
+            val activations =
+                messages
+                    .annotationsOfType(AnnotationType.UserActionTaken)
+                    .filter { it.detailInt("actionType") == ActionType.ActivateMana.number }
+            assertSoftly {
+                human.battlefield.card("Grizzly Bears")
+                messages.annotationsOfType(AnnotationType.ManaPaid).map { it.affectorId } shouldContainExactlyInAnyOrder
+                    listOf(forestIid, heartbeatIid)
+                activations.map { it.affectorId } shouldBe listOf(HUMAN_SEAT, HUMAN_SEAT)
+            }
+        }
+
         session(
             "mana from The First Eruption's second chapter is spent without tapping the Saga",
             puzzle =

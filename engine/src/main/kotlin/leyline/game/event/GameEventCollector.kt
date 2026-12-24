@@ -1287,12 +1287,8 @@ class GameEventCollector(
             tapsSource = producingAbility.paidByTappingSource(),
             fromPool = reportedResidualMana.containsKey(liveUnit) || sourceCardId in floatedSources,
             sourceInstanceId = reportedResidualMana[liveUnit],
-            activatingSeat =
-                liveUnit
-                    ?.manaAbility
-                    ?.sourceSA
-                    ?.activatingPlayer
-                    ?.let(bridge::seatOf),
+            // Not the ability's activator: for a triggered mana ability that is its source's controller.
+            payingSeat = liveUnit?.player?.let(bridge::seatOf),
         )
 
     /** A producing ability makes fresh Mana objects on each activation, even for the same color. */
