@@ -203,6 +203,82 @@ class SnapshotHydrationTest :
             }
         }
 
+        test("a bestowed creature hydrates as an Aura on its creature and is a creature again without it") {
+            val targetIid = 201
+            val satyrIid = 202
+            val target = creatureObject(targetIid, TestCardRegistry.ensureCardRegistered("Grizzly Bears"), seat = 1)
+            val gsm =
+                battlefieldGsm()
+                    .addGameObjects(
+                        target
+                            .setPower(Int32Value.newBuilder().setValue(6))
+                            .setToughness(Int32Value.newBuilder().setValue(4)),
+                    ).addGameObjects(auraObject(satyrIid, TestCardRegistry.ensureCardRegistered("Boon Satyr"), seat = 1))
+                    .addPersistentAnnotations(attachmentAnnotation(satyrIid, targetIid))
+                    .build()
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            try {
+                val game = hydrated.bridge.getGame().shouldNotBeNull()
+                val bear = cardIn(game.players[0], ForgeZoneType.Battlefield, "Grizzly Bears")
+                val satyr = cardIn(game.players[0], ForgeZoneType.Battlefield, "Boon Satyr")
+
+                assertSoftly {
+                    satyr.entityAttachedTo shouldBe bear
+                    satyr.isAura shouldBe true
+                    satyr.isCreature shouldBe false
+                    bear.netPower shouldBe 6
+                    hydrated.fidelity.features
+                        .filter { it.feature in setOf("attachments", "characteristics") }
+                        .map { it.status }
+                        .distinct() shouldBe listOf("carried")
+                }
+                satyr.unattachFromEntity(bear)
+                assertSoftly {
+                    satyr.isCreature shouldBe true
+                    satyr.netPower shouldBe 4
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
+        test("land types Forge spells with a hyphen or an apostrophe are kept") {
+            val gsm = battlefieldGsm()
+            val lands =
+                mapOf("Urza's Mine" to SubType.Mine_a8d0, "Urza's Power Plant" to SubType.PowerPlant, "Urza's Tower" to SubType.Tower_a8d0)
+            lands.entries.forEachIndexed { index, (name, type) ->
+                gsm.addGameObjects(
+                    GameObjectInfo
+                        .newBuilder()
+                        .setInstanceId(201 + index)
+                        .setGrpId(TestCardRegistry.ensureCardRegistered(name))
+                        .setType(GameObjectType.Card)
+                        .setZoneId(7)
+                        .setOwnerSeatId(1)
+                        .setControllerSeatId(1)
+                        .addCardTypes(CardType.Land_a80b)
+                        .addSubtypes(SubType.Urzas)
+                        .addSubtypes(type),
+                )
+            }
+
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm.build(), 1, TestCardRegistry.repo)
+            try {
+                val player =
+                    hydrated.bridge
+                        .getGame()
+                        .shouldNotBeNull()
+                        .players[0]
+                assertSoftly {
+                    cardIn(player, ForgeZoneType.Battlefield, "Urza's Power Plant").type.subtypes shouldBe setOf("Urza's", "Power-Plant")
+                    player.hasUrzaLands() shouldBe true
+                }
+            } finally {
+                hydrated.bridge.teardownResources()
+            }
+        }
+
         test("back-face Curse hydrates in its back state attached to its player") {
             val auraIid = 202
             val gsm =
