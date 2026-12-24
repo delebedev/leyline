@@ -57,6 +57,7 @@ Rows are grouped by family and sorted by entity name.
 |---|---|---|
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
+| [Boon](object_types/Boon.md) | — | `absent` |
 | [Card](object_types/Card.md) | `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
@@ -98,6 +99,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [AnimatedLand](designations/AnimatedLand.md) | `EarthbendEmitter`, `AnnotationBuilder.manaCreatureDesignation` | `partial` |
 | [DayNight](designations/DayNight.md) | `DayNightDesignationKind`, `AnnotationBuilder.dayNightDesignation`, `AnnotationBuilder.gainDesignationOnGame`, `AnnotationBuilder.loseDesignationOnGame` | `partial` |
+| [Monarch](designations/Monarch.md) | — | `absent` |
 | [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper`, `PlayerSpeedTrigger`, `SnapshotCapture` | `implemented` |
 | [Plotted](designations/Plotted.md) | `CardStateDesignations`, `AnnotationBuilder.plottedDesignation`, `PlottedDesignationKind` | `partial` |
 | [Prepared](designations/Prepared.md) | `CardStateDesignations`, `AnnotationBuilder.preparedDesignation`, `PreparedDesignationKind`, `PersistentFeedBuilder` | `implemented` |
@@ -125,6 +127,7 @@ activation and the emblem's own abilities.
 | [PayCostsReq](prompts/PayCostsReq.md) | `OneShotPayCostsMaterializer`, `OneShotPayCostsWindowCapture`, `ManaSourcePaymentMaterializer`, `GatherCountersWindowMaterializer`, `MatchOneShotPayCostsRuntime` | `partial` |
 | [SearchFromGroupsReq](prompts/SearchFromGroupsReq.md) | `SearchWindowMaterializer`, `MatchSearchInteractionRuntime` | `partial` |
 | [SearchReq](prompts/SearchReq.md) | `SearchWindowMaterializer`, `RequestBuilder.buildSearchRequest`, `MatchSearchInteractionRuntime` | `partial` |
+| [SelectFromGroupsReq](prompts/SelectFromGroupsReq.md) | — | `absent` |
 | [SelectNReq](prompts/SelectNReq.md) | `CardSelectWindowMaterializer`, `StaticChoiceWindowMaterializer`, `RevealChoiceWindowMaterializer`, `SelectNEnvelope`, `SettledPromptOwner` | `partial` |
 | [SelectReplacementReq](prompts/SelectReplacementReq.md) | `ReplacementWindowMaterializer`, `MatchReplacementInteractionRuntime` | `partial` |
 | [SelectTargetsReq](prompts/SelectTargetsReq.md) | `BundleBuilder.targetingSupplements`, `TargetingWindowMaterializer`, `TargetingWindowCapture`, `TargetingCoordinator`, `TargetingHandler` | `partial` |
@@ -137,6 +140,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `KeywordGrpIds` (a keyword's shared row) | `partial` |
+| [BoonInfo](annotations/BoonInfo.md) | — | `absent` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
@@ -149,8 +153,9 @@ activation and the emblem's own abilities.
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
+| [DieRoll](annotations/DieRoll.md) | — | `absent` |
 | [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
-| [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `compat-only` |
+| [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `partial` |
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
@@ -168,8 +173,8 @@ activation and the emblem's own abilities.
 | [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `partial` |
 | [ObjectsSelected](annotations/ObjectsSelected.md) | — | `absent` |
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler`, `BundleBuilder.buildPhaseTransitionDiff` | `implemented` |
-| [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `compat-only` |
-| [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `compat-only` |
+| [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `implemented` |
+| [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `implemented` |
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
 | [PredictedDirectDamage](annotations/PredictedDirectDamage.md) | `AnnotationBuilder.predictedDirectDamage`, `PredictedDirectDamageContributor`, `PredictedDirectDamageKind`, `PredictedDamage` (marked ability and Forge's NumDmg amount, read with the stack) | `implemented` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
@@ -217,10 +222,10 @@ the table above when its page is written.
 | [MultistepEffectStarted](annotations/MultistepEffectStarted.md) | `BundleBuilder.prepareGroupingWindow`, `StateProjectionCompiler` | `partial` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline` | emitted |
 | `ObjectsToDistinguish` | — | `absent` |
-| `PermanentRegenerated` | — | `absent` |
+| [PermanentRegenerated](annotations/PermanentRegenerated.md) | — | `absent` |
 | `PlayerSelectingTargets` | `AnnotationBuilder.playerSelectingTargets` | emitted |
 | `PowerToughnessModCreated` | `AnnotationBuilder.powerToughnessModCreated` | emitted |
-| `RegeneratePending` | — | `absent` |
+| [RegeneratePending](annotations/RegeneratePending.md) | — | `absent` |
 | `RemoveAttachment` | `AnnotationBuilder.removeAttachment` | emitted |
 | `ReplacementEffectApplied` | — | `absent` |
 | `RevealedCardCreated` | `AnnotationBuilder.revealedCardCreated` | emitted |
@@ -904,6 +909,13 @@ grouped by family, then by entity.
     `GainDesignation`.
   - Owner: `AnnotationBuilder.loseDesignationOnGame`
 
+#### Monarch
+
+- **`absent`** — [Monarch](designations/Monarch.md), the entity
+  - Leyline: publishes neither the designation rows nor the emblem, so nothing
+    shows who the monarch is. Forge runs both abilities.
+  - Owner: `GrpIdResolver`, `SeatDesignation`
+
 #### Plotted
 
 - **`compat`** — [Open points](designations/Plotted.md#open-points), the loss row when the exile object is consumed
@@ -1577,6 +1589,12 @@ that is not free. An unanswered request declines every optional cost.
     same zones that finds one card at a time is not covered.
   - Owner: `SearchWindowCapture`, `SearchWindowMaterializer`
 
+#### SelectFromGroupsReq
+
+- **`absent`** — [SelectFromGroupsReq](prompts/SelectFromGroupsReq.md), the entity
+  - Leyline: a choice for several roles is asked as Forge asks it, one role at
+    a time.
+
 #### SelectNReq
 
 - **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a dungeon or room the card catalog has no row for
@@ -1809,6 +1827,12 @@ Accepted, not decisions Leyline makes for the player:
     the row the catalog generates for the keyword.
   - Owner: `KeywordGrpIds`, `CardRepository.findGrantedKeywordAbilityGrpId`
 
+#### BoonInfo
+
+- **`absent`** — [BoonInfo](annotations/BoonInfo.md), the entity
+  - Leyline: publishes no `BoonInfo` row and no `Boon` object, so a boon
+    waiting for its event is not shown.
+
 #### CardRevealed
 
 - **`diverges`** — [CardRevealed.one-row-per-view](annotations/CardRevealed.md#CardRevealed.one-row-per-view)
@@ -1936,18 +1960,17 @@ Accepted, not decisions Leyline makes for the player:
     `mana_to_add`.
   - Owner: `PersistentTemporaryFeedBuilder`
 
+#### DieRoll
+
+- **`absent`** — [DieRoll](annotations/DieRoll.md), the entity
+  - Leyline: publishes no `DieRoll` row. The outcome of the roll is applied,
+    but the number rolled is not shown.
+
 #### DungeonStatus
 
-- **`compat`** — [DungeonStatus](annotations/DungeonStatus.md), the entity
-  - Leyline: publishes one row per player that has dungeon state, with the
-    seat as `affectorId` and `affectedIds`. Each of `CurrentDungeon`,
-    `CurrentDungeonZCID` and `CurrentRoom` is an Int32 when its value is
-    present and the typed string `"nil"` when it is absent, field by field,
-    so `CurrentRoom` can be `"nil"` while a dungeon is active. A dungeon or
-    room the card catalog has no row for counts as absent.
-    `AllDungeonsCompleted` lists completed dungeon grpIds and is key-only when
-    empty. A player without dungeon state has no row. The contract for these
-    fields is not established.
+- **`compat`** — [DungeonStatus.current](annotations/DungeonStatus.md#DungeonStatus.current), a dungeon or room the card catalog has no row for
+  - Leyline: writes `"nil"` for that key alone, so `CurrentRoom` can be
+    `"nil"` while a dungeon is active.
   - Owner: `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder`
 
 #### EnteredZoneThisTurn
@@ -2107,24 +2130,11 @@ Accepted, not decisions Leyline makes for the player:
     ends it with `LayeredEffectDestroyed`.
   - Owner: `VehicleAttachContributor`
 
-#### PhasedIn
+#### PermanentRegenerated
 
-- **`compat`** — [PhasedIn](annotations/PhasedIn.md), the entity
-  - Leyline: publishes one row per returning permanent with its unchanged
-    instance ID, no `affectorId` and no details, after the untap step's
-    `PhaseOrStepModified` and before its untap rows. The contract for this
-    shape is not established.
-  - Owner: `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`
-
-#### PhasedOut
-
-- **`compat`** — [PhasedOut](annotations/PhasedOut.md), the entity
-  - Leyline: publishes one row naming the permanent by its unchanged
-    instance ID, with the resolving spell or ability as `affectorId` and no
-    details, without `ObjectIdChanged` or `ZoneTransfer`, and republishes the
-    object with `zoneId` `12` while keeping it in the battlefield zone. The
-    contract for this shape is not established.
-  - Owner: `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection`
+- **`absent`** — [PermanentRegenerated](annotations/PermanentRegenerated.md) and [RegeneratePending](annotations/RegeneratePending.md), the entities
+  - Leyline: a regenerated permanent stays on the battlefield, tapped, but
+    neither its shield nor the regeneration is announced.
 
 #### Qualification
 
@@ -2550,6 +2560,12 @@ Accepted, not decisions Leyline makes for the player:
 
 #### Mutate
 
+- **`diverges`** — [Mutate.order-prompt](mechanics/Mutate.md#Mutate.order-prompt)
+  - Contract: the top-or-under choice is an `OptionalActionMessage` with prompt
+    `143` and the mutate hint.
+  - Leyline: asks with a [SelectNReq](prompts/SelectNReq.md) over the two
+    cards for the one that goes on top.
+  - Owner: `TargetingCoordinator`, `CardSelectWindowMaterializer`
 - **`diverges`** — [Mutate.cast-marker](mechanics/Mutate.md#Mutate.cast-marker) *(provisional statement)*
   - Contract: the mutate `CastingTimeOption` row carries no
     `castAbilityGrpId`.

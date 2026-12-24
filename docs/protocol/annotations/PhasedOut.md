@@ -1,5 +1,5 @@
 ---
-summary: "PhasedOut annotation: event for a permanent phasing out; rules grounding and the open questions, since its shape is not yet established."
+summary: "PhasedOut annotation: event for a permanent phasing out; unchanged identity, zone 12 on the object, and its place inside the resolution."
 entity: annotation/PhasedOut
 ---
 # PhasedOut
@@ -20,7 +20,22 @@ object keeps its identity. The zone layout reserves zone `12`, PhasedOut
 
 ## Variants
 
-The rail, fields and values are not established; see Open points.
+Transient only, never combined with another type. It has no details.
+
+## Fields
+
+| Field | Role |
+|---|---|
+| `affectorId` | The resolving spell or ability that phased the permanent out. |
+| `affectedIds` | The permanent, under its unchanged instance ID. |
+
+## Lifecycle
+
+1. [ResolutionStart](ResolutionStart.md) for the spell or ability.
+2. `PhasedOut` for the permanent. The same GSM publishes the object with
+   `zoneId` `12`. The battlefield zone's member list is not sent again, so the
+   permanent stays a member of it.
+3. [ResolutionComplete](ResolutionComplete.md) for the spell or ability.
 
 ## Sibling shapes
 
@@ -30,17 +45,22 @@ phasing is not such a move.
 
 ## Contract
 
-No statements yet. The row's fields, identities and lifecycle are not
-established.
+These statements are grounded for one permanent phased out by a resolving
+ability.
+
+- <a id="PhasedOut.transient"></a>**PhasedOut.transient.** *(provisional)*
+  `PhasedOut` `MUST` be carried in `annotations` with no details, inside the
+  resolution of the spell or ability named by its `affectorId`.
+- <a id="PhasedOut.same-identity"></a>**PhasedOut.same-identity.**
+  *(provisional)* `affectedIds` `MUST` name the permanent by the instance ID
+  it had on the battlefield, and the GSM `MUST NOT` carry `ObjectIdChanged` or
+  `ZoneTransfer` for it.
+- <a id="PhasedOut.zone"></a>**PhasedOut.zone.** *(provisional)* The GSM
+  `MUST` publish the permanent with `zoneId` `12`.
 
 ## Open points
 
-- Is the phased-out permanent named in `affectedIds` under its unchanged
-  instance ID, and does the GSM omit `ObjectIdChanged` and `ZoneTransfer`
-  for it?
-- Does the object carry `zoneId` `12` while phased out, and does it stay a
-  member of the battlefield zone?
-- What does `affectorId` name: the resolving spell or ability, or nothing for
-  a static ability such as phasing itself?
+- What does `affectorId` name when a permanent phases out by its own static
+  ability in the untap step?
 - What do phasing of several permanents, and of attached permanents, look
   like?

@@ -25,8 +25,20 @@ is chosen as the emerge cost is chosen and sacrificed as total costs are paid
 | Surface | Entity pages |
 |---|---|
 | Alternative-cost cast | [Cast](../actions/Cast.md), [CastingTimeOption](../annotations/CastingTimeOption.md) |
-| Sacrifice as a cost | [PayCostsReq](../prompts/PayCostsReq.md) or a cast-time selection; not characterised |
+| Choice of the sacrifice | [CastingTimeOptionsReq](../prompts/CastingTimeOptionsReq.md), `Selection` family |
 | Sacrifice | [ZoneTransfer](../annotations/ZoneTransfer.md) `Sacrifice` |
+
+## Cast lifecycle
+
+1. The card in the hand is offered as a `Cast` with the emerge ability in
+   `alternativeGrpId`. Its `manaCost` entries are keyed by that ability and are
+   already reduced by the sacrifice the offer assumes.
+2. The card moves Hand to Stack with `CastSpell`. In the same GSM the spell
+   gets a persistent `CastingTimeOption` row of `type` `13` with the emerge
+   ability in `alternateCostGrpId`.
+3. A `CastingTimeOptionsReq` with one required `Selection` row follows, whose
+   `grpId` is the emerge ability and whose `selectNReq` lists the creatures
+   that can be sacrificed. The caster chooses one before paying mana.
 
 ## Sibling shapes
 
@@ -37,13 +49,19 @@ cost.
 
 ## Contract
 
-No statement is specific to emerge yet.
+- <a id="Emerge.offer"></a>**Emerge.offer.** *(provisional)* An emerge cast
+  `MUST` be offered as a `Cast` with the emerge ability in `alternativeGrpId`
+  and on its `manaCost` entries. This is grounded for a cast from the hand with
+  one creature to sacrifice.
+- <a id="Emerge.cast-marker"></a>**Emerge.cast-marker.** *(provisional)* The
+  stack spell `MUST` carry a `CastingTimeOption` row of `type` `13` with the
+  emerge ability in `alternateCostGrpId`.
+- <a id="Emerge.sacrifice-choice"></a>**Emerge.sacrifice-choice.**
+  *(provisional)* The permanent to sacrifice `MUST` be chosen through a
+  required `Selection` row of `CastingTimeOptionsReq` before mana is paid.
 
 ## Open points
 
-- Is emerge offered as a `Cast` with `alternativeGrpId` naming the emerge
-  ability, and does the stack spell carry a `CastingTimeOption` row of `type`
-  `13`?
-- Through which prompt is the creature to sacrifice chosen, and how does the
-  offered `manaCost` reflect the reduction before the choice?
+- With several creatures to choose from, which one's mana value reduces the
+  offered `manaCost`?
 - Which ability ID does "emerge from" use?

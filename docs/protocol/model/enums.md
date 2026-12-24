@@ -51,7 +51,7 @@ and ordinary combat damage (CR 510.4).
 | 10 | `Adventure` | card side |
 | 11 | `MDFCBack` | card side |
 | 12 | `DisturbBack` | card side |
-| 13 | `Boon` | card side |
+| 13 | `Boon` | generic |
 | 14 | `PrototypeFacet` | card side |
 | 15 | `RoomLeft` | card side |
 | 16 | `RoomRight` | card side |

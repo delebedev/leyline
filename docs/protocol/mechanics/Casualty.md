@@ -24,6 +24,8 @@ targets for the copy" (CR 702.153a).
 | Surface | Entity pages | Casualty values |
 |---|---|---|
 | Chosen cost | [CastingTimeOption](../annotations/CastingTimeOption.md) | `type` `15`, `casualtyAbilityGrpId` the card's Casualty ability |
+| Choice | [CastingTimeOptionsReq](../prompts/CastingTimeOptionsReq.md) | an optional `Casualty` row beside `Done` |
+| Creature | [PayCostsReq](../prompts/PayCostsReq.md) | `EffectCostType_Select` with prompt `154`, over the creatures that can be sacrificed |
 | Sacrifice | [ZoneTransfer](../annotations/ZoneTransfer.md) | Battlefield to Graveyard, `category` `Sacrifice`, the spell as `affectorId` |
 | Copy trigger | [AbilityInstanceCreated](../annotations/AbilityInstanceCreated.md), [ResolutionStart](../annotations/ResolutionStart.md) | `source_zone` `27`; `grpid` the Casualty ability |
 | Copy | [ZoneTransfer](../annotations/ZoneTransfer.md) | Stack to Stack, `category` `Copy` |
@@ -42,6 +44,12 @@ targets for the copy" (CR 702.153a).
    `actionType` `1` and `abilityGrpId` `0`.
 3. The same GSM creates the Casualty trigger with `AbilityInstanceCreated`
    from the spell, with `source_zone` `27`.
+
+The casualty choice comes right after the spell moves to the stack, and the
+creature is chosen after the mana is paid. The choice is offered even when the
+caster has no creature to sacrifice. Taking it then leads to a payment with
+prompt `94` and nothing to pay with. The caster can only cancel, and the spell
+returns to its zone.
 
 ## Copy lifecycle
 
@@ -78,7 +86,6 @@ same `Copy` transfer without a casualty row.
 
 - How is the sacrifice published when a replacement effect sends the
   creature somewhere other than the graveyard?
-- Which prompt offers the casualty choice and the creature to sacrifice?
 - Why does the copy, which cannot pay Casualty, carry its own `type` `15`
   row?
 - How are two Casualty instances on one spell published?
