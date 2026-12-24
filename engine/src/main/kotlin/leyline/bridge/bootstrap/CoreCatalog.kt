@@ -7,7 +7,6 @@ import forge.StaticData
 import forge.ai.AiProfileUtil
 import forge.ai.simulation.AiCardLists
 import forge.ai.simulation.ComboCatalog
-import forge.card.CardAiHints
 import forge.card.CardDb
 import forge.card.CardType
 import forge.game.GameFormat
@@ -103,8 +102,6 @@ object CoreCatalog {
             { FileUtil.readFile(ForgeConstants.AI_COMMANDER_COMBOS_FILE) },
         )
         ComboCatalog.configure { FileUtil.readFile(ForgeConstants.AI_COMBOS_FILE) }
-        // Forge's default keeps the AI's Flat Monte Carlo cards in AI-built decks.
-        CardAiHints.setKeptForFlatMc(AiCardLists::isFlatMcPlayable)
         AiProfileUtil.setAiSideboardingMode(AiProfileUtil.AISideboardingMode.AI)
         return formats
     }

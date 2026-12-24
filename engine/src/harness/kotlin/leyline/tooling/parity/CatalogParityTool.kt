@@ -1,5 +1,8 @@
 package leyline.tooling.parity
 
+import forge.StaticData
+import forge.ai.simulation.AiCardLists
+import forge.card.CardAiHints
 import leyline.bridge.bootstrap.CoreCatalog
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.game.data.ForgeCardRepository
@@ -76,6 +79,7 @@ private fun play(
         "core" -> CoreCatalog.initialize(quiet = true, lazyCards = true)
         else -> error("unknown catalog load: $load")
     }
+    checkAiDeckCards(load)
     val games = ParityGames(ForgeCardRepository.open(index.toPath(), INDEX_DIGEST), File("").absoluteFile)
     out.mkdirs()
     for (game in if (reversed) GAMES.reversed() else GAMES) {
@@ -93,6 +97,24 @@ private fun play(
     // their preferences through it during play.
     println("$load: forge.model.FModel loaded=${loaded("forge.model.FModel")}")
 }
+
+/**
+ * Games run without Forge's Flat Monte Carlo search, so neither load may keep the cards only that search plays in
+ * AI-built decks. The first check proves that the card is one of them, so an unread list cannot pass.
+ */
+private fun checkAiDeckCards(load: String) {
+    check(AiCardLists.isFlatMcPlayable(FLAT_MC_CARD)) { "$load: the AI card roles do not list $FLAT_MC_CARD" }
+    val rules =
+        StaticData
+            .instance()
+            .commonCards
+            .getCard(FLAT_MC_CARD)
+            .rules
+    check(CardAiHints.isRemovedFromAiDecks(rules)) { "$load: AI-built decks keep $FLAT_MC_CARD" }
+}
+
+// Marked AI:RemoveDeck:All in its script, and a card the Flat Monte Carlo search plays.
+private const val FLAT_MC_CARD = "Gitaxian Probe"
 
 /** Whether the application class loader has loaded [name], without loading it. */
 private fun loaded(name: String): Boolean {

@@ -28,6 +28,8 @@ object GameBootstrap {
                 preferences.setPref(FPref.LOAD_CARD_SCRIPTS_LAZILY, lazyCards)
                 preferences.setPref(FPref.UI_LANGUAGE, ForgeCatalog.LANGUAGE)
                 preferences.setPref(FPref.DECKGEN_CARDBASED, false)
+                // Leyline's games do not run this search, so AI-built decks leave out the cards only it can play.
+                preferences.setPref(FPref.MATCH_AI_FLAT_MONTE_CARLO, false)
                 null
             }
             FModel.getFormats()
