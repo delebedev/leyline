@@ -33,7 +33,7 @@ Enum values below are written without their type prefix: `Player` is
 | `hasRestrictions` | Present when attack restrictions apply. |
 | `hasRequirements` | Present when attack requirements apply, such as a creature that attacks each combat if able. |
 | `AttackWarnings` | One entry per unmet requirement: `instanceId` names the creature, `type` is `MustAttack`, and `warningPromptId` names the warning text. |
-| `manaCost` | The cost of the declared attack. With no attack cost it holds one empty entry. |
+| `manaCost` | The cost of the attack as declared so far; see [Attack costs](#attack-costs). With nothing to pay it holds one empty entry. |
 
 | Attacker row field | Role |
 |---|---|
@@ -57,6 +57,26 @@ qualified creature, keeps `mustAttack` on the required ones and carries
 can still be met is refused with an `IllegalRequest` whose reason is
 `FailureReason_UnexpectedMessage`, and the server sends the same request
 again with a new `gameStateId`.
+
+## Attack costs
+
+This section covers one permanent that makes the attacking player pay generic
+mana for each creature attacking its controller, such as Ghostly Prison
+(CR 508.1h). While no creature is declared, `manaCost` holds one empty entry,
+as with no tax. After a declaration it holds one entry with the total for all
+declared creatures: `count` is the sum, `objectId` is the taxing permanent and
+`abilityGrpId` its ability.
+
+`SubmitAttackersReq` does not pay the cost. The server sends a GSM that
+already shows the declared creatures tapped and attacking, and in the same
+batch one [PayCostsReq](PayCostsReq.md#attack-cost) for the whole amount.
+Once it is paid, the next GSM carries the payment and combat goes on.
+
+If the player cancels, the attack is taken back: a full GSM with
+`update=GameStateUpdate_Undo` shows the creatures untapped and still
+declared, and a fresh `DeclareAttackersReq` offers the same declaration, with
+its selections and `manaCost`. The player can then change it or submit it
+again.
 
 ## Attack alternatives
 
@@ -138,8 +158,22 @@ The response rule shared by every request applies here:
   `IllegalRequest` with `FailureReason_UnexpectedMessage` and a fresh
   `DeclareAttackersReq`.
 - <a id="DeclareAttackersReq.empty-mana-cost"></a>**DeclareAttackersReq.empty-mana-cost.**
-  *(provisional)* With no attack cost, `manaCost` `MUST` hold exactly one
-  empty entry.
+  *(provisional)* With no attack cost, or with no creature declared,
+  `manaCost` `MUST` hold exactly one empty entry.
+- <a id="DeclareAttackersReq.total-mana-cost"></a>**DeclareAttackersReq.total-mana-cost.**
+  *(provisional)* Grounded for one permanent that taxes each attacker with
+  generic mana: once creatures are declared, `manaCost` `MUST` hold one entry
+  with the total for all of them, whose `objectId` is the taxing permanent
+  and whose `abilityGrpId` is its taxing ability.
+- <a id="DeclareAttackersReq.cost-once"></a>**DeclareAttackersReq.cost-once.**
+  *(provisional)* Same scope: after accepting the `SubmitAttackersReq`, the
+  server `MUST` ask for that total with one `PayCostsReq`, not one per
+  creature.
+- <a id="DeclareAttackersReq.cost-declined"></a>**DeclareAttackersReq.cost-declined.**
+  *(provisional)* Same scope: when the player cancels that payment, the
+  server `MUST` send a GSM in which the declared creatures are untapped
+  again, followed by a new `DeclareAttackersReq` with the same creatures
+  selected.
 - <a id="DeclareAttackersReq.resp-select"></a>**DeclareAttackersReq.resp-select.**
   The server `MUST` treat a `selectedAttackers` row with
   `selectedDamageRecipient` as declaring that creature against that
@@ -163,7 +197,10 @@ The response rule shared by every request applies here:
 - Which `alternativeGrpId` values exist besides Enlist's `261`, for example
   for Exert, and do they share Enlist's row layout?
 - When is `canSubmitAttackers` false, and what does the client do then?
-- How are attack costs, such as a tax per attacker, carried in `manaCost`?
+- With several taxing permanents, or a tax that is not generic mana, does
+  `manaCost` hold one entry for each?
+- What does the server do with a submitted attack whose cost the player
+  cannot pay?
 - Besides the attack-requirement case above, when does `qualifiedAttackers`
   list a creature that `attackers` does not?
 - How do requirements that name a player or planeswalker to attack, and
