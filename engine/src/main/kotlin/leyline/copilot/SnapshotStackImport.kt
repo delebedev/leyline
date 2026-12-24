@@ -49,6 +49,8 @@ internal object SnapshotStackImport {
     private val importedByGame =
         Collections.synchronizedMap(WeakHashMap<Game, Map<Int, WeakReference<SpellAbilityStackInstance>>>())
 
+    private val stackIdsByGame = Collections.synchronizedMap(WeakHashMap<Game, Set<Int>>())
+
     /** Outcome of one import: the entries pushed, and those whose `TargetSpec` targets were only partly restored. */
     data class Result(
         val imported: Set<Int> = emptySet(),
@@ -57,6 +59,12 @@ internal object SnapshotStackImport {
 
     /** True when [game] was hydrated from a snapshot, rather than hosted. */
     fun isHydrated(game: Game): Boolean = importedByGame.containsKey(game)
+
+    /** Whether the snapshot [game] was hydrated from had [instanceId] on its Stack; a spell there is rebuilt in hand. */
+    fun wasOnStack(
+        game: Game,
+        instanceId: Int,
+    ): Boolean = stackIdsByGame[game].orEmpty().contains(instanceId)
 
     /** The stack ability imported into [game] for the snapshot object [instanceId], while it is still on the stack. */
     fun importedAbility(
@@ -107,6 +115,7 @@ internal object SnapshotStackImport {
             }.onFailure { log.warn("Stack ability iid={} grpId={} could not be imported", obj.instanceId, obj.grpId, it) }
         }
         importedByGame[game] = imported
+        stackIdsByGame[game] = stackObjectIds
         if (imported.isNotEmpty()) game.updateStackForView()
         return Result(imported.keys, partlyTargeted)
     }

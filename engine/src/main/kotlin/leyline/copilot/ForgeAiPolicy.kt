@@ -65,7 +65,6 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
-import wotc.mtgo.gre.external.messaging.Messages.OptionalActionMessage
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
@@ -635,12 +634,8 @@ class ForgeAiPolicy(
         val step = ask.step
         // A rebuilt board does not hold the spell being countered, and Forge AI declines to save a missing one.
         if (step.api == ApiType.Counter && SnapshotStackImport.isHydrated(game())) return null
-        // Forge AI weighs who else may pay. A rebuilt board may not know who the ability means.
-        val payers =
-            runCatching { AbilityUtils.getDefinedPlayers(step.hostCard, step.getParamOrDefault("UnlessPayer", "TargetedController"), step) }
-                .getOrNull()
-                ?.takeIf { seatPlayer in it }
-                ?: FCollection(seatPlayer)
+        // Forge AI weighs who else may pay. The seat is being asked, so it is one of them.
+        val payers = unlessPayers(step).takeIf { seatPlayer in it } ?: FCollection(seatPlayer)
         return askAi("willPayUnlessCost") {
             SpellApiToAi.Converter.get(step).willPayUnlessCost(seatPlayer, step, ask.cost, false, payers)
         }
@@ -663,7 +658,7 @@ class ForgeAiPolicy(
         if (!msg.hasOptionalActionMessage()) return null
         val question =
             if (SnapshotStackImport.isHydrated(game())) {
-                rebuiltQuestion(msg.optionalActionMessage)
+                rebuiltQuestion(msg)
             } else {
                 (seatPlayer.controller as? PlayerController)?.openQuestion
             }
@@ -671,16 +666,19 @@ class ForgeAiPolicy(
     }
 
     /**
-     * What the stack ability named by [msg], else the spell, asks its player: whether to use an optional trigger
-     * or an optional step. Null when it can ask several things, or for a payment, which is another question.
+     * What the stack ability named by [msg], else the resolving spell, asks its player: whether to use an optional
+     * trigger or an optional step. Null when it can ask several things, for a payment, which is another question,
+     * and for a card off the stack, which is only offered.
      */
-    private fun rebuiltQuestion(msg: OptionalActionMessage): ForgeQuestion? {
+    private fun rebuiltQuestion(msg: GREToClientMessage): ForgeQuestion? {
         if (msg.prompt.promptId == PromptIds.COMMANDER_RETURN_TO_COMMAND) return null
-        val card = cardForInstance(msg.sourceId)
-        val onStack = stackAbilityFor(msg.sourceId) ?: game().stack.firstOrNull { it.spellAbility.hostCard == card }?.spellAbility
+        val sourceId = msg.optionalActionMessage.sourceId
+        val card = cardForInstance(sourceId)
+        val onStack = stackAbilityFor(sourceId) ?: game().stack.firstOrNull { it.spellAbility.hostCard == card }?.spellAbility
         val roots =
             onStack?.let(::listOf)
                 ?: card
+                    ?.takeIf { SnapshotStackImport.wasOnStack(game(), sourceId) }
                     ?.spellAbilities
                     .orEmpty()
                     .filter { it.isSpell }
@@ -691,14 +689,23 @@ class ForgeAiPolicy(
         val questions =
             buildList<ForgeQuestion> {
                 if (trigger != null) add { it.confirmTrigger(trigger) }
-                for (step in steps.filter { step -> OPTIONAL_STEP_PARAMS.any(step::hasParam) }) {
-                    // Forge names a mode only for a discard.
+                // An offer to cast is put to the player as the cast itself, not as this question.
+                for (step in steps.filter { it.api != ApiType.Play }.mapNotNull(::askedAbility)) {
+                    // Forge names a mode for other steps too, but of these only its discard AI reads it.
                     val mode = PlayerActionConfirmMode.Random.takeIf { step.api == ApiType.Discard }
                     add { it.confirmAction(step, mode, null, null) }
                 }
             }
         return questions.singleOrNull()
     }
+
+    /** The ability Forge asks its player about before doing [step], or null when it does not ask. */
+    private fun askedAbility(step: SpellAbility): SpellAbility? =
+        when {
+            step.hasParam("RepeatOptionalForEachPlayer") -> step.getAdditionalAbility("RepeatSubAbility")
+            OPTIONAL_STEP_PARAMS.any(step::hasParam) -> step
+            else -> null
+        }
 
     /** The steps of [root]'s chain, with those Forge keeps beside it, as a repeat does. */
     private fun steps(root: SpellAbility): List<SpellAbility> =
@@ -708,12 +715,15 @@ class ForgeAiPolicy(
                     (step.additionalAbilities.values + step.additionalAbilityLists.values.flatten()).flatMap(::steps)
             }.toList()
 
-    private fun asksSeatToPay(step: SpellAbility): Boolean =
-        unlessCost(step) != null &&
-            runCatching { AbilityUtils.getDefinedPlayers(step.hostCard, step.getParamOrDefault("UnlessPayer", "TargetedController"), step) }
-                .getOrNull()
-                .orEmpty()
-                .contains(seatPlayer)
+    /** A payer the board cannot name is taken for another player: it is most often the target of the seat's own spell. */
+    private fun asksSeatToPay(step: SpellAbility): Boolean = unlessCost(step) != null && seatPlayer in unlessPayers(step)
+
+    /** Who may pay [step]'s unless cost; empty when a rebuilt board does not know who the ability means. */
+    private fun unlessPayers(step: SpellAbility): FCollection<Player> =
+        runCatching { AbilityUtils.getDefinedPlayers(step.hostCard, step.getParamOrDefault("UnlessPayer", "TargetedController"), step) }
+            .getOrNull()
+            ?.let { FCollection<Player>(it) }
+            ?: FCollection()
 
     /**
      * An optional action an automated answer declines: a combat damage question without a prompt whose source
@@ -1593,7 +1603,6 @@ class ForgeAiPolicy(
                 "OptionalForEach",
                 "RevealOptional",
                 "RepeatOptional",
-                "RepeatOptionalForEachPlayer",
                 "MayShuffle",
             )
     }
